@@ -8815,3 +8815,64 @@ at 5:15 and completed it at 6:10. Tech Level 3 moved from 27:12 to
 35:49, versus 29:20 in the earlier Windows capture. The native clock
 repeats recorded intervals after 3,985.095 s. These later timings are
 sensitive to earlier scouting, economy and combat decisions.
+
+### Seed 2 local tile route from (32,13) to (37,3)
+
+In the retained Windows trace, scout 1963 left (32,13) heading almost
+north, then followed a 45-degree diagonal to (37.5,3.5). An isolated
+run of the original worker movement controller used the scenario terrain
+translated by 24 tiles in X onto a 32-square map. The coarse search
+(0x4982f0) emitted an intermediate point corresponding to (35.5,7.5).
+The local tile search (0x4bd6a0) and turn reconstruction (0x4be980)
+instead emitted (32.5,8.5) and (37.5,3.5) in travel order. Those points
+account for both headings in the Windows scout trajectory. The controls
+used the game's distance-table initializer and session tile-search
+initialization. Four more original outputs cover other directions,
+an equal-cost tie and a straight route.
+
+The short local search tests a ten-tile distance limit at 0x4a4d55.
+Native had a direct-segment shortcut independent of length. For longer
+ground exploration on clear segments, native now uses the original
+map-axis neighbour order, distance scores, turn penalty, heap ties and
+first discovery of the goal to recover tile-centre waypoints. It checks
+each resulting leg against the unit's swept footprint. Obstructed routes
+and original coarse-to-local subpath dispatch still need independent
+comparisons. The original can retain a coarse waypoint on other orders.
+
+Native kept its direct first approach to (32,13) and then followed the
+two Windows headings through (32.5,8.5). At 6.007 s native was at
+(34.555,6.445) and Windows was at (34.040,6.960) on the same diagonal.
+On the following order toward (57,3), Windows also visited y=2.5 while
+native continued along y=3.5. The two runs are already out of phase
+before reaching that stretch.
+
+| P2 tree memory | Windows | Native before | Shared before | Native after | Shared after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1:00 | 68 | 67 | 32 | 61 | 35 |
+| 1:30 | 132 | 127 | 65 | 140 | 67 |
+| 2:00 | 147 | 188 | 69 | 153 | 71 |
+| 5:30 | 325 | 252 | 97 | 284 | 101 |
+
+At one minute, the new matches were IDs 530, 531 and 556. All 32
+previously shared IDs remained. Native dropped nine Windows-absent
+IDs (575, 599, 600, 631, 664, 665, 666, 696 and 697). Both native
+frames bracketing the Windows reads at 60.647 s and 330.242 s gave
+the same counts and intersections. The Windows route trace and resource
+list were captured in separate restarts.
+
+The replay reached the 36,000-second limit without a winner. Before the
+change P2 won in 1:37:33. By 2:38:00 both players had zero workers,
+both Command Centers were still standing and the landed-attack count
+was 14,618. The count remained there through ten hours. In a separate
+replay at 2:55:00 both centers had full health and empty production queues.
+Four of P2's five mobile survivors were near its own center and retained
+target 2524, a P3 Fortress founded at (14,74). Both P3 mobile survivors
+were near their own center and had no attack target. This identifies the
+stalled orders. It does not establish why the attackers stayed home.
+
+The asset-backed exploration and blocked-turn regressions passed, as did
+38,220 open-grid endpoint pairs under ASan/UBSan and the 60-frame desktop
+rendering/audio smoke test. The default idle-opponent skirmish check failed
+its 900-second deadline. A diagnostic run with a longer observation window
+won at 916.0 seconds in both reveal modes, versus 827.1 before. The
+scripted-player check won at 719.3 seconds.
