@@ -31,7 +31,7 @@ static void aiResourceKnowledgeGameplayChecks(swgb::Assets &assets) {
     advance(10);
     check(game.aiGoalForTesting(2,930)==1,"Production visible index admits berries and both minerals to PER facts");
     check(game.moveObjectForTesting(observer,3,3),"Remove resource sight source");
-    advance(25);
+    advance(30);
     check(game.aiGoalForTesting(2,931)==1,"Production resource-found stays true after losing sight");
 
     reset();
@@ -71,7 +71,7 @@ static void aiResourceKnowledgeGameplayChecks(swgb::Assets &assets) {
     check(game.aiGoalForTesting(2,938)==1 && game.aiGoalForTesting(2,939)==0,
           "Observed mineral beyond default25 edge-distance remains unfound");
     check(game.moveObjectForTesting(distantObserver,3,3),"Hide registered distant mineral before SN change");
-    advance(25);
+    advance(30);
     check(game.aiGoalForTesting(2,939)==1,
           "PER SN86 change reevaluates remembered mineral without requiring current sight");
     std::puts("PASS: production resource-found discovery, animal exclusion, unknown fog, persistence and SN reevaluation");

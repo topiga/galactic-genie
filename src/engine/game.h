@@ -1700,9 +1700,9 @@ private:
     void playWorldSound(int soundId,int player,float x,float y);
     std::array<int,2> worldSoundMix(float x,float y) const;
     void updateAmbience(float dt, int screenW, int screenH);
-    void updateFrame(float dt,float uiDt,const InputState &in,bool advanceWorld,double worldTime);
+    void updateFrame(float dt,float uiDt,const InputState &in,bool advanceWorld,double worldTime,bool localOpeningStep=false);
     void updateProductionAndDecay(float dt,int player);
-    void updateAi(int player,float dt);
+    void updateAi(int player,float dt,bool localOpeningStep=false);
     void refreshAiMilitaryMembers(int player);
     bool buildAiMilitaryRegions(int restriction,std::vector<uint8_t> &tiles) const;
     void queueAiMilitaryStop(int player,int32_t id);

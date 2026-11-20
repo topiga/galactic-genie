@@ -62,7 +62,7 @@ static void localSimulationChecks(swgb::Assets &assets) {
     check(game.legacyRandomForTesting()==randomBeforeRejectedFrame,
           "Non-admitted camera frame neither reseeds nor advances simulation RNG");
     check(game.cameraForTesting()!=camera && game.objectPosition(2)==position &&
-          game.productionRemainingForTesting(1)==remaining && game.aiGoalForTesting(2,980)==1,
+          game.productionRemainingForTesting(1)==remaining && game.aiGoalForTesting(2,980)==0,
           "Camera updates between admitted ticks without movement, production or AI advancement");
     input={};input.selectPressed=true;input.cursorVisible=true;
     check(game.objectScreenPosition(2,input.screenW,input.screenH,input.pointerX,input.pointerY),"Worker selection screen coordinate");
@@ -75,7 +75,7 @@ static void localSimulationChecks(swgb::Assets &assets) {
     input.pointerY=(goalX+goalY)*swgb::Game::kTileHalfH-currentCamera[1]+input.screenH*.5f;
     game.updateLocal(1035,.001f,input);
     check(game.objectPosition(2)==position && game.productionRemainingForTesting(1)==remaining &&
-          game.aiGoalForTesting(2,980)==1,"Order input does not run a world step between eligible timestamps");
+          game.aiGoalForTesting(2,980)==0,"Order input does not run a world step between eligible timestamps");
     const auto moving=game.movingObjects();
     check(std::none_of(moving.begin(),moving.end(),[](const swgb::MovingObjectInfo &o){return o.spawnId==2;}),
           "Between-tick right click waits for admitted command dispatch");
@@ -148,14 +148,14 @@ static void localSimulationChecks(swgb::Assets &assets) {
     for(uint32_t call=1;call<=40;++call) {
         const uint32_t timestamp=1000+(call-1)*50;
         game.updateLocal(timestamp,.05f,{});
-        const int expected=call<20?1:call<40?2:3;
-        check(game.aiGoalForTesting(2,980)==expected,"AI executes on first, twentieth and fortieth admitted calls only");
+        const int expected=call==1?0:call<19?1:call<39?2:3;
+        check(game.aiGoalForTesting(2,980)==expected,"P2 first evaluates on positive elapsed time and resets its owner-offset counter at twenty");
         game.updateLocal(timestamp+1,.001f,{});
         check(game.aiGoalForTesting(2,980)==expected,"Skipped host frames do not increment the AI call cadence");
     }
     initialize();
     game.updateLocal(1000,.016f,{});
-    check(game.aiGoalForTesting(2,980)==1,"New session resets local host baseline and first AI evaluation");
+    check(game.aiGoalForTesting(2,980)==0,"New session resets local host baseline and waits for positive time before running AI");
     swgb::Scenario empty;
     empty.map.width=empty.map.height=8;empty.map.tiles.resize(64);
     empty.playerSlotCount=1;empty.players[0].active=empty.players[0].human=true;

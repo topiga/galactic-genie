@@ -34,7 +34,7 @@
     check(game.aiGoalForTesting(2,974)==1 && game.aiGoalForTesting(2,975)==0,
           "Gaia direct counts follow original cache/live split; unsafe negative prototype remains unknown under NOT");
     check(game.moveObjectForTesting(observer,49,50),"Reveal enemy building");
-    advance(20);
+    advance(30); // P2 evaluates at 1.8 and 3.8 seconds; the rule opens at two.
     check(game.aiGoalForTesting(2,971)==1,
           "Production sight admission enables remembered building fact without a military group");
     check(game.moveObjectForTesting(observer,4,4),"Hide previously observed building");

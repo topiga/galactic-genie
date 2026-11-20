@@ -29,5 +29,17 @@ static void scenarioAiChecks(swgb::Assets &assets) {
     computer.aiType=1;computer.aiName="RandomGame";computer.aiSource.clear();
     check(game.initScenario(scenario,&error,3),error.c_str());
     check(game.aiRuleCountForTesting(2)>0,"Original standard personality loads from installed game archives");
+    computer.aiType=0;computer.aiSource=
+        "(defrule (goal 919 1) => (set-goal 919 2))\n"
+        "(defrule (goal 919 0) => (set-goal 919 1))";
+    scenario.players[2]=computer;
+    check(game.initScenario(scenario,&error,3),error.c_str());
+    for(int visit=0;visit<=18;++visit) {
+        game.updateLocal(1000+uint32_t(visit)*50,.05f,{});
+        for(int owner=2;owner<=3;++owner) {
+            const int expected=visit==0?0:visit+owner<20?1:2;
+            check(game.aiGoalForTesting(owner,919)==expected,"Saved owner offsets stagger scenario PER evaluation");
+        }
+    }
     std::puts("PASS: scenario AI activation, deferred evaluation, difficulty, inactive/human isolation and atomic script failure");
 }
