@@ -16,6 +16,10 @@ struct AiBuildSearch {
     std::optional<AiBuildPlacementGrid> grid;
     AiBuildScan scan;
     int sequence=-1,originX=0,originY=0,extent=0;
+    enum class Stage {Resources,Terrain,OwnedBuildings,KnownBuildings,Walls,Complete};
+    Stage stage=Stage::Resources;
+    size_t bucket=0,record=0;
+    int terrainColumn=-1;
 };
 // Original588b30 exhaustive scans for farm8, prefab10 and resource depots1/2/11/13.
 // The caller supplies the prepared score grid, search bounds and master placement validator.

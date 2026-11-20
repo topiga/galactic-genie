@@ -24,6 +24,24 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
     check(outsideProtectedCenter(x,y),"Original prefab footprint excludes the full Command Center access rectangle");
     check(game.placementValidForTesting(1,70,x,y),"Chosen prefab also passes native master-placement adapter");
 
+    const auto endRng=game.legacyRandomForTesting();
+    swgb::AiBuildSearch search;
+    float resumedX=-99,resumedY=-99;
+    game.seedLegacyRandomForTesting(12345);
+    uint32_t initialDraw=12345;swgb::genieRandomDraw(initialDraw);
+    check(game.chooseAiPrefabPositionForTesting(1,prefab,resumedX,resumedY,&error,&search,0)==0 &&
+          search.grid && search.stage==swgb::AiBuildSearch::Stage::Resources &&
+          game.legacyRandomForTesting()==initialDraw,"Grid preparation yields before scoring with its initial RNG draw preserved");
+    int slices=0,result=0;
+    bool sawTerrain=false,sawScan=false;
+    while(!result && search.grid && ++slices<2048) {
+        sawTerrain|=search.terrainColumn>=0;
+        sawScan|=search.scan.nextX>=0;
+        result=game.chooseAiPrefabPositionForTesting(1,prefab,resumedX,resumedY,&error,&search,0);
+    }
+    check(result==1 && sawTerrain && sawScan && !search.grid && resumedX==x && resumedY==y &&
+          game.legacyRandomForTesting()==endRng,"Resuming resource records, terrain columns and scan columns preserves the site and tie stream");
+
     // Radius zero leaves only the forbidden Command Center anchor. A supported
     // failed exhaustive search still consumes the original SN168 initial draw.
     check(game.loadAiSourceForTesting(1,"prefab-empty-search",

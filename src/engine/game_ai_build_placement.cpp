@@ -98,77 +98,118 @@ int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit 
         x=float(preset->y)+offset;y=float(mapSize_)-(float(preset->x)+offset);
         return 1;
     }
-    auto &grid=search.grid.emplace(mapSize_,category);
-    const bool hasCompletedFoodDepot=category==2 && aiPrototypeCount(player,68,false)>0;
-    //58b100 scans remembered resource buckets. Lookup uses the live object just
-    // as413850 does; absence/record.invalid=1 skip it. No new hidden knowledge.
-    for(size_t bucket=0;bucket<economy.resources.size();++bucket)
-        for(const auto &record:economy.resources[bucket].records) {
-            const auto *resource=findObject(uint32_t(record.id));
-            if(!resource || !resource->active || !resource->unit)continue;
-            grid.resource(int(bucket),resource->unit->cls,float(mapSize_)-resource->y,resource->x,
-                          resource->unit->collisionSize[0],resource->unit->collisionSize[1],record.invalid==1,hasCompletedFoodDepot);
-        }
-    // 4b0ce0 sets bit 0x4000 on the registered static footprint.
-    for(uint32_t index:staticObstructionIndices_) {
-        const auto &object=objects_[index];
-        if(!object.active || object.hidden || object.garrisonedInId>=0)continue;
-        const auto &master=*object.unit;
-        if(master.obstructionType!=1 && master.obstructionType!=2)continue;
-        if(master.obstructionClass==0)continue;
-        const auto bounds=pathMapFootprint(float(mapSize_)-object.y,object.x,
-                                           master.collisionSize[1],master.collisionSize[0]);
-        if(bounds.left<bounds.right && bounds.top<bounds.bottom && bounds.right>0 &&
-           bounds.bottom>0 && bounds.left<mapSize_ && bounds.top<mapSize_)
-            grid.forbid({bounds.left,bounds.top,bounds.right-1,bounds.bottom-1});
-    }
-    for(int oy=0;oy<mapSize_;++oy)for(int ox=0;ox<mapSize_;++ox) {
-        const int nx=oy,ny=mapSize_-1-ox;
-        const size_t tile=size_t(ny)*mapSize_+nx;
-        bool occupied=false;
-        // shortcut: retain native coverage for terrain-changing obstructions until their callbacks are ported.
-        if(tile<staticObstructionCells_.size())for(uint32_t index:staticObstructionCells_[tile]) {
-            const auto &object=objects_[index];
-            if(object.active && !object.hidden && object.garrisonedInId<0 && object.unit->obstructionType>2 &&
-               object.unit->obstructionType!=5) {occupied=true;break;}
-        }
-        grid.terrain(ox,oy,terrainAt(nx,ny),occupied?1u:0u);
-    }
-    // shortcut: The ordered native owned-building registry supplies original
-    // InfoAI+3c8 admission. Foundations remain included; completion is no gate.
-    for(int32_t id:economy.depotIds) {
-        const auto *building=findObject(uint32_t(id));
-        if(!building || !building->active || !building->unit)continue;
-        grid.ownedBuilding(building->unit->id,float(mapSize_)-building->y,building->x,
-            building->unit->collisionSize[0],modifiedUnitAttribute(*building,1,building->unit->lineOfSight),
-            powerRadius,specialRadius);
-    }
-    //58e770 resolves only persistent known records, not all hidden actors.
-    // shortcut: active/HP and native modified range provide original actor-state
-    // and virtual194 callbacks; the range rectangle arithmetic is original.
-    for(const auto &known:state.militaryKnownObjects) {
-        const auto *building=findObject(uint32_t(known.id));
-        if(!building || !building->active || building->hitPoints<=0 || !building->unit)continue;
-        const int cls=building->unit->cls;
-        if(!((cls>=6 && cls<=10) || cls==18))continue;
-        const auto &diplomacy=players_[size_t(player-1)].diplomacy;
-        const bool allied=known.owner==player ||
-            (known.owner>=0 && size_t(known.owner)<diplomacy.size() && diplomacy[size_t(known.owner)]==0);
-        grid.knownBuilding(building->unit->id,float(mapSize_)-building->y,building->x,
-            building->unit->collisionSize[0],allied,
-            modifiedUnitAttribute(*building,12,building->unit->maxRange),
-            modifiedUnitAttribute(*building,1,building->unit->lineOfSight));
-    }
-    for (size_t plan=0;plan<aiWallPlans_.size();++plan) {
-        if (!aiWallPlanEnabled_[player][plan]) continue;
-        for (const auto &segment:aiWallPlans_[plan][player])
-            grid.wall(segment.fromX,segment.fromY,segment.toX,segment.toY);
-    }
-    //58939e consumes this even though the remainder is only retained in the
-    // timed-search continuation record, never used by candidate scoring.
-    if(placementRandomness>0)(void)(genieRandomDraw(legacyRandomState_)%uint32_t(placementRandomness));
+    if(placementRandomness>0)(void)genieRandomDraw(legacyRandomState_); // 5893b8, before grid preparation.
     search.originX=originX;search.originY=originY;search.extent=std::min(searchRadius,mapSize_);
+    search.grid.emplace(mapSize_,category);
     return 2;
+}
+
+bool Game::advanceAiBuildGrid(AiBuildSearch &search,int player,const dat::Unit &unit,
+        bool timed,uint32_t start,uint32_t budget) {
+    using Stage=AiBuildSearch::Stage;
+    const auto expired=[&]{return timed && aiHostMilliseconds()-start>=budget;};
+    auto &grid=*search.grid;
+    auto &state=aiPlayers_[size_t(player)];
+    const auto &economy=state.economy;
+    if(search.stage==Stage::Resources) {
+        const bool hasFoodDepot=originalBuildingPlacementCategory(unit.id)==2 && aiPrototypeCount(player,68,false)>0;
+        for(;search.bucket<economy.resources.size();++search.bucket,search.record=0) {
+            const auto &records=economy.resources[search.bucket].records;
+            while(search.record<records.size()) {
+                const auto &record=records[search.record++];
+                const auto *resource=findObject(uint32_t(record.id));
+                if(resource && resource->active && resource->unit)
+                    grid.resource(int(search.bucket),resource->unit->cls,float(mapSize_)-resource->y,resource->x,
+                        resource->unit->collisionSize[0],resource->unit->collisionSize[1],record.invalid==1,hasFoodDepot);
+                if(expired())return false;
+            }
+        }
+        search.stage=Stage::Terrain;
+        if(expired())return false;
+    }
+    if(search.stage==Stage::Terrain) {
+        // 589581..58964d expands the candidate rectangle by two before sampling terrain.
+        const int padding=search.extent+2;
+        const auto area=grid.clamp({search.originX-padding,search.originY-padding,
+                                    search.originX+padding,search.originY+padding});
+        if(search.terrainColumn<0) {
+            search.terrainColumn=area.left;
+            // 4b0ce0 sets bit 0x4000 on the registered static footprint.
+            for(uint32_t index:staticObstructionIndices_) {
+                const auto &object=objects_[index];
+                if(!object.active || object.hidden || object.garrisonedInId>=0)continue;
+                const auto &master=*object.unit;
+                if(master.obstructionType!=1 && master.obstructionType!=2)continue;
+                if(master.obstructionClass==0)continue;
+                const auto bounds=pathMapFootprint(float(mapSize_)-object.y,object.x,
+                                                   master.collisionSize[1],master.collisionSize[0]);
+                const AiPlacementRect covered{std::max(area.left,bounds.left),std::max(area.top,bounds.top),
+                                              std::min(area.right,bounds.right-1),std::min(area.bottom,bounds.bottom-1)};
+                if(covered.left<=covered.right && covered.top<=covered.bottom)grid.forbid(covered);
+            }
+        }
+        while(search.terrainColumn<=area.right) {
+            const int ox=search.terrainColumn++;
+            for(int oy=area.top;oy<=area.bottom;++oy) {
+                const int nx=oy,ny=mapSize_-1-ox;
+                const size_t tile=size_t(ny)*mapSize_+nx;
+                bool occupied=false;
+                // shortcut: retain native coverage for terrain-changing obstructions until their callbacks are ported.
+                if(tile<staticObstructionCells_.size())for(uint32_t index:staticObstructionCells_[tile]) {
+                    const auto &object=objects_[index];
+                    if(object.active && !object.hidden && object.garrisonedInId<0 && object.unit->obstructionType>2 &&
+                       object.unit->obstructionType!=5) {occupied=true;break;}
+                }
+                grid.terrain(ox,oy,terrainAt(nx,ny),occupied?1u:0u);
+            }
+            if(expired())return false;
+        }
+        search.stage=Stage::OwnedBuildings;
+        if(expired())return false;
+    }
+    if(search.stage==Stage::OwnedBuildings) {
+        const float powerRadius=playerAttribute(player,18),specialRadius=playerAttribute(player,24);
+        // shortcut: The ordered native owned-building registry supplies original
+        // InfoAI+3c8 admission. Foundations remain included; completion is no gate.
+        for(int32_t id:economy.depotIds) {
+            const auto *building=findObject(uint32_t(id));
+            if(!building || !building->active || !building->unit)continue;
+            grid.ownedBuilding(building->unit->id,float(mapSize_)-building->y,building->x,
+                building->unit->collisionSize[0],modifiedUnitAttribute(*building,1,building->unit->lineOfSight),
+                powerRadius,specialRadius);
+        }
+        search.stage=Stage::KnownBuildings;
+        if(expired())return false;
+    }
+    if(search.stage==Stage::KnownBuildings) {
+        //58e770 resolves only persistent known records, not all hidden actors.
+        // shortcut: active/HP and native modified range provide original actor-state
+        // and virtual194 callbacks; the range rectangle arithmetic is original.
+        for(const auto &known:state.militaryKnownObjects) {
+            const auto *building=findObject(uint32_t(known.id));
+            if(!building || !building->active || building->hitPoints<=0 || !building->unit)continue;
+            const int cls=building->unit->cls;
+            if(!((cls>=6 && cls<=10) || cls==18))continue;
+            const auto &diplomacy=players_[size_t(player-1)].diplomacy;
+            const bool allied=known.owner==player ||
+                (known.owner>=0 && size_t(known.owner)<diplomacy.size() && diplomacy[size_t(known.owner)]==0);
+            grid.knownBuilding(building->unit->id,float(mapSize_)-building->y,building->x,
+                building->unit->collisionSize[0],allied,
+                modifiedUnitAttribute(*building,12,building->unit->maxRange),
+                modifiedUnitAttribute(*building,1,building->unit->lineOfSight));
+        }
+        search.stage=Stage::Walls;
+        if(expired())return false;
+    }
+    if(search.stage==Stage::Walls) {
+        for (size_t plan=0;plan<aiWallPlans_.size();++plan) {
+            if (!aiWallPlanEnabled_[player][plan]) continue;
+            for (const auto &segment:aiWallPlans_[plan][player])
+                grid.wall(segment.fromX,segment.fromY,segment.toX,segment.toY);
+        }
+        search.stage=Stage::Complete;
+    }
+    return true;
 }
 
 int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &x,float &y,
@@ -178,7 +219,10 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
     if(!search.grid) {
         const int prepared=prepareAiBuildSearch(search,player,unit,x,y,unsupportedReason);
         if(prepared!=2)return prepared;
+        if(timed && aiHostMilliseconds()-start>=budget)return 0; // 58b0d4 base grid completed.
     }
+    if(search.stage!=AiBuildSearch::Stage::Complete &&
+       !advanceAiBuildGrid(search,player,unit,timed!=nullptr,start,budget))return 0;
     const int originX=search.originX,originY=search.originY,extent=search.extent;
     const int category=originalBuildingPlacementCategory(unit.id),width=int(unit.collisionSize[0]*2.f);
     const auto &grid=*search.grid;

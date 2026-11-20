@@ -475,8 +475,9 @@ public:
         const auto *o=findObject(id);
         return o?std::array<float,3>{o->moveBestDistance,o->moveStallTime,o->detourTime}:std::array<float,3>{};
     }
-    int chooseAiPrefabPositionForTesting(int player,const dat::Unit &unit,float &x,float &y,std::string *reason=nullptr) {
-        return chooseAiOriginalBuildPosition(player,unit,x,y,reason);
+    int chooseAiPrefabPositionForTesting(int player,const dat::Unit &unit,float &x,float &y,std::string *reason=nullptr,
+                                         AiBuildSearch *search=nullptr,uint32_t budget=0) {
+        return chooseAiOriginalBuildPosition(player,unit,x,y,reason,search,aiHostMilliseconds(),budget);
     }
     std::optional<uint32_t> explorationRevisitTimeForTesting(int player) const { return aiPlayers_[size_t(player)].explorationRevisitTime; }
     std::optional<uint32_t> aiKnownRefreshTimeForTesting(int player) const { return aiPlayers_.at(size_t(player)).knownCategoryMemory.lastRefreshTime; }
@@ -1720,6 +1721,7 @@ private:
     void updatePlayerObjects(float dt,int player, bool auxiliary = false);
     AiSessionContext aiScriptContext(int player, const std::unordered_set<std::string> &defines) const;
     AiSessionContext aiScriptContext(AiSessionContextSettings settings, const std::unordered_set<std::string> &defines) const;
+    bool advanceAiBuildGrid(AiBuildSearch&,int player,const dat::Unit&,bool timed,uint32_t start,uint32_t budget);
     int prepareAiBuildSearch(AiBuildSearch&,int player,const dat::Unit&,float &x,float &y,std::string *reason);
     int chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &x,float &y,std::string *reason=nullptr,
                                       AiBuildSearch *search=nullptr,uint32_t start=0,uint32_t budget=0);
