@@ -32,11 +32,11 @@ bool Game::aiBuildPositionRejected(int player,int prototype,float x,float y) con
     return aiPlayers_[size_t(player)].buildPositions.rejected(prototype,int(float(mapSize_)-y),int(x));
 }
 
-bool Game::chooseAiBuildPosition(int player,const dat::Unit &unit,float &x,float &y) {
+bool Game::chooseAiBuildPosition(int player,const dat::Unit &unit,float &x,float &y,AiBuildSearch *search,uint32_t start,uint32_t budget) {
     struct Restore {Game &g;int owner,failure;~Restore(){g.localPlayer_=owner;g.placementFailureCode_=failure;}} restore{*this,localPlayer_,placementFailureCode_};
     localPlayer_=player;
     if(unit.id==70 || unit.id==50 || unit.id==68 || unit.id==319 || unit.id==323 || unit.id==562 || unit.id==584) {
-        const int result=chooseAiOriginalBuildPosition(player,unit,x,y);
+        const int result=chooseAiOriginalBuildPosition(player,unit,x,y,nullptr,search,start,budget);
         if(result>=0)return result==1;
     }
     // shortcut: Other building categories/unrepresented grid stages retain the existing native
@@ -139,18 +139,23 @@ uint32_t Game::chooseAiBuildWorker(int player,const dat::Unit &unit,float x,floa
     return uint32_t(id);
 }
 
+// 5adda0 gates both foundation staffing and new requests during the first 90 seconds.
+bool Game::aiConstructionExplored(int player) const {
+    const auto &numbers=aiPlayers_[size_t(player)].strategicNumbers;
+    const auto required=numbers.find(167);
+    if(gameTime_>=90 || required==numbers.end() || required->second<=0)return true;
+    const auto mask=sharedSightMask(player);
+    const auto explored=std::count_if(observedTiles_.begin(),observedTiles_.end(),
+        [mask](uint16_t tile){return (tile&mask)!=0;});
+    return !observedTiles_.empty() && 100*size_t(explored)/observedTiles_.size()>=size_t(required->second);
+}
+
 // Tactical phase 15 (59f2a6) revisits the existing foundation, independently of BuildAI requests.
 void Game::resumeAiConstruction(int player) {
     auto &state=aiPlayers_[size_t(player)];
     const auto cap=state.strategicNumbers.find(4);
     if(cap==state.strategicNumbers.end() || cap->second<=0)return;
-    const auto required=state.strategicNumbers.find(167);
-    if(gameTime_<90 && required!=state.strategicNumbers.end() && required->second>0) {
-        const auto mask=sharedSightMask(player);
-        const auto explored=std::count_if(observedTiles_.begin(),observedTiles_.end(),
-            [mask](uint16_t tile){return (tile&mask)!=0;});
-        if(observedTiles_.empty() || 100*size_t(explored)/observedTiles_.size()<size_t(required->second))return;
-    }
+    if(!aiConstructionExplored(player))return;
     std::unordered_set<uint32_t> staffed;
     int builders=0,wallBuilders=0;
     for(auto id:state.economy.civilianIds) {
@@ -182,23 +187,31 @@ void Game::resumeAiConstruction(int player) {
     }
 }
 
-void Game::updateAiBuildRequests(int player) {
+void Game::updateAiBuildRequests(int player,bool timed,uint32_t start,uint32_t budget) {
     if(player<=0 || size_t(player)>=aiPlayers_.size())return;
-    auto &state=aiPlayers_[size_t(player)];if(state.buildRequests.total()<=0)return;
+    auto &state=aiPlayers_[size_t(player)];
+    if(state.buildRequests.total()<=0) {
+        if(timed)state.buildSearch={};
+        return;
+    }
+    if(timed && !state.buildSearch.grid && !aiConstructionExplored(player))return;
     refreshAiEconomyKnowledge(player);
     const auto number=[&](int n,int fallback){auto i=state.strategicNumbers.find(n);return i==state.strategicNumbers.end()?fallback:i->second;};
-    // shortcut: Caller admits this controller on the native AI scheduler; the
-    // original tactical phase's timing is not implied by the selector itself.
-    const auto selected=state.buildRequests.select(number(114,25),number(115,10),
+    const auto selected=timed && state.buildSearch.grid
+        ?std::optional<int>(state.buildSearch.sequence)
+        :state.buildRequests.select(number(114,25),number(115,10),
         [&](const auto &request){return unitAvailable(player,request.prototype);},
         [&](const auto &request){const auto *u=effectiveUnitForPlayer(player,findUnit(civilizationForPlayer(player),request.prototype));return u && aiCanAfford(player,*u);},
         [](const auto &){return true;}); // Native provider: original5788e0 construction-list suitability remains separate.
     if(!selected)return;
-    const auto *request=state.buildRequests.find(*selected);if(!request)return;
+    const auto *request=state.buildRequests.find(*selected);
+    if(!request || request->done || request->inProgress){if(timed)state.buildSearch={};return;}
     const int prototype=request->prototype,sequence=request->sequence;
     const auto *unit=effectiveUnitForPlayer(player,findUnit(civilizationForPlayer(player),prototype));
-    if(!unit || unit->type!=dat::UT_Building)return;
-    float x=0,y=0;if(!chooseAiBuildPosition(player,*unit,x,y))return;
+    if(!unit || unit->type!=dat::UT_Building){if(timed)state.buildSearch={};return;}
+    if(timed)state.buildSearch.sequence=sequence;
+    float x=0,y=0;
+    if(!chooseAiBuildPosition(player,*unit,x,y,timed?&state.buildSearch:nullptr,start,budget))return;
     const uint32_t worker=chooseAiBuildWorker(player,*unit,x,y);if(!worker)return;
     state.buildRequests.markDispatched(sequence);
     auto &reserved=state.economy.pendingCivilianAssignments;

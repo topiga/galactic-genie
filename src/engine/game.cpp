@@ -416,6 +416,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     gameTime_ = 0;
     localClock_.reset();
     actorOwnerSchedule_ = {};
+    tacticalTurns_ = {};
     localCommands_.reset();
     tacticalCommands_.reset();
     players_ = {};
@@ -1165,6 +1166,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     gameTime_ = 0;
     localClock_.reset();
     actorOwnerSchedule_ = {};
+    tacticalTurns_ = {};
     localCommands_.reset();
     tacticalCommands_.reset();
     players_ = scenario.players;
@@ -15546,20 +15548,32 @@ void Game::updateAi(int player,float dt) {
             updateAiGatherers(int(player),state);
         }
     }
-    // shortcut: Military phases share native PER evaluation cadence until the original24-phase clock is wired.
+    // Scriptless fixtures can still supply military groups or construction requests.
     if(!state.loaded && (!state.militaryGroups.empty() || state.buildRequests.total()>0) && ++state.updateCount>=20) {
         state.updateCount=0;militaryTick=true;
     }
-    if(militaryTick) {
-        // Original59dcd0 resets notification dedup before each admitted tactical update.
-        state.processedAttackMemoryVictims.clear();
-        surveyAiWallSegment(player);
-        updateAiBuildRequests(player);
-        updateAiMilitary(player);
-        resumeAiConstruction(player);
-        // Original59ddf2 ends same-pass worker reservations after tactical dispatch.
-        state.economy.pendingCivilianAssignments.clear();
-    }
+    if(militaryTick)state.militaryUpdateDue=true;
+    const auto eligible=[&](int owner) {
+        const auto &ai=aiPlayers_[owner];
+        return ai.loaded || ai.buildRequests.total()>0 || !ai.militaryGroups.empty();
+    };
+    tacticalTurns_.visit(player,int(worldPlayerCount_),state.tacticalPhase,eligible,aiHostMilliseconds,
+        [&](int phase,uint32_t start,uint32_t budget) {
+            // shortcut: The military adapter still batches its inner phases on PER cadence.
+            if(phase==7 && state.militaryUpdateDue) {
+                state.processedAttackMemoryVictims.clear();
+                const uint32_t elapsed=aiHostMilliseconds()-start;
+                updateAiMilitary(player,elapsed<budget?budget-elapsed:1u);
+                state.militaryUpdateDue=false;
+            }
+            if(phase==15)resumeAiConstruction(player);
+            if(phase==17 || (phase==18 && state.buildSearch.grid))
+                updateAiBuildRequests(player,true,start,budget);
+            if(phase==22)surveyAiWallSegment(player);
+            return phase!=18 || !state.buildSearch.grid;
+        });
+    // 59ddf2 releases worker reservations after tactical dispatch.
+    state.economy.pendingCivilianAssignments.clear();
     legacyRandomState_=saved;
 }
 
@@ -17608,6 +17622,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     // shortcut: Native capture/group planning remain global until original list transitions are mapped.
     updateLivestockOwnership();
     updateMarchGroups(dt);
+    tacticalTurns_.remaining=3; // Default world budget 2 scaled by the normal 1.5x clock.
     for(uint32_t player=0;player<=worldPlayerCount_;++player) {
         actorOwnerSchedule_.beginOwner(player,stepMilliseconds);
         rebuildMobileOccupancy();

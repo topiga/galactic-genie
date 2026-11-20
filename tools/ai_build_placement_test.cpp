@@ -29,5 +29,18 @@ int main() {
     };
     run(1,0,0,0,0);run(1,1,0,0,0);run(2,0,0,0,0);run(3,0,0,0,0);
     run(1,0,1,0,0);run(1,0,2,0,0);run(1,0,0,1,0);run(1,0,3,0,0);run(1,0,0,0,1);
+    // 589740 always scans the first column. A deadline of 1000 at time 1000
+    // saved best (2,2), score 1 and next column 3 in the original control.
+    swgb::AiBuildScan scan;
+    int draws=0;
+    const auto slice=[&](bool expired) {
+        return swgb::aiScanBuildingPlacement(10,64,64,2,2,4,4,3,3,1,
+            [](int,int){return 1;},[&]{++draws;return 0;},[](int,int){return false;},
+            [](float,float){return true;},[](int,int,int){return false;},scan,[&]{return expired;});
+    };
+    auto partial=slice(true);
+    assert(scan.nextX==3 && partial.x==2 && partial.y==2 && partial.score==1 && draws==2);
+    auto complete=slice(false);
+    assert(scan.nextX==-1 && complete.x==3 && complete.y==3 && complete.score==1 && draws==5);
     std::cout<<"AI prefab placement checks passed\n";
 }

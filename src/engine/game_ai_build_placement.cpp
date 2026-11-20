@@ -41,8 +41,8 @@ void Game::initializeAiWallPlans(const Scenario &scenario) {
     }
 }
 
-//1=found,0=supported search found no location,-1=unsupported provider context.
-int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &x,float &y,
+// 2=grid prepared, 1=preset found, 0=no location, -1=unsupported context.
+int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit &unit,float &x,float &y,
                                  std::string *unsupportedReason) {
     if(unsupportedReason)unsupportedReason->clear();
     const auto unsupported=[&](const char *reason) {
@@ -98,7 +98,7 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
         x=float(preset->y)+offset;y=float(mapSize_)-(float(preset->x)+offset);
         return 1;
     }
-    AiBuildPlacementGrid grid(mapSize_,category);
+    auto &grid=search.grid.emplace(mapSize_,category);
     const bool hasCompletedFoodDepot=category==2 && aiPrototypeCount(player,68,false)>0;
     //58b100 scans remembered resource buckets. Lookup uses the live object just
     // as413850 does; absence/record.invalid=1 skip it. No new hidden knowledge.
@@ -167,7 +167,22 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
     //58939e consumes this even though the remainder is only retained in the
     // timed-search continuation record, never used by candidate scoring.
     if(placementRandomness>0)(void)(genieRandomDraw(legacyRandomState_)%uint32_t(placementRandomness));
-    const int width=int(widthFloat),extent=std::min(searchRadius,mapSize_);
+    search.originX=originX;search.originY=originY;search.extent=std::min(searchRadius,mapSize_);
+    return 2;
+}
+
+int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &x,float &y,
+        std::string *unsupportedReason,AiBuildSearch *timed,uint32_t start,uint32_t budget) {
+    AiBuildSearch synchronous;
+    auto &search=timed?*timed:synchronous;
+    if(!search.grid) {
+        const int prepared=prepareAiBuildSearch(search,player,unit,x,y,unsupportedReason);
+        if(prepared!=2)return prepared;
+    }
+    const int originX=search.originX,originY=search.originY,extent=search.extent;
+    const int category=originalBuildingPlacementCategory(unit.id),width=int(unit.collisionSize[0]*2.f);
+    const auto &grid=*search.grid;
+    const auto &state=aiPlayers_[size_t(player)];
     struct RestorePlacementUi {
         Game &game;int player,failure;
         ~RestorePlacementUi(){game.localPlayer_=player;game.placementFailureCode_=failure;}
@@ -199,7 +214,9 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
             return placementValid(unit,nx,ny);
         },[&](int ox,int oy,int radius) {
             return state.buildPositions.plannedNearby(unit.id,ox,oy,radius);
-        });
+        },search.scan,[&]{return timed && aiHostMilliseconds()-start>=budget;});
+    if(search.scan.nextX>=0)return 0;
+    search={};
     if(result.score<0)return 0;
     const float offset=width%2?.5f:0.f;
     x=float(result.y)+offset;y=float(mapSize_)-(float(result.x)+offset);

@@ -3,6 +3,7 @@
 #include "ai_group_targets.h"
 #include "ai_group_search.h"
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -12,6 +13,40 @@
 #include <vector>
 
 namespace swgb {
+inline uint32_t aiHostMilliseconds() {
+    return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+// World+118/+11c share the tactical budget and owner across the whole player traversal.
+struct AiTacticalTurns {
+    int owner=-1;
+    uint32_t remaining=0;
+
+    template<class Eligible>
+    void selectNext(int count,Eligible eligible) {
+        for(int i=0;i<count;++i) {
+            const int candidate=owner<1?i+1:(owner+i)%count+1;
+            if(eligible(candidate)){owner=candidate;return;}
+        }
+        owner=-1;
+    }
+
+    template<class Eligible,class Clock,class Dispatch>
+    void visit(int player,int count,int &phase,Eligible eligible,Clock clock,Dispatch dispatch) {
+        if(owner<1 || !eligible(owner))selectNext(count,eligible);
+        if(player!=owner || !remaining)return;
+        const uint32_t start=clock();
+        bool finished=false;
+        do {
+            if(phase==23){finished=true;break;}
+            if(dispatch(phase,start,remaining))++phase;
+        } while(clock()-start<remaining);
+        const uint32_t elapsed=clock()-start;
+        remaining-=std::min(remaining,elapsed);
+        if(finished){phase=0;selectNext(count,eligible);}
+    }
+};
+
 // Ordered type100 land-attack groups; admission and membership reconciliation belong to the caller.
 struct AiMilitaryGatherGroup {
     int32_t id;

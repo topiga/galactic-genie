@@ -6,6 +6,44 @@
 static void aiMilitarySchedulerChecks() {
     using namespace swgb;
     {
+        AiTacticalTurns turns;
+        std::array<int,4> phase{};
+        uint32_t now=UINT32_MAX-1;
+        const auto clock=[&]{return now;};
+        const auto computer=[](int p){return p==2 || p==3;};
+        std::vector<int> phases;
+        const auto slow=[&](int phase,uint32_t,uint32_t){phases.push_back(phase);now+=3;return true;};
+        turns.visit(1,3,phase[1],computer,clock,slow);
+        turns.visit(2,3,phase[2],computer,clock,slow);
+        check(turns.owner==2 && phases.empty(),"Zero shared budget preserves the first computer turn");
+        turns.remaining=3;
+        turns.visit(2,3,phase[2],computer,clock,slow);
+        turns.visit(3,3,phase[3],computer,clock,slow);
+        check(phases==std::vector<int>{0} && phase[2]==1 && turns.remaining==0,
+              "Clock wrap and an exhausted phase retain the current computer");
+        turns.remaining=3;
+        const auto fast=[&](int phase,uint32_t,uint32_t){phases.push_back(phase);return true;};
+        turns.visit(2,3,phase[2],computer,clock,fast);
+        check(turns.owner==3 && phase[2]==0 && turns.remaining==3 &&
+              std::count(phases.begin(),phases.end(),17)==1,"Rotation preserves unused time for the next computer");
+        turns.visit(3,3,phase[3],computer,clock,fast);
+        check(turns.owner==2 && std::count(phases.begin(),phases.end(),17)==2,
+              "Two computers can dispatch construction within one world step");
+        phase[2]=18;
+        turns.remaining=3;
+        turns.visit(2,3,phase[2],computer,clock,[&](int stage,uint32_t,uint32_t) {
+            check(stage==18,"Resumed placement remains in phase 18");
+            now+=3;return false;
+        });
+        check(phase[2]==18 && turns.owner==2 && !turns.remaining,
+              "An unfinished column search retains its owner and phase");
+        const auto onlyThird=[](int p){return p==3;};
+        turns.remaining=3;
+        turns.visit(3,3,phase[3],onlyThird,clock,slow);
+        check(phase[2]==18 && phase[3]==1 && turns.owner==3,
+              "Replacing an inactive owner preserves the other player's continuation");
+    }
+    {
         //59f194 retains readiness;59f789 advances phase before checking host-budget expiry.
         AiMilitaryPhaseCycle cycle;uint32_t now=0;int refreshed=0,read=0,planned=0;bool complete=false;
         const auto tick=[&] {cycle.advance(2,[&]{return now;},[&]{++refreshed;now+=2;},

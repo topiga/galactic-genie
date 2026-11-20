@@ -3,6 +3,7 @@
 #pragma once
 #include "../core/genie_tactical_movement.h"
 #include "ai_military_scheduler.h"
+#include "ai_build_placement.h"
 #include "ai_military.h"
 #include "ai_attack_memory.h"
 #include "ai_resource_knowledge.h"
@@ -1159,6 +1160,9 @@ private:
         AiKnownCategoryMemory knownCategoryMemory;
         AiBuildAttemptLatch buildAttempt;
         AiBuildRequestQueue buildRequests;
+        AiBuildSearch buildSearch;
+        bool militaryUpdateDue=false;
+        int tacticalPhase=0;
         int nextBuildRequestSequence=0;
         size_t wallSurveyIndex=0;
         std::array<std::optional<uint32_t>,10> lastTrainingProducer{};
@@ -1716,7 +1720,9 @@ private:
     void updatePlayerObjects(float dt,int player, bool auxiliary = false);
     AiSessionContext aiScriptContext(int player, const std::unordered_set<std::string> &defines) const;
     AiSessionContext aiScriptContext(AiSessionContextSettings settings, const std::unordered_set<std::string> &defines) const;
-    int chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &x,float &y,std::string *reason=nullptr);
+    int prepareAiBuildSearch(AiBuildSearch&,int player,const dat::Unit&,float &x,float &y,std::string *reason);
+    int chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &x,float &y,std::string *reason=nullptr,
+                                      AiBuildSearch *search=nullptr,uint32_t start=0,uint32_t budget=0);
     void refreshAiEconomyKnowledge(int player);
     void updateAiKnownObjects(int player);
     void removeAiEconomicWorker(int player,int32_t id);
@@ -1773,11 +1779,12 @@ private:
         int player, const dat::Unit &unit);
     bool aiBuildPositionRejected(int player,int prototype,float x,float y) const;
     void registerAiBuildPosition(const Object &object);
-    bool chooseAiBuildPosition(int player,const dat::Unit&,float &x,float &y);
+    bool chooseAiBuildPosition(int player,const dat::Unit&,float &x,float &y,AiBuildSearch *search,uint32_t start,uint32_t budget);
     uint32_t nearestAiBuilder(int player,float x,float y);
     void resumeAiConstruction(int player);
     uint32_t chooseAiBuildWorker(int player,const dat::Unit&,float x,float y);
-    void updateAiBuildRequests(int player);
+    bool aiConstructionExplored(int player) const;
+    void updateAiBuildRequests(int player,bool timed=false,uint32_t start=0,uint32_t budget=0);
     void failAiBuildRequest(int player,int sequence,int code,float x,float y);
     void executeAiBuildCommand(int player,int prototype,int sequence,uint32_t worker,float x,float y);
     void completeAiBuildRequest(Object &building);
@@ -1894,6 +1901,7 @@ private:
     double gameTime_ = 0;
     LocalSimulationClock localClock_;
     GenieOwnerSchedule actorOwnerSchedule_;
+    AiTacticalTurns tacticalTurns_;
     LocalCommandQueue localCommands_;
     TacticalCommandQueue tacticalCommands_;
     int victoryState_ = -1;
