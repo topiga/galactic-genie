@@ -9024,3 +9024,53 @@ separate Windows match reaches the same world state.
 Local evidence: seed2-fort-rescue-probe-rank-geo.log,
 seed2-rank-world.log, seed2-replan-original-rank.json,
 seed2-original-rank-result.log, seed2-rank-select.log and seed2-rank-duel.log.
+
+### Seed 2 opening on a fresh Windows recording
+
+Clone Campaigns ran the same Desert-layout scenario file as the native duel
+(SHA-256 `4f5e630aaf8d3c3695dc1fcc5decf2ce043672a7db24a28c01c344dbf4e8cffb`).
+Both opponents were Galactic Empire computers on Moderate, population 75,
+normal speed and normal map reveal. The recording's initial world RNG
+checkpoint was 15871. The native session used 24592, the session seed read
+in earlier Windows controls. The fresh recording verifies the layout and
+world checkpoint independently of that earlier session seed.
+
+The first object-ID difference was already present after scenario import.
+Windows kept Gaia scenery object 0 at (118.5,37.5) and assigned ID 2109
+to P2's first prefab. Native had assigned 2109 to that scenery object to
+avoid its null-ID sentinel. Reusing a gap left by a deleted editor object
+preserves the scenario's first runtime ID. Garrison and trigger references
+reserve their IDs during that search. Imports with no safe gap still use a
+replacement above the authored IDs.
+
+The first construction difference was prefab placement. Running the original
+x86 scan with the native score grid, rejection mask, bounds and incoming
+random state reproduced both previous native selections, scores and final
+random states. P2 consumed 25 tie draws and P3 consumed 11. The original
+master validator adds an exploration check at 0x48e635. With the actual
+scanner arguments and a prefab proposed at (10.5,10.5), it queried (9,9)
+through (11,11). One tile with an owner-visible or owner-explored bit
+returned success. An entirely unseen footprint, an unrelated owner's bit
+or an explored tile just outside the footprint returned code 5.
+
+The following comparison uses the new Windows recording's clock deltas for
+the corrected native run. Coordinates are in original map axes. The Windows
+time is the position of the build command in the recording. The native time
+is the first observation of its foundation. The Windows commands also
+carry a timestamp 150 ms after their recording position.
+
+| Owner and structure | Windows order, s | Windows site | Native foundation, s | Native site |
+|---|---:|---|---:|---|
+| P2 first prefab | 0.150 | (48,4) | 0.150 | (48,4) |
+| P3 first prefab | 0.301 | (15,73) | 0.150 | (13,73) |
+| P3 second prefab | 50.909 | (23,81) | 51.135 | (15,73) |
+| P2 second prefab | 50.985 | (56,12) | 51.135 | (46,4) |
+| P3 food processor | 61.415 | (4,83) | 61.641 | (24,81) |
+| P2 food processor | 61.490 | (37,14) | 61.641 | (37,12) |
+
+The P3 prefab is the first remaining difference in these construction
+records. Windows already issued its initial P3 training and scout commands
+in the same batch as P2's prefab, then issued P3's prefab two clock steps
+later. Substituting the recorded world checkpoint in an isolated native
+control matched P3's first two sites and food processor, but moved P2's
+first site to (46,4). The shipped engine uses its own RNG sequence.
