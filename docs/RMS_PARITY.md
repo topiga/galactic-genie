@@ -9074,3 +9074,33 @@ in the same batch as P2's prefab, then issued P3's prefab two clock steps
 later. Substituting the recorded world checkpoint in an isolated native
 control matched P3's first two sites and food processor, but moved P2's
 first site to (46,4). The shipped engine uses its own RNG sequence.
+
+### Did Windows P2 trap the same four units?
+
+No. Captain Needa (P3) won at 1:05:20 with a score of 9430. Grand Admiral
+Thrawn (P2) scored 4510. The recording contains 52,202 positive clock steps
+through 3,920.117 s and 275 build orders, including repeated requests.
+Of P2's 197 orders, exactly one requested a Fortress, at (61,44) at
+34:10.128. Its two Power Core sites were (40.5,14.5) and (22.5,13.5).
+The 40-minute save confirms a completed, 5000-HP Fortress at (61,44).
+
+The old native enclosure required P2's Fortress at (52,13) and Power
+Core at (49.5,13.5). The 33-minute Windows save instead has a prefab
+at (53,12) and farms centered at (50.5,11.5) and (50.5,14.5).
+At 50 minutes the Windows save locates P2 artillery 4191 at (20.59,22.51)
+and Dark Trooper 4111 at (48.74,20.58). Across the entire recording P2
+issued three training orders for 993, seven for 691 and zero for 713,
+the ram in the historical native group.
+
+With both fixes, P2 won the native duel at 7,890.408 s on the earlier
+looped reference clock. P2 retained its Command Center and 30 workers,
+P3 lost its center, and 14,687 attacks landed. On the fresh Windows
+recording's clock the native game was still in progress at the Windows
+finish. At 3,900.002 s both sides still had a center and 30 workers.
+The immediate placement improvement does not close the full-match timing
+or outcome difference.
+
+Local evidence includes `seed2-build-end.mg1` (SHA-256
+`57c317dc01a31a50d1e2ccbd6ba2d6962fa2019f4b2fa127582b631a6808683e`),
+`seed2-build-end.orders.csv`, `seed2-build-score.jpg`, the original saves,
+`seed2-build-pocket-comparison.png` and `seed2-build-final-sight-duel.log`.
