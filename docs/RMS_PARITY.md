@@ -9215,3 +9215,58 @@ intervals through 3,920.267 s, then reused them after the end of the
 recording. P3 destroyed P2's Command Center at 5,443.050 s, after
 10,875 landed attacks. That is 25 min 22.783 s later than the original
 P3 victory. The tactical host-time budget can change a match between runs.
+
+### Seed 2 opening trace, from scenario loading to the first prefab
+
+The saved Windows world contains four players including Gaia. The SC1
+contains eight secondary player records but its header specifies three
+enabled players. Counting all eight records in the world added five
+per-player RNG wrappers and five entries in the owner-update rotation.
+The reader now counts the enabled players and retains higher active or
+object-owning slots.
+
+On the Windows results screen, Play Again generated session seed 129
+and retained map seed 2. Passive samples of the running executable
+(SHA-256 c01d78a039514211a845b41338c6f342e0d9c9b3396c8ff558f05d00ae67420d)
+show these world RNG checkpoints:
+
+| Checkpoint | Windows, session 129 | Native, session 129 |
+|---|---:|---:|
+| After map allocation | 18007 | 18007 |
+| After Gaia construction | 4605 | 4605 |
+| After the normal players | 19550 | 19550 |
+| After importing the scenario and activating its owners | 7105 | 7105 |
+| After the admitted zero-time world step | 29429 | 13097 |
+
+The first unaccounted factory in the old import sequence followed the
+initial carbon deposits. The static holocron runs two graphics draws and
+four controller draws. Gaia animals also need their graphics and controller
+constructors. Empire workers run seven draws, scouts eight, and a completed
+Command Center runs four before reseeding with its fifth draw. The original
+factory controls use captured masters. The exact combination also reproduces
+the separately observed Windows checkpoint 7105 on the full 2,040-object map.
+
+The live sample saw both PER counters increment on the zero-time update.
+P2 carried an unfinished resource-grid stage from 0 to 75 ms. At 75 ms
+P3 traversed resource-grid stage 1 through completed stage 8 and issued
+its order during that same update. Repeated asynchronous process reads can
+cross a world boundary. These observations use the persisted phase and
+success timestamp as well as the world clock. This startup differs from
+the seed-474 recording header, which contains one controller visit at
+150 ms. Recorded-clock replay now primes its host baseline without injecting
+an extra world update. Ordinary local startup still admits its first zero
+step when its clock baseline is unset.
+
+For the historical session seed 474, native import gives 26400 before the
+first world step. At 150 ms the native checkpoint is 9627, versus 15871 in
+the recording. Native records no object-list RNG consumption ahead of its
+per-player wraps in this step. The recording captures neither its incoming
+per-object CRT state nor the transient placement-grid cursor. At 150 ms it
+does preserve P3's tactical phase 18 and last successful build time 0.
+
+Five ordinary seed-474 replay openings put P2 at (48,4) at 300 ms in every
+run. P3 placed at (13,73) at 376 ms three times and (15,73) at 300 ms
+twice. Windows issued P3's order at 376 ms and drained it at 451 ms.
+The bounded duel still had both Command Centers at 3,920.267 s. A separate
+completion run reused recorded intervals after that time. P3 destroyed P2's
+center at 5,855.749 s (10,114 landed attacks).
