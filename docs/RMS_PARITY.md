@@ -8876,3 +8876,48 @@ rendering/audio smoke test. The default idle-opponent skirmish check failed
 its 900-second deadline. A diagnostic run with a longer observation window
 won at 916.0 seconds in both reveal modes, versus 827.1 before. The
 scripted-player check won at 719.3 seconds.
+
+### Seed 2 Fortress pursuit from inside P2's base
+
+On the stalled native replay, troops 2607 and 2615 waited behind artillery
+2625, which was behind unit 2668. All four held attack target 2524.
+The artillery's partial path ended at (49.5,12.5), beside its own Command
+Center. Unit 2668 had no path. The attackers kept rotating perimeter slots
+on the distant Fortress. At 1:47:00 all four could path within the pocket
+to (50,9), but none could path south to (49,24), east to (55,14) or west
+to (39,12). A footprint-only flood test still enclosed both collision
+radii after excluding all mobile units. Omitting the one-tile building
+at (49.5,13.5) opened an exit for both radii in that test.
+
+In the local Clone Campaigns executable, the attack controller at 0x401f43
+retained an active movement child outside firing range, including on steps
+away from the target. In a separate 32×32 movement control, the original
+actor reached (22,13) on open ground with result 2. With a ring of
+impassable terrain it stopped at x=18.8 and returned result 1. These
+controls distinguish movement outcomes but do not trace a complete
+Windows battle at the native checkpoint.
+
+Native pursuit now counts unobstructed movement along a detour as progress.
+After a stalled empty or partial approach, it uses the same firing-range
+reachability check as target acquisition and releases an unreachable order.
+The asset-backed regression orders an attacker through a U-shaped enclosure,
+verifies that it damages its target without rotating its slot, then seals
+the opening and verifies that the attacker drops the order.
+
+From the beginning of the same scenario (RNG 24592, map 9, looped
+reference clock), the detour fix alone gave P2 victory at 7,920.202 s.
+With both changes P2 won at 6,893.603 s with 7,794 landed attacks.
+The final report had one P2 Command Center, zero P3 Command Centers,
+and worker counts of 15 and zero. The unchanged build reached its
+36,000 s limit. The ordinary skirmish checks also passed: AI victory
+at 849.1 s with both reveal settings and scripted player victory at
+664.7 s. The desktop smoke test rendered 60 frames and exercised effects,
+streamed music and looping.
+
+A separate pair of runs preserved the original trajectory until 9,480 s.
+Both entered the checkpoint with identical positions, target 2524 and
+14,618 landed attacks. With only the detour fix the four remained on that
+order at each 20 s sample. With both fixes all four had released it at
+9,600 s, but were ordered onto the Fortress again by 10,180 s. The hit
+count stayed at 14,618 in both runs. The fresh-match victory therefore
+does not imply that the old workerless armies can escape their buildings.
