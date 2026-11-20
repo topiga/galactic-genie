@@ -226,6 +226,7 @@ public:
     // Explicit admitted simulation step; host-driven play uses updateLocal.
     void update(float dt, const InputState &in);
     void updateLocal(uint32_t hostMilliseconds,float uiDt,const InputState &in);
+    void primeRecordedLocalClock(uint32_t hostMilliseconds) {localClock_.advance(hostMilliseconds);}
     void suspendLocalSimulation() {localClock_.suspend();}
     void updatePaused(float uiDt, const InputState &in);
     std::array<float,2> cameraForTesting() const { return {camX_,camY_}; }
@@ -1700,9 +1701,9 @@ private:
     void playWorldSound(int soundId,int player,float x,float y);
     std::array<int,2> worldSoundMix(float x,float y) const;
     void updateAmbience(float dt, int screenW, int screenH);
-    void updateFrame(float dt,float uiDt,const InputState &in,bool advanceWorld,double worldTime,bool localOpeningStep=false);
+    void updateFrame(float dt,float uiDt,const InputState &in,bool advanceWorld,double worldTime);
     void updateProductionAndDecay(float dt,int player);
-    void updateAi(int player,float dt,bool localOpeningStep=false);
+    void updateAi(int player,float dt);
     void refreshAiMilitaryMembers(int player);
     bool buildAiMilitaryRegions(int restriction,std::vector<uint8_t> &tiles) const;
     void queueAiMilitaryStop(int player,int32_t id);

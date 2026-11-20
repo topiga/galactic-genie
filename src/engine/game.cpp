@@ -15524,15 +15524,10 @@ void Game::updateAiGatherersFallback(
     }
 }
 
-void Game::updateAi(int player,float dt,bool localOpeningStep) {
+void Game::updateAi(int player,float dt) {
     // Original normal-player callback wraps even humans and inactive records; Gaia does not.
     const uint32_t saved=genieRandomDraw(legacyRandomState_);
     AiPlayerState &state=aiPlayers_[player];
-    // The recording's first positive step has one controller visit per computer.
-    if(localOpeningStep && state.firstEvaluation && state.loaded) {
-        legacyRandomState_=saved;
-        return;
-    }
     bool militaryTick=false;
     if(!state.militaryGroups.empty())refreshAiMilitaryMembers(player);
     if(state.loaded) {
@@ -16757,10 +16752,10 @@ void Game::updateLocal(uint32_t hostMilliseconds,float uiDt,const InputState &in
     // Original world time is uint32 milliseconds; float dt belongs only to simulation consumers.
     const uint32_t milliseconds=uint32_t(std::llround(gameTime_*1000.0))+step.deltaMilliseconds;
     const double worldTime=step.admitted?double(milliseconds)/1000.0:gameTime_;
-    updateFrame(float(step.deltaMilliseconds)/1000.f,uiDt,in,step.admitted,worldTime,worldTime==0 && step.deltaMilliseconds==0);
+    updateFrame(float(step.deltaMilliseconds)/1000.f,uiDt,in,step.admitted,worldTime);
 }
 
-void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advanceWorld,double worldTime,bool localOpeningStep) {
+void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advanceWorld,double worldTime) {
     refreshVisibility();
     soundViewWidth_=std::max(1,incoming.screenW);
     InputState in=incoming;
@@ -17640,7 +17635,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         updateProductionAndDecay(dt,int(player));
         updatePlayerObjects(dt,int(player));
         updateGarrisoning(int(player));
-        if(player)updateAi(int(player),dt,localOpeningStep);
+        if(player)updateAi(int(player),dt);
         // Original61f8cb flushes AI staging after each owner; local dispatch precedes the next traversal.
         tacticalCommands_.flush(localCommands_,[this](const auto &orders){applyTacticalCommands(orders);});
     }

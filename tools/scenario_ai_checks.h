@@ -34,6 +34,7 @@ static void scenarioAiChecks(swgb::Assets &assets) {
         "(defrule (goal 919 0) => (set-goal 919 1))";
     scenario.players[2]=computer;
     check(game.initScenario(scenario,&error,3),error.c_str());
+    game.primeRecordedLocalClock(1000);
     for(int visit=0;visit<=18;++visit) {
         game.updateLocal(1000+uint32_t(visit)*50,.05f,{});
         for(int owner=2;owner<=3;++owner) {

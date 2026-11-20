@@ -392,7 +392,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     if(clockPath) {
         clock.open(clockPath);
         check(clock.is_open(),"Could not open Windows clock trace");
-        game.updateLocal(hostMs,0,{}); // The original admits an initial zero-time step.
+        game.primeRecordedLocalClock(hostMs); // The trace supplies its first admitted world step.
     }
     uint32_t timeMs=0,nextReport=0;
     for(uint32_t frame=1;;++frame) {
