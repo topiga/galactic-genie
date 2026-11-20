@@ -21,6 +21,7 @@ def fixture(ai=False, zone=False):
         data += struct.pack('<f', .14) + bytes(36 + 640 + 3072 + 2048)
     world_offset = len(data)
     world = bytearray(110)
+    struct.pack_into('<I', world, 4, 150)
     struct.pack_into('<IIhh', world, 37, 123, 456, 1, 3)
     data += world
     data += struct.pack('<iii', 2, 2, int(zone))
@@ -36,6 +37,7 @@ for ai in (False, True):
         data, world_offset = fixture(ai, zone)
         summary, terrain, elevation = inspect_save(compressed(data))
         assert summary['world_offset'] == world_offset
+        assert summary['world_time_ms'] == 150
         assert summary['save_rng_checkpoint'] == 123
         assert summary['world_rng_checkpoint'] == 456
         assert summary['generation_seed'] is None

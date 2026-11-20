@@ -100,6 +100,7 @@ def inspect_save(compressed):
         'width': width, 'height': height, 'zones': zone_records,
         'local_player': struct.unpack_from('<h', world, 45)[0],
         'players_including_gaia': struct.unpack_from('<h', world, 47)[0],
+        'world_time_ms': struct.unpack_from('<I', world, 4)[0],
         'save_rng_checkpoint': struct.unpack_from('<I', world, 37)[0],
         'world_rng_checkpoint': struct.unpack_from('<I', world, 41)[0],
         'generation_seed': None,
