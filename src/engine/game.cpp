@@ -1088,9 +1088,30 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, int difficul
         if (err) *err = "scenario zero object ID cannot be remapped uniquely";
         return false;
     }
+    // Deleted editor objects leave holes. Reuse one only if no saved reference
+    // names it, so later commands retain the original sequence of new object IDs.
+    std::unordered_set<uint32_t> reserved;
+    for (const auto &unit : scenario.units) {
+        reserved.insert(unit.spawnId);
+        if (unit.garrisonedInId >= 0) reserved.insert(uint32_t(unit.garrisonedInId));
+    }
+    for (const auto &trigger : scenario.triggers) {
+        for (const auto &condition : trigger.conditions)
+            for (size_t field : {2u, 3u})
+                if (field < condition.fields.size()) reserved.insert(uint32_t(condition.fields[field]));
+        for (const auto &effect : trigger.effects) {
+            if (effect.fields.size() > 5) reserved.insert(uint32_t(effect.fields[5]));
+            reserved.insert(effect.selectedUnitIds.begin(),effect.selectedUnitIds.end());
+        }
+    }
+    uint32_t id = 1;
+    while (reserved.count(id) && id < INT32_MAX) ++id;
+    if (id >= INT32_MAX) {
+        if (err) *err = "scenario has no free signed object ID";
+        return false;
+    }
     Scenario imported = scenario;
-    const uint32_t id = uint32_t(replacement);
-    imported.nextUnitId = id+1;
+    imported.nextUnitId = std::max(uint32_t(replacement),id+1);
     for (auto &unit : imported.units) {
         if (!unit.spawnId) unit.spawnId = id;
         if (unit.garrisonedInId == 0) unit.garrisonedInId = int32_t(id);

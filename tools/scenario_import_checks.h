@@ -32,6 +32,15 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     game.update(1.f,{});
     check(game.matchResult()==1,"Later scenario triggers cannot reverse a finished match");
     check(game.spawnObjectForTesting(1,83,1,5,5)==3,"Future object IDs cannot collide with the imported replacement");
+    swgb::Scenario sparse=scenario;
+    sparse.units[1].spawnId=5;sparse.nextUnitId=6;
+    sparse.triggers[0].effects[0].selectedUnitIds.push_back(1);
+    sparse.triggers[0].effects[0].fields.resize(6,-1);sparse.triggers[0].effects[0].fields[5]=2;
+    sparse.triggers[1].conditions[0].fields[3]=3;
+    check(game.initScenario(sparse,&error)&&game.objectUnitId(4)==109&&game.garrisonContainerForTesting(5)==4,
+          "A sparse scenario reuses an unreferenced editor ID for object zero");
+    check(game.spawnObjectForTesting(1,83,1,5,5)==6,"A deleted-ID gap preserves the original first runtime ID");
+    game.update(.2f,{});
     scenario.units.push_back(center);
     check(!game.initScenario(scenario,&error),"Ambiguous duplicate zero IDs are rejected");
     scenario.units.pop_back();scenario.units[1].spawnId=uint32_t(std::numeric_limits<int32_t>::max());
