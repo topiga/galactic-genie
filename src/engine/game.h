@@ -1644,6 +1644,7 @@ private:
     Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr);
     bool combatTargetVisible(const Object &source,const Object &target) const;
     void finishAttack(Object &source, bool returnToPost);
+    bool canReachAttackRange(const Object &source, const Object &target) const;
     void retryAttackApproach(Object &source);
     float automaticAcquisitionRadius(const Object &source) const;
     float automaticPursuitLeash(const Object &source) const;

@@ -10561,6 +10561,17 @@ void Game::finishAttack(Object &source, bool returnToPost) {
     }
 }
 
+bool Game::canReachAttackRange(const Object &source, const Object &target) const {
+    const float range = std::max(0.f, modifiedUnitAttribute(source, 12, source.unit->maxRange));
+    if (withinInteractionRange(source, target, range)) return true;
+    std::vector<std::array<float,2>> route;
+    if (!findPath(source, target.x, target.y, route, &target, range) || route.empty()) return false;
+    Object endpoint = source;
+    endpoint.x = route.back()[0];
+    endpoint.y = route.back()[1];
+    return withinInteractionRange(endpoint, target, range);
+}
+
 void Game::retryAttackApproach(Object &source) {
     setTaskReference(source.attackChildReference,0);
     source.attackSlotRetries++;
@@ -10569,6 +10580,13 @@ void Game::retryAttackApproach(Object &source) {
         handedness * 2.39996323f;
     if (const Object *target =
             findObject(source.attackTargetId)) {
+        // A partial path may end many tiles short of the chosen perimeter slot.
+        const bool shortRoute = source.path.empty() ||
+            std::hypot(source.path.back()[0]-source.targetX, source.path.back()[1]-source.targetY) > .5f;
+        if (shortRoute && !canReachAttackRange(source, *target)) {
+            finishAttack(source, source.attackAutomatic && source.attackMode == AttackMode::Defensive);
+            return;
+        }
         const float contact =
             collisionRadius(source) +
             collisionRadius(*target) + 0.08f;
@@ -10773,16 +10791,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker)
                 if(phase==1)source.targetExclusions.emplace_back(uint32_t(record.id),gameTime_+10.0);
                 continue;
             }
-            std::vector<std::array<float,2>> route;
-            const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
-            bool reachable=withinInteractionRange(source,*candidate,range);
-            if (!reachable && findPath(source,candidate->x,candidate->y,route,candidate,range) && !route.empty()) {
-                // Movement accepts partial routes; target selection requires reaching firing range.
-                Object endpoint=source;
-                endpoint.x=route.back()[0];endpoint.y=route.back()[1];
-                reachable=withinInteractionRange(endpoint,*candidate,range);
-            }
-            if (reachable) { best=candidate;break; }
+            if (canReachAttackRange(source, *candidate)) { best=candidate;break; }
             if (phase == 1) source.targetExclusions.emplace_back(candidate->spawnId,gameTime_+(record.positiveSpeed ? 5.0 : 10.0));
         }
     }

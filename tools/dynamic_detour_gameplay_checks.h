@@ -236,6 +236,14 @@ static void attackDetourProgressChecks(swgb::Assets &assets) {
         game.update(.05f,{});
     check(game.objectHitPoints(target)<hp && !game.combatStats().attackApproachRetries,
           "Attacker follows its detour to firing range without rotating the attack slot");
+    game.stopUnitForTesting(attacker);
+    for (int y=21; y<40; ++y)
+        game.spawnObjectForTesting(1,117,1,10.5f,y+.5f);
+    check(game.moveObjectForTesting(attacker,19.5f,30.5f) && game.issueAttackForTesting(attacker,target),
+          "Repeat the order after sealing the pocket");
+    for (int tick=0; tick<400 && game.attackTargetForTesting(attacker); ++tick)
+        game.update(.05f,{});
+    check(!game.attackTargetForTesting(attacker), "Unreachable firing range releases the failed pursuit");
 }
 
 [[gnu::noinline]] static void dynamicDetourGameplayChecks(swgb::Assets &assets) {
