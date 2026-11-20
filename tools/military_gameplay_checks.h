@@ -259,6 +259,13 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
         game.update(0,{});
         check(game.attackTargetForTesting(attacker)==(disconnected?0:building),
               "Successful retained route redispatches attack to the idle member");
+        if(route==Route::Enclosed) {
+            game.updateAiMilitaryForTesting(2,UINT32_MAX);
+            game.update(0,{});
+            check(game.militaryGroupsForTesting(2).front().targetId==int32_t(building) &&
+                  game.attackTargetForTesting(attacker)==building,
+                  "Fresh planning can select the same enemy building after releasing the retained order");
+        }
     }
     for(int jediType:{180,115}) {
         check(game.initScenario(scenario,&error),error.c_str());
