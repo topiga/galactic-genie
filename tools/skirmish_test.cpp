@@ -383,6 +383,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     if(!scenario.load(data,&error)) throw std::runtime_error(error);
     swgb::Game game(assets);
     if(!game.initScenario(scenario,&error,2,seed,lobbyMapId)) throw std::runtime_error(error);
+    game.setInitiallyExploredForTesting(false); // Normal reveal in the Windows comparison lobby.
     check(scenario.players[0].human && !game.aiRuleCountForTesting(1) &&
           game.aiRuleCountForTesting(2) && game.aiRuleCountForTesting(3),
           "Expected a human observer and two computer players in slots 2 and 3");

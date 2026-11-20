@@ -390,6 +390,13 @@ void foodNovaChecks() {
 }
 
 int main() {
+ // Original prefab validator at (10.5,10.5), with one tile in either owner sight mask.
+ swgb::GenieStartFootprint sightArea;
+ assert(swgb::genieStartFootprint(10.5f,10.5f,1,1,32,32,sightArea));
+ for(Point p : {Point{9,9},{10,10},{11,11},{12,12}})
+     assert(swgb::geniePlacementHasExploredTile(sightArea,[&](int x,int y){return Point{x,y}==p;})==(p.first!=12));
+ assert(!swgb::geniePlacementHasExploredTile(sightArea,[](int,int){return false;}));
+
  carbonSiteScores();
  const swgb::GenieStartFootprint footprint{0,0,1,1};
  int heights[2][2]={{1,6},{2,3}};

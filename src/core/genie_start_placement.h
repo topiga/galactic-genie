@@ -24,6 +24,15 @@ inline bool genieStartFootprint(float x,float y,float halfX,float halfY,
     return true;
 }
 
+// 48e635 / 615430 admit one currently visible or previously explored tile.
+template<class Explored>
+bool geniePlacementHasExploredTile(const GenieStartFootprint &area,Explored explored) {
+    for(int x=area.minX;x<=area.maxX;++x)
+        for(int y=area.minY;y<=area.maxY;++y)
+            if(explored(x,y))return true;
+    return false;
+}
+
 // 48e697 checks mode 3 against the original left column and last row.
 template<class Elevation>
 bool genieHillMode3Allows(const GenieStartFootprint &area,Elevation height) {

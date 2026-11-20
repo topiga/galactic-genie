@@ -2,6 +2,7 @@
 #include "game.h"
 #include "ai_unit_line.h"
 #include "../core/genie_random.h"
+#include "../core/genie_start_placement.h"
 #include "ai_prefab_grid.h"
 #include "ai_build_placement.h"
 #include <algorithm>
@@ -172,6 +173,7 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
         ~RestorePlacementUi(){game.localPlayer_=player;game.placementFailureCode_=failure;}
     } restore{*this,localPlayer_,placementFailureCode_};
     localPlayer_=player;
+    const auto sightMask=sharedSightMask(player);
     const auto result=aiScanBuildingPlacement(category,mapSize_,mapSize_,
         std::max(0,originX-extent),std::max(0,originY-extent),
         std::min(mapSize_-1,originX+extent),std::min(mapSize_-1,originY+extent),
@@ -183,7 +185,14 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
                 float(mapSize_)-(float(ox)+offset));
         },
         [&](float ox,float oy) {
-            // shortcut: Native placement validation uses the final snapped
+            GenieStartFootprint area;
+            if(!genieStartFootprint(ox,oy,unit.clearanceSize[1],unit.clearanceSize[0],mapSize_,mapSize_,area))
+                return false;
+            if(!initiallyExplored_ && !geniePlacementHasExploredTile(area,[&](int tx,int ty) {
+                const size_t tile=size_t(mapSize_-1-tx)*mapSize_+ty;
+                return tile<exploredTiles_.size() && (exploredTiles_[tile]&sightMask);
+            }))return false;
+            // shortcut: Native collision validation uses the final snapped
             // center; the original master callback receives(x+.5,y+.5).
             const float offset=width%2?.5f:0.f;
             const float nx=float(int(oy))+offset,ny=float(mapSize_)-(float(int(ox))+offset);

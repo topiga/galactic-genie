@@ -819,6 +819,7 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
     queueInstruction(conquest?"Conquest: defeat the enemy's units and buildings. Select units and buildings to issue orders.":
         "Destroy the enemy Command Center. Protect your own. Select units and buildings to issue orders.",12);
     refreshPowerFields();
+    refreshVisibility();
     return true;
 }
 

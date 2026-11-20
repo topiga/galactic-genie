@@ -77,6 +77,24 @@
         bool found=false;for(const auto &record:game.aiBuildPositionsForTesting(player).slots())
             if(record.prototype==109 && record.x==uint8_t(int(120-p[1])) && record.y==uint8_t(int(p[0])) && record.status==1)found=true;
         check(found,"RMS startup, AI installation and playable activation preserve owned admissions");}
+    // The only buildable island is within the AI search radius, outside P2's sight.
+    scenario.units.clear();
+    scenario.map.tiles.assign(64*64,{1,0});
+    for(int oy=30;oy<35;++oy) for(int ox=44;ox<49;++ox)
+        scenario.map.tiles[size_t(oy)*64+ox].terrain=0;
+    reset();
+    game.setInitiallyExploredForTesting(false);
+    check(game.spawnObjectForTesting(1,83,2,32,32)!=0,"Place P2's worker at the search origin");
+    check(game.spawnObjectForTesting(1,550,1,32,18)!=0,"Opponent sees the buildable island");
+    game.updatePaused(0,{});
+    check(game.chooseAiPrefabPositionForTesting(2,prefab,x,y,&error)==0,
+          "The opponent's sight cannot admit an unexplored prefab site");
+    const auto scout=game.spawnObjectForTesting(1,550,2,32,18);
+    game.updatePaused(0,{});
+    check(scout && game.moveObjectForTesting(scout,4,4),"Scout the island and leave it");
+    game.updatePaused(0,{});
+    check(game.chooseAiPrefabPositionForTesting(2,prefab,x,y,&error)==1 && y<=21 && y>=15,
+          "A previously explored island stays eligible after the scout leaves");
     std::puts("PASS: planned-position admission, completion, death, ownership, feedback, presets and session lifetime");
 }
 
