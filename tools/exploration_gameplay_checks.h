@@ -108,6 +108,15 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(visitedTurn && game.objectPosition(worker)==std::array<float,2>{3.5f,26.5f} &&
           game.explorationChildStatusForTesting(worker)==1,
           "Explorer traverses the recorded turn and completes at the goal tile centre");
+    check(game.moveObjectForTesting(worker,13,32) &&
+          game.spawnObjectForTesting(1,70,1,8.5f,31.5f) &&
+          game.issueExploreForTesting(worker,3,27,true),
+          "A prefab occupies the tile turn while the direct segment stays clear");
+    for (int i=0; i<600 && game.explorationChildStatusForTesting(worker)==0; ++i)
+        game.update(.075f,{});
+    check(game.explorationChildStatusForTesting(worker)==1 &&
+          game.objectPosition(worker)==std::array<float,2>{3.f,27.f},
+          "Explorer rejects the obstructed tile route and finishes the clear point move");
     // An all-water map has no reachable land tile; a building alone permits an approach path.
     for(auto &tile:scenario.map.tiles)tile.terrain=1;
     check(game.initScenario(scenario,&error),error.c_str());
