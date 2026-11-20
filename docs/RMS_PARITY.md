@@ -8976,3 +8976,51 @@ successful run byte-for-byte. The military regressions, full skirmish
 checks and 60-frame desktop smoke test passed. Local reference materials
 are in the windows-reference directory under seed2-fort-group,
 seed2-fort-ranked and seed2-fort-rescue-probe-group.
+
+### Which target follows the seed 2 Fortress
+
+The first fresh ranking after enabling retained-target validation at 9,480 s
+occurred at **9,483.045 s**. The native group chose P3's Medic 3048. We
+replayed the decision in the local Windows executable using P2's captured
+knowledge and group state. The original candidate filter (0x5934a9)
+admitted the same 104 candidates in the same order from 1,396 resolved,
+active known-object records. The original metric builder (0x592430),
+scorer (0x592980) and ordering routine (0x592c30) reproduced all 104
+native scores and their complete order. This used the captured damage,
+reload, threat, position, visibility and diplomacy inputs. Both 53-bit
+and 64-bit x87 precision reproduced the metrics; forcing 24-bit precision
+changed some low bits without changing the order.
+
+| Rank | Target | Estimated kill time (s) | Distance to footprint (tiles) | Score |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Medic 3048 at (11.5, 79.5) | 4.409 | 78.396 | 84.956 |
+| 2 | Medic 3049 at (11.5, 80.0) | 4.409 | 78.834 | 84.768 |
+| 21 | Fortress 2524 at (14, 74) | 108.486 | 69.928 | 38.582 |
+
+Both Medics had 55 HP and identical combat metrics. Distance broke the
+tie between them. The Fortress was closer but much slower for these four
+attackers to destroy. The three targets were in the same priority bucket.
+The original orders by bucket before comparing scores inside it, so a wall
+with a higher numerical score can still come later. The five-record native
+regression retains the full set's normalization extrema and checks scores
+and order against an independent reduced run of the original scorer.
+
+In the stalled-position replay the group alternated between gathering and
+fresh orders on 3048. The four remained enclosed, with 14,618 attacks
+landed through the last sample at 10,180 s. From the beginning of the
+scenario, P2 won at 6,893.603 s with 7,794 landed attacks. The full fresh
+match log was byte-identical to the preceding run.
+
+The original path-selection pass (0x593938) also selected 3048. This
+separate reconstruction used the captured 120×120 terrain raster, the
+four member footprints, and 228 candidate or player-building objects at
+their recorded positions. After releasing the Fortress, the original
+selector consumed the original ranked order. The direct path failed;
+virtual 0x238's blocker fallback succeeded, returning the Medic. The
+fixture substitutes footprint-matched object masters and omits unrelated
+scenery. Neither this result nor the ranking replay is a claim that a
+separate Windows match reaches the same world state.
+
+Local evidence: seed2-fort-rescue-probe-rank-geo.log,
+seed2-rank-world.log, seed2-replan-original-rank.json,
+seed2-original-rank-result.log, seed2-rank-select.log and seed2-rank-duel.log.
