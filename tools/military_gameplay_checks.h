@@ -227,7 +227,9 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
             check(!game.attackTargetForTesting(one) && !game.attackTargetForTesting(two),"Deferred group Stop clears both attacks");
         }
     }
-    for(bool disconnected:{false,true}) {
+    enum class Route { Open, Water, Enclosed, Opening };
+    for(Route route:{Route::Open, Route::Water, Route::Enclosed, Route::Opening}) {
+        const bool disconnected=route==Route::Water || route==Route::Enclosed;
         check(game.initScenario(scenario,&error),error.c_str());
         const auto attacker=game.spawnObjectForTesting(1,329,2,20,20);
         const auto building=game.spawnObjectForTesting(1,109,1,24,20);
@@ -236,10 +238,17 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
         game.updateAiMilitaryForTesting(2,UINT32_MAX);game.update(0,{});
         check(game.attackTargetForTesting(attacker)==building,"Initial group attack reaches the actor");
         check(game.stopUnitForTesting(attacker),"Stop member without removing its group target");
-        if(disconnected) {
+        if(route==Route::Water) {
             check(game.moveObjectForTesting(building,45,20),"Retained building crosses terrain regions");
             for(int y=0;y<64;++y)for(int x=30;x<=34;++x)
                 check(game.setTerrainForTesting(x,y,1),"Create full water separator for land route");
+        } else if(route==Route::Enclosed || route==Route::Opening) {
+            check(game.moveObjectForTesting(building,45,20),"Move target beyond the enclosure");
+            check(game.spawnObjectForTesting(1,83,2,48,20),"Keep the distant target visible to the group");
+            for(int dx:{-4,0,4})for(int dy:{-4,0,4}) {
+                if((!dx && !dy) || (route==Route::Opening && dx==4 && !dy))continue;
+                check(game.spawnObjectForTesting(1,109,2,20+dx,20+dy),"Place friendly enclosure building");
+            }
         }
         game.updateAiMilitaryForTesting(2,UINT32_MAX);
         const auto &retained=game.militaryGroupsForTesting(2).front();

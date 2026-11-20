@@ -358,12 +358,11 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
             retained.groupFlags=group.flags;
             auto decision=retainAiGroupTarget(retained);
             if(decision==AiGroupTargetRetention::NeedsPath) {
-                // shortcut: Shared native direct-path/region provider replaces4bd560;
-                // unavailable same-region blocker/transport outcomes remain unsupported.
+                // 5a3372 rechecks the first member's route to the footprint with zero weapon clearance.
                 std::vector<std::array<float,2>> path;
                 const auto own=region(*first,*first),other=region(*first,*target);
                 if(own && other && *own!=*other)retained.pathResult=0;
-                else if(findPath(*first,target->x,target->y,path,target,group.targetRange))retained.pathResult=1;
+                else retained.pathResult=findPath(*first,target->x,target->y,path,target,0,true);
                 decision=retainAiGroupTarget(retained);
             }
             if(decision==AiGroupTargetRetention::Redispatch) {
