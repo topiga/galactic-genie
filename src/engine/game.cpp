@@ -1365,12 +1365,17 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                                      : source.rotation - kPi * 0.5f;
             const auto *effective=effectiveUnitForPlayer(source.player,part);
             const auto *standing=assets_.dat().graphic(effective->standingGraphic[0]);
-            // RMS import already accounts for constructor draws; scenario visual fields overwrite them.
-            if(!rmsCompletionOrder && effective->type>=dat::UT_Combatant &&
-               effective->type<=dat::UT_Creatable && genieGenericTroopController(effective->cls) &&
-               standing && standing->deltas.empty() && standing->soundId<0 && standing->angleSounds.empty())
-                genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
-            // shortcut: Delta/audio sprite construction and other controller families need their own original traces.
+            // RMS already accounts for these constructors. Scenario import restores the authored pose afterward.
+            if(!rmsCompletionOrder && standing) {
+                const bool deposit=effective->type==dat::UT_DeadFish && effective->cls>=29 && effective->cls<=31 &&
+                    !effective->speed && standing->sequenceType==6 && standing->frameCount==1;
+                const bool troop=effective->type>=dat::UT_Combatant && effective->type<=dat::UT_Creatable &&
+                    genieGenericTroopController(effective->cls) && standing->deltas.empty();
+                if(effective->type==dat::UT_EyeCandy && effective->cls==31)
+                    genieScenarioBaseFacetRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
+                else if((deposit || troop) && standing->soundId<0 && standing->angleSounds.empty())
+                    genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
+            }
             Object *object = addObject(part, source.player, partX, partY, facing, spawnId,
                                        initialFrame, hidden, source.garrisonedInId, spawnId != 0);
             if (object) {

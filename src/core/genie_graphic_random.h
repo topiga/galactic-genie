@@ -2,9 +2,13 @@
 #pragma once
 #include "genie_random.h"
 namespace swgb {
+// 54c44f chooses a base facet even when scenario import later restores the saved one.
+inline void genieScenarioBaseFacetRandom(uint32_t &state,uint8_t flags,int angles) {
+    if((flags&4) && angles>0)genieRandomDraw(state);
+}
 // Leaf standing graphic before generic AI creation; saved scenario frame/facing replace the results.
 inline void genieScenarioGraphicConstructorRandom(uint32_t &state,uint8_t flags,int angles) {
-    if((flags&4) && angles>0)genieRandomDraw(state); // 54c44f base facet
+    genieScenarioBaseFacetRandom(state,flags,angles);
     if(flags&4) {
         genieRandomDraw(state); // 423742 sprite base frame
         if(flags&1)genieRandomDraw(state); // 423c09/423c63 animated phase
