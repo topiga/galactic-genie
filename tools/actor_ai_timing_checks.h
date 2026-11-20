@@ -42,7 +42,7 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     check(scanned,"Integration crosses at least one idle scan");
     const auto before=game.idleClockForTesting(1);const auto owner=game.selectedActorOwnerForTesting();game.updatePaused(3,{});
     check(game.idleClockForTesting(1)==before&&game.selectedActorOwnerForTesting()==owner,"Pause freezes actor clock and owner scheduling");
-    for(int prototype:{349,217,66,102}) {
+    for(int prototype:{349,217,66,102,285,833,1365,1129,1249}) {
         auto wooded=scenario;
         auto tree=troop;tree.unitId=prototype;tree.player=0;tree.spawnId=2;
         wooded.units.insert(wooded.units.begin(),tree);wooded.nextUnitId=3;
@@ -50,11 +50,15 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         uint32_t rng=swgb::genieNormalSessionComputerConstructorState(1);
         swgb::geniePlayerConstructorRandom(rng); // remaining scenario owner
         swgb::genieRandomDraw(rng); // after player creation
-        swgb::genieRandomDraw(rng); // 5ce480 -> 54c454 on the static tree
-        if(prototype!=349) {
-            swgb::genieRandomDraw(rng); // static sprite frame
-            swgb::genieRandomDraw(rng); // movement heading
+        // Original owner factory entry/exit traces, including graphics and AI controller construction.
+        int draws=3;
+        switch(prototype) {
+        case 349: draws=1;break;
+        case 285: draws=6;break;
+        case 833: case 1249: draws=7;break;
+        case 1365: case 1129: draws=8;break;
         }
+        for(int i=0;i<draws;++i)swgb::genieRandomDraw(rng);
         const auto &master=assets.dat().civs[1].units[329];
         const auto *graphic=assets.dat().graphic(master.standingGraphic[0]);
         check(graphic!=nullptr,"Mounted trooper graphic exists");

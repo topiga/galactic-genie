@@ -1371,7 +1371,17 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                     !effective->speed && standing->sequenceType==6 && standing->frameCount==1;
                 const bool troop=effective->type>=dat::UT_Combatant && effective->type<=dat::UT_Creatable &&
                     genieGenericTroopController(effective->cls) && standing->deltas.empty();
-                if(effective->type==dat::UT_EyeCandy && effective->cls==31)
+                const int cls=effective->cls;
+                const bool animal=effective->speed>0 && (cls==1 || cls==4 || cls==5 || cls==60) &&
+                    standing->sequenceType==7 && standing->angleCount==8;
+                const bool holocron=cls==28 && !effective->speed && standing->sequenceType==4 && standing->angleCount==1;
+                if(!source.player && effective->type==dat::UT_Creatable && (animal || holocron) &&
+                   standing->deltas.empty() && standing->soundId<0 && standing->angleSounds.empty()) {
+                    genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
+                    // The Gaia action controller constructs three timers; hunt, predator and relic also construct a military timer.
+                    const int timers=cls==1 || cls==60 ? 3 : 4;
+                    for(int i=0;i<timers;++i)genieRandomDraw(legacyRandomState_);
+                } else if(effective->type==dat::UT_EyeCandy && effective->cls==31)
                     genieScenarioBaseFacetRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                 else if((deposit || troop) && standing->soundId<0 && standing->angleSounds.empty())
                     genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
