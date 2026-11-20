@@ -49,6 +49,19 @@ int main() {
     ranking = rankAiTargets(candidates);
     check(ranking && ranking->scores[2] != 100, "FLT_MAX sentinel prevents override");
 
+    // Seed 2 replan. These records retain the full candidate set's normalization extrema.
+    candidates = {
+        {4.40881729f, 518.75f, 78.8344116f, true, false, true, false}, // 3049
+        {108.486198f, 518.75f, 69.9277878f, true, false, true, false}, // 2524
+        {4.40881729f, 518.75f, 78.3957443f, true, false, true, false}, // 3048
+        {16.969698f, std::numeric_limits<float>::max(), 43.2648582f, true, true, true, true}, // 2465
+        {27.2108841f, std::numeric_limits<float>::max(), 101.643562f, false, false, true, false}, // 2808
+    };
+    ranking = rankAiTargets(candidates);
+    check(ranking && ranking->order == std::vector<size_t>{2, 0, 1, 4, 3} &&
+          ranking->scores == std::vector<float>{84.7677536f, 38.5819092f, 84.9556046f, 93.9656067f, 64.0456238f},
+          "Original group ranking favors the nearer medic and defers the higher-scoring wall");
+
     check(rankAiTargets({})->order.empty(), "empty input");
     check(!rankAiTargets({{1, 0, 0, true, false, true, false},
                           {1, 1, 0, true, false, true, false}}), "reject original undefined repeated-A division");
