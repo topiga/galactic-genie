@@ -4944,11 +4944,11 @@ At this milestone native commands still took effect immediately in the input
 phase. The subsequent command-dispatch section records the bounded queue
 integration; SDL multi-event coalescing remains unproven.
 
-AI's arbitrary0.25s timer is replaced by its original normal first/periodic gate:
-the first admitted call evaluates once, and the counter evaluates again on calls
-20,40,etc. Initial zero-time steps count; skipped and resume-rebase samples do
-not. This ports the normal local gate, not the original nonzero world+29 or
-network authority branches. Native economy/tactical policy remains separate.
+The original normal AI gate replaced the earlier 0.25 s timer. It evaluates
+on the first full controller call and then whenever the periodic counter
+reaches 20. The seed 2 recordings below establish owner-specific initial
+counters and the first eligible controller visit in fresh local play.
+Skipped host frames and resume rebases do not increment the counter.
 
 Actual executable controls establish234 player-wrapper cases and45 world-tail
 cases with controlled object/AI callbacks that invoke the real CRT generator.
@@ -9030,10 +9030,9 @@ seed2-original-rank-result.log, seed2-rank-select.log and seed2-rank-duel.log.
 Clone Campaigns ran the same Desert-layout scenario file as the native duel
 (SHA-256 `4f5e630aaf8d3c3695dc1fcc5decf2ce043672a7db24a28c01c344dbf4e8cffb`).
 Both opponents were Galactic Empire computers on Moderate, population 75,
-normal speed and normal map reveal. The recording's initial world RNG
-checkpoint was 15871. The native session used 24592, the session seed read
-in earlier Windows controls. The fresh recording verifies the layout and
-world checkpoint independently of that earlier session seed.
+normal speed and normal map reveal. The older native run used 24592, read from the Windows controller. The later
+results-screen check below identifies the active application seed and the world
+time of the recording's first RNG checkpoint.
 
 The first object-ID difference was already present after scenario import.
 Windows kept Gaia scenery object 0 at (118.5,37.5) and assigned ID 2109
@@ -9069,8 +9068,8 @@ carry a timestamp 150 ms after their recording position.
 | P2 food processor | 61.490 | (37,14) | 61.641 | (37,12) |
 
 The P3 prefab is the first remaining difference in these construction
-records. Windows already issued its initial P3 training and scout commands
-in the same batch as P2's prefab, then issued P3's prefab two clock steps
+records. Windows recorded its initial P3 training and scout commands
+in the same batch as P2's prefab, then recorded P3's prefab two clock steps
 later. Substituting the recorded world checkpoint in an isolated native
 control matched P3's first two sites and food processor, but moved P2's
 first site to (46,4). The shipped engine uses its own RNG sequence.
@@ -9104,3 +9103,115 @@ Local evidence includes `seed2-build-end.mg1` (SHA-256
 `57c317dc01a31a50d1e2ccbd6ba2d6962fa2019f4b2fa127582b631a6808683e`),
 `seed2-build-end.orders.csv`, `seed2-build-score.jpg`, the original saves,
 `seed2-build-pocket-comparison.png` and `seed2-build-final-sight-duel.log`.
+
+### Seed 2 prefab scheduling and scenario constructor RNG
+
+The Windows results screen retained world time 3,920,267 ms. The application
+field written by normal startup at 0x61e054 contained session seed **474**,
+and its map seed was **2**. The controller's separate retained seed was
+24592. The recording header stored current/previous/delta milliseconds
+150/0/150, world checkpoint 15871, and next object ID 2109. The first save
+at 6,606 ms contains both original foundations, 2109 and 2110.
+
+Recording reads the current world time at 0x432745 and passes it, together
+with each dequeued command, to the writer at 0x4328a5. P2's prefab command
+at (48,4) has world timestamp 300 ms. P3's at (15,73) has timestamp 451 ms.
+Their offsets on the recording clock are 150 and 301 ms. The timestamps
+describe queue dispatch. The exact earlier call that selected a site and
+its incoming CRT state are absent from the order records.
+
+Native construction now uses the shared world tactical budget. Exhaustion
+preserves the owner and its phase. Completing phase 23 can admit the
+next computer within the same step. Phase 17 starts a site search and
+phase 18 resumes it. Original 0x589740 allows the first column even when
+the budget is already spent, then checks elapsed host time before each
+subsequent column. The saved scoring grid, best tile, best score and next
+column survive a yield. Placement validation and tie draws execute in the
+current owner callback. The PER evaluation counter remains independent.
+Several tactical bodies, including military planning and civilian work,
+still have native scheduling or incomplete implementations.
+
+The seed-2 scenario imports 1,802 carbon deposits (217), 36 nova (66),
+22 ore (102) and 10 timber trees (350). Local executable controls entered
+the original scenario factory at 0x5ce480 with the decoded masters. Each
+deposit drew at 0x54c44f, 0x423742 and 0x4a099a. Timber drew only at
+0x54c44f. Modeled boundaries included allocation, spatial/owner callbacks
+and renderer invalidation. The native import now consumes those **5,590**
+constructor draws before restoring scenario appearance. The regression
+checks the next troop's constructor timer for each deposit and static timber.
+
+On the updated native opening, an uninterrupted original x86 scan supplied
+with native inputs reproduced both sites, scores and final RNG states.
+P2 used 23 tie draws, selected (46,4), score 240, and finished at
+2085909036. P3 used 11 draws, selected (13,73), score 240, and finished
+at 831265485. These are controlled scanner results. In five normal native
+openings using the recording clock aligned to world time, all P2 foundations
+appeared at (46,4) at 150 ms. Four P3 foundations appeared at (14,73) at
+150 ms and one at (13,73) at 300 ms. The wall-clock budget can split the
+scan across different owner RNG sequences. The historical original's exact
+per-phase wall times and the remaining upstream RNG differences are open.
+
+A second offline control held only P3's site search until a chosen owner
+update. At world times 0, 150, 300, 376 and 451 ms its first sites were
+(14,73), (13,73), (13,73), (15,73) and (14,73), respectively. At 376 ms
+the scan entered with CRT state 1204004979. The native scan and the
+original x86 scan on the same inputs both selected (15,73), consumed 11
+tie draws and ended at 1929293436. The native foundation then appeared
+at 451 ms. This reproduces the observed P3 location and timing by changing scheduling
+alone. The control is local to the experiment. The game's scheduler uses
+its shared budget for all players.
+
+The original tactical serializer writes phase (+0x1484), three continuation
+cursors (+0x1618..+0x1620) and the last successful construction timestamp
+(+0x1634) in the sequence at 0x59eeb8..0x59ef39. In the 150 ms recording
+header, P2 had phase 0 and a successful request at 150 ms. P3 had phase
+18 and last success 0. In the 6,606 ms save both had returned to phase 0,
+and their last successful requests were still the first prefabs, at 150
+and 376 ms respectively. The 300 and 451 ms order timestamps are the
+following command drains. This pins down the original scheduling difference
+independently of looking for matching coordinates.
+
+The original can also suspend before the site scan. The dispatcher at
+0x58eb30 processes grid initialization, known resources, terrain, owned
+buildings, known buildings and wall plans. The resource iterator saves
+the next record on timeout (0x58c822). Terrain saves the next column
+(0x58cb17) within the candidate rectangle expanded by two tiles.
+Native now preserves those stages and consumes the SN168 placement draw
+before grid work, once per request. A zero-budget regression exercises
+each resume boundary and checks the site and final RNG against a continuous
+search through the same world state.
+
+The original controller constructor seeds its periodic rule counter with the
+owner ID at 0x595009. The serializer writes that counter at 0x595fed, then
+its last update time at 0x59600b. The intervening module's save method
+(0x5b2910) writes no bytes. This gives two independent clock checks:
+
+| World time | Positive updates | P2 counter | P3 counter |
+|---:|---:|---:|---:|
+| 150 ms | 1 | 3 | 4 |
+| 6,606 ms | 86 | 8 | 9 |
+
+Both rows equal (owner ID + positive updates) modulo 20. P2's successful
+request at 150 ms also identifies which opening frame admitted the full
+controller. Native local startup now retains the zero-time world step and
+owner RNG wrapper, and begins full computer evaluation on the first positive
+step. Direct simulation steps and RMS construction prepasses remain explicit.
+
+Five ordinary native openings with session seed 474 and the aligned world
+clock put P2's first foundation at (38,13) at 300 ms. P3 appeared at
+(14,73) at 300 ms four times and at (13,73) at 376 ms once. At 150 ms the
+native world checkpoint was 10096 versus 15871 in the recording header.
+With P3's scan held until 376 ms, the independent x86/native result above
+still reproduced (15,73) and its 451 ms foundation. The ordinary runs used
+the host clock and their own RNG. The exact original cutoff within the
+placement grid and the original scanner entry RNG are still unknown.
+
+At the Windows finish of 3,920.267 s the bounded native rerun still had
+both Command Centers, 19/29 workers, 21/47 population and 3,399 landed
+attacks. The original finished with a P3 victory.
+
+A second ordinary run played to completion. It followed the recorded
+intervals through 3,920.267 s, then reused them after the end of the
+recording. P3 destroyed P2's Command Center at 5,443.050 s, after
+10,875 landed attacks. That is 25 min 22.783 s later than the original
+P3 victory. The tactical host-time budget can change a match between runs.
