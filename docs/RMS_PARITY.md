@@ -8921,3 +8921,58 @@ order at each 20 s sample. With both fixes all four had released it at
 9,600 s, but were ordered onto the Fortress again by 10,180 s. The hit
 count stayed at 14,618 in both runs. The fresh-match victory therefore
 does not imply that the old workerless armies can escape their buildings.
+
+### Seed 2 group orders inside the home enclosure
+
+The comparison ran the Windows executable's retained-target controller
+(0x5a31c0), its direct path query (0x4bd560) and the ranked candidate
+loop (0x593938). The retained check uses the first valid member, with zero
+weapon clearance. For a live hostile building and group flags 41, a failed
+path clears the target and initialization and returns the group to gather
+state 1 without a Stop. A successful path keeps state 2 and emits one
+forced opcode 2 attack order.
+
+The 32×32 reference fixture used the four recorded unit positions, collision
+radii and terrain restrictions, translated to a flat local map. Nearby
+friendly buildings used the recorded footprint sizes on Command Center
+masters. An enemy Command Center represented the distant Fortress outside
+the enclosure. Lookup, diplomacy, visibility and command emission were
+controlled; the building registration, path solvers and group decisions
+ran in the executable. This tests the enclosure independently of the rest
+of the battlefield and its candidate scores.
+
+| Reference control | Closed pocket | Building 2657 omitted |
+| --- | --- | --- |
+| Direct retained-target query from each of the four positions | All four failed | All four succeeded |
+| Idle group with the target already assigned | Cleared target, state 1, no dispatch | Kept target, state 2, forced attack |
+| Fresh ranking with the building as the only candidate | Selected it via the blocker fallback | Selected it directly |
+
+The closed-pocket ranked result also held with weapon range inputs 4 and 8.
+The original therefore permits a group to release a target and later receive
+it again while its members remain enclosed. Native retention previously
+accepted partial paths and used the group's weapon clearance. The shared
+retained-target check now requires a complete path to the footprint. The
+asset-backed tests cover an open approach, a water separator, a closed
+friendly enclosure, reopening the lane, and a fresh planning cycle that
+can select the same building. The native ranked path provider still
+approximates the original blocker-list solver.
+
+In the paired native replays, P2 group 200 had exactly members 2607, 2615,
+2625 and 2668, with 2607 first. Both runs reached 9,480.04 s with target
+2524, identical member positions and 14,618 landed attacks. The control
+group retained 2524 at every 20 s sample through 10,180 s, including samples
+where the members had released their individual attack orders. With the
+retention fix enabled at 9,480 s, the group had cleared its target and
+returned to state 1 by 9,500.01 s. At 9,520.06 s it held target 3048.
+Later samples alternated between gathering and attacking 3048. The four
+stayed enclosed and the hit count remained 14,618. The original control
+used a single ranked candidate; it establishes that another planning pass
+can reselect a blocked target, but does not identify which candidate the
+full Windows match would rank first.
+
+A fresh seed 2 replay ended in P2 victory at 6,893.603 s with 7,794 landed
+attacks. Every periodic report and the final report matched the preceding
+successful run byte-for-byte. The military regressions, full skirmish
+checks and 60-frame desktop smoke test passed. Local reference materials
+are in the windows-reference directory under seed2-fort-group,
+seed2-fort-ranked and seed2-fort-rescue-probe-group.
