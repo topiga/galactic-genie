@@ -202,7 +202,44 @@
     }
     check(recoveryAttempted,"Failed mutual yielding must allow the existing detour recovery to run");
 }
+static void attackDetourProgressChecks(swgb::Assets &assets) {
+    swgb::Scenario scenario;
+    scenario.map.width=scenario.map.height=64;
+    scenario.map.tiles.resize(64*64);
+    scenario.playerSlotCount=2;
+    scenario.nextUnitId=1;
+    scenario.civilizations.fill(1);
+    for (int i=0; i<2; ++i) {
+        auto &player=scenario.players[i];
+        player.active=player.human=true;
+        player.civilization=1;
+        player.diplomacy.fill(3);
+        player.diplomacy[i+1]=0;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scenario,&error),error.c_str());
+    // The attacker can only exit west, away from the target to its east.
+    for (int y=20; y<=40; ++y)
+        game.spawnObjectForTesting(1,117,1,23.5f,y+.5f);
+    for (int x=10; x<23; ++x) {
+        game.spawnObjectForTesting(1,117,1,x+.5f,20.5f);
+        game.spawnObjectForTesting(1,117,1,x+.5f,40.5f);
+    }
+    const auto attacker=game.spawnObjectForTesting(1,993,1,19.5f,30.5f);
+    const auto target=game.spawnObjectForTesting(1,70,2,38,30);
+    const auto observer=game.spawnObjectForTesting(1,83,1,38,27);
+    game.setAttackModeForTesting(observer,3);
+    check(attacker && target && observer && game.issueAttackForTesting(attacker,target),"Issue attack through a walled pocket");
+    const float hp=game.objectHitPoints(target);
+    for (int tick=0; tick<1200 && game.objectHitPoints(target)==hp; ++tick)
+        game.update(.05f,{});
+    check(game.objectHitPoints(target)<hp && !game.combatStats().attackApproachRetries,
+          "Attacker follows its detour to firing range without rotating the attack slot");
+}
+
 [[gnu::noinline]] static void dynamicDetourGameplayChecks(swgb::Assets &assets) {
+    attackDetourProgressChecks(assets);
     circularObstacleDetourChecks(assets);
     siegeExitChecks(assets);
     failedYieldRecoveryChecks(assets);

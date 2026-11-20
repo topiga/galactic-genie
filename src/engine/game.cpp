@@ -16279,6 +16279,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             }
             if (moved) {
                 if (!blocker) o.blockerId = 0;
+                // A clear step along the pursuit path may lead away from the target.
+                if (o.attackTargetId && staticOk && !blocker && dist > 0 && step > 0)
+                    o.attackStallTime = 0;
                 o.x = nextX;
                 o.y = nextY;
                 o.facing = std::atan2(dy, dx);
