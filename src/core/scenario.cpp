@@ -331,7 +331,15 @@ void readScenarioObjects(ByteReader &reader, Scenario &scenario) {
     const uint32_t playerCount = reader.u32();
     if (playerCount < 2 || playerCount > 16) throw FormatError("invalid secondary scenario player count");
     const size_t recordCount = playerCount - 1;
+    // Secondary camera/diplomacy records include unused editor slots.
     scenario.playerSlotCount = uint32_t(recordCount);
+    if(scenario.enabledPlayerCount && scenario.enabledPlayerCount<recordCount) {
+        scenario.playerSlotCount=scenario.enabledPlayerCount;
+        for(size_t i=scenario.playerSlotCount;i<recordCount;++i)
+            if(scenario.players[i].active)scenario.playerSlotCount=uint32_t(i+1);
+        for(const auto &unit:scenario.units)
+            if(unit.player<=recordCount)scenario.playerSlotCount=std::max(scenario.playerSlotCount,uint32_t(unit.player));
+    }
     for (size_t player = 0; player < recordCount; player++) {
         ScenarioPlayer &state = scenario.players[player];
         sizedString16(reader);
