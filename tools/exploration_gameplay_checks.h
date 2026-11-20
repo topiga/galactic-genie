@@ -34,6 +34,16 @@ static void tacticalAttackGameplayChecks(swgb::Assets &assets) {
 }
 
 static void explorationGameplayChecks(swgb::Assets &assets) {
+    using Tiles = std::vector<std::array<int,2>>;
+    check(swgb::openPointRoute(128,32,13,37,3)==Tiles{{32,8},{37,3}},
+          "Seed 2 scout keeps the original tile turn");
+    check(swgb::openPointRoute(32,8,13,13,4)==Tiles{{12,9},{12,5},{13,4}} &&
+          swgb::openPointRoute(32,18,3,13,13)==Tiles{{13,8},{13,13}} &&
+          swgb::openPointRoute(32,13,13,23,8)==Tiles{{18,8},{23,8}},
+          "Original point-search ties and first discovery across directions");
+    check(swgb::openPointRoute(32,8,13,20,13)==Tiles{{20,13}} &&
+          swgb::openPointRoute(32,8,13,32,13).empty(),
+          "Straight tile route and map bounds");
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
     scenario.nextUnitId=1;scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
@@ -87,6 +97,17 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(game.explorationStateForTesting(worker)==-1&&game.explorationChildStatusForTesting(worker)==-1,
           "Attack cancels exploration parent and child");
     game.stopUnitForTesting(worker);
+    check(game.moveObjectForTesting(worker,13,32) && game.issueExploreForTesting(worker,3,27,true),
+          "Issue the recorded long scout order in native map axes");
+    bool visitedTurn=false;
+    for (int i=0; i<600 && game.explorationChildStatusForTesting(worker)==0; ++i) {
+        game.update(.075f,{});
+        const auto position=game.objectPosition(worker);
+        if(std::hypot(position[0]-8.5f,position[1]-31.5f)<.10f) visitedTurn=true;
+    }
+    check(visitedTurn && game.objectPosition(worker)==std::array<float,2>{3.5f,26.5f} &&
+          game.explorationChildStatusForTesting(worker)==1,
+          "Explorer traverses the recorded turn and completes at the goal tile centre");
     // An all-water map has no reachable land tile; a building alone permits an approach path.
     for(auto &tile:scenario.map.tiles)tile.terrain=1;
     check(game.initScenario(scenario,&error),error.c_str());

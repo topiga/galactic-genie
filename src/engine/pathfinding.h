@@ -14,9 +14,8 @@
 //
 // The original searches a 4-level quadtree of 1/2/4/8-tile blocks and emits
 // waypoints where the straight line to the next block crosses a block edge.
-// Here the same result is produced with a flat tile search followed by
-// line-of-sight smoothing, which is simpler and gives identical routes on
-// open ground.
+// Native uses a flat search for obstructed paths. The local point planner
+// below retains changes of direction on open ground.
 #pragma once
 
 #include <array>
@@ -25,6 +24,9 @@
 #include <vector>
 
 namespace swgb {
+
+// Original map axes. Returns centres at changes of direction, start excluded.
+std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty);
 
 struct PathGoal {
     float x = 0, y = 0;         // target centre (world tiles)

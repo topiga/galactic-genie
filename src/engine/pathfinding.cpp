@@ -8,6 +8,81 @@
 
 namespace swgb {
 
+// 0x4bd6a0 and 0x4be980. Equal-score heap ordering affects the sight along a route.
+std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty) {
+    const auto inside = [size](int x, int y) { return x >= 0 && x < size && y >= 0 && y < size; };
+    if (size > 255 || !inside(sx, sy) || !inside(tx, ty) || (sx == tx && sy == ty)) return {};
+    constexpr int dx[] = {-1,0,1,1,1,0,-1,-1}, dy[] = {-1,-1,-1,0,1,1,1,0};
+    constexpr unsigned backwardDirections[] = {0x38,0x70,0xe0,0xc1,0x83,0x07,0x0e,0x1c,0};
+    const auto distance = [&](int x, int y) {
+        int a = std::abs(tx-x), b = std::abs(ty-y);
+        return 16 * std::abs(a-b) + int(0.5 + 16.0 * 1.4142 * std::min(a,b));
+    };
+    struct Node {int x, y, score;};
+    // One-based heap. The original promotes new entries on a tie and picks the left child on a tie.
+    std::vector<Node> heap{{0,0,0}, {sx,sy,distance(sx,sy)}};
+    std::vector<int> scores(size*size, std::numeric_limits<int>::max());
+    std::vector<uint8_t> direction(size*size, 8);
+    scores[sy*size+sx] = distance(sx,sy);
+    while (heap.size() > 1) {
+        const Node current = heap[1];
+        int x = current.x, y = current.y;
+        const Node last = heap.back();
+        heap.pop_back();
+        if (heap.size() > 1) {
+            int hole = 1;
+            const int count = int(heap.size())-1;
+            // Keep the original strict half-count bound during removal.
+            while (hole < count/2) {
+                int child = hole*2;
+                if (child < count && heap[child+1].score < heap[child].score) ++child;
+                if (last.score < heap[child].score) break;
+                heap[hole] = heap[child];
+                hole = child;
+            }
+            heap[hole] = last;
+        }
+        const int from = y * size + x;
+        const int prev = direction[from];
+        const int travelled = scores[from] - distance(x,y);
+        for (int d=0; d<8; ++d) {
+            const int nx = x + dx[d], ny = y + dy[d];
+            if ((backwardDirections[prev] & (1u<<d)) || !inside(nx,ny) || (nx==sx && ny==sy)) continue;
+            const int cost = travelled + distance(nx,ny) +
+                       (dx[d] && dy[d] ? 23 : 16) + (prev != d);
+            const int to = ny * size + nx;
+            if (cost >= scores[to]) continue;
+            scores[to] = cost;
+            direction[to] = uint8_t(d);
+            // The original reconstructs as soon as a neighbour reaches the goal.
+            if (nx == tx && ny == ty) break;
+            int hole = int(heap.size());
+            heap.push_back({nx,ny,cost});
+            while (hole > 1 && cost <= heap[hole/2].score) {
+                heap[hole] = heap[hole/2];
+                hole /= 2;
+            }
+            heap[hole] = {nx,ny,cost};
+        }
+        if (direction[ty*size+tx] != 8) {
+            int traceX = tx, traceY = ty;
+            std::vector<std::array<int,2>> points;
+            int previous = 8;
+            while (traceX != sx || traceY != sy) {
+                const int d = direction[traceY * size + traceX];
+                if (d == 8) return {};
+                if (d != previous) points.push_back({traceX, traceY});
+                traceX -= dx[d];
+                traceY -= dy[d];
+                previous = d;
+            }
+            std::reverse(points.begin(), points.end());
+            return points;
+        }
+    }
+    return {};
+}
+
 void TilePathfinder::build(int size, const std::function<bool(int, int)> &passable,
                            const std::function<bool(int, int, int)> &edgeClear) {
     size_ = std::max(0, size);

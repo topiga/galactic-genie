@@ -12784,12 +12784,29 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
             }
         }
     }
-    // Straight line when nothing static is in the way (the original also
-    // walks directly when the target is in line of sight), otherwise ask the
-    // tile pathfinder for a route to the goal (region).
+    // Use the open-ground route when the goal is a clear point.
     if (!goalObject && staticPassableAt(object, targetX, targetY) &&
         segmentClear(object, object.x, object.y, targetX, targetY)) {
         object.path.assign(1, {targetX, targetY});
+        // 0x4a4d55 caps the short local search at ten tiles. Validate every longer tile leg.
+        if (object.explorationChild.present && !isAirUnit(object) && object.moveBestDistance > 10.f) {
+            const auto turns = openPointRoute(mapSize_, int(mapSize_-object.y), int(object.x),
+                                              int(mapSize_-targetY), int(targetX));
+            std::vector<std::array<float,2>> route;
+            float x = object.x, y = object.y;
+            for (const auto &tile : turns) {
+                float nx = tile[1]+0.5f, ny = mapSize_-tile[0]-0.5f;
+                if (!segmentClear(object,x,y,nx,ny)) break;
+                route.push_back({nx,ny});
+                x = nx;
+                y = ny;
+            }
+            if (!route.empty() && route.size()==turns.size()) {
+                object.path = std::move(route);
+                object.targetX = x;
+                object.targetY = y;
+            }
+        }
     } else if (!findPath(object, targetX, targetY, object.path, goalObject,
                          clearance)) {
         object.path.clear();
