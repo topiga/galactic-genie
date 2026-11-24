@@ -9531,3 +9531,45 @@ differently from this Windows opening. P2's prefab was at (48,4) throughout.
 In the two-foundation branch, P3's was at (15,73). The first visible RNG
 difference follows the earlier queueing of P3's foundation. The trace
 does not justify changing its constructor or forcing a specific column.
+
+### Idle Command Center target search at 1202 ms
+
+The Windows debugger caught the human observer's Command Center (2102,
+master 109) making an empty target search before the player wrappers. The
+controller at 5b79e0 sets a base interval of 1000 ms. Its call to 41e410
+sets the deadline to 750 plus the next draw modulo 500. The owner update
+checks accumulated elapsed time strictly against that deadline. The lookup
+at 41a169 calls 419ee0, which saves one draw and restores it as the seed.
+
+The debugger restart had a different incoming world seed. Independently,
+applying the traced lookup to the passive recording's incoming 7552,
+then applying the three owner wrappers and the world tail, reproduces the
+recorded 21568 / 1413518720. The native importer already consumed the
+constructor draw, but discarded its value. Imported completed Command
+Centers now use that interval for their idle target search. A human-owned
+fixture checks both RNG states through repeated empty searches.
+
+In 40 fresh ordinary release openings, nine matched all 14 sampled world
+and CRT values through 1202 ms. Those nine reached 4525 / 296584873 at
+1278 ms, versus 27497 / 3949572770 on Windows. Nineteen first diverged
+at 300 ms and twelve at 451 ms. The controller-state comparison above
+remains necessary even when all sampled RNG values match.
+
+A further live debugger run reproduced the incoming seed 21568 at 1278 ms.
+On P2's turn, both traces agree through Command Center 1955's secondary
+timer and target lookup. Windows then renewed prefab 2109's timer. Native
+first renewed worker 1958's timer (last reset 102 ms, interval 1151 ms).
+The worker had no native movement, construction or resource order. Removing just this
+extra draw in the arithmetic reproduces both Windows exit values. The
+trace does not establish the worker's corresponding Windows task state.
+
+P3 destroyed P2's Command Center at 10500.357 s in the full native rerun,
+after 24221 landed attacks. The recorded Windows P3 finish was 3920.267 s.
+The native runner repeated recorded world intervals after that finish.
+The previous native finish was 6157.215 s. Each figure describes one game
+with host-timed AI scheduling.
+
+The 60-frame rendering, effects and streamed-music smoke test passed. The
+skirmish suite passed 137 groups before its existing 900 s compact-victory
+deadline failed. With an extended cutoff, the compact AI won at 918.267 s
+on the explored map and 941.700 s with fog.
