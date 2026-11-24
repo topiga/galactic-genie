@@ -9328,3 +9328,37 @@ Windows intervals. The extended run repeated those intervals after that
 point. The opening fix improved the first-update RNG and both prefab
 sites, while this particular full match finished later than the previous
 native run.
+
+### Live prefab foundation and builder role, Desert 2
+
+Checking the two sprite pointers from the Windows factory trace separated
+the building's draws from its worker's. Graphic 883 is the standing prefab
+(flags 6, one angle). Its facet and sprite take one draw each, then
+418320 takes three for the building controller. The final sprite is
+graphic 7066, the worker's builder-role standing graphic (flags 7, eight
+angles). Its base frame and animation phase take one draw each. A builder
+role switch also changes the worker's animation, so native assignment now
+uses the existing sprite reset. A foundation without a builder takes five
+draws. The integration check assigns a new builder and then reuses it for
+another foundation to distinguish those paths.
+
+| Session 474, column-5 pause | Windows world / CRT | Native world / CRT |
+|---|---:|---:|
+| 150 ms, P3 search suspended | 15871 / 1040125636 | 15871 / 1040125636 |
+| 300 ms, P2 foundation at (48,4) | 28152 / 1845028529 | 28152 / 1845028529 |
+| 376 ms, P3 foundation at (15,73) | 29225 / 4062785647 | 27468 / 3947646653 |
+
+The Windows values come from the fixed-seed passive capture at frame end.
+The native comparison reproduced the Windows search deadline at column
+5. The full-match runner uses the ordinary host-time construction budget.
+
+The ordinary seed-2 rerun finished at 3757.217 s with P2 destroying P3's
+Command Center after 7639 landed attacks. Windows finished at 3920.267 s
+with P3 winning, 163.050 s later. This native run ended inside the original
+recorded clock. The previous native run took 11179.727 s and P3 won.
+These are individual match outcomes under host-timed AI scheduling.
+
+The desktop smoke test passed. The skirmish suite reported 137 passing
+groups before its idle-opponent time assertion failed. Separate compact
+fixture runs reached victory at 919.467 s (explored) and 916.233 s
+(standard). The existing deadline is 900 s.
