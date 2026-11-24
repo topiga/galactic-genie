@@ -9408,3 +9408,56 @@ The desktop smoke test passed. The skirmish suite reported 137 passing
 groups before the existing 900 s compact-match assertion failed. Separate
 runs on the explored and standard compact maps ended in AI victories at
 926.100 s and 921.333 s, respectively.
+
+### Scout Stop and herd capture at 451 ms (Desert 2, session 474)
+
+The Windows command trace showed both scouts receiving a tactical gather move
+(724) with destination (-1,-1,-1) and range 4. The movement action retained
+those coordinates during preparation. At 451 ms, Stop (opcode 1) cleared
+each movement action before that scout received its exploration order (705).
+Objects 1963 and 1964 each changed from walking graphic 6503 to standing
+graphic 6500. Each change consumed two CRT draws before Gaia's update.
+Stopping an actor already showing its standing graphic preserved the sprite.
+
+The original phase 7 routine (5ab090) samples existing group members for
+gather destinations before it fills vacancies. A new group therefore retains
+the constructor's unset destination on its first pass. The native controller
+now samples its first recruit on the next admitted turn. It retains the
+walking graphic while the unset movement request is pending. Route solving
+for an unset destination beyond that pending state remains unverified.
+
+Windows also captured neutral Banthas recursively. After the first transfer,
+5657f0 scans visible tiles in a clipped three-tile square, with original X
+as the outer loop. A newly owned animal gains its recipient's line of sight
+and can immediately reveal another neutral animal. Both engines transferred
+2023, 2024, 2022 and 2025 in that order. On P3's scheduled turn, each animal
+changed from walking graphic 5 to standing graphic 1 before its sight report.
+The native initial captor choice and the AI order to bring livestock home
+still use the existing distance-based policies.
+
+| World time | Windows checkpoint / CRT | Native matched opening |
+|---|---:|---:|
+| 150 ms | 15871 / 1040125636 | 15871 / 1040125636 |
+| 300 ms | 28152 / 1845028529 | 28152 / 1845028529 |
+| 376 ms | 29225 / 4062785647 | 29225 / 4062785647 |
+| 451 ms | 21980 / 1440484358 | 21980 / 1440484358 |
+| 526 ms | 32668 / 2140948907 | 17192 / 1126741300 |
+
+The Windows values come from passive sampling. Separate debugger restarts
+identified the command and sprite callbacks. Host-time budgets changed
+which opening these restarts took. In 20 release openings with the recorded
+clock and ordinary placement budgets, five matched all four checkpoints
+through 451 ms. All five placed P2's prefab at (48,4) at 300 ms and P3's
+at (15,73) at 376 ms. Fourteen placed both prefabs at 300 ms. One reached
+the 376 ms checkpoint and diverged at 451 ms.
+
+In the ordinary full-match rerun P3 destroyed P2's Command Center at
+6946.610 s after 13,247 landed attacks. P3 won the Windows recording at
+3920.267 s. The native match ran 3026.343 s longer, repeating recorded
+clock intervals after the recording ended. The preceding native finish
+was 5027.182 s. These figures compare individual runs.
+
+The desktop smoke test passed all 60 frames, including effects and streamed
+music. The skirmish suite reached the existing 900 s compact-match limit
+after 137 passing groups. With a longer observation window the AI won the
+explored compact map at 918.267 s and the standard map at 941.700 s.
