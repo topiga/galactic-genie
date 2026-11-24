@@ -5109,7 +5109,8 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         gid = base.constructionGraphic;
     if (o.felled && base.dyingGraphic >= 0)
         gid = base.dyingGraphic;
-    if (o.state == State::Walk) {
+    if (o.state == State::Walk || (o.tacticalMovement.present && o.tacticalMovement.state == 4 &&
+                                   o.tacticalMovement.destinationX == -1.f && o.tacticalMovement.destinationY == -1.f)) {
         const dat::Task *task =
             o.carriedAmount > 0
                 ? gatherTask(o, *visualUnit)
@@ -15655,7 +15656,12 @@ void Game::updateAi(int player,float dt) {
                 state.processedAttackMemoryVictims.clear();
                 const uint32_t elapsed=aiHostMilliseconds()-start;
                 updateAiMilitary(player,elapsed<budget?budget-elapsed:1u);
-                state.militaryUpdateDue=false;
+                // A group filled after the destination pass needs its first member sampled next turn.
+                state.militaryUpdateDue = state.militaryCycle.phase != AiMilitaryPhase::Refresh ||
+                    std::any_of(state.militaryGroups.begin(), state.militaryGroups.end(), [](const auto &group) {
+                        return (group.type == 100 || group.type == 101) && !group.members.empty() &&
+                               (group.state == 0 || group.state == 1) && group.destination[0] == -1.f;
+                    });
             }
             if(phase==15)resumeAiConstruction(player);
             if(phase==17 || (phase==18 && state.buildSearch.grid))

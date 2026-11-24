@@ -13,10 +13,11 @@ bool Game::queueTacticalMove(Object &object,float x,float y,float range) {
 }
 
 bool Game::issueTacticalMove(Object &object,const TacticalCommandQueue::Order &order) {
+    const bool unset = order.x == -1.f && order.y == -1.f && order.z == -1.f;
     if(!object.active || object.hidden || object.garrisonedInId>=0 || !object.unit ||
        object.unit->speed<=0 || object.unit->cls==36 || order.target!=-1 || order.flagA!=1 || order.flagB!=0 ||
        !std::isfinite(order.x) || !std::isfinite(order.y) || !std::isfinite(order.range) ||
-       order.x<0 || order.y<0 || order.x>=mapSize_ || order.y>=mapSize_ || order.range<0)return false;
+       (!unset && (order.x<0 || order.y<0 || order.x>=mapSize_ || order.y>=mapSize_)) || order.range<0)return false;
     stopUnit(object);
     auto &action=object.tacticalMovement;
     action.present=true;action.state=3;action.priority=order.flagC;
@@ -31,12 +32,13 @@ bool Game::issueTacticalMove(Object &object,const TacticalCommandQueue::Order &o
 bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     auto &action=object.tacticalMovement;
     if(!action.present)return false;
-    const double distance=geniePointFootprintDistance(float(mapSize_)-object.y,object.x,float(mapSize_)-action.destinationY,action.destinationX,
+    const bool unset = action.destinationX == -1.f && action.destinationY == -1.f;
+    const double distance=geniePointFootprintDistance(float(mapSize_)-object.y,object.x,unset ? -1.f : float(mapSize_)-action.destinationY,action.destinationX,
                                                        object.unit->collisionSize[1],object.unit->collisionSize[0]);
     bool prepared=false;
     const int outcome=action.update(distance,[&] {
         object.moveGoalActive=true;
-        issueMove(object,action.destinationX,action.destinationY,nullptr,action.range);
+        if (!unset) issueMove(object,action.destinationX,action.destinationY,nullptr,action.range);
         object.pointMovement.status=GenieMovementStatus::Active;
         prepared=true;
         return true; // Original388 accepts the request before route solving, even for occupied endpoints.

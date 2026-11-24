@@ -497,7 +497,7 @@ void Game::updateAiMilitary(int player,uint32_t budget) {
         const int task=object->tacticalMovement.present || object->pointMovement.present?610:
             object->exploration?605:object->conversionTargetId?604:object->attackTargetId?600:object->state==State::Idle?-1:0;
         const double distance=geniePointFootprintDistance(float(mapSize_)-object->y,object->x,
-            float(mapSize_)-destination[1],destination[0],object->unit->collisionSize[1],object->unit->collisionSize[0]);
+            destination[1] == -1.f ? -1.f : float(mapSize_)-destination[1],destination[0],object->unit->collisionSize[1],object->unit->collisionSize[0]);
         return AiMilitaryGatherMember{distance,task,task==-1?-1:0};
     };
     std::map<int,std::vector<uint8_t>> zones;
@@ -538,6 +538,10 @@ void Game::updateAiMilitary(int player,uint32_t budget) {
     };
     // shortcut: Only recovered phase7/8 ordering is represented; cadence and phase9 policy remain native.
     state.militaryCycle.advance(budget,clock,[&] {
+        refreshAiGatherDestinations(state.militaryGroups,[&](int32_t id)->std::optional<std::array<float,3>> {
+            const auto *object=findObject(uint32_t(id));if(!object)return std::nullopt;
+            return std::array<float,3>{object->x,object->y,object->heightAboveGround};
+        });
         // Original phase7 replenishes exploration groups before attack groups.
         for(auto &group:state.militaryGroups)if(group.type==101 && !group.initialized &&
             int64_t(group.members.size())<group.desiredCount) {
@@ -564,10 +568,6 @@ void Game::updateAiMilitary(int player,uint32_t budget) {
                     return groups->empty()?std::vector<int32_t>{}:groups->front();
                 });
         }
-        refreshAiGatherDestinations(state.militaryGroups,[&](int32_t id)->std::optional<std::array<float,3>> {
-            const auto *object=findObject(uint32_t(id));if(!object)return std::nullopt;
-            return std::array<float,3>{object->x,object->y,object->heightAboveGround};
-        });
         for(auto &group:state.militaryGroups) {
             std::vector<AiGroupSearchMember> searchMembers;
             for(int32_t id:group.members) {

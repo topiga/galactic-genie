@@ -27,6 +27,12 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
  (set-strategic-number sn-number-explore-groups 1)
  (disable-self))
 )",{},&error),error.c_str());
+        explorer.update(0, {});
+        const auto &newGroups = explorer.militaryGroupsForTesting(2);
+        check(newGroups.size() == 1 && !newGroups.front().members.empty() &&
+              newGroups.front().destination == std::array<float,3>{-1.f,-1.f,-1.f} &&
+              newGroups.front().state == 1,
+              "Phase 7 leaves a newly filled group's destination unset until its next visit");
         for(int i=0;i<8 && (explorer.explorationStateForTesting(scout)!=11 ||
             (count==2 && explorer.explorationStateForTesting(secondScout)!=11));++i)explorer.update(0,{});
         const auto &groups=explorer.militaryGroupsForTesting(2);

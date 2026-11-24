@@ -53,7 +53,7 @@ struct AiMilitaryGatherGroup {
     int state=1;
     int desiredCount=0;
     std::vector<int32_t> members;
-    std::array<float,3> destination{};
+    std::array<float,3> destination{-1.f, -1.f, -1.f};
     uint8_t retries=0;
     uint32_t lastMemberAdded=0;
     uint32_t flags=32; // Original599f80 constructor sets flag5 before attack-now adds flag3.
