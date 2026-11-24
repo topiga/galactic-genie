@@ -9486,3 +9486,28 @@ The recorded Windows finish was 3920.267 s. The native runner reused the
 recorded clock intervals after that point. Desktop rendering and audio smoke
 checks passed. The skirmish suite passed 137 groups before reaching the
 existing 900 s compact-match victory deadline.
+
+### Gaia animal timers at 902 ms (Desert 2, session 474)
+
+At 902 ms the original advanced from world seed 16382 to 15760 and CRT
+state 1032849194 using only the three player wrappers and two end-of-update
+draws. The native simulation was also renewing expired idle animal timers
+during other owners' visits. Idle Gaia controllers now advance those timers
+only when Gaia is the scheduled owner. A herd-animal regression covers
+timer expiry and the intervening owner visits.
+
+Eight of 20 release openings matched the world seed and full CRT state at
+all 13 sampled updates through 1127 ms (7552 / 2642440967). Those eight
+first diverged at 1202 ms, reaching 6593 / 432114703 against the original
+21568 / 1413518720. The other twelve first diverged at 300 ms.
+
+P3 won the full rerun at 6157.215 s, with 8647 landed attacks and only P3's
+Command Center standing. This run finished 758.296 s earlier than the
+holocron-only run and 2236.948 s later than the recorded Windows game.
+The native runner repeated the recorded clock intervals after the Windows
+finish. This single match does not establish a typical finish time.
+
+Rendering, effects and streamed music passed the 60-frame smoke test. The
+skirmish suite passed 137 groups before failing its existing 900 s victory
+deadline. In a separate run with a longer cutoff, the compact AI won at
+918.267 s on the explored map and 941.700 s with fog.
