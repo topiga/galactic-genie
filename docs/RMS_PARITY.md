@@ -9311,3 +9311,20 @@ retry's tile. The native world checkpoint at 300 ms in that control was
 12725 versus 28152 in the Windows retry, after the first P2 foundation.
 The historical P3 foundation appeared at 451 ms. The release build uses
 the host clock without forcing a player's deadline or site.
+
+A separate Windows trace starting at the first live building constructor
+(5531a0) counted seven draws per prefab for both owners, ahead of the Gaia
+update. In order, the return addresses were 54c454, 423747, 4183d5,
+418547, 41856a, 423747 and 423c68. Starting from the shared checkpoint
+15871, seven draws followed by the ordinary owner and world wrappers
+produce 28152 in the one-foundation retry. The native control took those
+wrappers directly and produced 12725. Other foundation graphics and
+controller families still need their own constructor evidence.
+
+The extended native seed-2 duel ended with P3 destroying P2's Command
+Center at 11179.727 s, after 19394 landed attacks. Windows ended with
+the same winner at 3920.267 s. Only the first 3920.267 s have recorded
+Windows intervals. The extended run repeated those intervals after that
+point. The opening fix improved the first-update RNG and both prefab
+sites, while this particular full match finished later than the previous
+native run.
