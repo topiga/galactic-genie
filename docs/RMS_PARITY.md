@@ -9362,3 +9362,49 @@ The desktop smoke test passed. The skirmish suite reported 137 passing
 groups before its idle-opponent time assertion failed. Separate compact
 fixture runs reached victory at 919.467 s (explored) and 916.233 s
 (standard). The existing deadline is 900 s.
+
+### P2 actor updates after P3 places its first prefab
+
+A fresh Windows restart with session 474 and map 2 reproduced the
+one-foundation checkpoint 28152 at 300 ms. The debugger supplied host
+intervals of 100, 100 and 51 ms for world times 150, 300 and 376 ms,
+then traced the original RNG calls during the third update. The independent
+passive capture and this traced update ended with the same RNG values.
+
+P3's foundation and builder consumed seven draws. The CRT state after
+that command was 554057985. Owner 1's wrapper left 2395 for P2. The
+first missing draw was at 419ee5 when P2's Command Center (1955)
+looked up nearby objects. The three workers (1957–1959), scout (1963)
+and prefab (2109) followed in that order. Only the prefab's secondary
+timer drew before its report in this update.
+
+The base action controller starts its sight-report elapsed time and
+deadline at 1000 ms each. The selected owner's update adds its accumulated
+simulation time. A computer actor reports when elapsed time strictly
+exceeds its deadline. The callback restores a saved draw around the
+spatial lookup, restores another around owner notifications, then samples
+a new interval of 4000–4999 ms. The native change models this RNG and
+timer behavior for actors with initialized controller clocks. AI knowledge
+still uses the engine's existing visibility handling.
+
+| One-foundation opening | Windows world / CRT | Native world / CRT |
+|---|---:|---:|
+| 300 ms | 28152 / 1845028529 | 28152 / 1845028529 |
+| 376 ms | 29225 / 4062785647 | 29225 / 4062785647 |
+| 451 ms | 21980 / 1440484358 | 4516 / 296002435 |
+
+The native diagnostic held P3's scan at column 5 on the first turn.
+P3 placed prefab 2110 at (15,73) at 376 ms. The ordinary match uses the
+host-time scheduler without the diagnostic pause.
+
+A native diagnostic also matched the incoming CRT value at each of the
+six P2 sight reports. In the ordinary full-match rerun P3 destroyed P2's
+Command Center at 5027.182 s after 9426 landed attacks. The recorded
+Windows match ended at 3920.267 s with the same winner. The native runner
+repeated the recorded intervals after that time. The preceding native run
+had P2 winning at 3757.217 s.
+
+The desktop smoke test passed. The skirmish suite reported 137 passing
+groups before the existing 900 s compact-match assertion failed. Separate
+runs on the explored and standard compact maps ended in AI victories at
+926.100 s and 921.333 s, respectively.
