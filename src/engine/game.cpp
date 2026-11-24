@@ -4155,7 +4155,7 @@ bool Game::freeInteractionPoint(const Object &source, const Object &target,
 
 bool Game::withinInteractionRange(const Object &source,
                                   const Object &target,
-                                  float clearance) const {
+                                  float clearance, float margin) const {
     const float dx = std::max(
         0.0f, std::abs(source.x - target.x) -
                   std::max(0.1f, target.unit->collisionSize[0]));
@@ -4166,8 +4166,7 @@ bool Game::withinInteractionRange(const Object &source,
     // small acceptance margin so workers do not idle forever on the
     // exact build/gather/repair boundary due to float rounding.
     const float range =
-        collisionRadius(source) + clearance +
-        0.04f;
+        collisionRadius(source) + clearance + margin;
     return dx * dx + dy * dy <= range * range;
 }
 
@@ -8939,12 +8938,63 @@ void Game::clearConstructionAssignment(Object &worker) {
                 worker.spawnId)
             building->constructionBuilderId = 0;
     }
+    worker.builderPathPending = false;
     setTaskReference(worker.constructionTargetId, 0);
     setTaskReference(worker.repairTargetId, 0);
     if (worker.state == State::Build) {
         worker.state = State::Idle;
         worker.animTime = 0.0f;
     }
+}
+
+bool Game::approachFoundation(Object &worker, const Object &building, float range) {
+    using Point = std::array<float, 2>;
+    const float radius = collisionRadius(worker);
+    const auto edgeToward = [&](float x, float y) -> Point {
+        const float dx = x - building.x, dy = y - building.y;
+        const float scale = std::max({1.f, std::abs(dx) / (std::max(.1f,building.unit->collisionSize[0]) + radius),
+                                          std::abs(dy) / (std::max(.1f,building.unit->collisionSize[1]) + radius)});
+        return {building.x + dx / scale, building.y + dy / scale};
+    };
+    Point end = edgeToward(worker.x, worker.y), turn{};
+    const Object *blocker = nullptr;
+    const bool clear = segmentClear(worker, worker.x, worker.y, end[0], end[1], &blocker);
+    bool viaCorner = false;
+    if (blocker && blocker != &building && std::hypot(worker.x-end[0], worker.y-end[1]) <= 10.f) {
+        float shortest = std::numeric_limits<float>::max();
+        for (int sx : {-1,1}) for (int sy : {-1,1}) {
+            const float x = blocker->x + sx * (std::max(.05f,blocker->unit->collisionSize[0]) + radius);
+            const float y = blocker->y + sy * (std::max(.05f,blocker->unit->collisionSize[1]) + radius);
+            const Point edge = edgeToward(x,y);
+            const float length = std::hypot(x-worker.x,y-worker.y) + std::hypot(x-edge[0],y-edge[1]);
+            if (length >= shortest || !segmentClear(worker,worker.x,worker.y,x,y) ||
+                !segmentClear(worker,x,y,edge[0],edge[1])) continue;
+            shortest = length;
+            turn = {x,y};
+            end = edge;
+            viaCorner = true;
+        }
+    }
+    if ((clear || viaCorner) && !unitBlockerAt(worker,end[0],end[1])) {
+        const Point first = viaCorner ? turn : end;
+        if (issueMove(worker,first[0],first[1])) {
+            if (!withinInteractionRange(worker,building,range,0.f)) {
+                // A fractional last leg can be shorter than the point-order arrival tolerance.
+                worker.path.assign(1,first);
+                if (viaCorner) worker.path.push_back(end);
+                worker.state = State::Walk;
+            }
+            worker.targetX = end[0];
+            worker.targetY = end[1];
+            worker.pathGoalId = building.spawnId;
+            worker.pathGoalClearance = range;
+            return true;
+        }
+    }
+    float x, y;
+    if (!freeInteractionPoint(worker, building, range * 0.6f, x, y))
+        interactionPoint(worker, building, range * 0.6f, x, y);
+    return issueMove(worker, x, y, &building, range);
 }
 
 bool Game::assignBuilder(Object &worker,
@@ -8976,12 +9026,13 @@ bool Game::assignBuilder(Object &worker,
     setTaskReference(worker.garrisonTargetId, 0);
     worker.farmMoveActive = false;
     worker.wander = false;
-    float targetX = 0.0f;
-    float targetY = 0.0f;
-    if (!freeInteractionPoint(worker, building, 0.35f * 0.6f, targetX, targetY))
-        interactionPoint(worker, building, 0.35f, targetX, targetY);
-    if (!issueMove(worker, targetX, targetY, &building, 0.35f))
+    if (!builder || size_t(builder->id) >= assets_.dat().unitHeaders.size()) return false;
+    const auto &tasks = assets_.dat().unitHeaders[builder->id].tasks;
+    const auto task = std::find_if(tasks.begin(), tasks.end(),
+        [](const dat::Task &t) { return t.actionType == 101; });
+    if (task == tasks.end() || !approachFoundation(worker, building, task->workRange))
         return false;
+    worker.builderPathPending = worker.state == State::Walk;
     if (building.constructionBuilderId == 0)
         building.constructionBuilderId =
             worker.spawnId;
@@ -9529,7 +9580,6 @@ void Game::updateConstruction(float dt,int player) {
         if (!building.active || building.buildingFrozen ||
             !building.underConstruction)
             continue;
-        const float previousHealth=std::max(1.f,building.maxHitPoints*(1.f-building.constructionRemaining/std::max(.001f,building.constructionTotal)));
         const bool forceComplete =
             forceBuildCheat_ &&
             building.player == localPlayer_;
@@ -9543,19 +9593,21 @@ void Game::updateConstruction(float dt,int player) {
             // A builder standing on a co-worker (walked through them) keeps
             // going to its own spot before it starts work.
             const bool working =
-                withinInteractionRange(
-                    builder, building, 0.75f) &&
+                builder.state != State::Walk &&
+                withinInteractionRange(builder, building, builder.pathGoalClearance, 0.f) &&
                 (builder.state == State::Build ||
                  !overlapsWorkingUnit(builder, building.spawnId));
             if (!working && builder.state != State::Walk &&
                 builder.state != State::Build && !builder.hidden)
-                approach(builder, building, 0.35f);
+                approachFoundation(builder, building, builder.pathGoalClearance);
             if (working) {
-                if (builder.state != State::Build)
+                if (builder.state != State::Build) {
                     builder.animTime = 0.0f;
+                    builder.state = State::Build;
+                    continue; // Task 101 enters state 7 one update before it credits work.
+                }
                 // No sound when work starts: the original only plays the
                 // construction sound (master+0x1c8) on completion.
-                builder.state = State::Build;
                 builder.facing =
                     std::atan2(building.y - builder.y,
                                building.x - builder.x);
@@ -9578,24 +9630,19 @@ void Game::updateConstruction(float dt,int player) {
         }
         // Force build finishes the moment a builder actually starts work.
         if (forceComplete && workingBuilders > 0)
-            building.constructionRemaining = 0.0f;
+            work = building.constructionRemaining;
         else if (workingBuilders > 0) {
             // 566b37: owner attribute 195 scales work; monument 276 caps that multiplier.
             float bonus = playerAttribute(player,195);
             if (building.unit->id == 276) bonus = std::min(bonus,1.2f);
             if (bonus > 0.f) work *= bonus;
             const float share = (1.f + 0.33f * (workingBuilders - 1)) / workingBuilders;
-            building.constructionRemaining = std::max(0.f, building.constructionRemaining - work * share);
+            work = std::min(building.constructionRemaining, work * share);
         }
-        const float progress =
-            building.constructionTotal > 0
-                ? 1.0f -
-                      building.constructionRemaining /
-                          building.constructionTotal
-                : 1.0f;
-        // Construction adds earned health; it must not erase combat damage between work ticks.
-        building.hitPoints = std::min(building.maxHitPoints,building.hitPoints+
-            std::max(0.f,std::max(1.f,building.maxHitPoints*progress)-previousHealth));
+        building.constructionRemaining -= work;
+        const float earnedHealth = building.maxHitPoints * work
+            / std::max(0.001f, building.constructionTotal);
+        building.hitPoints = std::min(building.maxHitPoints, building.hitPoints + earnedHealth);
         if (building.constructionRemaining > 0)
             continue;
         building.underConstruction = false;
@@ -12574,7 +12621,7 @@ bool Game::positionPassable(
 // True if the unit's circle can travel the straight segment without touching
 // a static obstruction or impassable terrain (sampled every 0.2 tiles).
 bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
-                        float by) const {
+                        float by, const Object **blocker) const {
     const float dx = bx - ax, dy = by - ay;
     const float length = std::sqrt(dx * dx + dy * dy);
     const int samples = std::max(1, (int)std::ceil(length / 0.2f));
@@ -12637,7 +12684,10 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
                         const Object &other = objects_[(size_t)index];
                         if (!other.active || other.hidden || &other == &object) continue;
                         if (other.gate && !gateBlocks(other, object)) continue;
-                        if (hitsBox(prevX, prevY, x, y, other)) return false;
+                        if (hitsBox(prevX, prevY, x, y, other)) {
+                            if (blocker) *blocker = &other;
+                            return false;
+                        }
                     }
         }
         prevX = x;
@@ -16287,7 +16337,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             if (o.pathGoalId && o.state == State::Walk && !o.attackTargetId) {
                 const Object *goal = findObject(o.pathGoalId);
                 if (goal && goal->active &&
-                    withinInteractionRange(o, *goal, o.pathGoalClearance) &&
+                    withinInteractionRange(o, *goal, o.pathGoalClearance, o.constructionTargetId ? 0.f : 0.04f) &&
                     !overlapsWorkingUnit(o, o.pathGoalId)) {
                     o.state = State::Idle;
                     o.stateTime = 1.5f + r01(rng_) * 5.0f;
@@ -16977,6 +17027,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 --pathAttemptsLeft_[player];
                 o.explorationPathPending = false;
             }
+            return false;
+        }
+        if (o.builderPathPending) {
+            o.builderPathPending = false;
             return false;
         }
         const bool finished = updateMovement(o);

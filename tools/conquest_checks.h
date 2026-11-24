@@ -36,6 +36,8 @@ static void conquestChecks(swgb::Assets &assets) {
         }
         auto factory = game.spawnFoundationForTesting(1,101,1,16,16,builders);
         check(game.setConstructionProgressForTesting(factory,.2f),"Set Mech Factory progress");
+        // Measure a full second of work after the builders have approached and entered task 101.
+        for (int tick = 0; tick < 30; ++tick) game.update(1.f/30,{});
         const float initialHealth = game.objectHitPoints(factory);
         for (int tick = 0; tick < 30; ++tick) game.update(1.f/30,{});
         const float work = 45.f * (game.objectHitPoints(factory)-initialHealth) / game.objectMaxHitPoints(factory);

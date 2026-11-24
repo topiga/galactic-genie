@@ -1140,6 +1140,7 @@ private:
         float constructionRemaining = 0;
         float constructionTotal = 0;
         uint32_t constructionBuilderId = 0;
+        bool builderPathPending = false;
         uint32_t constructionTargetId = 0; // owned action target
         uint32_t gatherTargetId = 0;
         uint32_t dropOffTargetId = 0;
@@ -1366,7 +1367,8 @@ private:
                   std::vector<std::array<float, 2>> &path,
                   const Object *goalObject = nullptr, float clearance = 0.0f,
                   bool requireComplete = false) const;
-    bool segmentClear(const Object &object, float ax, float ay, float bx, float by) const;
+    bool segmentClear(const Object &object, float ax, float ay, float bx, float by,
+                      const Object **blocker = nullptr) const;
     bool staticPassableAt(const Object &object, float x, float y) const;
     const Object *unitBlockerAt(const Object &object, float x, float y) const;
     bool detourAround(Object &object, float goalX, float goalY);
@@ -1495,7 +1497,7 @@ private:
     void interactionPoint(const Object &source, const Object &target,
                           float clearance, float &x, float &y) const;
     bool withinInteractionRange(const Object &source, const Object &target,
-                                float clearance) const;
+                                float clearance, float margin = 0.04f) const;
     bool isInspectable(const Object &object) const;
     bool isSelectable(const Object &object) const;
     bool hasSelectedUnit() const;
@@ -1640,6 +1642,7 @@ private:
     bool beginBuildingPlacement(Object &worker,
                                const dat::Unit &building);
     void clearConstructionAssignment(Object &worker);
+    bool approachFoundation(Object &worker, const Object &building, float range);
     bool assignBuilder(Object &worker, Object &building);
     bool placeBuilding(float screenX, float screenY,
                        int screenW, int screenH);

@@ -35,6 +35,19 @@
         check(game.resource(1,cost.type)==1000-cost.amount,"World command charges construction once");
     check(game.aiPendingBuildsForTesting(1,70)==1 && !game.admitAiBuildForTesting(1,prefab),
           "Pending deduplication lasts throughout construction");
+    const auto site = foundations.front();
+    const auto builder = game.constructionBuilderId(site);
+    constexpr float step = .075f;
+    const float initialHealth = game.objectHitPoints(site);
+    auto previous = game.objectPosition(builder);
+    for (int tick = 0; tick < 800 && game.objectHitPoints(site) == initialHealth; ++tick) {
+        previous = game.objectPosition(builder);
+        game.update(step,{});
+    }
+    const float firstGain = game.objectHitPoints(site) - initialHealth;
+    check(game.objectPosition(builder) == previous &&
+          std::abs(firstGain - step * game.objectMaxHitPoints(site) / game.constructionDurationForTesting(site)) < .001f,
+          "Stationary prefab builder adds the first full work increment to existing health");
     check(game.completeFoundationForTesting(foundations.front()),"Complete queued foundation through shared completion path");
     game.update(0,{});
     check(game.aiPendingBuildsForTesting(1,70)==0,"Original completion acknowledgement releases pending prototype");
