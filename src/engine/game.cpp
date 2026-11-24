@@ -1383,7 +1383,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                 } else if(source.player && effective->id==109 && effective->cls==18 && effective->secondaryProjectileUnit>=0 &&
                           source.state==2 && !hidden) {
                     actionClock.initializeBase(legacyRandomState_);
-                    genieRandomDraw(legacyRandomState_); // 5b79e0 Command Center controller
+                    actionClock.threshold = 750 + genieRandomDraw(legacyRandomState_) % 500; // 5b79e0 sets a 1000 ms base.
                     legacyRandomState_=genieRandomDraw(legacyRandomState_); // 554951 completed building
                 } else if(!source.player && effective->type==dat::UT_Creatable && (animal || holocron) &&
                    standing->deltas.empty() && standing->soundId<0 && standing->angleSounds.empty()) {
@@ -11764,6 +11764,9 @@ void Game::updateAttack(Object &source, float dt) {
         if (originalIdleClock ? idleScan : source.autoAcquireTime <= 0) {
             if (!originalIdleClock) source.autoAcquireTime =
                 0.45f + (source.spawnId % 5) * 0.04f;
+            // 41a150 saves a draw around the Command Center lookup, including empty searches.
+            if (idleScan && source.unit->type == dat::UT_Building && source.unit->cls == 18)
+                legacyRandomState_ = genieRandomDraw(legacyRandomState_);
             acquireAutomaticTarget(source);
         }
         if (!source.attackTargetId) return;

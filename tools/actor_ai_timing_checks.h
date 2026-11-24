@@ -80,7 +80,12 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         case 109: draws=4;break;
         }
         for(int i=0;i<draws;++i)swgb::genieRandomDraw(rng);
-        if(prototype==109)rng=swgb::genieRandomDraw(rng);
+        if(prototype==109) {
+            const uint32_t threshold=750+((rng>>16)&32767)%500;
+            check(game.idleClockForTesting(2)==std::array<uint32_t,2>{0,threshold},
+                  "Imported Command Center retains its own constructor scan interval");
+            rng=swgb::genieRandomDraw(rng);
+        }
         const auto &master=assets.dat().civs[1].units[329];
         const auto *graphic=assets.dat().graphic(master.standingGraphic[0]);
         check(graphic!=nullptr,"Mounted trooper graphic exists");
@@ -115,6 +120,29 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
             check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
                   "An idle holocron searches on each Gaia turn across repeated owner rotations");
             state = world;
+        }
+
+        auto center = troop;
+        center.unitId = 109;
+        opening.units = {center};
+        check(game.initScenario(opening, &error, 2, 474), error.c_str());
+        const auto interval = game.idleClockForTesting(center.spawnId)[1];
+        check(interval >= 750 && interval < 1250, "Command Center uses the original one-second base interval");
+        uint32_t elapsed = 0;
+        for (int step = 0; step < 40; ++step) {
+            state = *game.worldCheckpointForTesting();
+            if (step % 3 == 1) {
+                elapsed += step == 1 ? 150 : 225;
+                if (elapsed > interval) {
+                    elapsed = 0;
+                    state = swgb::genieRandomDraw(state);
+                }
+            }
+            for (int wrap = 0; wrap < 3; ++wrap) state = swgb::genieRandomDraw(state);
+            const auto world = swgb::genieRandomDraw(state);
+            game.update(.075f, {});
+            check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
+                  "An idle human Command Center wraps its empty target lookup on its scheduled turn");
         }
 
         opening.units = {herd};
