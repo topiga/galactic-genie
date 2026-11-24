@@ -9270,3 +9270,44 @@ twice. Windows issued P3's order at 376 ms and drained it at 451 ms.
 The bounded duel still had both Command Centers at 3,920.267 s. A separate
 completion run reused recorded intervals after that time. P3 destroyed P2's
 center at 5,855.749 s (10,114 landed attacks).
+
+### First world update on Desert 2, session 474
+
+A fixed-session Windows restart confirmed the post-import checkpoint of
+26400. The first RNG call belongs to Gaia's first holocron (object 1965,
+master 285). Its controller calls 419ee5 and restores the returned draw
+20713 as the new seed. All five holocrons take that path on their first
+visit. They made no such call on the next three observed Gaia visits.
+
+The next calls are at 4217f9. Each animal compares unsigned world time
+minus its constructor offset against its retained interval. At 150 ms,
+46 animals resampled. At zero, 64 did. Two of the 46 are livestock that
+native code previously transferred to P3 before Gaia could visit them.
+The native scenario importer now retains the timers it constructs, and
+Gaia visits those actors ahead of the ownership transfer.
+
+| Session | First world time | Windows world checkpoint | Native world checkpoint |
+|---|---:|---:|---:|
+| 129 | 0 ms | 29429 | 29429 |
+| 474 | 0 ms | 8395 | 8395 |
+| 474 | 150 ms | 15871 | 15871 |
+
+For the 150 ms retries, the debugger set the initial host-clock baseline
+and detached before simulation. The passive observer read the world
+checkpoint and controller fields over successive updates. One restart
+left P2 holding the construction turn at 150 ms. Another completed P2's
+order and left P3 in tactical phase 18 with continuation set, grid stage
+8, next scan column 5 and last successful construction time 0. P3 resumed
+the scan at 300 ms and its foundation appeared at 376 ms. The original
+checks its host-time budget between scan columns at 589748 and saves the
+next column at 589e8d. The historical recording preserves phase 18 but
+does not establish that its cursor also stopped at column 5.
+
+In six ordinary native recorded-clock openings the first prefabs appeared
+at (48,4) for P2 and (15,73) for P3, both at 300 ms. A separate native
+diagnostic exhausted the host budget at P3's fifth column check. It
+resumed at column 5, ordered at 300 ms and placed at 376 ms on the Windows
+retry's tile. The native world checkpoint at 300 ms in that control was
+12725 versus 28152 in the Windows retry, after the first P2 foundation.
+The historical P3 foundation appeared at 451 ms. The release build uses
+the host clock without forcing a player's deadline or site.
