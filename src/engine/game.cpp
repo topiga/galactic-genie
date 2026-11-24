@@ -16695,8 +16695,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             return true;
         }
         if (!o.active) return false;
-        if (player == 0 && !o.hidden && o.state == State::Idle) {
-            if (actorOwnerSchedule_.selected == 0 && o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
+        if (player == 0 && actorOwnerSchedule_.selected == 0 && !o.hidden && o.state == State::Idle) {
+            if (o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
                 // 5b79a0 repeats the relic search on each Gaia turn. 41bc70 restores its saved draw.
                 legacyRandomState_ = genieRandomDraw(legacyRandomState_);
             } else if (o.unit->cls != 28 && o.unit->speed > 0 && !o.idleAcquisition.threshold) {

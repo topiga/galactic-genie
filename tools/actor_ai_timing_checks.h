@@ -116,6 +116,23 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
                   "An idle holocron searches on each Gaia turn across repeated owner rotations");
             state = world;
         }
+
+        opening.units = {herd};
+        check(game.initScenario(opening, &error), error.c_str());
+        bool deferred = false, refreshed = false;
+        for (uint32_t step = 1; step <= 80; ++step) {
+            const auto before = game.idleRandomFieldsForTesting(herd.spawnId);
+            const bool gaiaTurn = game.selectedActorOwnerForTesting() == 0;
+            game.update(.075f, {});
+            const auto after = game.idleRandomFieldsForTesting(herd.spawnId);
+            if (!gaiaTurn) {
+                check(before == after, "Other owners leave an expired Gaia animal timer pending");
+                deferred |= step * 75 - before[0] >= before[1];
+            } else if (before != after) {
+                refreshed = true;
+            }
+        }
+        check(deferred && refreshed, "The animal timer crosses a deadline and refreshes on a Gaia turn");
     }
     auto second=troop;second.spawnId=2;second.player=2;second.x=20;second.y=20;
     scenario.units.push_back(second);scenario.nextUnitId=3;
