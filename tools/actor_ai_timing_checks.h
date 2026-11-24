@@ -162,6 +162,26 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(deferred && refreshed, "The animal timer crosses a deadline and refreshes on a Gaia turn");
     }
+    {
+        auto opening = scenario;
+        auto &computer = opening.players[1];
+        computer.aiType = 0;
+        computer.aiName = "idle-worker";
+        computer.aiSource = "(defrule (true) => (disable-self))";
+        auto worker = troop;
+        worker.player = 2;
+        for (int prototype : {83, 293}) {
+            worker.unitId = prototype;
+            opening.units = {worker};
+            check(game.initScenario(opening, &error, 2, 474), error.c_str());
+            const auto initial = game.idleRandomFieldsForTesting(worker.spawnId);
+            check(game.aiRuleCountForTesting(2) == 1 && initial[1] >= 750 && initial[1] < 1250,
+                  "Computer worker has an initialized secondary timer");
+            for (int step = 0; step < 30; ++step) game.update(.075f, {});
+            check(game.idleRandomFieldsForTesting(worker.spawnId) == initial,
+                  "Idle worker controller preserves its secondary timer beyond the deadline");
+        }
+    }
     auto second=troop;second.spawnId=2;second.player=2;second.x=20;second.y=20;
     scenario.units.push_back(second);scenario.nextUnitId=3;
     struct SeedCase {uint32_t seed,first,second;};

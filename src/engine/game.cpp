@@ -16720,7 +16720,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&
             actorOwnerSchedule_.selected==uint32_t(player) &&
             aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human) {
-            if (o.state==State::Idle)
+            // Workers override the base idle callback at 5b3df0 and never poll its secondary timer.
+            if (o.state==State::Idle && !isWorker(o))
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
             o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(player)),legacyRandomState_);
         }
