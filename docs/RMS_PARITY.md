@@ -9615,3 +9615,64 @@ RNG before this can establish a shared gameplay fix.
 Rendering, effects and streamed music passed the 60-frame smoke check.
 The skirmish suite passed 137 groups before its existing 900 s
 idle-opponent victory assertion failed.
+
+### Captured Bantha movement and actor timers at 1353 ms (Desert 2, session 474)
+
+On a Windows restart with the reference world intervals, all 15 outgoing
+world seeds through 1278 ms matched the earlier passive recording. The
+next update entered with 27497 and exited with world seed 15208 and CRT
+state 996680997. This restart set the session seed and paced the clock.
+The game produced each world RNG state itself.
+
+All four actors had command, task and target set to -1. Their underlying
+herd action continued independently. On P3's turn, 4217f9 renewed expired
+timers in visit order. Native previously used the walking state to suppress
+this callback. The native update now polls it on the autonomous livestock
+approach as well. The values below are milliseconds. Positions use original
+map coordinates at the end of the update.
+
+| Object in visit order | Last poll / interval before | Last poll / interval after, both engines | Windows position | Native position |
+|---:|---:|---:|---:|---:|
+| 2023 | 150 / 973 | 1353 / 834 | 4.9591, 80.6148 | 5.4195, 80.6176 |
+| 2024 | 150 / 903 | 1353 / 876 | 4.7096, 79.5124 | 5.0192, 79.4297 |
+| 2022 | 150 / 1216 | 150 / 1216 | 1.9732, 78.5000 | 2.4040, 78.7826 |
+| 2025 | 109 / 1193 | 1353 / 828 | 3.8607, 76.7164 | 4.3015, 77.0047 |
+
+All four native animals moved during the first 150 ms. On Windows, 2023,
+2024 and 2022 first moved at 752 ms and 2025 at 827 ms. During the 1353 ms
+update, 2024 stayed still on Windows while the other three advanced 0.0525
+tile each. Native advanced all four. A separate passive opening identified
+the original herd action at vtable 663f50. Its state 6 update at 565180
+checks capture and can choose an Animal Nursery (319) or a Command Center /
+Food Processing Center (109/68). At 565342 it dispatches the home move.
+This is an autonomous herd action, distinct from a worker gathering livestock.
+A further passive sample caught object 2023's herd action installing its
+movement child (vtable 654d5c) in state 3. The child advanced to state 4
+on the next world update while the animal remained stationary. It first
+moved on the following update. Native dispatches a solved path directly.
+The native movement start, route and obstruction handling still differ.
+
+| Full seed-2 match | Winner | End time | Landed attacks (native) |
+|---|---|---:|---:|
+| Windows recording | P3 | 65:20.267 | — |
+| Native, original full-match clock intervals | P2 | 44:27.108 | 3036 |
+| Native, verified opening intervals then full-match intervals | P2 | 38:28.176 | 2341 |
+
+The full-match recording used 1351 ms on step 16. The checkpoint capture
+used 1353 ms. For the last row the runner replayed the captured first 17
+intervals, checked both RNG values at 1353 ms, then continued with the
+full-match interval sequence from step 18. The scenario, session seed and
+engine were identical. AI time budgets still use host time.
+
+A second Windows run observed the animals without debugger breakpoints
+during simulation. At 1353 ms all four positions, timer intervals and the
+outgoing RNG matched the call trace. Across two batches of 40 native
+openings, 12 matched all 17 sampled RNG pairs through 1428 ms. The other
+68 first differed at 300 ms (36 runs) or 451 ms (32 runs).
+
+The moving-livestock regression failed on the previous engine and passed
+after the fix. The desktop smoke check passed 60 frames, effects, music
+and looping. The skirmish suite passed 137 groups before the existing
+900-second idle-opponent victory assertion failed. Local evidence includes
+`seed2-1353-windows-matched.log`, `seed2-1353-native-movement.log`,
+`seed2-1353-duel.log` and `seed2-1353-verified-opening-duel.log`.
