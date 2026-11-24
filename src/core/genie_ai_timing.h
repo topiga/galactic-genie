@@ -13,6 +13,7 @@ inline void geniePlayerConstructorRandom(uint32_t &state) {
 struct GenieTroopIdleClock {
     uint32_t elapsed = 0, threshold = 0;
     uint32_t initialOffset = 0, secondaryThreshold = 0;
+    uint32_t sightElapsed = 1000, sightInterval = 1000;
     void initializeBase(uint32_t &randomState) {
         elapsed = 0;
         initialOffset = genieRandomDraw(randomState) % 500;
@@ -27,6 +28,15 @@ struct GenieTroopIdleClock {
         if (!secondaryThreshold || worldMilliseconds - initialOffset < secondaryThreshold) return;
         initialOffset = worldMilliseconds;
         secondaryThreshold = 750 + genieRandomDraw(randomState) % 500;
+    }
+    void updateSight(uint32_t ownerMilliseconds, uint32_t &randomState) {
+        sightElapsed += ownerMilliseconds;
+        if (sightElapsed <= sightInterval) return;
+        // 41e4b0 restores a saved draw after the spatial lookup and another after the sight notifications.
+        randomState = genieRandomDraw(randomState);
+        randomState = genieRandomDraw(randomState);
+        sightElapsed = 0;
+        sightInterval = 4000 + genieRandomDraw(randomState) % 1000;
     }
     bool advance(uint32_t ownerMilliseconds, bool idle) {
         elapsed += ownerMilliseconds;

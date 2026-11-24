@@ -27,6 +27,16 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     check(secondaryRng==3884216597u,"Gaia clock preserves RNG before its deadline");
     animal.updateSecondary(750,secondaryRng);
     check(animal.initialOffset==750 && secondaryRng!=3884216597u,"Gaia clock resamples at equality");
+    swgb::GenieTroopIdleClock spotter;
+    uint32_t sightState=2395;
+    spotter.updateSight(0,sightState);
+    check(sightState==2395,"Sight reporting waits at the initial timer equality");
+    spotter.updateSight(376,sightState);
+    check(sightState==1208125841 && spotter.sightElapsed==0 &&
+          spotter.sightInterval==4000+((sightState>>16)&32767)%1000,
+          "Computer sight report restores both saved draws before choosing its next interval");
+    spotter.updateSight(spotter.sightInterval,sightState);
+    check(sightState==1208125841,"Sight report deadline is strict on subsequent owner turns");
     swgb::GenieOwnerSchedule owners;
     const uint32_t expected[]={75,150,225,225,225,225};
     for(uint32_t step=0;step<6;++step){

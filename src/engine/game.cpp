@@ -1365,7 +1365,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                                      : source.rotation - kPi * 0.5f;
             const auto *effective=effectiveUnitForPlayer(source.player,part);
             const auto *standing=assets_.dat().graphic(effective->standingGraphic[0]);
-            GenieTroopIdleClock gaiaClock;
+            GenieTroopIdleClock actionClock;
             bool gaiaSiteSearch = false;
             // RMS already accounts for these constructors. Scenario import restores the authored pose afterward.
             if(!rmsCompletionOrder && standing) {
@@ -1380,16 +1380,17 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                 if(source.player && effective->type==dat::UT_Creatable && cls==58 && standing->deltas.empty() &&
                    standing->soundId<0 && standing->angleSounds.empty()) {
                     genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
-                    for(int i=0;i<3;++i)genieRandomDraw(legacyRandomState_); // 418320 worker action timers
+                    actionClock.initializeBase(legacyRandomState_);
                 } else if(source.player && effective->id==109 && effective->cls==18 && effective->secondaryProjectileUnit>=0 &&
                           source.state==2 && !hidden) {
-                    for(int i=0;i<4;++i)genieRandomDraw(legacyRandomState_); // 5b79e0 Command Center controller
+                    actionClock.initializeBase(legacyRandomState_);
+                    genieRandomDraw(legacyRandomState_); // 5b79e0 Command Center controller
                     legacyRandomState_=genieRandomDraw(legacyRandomState_); // 554951 completed building
                 } else if(!source.player && effective->type==dat::UT_Creatable && (animal || holocron) &&
                    standing->deltas.empty() && standing->soundId<0 && standing->angleSounds.empty()) {
                     genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                     // The Gaia action controller constructs three timers; hunt, predator and relic also construct a military timer.
-                    gaiaClock.initializeBase(legacyRandomState_);
+                    actionClock.initializeBase(legacyRandomState_);
                     if (cls!=1 && cls!=60) genieRandomDraw(legacyRandomState_);
                     gaiaSiteSearch = holocron;
                 } else if(effective->type==dat::UT_EyeCandy && effective->cls==31)
@@ -1400,7 +1401,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
             Object *object = addObject(part, source.player, partX, partY, facing, spawnId,
                                        initialFrame, hidden, source.garrisonedInId, spawnId != 0);
             if (object) {
-                if (gaiaClock.secondaryThreshold) object->idleAcquisition = gaiaClock;
+                if (actionClock.secondaryThreshold) object->idleAcquisition = actionClock;
                 object->pendingGaiaSiteSearch = gaiaSiteSearch;
                 object->wander = false;
                 // Its detached layer-5 silhouette reads as a second ship over the landed prop.
@@ -16652,6 +16653,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             } else if (o.unit->cls != 28 && o.unit->speed > 0 && !o.idleAcquisition.threshold) {
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
             }
+        }
+        if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&
+            actorOwnerSchedule_.selected==uint32_t(player) &&
+            aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human) {
+            if (o.state==State::Idle)
+                o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
+            o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(player)),legacyRandomState_);
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
         const bool tacticalAtStart=o.tacticalMovement.present;
