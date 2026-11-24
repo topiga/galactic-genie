@@ -9511,3 +9511,23 @@ Rendering, effects and streamed music passed the 60-frame smoke test. The
 skirmish suite passed 137 groups before failing its existing 900 s victory
 deadline. In a separate run with a longer cutoff, the compact AI won at
 918.267 s on the explored map and 941.700 s with fog.
+
+### Distinguishing owner scheduling from RNG agreement at 300 ms
+
+Forty fresh release openings used map 2, session 474 and identical world
+intervals. The observer sampled both owners' tactical phase, current owner,
+remaining budget and placement cursor after each completed world update.
+All forty reached 15871 / 1040125636 at 150 ms.
+
+| Tactical state at 150 ms | Runs | Foundations at 300 ms | World / CRT at 300 ms |
+|---|---:|---|---|
+| P2 held phase 18, P3 still at phase 0 | 22 | P2 only | 28152 / 1845028529 |
+| P2 finished, P3 held phase 18 | 18 | P2 and P3 | 18567 / 1216840773 |
+| Windows passive reference, P3 held phase 18 with next column 5 | 1 | P2 only | 28152 / 1845028529 |
+
+All forty native budgets were exhausted with **no saved placement grid**.
+Even the 22 runs with matching RNG had spent their first tactical turn
+differently from this Windows opening. P2's prefab was at (48,4) throughout.
+In the two-foundation branch, P3's was at (15,73). The first visible RNG
+difference follows the earlier queueing of P3's foundation. The trace
+does not justify changing its constructor or forcing a specific column.
