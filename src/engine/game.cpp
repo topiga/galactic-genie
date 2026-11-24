@@ -2644,6 +2644,47 @@ void Game::captureLivestockHerd(Object &first, int player) {
     }
 }
 
+// The original short-path solver (4aa650) tries either side of a single obstruction.
+std::optional<std::array<float,2>> Game::localApproachBend(const Object &source, const Object &goal,
+                                                          float endX, float endY) const {
+    const float radius = collisionRadius(source);
+    const auto intersects = [&](float x, float y, float tx, float ty, const Object &other) {
+        const float dx = (tx-x)*0.5f, dy = (ty-y)*0.5f;
+        const float mx = x+dx-other.x, my = y+dy-other.y;
+        const float w = radius + other.unit->collisionSize[0], h = radius + other.unit->collisionSize[1];
+        return std::abs(mx) < w+std::abs(dx) && std::abs(my) < h+std::abs(dy) &&
+               std::abs(mx*dy-my*dx) < w*std::abs(dy)+h*std::abs(dx);
+    };
+    const auto eligible = [&](const Object &other) {
+        return &other != &source && &other != &goal && other.active && !other.hidden &&
+               other.state != State::Walk && isAirUnit(other) == isAirUnit(source) &&
+               other.unit->collisionSize[2] > 0;
+    };
+    const Object *obstacle = nullptr;
+    for (uint32_t index : mobileObjectIndices_) {
+        const auto &other = objects_[index];
+        if (!eligible(other) || !intersects(source.x,source.y,goal.x,goal.y,other)) continue;
+        if (obstacle) return std::nullopt;
+        obstacle = &other;
+    }
+    if (!obstacle) return std::nullopt;
+    const float dx = goal.x-source.x, dy = goal.y-source.y;
+    const float length = std::hypot(dx,dy);
+    if (!length) return std::nullopt;
+    const float offset = (radius + obstacle->unit->collisionSize[0]) * std::sqrt(2.f);
+    for (float side : {1.f,-1.f}) {
+        const float x = obstacle->x + side*dy/length*offset;
+        const float y = obstacle->y - side*dx/length*offset;
+        if (!segmentClear(source,source.x,source.y,x,y) || !segmentClear(source,x,y,endX,endY)) continue;
+        const bool blocked = std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),[&](uint32_t i) {
+            const auto &other = objects_[i];
+            return eligible(other) && (intersects(source.x,source.y,x,y,other) || intersects(x,y,goal.x,goal.y,other));
+        });
+        if (!blocked) return std::array<float,2>{x,y};
+    }
+    return std::nullopt;
+}
+
 // Return true while the herd action owns this update's movement preparation.
 bool Game::advanceHerdMovement(Object &animal) {
     using Phase = Object::HerdMove;
@@ -2677,6 +2718,10 @@ bool Game::advanceHerdMovement(Object &animal) {
             direct = !blocker || blocker->state == State::Walk;
         }
         if (direct && issueMove(animal, x, y)) {
+            if (animal.path.size() == 1) {
+                if (auto bend = localApproachBend(animal,*home,x,y))
+                    animal.path.insert(animal.path.begin(),*bend);
+            }
             animal.pathGoalId = home->spawnId;
             animal.pathGoalClearance = clearance;
             animal.herdMove = animal.state == State::Walk ? Phase::Following : Phase::None;
@@ -12885,16 +12930,23 @@ bool Game::issueExplore(Object &object,float x,float y,bool force) {
     if(transition.requestDestination && !chooseLocalExploreDestination(object,x,y) &&
        object.player>0 && aiPlayers_[size_t(object.player)].loaded)
         if(!reissueAiExploreDestination(object))queueAiMilitaryStop(object.player,int32_t(object.spawnId));
-    if (transition.rebuildChild) {
-        object.explorationChild.begin(x,y);
-        object.moveAnchorX=x;object.moveAnchorY=y;object.moveGoalActive=true;
-        if (!issueMove(object,x,y)) object.moveGoalActive=false;
-    }
+    if (transition.rebuildChild) beginExploreMovement(object,x,y);
     return true;
+}
+
+void Game::beginExploreMovement(Object &object, float x, float y) {
+    object.explorationChild.begin(x,y);
+    object.moveAnchorX=x;
+    object.moveAnchorY=y;
+    object.moveGoalActive=true;
+    if (!issueMove(object,x,y)) object.moveGoalActive=false;
+    object.explorationPathPending=object.state==State::Walk;
 }
 
 bool Game::issueMove(Object &object, float targetX, float targetY,
                      const Object *goalObject, float clearance) {
+    object.pathCreatedAt = gameTime_;
+    object.waypointYieldTo = 0;
     object.herdMove = Object::HerdMove::None;
     if(object.pointMovement.present)object.pointMovement.status=GenieMovementStatus::Active;
     if(object.explorationChild.present)object.explorationChild.status=GenieMovementStatus::Active;
@@ -16202,6 +16254,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
             return false;
+        if (o.waypointYieldTo && gameTime_ != o.waypointYieldAt) {
+            if (gameTime_ < o.waypointResumeAt) return false;
+            o.waypointYieldTo = 0;
+        }
         o.stateTime -= dt;
         if (o.state == State::Attack ||
             o.state == State::Build ||
@@ -16356,6 +16412,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             const bool staticOk = positionPassable(o, nextX, nextY, false);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
+            // A delay delivered this update takes effect after the installed velocity step.
+            if (blocker && o.waypointYieldTo == blocker->spawnId && o.waypointYieldAt == gameTime_)
+                blocker = nullptr;
             if (staticOk && !blocker) {
                 moved = true;
             } else if (!staticOk) {
@@ -16480,6 +16539,24 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 // A clear step along the pursuit path may lead away from the target.
                 if (o.attackTargetId && staticOk && !blocker && dist > 0 && step > 0)
                     o.attackStallTime = 0;
+                if (nextX != o.x || nextY != o.y) o.lastWaypointMoveAt = gameTime_;
+                if (explorePoint && !blocker && dist > step && scale > 0) {
+                    // 4a5c47 delays newly moved, higher-ID blockers on the scout's next step.
+                    const float aheadX = nextX + (nextX - o.x), aheadY = nextY + (nextY - o.y);
+                    for (uint32_t index : mobileObjectIndices_) {
+                        Object &other = objects_[index];
+                        if (other.spawnId <= o.spawnId || other.state != State::Walk || !other.active ||
+                            other.hidden || other.player != o.player || isAirUnit(other) != isAirUnit(o) ||
+                            other.lastWaypointMoveAt <= o.pathCreatedAt || other.waypointYieldTo)
+                            continue;
+                        if (std::abs(aheadX - other.x) >= o.unit->collisionSize[0] + other.unit->collisionSize[0] ||
+                            std::abs(aheadY - other.y) >= o.unit->collisionSize[1] + other.unit->collisionSize[1])
+                            continue;
+                        other.waypointYieldTo = o.spawnId;
+                        other.waypointYieldAt = gameTime_;
+                        other.waypointResumeAt = gameTime_ + 0.5;
+                    }
+                }
                 o.x = nextX;
                 o.y = nextY;
                 o.facing = std::atan2(dy, dx);
@@ -16894,6 +16971,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         if (!o.active) return false;
         if (preparingHerd || tacticalAtStart) return false;
+        if (o.explorationChild.present && o.explorationPathPending && o.state == State::Walk) {
+            // The child installs its waypoint on one update and displaces on the next.
+            if (pathAttemptsLeft_[player]) {
+                --pathAttemptsLeft_[player];
+                o.explorationPathPending = false;
+            }
+            return false;
+        }
         const bool finished = updateMovement(o);
         if (o.herdMove == HerdMove::Following && o.state != State::Walk)
             o.herdMove = HerdMove::None;

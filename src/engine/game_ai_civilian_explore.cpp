@@ -64,9 +64,7 @@ bool Game::chooseLocalExploreDestination(Object &object,float commandX,float com
     object.explorationHistory.append(x,y);
     const float nx=float(y),ny=float(mapSize_-x);
     object.exploration->retarget(true,nx,ny,1.f);
-    object.explorationChild.begin(nx,ny);
-    object.moveAnchorX=nx;object.moveAnchorY=ny;object.moveGoalActive=true;
-    if(!issueMove(object,nx,ny))object.moveGoalActive=false;
+    beginExploreMovement(object,nx,ny);
     return true;
 }
 } // namespace swgb

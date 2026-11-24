@@ -66,6 +66,9 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(!game.observedForTesting(1,edge,40),"Far side of the waypoint starts unknown");
     check(game.issueExploreForTesting(worker,24.f,40.5f,true)&&game.explorationChildStatusForTesting(worker)==0,
           "Forced exploration retarget creates a new movement child");
+    const auto start = game.objectPosition(worker);
+    game.update(.075f,{});
+    check(game.objectPosition(worker)==start,"Preparing an exploration waypoint keeps the actor in place");
     bool crossed=false;
     for(int i=0;i<400 && game.explorationChildStatusForTesting(worker)==0;++i) {
         game.update(.075f,{});
@@ -117,6 +120,23 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(game.explorationChildStatusForTesting(worker)==1 &&
           game.objectPosition(worker)==std::array<float,2>{3.f,27.f},
           "Explorer rejects the obstructed tile route and finishes the clear point move");
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto explorer = game.spawnObjectForTesting(1,550,1,23,20);
+    const auto crossing = game.spawnObjectForTesting(1,83,1,22.05f,23);
+    check(game.issueExploreForTesting(explorer,23,34) && game.issuePointMoveForTesting(crossing,34,23),
+          "Set up crossing exploration and worker waypoints");
+    for (int i = 0; i < 14; ++i) game.update(.075f,{});
+    const auto beforeYield = game.objectPosition(crossing);
+    game.update(.075f,{});
+    const auto held = game.objectPosition(crossing);
+    check(held[0] > beforeYield[0],"Yield preserves the step already in motion");
+    for (int i = 0; i < 6; ++i) {
+        game.update(.075f,{});
+        check(game.objectPosition(crossing)==held,"Crossing walker holds its waypoint during the delay");
+    }
+    game.update(.075f,{});
+    check(game.objectPosition(crossing)!=held,"Walker resumes after its half-second delay");
+
     // An all-water map has no reachable land tile; a building alone permits an approach path.
     for(auto &tile:scenario.map.tiles)tile.terrain=1;
     check(game.initScenario(scenario,&error),error.c_str());
