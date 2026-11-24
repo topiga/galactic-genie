@@ -103,6 +103,19 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         game.update(0,{});
         check(game.worldCheckpointForTesting()==checkpoint,
               "Gaia updates before nearby troops capture its herd on the first world step");
+
+        opening.units = {relic};
+        check(game.initScenario(opening, &error), error.c_str());
+        state = *game.worldCheckpointForTesting();
+        for (int step = 0; step < 7; ++step) {
+            if (step % 3 == 0) state = swgb::genieRandomDraw(state);
+            for (int wrap = 0; wrap < 3; ++wrap) state = swgb::genieRandomDraw(state);
+            const auto world = swgb::genieRandomDraw(state);
+            game.update(.075f, {});
+            check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
+                  "An idle holocron searches on each Gaia turn across repeated owner rotations");
+            state = world;
+        }
     }
     auto second=troop;second.spawnId=2;second.player=2;second.x=20;second.y=20;
     scenario.units.push_back(second);scenario.nextUnitId=3;

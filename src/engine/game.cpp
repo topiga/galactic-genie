@@ -1366,7 +1366,6 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
             const auto *effective=effectiveUnitForPlayer(source.player,part);
             const auto *standing=assets_.dat().graphic(effective->standingGraphic[0]);
             GenieTroopIdleClock actionClock;
-            bool gaiaSiteSearch = false;
             // RMS already accounts for these constructors. Scenario import restores the authored pose afterward.
             if(!rmsCompletionOrder && standing) {
                 const bool deposit=effective->type==dat::UT_DeadFish && effective->cls>=29 && effective->cls<=31 &&
@@ -1392,7 +1391,6 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                     // The Gaia action controller constructs three timers; hunt, predator and relic also construct a military timer.
                     actionClock.initializeBase(legacyRandomState_);
                     if (cls!=1 && cls!=60) genieRandomDraw(legacyRandomState_);
-                    gaiaSiteSearch = holocron;
                 } else if(effective->type==dat::UT_EyeCandy && effective->cls==31)
                     genieScenarioBaseFacetRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                 else if((deposit || troop) && standing->soundId<0 && standing->angleSounds.empty())
@@ -1402,7 +1400,6 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                                        initialFrame, hidden, source.garrisonedInId, spawnId != 0);
             if (object) {
                 if (actionClock.secondaryThreshold) object->idleAcquisition = actionClock;
-                object->pendingGaiaSiteSearch = gaiaSiteSearch;
                 object->wander = false;
                 // Its detached layer-5 silhouette reads as a second ship over the landed prop.
                 object->drawShadows = part->name != "BLDG-LLAMBDASH";
@@ -16699,10 +16696,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         if (!o.active) return false;
         if (player == 0 && !o.hidden && o.state == State::Idle) {
-            if (o.pendingGaiaSiteSearch) {
-                // 41bc70 searches around the relic and restores the saved draw.
+            if (actorOwnerSchedule_.selected == 0 && o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
+                // 5b79a0 repeats the relic search on each Gaia turn. 41bc70 restores its saved draw.
                 legacyRandomState_ = genieRandomDraw(legacyRandomState_);
-                o.pendingGaiaSiteSearch = false;
             } else if (o.unit->cls != 28 && o.unit->speed > 0 && !o.idleAcquisition.threshold) {
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
             }
