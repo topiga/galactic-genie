@@ -9794,3 +9794,69 @@ Beyond the Windows finish the harness repeats recorded clock intervals.
 The desktop smoke check passed 60 frames, menu navigation, effects and
 streamed music. Both new gameplay fixtures passed. The broader suite
 again reached the existing idle-opponent victory deadline and failed it.
+
+### Seed 2 economy after 1,353 ms — first prefab work
+
+For Desert 2, session 474, the opening probe samples both players' four
+stockpiles, the six initial workers' carried resources, and the two
+prefabs' hit points after each world update. In the previous native build
+the first difference in those fields was P3's prefab (2110) at 2,330 ms.
+It went from 1 to 3 HP while the Windows builder was still walking.
+Both players still held 150 food, 175 carbon, 250 ore and 100 nova.
+
+The original build action passes its DAT task 101 work range to the
+movement child at 565fd9–56602e. Both builder roles use 0.1 tile.
+On an unobstructed approach the builder heads toward the center. P2's
+builder approaches around a tree, turning at the corner expanded by
+the worker's collision radius. The Windows action spends an update
+entering state 7 before crediting work. At 556570–5565a5 the foundation
+adds HP for the credited work, including on its first tick, and caps
+the result at maximum health. A 75 ms tick on an 800 HP, 20 s prefab
+therefore takes it from 1 to 4 HP.
+
+| First work on a prefab | P2 at (48, 4) | P3 at (15, 73) |
+|---|---:|---:|
+| Previous native, opening RNG verified | 3,455 ms | 2,330 ms |
+| Updated native, opening RNG verified | 3,980 ms | 3,380 ms |
+| Live Windows, opening RNG verified | 3,980 ms | 3,380 ms |
+| Live Windows, both foundations placed at 300 ms | 3,980 ms | 3,305 ms |
+| Live Windows, both foundations placed at 376 ms | 4,055 ms | 3,380 ms |
+
+The matched Windows run reproduced the opening by controlling the host
+time available to the initial placement search and pausing P3 at its
+fifth scan column. The debugger restored the ordinary budget after that
+first world update. It also supplied the recorded simulation intervals.
+The game generated the orders, sites and random draws. Both engines
+placed P2's prefab at 300 ms and P3's at 376 ms, with world/CRT states
+15208/996680997 at 1,353 ms and 27067/1773916612 at 1,428 ms.
+The RNG streams next differed at 1,503 ms.
+
+Construction health, both stockpiles and all six worker cargo values
+agreed through 8,710 ms (absolute tolerance 0.002). Both command centers
+trained a worker, with elapsed progress within 0.09 ms across 200
+owner/update samples. Four workers' role IDs first differed at 5,106 ms.
+At 8,785 ms Windows worker 1958 had collected 0.02925 carbon. The native
+worker still had empty cargo and was walking to tree 2068. The local
+evidence includes `seed2-builder-windows-matched.log`,
+`seed2-builder-after.log` and `seed2-builder-matched-comparison.txt`.
+
+The original full-match save provides an independent later check. At
+6,606 ms its prefab HP was 109.12 for P2 and 127.12 for P3. At the
+nearest native update (6,608 ms) the old values were 129.12 and 174.12.
+The updated values are 109.12 and 133.12. The original recording also
+dispatched P3's foundation later than the matched-opening retry.
+The regression fixtures cover the first movement update with and without
+a tree, the first work credit, builder replacement, and the work rate
+after three builders reach a factory.
+
+| Full-match clock | Winner | Finish | Landed attacks |
+|---|---|---:|---:|
+| Recorded Windows match | P3 | 1:05:20.267 | — |
+| Native, full-match intervals | P2 | 1:52:10.720 | 10,884 |
+| Native, RNG-checked opening then full-match intervals | P2 | 1:37:58.735 | 6,655 |
+
+Both native duels ended with P2 destroying P3's Command Center. Host-time
+AI budgets can vary between fresh starts. After the recorded Windows
+finish the runners repeat its clock intervals. The skirmish suite passed
+137 test groups, and the installed app passed its menu, 60-frame render
+and audio smoke checks.
