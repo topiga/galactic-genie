@@ -8809,7 +8809,13 @@ bool Game::assignBuilder(Object &worker,
         !building.underConstruction ||
         building.player != worker.player)
         return false;
-    if(!prepareConvertedWorkerRole(worker,builderUnit(worker)))return false;
+    const auto *builder = effectiveUnitForPlayer(worker.player,builderUnit(worker));
+    const int previousRole = worker.jobUnit ? worker.jobUnit->id : worker.unit->id;
+    if(!prepareConvertedWorkerRole(worker,builder))return false;
+    if (builder && builder->id != previousRole) {
+        resetObjectGraphicAnimation(worker,builder->standingGraphic[0]);
+        worker.jobUnit = builder;
+    }
     clearUnitCommandOrder(worker);
     clearConstructionAssignment(worker);
     setGatherTarget(worker, 0);
@@ -8887,6 +8893,14 @@ Game::Object *Game::createFoundation(const dat::Unit &unit, int player, float x,
     if (!building) return nullptr;
     building->wander = false;
     building->underConstruction = true;
+    const dat::Unit &master = *building->unit;
+    const auto *standing = assets_.dat().graphic(master.standingGraphic[0]);
+    // 5531a0 creates the standing facet and sprite before the building's base action timers.
+    if (standing && master.cls==18 && master.projectileUnitId<0 && master.secondaryProjectileUnit<0 &&
+        standing->angleCount==1 && standing->sequenceType==6) {
+        genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
+        building->idleAcquisition.initializeBase(legacyRandomState_);
+    }
     building->constructionTotal = std::max(1.f,unitTrainingTime(player,unit));
     building->constructionRemaining = building->constructionTotal;
     building->hitPoints = 1.0f;

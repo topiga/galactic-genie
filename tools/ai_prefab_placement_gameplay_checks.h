@@ -15,6 +15,19 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
         return site.right<bounds.left-3 || site.left>bounds.right+3 ||
                site.bottom<bounds.top-3 || site.top>bounds.bottom+3;
     };
+    reset();
+    const auto worker=game.spawnObjectForTesting(1,83,1,10,12);
+    uint32_t factoryState=15871;
+    game.seedLegacyRandomForTesting(factoryState);
+    const auto expectPrefab=[&](float x,const std::vector<uint32_t> &builders,int draws) {
+        check(game.spawnFoundationForTesting(1,70,1,x,12,builders)!=0,"Prefab created");
+        for(int i=0;i<draws;++i)swgb::genieRandomDraw(factoryState);
+        check(game.legacyRandomForTesting()==factoryState,"Prefab factory and builder role preserve the original draw order");
+    };
+    expectPrefab(16,{},5);
+    expectPrefab(20,{worker},7);
+    expectPrefab(24,{worker},5);
+
     reset();float x=-99,y=-99;game.seedLegacyRandomForTesting(12345);
     check(game.chooseAiPrefabPositionForTesting(1,center,x,y,&error)==-1,
           "Non-prefab request is explicitly outside the bounded original provider");
