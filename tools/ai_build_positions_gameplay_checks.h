@@ -157,6 +157,15 @@
     check(inAnimalHalo(afterX,afterY) && !inAnimalHalo(beforeX,beforeY),
           "Real food-depot completion activates original animal attraction in production placement");
     scenario.players[1].human=false;
+    swgb::ScenarioUnit bantha{};
+    bantha.spawnId = 1;
+    bantha.unitId = 833;
+    bantha.state = 2;
+    bantha.player = 0;
+    bantha.x = 32;
+    bantha.y = 30;
+    scenario.units = {bantha};
+    scenario.nextUnitId = 2;
     check(game.initScenario(scenario,&error),error.c_str());
     for(int player : {1,2}) {
         const float y=16.f*player;
@@ -166,7 +175,7 @@
               game.spawnObjectForTesting(1,550,player,31,y),"Set up captured herd and two food sites");
     }
     const auto humanAnimal=game.spawnObjectForTesting(0,833,0,30,16);
-    const auto computerAnimal=game.spawnObjectForTesting(0,833,0,30,32);
+    const auto computerAnimal = bantha.spawnId;
     const auto middle = game.spawnObjectForTesting(0, 833, 0, 27, 16);
     const auto far = game.spawnObjectForTesting(0, 833, 0, 24, 16);
     const auto isolated = game.spawnObjectForTesting(0, 833, 0, 20, 16);
@@ -174,7 +183,13 @@
     check(middle && far && isolated && game.objectPlayer(middle) == 1 &&
           game.objectPlayer(far) == 1 && game.objectPlayer(isolated) == 0,
           "Each captured animal extends sight and can capture another within three tiles");
-    for(int i=1;i<200;++i)game.update(.1f,{});
+    const auto captureTimer = game.idleRandomFieldsForTesting(computerAnimal);
+    for (int i = 1; i < 30; ++i) game.update(.1f, {});
+    const float approachX = game.objectPosition(computerAnimal)[0];
+    check(approachX < 30.f && approachX > 24.f &&
+          game.idleRandomFieldsForTesting(computerAnimal)[0] > captureTimer[0],
+          "Captured livestock refresh the actor timer while still walking home");
+    for (int i = 30; i < 200; ++i) game.update(.1f, {});
     check(game.objectPlayer(humanAnimal)==1 && game.objectPosition(humanAnimal)[0]==30.f,
           "A human keeps control of newly captured livestock");
     check(game.objectPlayer(computerAnimal)==2 && game.objectPosition(computerAnimal)[0]<24.f,
