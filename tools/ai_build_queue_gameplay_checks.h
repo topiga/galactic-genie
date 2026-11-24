@@ -102,5 +102,21 @@
         game.update(0,{});
         check(game.aiPendingBuildsForTesting(1,70)==0,"Successive completion releases pending count");
     }
+    // Translate the seed-2 short approach onto clear ground, then put a tree across it.
+    for (bool tree : {false, true}) {
+        reset();
+        if (tree) check(game.spawnObjectForTesting(0,350,0,42.5f,16.5f), "Place builder route obstruction");
+        const auto worker = game.spawnObjectForTesting(1,83,1,43.5f,16.5f);
+        check(game.spawnFoundationForTesting(1,70,1,40,18,{worker}), "Place builder route foundation");
+        const auto start = game.objectPosition(worker);
+        game.update(.075f,{});
+        check(game.objectPosition(worker) == start, "Builder prepares the movement child before walking");
+        game.update(.075f,{});
+        const auto next = game.objectPosition(worker);
+        const float dx = tree ? -.023636f : -.055149f;
+        const float dy = tree ? .055149f : .023636f;
+        check(std::abs(next[0]-start[0]-dx) < .00001f && std::abs(next[1]-start[1]-dy) < .00001f,
+              "Builder follows the centerline or turns around the tree corner");
+    }
     std::puts("PASS: deferred build cost/factory, pending-through-completion, reload, retries, cancellation refund and worker reuse");
 }
