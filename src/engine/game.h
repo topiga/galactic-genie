@@ -1046,6 +1046,7 @@ private:
         uint32_t followTargetId = 0;
         bool moveGoalActive = false;
         bool pendingGaiaSiteSearch = false;
+        bool pendingHerdOwnerReset = false;
         bool wander = false;
         bool drawShadows = true;
         bool active = true;
@@ -1274,6 +1275,7 @@ private:
     void unregisterObjectUpdate(Object &object);
     void setObjectOwner(Object &object, int player);
     bool canTransferConvertedObject(const Object &object,int player) const;
+    void transferObjectPrototype(Object &object, int player);
     bool transferConvertedObject(Object &object,int player);
     bool prepareConvertedWorkerRole(Object &worker,const dat::Unit *role);
     GenieUpdateList &objectUpdateList(int owner, uint8_t list);
@@ -1324,6 +1326,7 @@ private:
     bool gateBlocks(const Object &gate, const Object &mover) const;
     void rebuildMobileOccupancy();
     void updateLivestockOwnership();
+    void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
     bool conditionMet(const ScenarioCondition &condition, float triggerElapsed);
     void executeEffect(const ScenarioEffect &effect);

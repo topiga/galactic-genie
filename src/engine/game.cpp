@@ -2204,20 +2204,7 @@ bool Game::canTransferConvertedObject(const Object &object,int player) const {
         (!object.jobUnit || findUnit(civilization,object.jobUnit->id));
 }
 
-bool Game::transferConvertedObject(Object &object,int player) {
-    if(!canTransferConvertedObject(object,player))return false;
-    const bool building=object.unit->type==dat::UT_Building;
-    const bool ejectOccupants=building || object.unit->cls==53;
-    std::vector<uint32_t> occupants;
-    if(ejectOccupants) {
-        for(const auto &passenger:objects_)
-            if(passenger.active && passenger.garrisonedInId==int32_t(object.spawnId))occupants.push_back(passenger.spawnId);
-        std::stable_sort(occupants.begin(),occupants.end(),[&](uint32_t a,uint32_t b) {
-            return findObject(a)->garrisonAdmission>findObject(b)->garrisonAdmission;
-        });
-    }
-    // Original555c90 clears research actions and5577f0 refunds queued units to the OLD owner.
-    if(building)while(!object.productionQueue.empty())cancelProductionItem(object,0,false);
+void Game::transferObjectPrototype(Object &object, int player) {
     const auto *recipient=effectiveUnitForPlayer(player,findUnit(civilizationForPlayer(player),object.unit->id));
     // Original55b820 snapshots the source master, not the recipient's upgrades.
     // Its existing private master survives later transfers; copy-on-write isolates temporary Object copies.
@@ -2235,6 +2222,23 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.privatePrototype=std::move(captured);object.unit=&object.privatePrototype->unit;
     // shortcut: Native owner lists/counter projections stand in for original124/120 registration.
     setObjectOwner(object,player);
+}
+
+bool Game::transferConvertedObject(Object &object,int player) {
+    if(!canTransferConvertedObject(object,player))return false;
+    const bool building=object.unit->type==dat::UT_Building;
+    const bool ejectOccupants=building || object.unit->cls==53;
+    std::vector<uint32_t> occupants;
+    if(ejectOccupants) {
+        for(const auto &passenger:objects_)
+            if(passenger.active && passenger.garrisonedInId==int32_t(object.spawnId))occupants.push_back(passenger.spawnId);
+        std::stable_sort(occupants.begin(),occupants.end(),[&](uint32_t a,uint32_t b) {
+            return findObject(a)->garrisonAdmission>findObject(b)->garrisonAdmission;
+        });
+    }
+    // Original555c90 clears research actions and5577f0 refunds queued units to the OLD owner.
+    if(building)while(!object.productionQueue.empty())cancelProductionItem(object,0,false);
+    transferObjectPrototype(object, player);
     // Original421f50 discards deferred notifications before the new-owner523 action reset.
     object.pendingConversionThreats.clear();
     // Original523→4205b3→actor224 clears actions/references and restores standing, retaining cargo.
@@ -2569,34 +2573,73 @@ void Game::updateLivestockOwnership() {
         }
         if (closestPlayer > 0 &&
             closestPlayer != livestock.player) {
-            setObjectOwner(livestock, closestPlayer);
-            // shortcut: Dispatch on AI capture until the original herd command scheduler is wired.
-            if (aiPlayers_[closestPlayer].loaded && !players_[closestPlayer-1].human &&
-                livestock.state == State::Idle) {
-                const Object *home = nullptr;
-                float nearest = std::numeric_limits<float>::max();
-                for (const Object &site : objects_) {
-                    if (!site.active || site.hidden || site.underConstruction ||
-                        site.player != closestPlayer || !site.unit ||
-                        (site.unit->id != 109 && site.unit->id != 68)) continue;
-                    const float dx = site.x - livestock.x, dy = site.y - livestock.y;
-                    const float distance = dx * dx + dy * dy;
-                    if (distance < nearest) {
-                        home = &site;
-                        nearest = distance;
-                    }
-                }
-                if (home) {
-                    const auto &a = livestock.unit->collisionSize, &b = home->unit->collisionSize;
-                    const float gap = resourceEdgeDistance(home->y-livestock.y, home->x-livestock.x,
-                                                           a[1], a[0], b[1], b[0]);
-                    if (gap > 3.f && gap < 30.f) approach(livestock, *home, 0.35f);
+            captureLivestockHerd(livestock, closestPlayer);
+        }
+    }
+}
+
+void Game::captureLivestockHerd(Object &first, int player) {
+    if (!canTransferConvertedObject(first, player)) return;
+    // Original 5657f0 scans original X first, then Y, recursing immediately after a transfer.
+    const auto tile = [this](const Object &o) {
+        return std::array<int, 2>{int(mapSize_ - o.y), int(o.x)};
+    };
+    std::vector<Object *> neutral;
+    for (auto &animal : objects_) {
+        if (animal.active && !animal.hidden && animal.hitPoints > 0 &&
+            animal.garrisonedInId < 0 && animal.player == 0 && animal.unit && animal.unit->cls == 1 &&
+            canTransferConvertedObject(animal, player))
+            neutral.push_back(&animal);
+    }
+    std::stable_sort(neutral.begin(), neutral.end(),
+                     [&](const Object *a, const Object *b) { return tile(*a) < tile(*b); });
+    const auto capture = [&](Object &livestock, bool directCapture) {
+        transferObjectPrototype(livestock, player);
+        livestock.pendingHerdOwnerReset = true;
+        // shortcut: Dispatch on AI capture until the original herd command scheduler is wired.
+        if (aiPlayers_[player].loaded && !players_[player-1].human &&
+            livestock.state == State::Idle) {
+            const Object *home = nullptr;
+            float nearest = std::numeric_limits<float>::max();
+            for (const Object &site : objects_) {
+                if (!site.active || site.hidden || site.underConstruction ||
+                    site.player != player || !site.unit ||
+                    (site.unit->id != 109 && site.unit->id != 68)) continue;
+                const float dx = site.x - livestock.x, dy = site.y - livestock.y;
+                const float distance = dx * dx + dy * dy;
+                if (distance < nearest) {
+                    home = &site;
+                    nearest = distance;
                 }
             }
-            if (closestPlayer == localPlayer_)
-                playInterfaceFeedback(
-                    kInterfaceCaptureAnimalSound);
+            if (home) {
+                const auto &a = livestock.unit->collisionSize, &b = home->unit->collisionSize;
+                const float gap = resourceEdgeDistance(home->y-livestock.y, home->x-livestock.x,
+                                                       a[1], a[0], b[1], b[0]);
+                if (gap > 3.f && gap < 30.f) approach(livestock, *home, 0.35f);
+            }
         }
+        if (directCapture && player == localPlayer_)
+            playInterfaceFeedback(
+                kInterfaceCaptureAnimalSound);
+    };
+    capture(first, true);
+    struct Scan { std::array<int, 2> origin; size_t next; };
+    std::vector<Scan> scans{{tile(first), 0}};
+    while (!scans.empty()) {
+        auto &scan = scans.back();
+        if (scan.next == neutral.size()) {
+            scans.pop_back();
+            continue;
+        }
+        Object &candidate = *neutral[scan.next++];
+        if (candidate.player != 0) continue;
+        const auto position = tile(candidate);
+        if (std::abs(scan.origin[0] - position[0]) > 3 || std::abs(scan.origin[1] - position[1]) > 3 ||
+            !playerSees(player, candidate.x, candidate.y))
+            continue;
+        capture(candidate, false);
+        scans.push_back({position, 0});
     }
 }
 
@@ -16656,6 +16699,17 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 o.pendingGaiaSiteSearch = false;
             } else if (o.unit->cls != 28 && o.unit->speed > 0 && !o.idleAcquisition.threshold) {
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
+            }
+        }
+        if (o.pendingHerdOwnerReset && actorOwnerSchedule_.selected == uint32_t(player)) {
+            o.pendingHerdOwnerReset = false;
+            const auto *home = findObject(o.pathGoalId);
+            const bool returningHome = home && home->player == player && home->unit &&
+                (home->unit->id == 109 || home->unit->id == 68) && o.state == State::Walk;
+            stopUnit(o);
+            if (returningHome) {
+                o.approachRetry = 0;
+                approach(o, *home, 0.35f);
             }
         }
         if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&

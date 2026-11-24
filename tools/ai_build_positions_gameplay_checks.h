@@ -167,7 +167,14 @@
     }
     const auto humanAnimal=game.spawnObjectForTesting(0,833,0,30,16);
     const auto computerAnimal=game.spawnObjectForTesting(0,833,0,30,32);
-    for(int i=0;i<200;++i)game.update(.1f,{});
+    const auto middle = game.spawnObjectForTesting(0, 833, 0, 27, 16);
+    const auto far = game.spawnObjectForTesting(0, 833, 0, 24, 16);
+    const auto isolated = game.spawnObjectForTesting(0, 833, 0, 20, 16);
+    game.update(.1f, {});
+    check(middle && far && isolated && game.objectPlayer(middle) == 1 &&
+          game.objectPlayer(far) == 1 && game.objectPlayer(isolated) == 0,
+          "Each captured animal extends sight and can capture another within three tiles");
+    for(int i=1;i<200;++i)game.update(.1f,{});
     check(game.objectPlayer(humanAnimal)==1 && game.objectPosition(humanAnimal)[0]==30.f,
           "A human keeps control of newly captured livestock");
     check(game.objectPlayer(computerAnimal)==2 && game.objectPosition(computerAnimal)[0]<24.f,
