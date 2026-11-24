@@ -33,4 +33,15 @@ static void movementProgressGameplayChecks(swgb::Assets &assets) {
     for(int i=0;i<40;++i)game.update(.05f,{});
     const auto resumed=game.movementProgressForTesting(worker);
     check(resumed[0]<retargeted[0] && resumed[1]<.25f,"Retargeted work continues tracking actual progress");
+
+    const auto scout = game.spawnObjectForTesting(1, 550, 1, 12, 12);
+    check(scout && game.issuePointMoveForTesting(scout, 20, 12), "Start mounted scout walking");
+    game.setAmbientRandomForTesting(29225);
+    uint32_t expected = 29225;
+    swgb::genieRandomDraw(expected);
+    swgb::genieRandomDraw(expected);
+    check(game.stopUnitForTesting(scout) && game.legacyRandomForTesting() == expected,
+          "Stopping a walking scout initializes both standing sprite phases");
+    check(game.stopUnitForTesting(scout) && game.legacyRandomForTesting() == expected,
+          "Stopping the idle scout preserves the standing sprite");
 }

@@ -5546,6 +5546,7 @@ void Game::clearUnitCommandOrder(
 }
 
 void Game::stopUnit(Object &unit) {
+    const int previousGraphic = unit.unit ? objectGraphic(unit, *unit.unit) : -1;
     if (isWorker(unit))
         clearConstructionAssignment(unit);
     clearUnitCommandOrder(unit);
@@ -5566,7 +5567,10 @@ void Game::stopUnit(Object &unit) {
     unit.targetY = unit.homeY = unit.y;
     unit.wander = false;
     unit.state = State::Idle;
-    unit.animTime = 0;
+    const int standingGraphic = unit.unit ? objectGraphic(unit, *unit.unit) : -1;
+    // The original Stop callback only installs the standing sprite when the graphic changes.
+    if (standingGraphic != previousGraphic)
+        resetObjectGraphicAnimation(unit, standingGraphic);
 }
 
 bool Game::issueUnloadOrder(Object &unit, float x, float y) {
