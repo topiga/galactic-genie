@@ -17,6 +17,16 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     check(!timer.advance(1375,true)&&timer.elapsed==1375,"Idle comparison is strict at threshold equality");
     check(timer.advance(1,true)&&timer.elapsed==0&&timer.threshold==1375,"Idle scan resets elapsed without resampling");
     check(!timer.advance(2000,false)&&timer.elapsed==2000&&timer.advance(0,true),"Active task defers scan without losing elapsed time");
+    uint32_t secondaryRng = 1;
+    swgb::GenieTroopIdleClock animal;
+    animal.initializeBase(secondaryRng);
+    animal.updateSecondary(0,secondaryRng);
+    check(animal.initialOffset==0 && animal.secondaryThreshold==750 && secondaryRng==3884216597u,
+          "Gaia secondary clock wraps when the first world time precedes its constructor offset");
+    animal.updateSecondary(749,secondaryRng);
+    check(secondaryRng==3884216597u,"Gaia clock preserves RNG before its deadline");
+    animal.updateSecondary(750,secondaryRng);
+    check(animal.initialOffset==750 && secondaryRng!=3884216597u,"Gaia clock resamples at equality");
     swgb::GenieOwnerSchedule owners;
     const uint32_t expected[]={75,150,225,225,225,225};
     for(uint32_t step=0;step<6;++step){
@@ -68,6 +78,21 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         swgb::GenieTroopIdleClock expected;expected.initialize(rng);
         check(game.idleClockForTesting(1)==std::array<uint32_t,2>{0,expected.threshold},
               "Imported object consumes its factory draws before the next troop constructor");
+    }
+    {
+        auto opening=scenario;
+        auto relic=troop;relic.player=0;relic.unitId=285;relic.spawnId=2;
+        auto herd=relic;herd.unitId=833;herd.spawnId=3;
+        opening.units={relic,herd,troop};opening.nextUnitId=4;
+        check(game.initScenario(opening,&error),error.c_str());
+        uint32_t state=*game.worldCheckpointForTesting();
+        state=swgb::genieRandomDraw(state); // Gaia's first relic search.
+        if(game.idleRandomFieldsForTesting(3)[0]>0)swgb::genieRandomDraw(state);
+        for(int i=0;i<3;++i)state=swgb::genieRandomDraw(state); // Two owners and the auxiliary pass.
+        const auto checkpoint=swgb::genieRandomDraw(state);
+        game.update(0,{});
+        check(game.worldCheckpointForTesting()==checkpoint,
+              "Gaia updates before nearby troops capture its herd on the first world step");
     }
     auto second=troop;second.spawnId=2;second.player=2;second.x=20;second.y=20;
     scenario.units.push_back(second);scenario.nextUnitId=3;

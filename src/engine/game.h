@@ -1045,6 +1045,7 @@ private:
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;
         bool moveGoalActive = false;
+        bool pendingGaiaSiteSearch = false;
         bool wander = false;
         bool drawShadows = true;
         bool active = true;

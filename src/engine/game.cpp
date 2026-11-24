@@ -1365,6 +1365,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                                      : source.rotation - kPi * 0.5f;
             const auto *effective=effectiveUnitForPlayer(source.player,part);
             const auto *standing=assets_.dat().graphic(effective->standingGraphic[0]);
+            GenieTroopIdleClock gaiaClock;
+            bool gaiaSiteSearch = false;
             // RMS already accounts for these constructors. Scenario import restores the authored pose afterward.
             if(!rmsCompletionOrder && standing) {
                 const bool deposit=effective->type==dat::UT_DeadFish && effective->cls>=29 && effective->cls<=31 &&
@@ -1387,8 +1389,9 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                    standing->deltas.empty() && standing->soundId<0 && standing->angleSounds.empty()) {
                     genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                     // The Gaia action controller constructs three timers; hunt, predator and relic also construct a military timer.
-                    const int timers=cls==1 || cls==60 ? 3 : 4;
-                    for(int i=0;i<timers;++i)genieRandomDraw(legacyRandomState_);
+                    gaiaClock.initializeBase(legacyRandomState_);
+                    if (cls!=1 && cls!=60) genieRandomDraw(legacyRandomState_);
+                    gaiaSiteSearch = holocron;
                 } else if(effective->type==dat::UT_EyeCandy && effective->cls==31)
                     genieScenarioBaseFacetRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                 else if((deposit || troop) && standing->soundId<0 && standing->angleSounds.empty())
@@ -1397,6 +1400,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
             Object *object = addObject(part, source.player, partX, partY, facing, spawnId,
                                        initialFrame, hidden, source.garrisonedInId, spawnId != 0);
             if (object) {
+                if (gaiaClock.secondaryThreshold) object->idleAcquisition = gaiaClock;
+                object->pendingGaiaSiteSearch = gaiaSiteSearch;
                 object->wander = false;
                 // Its detached layer-5 silhouette reads as a second ship over the landed prop.
                 object->drawShadows = part->name != "BLDG-LLAMBDASH";
@@ -16625,6 +16630,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             return true;
         }
         if (!o.active) return false;
+        if (player == 0 && !o.hidden && o.state == State::Idle) {
+            if (o.pendingGaiaSiteSearch) {
+                // 41bc70 searches around the relic and restores the saved draw.
+                legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+                o.pendingGaiaSiteSearch = false;
+            } else if (o.unit->cls != 28 && o.unit->speed > 0 && !o.idleAcquisition.threshold) {
+                o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
+            }
+        }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
         const bool tacticalAtStart=o.tacticalMovement.present;
         const int previousGraphic=tacticalAtStart?objectGraphic(o,*o.unit):-1;
@@ -17644,7 +17658,6 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     pendingCarcasses_.clear();
     rebuildMobileOccupancy();
     // shortcut: Native capture/group planning remain global until original list transitions are mapped.
-    updateLivestockOwnership();
     updateMarchGroups(dt);
     tacticalTurns_.remaining=3; // Default world budget 2 scaled by the normal 1.5x clock.
     for(uint32_t player=0;player<=worldPlayerCount_;++player) {
@@ -17652,6 +17665,8 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         rebuildMobileOccupancy();
         updateProductionAndDecay(dt,int(player));
         updatePlayerObjects(dt,int(player));
+        // Gaia visits its livestock before capture transfers them to a normal owner.
+        if (player==0) updateLivestockOwnership();
         updateGarrisoning(int(player));
         if(player)updateAi(int(player),dt);
         // Original61f8cb flushes AI staging after each owner; local dispatch precedes the next traversal.

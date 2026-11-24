@@ -13,12 +13,20 @@ inline void geniePlayerConstructorRandom(uint32_t &state) {
 struct GenieTroopIdleClock {
     uint32_t elapsed = 0, threshold = 0;
     uint32_t initialOffset = 0, secondaryThreshold = 0;
-    void initialize(uint32_t &randomState) {
+    void initializeBase(uint32_t &randomState) {
         elapsed = 0;
         initialOffset = genieRandomDraw(randomState) % 500;
         genieRandomDraw(randomState); // Base 418320 threshold is overwritten by 5b6af0.
         secondaryThreshold = 750 + genieRandomDraw(randomState) % 500;
+    }
+    void initialize(uint32_t &randomState) {
+        initializeBase(randomState);
         threshold = 1125 + genieRandomDraw(randomState) % 750;
+    }
+    void updateSecondary(uint32_t worldMilliseconds, uint32_t &randomState) {
+        if (!secondaryThreshold || worldMilliseconds - initialOffset < secondaryThreshold) return;
+        initialOffset = worldMilliseconds;
+        secondaryThreshold = 750 + genieRandomDraw(randomState) % 500;
     }
     bool advance(uint32_t ownerMilliseconds, bool idle) {
         elapsed += ownerMilliseconds;
