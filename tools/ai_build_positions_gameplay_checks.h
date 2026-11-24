@@ -220,5 +220,19 @@
     std::sort(firstMove.begin(), firstMove.end());
     check(firstMove[0] > 1 && firstMove[0] == firstMove[2] && firstMove[3] == firstMove[0] + 1,
           "Three long herd paths start together and the fourth resumes on the next owner update");
+    scenario.units.clear();
+    check(game.initScenario(scenario, &error), error.c_str());
+    check(game.loadAiSourceForTesting(2,"herd-bend","",{},&error),error.c_str());
+    check(game.spawnObjectForTesting(1,109,2,35,28) &&
+          game.spawnObjectForTesting(1,83,2,33.5f,33.5f) &&
+          game.spawnObjectForTesting(1,83,2,31,39),"Place a stationary worker across the route home");
+    const auto bending = game.spawnObjectForTesting(0,833,0,32.5f,37.5f);
+    const auto origin = game.objectPosition(bending);
+    for (int i = 0; i < 20 && game.objectPosition(bending)==origin; ++i) game.update(.075f,{});
+    const auto first = game.objectPosition(bending);
+    // Original first displacement, rotated into native axes.
+    check(game.objectPlayer(bending)==2 && std::abs(first[0]-origin[0]-.00309f)<.00002f &&
+          std::abs(first[1]-origin[1]+.05241f)<.00002f,
+          "Captured livestock takes the original perpendicular bend around a stationary worker");
     std::puts("PASS: original four resource-depot grids in normal gameplay, upgrades and hidden stationary resources");
 }
