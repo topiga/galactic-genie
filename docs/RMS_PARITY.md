@@ -9461,3 +9461,28 @@ The desktop smoke test passed all 60 frames, including effects and streamed
 music. The skirmish suite reached the existing 900 s compact-match limit
 after 137 passing groups. With a longer observation window the AI won the
 explored compact map at 918.267 s and the standard map at 941.700 s.
+
+### Gaia's second turn at 526 ms (Desert 2, session 474)
+
+The Windows debugger caught five calls to the same nearby-object lookup
+(41bc8a → 419ee0) from Gaia's idle holocrons, objects 1965 through 1969,
+in list order. Each call saved one CRT draw and restored that value as its
+seed. A separate passive Windows run captured 21980 on entry and
+32668 / 2140948907 on exit. Starting from 21980, the five lookups followed
+by the three player wrappers and the two world-tail draws reproduce both
+exit values. The native importer previously armed this lookup only once.
+It now runs for each idle, visible-in-world Gaia holocron on Gaia's selected
+turn. A single-relic scenario checks three such turns and the intervening
+owner visits.
+
+Five of 20 ordinary release openings matched all nine sampled world and CRT
+values from 150 through 827 ms. Twelve first diverged at 300 ms and three at
+451 ms. The next difference for the five matched openings was 902 ms.
+Windows entered that update at 16382 and consumed only the player and
+world-tail draws, reaching 15760 / 1032849194. Native reached 1718 / 112593294.
+
+P3 won the full native match at 6915.511 s after 10,832 landed attacks.
+The recorded Windows finish was 3920.267 s. The native runner reused the
+recorded clock intervals after that point. Desktop rendering and audio smoke
+checks passed. The skirmish suite passed 137 groups before reaching the
+existing 900 s compact-match victory deadline.
