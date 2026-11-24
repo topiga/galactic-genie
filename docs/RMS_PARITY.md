@@ -9676,3 +9676,62 @@ and looping. The skirmish suite passed 137 groups before the existing
 900-second idle-opponent victory assertion failed. Local evidence includes
 `seed2-1353-windows-matched.log`, `seed2-1353-native-movement.log`,
 `seed2-1353-duel.log` and `seed2-1353-verified-opening-duel.log`.
+
+### Captured herd movement children and first displacement (Desert 2, session 474)
+
+The parent herd action installs a child in state 3. Preparation advances the
+child to state 4. Movement consumes an available route on a later world step.
+On the recorded opening clock the P3 ownership reset discarded the first
+child at 451 ms while its animal was still at spawn. The next parent update
+installed the herd action, which requested another movement child. Preparing
+this child at 677 ms did not displace the animal during that update.
+
+Windows evaluates the owner path allowance at 4a49b9 and charges successful
+admission at 4a49d4. At 677 ms P3 began with six attempts. The trace counted
+two for 2023, one for 2024, two for 2022 and one for 2025. Animal 2025 then
+requested its next leg, received a denial at count six and retried at 752 ms
+after the owner counter reset. These admissions were observed at the original
+call sites, independently of the actor timer RNG.
+
+| Bantha in visit order | First displacement on Windows | First displacement in Galactic Genie | Position difference at 1353 ms, before → after (tiles) |
+|---|---:|---:|---:|
+| 2023 | 752 ms | 752 ms | 0.460 → 0.094 |
+| 2024 | 752 ms | 752 ms | 0.320 → 0.263 |
+| 2022 | 752 ms | 752 ms | 0.515 → 0.143 |
+| 2025 | 827 ms | 827 ms | 0.527 → 0.009 |
+
+All 40 native opening runs matched these first-displacement times. Ten also
+matched all 17 world/CRT checkpoints through 1428 ms. Eighteen first
+diverged at 300 ms and twelve at 451 ms.
+
+Native herd children share a per-owner search allowance and retain unfinished
+work across updates. They use the native short approach and region solvers.
+Windows first searches a coarse block graph, simplifies its waypoints, and
+can run a local search or start another leg. At 677 ms its retained route for
+2023 went via (8.5,81.5) and its route for 2025 via (8.5,79.5). For 2024
+it removed a collinear waypoint and ran the short search on the same attempt.
+The native corridor check and solver produce different headings. Other
+native movement controllers still use their existing path admission. In
+particular, Windows charged the scout against the same allowance at 451 ms.
+
+The focused regression uses four long approaches to a home on a separate
+map and verifies that the fourth animal starts one update after the first
+three. The previous engine fails the stationary-on-capture assertion.
+Local traces include `seed2-child-budget-windows.log`,
+`seed2-child-nodes-windows.log`, `seed2-child-matched-opening.log` and
+`seed2-child-openings.txt`.
+
+| Full seed-2 match | Previous native winner / time | Current winner / time | Current landed attacks |
+|---|---|---|---:|
+| Windows reference | — | P3 / 1:05:20.267 | — |
+| Native, full-match intervals | P2 / 44:27.108 | P3 / 2:16:10.874 | 11411 |
+| Native, verified opening then full-match intervals | P2 / 38:28.176 | P3 / 1:19:50.544 | 6685 |
+
+P3 destroyed P2's Command Center in both native runs. The verified-opening
+run finished 14:30.277 after Windows and the ordinary run finished
+1:10:50.607 after Windows. The runner reuses recorded host intervals beyond
+the Windows finish. Host-time AI budgets also vary between runs, so these
+two results do not isolate the herd change's effect on the winner.
+The desktop smoke check passed 60 frames, effects and streamed music.
+The skirmish suite passed 137 groups before its existing 900-second
+idle-opponent victory assertion failed.
