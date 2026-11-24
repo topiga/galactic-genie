@@ -9573,3 +9573,45 @@ The 60-frame rendering, effects and streamed-music smoke test passed. The
 skirmish suite passed 137 groups before its existing 900 s compact-victory
 deadline failed. With an extended cutoff, the compact AI won at 918.267 s
 on the explored map and 941.700 s with fog.
+
+### Worker 1958 at 1278 ms (Desert 2, session 474)
+
+A live Windows restart entered the update with the reference seed 21568.
+The owner callback visited all three starting P2 workers. Workers 1957
+and 1958 had command, task and target all set to -1. Worker 1959 held
+command 702, construction task 602 and target 2109. Native likewise had
+1959 building the prefab and no order on 1958. Worker 1958's original
+timer fields were 102 / 1151, so its deadline had already passed.
+
+The workers' controller table (666000) dispatches slot +e4 to 5b3df0.
+That override only handles command 700 with an unset target and returns 9.
+It never calls the base timer routine. The Command Center and prefab use
+420e20 in the same slot. Both renewed their timers on this P2 turn.
+Native now reserves that base timer update for non-workers. Worker
+construction still consumes the initial timer draws, and computer sight
+reporting still runs. The regression runs two worker prototypes under an
+active computer personality beyond their initial deadlines.
+
+The focused regression failed on the previous engine and passed with the
+worker callback correction. In 40 release openings, fourteen matched all
+15 passive Windows checkpoints from 150 through 1278 ms, including world
+27497 and CRT 3949572770 on exit. The other 26 first diverged at 300 ms.
+All fourteen first differed at 1353 ms, native 5615 / 2515471657 versus
+Windows 15208 / 996680997. This comparison covers sampled RNG values.
+
+P3 destroyed P2's Command Center after 5873.478 s and 10326 landed
+attacks. The Windows recording ended with P3 winning at 3920.267 s, a
+1953.211 s gap. The previous native run took 10500.357 s. The native
+runner repeated the recorded host intervals beyond the Windows finish.
+These timings compare individual matches under host-timed AI scheduling.
+
+At 1353 ms native P3's captured Banthas were walking. Windows retries
+with different incoming RNG states showed three of them (2023, 2024 and
+2025) with unset tasks and expired timers. Applying three ordinary draws
+after P3's Command Center lookup reproduces the passive Windows checkpoint.
+The individual herd callbacks still need a trace with the same incoming
+RNG before this can establish a shared gameplay fix.
+
+Rendering, effects and streamed music passed the 60-frame smoke check.
+The skirmish suite passed 137 groups before its existing 900 s
+idle-opponent victory assertion failed.
