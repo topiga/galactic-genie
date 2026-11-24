@@ -2592,6 +2592,7 @@ void Game::captureLivestockHerd(Object &first, int player) {
                      [&](const Object *a, const Object *b) { return tile(*a) < tile(*b); });
     const auto capture = [&](Object &livestock, bool directCapture) {
         transferObjectPrototype(livestock, player);
+        livestock.herdMove = Object::HerdMove::None;
         livestock.pendingHerdOwnerReset = true;
         // shortcut: Dispatch on AI capture until the original herd command scheduler is wired.
         if (aiPlayers_[player].loaded && !players_[player-1].human &&
@@ -2613,7 +2614,10 @@ void Game::captureLivestockHerd(Object &first, int player) {
                 const auto &a = livestock.unit->collisionSize, &b = home->unit->collisionSize;
                 const float gap = resourceEdgeDistance(home->y-livestock.y, home->x-livestock.x,
                                                        a[1], a[0], b[1], b[0]);
-                if (gap > 3.f && gap < 30.f) approach(livestock, *home, 0.35f);
+                if (gap > 3.f && gap < 30.f) {
+                    livestock.pathGoalId = home->spawnId;
+                    livestock.herdMove = Object::HerdMove::Transfer;
+                }
             }
         }
         if (directCapture && player == localPlayer_)
@@ -2638,6 +2642,54 @@ void Game::captureLivestockHerd(Object &first, int player) {
         capture(candidate, false);
         scans.push_back({position, 0});
     }
+}
+
+// Return true while the herd action owns this update's movement preparation.
+bool Game::advanceHerdMovement(Object &animal) {
+    using Phase = Object::HerdMove;
+    if (animal.herdMove == Phase::None || animal.herdMove == Phase::Following) return false;
+    const Object *home = findObject(animal.pathGoalId);
+    if (!home || !home->active || home->hidden || home->player != animal.player) {
+        animal.herdMove = Phase::None;
+        return false;
+    }
+    switch (animal.herdMove) {
+    case Phase::Transfer: animal.herdMove = Phase::Install; return true;
+    case Phase::Install: animal.herdMove = Phase::Choose; return true;
+    case Phase::Choose: animal.herdMove = Phase::Prepare; return true; // 565342 installs child state 3.
+    case Phase::Prepare: animal.herdMove = Phase::LocalPath; break;    // Child enters state 4.
+    default: break;
+    }
+    auto &attempts = pathAttemptsLeft_[animal.player];
+    if (!attempts) return true;
+    if (animal.herdMove == Phase::LocalPath) {
+        --attempts;
+        constexpr float clearance = 0.35f;
+        float x, y;
+        interactionPoint(animal, *home, clearance * 0.6f, x, y);
+        // shortcut: Test the native approach corridor until the original coarse block search is available.
+        bool direct = std::hypot(home->x-animal.x, home->y-animal.y) <= 10.f &&
+                      segmentClear(animal, animal.x, animal.y, x, y);
+        const int samples = std::max(1, int(std::ceil(std::hypot(x-animal.x, y-animal.y) / 0.2f)));
+        for (int i = 1; direct && i <= samples; ++i) {
+            const float t = float(i) / samples;
+            const auto *blocker = unitBlockerAt(animal, animal.x + (x-animal.x)*t, animal.y + (y-animal.y)*t);
+            direct = !blocker || blocker->state == State::Walk;
+        }
+        if (direct && issueMove(animal, x, y)) {
+            animal.pathGoalId = home->spawnId;
+            animal.pathGoalClearance = clearance;
+            animal.herdMove = animal.state == State::Walk ? Phase::Following : Phase::None;
+            return true;
+        }
+        animal.pathGoalId = home->spawnId;
+        animal.herdMove = Phase::RegionPath;
+        if (!attempts) return true;
+    }
+    --attempts;
+    animal.herdMove = approach(animal, *home, 0.35f) && animal.state == State::Walk
+        ? Phase::Following : Phase::None;
+    return true;
 }
 
 void Game::spawnBase(int player, int civ, char L, float cx, float cy) {
@@ -5106,7 +5158,8 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         gid = base.constructionGraphic;
     if (o.felled && base.dyingGraphic >= 0)
         gid = base.dyingGraphic;
-    if (o.state == State::Walk || (o.tacticalMovement.present && o.tacticalMovement.state == 4 &&
+    if (o.state == State::Walk || o.herdMove == Object::HerdMove::LocalPath ||
+        o.herdMove == Object::HerdMove::RegionPath || (o.tacticalMovement.present && o.tacticalMovement.state == 4 &&
                                    o.tacticalMovement.destinationX == -1.f && o.tacticalMovement.destinationY == -1.f)) {
         const dat::Task *task =
             o.carriedAmount > 0
@@ -5556,6 +5609,7 @@ std::string Game::unitCommandHelp(
 
 void Game::clearUnitCommandOrder(
     Object &unit, bool preserveGather) {
+    unit.herdMove = Object::HerdMove::None;
     unit.pointMovement.cancel();
     unit.tacticalMovement.cancel();
     unit.exploration.reset();
@@ -12841,6 +12895,7 @@ bool Game::issueExplore(Object &object,float x,float y,bool force) {
 
 bool Game::issueMove(Object &object, float targetX, float targetY,
                      const Object *goalObject, float clearance) {
+    object.herdMove = Object::HerdMove::None;
     if(object.pointMovement.present)object.pointMovement.status=GenieMovementStatus::Active;
     if(object.explorationChild.present)object.explorationChild.status=GenieMovementStatus::Active;
     object.targetX = targetX;
@@ -16067,6 +16122,7 @@ void Game::updateProductionAndDecay(float dt,int player) {
 }
 
 void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
+    if (!auxiliary) pathAttemptsLeft_[player] = 6; // 4c197e resets the owner's path counter each world step.
     if (objectUpdateList(player,auxiliary ? 2 : 0).empty()) return;
     std::uniform_real_distribution<float> r01(0, 1);
     auto spreadBlockedMoveGoal = [&](Object &object) {
@@ -16706,15 +16762,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
             }
         }
+        using HerdMove = Object::HerdMove;
+        const bool preparingHerd = advanceHerdMovement(o);
         if (o.pendingHerdOwnerReset && actorOwnerSchedule_.selected == uint32_t(player)) {
             o.pendingHerdOwnerReset = false;
-            const auto *home = findObject(o.pathGoalId);
-            const bool returningHome = home && home->player == player && home->unit &&
-                (home->unit->id == 109 || home->unit->id == 68) && o.state == State::Walk;
+            const bool returningHome = o.herdMove != HerdMove::None;
             stopUnit(o);
             if (returningHome) {
                 o.approachRetry = 0;
-                approach(o, *home, 0.35f);
+                o.herdMove = HerdMove::Install;
             }
         }
         if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&
@@ -16837,7 +16893,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             updateAttack(o, dt);
         }
         if (!o.active) return false;
-        return tacticalAtStart ? false : updateMovement(o);
+        if (preparingHerd || tacticalAtStart) return false;
+        const bool finished = updateMovement(o);
+        if (o.herdMove == HerdMove::Following && o.state != State::Walk)
+            o.herdMove = HerdMove::None;
+        return finished;
     };
     objectUpdateList(player,auxiliary ? 2 : 0).traverse([&](size_t index) {
         const bool finalize = updateObject(index);

@@ -183,6 +183,8 @@
     check(middle && far && isolated && game.objectPlayer(middle) == 1 &&
           game.objectPlayer(far) == 1 && game.objectPlayer(isolated) == 0,
           "Each captured animal extends sight and can capture another within three tiles");
+    check(game.objectPosition(computerAnimal)[0] == 30.f,
+          "Ownership transfer installs the herd action before the first displacement");
     const auto captureTimer = game.idleRandomFieldsForTesting(computerAnimal);
     for (int i = 1; i < 30; ++i) game.update(.1f, {});
     const float approachX = game.objectPosition(computerAnimal)[0];
@@ -194,5 +196,29 @@
           "A human keeps control of newly captured livestock");
     check(game.objectPlayer(computerAnimal)==2 && game.objectPosition(computerAnimal)[0]<24.f,
           "A computer brings captured livestock within reach of its nearer food depot");
+    // Each long approach needs a region search after its initial path request.
+    scenario.units.clear();
+    for (int i = 0; i < 4; ++i) {
+        bantha.spawnId = i + 1;
+        bantha.x = 32 + i;
+        scenario.units.push_back(bantha);
+    }
+    scenario.nextUnitId = 5;
+    check(game.initScenario(scenario, &error), error.c_str());
+    check(game.loadAiSourceForTesting(2, "four-herd-paths", "", {}, &error), error.c_str());
+    check(game.spawnObjectForTesting(1, 109, 2, 13, 32) &&
+          game.spawnObjectForTesting(1, 550, 2, 31, 32), "Place the distant home and captor");
+    std::array<unsigned,4> firstMove{};
+    for (unsigned step = 1; step <= 20; ++step) {
+        game.update(.075f, {});
+        for (unsigned i = 0; i < firstMove.size(); ++i) {
+            const auto pos = game.objectPosition(i + 1);
+            if (!firstMove[i] && (pos[0] != 30.f || pos[1] != 32.f - i))
+                firstMove[i] = step;
+        }
+    }
+    std::sort(firstMove.begin(), firstMove.end());
+    check(firstMove[0] > 1 && firstMove[0] == firstMove[2] && firstMove[3] == firstMove[0] + 1,
+          "Three long herd paths start together and the fourth resumes on the next owner update");
     std::puts("PASS: original four resource-depot grids in normal gameplay, upgrades and hidden stationary resources");
 }

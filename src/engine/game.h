@@ -1045,6 +1045,8 @@ private:
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;
         bool moveGoalActive = false;
+        enum class HerdMove : uint8_t { None, Transfer, Install, Choose, Prepare, LocalPath, RegionPath, Following };
+        HerdMove herdMove = HerdMove::None;
         bool pendingHerdOwnerReset = false;
         bool wander = false;
         bool drawShadows = true;
@@ -1325,6 +1327,7 @@ private:
     bool gateBlocks(const Object &gate, const Object &mover) const;
     void rebuildMobileOccupancy();
     void updateLivestockOwnership();
+    bool advanceHerdMovement(Object &animal);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
     bool conditionMet(const ScenarioCondition &condition, float triggerElapsed);
@@ -1862,6 +1865,7 @@ private:
     mutable std::map<std::pair<int, int>, int>
         civilizationGraphicCache_;
     std::array<ScenarioPlayer, 16> players_{};
+    std::array<uint8_t, 17> pathAttemptsLeft_{};
     uint32_t worldPlayerCount_ = 0;
     std::array<std::map<int, float>, 17> resources_{};
     std::array<std::set<int>, 17> researchedTechs_{};
