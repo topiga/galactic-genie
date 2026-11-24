@@ -9735,3 +9735,62 @@ two results do not isolate the herd change's effect on the winner.
 The desktop smoke check passed 60 frames, effects and streamed music.
 The skirmish suite passed 137 groups before its existing 900-second
 idle-opponent victory assertion failed.
+
+### Scout 1964 yields Bantha 2024's waypoint (Desert 2, session 474)
+
+Windows scout 1964 installs its route at 451 ms and first displaces at
+526 ms. When it crosses the herd, caller 4a5c47 invokes 4a3f10 on the
+higher-ID Bantha with a delay of 0.5 seconds. The Bantha takes its
+already scheduled fourth step at 977 ms. Its path wrapper retains the
+waypoint and decrements the wait to 0.425 seconds on that update and
+0.049 seconds at 1353 ms. The movement controller reports zero speed
+during the hold. Another Windows opening took a different heading at
+977 ms and received the same yield from the same scout.
+
+The short-path solver 4aa650 found one obstruction on the line from
+(4.5,79.5) to the home center (14,82). It used worker 1961 at (8.5,80.5)
+and the two master radii, 0.20 and 0.35 tiles. Its first candidate is
+perpendicular to that line and offset from the worker by
+(0.20 + 0.35) × sqrt(2) tiles. Testing both legs accepted
+(8.6979494,79.7477951). Galactic Genie now uses this bend on eligible
+short herd approaches and admits the explorer's first waypoint before
+moving. A crossing exploration route can delay higher-ID friendly walkers
+that moved since route creation. Native collision registration, multi-object
+replanning and the final building approach still differ from Windows.
+
+| Bantha 2024 at 1353 ms | Original map X | Original map Y |
+|---|---:|---:|
+| Windows reference | 4.70963478 | 79.51235962 |
+| Previous native | 4.97215271 | 79.53149414 |
+| Native with matching opening | 4.70962524 | 79.51235962 |
+
+Across 40 native openings, ten matched both recorded random states through
+1428 ms. All ten held from 977 ms and reproduced the checkpoint to within
+0.000010 tile. All 40 reproduced the four first-movement times. In the 30
+openings with an earlier RNG difference, 25 reproduced the hold, four took
+the fourth step one update later and one continued walking at 1353 ms.
+These counts come from separate scenario starts. The Windows yield trace
+and solver trace were also collected on separate starts.
+
+The translated herd fixture checks the first displacement, and an
+independent scout/worker crossing checks the committed step, six
+stationary updates, and resumption. Local captures include
+`seed2-2024-windows-yield.log`, `seed2-2024-windows-bend.log` and
+`seed2-2024-final-openings.txt`.
+
+| Full seed-2 match | Winner | Finish | Difference from Windows | Landed attacks |
+|---|---|---:|---:|---:|
+| Recorded Clone Campaigns | P3 | 1:05:20.267 | — | — |
+| Galactic Genie, full-match intervals | P3 | 1:37:31.842 | +32:11.575 | 10019 |
+| Galactic Genie, RNG-checked opening then full-match intervals | P2 | 3:16:56.666 | +2:11:36.399 | 18564 |
+
+Both native matches finished by destroying the opposing Command Center.
+The second runner required both original RNG values at 1353 ms before
+continuing. At 8220 seconds P2 had five workers to P3's thirty. By
+10860 seconds it had fifteen to P3's one. Matching the livestock movement
+and opening RNG leaves later economy, combat and scheduling differences.
+Beyond the Windows finish the harness repeats recorded clock intervals.
+
+The desktop smoke check passed 60 frames, menu navigation, effects and
+streamed music. Both new gameplay fixtures passed. The broader suite
+again reached the existing idle-opponent victory deadline and failed it.
