@@ -5213,6 +5213,10 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         if (workingGraphic >= 0)
             gid = workingGraphic;
     }
+    if (o.state == State::Idle && o.resourcePreparationState == 10 && o.gatherTargetId) {
+        if (const auto *task = gatherTask(o,*visualUnit); task && task->proceedingGraphic >= 0)
+            gid = visualUnit->cls == 58 ? civilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
+    }
     if (o.state == State::Gather) {
         if (o.farmMoveActive &&
             visualUnit->walkingGraphic >= 0) {
@@ -7813,23 +7817,30 @@ void Game::updateGathering(Object &worker, float dt) {
         return;
     }
     if (ownedLivestock && worker.resourcePreparationState != 12) {
+        worker.state = State::Idle;
+        worker.path.clear();
+        worker.moveGoalActive = false;
+        worker.huntTimer = 0.f;
         const auto [home,gap] = livestockHome(*resource);
         // Original 56ab42 skips the upper distance limit once this action has entered the herd wait.
         if (home && gap > 3.f && (gap < 30.f || worker.herdWaitPosition)) {
+            // The movement child reports arrival before the parent enters its herd wait (56b4e9).
+            if (worker.resourcePreparationState != 4) {
+                worker.resourcePreparationState = 4;
+                setTaskReference(worker.gatherChildReference,resource->spawnId);
+                return;
+            }
             if (!worker.herdWaitPosition && !livestockMoving()) {
                 resource->pathGoalId = home->spawnId;
                 resource->herdMove = Object::HerdMove::Install;
             }
             worker.herdWaitPosition = std::array<float,2>{resource->x,resource->y};
             worker.resourcePreparationState = 10;
+            if (task->proceedingGraphic >= 0) resetObjectGraphicAnimation(worker,objectGraphic(worker,*worker.unit));
         } else {
             worker.resourcePreparationState = 12;
             worker.workAttack.actionState = 4;
         }
-        worker.state = State::Idle;
-        worker.path.clear();
-        worker.moveGoalActive = false;
-        worker.huntTimer = 0.f;
         setTaskReference(worker.gatherChildReference,worker.resourcePreparationState == 12 ? resource->spawnId : 0);
         return;
     }

@@ -20,7 +20,16 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto start=game.objectPosition(worker), animalStart=game.objectPosition(livestock);
         const float health=game.objectHitPoints(livestock);
         if (homeX==8.f) {
-            for (int step=0;step<8;++step) game.update(.1f,{});
+            const auto *signal=assets.dat().graphic(10481); // Civ 1 livestock task's proceeding graphic.
+            check(signal && signal->frameDuration>0,"Livestock signal animation is available");
+            game.update(.075f,{});
+            check(std::abs(game.objectAnimationForTesting(worker)[0]-.075f)<.00001f,
+                  "Worker finishes the approach before installing the herd signal");
+            game.update(.075f,{});
+            const float signalFrame=game.objectAnimationForTesting(worker)[0]/signal->frameDuration;
+            check(std::abs(std::round(signalFrame)-signalFrame)<.00001f,
+                  "Entering the herd wait installs the signal at a whole animation frame");
+            for (int step=0;step<6;++step) game.update(.1f,{});
             check(game.objectPosition(livestock)[0]<animalStart[0] && game.objectPosition(worker)==start &&
                   game.objectHitPoints(livestock)==health,"Worker waits while owned livestock walks home");
             for (int step=0;step<65 && game.objectPosition(worker)==start;++step) game.update(.1f,{});
