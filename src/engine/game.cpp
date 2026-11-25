@@ -7565,7 +7565,17 @@ void Game::updateGathering(Object &worker, float dt) {
     if (resource && !resource->active && resource->carcassId)
         if (Object *carcass = findObject(resource->carcassId);
             carcass && carcass->active) {
+            const bool slaughtered = resource->unit->cls == 1 && resource->player == worker.player &&
+                worker.resourcePreparationState == 12 && worker.gatherChildReference == resource->spawnId;
             setGatherTarget(worker, carcass->spawnId);
+            if (slaughtered) {
+                worker.resourceWorkTargetId = carcass->spawnId;
+                worker.resourcePreparationState = kPostFellingMovePending;
+                setTaskReference(worker.gatherChildReference,carcass->spawnId);
+                worker.animTime = 0.f;
+                worker.initialFrame = 0;
+                return;
+            }
             resource = carcass;
         }
     if (resource && !resource->active && !resource->carcassId &&
@@ -7683,6 +7693,8 @@ void Game::updateGathering(Object &worker, float dt) {
         const std::array<float,2> position{resource->x,resource->y};
         if (!moving || worker.herdWaitPosition == position) {
             worker.resourcePreparationState = 12;
+            worker.workAttack.actionState = 4;
+            setTaskReference(worker.gatherChildReference,resource->spawnId);
         } else {
             const auto &a = worker.unit->collisionSize, &b = resource->unit->collisionSize;
             if (resourceEdgeDistance(resource->y-worker.y,resource->x-worker.x,a[1],a[0],b[1],b[0]) > livestockContact)
@@ -7692,7 +7704,9 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.herdWaitPosition = position;
         return;
     }
+    const bool meleeSlaughter = ownedLivestock && gatherer->projectileUnitId == -1 && role.unit.maxRange == 0.f;
     const float workRange =
+        meleeSlaughter && worker.resourcePreparationState == 12 ? 0.f :
         ownedLivestock && worker.resourcePreparationState != 12 ? livestockContact :
         task ? std::max(
                    0.25f, task->workRange)
@@ -7704,7 +7718,10 @@ void Game::updateGathering(Object &worker, float dt) {
     if (followsFellingRoute) worker.resourcePreparationState = 0;
     if (!withinInteractionRange(
             worker, *resource, workRange)) {
-        if (!ownedLivestock) worker.resourcePreparationState = 0;
+        if (resource->carcassClass == 1 && worker.resourcePreparationState == kPostFellingMovePending)
+            worker.resourcePreparationState = 4;
+        else if (!ownedLivestock && !(resource->carcassClass == 1 && worker.resourcePreparationState == 4))
+            worker.resourcePreparationState = 0;
         worker.initialFrame = 0;
         setTaskReference(worker.gatherChildReference,resource->spawnId);
         if (worker.approachRetry > 0.0f) return;
@@ -7746,12 +7763,15 @@ void Game::updateGathering(Object &worker, float dt) {
             }
             worker.herdWaitPosition = std::array<float,2>{resource->x,resource->y};
             worker.resourcePreparationState = 10;
-        } else worker.resourcePreparationState = 12;
+        } else {
+            worker.resourcePreparationState = 12;
+            worker.workAttack.actionState = 4;
+        }
         worker.state = State::Idle;
         worker.path.clear();
         worker.moveGoalActive = false;
         worker.huntTimer = 0.f;
-        setTaskReference(worker.gatherChildReference,0);
+        setTaskReference(worker.gatherChildReference,worker.resourcePreparationState == 12 ? resource->spawnId : 0);
         return;
     }
     const bool completedResourceApproach = worker.resourcePreparationState == 0 &&
@@ -7877,28 +7897,13 @@ void Game::updateGathering(Object &worker, float dt) {
                 worker,
                 task->resourceGatheringSound);
     }
-    // Action 110: a living animal is killed first (nerfs have 7 HP);
-    // its carcass then holds the food.
-    if (isLiveAnimal(*resource)) {
-        worker.state = State::Gather;
-        worker.path.clear();
-        worker.moveGoalActive = false;
-        worker.facing = std::atan2(resource->y - worker.y, resource->x - worker.x);
-        worker.huntTimer += dt;
-        if (worker.huntTimer >= 1.0f) {
-            worker.huntTimer = 0.0f;
-            const int damage = std::max(3, attackDamage(worker, *resource));
-            damageObject(*resource, damage, worker.spawnId);
-        }
-        return;
-    }
     worker.state = State::Gather;
     worker.path.clear();
     worker.moveGoalActive = false;
     worker.facing = std::atan2(
         resource->y - worker.y,
         resource->x - worker.x);
-    if (task && task->actionType == 110) {
+    if (!isLiveAnimal(*resource) && task && task->actionType == 110) {
         if (worker.resourcePreparationState == 4 ||
             (completedResourceApproach && resource->resourceDeathState == 3)) {
             setTaskReference(worker.gatherChildReference,0);
@@ -7907,8 +7912,8 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         if (worker.resourcePreparationState == 6) { worker.resourcePreparationState = 7; return; }
     }
-    if (task && task->actionType == 110 && resource->unit->cls == 31 &&
-        gatherer->projectileUnitId == -1 && gatherer->id != 1239) {
+    if (meleeSlaughter || (task && task->actionType == 110 && resource->unit->cls == 31 &&
+        gatherer->projectileUnitId == -1 && gatherer->id != 1239)) {
         Object job;
         job.player = worker.player;
         job.unit = effectiveUnitForPlayer(worker.player, gatherer);
@@ -7924,7 +7929,7 @@ void Game::updateGathering(Object &worker, float dt) {
                     resource->fellingPending = true;
                     return; // target's owner admits death first
                 }
-                if (worker.resourcePreparationState != 12) {
+                if (worker.resourcePreparationState != 12 || (meleeSlaughter && worker.workAttack.actionState == 4)) {
                     // shortcut: In-range task entry uses the verified state7 boundary; initial action setup remains native.
                     initializeGenieWorkAttackAtState7(config, worker.workAttack);
                     setTaskReference(worker.gatherChildReference,resource->spawnId);
@@ -7940,7 +7945,9 @@ void Game::updateGathering(Object &worker, float dt) {
                 worker.initialFrame = uint16_t(worker.workAttack.frame);
                 if (step.hit) {
                     const int damage = attackDamage(job, *resource);
-                    if (damage > 0) {
+                    if (meleeSlaughter) {
+                        damageObject(*resource,damage,worker.spawnId);
+                    } else if (damage > 0) {
                         resource->hitPoints = std::max(0.f, resource->hitPoints - float(damage));
                         attacksLanded_++;
                         if (resource->hitPoints < 1.f) {
@@ -7963,6 +7970,15 @@ void Game::updateGathering(Object &worker, float dt) {
                 return;
             }
         }
+    }
+    if (isLiveAnimal(*resource)) {
+        worker.huntTimer += dt;
+        if (worker.huntTimer >= 1.0f) {
+            worker.huntTimer = 0.0f;
+            const int damage = std::max(3, attackDamage(worker, *resource));
+            damageObject(*resource, damage, worker.spawnId);
+        }
+        return;
     }
     // shortcut: Other attack/sprite modes retain the legacy preparation until their controls are ported.
     if (!resource->felled && resource->unit->cls == 31 &&

@@ -31,6 +31,18 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectCarriedAmount(worker)>0,"Worker finishes the livestock action and gathers food");
         if (homeX!=8.f) check(game.objectPosition(livestock)==animalStart,"Nearby or absent home leaves livestock in place");
     }
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
+    const auto bantha=game.spawnObjectForTesting(1,833,1,21.f,16.f);
+    check(shepherd && bantha && game.issueGatherForTesting(shepherd,bantha),"Assign shepherd at melee contact");
+    for (int step=0;step<7;++step) game.update(.075f,{});
+    check(game.objectHitPoints(bantha)==7.f,"Owned Bantha keeps full health before attack frame four");
+    game.update(.075f,{});
+    check(game.objectHitPoints(bantha)==0.f,"Shepherd's melee packet kills the Bantha on attack frame four");
+    for (int step=0;step<4;++step) game.update(.075f,{});
+    check(game.objectCarriedAmount(shepherd)==0.f,"Carcass movement and facing finish before first food");
+    game.update(.075f,{});
+    check(game.objectCarriedAmount(shepherd)>0.f,"Shepherd collects food on the fifth update after the strike");
 }
 
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
