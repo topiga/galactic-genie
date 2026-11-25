@@ -493,6 +493,10 @@ public:
         updateAiGatherers(player,state,aiHostMilliseconds(),UINT32_MAX);
     }
     uint32_t aiGatherTargetForTesting(uint32_t id) const {const auto *o=findObject(id);return o?o->gatherTargetId:0;}
+    bool queueAiGatherForTesting(uint32_t workerId,uint32_t targetId) {
+        auto *worker=findObject(workerId),*target=findObject(targetId);
+        return worker && target && queueAiGatherCommand(*worker,*target);
+    }
     bool queueCivilianExploreForTesting(uint32_t id) {auto *o=findObject(id);return o && queueAiCivilianExplore(*o);}
     bool queueExploreForTesting(uint32_t id,float x,float y) {
         auto *o=findObject(id);return o && queueExplore(*o,x,y);
@@ -1613,6 +1617,9 @@ private:
     const dat::Task *gatherTask(
         const Object &worker,
         const dat::Unit &gatherer) const;
+    bool canGatherFrom(const Object &worker,const Object &resource) const;
+    bool executeGatherOrder(Object &worker,Object &resource);
+    bool queueAiGatherCommand(Object &worker,Object &resource);
     bool issueGatherCommand(
         Object &worker, Object &resource);
     bool issueDropOffCommand(

@@ -194,6 +194,24 @@
         check(game.damageObjectForTesting(gate,100000) && game.pathReachesForTesting(second,30.5f,30.5f),
               "Removing the gate restores access");
     }
+    {
+        auto commands=scenario;commands.units.clear();
+        commands.players[0].human=commands.players[1].human=true;
+        check(game.initScenario(commands,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,83,1,12,12);
+        const auto second=game.spawnObjectForTesting(1,83,1,9,12);
+        const auto tree=game.spawnObjectForTesting(0,349,0,15,12);
+        const auto foreign=game.spawnObjectForTesting(1,833,2,30,30);
+        check(!game.queueAiGatherForTesting(first,foreign) && game.queueAiGatherForTesting(first,tree) &&
+              game.queueAiGatherForTesting(second,tree),"Gather admission checks ownership before recording orders");
+        check(game.transferObjectForTesting(second,2),"Change the second worker's owner before command execution");
+        game.updatePaused(.075f,{});
+        check(!game.aiGatherTargetForTesting(first) && !game.aiGatherTargetForTesting(second),
+              "Recorded gather orders wait through pause for the next world update");
+        game.update(.075f,{});
+        check(game.aiGatherTargetForTesting(first)==tree && !game.aiGatherTargetForTesting(second),
+              "World command drain assigns the tree only to the still-owned worker");
+    }
     // Original 565410 permits square-corner captures and retains an occupied herd.
     {
         auto captureScenario=scenario;

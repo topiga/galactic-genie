@@ -85,6 +85,9 @@ static void economyGameplayChecks(swgb::Assets &assets) {
     // deposit before testing retry; original class27 admission rejects more than3 references.
     for(int32_t id:workers)check(game.stopUnitForTesting(uint32_t(id)),"Interrupt the economic gathering group");
     game.updateAiGatherersForTesting(2);
+    check(game.aiGatherTargetForTesting(loadedWorker)==0 && game.objectCarriedAmount(loadedWorker)==cargo,
+          "Queued gather retry leaves the worker and its fractional cargo intact");
+    game.update(0,{}); // Admit the queued order without advancing work.
     check(game.aiGatherTargetForTesting(loadedWorker)==food && game.objectCarriedAmount(loadedWorker)==cargo,
           "Original gather controller resumes the registered resource without discarding cargo");
     const auto metricSlot=game.economyForTesting(2).resourceSlots.at(food);
@@ -112,6 +115,7 @@ static void economyGameplayChecks(swgb::Assets &assets) {
     const auto newcomer=game.spawnObjectForTesting(1,83,2,3,5);
     check(newcomer!=0,"Fresh idle worker can use the inherited resource registry");
     game.updateAiGatherersForTesting(2);
+    game.update(0,{});
     check(game.aiGatherTargetForTesting(newcomer)==food,
           "Remembered forage remains eligible after sight loss");
     check(game.economyForTesting(2).resourceSlots.count(unseen)==0,"Unobserved forage is still excluded");

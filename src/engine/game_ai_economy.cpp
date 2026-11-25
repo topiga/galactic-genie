@@ -296,7 +296,7 @@ bool Game::updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint
                 if(selected.status!=AiResourceSelectionStatus::Selected)return false;
                 auto *target=findObject(uint32_t(selected.id));std::vector<std::array<float,2>> path;
                 // Native pathfinding/action construction remain explicit adapters to original5a94f0.
-                if(!target || !findPath(*worker,target->x,target->y,path,target) || !issueGatherCommand(*worker,*target)) {
+                if(!target || !findPath(*worker,target->x,target->y,path,target) || !queueAiGatherCommand(*worker,*target)) {
                     excluded.push_back(selected.id);
                     auto slot=economy.resourceSlots.find(uint32_t(selected.id));
                     if(slot!=economy.resourceSlots.end())economy.resources[size_t(slot->second.first)].records[slot->second.second].cooldown=uint8_t(bucket==0?2:failedCooldown);

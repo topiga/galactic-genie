@@ -7204,14 +7204,40 @@ bool Game::assignAutomaticWorkerTask(
 
 }
 
+bool Game::canGatherFrom(const Object &worker,const Object &resource) const {
+    return isWorker(worker) && isGatherable(resource) &&
+           (resource.player<=0 || resource.player==worker.player);
+}
+
+bool Game::queueAiGatherCommand(Object &worker,Object &resource) {
+    if (!canGatherFrom(worker,resource)) return false;
+    if (worker.privatePrototype) {
+        Object probe=worker;
+        probe.gatherTargetId=resource.spawnId;
+        if (!prepareConvertedWorkerRole(probe,gathererUnit(probe))) return false;
+    }
+    return localCommands_.enqueue([this,player=worker.player,id=worker.spawnId,targetId=resource.spawnId] {
+        auto *actor=findObject(id),*target=findObject(targetId);
+        if (actor && target && actor->player==player && actor->active && !actor->hidden && actor->garrisonedInId<0)
+            executeGatherOrder(*actor,*target);
+    });
+}
+
+bool Game::executeGatherOrder(Object &worker,Object &resource) {
+    const int previousRole=(worker.jobUnit?worker.jobUnit:worker.unit)->id;
+    if (!issueGatherCommand(worker,resource)) return false;
+    // The gathered resource selects the task master when opcode 2 executes.
+    // 55eeab installs its standing graphic before the first movement action.
+    if (const auto *role=gathererUnit(worker)) {
+        if (role->id!=previousRole) resetObjectGraphicAnimation(worker,role->standingGraphic[0]);
+        worker.jobUnit=role;
+    }
+    return true;
+}
+
 bool Game::issueGatherCommand(
     Object &worker, Object &resource) {
-    if (!isWorker(worker) ||
-        !isGatherable(resource))
-        return false;
-    // Player-owned resources (farms) are worked by their owner only.
-    if (resource.player > 0 && resource.player != worker.player)
-        return false;
+    if (!canGatherFrom(worker,resource)) return false;
     if(worker.privatePrototype) {
         Object probe=worker;probe.gatherTargetId=resource.spawnId;
         if(!prepareConvertedWorkerRole(worker,gathererUnit(probe)))return false;
@@ -10061,7 +10087,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
     if (resource) {
         Object *acknowledgement = nullptr;
         for (Object *object : selected)
-            if (issueGatherCommand(
+            if (executeGatherOrder(
                     *object, *resource) &&
                 !acknowledgement)
                 acknowledgement = object;
