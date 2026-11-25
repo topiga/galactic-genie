@@ -17,6 +17,16 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     check(!timer.advance(1375,true)&&timer.elapsed==1375,"Idle comparison is strict at threshold equality");
     check(timer.advance(1,true)&&timer.elapsed==0&&timer.threshold==1375,"Idle scan resets elapsed without resampling");
     check(!timer.advance(2000,false)&&timer.elapsed==2000&&timer.advance(0,true),"Active task defers scan without losing elapsed time");
+    // Windows 418557 installation for the three adjacent seed-2 Banthas (2083 through 2085).
+    const uint32_t herdSeeds[] = {0x4fc3786b, 0x38d3b090, 0x883df879};
+    const uint32_t herdIntervals[] = {2576, 2257, 2676};
+    for (size_t i = 0; i < 3; ++i) {
+        swgb::GenieTroopIdleClock herd;
+        auto state = herdSeeds[i];
+        herd.threshold = herd.initializeBase(state);
+        check(herd.threshold == herdIntervals[i] && herd.advance(2330, true) == (i == 1),
+              "Only the middle Gaia Bantha crosses its Windows idle threshold at 2330 ms");
+    }
     uint32_t secondaryRng = 1;
     swgb::GenieTroopIdleClock animal;
     animal.initializeBase(secondaryRng);
@@ -27,6 +37,22 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     check(secondaryRng==3884216597u,"Gaia clock preserves RNG before its deadline");
     animal.updateSecondary(750,secondaryRng);
     check(animal.initialOffset==750 && secondaryRng!=3884216597u,"Gaia clock resamples at equality");
+    // Original Gaia 2050 callbacks on three consecutive deadlines with session seed 474.
+    uint32_t wildlifeRng = 0x0194d082;
+    check(!swgb::genieWildlifeDestination(31.5f,70.5f,31.5f,70.5f,wildlifeRng) &&
+          wildlifeRng == 0xf450b53d, "Wildlife can decline its move with a single draw");
+    wildlifeRng = 0x1e7b7a26;
+    auto wander = swgb::genieWildlifeDestination(31.5f,70.5f,31.5f,70.5f,wildlifeRng);
+    check(wander && *wander == std::array<float,2>{31.5f,71.5f} && wildlifeRng == 0x809f0153,
+          "Successful wildlife move draws original X before Y");
+    wildlifeRng = 0x07513c5b;
+    wander = swgb::genieWildlifeDestination(31.5f,70.7558556f,31.5f,70.5f,wildlifeRng);
+    check(wander && *wander == std::array<float,2>{30.5f,70.7558556f} && wildlifeRng == 0xb1dca1bc,
+          "Next wildlife destination is relative to its current position");
+    wildlifeRng = 0x1e7b7a26;
+    wander = swgb::genieWildlifeDestination(33.5f,71.5f,31.5f,70.5f,wildlifeRng);
+    check(wander && *wander == std::array<float,2>{31.5f,70.5f} && wildlifeRng == 0xdf984851,
+          "Wildlife beyond two tiles returns to its anchor without drawing offsets");
     swgb::GenieTroopIdleClock spotter;
     uint32_t sightState=2395;
     spotter.updateSight(0,sightState);
@@ -108,6 +134,45 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         game.update(0,{});
         check(game.worldCheckpointForTesting()==checkpoint,
               "Gaia updates before nearby troops capture its herd on the first world step");
+
+        auto otherHerd = herd;
+        otherHerd.spawnId = 4;
+        otherHerd.x += 8;
+        opening.units = {herd, otherHerd};
+        opening.nextUnitId = 5;
+        check(game.initScenario(opening, &error, 2, 474), error.c_str());
+        std::array<swgb::GenieTroopIdleClock, 2> clocks{};
+        for (size_t i = 0; i < clocks.size(); ++i) {
+            auto &clock = clocks[i];
+            const auto [offset, secondary, interval] = game.idleRandomFieldsForTesting(herd.spawnId + i);
+            clock.initialOffset = offset;
+            clock.secondaryThreshold = secondary;
+            clock.threshold = interval;
+            check(interval >= 2250 && interval < 3750, "Gaia livestock retains the 3000 ms base timer");
+        }
+        bool independentLookup = false;
+        for (int step = 0; step < 55; ++step) {
+            state = *game.worldCheckpointForTesting();
+            int lookups = 0;
+            if (step % 3 == 0) {
+                for (auto &clock : clocks) {
+                    clock.updateSecondary((step + 1) * 75, state);
+                    clock.elapsed += step == 0 ? 75 : 225;
+                    if (clock.elapsed > clock.threshold) {
+                        clock.elapsed = 0;
+                        state = swgb::genieRandomDraw(state);
+                        ++lookups;
+                    }
+                }
+            }
+            independentLookup |= lookups == 1;
+            for (int wrap = 0; wrap < 3; ++wrap) state = swgb::genieRandomDraw(state);
+            const auto world = swgb::genieRandomDraw(state);
+            game.update(.075f, {});
+            check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
+                  "Each Gaia Bantha polls its secondary timer before its own idle lookup");
+        }
+        check(independentLookup, "One Gaia Bantha can search while its sibling stays idle");
 
         opening.units = {relic};
         check(game.initScenario(opening, &error), error.c_str());

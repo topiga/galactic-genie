@@ -15,7 +15,10 @@ struct GenieMovementAction {
     float destinationX = -1.f;
     float destinationY = -1.f;
 
-    void begin(float x, float y) {
+    float clearance = 0.f;
+
+    void begin(float x, float y, float range = 0.f) {
+        clearance = range;
         present = true;
         status = GenieMovementStatus::Active;
         destinationX = x;

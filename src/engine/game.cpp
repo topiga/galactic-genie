@@ -1392,8 +1392,9 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                    standing->deltas.empty() && standing->soundId<0 && standing->angleSounds.empty()) {
                     genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                     // The Gaia action controller constructs three timers; hunt, predator and relic also construct a military timer.
-                    actionClock.initializeBase(legacyRandomState_);
-                    if (cls!=1 && cls!=60) genieRandomDraw(legacyRandomState_);
+                    const auto baseThreshold = actionClock.initializeBase(legacyRandomState_);
+                    if (cls==1 || cls==60) actionClock.threshold = baseThreshold;
+                    else genieRandomDraw(legacyRandomState_);
                 } else if(effective->type==dat::UT_EyeCandy && effective->cls==31)
                     genieScenarioBaseFacetRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                 else if((deposit || troop) && standing->soundId<0 && standing->angleSounds.empty())
@@ -2685,6 +2686,17 @@ std::pair<const Game::Object *,float> Game::livestockHome(const Object &animal) 
     if (!home) return {nullptr,0.f};
     const auto &a = animal.unit->collisionSize, &b = home->unit->collisionSize;
     return {home,resourceEdgeDistance(home->y-animal.y,home->x-animal.x,a[1],a[0],b[1],b[0])};
+}
+
+void Game::updateWildlifeWander(Object &animal) {
+    const auto destination = genieWildlifeDestination(animal.x, animal.y, animal.homeX, animal.homeY,
+                                                      legacyRandomState_);
+    if (!destination) return;
+    const auto [x,y] = *destination;
+    animal.pointMovement.begin(x,y,0.5f);
+    animal.moveAnchorX = x;
+    animal.moveAnchorY = y;
+    animal.moveGoalActive = issueMove(animal,x,y) && animal.state == State::Walk;
 }
 
 // Return true while the herd action owns this update's movement preparation.
@@ -11985,7 +11997,8 @@ void Game::updateAttack(Object &source, float dt) {
     }
     source.attackRepathTime -= dt;
     // shortcut: Owner admission covers idle scans; queued actor messages and tactical tasks remain native.
-    const bool originalIdleClock = source.idleAcquisition.threshold != 0;
+    const bool originalIdleClock = source.idleAcquisition.threshold != 0 &&
+        source.unit->cls != 1 && source.unit->cls != 60;
     bool idleScan = false;
     if (originalIdleClock && actorOwnerSchedule_.selected == uint32_t(source.player)) {
         const bool idle = !source.attackTargetId && !source.attackGroundActive &&
@@ -16469,6 +16482,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 float arrival =
                     std::max(0.20f,
                              collisionRadius(o) * 0.75f);
+                if (o.pointMovement.present && o.pointMovement.clearance > 0.f)
+                    arrival = collisionRadius(o) + o.pointMovement.clearance;
                 if (o.moveGroupId != 0 &&
                     o.pathIndex + 1 >= o.path.size())
                     arrival = 0.10f;
@@ -17017,12 +17032,24 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             return true;
         }
         if (!o.active) return false;
-        if (player == 0 && actorOwnerSchedule_.selected == 0 && !o.hidden && o.state == State::Idle) {
-            if (o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
+        if (player == 0 && actorOwnerSchedule_.selected == 0 && !o.hidden) {
+            const bool idle = o.state == State::Idle;
+            const bool baseAnimal = o.unit->cls == 1 || o.unit->cls == 60;
+            if (idle && o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
                 // 5b79a0 repeats the relic search on each Gaia turn. 41bc70 restores its saved draw.
                 legacyRandomState_ = genieRandomDraw(legacyRandomState_);
-            } else if (o.unit->cls != 28 && o.unit->speed > 0 && !o.idleAcquisition.threshold) {
+            } else if (idle && o.unit->cls != 28 && o.unit->speed > 0 &&
+                       (baseAnimal || !o.idleAcquisition.threshold)) {
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
+            }
+            if (baseAnimal && o.idleAcquisition.threshold &&
+                o.idleAcquisition.advance(actorOwnerSchedule_.delta(0), idle)) {
+                if (o.unit->cls == 1) {
+                    // 420da5 dispatches the idle livestock lookup; 419ee0 restores its saved draw.
+                    legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+                } else {
+                    updateWildlifeWander(o);
+                }
             }
         }
         using HerdMove = Object::HerdMove;

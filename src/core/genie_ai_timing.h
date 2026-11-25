@@ -3,6 +3,7 @@
 #include "genie_random.h"
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace swgb {
 // 5cdcf0 saves a draw around optional AI creation, reseeds, then draws owner+1d98.
@@ -14,11 +15,12 @@ struct GenieTroopIdleClock {
     uint32_t elapsed = 0, threshold = 0;
     uint32_t initialOffset = 0, secondaryThreshold = 0;
     uint32_t sightElapsed = 1000, sightInterval = 1000;
-    void initializeBase(uint32_t &randomState) {
+    uint32_t initializeBase(uint32_t &randomState) {
         elapsed = 0;
         initialOffset = genieRandomDraw(randomState) % 500;
-        genieRandomDraw(randomState); // Base 418320 threshold is overwritten by 5b6af0.
+        const uint32_t baseThreshold = 2250 + genieRandomDraw(randomState) % 1500; // 418540
         secondaryThreshold = 750 + genieRandomDraw(randomState) % 500;
+        return baseThreshold;
     }
     void initialize(uint32_t &randomState) {
         initializeBase(randomState);
@@ -45,6 +47,17 @@ struct GenieTroopIdleClock {
         return true;
     }
 };
+
+// Class 60 idle callback (5b2510). Scenario X maps to decreasing native Y.
+inline std::optional<std::array<float,2>> genieWildlifeDestination(
+    float x, float y, float homeX, float homeY, uint32_t &rng) {
+    if (genieRandomDraw(rng) % 7 != 0) return std::nullopt;
+    const float dx = x - homeX, dy = y - homeY;
+    if (dx*dx + dy*dy > 4.f) return std::array<float,2>{homeX,homeY};
+    const int originalX = int(genieRandomDraw(rng) % 6) - 3;
+    const int originalY = int(genieRandomDraw(rng) % 6) - 3;
+    return std::array<float,2>{x + originalY, y - originalX};
+}
 
 // World61f759 accumulates before callbacks;61f982 clears the selected slot at the tail.
 struct GenieOwnerSchedule {
