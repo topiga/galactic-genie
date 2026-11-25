@@ -91,6 +91,9 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(game.issueExploreForTesting(worker,30.f,40.5f)&&
           game.explorationDestinationForTesting(worker)==std::array<float,2>{27.f,40.5f}&&
           game.explorationStateForTesting(worker)==3,"Nonforced object-level retarget preserves the existing parent unchanged");
+    // A 75 ms worker step is 0.06 tiles. Residuals on either side of the
+    // midpoint exercise the two outcomes of the original 4a63f0 comparison.
+    check(game.moveObjectForTesting(worker,27.04f,40.5f),"Set worker on the near-crossing approach");
     const int edge = 23 - int(assets.dat().civs[1].units[83].lineOfSight);
     check(!game.observedForTesting(1,edge,40),"Far side of the waypoint starts unknown");
     check(game.issueExploreForTesting(worker,24.f,40.5f,true)&&game.explorationChildStatusForTesting(worker)==0,
@@ -110,6 +113,14 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     game.update(.05f,{});
     check(game.explorationStateForTesting(worker)==3&&game.explorationChildStatusForTesting(worker)==-1,
           "Arrived exploration parent survives its next update");
+    const auto direct=game.spawnObjectForTesting(1,83,1,27.015f,15.5f);
+    check(game.issueExploreForTesting(direct,24.f,15.5f,true),"Set worker on the direct-correction approach");
+    for(int i=0;i<400 && game.explorationChildStatusForTesting(direct)==0;++i) {
+        game.update(.075f,{});
+        check(game.objectPosition(direct)[0]>=24.f,"A crossing that increases error corrects at the waypoint");
+    }
+    check(game.objectPosition(direct)[0]==24.f && game.explorationChildStatusForTesting(direct)==1 &&
+          !game.observedForTesting(1,edge,15),"Direct correction preserves the unknown tile beyond sight");
     check(game.issueExploreForTesting(worker,-1,-1,true)&&game.explorationStateForTesting(worker)==11 &&
           game.explorationDestinationForTesting(worker)[0]>=0 && game.explorationDestinationForTesting(worker)[1]>=0,
           "Unknown exploration destination runs the recovered local picker and starts a concrete movement child");

@@ -16761,14 +16761,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             const float step = moveSpeed * dt;
             const float scale = dist <= step || dist <= 0.0001f ? 1.0f : step / dist;
             float nextX = o.x + dx * scale, nextY = o.y + dy * scale;
-            // The original reveals sight from the full step before correcting to the waypoint next update.
+            // 4a63f0 keeps a predicted crossing only while its endpoint is at least as close to the waypoint.
             const bool finalExploreStep = explorePoint && o.pathIndex + 1 == o.path.size();
             bool crossedExploreGoal = false;
             if (finalExploreStep && dist > 0 && dist < step &&
                 segmentClear(o, o.x, o.y, nextX, nextY) && !unitBlockerAt(o, nextX, nextY)) {
                 const float throughX = o.x + (dx / dist) * step;
                 const float throughY = o.y + (dy / dist) * step;
-                if (segmentClear(o, nextX, nextY, throughX, throughY) && !unitBlockerAt(o, throughX, throughY)) {
+                if (std::hypot(throughX-waypoint[0],throughY-waypoint[1]) <= dist &&
+                    segmentClear(o, nextX, nextY, throughX, throughY) && !unitBlockerAt(o, throughX, throughY)) {
                     crossedExploreGoal = true;
                     nextX = throughX;
                     nextY = throughY;
