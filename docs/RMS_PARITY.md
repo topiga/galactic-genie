@@ -9944,3 +9944,60 @@ These compare native foundation appearance with Windows command dispatch.
 The full recording and controlled openings already differ in initial
 P3 prefab timing, so the later site difference alone cannot identify a
 fault in the placement scorer.
+
+### Seed 2 — why P2's second prefab moved from (46,4) to (56,12)
+
+At the original search origin (47,13), both sites had four cells worth
+120 each and a squared distance of 82. On native inputs the original
+x86 scan reproduced all eight native results, including every validation
+request and tie draw. The difference lay in the answer to one of those
+requests. In Windows the scanner preferred (46,4) over (45,4), then asked
+the master placement validator about **(46.5,4.5)**. It returned code 6
+and blocker ID 2109, the first prefab at (48,4). The candidate clearance
+and the existing prefab both have half-extents (1,1). Their rectangles
+overlap by half a tile along X. The old native check snapped to (46,4)
+first, where the two rectangles touch without overlapping.
+
+Windows subsequently accepted (56,11) and then (56,12), which is closer
+to the search origin. The validator approved (56.5,12.5). The native AI
+now passes the continuous, rotated candidate position into its shared
+placement validator, then snaps the chosen site to place the foundation.
+The four-way translated regression fixture rejects overlap on the two
+negative-axis approaches and permits placement on the two positive-axis
+approaches. It failed against the previous implementation. With the
+corrected checks, the search picked (56,12) on four independent input
+states, including the previously failing native seed and the observed
+Windows scan seed.
+
+The live debugger's extended placement deadline allowed the entire Windows
+scan to be observed. The independent recording supplies the reference
+finish time and the build order stamped at 51,135 ms. Local evidence is
+in `seed2-second-prefab-2026-11-25/second-p2-shapes-69.log`.
+
+A separate original trace caught the human observer's idle Command Center
+(2102) renewing its secondary timer at 1,503 ms. The native simulation
+previously polled it only for computer players running an AI script.
+With the shared owner-turn fix, the matched opening reaches the original
+world checkpoint 21707 and CRT state 3570127721 at 1,503 ms. At 1,578 ms
+the next known difference is P2 scout 1963's timer during exploration.
+
+Eight additional RNG-checked, 65-second scenario starts all placed the
+two second prefabs at (56,12) for P2 and (23,81) for P3. The P2 food
+processor was at (37,13) in five starts and (37,12) in three, compared
+with (37,14) in the original recording. The P3 processor matched the
+recorded (4,83) twice and was at (4,81) in the other six.
+
+| Full match | P2 second prefab | Game time at result | Winner |
+|---|---|---:|---|
+| Original Windows recording | (56,12), order stamped 51.135 s | 1:05:20.267 | P3 |
+| Native with recorded full-match intervals | (56,12), foundation at 51.135 s | 50:52.024 | P3 |
+| Native with RNG-checked opening | (56,12), foundation at 51.137 s | 46:14.999 | P3 |
+
+Both native games ended with P3 destroying P2's Command Center. The
+previous native runs on the same two clock profiles finished at 59:21.283
+and 55:20.354 respectively. These runs reproduce the construction decision
+but finish earlier than both the prior samples and the Windows recording.
+Host-time AI scheduling varies between runs, so these times cannot
+isolate how much the single site affects the outcome. The skirmish suite
+passed 137 test groups, and the desktop smoke check passed 60 rendered
+frames, effects and streamed music.
