@@ -44,6 +44,11 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(swgb::openPointRoute(32,8,13,20,13)==Tiles{{20,13}} &&
           swgb::openPointRoute(32,8,13,32,13).empty(),
           "Straight tile route and map bounds");
+    check(swgb::openTargetRoute(120,27,97,16,82,14,82,2,2)==Tiles{{16,86},{16,84},{15,83}},
+          "Original 2031 route reaches the first occupied Command Center tile");
+    check(swgb::openTargetRoute(32,25,3,16,10,14,10,2,2)==Tiles{{18,10},{16,10}} &&
+          swgb::openTargetRoute(32,14,25,14,12,14,10,2,2)==Tiles{{14,12}},
+          "Original object searches can terminate on the coarse tile before reaching the footprint");
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
     scenario.nextUnitId=1;scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}

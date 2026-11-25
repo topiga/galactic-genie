@@ -8,10 +8,18 @@
 
 namespace swgb {
 
+namespace {
+struct TileBounds {
+    int left, top, right, bottom;
+    bool contains(int x, int y) const {
+        return x >= left && x <= right && y >= top && y <= bottom;
+    }
+};
+
 // 0x4bd6a0 and 0x4be980. Equal-score heap ordering affects the sight along a route.
-std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty) {
+std::vector<std::array<int, 2>> openRoute(int size, int sx, int sy, int tx, int ty, TileBounds goal) {
     const auto inside = [size](int x, int y) { return x >= 0 && x < size && y >= 0 && y < size; };
-    if (size > 255 || !inside(sx, sy) || !inside(tx, ty) || (sx == tx && sy == ty)) return {};
+    if (size > 255 || !inside(sx, sy) || !inside(tx, ty) || goal.contains(sx,sy)) return {};
     constexpr int dx[] = {-1,0,1,1,1,0,-1,-1}, dy[] = {-1,-1,-1,0,1,1,1,0};
     constexpr unsigned backwardDirections[] = {0x38,0x70,0xe0,0xc1,0x83,0x07,0x0e,0x1c,0};
     const auto distance = [&](int x, int y) {
@@ -24,6 +32,20 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
     std::vector<int> scores(size*size, std::numeric_limits<int>::max());
     std::vector<uint8_t> direction(size*size, 8);
     scores[sy*size+sx] = distance(sx,sy);
+    const auto reconstruct = [&](int traceX, int traceY) {
+        std::vector<std::array<int,2>> points;
+        int previous = 8;
+        while (traceX != sx || traceY != sy) {
+            const int d = direction[traceY * size + traceX];
+            if (d == 8) return std::vector<std::array<int,2>>{};
+            if (d != previous) points.push_back({traceX, traceY});
+            traceX -= dx[d];
+            traceY -= dy[d];
+            previous = d;
+        }
+        std::reverse(points.begin(), points.end());
+        return points;
+    };
     while (heap.size() > 1) {
         const Node current = heap[1];
         int x = current.x, y = current.y;
@@ -45,6 +67,8 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
         const int from = y * size + x;
         const int prev = direction[from];
         const int travelled = scores[from] - distance(x,y);
+        // 4bdc78 retires an intermediate coarse tile when it leaves the heap.
+        if (x == tx && y == ty) return reconstruct(x,y);
         for (int d=0; d<8; ++d) {
             const int nx = x + dx[d], ny = y + dy[d];
             if ((backwardDirections[prev] & (1u<<d)) || !inside(nx,ny) || (nx==sx && ny==sy)) continue;
@@ -55,7 +79,7 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
             scores[to] = cost;
             direction[to] = uint8_t(d);
             // The original reconstructs as soon as a neighbour reaches the goal.
-            if (nx == tx && ny == ty) break;
+            if (goal.contains(nx,ny)) return reconstruct(nx,ny);
             int hole = int(heap.size());
             heap.push_back({nx,ny,cost});
             while (hole > 1 && cost <= heap[hole/2].score) {
@@ -64,23 +88,24 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
             }
             heap[hole] = {nx,ny,cost};
         }
-        if (direction[ty*size+tx] != 8) {
-            int traceX = tx, traceY = ty;
-            std::vector<std::array<int,2>> points;
-            int previous = 8;
-            while (traceX != sx || traceY != sy) {
-                const int d = direction[traceY * size + traceX];
-                if (d == 8) return {};
-                if (d != previous) points.push_back({traceX, traceY});
-                traceX -= dx[d];
-                traceY -= dy[d];
-                previous = d;
-            }
-            std::reverse(points.begin(), points.end());
-            return points;
-        }
+
     }
     return {};
+}
+
+} // namespace
+
+std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty) {
+    return openRoute(size, sx, sy, tx, ty, {tx,ty,tx,ty});
+}
+
+std::vector<std::array<int, 2>> openTargetRoute(int size, int sx, int sy, int tx, int ty,
+                                                float x, float y, float halfX, float halfY) {
+    // 4bd781 and 4be100 accept the center tile or the occupied footprint.
+    const int right = std::max(int(x), int(double(x) + halfX - .01f));
+    const int bottom = std::max(int(y), int(double(y) + halfY - .01f));
+    return openRoute(size, sx, sy, tx, ty,
+                     {int(double(x) - halfX), int(double(y) - halfY), right, bottom});
 }
 
 void TilePathfinder::build(int size, const std::function<bool(int, int)> &passable,

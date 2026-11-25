@@ -28,6 +28,10 @@ namespace swgb {
 // Original map axes. Returns centres at changes of direction, start excluded.
 std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty);
 
+// Unobstructed zero-range search for an object. tx,ty are the coarse destination tile.
+std::vector<std::array<int, 2>> openTargetRoute(int size, int sx, int sy, int tx, int ty,
+                                                float x, float y, float halfX, float halfY);
+
 struct PathGoal {
     float x = 0, y = 0;         // target centre (world tiles)
     float halfX = 0, halfY = 0; // target footprint half size (0 for a point)
