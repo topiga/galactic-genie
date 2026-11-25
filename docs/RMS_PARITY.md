@@ -9860,3 +9860,87 @@ AI budgets can vary between fresh starts. After the recorded Windows
 finish the runners repeat its clock intervals. The skirmish suite passed
 137 test groups, and the installed app passed its menu, 60-frame render
 and audio smoke checks.
+
+### Seed 2 civilian assignments and first gather actions
+
+Two fresh original openings reproduced world RNG 15208 and CRT state
+996680997 at 1,353 ms. At 5,106 ms, the original task records showed
+P2 workers 1957 and 1958 assigned to tree 2068, P3 worker 1961 to owned
+Bantha 2024, and P3 worker 1962 to tree 2076. Their role IDs were 123,
+123, 590 and 218. These are task and target IDs read from the running
+Windows game. The local traces are `workers-win-65.log` (roster and
+stocks) and `worker-actions-68.log` (action children, health and cargo).
+
+The native tactical AI now allocates gatherers on its scheduled turn.
+It retains its position in the civilian roster when the host-time budget
+expires. On three RNG-matched runs with cached terrain regions, all four
+workers chose the original targets. Workers 1957, 1958 and 1961 changed
+roles at 5,106 ms. Worker 1962 changed at 5,181 ms. These runs used
+the recorded update intervals and accepted 3 of 12 openings.
+
+The Windows herder remained at (8.5, 80.5) while the Bantha moved home.
+At 10,436 ms the gather action resumed pursuit. At 12,012 ms it created
+an attack child, which reached its attack state at 13,962 ms. The hit
+landed at 14,413 ms, the animal entered its death state at 14,488 ms,
+and the first food credit was 0.02475 at 14,788 ms. Before introducing
+the wait for livestock, native worker 1961 received that credit at
+6,758 ms in all three accepted runs.
+
+Native felling now routes a worker toward the standing tree's footprint
+and checks the corner of a coworker already at work. On the original
+two-worker assignment the first hit landed at 7,434 ms, the second at
+8,410 ms, and worker 1958 collected 0.02925 carbon at 8,785 ms.
+Worker 1958's measured positions through that transfer were within
+0.0001 tiles of Windows. A translated two-worker fixture exercises both
+the clear approach and the bend.
+
+Native livestock work now waits for the herd, approaches to strike, and
+uses the shepherd's attack graphic, reload time and damage. Across four
+RNG-matched samples (20 starts), worker 1961 first carried 0.02475 food
+at 14,788 ms in all four. The detailed action replay also matched the
+Windows hit at 14,413 ms. The herder's final position still differed:
+the Bantha had taken a different route to the Command Center.
+
+Opening RNG agreement does not guarantee identical gather assignments.
+Two of those four samples produced the original four targets. In the
+other two, worker 1958 received its assignment one update later and
+chose tree 2069. By then worker 1957 had both a gather reference and a
+movement-child reference to tree 2068. Both engines' carbon selectors
+skip a tree with more than one reference. The per-worker host-time
+budget poll was not recorded in those samples. P3 worker 1962 credited
+its first carbon at 9,610 ms in all four native runs and at 9,535 ms in a
+separate Windows trace with the matched opening.
+
+Immediately after tree 2068 fell, both original workers requested a
+zero-range move to its center. Their measured edge distances were
+0.01060 and 0.05526 tiles. Both requests succeeded. Worker 1958's route
+reported completion immediately, and worker 1957's stayed active for one
+step. Native worker 1957 credits carbon at 8,785 ms in the shared-tree
+case. Windows first credits that worker at 8,860 ms. The original route
+cursor's reason for completing without displacement remains unresolved.
+The Windows route and action traces are retained locally with the
+economy samples.
+
+| Seed 2 full-match run | Winner | Game time | Landed attacks |
+|---|---|---:|---:|
+| Clone Campaigns on Windows | P3 | 1:05:20.267 | — |
+| Native, recorded full-match intervals | P3 | 59:21.283 | 2,969 |
+| Native, RNG-checked opening | P3 | 55:20.354 | 7,201 |
+| Native, RNG-checked opening repeated without concurrent test jobs | P3 | 1:02:45.330 | 6,905 |
+
+All three native runs ended with P2's Command Center destroyed. The
+same winner across these runs does not establish identical battles.
+The release skirmish suite passed 137 test groups. The desktop smoke
+test completed 60 update/render/present frames and verified effects,
+streamed music and the end-of-track loop using SDL's dummy drivers.
+
+A separate 90-second comparison gives a reproducible construction
+difference worth following. Three more native openings passed the
+1,353 ms RNG check and assigned worker 1958 to 2068. All three placed
+P3's second prefab at (23,81) and P2's at (46,4), at 51.061 and 51.137
+seconds respectively. The Windows full-match recording dispatched
+those orders at 51.059 and 51.135 seconds, to (23,81) and **(56,12)**.
+These compare native foundation appearance with Windows command dispatch.
+The full recording and controlled openings already differ in initial
+P3 prefab timing, so the later site difference alone cannot identify a
+fault in the placement scorer.
