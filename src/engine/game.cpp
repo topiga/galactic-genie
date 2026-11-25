@@ -2209,6 +2209,7 @@ void Game::setDropOffTarget(Object &worker, uint32_t target) {
 
 void Game::setObjectOwner(Object &object, int player) {
     if (object.player == player) return;
+    if (object.gate) pathGridCache_.clear();
     const size_t index = size_t(&object - objects_.data());
     unregisterObjectUpdate(object);
     object.player = player;
@@ -2378,6 +2379,7 @@ bool Game::configureGate(Object &object) {
         variant(object.gateOpenUnit,"OPEN");
     const dat::Unit *endUnit=variant(object.gateEndUnit,"END");
     if(!closedUnit || !openUnit || !endUnit)return false;
+    if (!object.gate) pathGridCache_.clear();
     object.gate=true;
     object.gateClosedUnit=closedUnit;
     object.gateOpenUnit=openUnit;
@@ -3527,6 +3529,7 @@ void Game::setDiplomacyForTesting(
         (size_t)sourcePlayer > players_.size() ||
         targetPlayer < 0 || targetPlayer >= 16)
         return;
+    if (pathGridHasGates_) pathGridCache_.clear();
     players_[(size_t)sourcePlayer - 1]
         .diplomacy[(size_t)targetPlayer] =
         stance;
@@ -12871,21 +12874,33 @@ bool Game::findPath(const Object &object, float targetX, float targetY,
     if (mapSize_ <= 0) return false;
     const bool air = isAirUnit(object);
     const int restriction = object.unit->terrainRestriction;
-    const int radiusHundredths =
-        (int)std::ceil(collisionRadius(object) * 100.0f);
+    const float radius = collisionRadius(object);
+    if (pathGridCache_.empty()) {
+        pathGridHasGates_=std::any_of(staticObstructionIndices_.begin(),staticObstructionIndices_.end(),
+            [&](uint32_t index){const auto &obstacle=objects_[index];return obstacle.active && !obstacle.hidden && obstacle.gate;});
+    }
+    // Only gates distinguish owners. Land grids for a registered static actor
+    // also exclude that actor in the swept and tile-centre collision tests.
+    const int pathPlayer=air || !pathGridHasGates_?-1:object.player;
+    uint32_t ignoredObstacle=UINT32_MAX;
+    if (!air && (object.unit->speed<=0 || object.unit->type==dat::UT_Building)) {
+        for (uint32_t index:staticObstructionIndices_)
+            if (&objects_[index]==&object) {ignoredObstacle=index;break;}
+    }
     auto cache = std::find_if(
         pathGridCache_.begin(), pathGridCache_.end(),
         [&](const PathGridCache &entry) {
-            return entry.terrainRestriction == restriction &&
-                   entry.air == air && entry.player == object.player &&
-                   entry.radiusHundredths == radiusHundredths;
+            return entry.terrainRestriction == restriction && entry.air == air &&
+                   entry.radius == radius && entry.ignoredObstacle == ignoredObstacle &&
+                   entry.player == pathPlayer;
         });
     if (cache == pathGridCache_.end()) {
         PathGridCache entry;
         entry.terrainRestriction = restriction;
         entry.air = air;
-        entry.player = object.player;
-        entry.radiusHundredths = radiusHundredths;
+        entry.radius = radius;
+        entry.ignoredObstacle = ignoredObstacle;
+        entry.player = pathPlayer;
         // A tile is blocked when its centre lies inside a static footprint
         // that blocks this player (buildings, trees, walls, closed gates).
         std::vector<uint8_t> blocked((size_t)mapSize_ * mapSize_, 0);
@@ -14256,8 +14271,10 @@ void Game::executeEffect(const ScenarioEffect &effect) {
     case 1: {
         const int stance = triggerField(effect.fields, 3);
         if (sourcePlayer > 0 && (size_t)sourcePlayer <= players_.size() &&
-            targetPlayer >= 0 && targetPlayer < 16)
+            targetPlayer >= 0 && targetPlayer < 16) {
+            if (pathGridHasGates_) pathGridCache_.clear();
             players_[(size_t)sourcePlayer - 1].diplomacy[(size_t)targetPlayer] = (uint32_t)stance;
+        }
         break;
     }
     case 2:

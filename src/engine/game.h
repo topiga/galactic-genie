@@ -520,6 +520,12 @@ public:
     int objectPlayer(uint32_t spawnId) const;
     bool setGateLockedForTesting(
         uint32_t spawnId, bool locked);
+    bool pathReachesForTesting(uint32_t id,float x,float y) const {
+        const Object *object=findObject(id);
+        std::vector<std::array<float,2>> path;
+        return object && findPath(*object,x,y,path,nullptr,0,true);
+    }
+    size_t pathGridCountForTesting() const {return pathGridCache_.size();}
     bool positionPassableForTesting(
         uint32_t spawnId, float x, float y) const;
     bool segmentClearForTesting(uint32_t id,float ax,float ay,float bx,float by) const {
@@ -1272,8 +1278,9 @@ private:
     struct PathGridCache {
         int terrainRestriction = -1;
         bool air = false;
+        float radius = 0;
+        uint32_t ignoredObstacle = UINT32_MAX;
         int player = -1;
-        int radiusHundredths = 0;
         TilePathfinder finder;
     };
 
@@ -1891,6 +1898,7 @@ private:
     std::vector<uint32_t> staticObstructionIndices_;
     std::vector<std::vector<uint32_t>> staticObstructionCells_;
     mutable std::vector<PathGridCache> pathGridCache_;
+    mutable bool pathGridHasGates_ = false;
     mutable uint32_t pathSearches_ = 0;
     mutable std::vector<uint32_t> shieldGeneratorIndices_;
     mutable size_t shieldGeneratorCacheSize_ = (size_t)-1;

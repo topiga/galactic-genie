@@ -170,6 +170,30 @@
     const auto inAnimalHalo=[](float x,float y) {return std::abs(x-46.f)<=5 && std::abs(y-44.f)<=5;};
     check(inAnimalHalo(afterX,afterY) && !inAnimalHalo(beforeX,beforeY),
           "Real food-depot completion activates original animal attraction in production placement");
+    {
+        auto terrain=scenario;terrain.units.clear();
+        check(game.initScenario(terrain,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,83,1,28.5f,30.5f);
+        const auto second=game.spawnObjectForTesting(1,83,2,32.5f,30.5f);
+        check(game.pathReachesForTesting(first,30.5f,30.5f) &&
+              game.pathReachesForTesting(second,30.5f,30.5f) && game.pathGridCountForTesting()==1,
+              "Two owners share their worker footprint grid on open ground");
+        const auto gate=game.spawnObjectForTesting(1,64,1,30.5f,30.5f);
+        game.setDiplomacyForTesting(1,2,3);
+        check(gate && game.pathReachesForTesting(first,30.5f,30.5f) &&
+              !game.pathReachesForTesting(second,30.5f,30.5f),
+              "A newly placed gate splits cached access by owner");
+        game.setDiplomacyForTesting(1,2,0);
+        check(game.pathReachesForTesting(second,30.5f,30.5f),"Allied gate access follows the owner's stance");
+        check(game.setGateLockedForTesting(gate,true) && !game.pathReachesForTesting(first,30.5f,30.5f),
+              "Locking a gate invalidates its owner's path grid");
+        game.setDiplomacyForTesting(2,1,3);
+        check(game.setGateLockedForTesting(gate,false) && game.pathReachesForTesting(first,30.5f,30.5f) &&
+              game.transferObjectForTesting(gate,2) && !game.pathReachesForTesting(first,30.5f,30.5f) &&
+              game.pathReachesForTesting(second,30.5f,30.5f),"A transferred gate admits its new owner");
+        check(game.damageObjectForTesting(gate,100000) && game.pathReachesForTesting(second,30.5f,30.5f),
+              "Removing the gate restores access");
+    }
     // Original 565410 permits square-corner captures and retains an occupied herd.
     {
         auto captureScenario=scenario;
