@@ -10306,3 +10306,48 @@ opening gave P2 the win at 51:51.660 (3,989). Clone Campaigns gave P3
 the win at 1:05:20.267. Both native games destroyed the opposing
 Command Center. Local traces and grid controls are in
 `seed2-power-4880-2026-11-25`.
+
+### Seed 2 livestock capture and return to base
+
+The direct capture query in Clone Campaigns (565410) counts eligible
+creatables in a square of tiles around the animal. In an ordinary
+contest a nearby unit belonging to the animal's current owner prevents
+a transfer. Distance between collision boxes ranks rival players.
+Attribute 97 changes the count and owner-priority rules. A Command
+Center cannot defend livestock on its own. The native simulation
+matches the executable controls for those contests, the diagonal
+boundary and player-order ties. It still polls on Gaia's turn.
+Clone Campaigns queries eligibility from state 6 of the livestock action.
+
+The original animal action searches completed Command Centers and Food
+Processing Centers with no upper distance limit. A separate worker
+gather action tests a 30-tile distance. The native animal now returns
+from long distances after capture. A Bantha captured 44 tiles from its
+computer owner's Command Center walked back to within five tiles in
+the scenario regression.
+
+Six of twelve native openings on the controlled clock passed the
+1,353 ms RNG checkpoint. All six retained the 4,956 ms match and first
+diverged on Gaia at 5,031 ms. P3's first Power Core stayed at
+(12.5,89.5) in all six. P2 chose (40.5,12.5) and (40.5,13.5) three
+times each. Two separate animal traces show why ownership alone is
+insufficient to predict the search inputs. In one, both animals
+remained P3's. In the other, P2 captured 2085 at 151.967 s and it
+started walking, then P3 recaptured it at 155.194 s.
+
+Resuming the Windows opening save at 19.895 s reproduced P3's
+recorded Power Core site. The original search ran from 183.053 to
+189.331 s with origin (14,82), X bounds 0–44 and Y bounds 52–112.
+Its winning tile (11,88) scored 810. The later recorded build command
+was at 199.713 s. Five samples between 198.568 and 200.522 s found both
+animals idle, owned by P3 and carrying 200 food each. Bantha 2031
+stood at (16.3515,84.3515) and 2085 at (16.3505,83.4721). The two
+cells that lowered the native score at the recorded site both held 90
+on the Windows grid.
+
+Substituting those two observed positions in the native resource-grid
+input reproduced (11.5,88.5) and score 810 on three fresh openings.
+The animals retained their ordinary records and all other objects kept
+their native positions. This pins the site difference to the positions
+that the livestock movement supplies. The substitution exists only in
+the diagnostic replay.
