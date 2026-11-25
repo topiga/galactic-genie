@@ -180,25 +180,39 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
     constexpr unsigned representative = 0x20, subdivided = 0x40;
     using Block = std::array<int, 3>;
     const auto inside = [&](int x, int y) { return x >= 0 && y >= 0 && x < grid.size && y < grid.size; };
-    if (!(std::isfinite(radius) && radius >= 0 && targetX >= 0 && targetY >= 0 && targetX < grid.size && targetY < grid.size))
+    if (!(std::isfinite(radius) && radius >= 0 && targetX >= 0 && targetY >= 0 && targetX < grid.size &&
+          targetY < grid.size))
         return {};
     if (!inside(sx, sy)) return {};
     const auto at = [&](Block block) { return grid.at(block[0], block[1], block[2]); };
-    const auto inGoal = [&](Block block) {
-        const int width = 1 << block[2], bx = block[0] * width, by = block[1] * width;
-        if (bx > std::trunc(double(targetX) + radius) || by > std::trunc(double(targetY) + radius) || bx + width <= std::trunc(double(targetX) - radius) ||
-            by + width <= std::trunc(double(targetY) - radius))
-            return false;
-        for (int x = bx; x < std::min(grid.size, bx + width); ++x)
-            for (int y = by; y < std::min(grid.size, by + width); ++y) {
-                if (!(grid.at(x, y, 0).edges & 15)) continue;
-                float dx = std::max(0.f, std::abs(x + .5f - targetX) - radius);
-                float dy = std::max(0.f, std::abs(y + .5f - targetY) - radius);
-                if (dx * dx + dy * dy <= .25f) return true;
-            }
-        return false;
+    const auto blockAt = [&](int x, int y) {
+        Block block{};
+        for (int k = 3; k >= 0; --k) {
+            block = {x >> k, y >> k, k};
+            if (k == 0 || (at(block).flags & representative)) break;
+        }
+        return block;
     };
+    const auto bound = [&](double tile) { return int(std::clamp(tile, 0.0, double(grid.size - 1))); };
     const int gx = int(targetX), gy = int(targetY);
+    std::set<Block> goals;
+    // The original tests the boundary blocks as a whole, including tiles outside the box.
+    const int left = bound(double(targetX) - radius), right = bound(double(targetX) + radius);
+    const int top = bound(double(targetY) - radius), bottom = bound(double(targetY) + radius);
+    for (int x = left & ~7; x <= std::min(grid.size - 1, right | 7); ++x) {
+        for (int y = top & ~7; y <= std::min(grid.size - 1, bottom | 7); ++y) {
+            if (!(grid.at(x, y, 0).edges & 15)) continue;
+            const float dx = std::max(0.f, std::abs(x + .5f - targetX) - radius);
+            const float dy = std::max(0.f, std::abs(y + .5f - targetY) - radius);
+            if (dx * dx + dy * dy > .25f) continue;
+            const Block b = blockAt(x, y);
+            const int level = b[2];
+            if (b[0] >= (left >> level) && b[0] <= (right >> level) && b[1] >= (top >> level) &&
+                b[1] <= (bottom >> level))
+                goals.insert(b);
+        }
+    }
+    if (goals.empty()) goals.insert(blockAt(gx, gy));
     // Descend the admitted block. The original scores positive offsets on each axis.
     const auto terminal = [&](Block block) -> std::array<int, 2> {
         if (grid.at(gx, gy, 0).edges & 15) return {gx, gy};
@@ -220,13 +234,9 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
         }
         return {block[0], block[1]};
     };
-    Block start{};
-    for (int k = 3; k >= 0; --k) {
-        start = {sx >> k, sy >> k, k};
-        if (k == 0 || (at(start).flags & representative)) break;
-    }
+    const Block start = blockAt(sx, sy);
     if (!(at(start).edges & 15)) return {};
-    if (inGoal(start)) return {terminal(start)};
+    if (goals.count(start)) return {terminal(start)};
     struct Node {
         Block block;
         int px, py, parent, entry;
@@ -248,9 +258,30 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
         const int low = small[other] * span, high = std::min(grid.size - 1, low + span - 1);
         int aim = from[other];
         const int along = toward[axis] - from[axis];
-        if (midpoint)
-            aim = low + span / 2;
-        else if (along && ((d == 1 || d == 2) ? edge <= from[axis] : edge >= from[axis]))
+        if (midpoint) {
+            aim = std::min(high, low + span / 2);
+            std::array<int, 2> point = axis ? std::array<int, 2>{aim, edge} : std::array<int, 2>{edge, aim};
+            if (span == 1) return point;
+            int choice = aim, limit = high - low + 1;
+            for (int t = aim; t <= high; ++t) {
+                point[other] = t;
+                if (grid.at(point[0], point[1], 0).edges & d) {
+                    choice = t;
+                    limit = t - aim;
+                    break;
+                }
+            }
+            for (int t = aim; t >= low && aim - t < limit; --t) {
+                // The reverse Y scan at 49977f indexes the column by the midpoint Y.
+                const int testX = axis ? t : aim, testY = axis ? edge : t;
+                if (grid.at(testX, testY, 0).edges & d) {
+                    choice = t;
+                    break;
+                }
+            }
+            point[other] = choice;
+            return point;
+        } else if (along && ((d == 1 || d == 2) ? edge <= from[axis] : edge >= from[axis]))
             aim += (edge - from[axis]) * (toward[other] - from[other]) / along;
         int bestDistance = std::numeric_limits<int>::max();
         std::array<int, 2> chosen{-1, -1};
@@ -322,7 +353,7 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
                 (turn ? 1.1 * from.cost : from.cost) + std::hypot(double(px - from.px), double(py - from.py));
             const float remaining = std::hypot(double(gx - px), double(gy - py));
             nodes.push_back({block, px, py, index, direction, turn, cost});
-            if (inGoal(block)) return int(nodes.size() - 1);
+            if (goals.count(block)) return int(nodes.size() - 1);
             open.push({-(cost + remaining), int(nodes.size() - 1)});
             return {};
         };

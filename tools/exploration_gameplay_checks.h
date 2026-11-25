@@ -63,6 +63,11 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(swgb::coarseTargetRoute(depotGrid,27,25,14,10,2.35f)==Tiles{{25,23},{23,20},{19,15},{16,10}} &&
           swgb::coarseTargetRoute(depotGrid,1,10,14,10,2.35f)==Tiles{{8,10},{14,12}},
           "Coarse livestock routes cross the original block edges and approach the depot from either side");
+    const auto blocked=swgb::buildCoarsePathGrid(32,[](int x,int y) {
+        return !(x>=12 && x<20 && y>=8 && y<16);
+    });
+    check(swgb::coarseTargetRoute(blocked,1,1,13,9,.35f)==Tiles{{8,6},{11,8},{11,9}},
+          "An enclosed destination uses the original goal block when no adjacent tile is in range");
     check(swgb::openTargetRoute(120,27,97,16,82,14,82,2,2)==Tiles{{16,86},{16,84},{15,83}},
           "Original 2031 route reaches the first occupied Command Center tile");
     check(swgb::openTargetRoute(32,25,3,16,10,14,10,2,2)==Tiles{{18,10},{16,10}} &&
