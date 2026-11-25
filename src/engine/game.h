@@ -554,7 +554,10 @@ public:
         worker->carriedAmount=amount;worker->carriedResourceType=type;worker->lastGatherType=type;
         return true;
     }
-    bool objectPoweredForTesting(uint32_t spawnId) const;
+    bool objectPoweredForTesting(uint32_t spawnId, bool includeAllies = false) const {
+        const auto *object = findObject(spawnId);
+        return object && isPowered(*object, includeAllies);
+    }
     bool destroyLastSelectedForTesting();
     bool ejectGarrisonedUnitForTesting(
         uint32_t buildingId, uint32_t unitId);
@@ -1586,7 +1589,7 @@ private:
     bool isShieldGenerator(const Object &object) const;
     void refreshPowerFields();
     bool requiresPower(const Object &building) const;
-    bool isPowered(const Object &building) const;
+    bool isPowered(const Object &building,bool includeAllies=false) const;
     const Object *shieldGeneratorFor(
         const Object &object) const;
     bool isShielded(const Object &object) const;

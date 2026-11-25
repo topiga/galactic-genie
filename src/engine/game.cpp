@@ -3487,12 +3487,6 @@ bool Game::issueDropOffForTesting(
                *worker, *building);
 }
 
-bool Game::objectPoweredForTesting(
-    uint32_t spawnId) const {
-    const Object *object = findObject(spawnId);
-    return object && isPowered(*object);
-}
-
 bool Game::destroyLastSelectedForTesting() {
     return destroyLastSelected();
 }

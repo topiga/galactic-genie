@@ -28,7 +28,13 @@ static void powerGameplayChecks(swgb::Assets &assets) {
     game.update(.1f,{});
     check(game.objectPoweredForTesting(edge)&&!game.objectPoweredForTesting(outside),
           "Power reaches integer stencil edge but does not add collision footprint");
-    check(!game.objectPoweredForTesting(ally),"Own-only power query does not borrow allied field");
+    game.setDiplomacyForTesting(2,1,3);
+    check(game.objectPoweredForTesting(ally,true) && !game.objectPoweredForTesting(ally),
+          "Construction sees power from an emitter allied toward the recipient");
+    game.setDiplomacyForTesting(2,1,0);
+    game.setDiplomacyForTesting(1,2,3);
+    check(!game.objectPoweredForTesting(ally,true),
+          "The recipient's one-way alliance does not supply construction power");
     check(game.damageObjectForTesting(core,100000),"Destroy power source");
     check(game.objectPoweredForTesting(edge),"Destroyed source remains in current world snapshot until next step");
     game.updatePaused(1,{});

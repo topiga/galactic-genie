@@ -19,7 +19,7 @@ inline int originalBuildingPlacementCategory(int id) {
     }
 }
 struct AiPlacementRect {int left,top,right,bottom;};
-// Categories1(nova)/2(food)/8(farm)/10(prefab)/11(carbon)/13(ore) placement stages. All coordinates and
+// Placement stages for resource depots, farms, prefabs and power cores. All coordinates and
 // radii must be in ORIGINAL axes. This is a scoring grid, not pathability.
 // Caller supplies persistent resource records in original order; current terrain
 // and occupancy mask; and registered owned buildings. Hostile/remembered
@@ -106,7 +106,7 @@ public:
         }
     }
     void ownedBuilding(int prototype,float x,float y,float collisionRadius,float lineOfSight,
-                       float resource18,float resource24) {
+                       float resource18,float resource24,bool powered=false) {
         if(size_==0)return;
         const int category=originalBuildingPlacementCategory(prototype);
         auto bounds=buildingBounds(x,y,collisionRadius);
@@ -133,6 +133,20 @@ public:
             if(category==9)extent*=.5;
             else if(category==1 || category==2 || category==11 || category==13)extent=5.;
             subtract(expand(bounds,extent),10);
+            return;
+        }
+        if(requestedCategory_==15) {
+            // 58dab0 builds a spacing ring around existing cores and attracts
+            // new cores to unpowered buildings within their owner's power radius.
+            const float extent=resource18-1.f;
+            if(category==15) {
+                add(expand(bounds,2.*extent),10);
+                subtract(expand(bounds,extent),10);
+                forbid(expand(bounds,6.));
+            } else if(!powered && originalBuildingRequiresPower(prototype)) {
+                const bool depot=category==1 || category==2 || category==11 || category==13;
+                add(expand(bounds,extent),category==14?120:depot?30:60);
+            }
             return;
         }
         const float powerExpansion=float(double(resource18)-2.);

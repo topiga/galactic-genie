@@ -37,12 +37,12 @@ bool Game::requiresPower(const Object &building) const {
     return originalBuildingRequiresPower(building.unit->id);
 }
 
-bool Game::isPowered(const Object &building) const {
+bool Game::isPowered(const Object &building,bool includeAllies) const {
     if(!building.unit)return false;
     //553150 delegates annex power to its parent before54bda0's prototype test.
     if(building.annexParentId) {
         const auto *parent=findObject(building.annexParentId);
-        if(parent && parent!=&building)return isPowered(*parent);
+        if(parent && parent!=&building)return isPowered(*parent,includeAllies);
     }
     if(originalPowerExempt(building.unit->id,building.unit->cls))return true;
     if(building.player<1 || building.player>8 || mapSize_<=0)return false;
@@ -54,7 +54,17 @@ bool Game::isPowered(const Object &building) const {
     const float ox=float(mapSize_)-center->y,oy=center->x;
     if(!std::isfinite(ox) || !std::isfinite(oy) || ox<0 || oy<0 || ox>=mapSize_ || oy>=mapSize_)return false;
     const size_t tile=size_t(mapSize_-1-int(ox))*mapSize_+int(oy);
-    // InformationAI calls virtual54(0): only the owning player's power bit.
-    return tile<powerTiles_.size() && (powerTiles_[tile] & uint16_t(1u<<(building.player-1)))!=0;
+    if(tile>=powerTiles_.size())return false;
+    const uint16_t field=powerTiles_[tile];
+    if(field & (1u<<(building.player-1)))return true;
+    // 48f970 mode 1 checks the emitting player's stance toward the recipient.
+    if(includeAllies && field) {
+        for(size_t source=0;source<players_.size() && source<8;++source) {
+            const auto &stance=players_[source].diplomacy;
+            if((field & (1u<<source)) && size_t(building.player)<stance.size() &&
+               stance[size_t(building.player)]==0)return true;
+        }
+    }
+    return false;
 }
 } // namespace swgb

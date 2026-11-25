@@ -47,6 +47,29 @@ void carbonSiteScores() {
 uint32_t fingerprint(const swgb::AiBuildPlacementGrid &grid) {
  uint32_t hash=2166136261u;for(auto value:grid.cells())hash=(hash^value)*16777619u;return hash;
 }
+// 58e2d0 and 58970b executed against isolated 32x32 placement grids.
+void powerCoreChecks() {
+ struct Owned {int prototype;float center,radius;bool powered;uint32_t hash;};
+ const Owned cases[]={
+  {109,16,10,false,3351892673u},{70,16,10,false,162827381u},
+  {68,16,10,false,1329427829u},{87,16,10,false,2108461765u},
+  {335,16,10,false,2852376405u},{335,16,10,true,162827381u},
+  {12,16,10,false,3930928565u},{12,1.5f,7,false,1403277634u}
+ };
+ for(const auto &c:cases) {
+  swgb::AiBuildPlacementGrid grid(32,15);
+  grid.ownedBuilding(c.prototype,c.center,c.center,2,6,c.radius,10,c.powered);
+  assert(fingerprint(grid)==c.hash);
+ }
+ for(int width:{1,2,3})for(bool planned:{false,true}) {
+  const auto site=swgb::aiScanBuildingPlacement(15,32,32,10,10,10,10,0,0,width,
+   [](int,int){return 40;},[]{assert(false);return 0;},[](int,int){return false;},
+   [](float,float){return true;},[&](int x,int y,int radius) {
+    assert(x==10 && y==10 && radius==width);return planned;
+   });
+  assert(site.x==10 && site.y==10 && site.score==(width+2)*(width+2)*(planned?4:40));
+ }
+}
 // Fresh original58b100/58c8e0 controls: food-nova and class-audit, 2026-11-18.
 void foodNovaChecks() {
  struct ResourceCase {int category,cls,bucket;float x,y;bool disabled,foodDepot;uint32_t hash;};
@@ -390,6 +413,7 @@ void foodNovaChecks() {
 }
 
 int main() {
+ powerCoreChecks();
  // Original prefab validator at (10.5,10.5), with one tile in either owner sight mask.
  swgb::GenieStartFootprint sightArea;
  assert(swgb::genieStartFootprint(10.5f,10.5f,1,1,32,32,sightArea));
