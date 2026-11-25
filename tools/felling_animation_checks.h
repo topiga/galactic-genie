@@ -155,3 +155,40 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
           "Original base constructor retains the last mode0 resource storage");
 
 }
+
+static void fellingApproachChecks(swgb::Assets &assets) {
+    swgb::Scenario scenario;
+    scenario.map.width=scenario.map.height=64;
+    scenario.map.tiles.resize(64*64);
+    scenario.nextUnitId=1;
+    scenario.playerSlotCount=2;
+    scenario.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        scenario.players[i].active=true;
+        scenario.players[i].human=i==0;
+        scenario.players[i].civilization=1;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto first=game.spawnObjectForTesting(1,83,1,12.5f,22.5f);
+    const auto second=game.spawnObjectForTesting(1,83,1,11.5f,22.5f);
+    const auto tree=game.spawnObjectForTesting(0,350,0,13.5f,20.5f);
+    check(game.issueGatherForTesting(first,tree) && game.issueGatherForTesting(second,tree),
+          "Two workers approach a standing tree");
+    game.update(.075f,{});
+    check(game.objectPosition(first)==std::array<float,2>{12.5f,22.5f} &&
+          game.objectPosition(second)==std::array<float,2>{11.5f,22.5f},
+          "Felling attack installs pursuit before the first movement update");
+    game.update(.075f,{});
+    const auto firstStep=game.objectPosition(first), secondStep=game.objectPosition(second);
+    check(std::abs(firstStep[0]-12.526833f)<.0001f && std::abs(firstStep[1]-22.446334f)<.0001f &&
+          std::abs(secondStep[0]-11.542426f)<.0001f && std::abs(secondStep[1]-22.457573f)<.0001f,
+          "Clear melee pursuit approaches the tree center before adjusting for blockers");
+    for (int tick=0;tick<38;++tick) game.update(.075f,{});
+    const auto firstArrival=game.objectPosition(first), secondArrival=game.objectPosition(second);
+    check(std::abs(firstArrival[0]-13.144f)<.002f && std::abs(firstArrival[1]-21.211f)<.002f &&
+          std::abs(secondArrival[0]-firstArrival[0]+.4f)<.0001f &&
+          std::abs(secondArrival[1]-firstArrival[1]+.4f)<.0001f,
+          "Second felling worker follows the nearby coworker's expanded footprint corner");
+}

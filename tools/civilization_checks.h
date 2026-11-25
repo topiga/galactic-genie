@@ -58,6 +58,7 @@
     frozenTargetVisibilityChecks(assets);
     visibilityStencilChecks();visibilityRefreshChecks(assets);aiAttackMemoryGameplayChecks(assets);explorationReissueGameplayChecks(assets);
     fellingAnimationChecks(assets);
+    fellingApproachChecks(assets);
     hitPointEffectChecks(assets);
     combinedUpgradeChecks(assets);
     upgradeRngChecks(assets);

@@ -63,6 +63,9 @@ int16_t applyShortEffect(int16_t current,const dat::EffectCommand &command) {
 }
 
 constexpr float kPi = 3.14159265358979f;
+constexpr uint8_t kFellingDirectApproach = 1;
+constexpr uint8_t kFellingCornerApproach = 2;
+constexpr uint8_t kPostFellingMovePending = 5;
 constexpr uint8_t kSequenceAnimated = 0x1;
 constexpr int kCursorSlp = 51000;
 // mcursors.shp frames, verified against captures from the original game:
@@ -7669,12 +7672,35 @@ void Game::updateGathering(Object &worker, float dt) {
         task ? std::max(
                    0.25f, task->workRange)
              : 0.35f;
+    const bool followsFellingRoute = worker.resourcePreparationState == kFellingDirectApproach ||
+        worker.resourcePreparationState == kFellingCornerApproach;
+    if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId)
+        return;
+    if (followsFellingRoute) worker.resourcePreparationState = 0;
     if (!withinInteractionRange(
             worker, *resource, workRange)) {
         worker.resourcePreparationState = 0;
         worker.initialFrame = 0;
         setTaskReference(worker.gatherChildReference,resource->spawnId);
         if (worker.approachRetry > 0.0f) return;
+        if ((worker.state != State::Walk || worker.pathGoalId != resource->spawnId) &&
+            task && task->actionType == 110 && gatherClass(*resource) == 31 && !resource->felled &&
+            gatherer->projectileUnitId == -1 && role.unit.maxRange == 0.f) {
+            // A standing tree is approached by the melee attack child, along the ray to its footprint.
+            const float dx = worker.x - resource->x, dy = worker.y - resource->y;
+            const float halfX = worker.unit->collisionSize[0] + resource->unit->collisionSize[0];
+            const float halfY = worker.unit->collisionSize[1] + resource->unit->collisionSize[1];
+            if (halfX > 0.f && halfY > 0.f) {
+                const float scale = std::max({1.f, std::abs(dx) / halfX, std::abs(dy) / halfY});
+                const float x = resource->x + dx / scale, y = resource->y + dy / scale;
+                if (segmentClear(worker, worker.x, worker.y, x, y) && issueMove(worker, x, y)) {
+                    worker.pathGoalId = resource->spawnId;
+                    worker.pathGoalClearance = workRange;
+                    worker.resourcePreparationState = kFellingDirectApproach;
+                    return;
+                }
+            }
+        }
         if (!approach(worker, *resource, workRange) && task && task->actionType == 110 &&
             gatherClass(*resource) == 31 && resource->resourceDeathState < 3) {
             // Failed felling movement requests a drop site (56b5a2 -> 56a637).
@@ -7687,8 +7713,7 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     const bool completedResourceApproach = worker.resourcePreparationState == 0 &&
         worker.gatherChildReference == resource->spawnId;
-    constexpr uint8_t postFellingMovePending = 5;
-    if (worker.resourcePreparationState == postFellingMovePending) {
+    if (worker.resourcePreparationState == kPostFellingMovePending) {
         // The post-felling movement child reports completion before the parent retires it.
         worker.resourcePreparationState = 4;
         return;
@@ -7888,7 +7913,7 @@ void Game::updateGathering(Object &worker, float dt) {
             // Completed attack -> movement -> facing -> gather; entering7 does no work.
             if (worker.resourcePreparationState == 12) {
                 setTaskReference(worker.gatherChildReference,0);
-                worker.resourcePreparationState = postFellingMovePending;
+                worker.resourcePreparationState = kPostFellingMovePending;
                 // Original state4 constructs a movement child even when already beside the tree.
                 setTaskReference(worker.gatherChildReference,resource->spawnId);
                 worker.animTime = 0.f; worker.initialFrame = 0;
@@ -12205,9 +12230,13 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                 // The original only treats units that moved since the path
                 // was planned as blockers (0x4a47b0); settled co-workers on
                 // the same target are walked through rather than jammed on.
-                if (object.pathGoalId && other.player == object.player &&
-                    workingOn(other, object.pathGoalId))
+                if (object.pathGoalId && other.player == object.player && workingOn(other, object.pathGoalId)) {
+                    if (object.resourcePreparationState == kFellingDirectApproach &&
+                        std::abs(x - other.x) < object.unit->collisionSize[0] + other.unit->collisionSize[0] - 0.00001f &&
+                        std::abs(y - other.y) < object.unit->collisionSize[1] + other.unit->collisionSize[1] - 0.00001f)
+                        return &other;
                     continue;
+                }
                 const float dx = x - other.x, dy = y - other.y;
                 const float separation = radius + collisionRadius(other) + 0.05f;
                 const float oldDx = object.x - other.x, oldDy = object.y - other.y;
@@ -13001,6 +13030,9 @@ void Game::beginExploreMovement(Object &object, float x, float y) {
 
 bool Game::issueMove(Object &object, float targetX, float targetY,
                      const Object *goalObject, float clearance) {
+    if (object.resourcePreparationState == kFellingDirectApproach ||
+        object.resourcePreparationState == kFellingCornerApproach)
+        object.resourcePreparationState = 0;
     object.pathCreatedAt = gameTime_;
     object.waypointYieldTo = 0;
     object.herdMove = Object::HerdMove::None;
@@ -16345,7 +16377,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             // stops the moment its edge distance is within its work range,
             // wherever it is around the target. Builders, gatherers and
             // repairers therefore never fight over one exact spot.
-            if (o.pathGoalId && o.state == State::Walk && !o.attackTargetId) {
+            if (o.pathGoalId && o.state == State::Walk && !o.attackTargetId &&
+                o.resourcePreparationState != kFellingDirectApproach && o.resourcePreparationState != kFellingCornerApproach) {
                 const Object *goal = findObject(o.pathGoalId);
                 if (goal && goal->active &&
                     withinInteractionRange(o, *goal, o.pathGoalClearance, o.constructionTargetId ? 0.f : 0.04f) &&
@@ -16423,7 +16456,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 }
                 return false;
             }
-            const auto &waypoint = o.path[o.pathIndex];
+            auto &waypoint = o.path[o.pathIndex];
             float dx = waypoint[0] - o.x, dy = waypoint[1] - o.y;
             float dist = std::sqrt(dx * dx + dy * dy);
             const float unitSpeed =
@@ -16470,9 +16503,41 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 }
             }
             bool moved = false;
-            const bool staticOk = positionPassable(o, nextX, nextY, false);
+            bool staticOk = positionPassable(o, nextX, nextY, false);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
+            if (blocker && o.resourcePreparationState == kFellingDirectApproach &&
+                blocker->player == o.player && workingOn(*blocker, o.pathGoalId)) {
+                if (const Object *tree = findObject(o.pathGoalId); tree && tree->active) {
+                    // The blocker corner leaves the worker on the side of its current approach.
+                    const float halfX = o.unit->collisionSize[0] + blocker->unit->collisionSize[0];
+                    const float halfY = o.unit->collisionSize[1] + blocker->unit->collisionSize[1];
+                    float best = std::numeric_limits<float>::max();
+                    Object probe = o;
+                    for (int sx : {-1,1}) for (int sy : {-1,1}) {
+                        if ((o.x - blocker->x) * sx < halfX - 0.00001f &&
+                            (o.y - blocker->y) * sy < halfY - 0.00001f) continue;
+                        probe.x = blocker->x + sx * halfX;
+                        probe.y = blocker->y + sy * halfY;
+                        const float score = std::hypot(probe.x - tree->x, probe.y - tree->y);
+                        if (score >= best || !withinInteractionRange(probe, *tree, o.pathGoalClearance) ||
+                            !segmentClear(o, o.x, o.y, probe.x, probe.y) || unitBlockerAt(o, probe.x, probe.y))
+                            continue;
+                        best = score;
+                        waypoint = {probe.x, probe.y};
+                    }
+                    if (best < std::numeric_limits<float>::max()) {
+                        o.resourcePreparationState = kFellingCornerApproach;
+                        o.targetX = waypoint[0]; o.targetY = waypoint[1];
+                        dx = waypoint[0] - o.x; dy = waypoint[1] - o.y;
+                        dist = std::hypot(dx, dy);
+                        const float cornerScale = dist > step ? step / dist : 1.f;
+                        nextX = o.x + dx * cornerScale; nextY = o.y + dy * cornerScale;
+                        staticOk = positionPassable(o, nextX, nextY, false);
+                        blocker = staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
+                    }
+                }
+            }
             // A delay delivered this update takes effect after the installed velocity step.
             if (blocker && o.waypointYieldTo == blocker->spawnId && o.waypointYieldAt == gameTime_)
                 blocker = nullptr;
@@ -16674,7 +16739,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 // Reached (or passed) the waypoint.
                 const float wx = waypoint[0] - o.x, wy = waypoint[1] - o.y;
                 if (dist <= step || dist <= 0.0001f ||
-                    (!finalExploreStep && wx * wx + wy * wy <= 0.0025f)) {
+                    (!finalExploreStep && o.resourcePreparationState != kFellingCornerApproach &&
+                     wx * wx + wy * wy <= 0.0025f)) {
                     o.pathIndex++;
                     if (crossedExploreGoal && !blocker && staticOk)
                         return false;
