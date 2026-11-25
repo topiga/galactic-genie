@@ -10053,3 +10053,19 @@ engines actor 2050 (master 1364) renews its timer and leaves CRT state
 0xf450b53d without moving. Native visits the next actor without that draw.
 Later in the same pass, Windows Bantha 2084 also makes a target lookup
 that saves and restores a draw. P2's scout does not draw on this update.
+
+| Seed 2 full match | P2 first Food Processing Center | Winner | Finish | Landed attacks |
+|---|---|---|---:|---:|
+| Clone Campaigns recording | (37,14) at 61.640 s | P3 | 1:05:20.267 | — |
+| Native, recorded clock intervals | (37,14) at 61.640 s | P3 | 3:58:34.889 | 27,876 |
+| Native, RNG-checked opening | (37,12) at 61.717 s | P3 | 46:32.725 | 2,926 |
+
+Both native games ended with P2's Command Center destroyed. On the
+recorded clock, the native game continued using repeated intervals after
+the Windows finish. It ended 2:53:14.622 later than Windows. The run with
+the RNG-checked opening finished 18:47.542 earlier. These are individual
+match results; they do not isolate the scout change's effect on finish
+time. Six additional short reruns matched the 1,578 ms checkpoint and
+split evenly between (37,12) and (37,13). The skirmish suite passed 137
+test groups and the desktop smoke test passed 60 render frames, effects,
+and streamed music playback.
