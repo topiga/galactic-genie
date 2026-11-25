@@ -135,6 +135,11 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         case 109: draws=4;break;
         }
         for(int i=0;i<draws;++i)swgb::genieRandomDraw(rng);
+        if (prototype==285) {
+            const uint32_t threshold = 3750 + ((rng>>16)&32767) % 2500;
+            check(game.idleClockForTesting(2)==std::array<uint32_t,2>{0,threshold},
+                  "Imported holocron retains the 5000 ms controller's fourth draw");
+        }
         if(prototype==109) {
             const uint32_t threshold=750+((rng>>16)&32767)%500;
             check(game.idleClockForTesting(2)==std::array<uint32_t,2>{0,threshold},
@@ -216,18 +221,41 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(independentLookup, "One Gaia Bantha can search while its sibling stays idle");
 
-        opening.units = {relic};
+        auto otherRelic = relic;
+        otherRelic.spawnId = 4;
+        otherRelic.x += 8;
+        opening.units = {relic,otherRelic};
         check(game.initScenario(opening, &error), error.c_str());
-        state = *game.worldCheckpointForTesting();
-        for (int step = 0; step < 7; ++step) {
-            if (step % 3 == 0) state = swgb::genieRandomDraw(state);
+        const std::array<uint32_t,2> intervals = {game.idleClockForTesting(relic.spawnId)[1],
+                                                  game.idleClockForTesting(otherRelic.spawnId)[1]};
+        std::array<uint32_t,2> relicElapsed{}, expirations{};
+        bool singleExpiration = false;
+        for (int step = 0; step < 180; ++step) {
+            state = *game.worldCheckpointForTesting();
+            if (step % 3 == 0) {
+                unsigned due = 0;
+                for (size_t i = 0; i < intervals.size(); ++i) {
+                    state = swgb::genieRandomDraw(state); // Each holocron always polls on its Gaia turn.
+                    relicElapsed[i] += step ? 225 : 75;
+                    if (relicElapsed[i] > intervals[i]) {
+                        relicElapsed[i] = 0;
+                        ++expirations[i];
+                        ++due;
+                        state = swgb::genieRandomDraw(state);
+                    }
+                }
+                singleExpiration |= due == 1;
+            }
             for (int wrap = 0; wrap < 3; ++wrap) state = swgb::genieRandomDraw(state);
             const auto world = swgb::genieRandomDraw(state);
             game.update(.075f, {});
-            check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
-                  "An idle holocron searches on each Gaia turn across repeated owner rotations");
-            state = world;
+            check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state &&
+                  game.idleClockForTesting(relic.spawnId)[0] == relicElapsed[0] &&
+                  game.idleClockForTesting(otherRelic.spawnId)[0] == relicElapsed[1],
+                  "Each holocron repeats its normal search and makes a second search only on its own deadline");
         }
+        check(singleExpiration && expirations[0] >= 2 && expirations[1] >= 2,
+              "One holocron can expire independently while both retain their intervals across cycles");
 
         auto center = troop;
         center.unitId = 109;

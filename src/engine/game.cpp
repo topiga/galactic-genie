@@ -1392,9 +1392,12 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                    standing->deltas.empty() && standing->soundId<0 && standing->angleSounds.empty()) {
                     genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                     // The Gaia action controller constructs three timers; hunt, predator and relic also construct a military timer.
-                    const auto baseThreshold = actionClock.initializeBase(legacyRandomState_);
-                    if (cls==1 || cls==60) actionClock.threshold = baseThreshold;
-                    else genieRandomDraw(legacyRandomState_);
+                    if (holocron) actionClock.initializeHolocron(legacyRandomState_);
+                    else {
+                        const auto baseThreshold = actionClock.initializeBase(legacyRandomState_);
+                        if (cls==1 || cls==60) actionClock.threshold = baseThreshold;
+                        else genieRandomDraw(legacyRandomState_);
+                    }
                 } else if(effective->type==dat::UT_EyeCandy && effective->cls==31)
                     genieScenarioBaseFacetRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
                 else if((deposit || troop) && standing->soundId<0 && standing->angleSounds.empty())
@@ -1560,16 +1563,17 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
             cornerElevation_[size_t(y)*(mapSize_+1)+x]=static_cast<uint8_t>(elevationAt(float(x),float(y)));
         lookAt(mapSize_*.5f,mapSize_*.5f);
     }
-    // Replay the object's three recorded constructor draws without advancing the session RNG.
-    auto restoreAnimalClock=[&](const RmsTimberPlacement &placement,uint32_t id) {
-        if(!placement.animalClockSeed) return;
+    // Restore per-object constructor timers without advancing the session RNG.
+    auto restoreActorClock=[&](const RmsTimberPlacement &placement,uint32_t id) {
+        if(!placement.actorClockSeed) return;
         if(auto *object=findObject(id)) {
-            uint32_t seed=*placement.animalClockSeed;
-            object->idleAcquisition.threshold=object->idleAcquisition.initializeBase(seed);
+            uint32_t seed=*placement.actorClockSeed;
+            if (object->unit->cls==28) object->idleAcquisition.initializeHolocron(seed);
+            else object->idleAcquisition.threshold=object->idleAcquisition.initializeBase(seed);
         }
     };
     for(size_t i=0;i<generated.objects.size();++i)
-        restoreAnimalClock(generated.objects[i],objectIdBase+uint32_t(i));
+        restoreActorClock(generated.objects[i],objectIdBase+uint32_t(i));
     for (size_t index=0;index<generated.ownedObjects.size();++index) {
         const auto &placement=generated.ownedObjects[index];
         const auto &unit=assets_.dat().civs[placement.civilization].units[placement.unitId];
@@ -1584,7 +1588,7 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
     }
     for(size_t index=0;index<generated.resourcesAfterOwned.size();++index) {
         const auto &placement=generated.resourcesAfterOwned[index];
-        restoreAnimalClock(placement,resourceIdBase+uint32_t(index));
+        restoreActorClock(placement,resourceIdBase+uint32_t(index));
         recordStartupResources(assets_.dat().civs[placement.owner?playerCivilizations[placement.owner-1]:0].units[placement.unitId],placement.owner);
         if(auto *object=findObject(resourceIdBase+uint32_t(index))) {
             if(placement.annexParentIndex!=UINT32_MAX)object->annexParentId=resourceIdBase+placement.annexParentIndex;
@@ -12012,7 +12016,7 @@ void Game::updateAttack(Object &source, float dt) {
     source.attackRepathTime -= dt;
     // shortcut: Owner admission covers idle scans; queued actor messages and tactical tasks remain native.
     const bool originalIdleClock = source.idleAcquisition.threshold != 0 &&
-        source.unit->cls != 1 && source.unit->cls != 60;
+        source.unit->cls != 1 && source.unit->cls != 60 && source.unit->cls != 28;
     bool idleScan = false;
     if (originalIdleClock && actorOwnerSchedule_.selected == uint32_t(source.player)) {
         const bool idle = !source.attackTargetId && !source.attackGroundActive &&
@@ -17077,7 +17081,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
             const bool actorIdle = herdApproach || (idle && !o.moveGoalActive && !o.tacticalMovement.present &&
                 !o.pointMovement.present && !o.attackTargetId && !o.exploration);
-            if (!player && idle && o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
+            const bool holocron = !player && o.unit->type == dat::UT_Creatable && o.unit->cls == 28;
+            if (idle && holocron) {
                 // 5b79a0 repeats the relic search on each Gaia turn. 41bc70 restores its saved draw.
                 legacyRandomState_ = genieRandomDraw(legacyRandomState_);
             }
@@ -17089,9 +17094,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 if (secondary)
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 const auto delta = actorOwnerSchedule_.delta(uint32_t(player));
-                if ((livestock || wildlife) && o.idleAcquisition.threshold && o.idleAcquisition.advance(delta, actorIdle)) {
-                    if (livestock) {
-                        // 420da5 dispatches the lookup after the secondary poll, including after a transfer.
+                if ((livestock || wildlife || holocron) && o.idleAcquisition.threshold &&
+                    o.idleAcquisition.advance(delta, actorIdle)) {
+                    if (livestock || holocron) {
+                        // 419ad8 dispatches the timed lookup after the controller's usual idle callback.
                         legacyRandomState_ = genieRandomDraw(legacyRandomState_);
                     } else {
                         updateWildlifeWander(o);

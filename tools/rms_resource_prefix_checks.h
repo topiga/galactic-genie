@@ -55,6 +55,16 @@ static void rmsResourcePrefixChecks(swgb::Assets &assets) {
         const auto &expected=map.resourcesAfterOwned[j];
         check(game.objectUnitId(id)==expected.unitId && game.objectPlayer(id)==0 && position[0]==expected.y && position[1]==120-expected.x,
               "resource prefix preserves native IDs, ownership and coordinates");
+        if(expected.unitId==285) {
+          check(expected.actorClockSeed.has_value(),"RMS retains the holocron constructor seed");
+          uint32_t clockSeed=*expected.actorClockSeed;
+          const uint32_t offset=swgb::genieRandomDraw(clockSeed)%500;
+          swgb::genieRandomDraw(clockSeed);
+          const uint32_t secondary=750+swgb::genieRandomDraw(clockSeed)%500;
+          const uint32_t threshold=3750+swgb::genieRandomDraw(clockSeed)%2500;
+          check(game.idleRandomFieldsForTesting(id)==std::array<uint32_t,3>{offset,secondary,threshold},
+                "RMS holocrons retain their individual search intervals");
+        }
       }
       auto defaultSource=source;defaultSource.erase(defaultSource.rfind("group_placement_radius 2"),23);
       auto explicitSource=source;explicitSource.replace(explicitSource.rfind("group_placement_radius 2"),23,"group_placement_radius 3");

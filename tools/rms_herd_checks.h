@@ -49,8 +49,8 @@ static void rmsHerdChecks(swgb::Assets &assets) {
         "original herd prefix coordinate/appearance");
       const auto id=uint32_t(map.scenery.size()+76+j);const auto position=game.objectPosition(id);
       const auto animation=game.objectAnimationForTesting(id);
-      check(actual.animalClockSeed.has_value(),"RMS retains the Nerf constructor seed");
-      uint32_t clockSeed=*actual.animalClockSeed;
+      check(actual.actorClockSeed.has_value(),"RMS retains the Nerf constructor seed");
+      uint32_t clockSeed=*actual.actorClockSeed;
       const uint32_t offset=swgb::genieRandomDraw(clockSeed)%500;
       const uint32_t threshold=2250+swgb::genieRandomDraw(clockSeed)%1500;
       const uint32_t secondary=750+swgb::genieRandomDraw(clockSeed)%500;

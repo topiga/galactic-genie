@@ -645,7 +645,7 @@ bool generateRmsGroupedResourcePlacements(uint32_t width,uint32_t height,
             const uint32_t heading=(aquatic || unitId==1465)?0:genieRandomDraw(rng)*8u/32767u;
             placement.headingRadians=float(double(heading)*3.14159265358979323846/4.);
             placement.facet=uint8_t((heading+7)%8);
-            if(!aquatic && (prototype.cls==1 || prototype.cls==60)) placement.animalClockSeed=rng;
+            if(!aquatic && (prototype.cls==1 || prototype.cls==60)) placement.actorClockSeed=rng;
             if(!aquatic)for(int timer=0;timer<((hunt || predator) && unitId!=1465?4:3);++timer)genieRandomDraw(rng);
         } else if(spec->type==20) {
             // Original54fe56 clears the base facet after sprite creation consumes its frame draw.
@@ -864,8 +864,11 @@ bool generateRmsHolocronPlacements(uint32_t width,uint32_t height,
                 if(arena && pass[terrain[sy*width+sx]]>0)eligible[sy*width+sx]=0;
             }
         // Static type70: base facet, sprite frame, three action timers, military timer.
-        for(int draw=0;draw<6;++draw) genieRandomDraw(rng);
+        genieRandomDraw(rng);
+        genieRandomDraw(rng);
         placements.push_back({x+.5f,y+.5f,7,0,285});
+        placements.back().actorClockSeed=rng;
+        for(int draw=0;draw<4;++draw) genieRandomDraw(rng);
         if(placements.size()==5) break;
     }
     if(arena && rowEligibility)*rowEligibility=std::move(eligible);

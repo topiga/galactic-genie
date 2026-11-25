@@ -26,6 +26,10 @@ struct GenieTroopIdleClock {
         initializeBase(randomState);
         threshold = 1125 + genieRandomDraw(randomState) % 750;
     }
+    void initializeHolocron(uint32_t &randomState) {
+        initializeBase(randomState);
+        threshold = 3750 + genieRandomDraw(randomState) % 2500; // 5b7646 replaces the base interval with 5000 ms.
+    }
     void updateSecondary(uint32_t worldMilliseconds, uint32_t &randomState) {
         if (!secondaryThreshold || worldMilliseconds - initialOffset < secondaryThreshold) return;
         initialOffset = worldMilliseconds;
