@@ -1423,6 +1423,7 @@ private:
         float &x, float &y) const;
     float attackRange(const Object &source, const Object &target) const;
     int attackDamage(const Object &source, const Object &target) const;
+    bool directMeleeConnects(const Object &source);
     int modifiedAttackAmount(
         const Object &source,
         const dat::AttackOrArmor &attack) const;

@@ -3871,7 +3871,7 @@ bool Game::technologyCommandApplies(
 static float applyAttributeEffects(float value, int attribute, const std::vector<dat::EffectCommand> &commands) {
     for (const auto &command : commands) {
         if (command.c != attribute) continue;
-        if (attribute == 0 || attribute == 14)
+        if (attribute == 0 || attribute == 11 || attribute == 14)
             value = applyShortEffect(truncateShort(value), command);
         else if (command.type == 0) value = command.d;
         else if (command.type == 4) value += command.d;
@@ -4064,6 +4064,15 @@ int Game::modifiedArmourAmount(const Object &target,
                          : amount + value;
     }
     return (int)std::lround(amount);
+}
+
+bool Game::directMeleeConnects(const Object &source) {
+    const auto &unit=*source.unit;
+    // Splash, secondary projectiles and the self-destruct attack use other release callbacks.
+    if (unit.blastWidth>0 || unit.secondaryProjectileUnit>=0 || unit.id==1239) return true;
+    // 444790 rolls even on a guaranteed hit. Only projectiles test the roll against accuracy.
+    genieRandomDraw(legacyRandomState_);
+    return modifiedUnitAttribute(source,11,unit.accuracyPercent)>0;
 }
 
 int Game::attackDamage(const Object &source,
@@ -7986,7 +7995,8 @@ void Game::updateGathering(Object &worker, float dt) {
         gatherer->projectileUnitId == -1 && gatherer->id != 1239)) {
         Object job;
         job.player = worker.player;
-        job.unit = effectiveUnitForPlayer(worker.player, gatherer);
+        job.unit = &role.unit;
+        job.privateJobPrototype = worker.privateJobPrototype;
         const dat::Graphic *graphic = assets_.dat().graphic(job.unit->attackGraphic);
         const GenieWorkAttackConfig config = graphic
             ? GenieWorkAttackConfig{graphic->frameCount, graphic->frameDuration,
@@ -8014,8 +8024,8 @@ void Game::updateGathering(Object &worker, float dt) {
                 worker.animTime = 0.f;
                 worker.initialFrame = uint16_t(worker.workAttack.frame);
                 if (step.hit) {
-                    const int damage = attackDamage(job, *resource);
-                    if (meleeSlaughter) {
+                    const int damage = directMeleeConnects(job) ? attackDamage(job,*resource) : 0;
+                    if (meleeSlaughter && damage>0) {
                         damageObject(*resource,damage,worker.spawnId);
                     } else if (damage > 0) {
                         resource->hitPoints = std::max(0.f, resource->hitPoints - float(damage));
@@ -12226,7 +12236,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 playWorldUnitSound(source, soundId);
                 const float tx = target->x, ty = target->y;
                 const uint32_t targetId = target->spawnId;
-                damageObject(*target, damage, source.spawnId);
+                if (directMeleeConnects(source)) damageObject(*target, damage, source.spawnId);
                 if (source.unit->blastWidth > 0)
                     applyBlast(source.spawnId, source.player, tx, ty, targetId,
                                source.unit->blastWidth, source.unit->blastAttackLevel, damage);

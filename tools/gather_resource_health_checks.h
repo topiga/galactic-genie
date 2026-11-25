@@ -52,6 +52,26 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(game.objectCarriedAmount(shepherd)==0.f,"Carcass movement and facing finish before first food");
     game.update(.075f,{});
     check(game.objectCarriedAmount(shepherd)>0.f,"Shepherd collects food on the fifth update after the strike");
+
+    auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
+    struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
+    for (const int percent : {0,1,100}) {
+        accuracy=int16_t(percent);
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto cutter=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
+        const auto tree=game.spawnObjectForTesting(0,350,0,21.f,16.f);
+        check(game.issueGatherForTesting(cutter,tree),"Assign a worker at felling distance");
+        for (int step=0;step<6;++step) game.update(.075f,{});
+        check(game.objectHitPoints(tree)==50.f,"The tree takes damage only on the strike frame");
+        uint32_t expected=game.worldCheckpointForTesting().value();
+        swgb::genieRandomDraw(expected); // Direct attack release, including zero and full accuracy.
+        expected=swgb::genieRandomDraw(expected); // Human owner.
+        expected=swgb::genieRandomDraw(expected); // Auxiliary pass.
+        swgb::genieRandomDraw(expected); // World checkpoint.
+        game.update(.075f,{});
+        check(game.legacyRandomForTesting()==expected && game.objectHitPoints(tree)==(percent>0?25.f:50.f),
+              "Direct melee rolls once and any positive accuracy delivers the felling packet");
+    }
 }
 
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
