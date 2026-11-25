@@ -10551,3 +10551,67 @@ deadline, the AI won at 902.9 s on the explored map and 878.7 s on
 the standard map, then passed the remaining end-of-game checks.
 All raw logs, Windows captures, checksums and diagnostic scripts are
 local in `seed2-5181-herd-2026-11-25`.
+
+### Seed 2 — P3 scout 1964 at the western edge
+
+In the original recording, P3 sends an exploration order to (119,30)
+at about 77 seconds. Additional Windows runs selected other distant
+corners. One skipped the home-ring point (14,92) and still took the
+distant route. The earlier ring order alone does not explain the two
+Banthas at (43.5,105.5) and (43.5,106.5).
+
+A live Windows trace from (1,87) tested 171 information/visibility cells.
+The first 11 candidate points failed admission. Point (1,96) passed
+collision and zone checks. The coarse query returned 1, short local
+search returned 2, then the tile search returned 0 after 226 expansions.
+Another run from (1,88) reached 201 expansions against an effective
+limit of 200 with 37 nodes still queued. The computer-player branch at
+0x4bdb40 sets the limit to 25 times the truncated Euclidean distance
+between integer tiles. The search stops once the count exceeds the limit.
+The global setting was 7,500 in these live runs.
+
+The previous native path check accepted a complete detour around the
+trees. Ground computer explorers now apply the distance budget to tile
+search in the spiral, remembered-object and local destination checks.
+Scout movement also checks blocked corners on long tile legs and compares
+the predicted final step with the remaining waypoint distance. A translated
+original tile-search control failed at 226 expansions and completed at
+413 with a larger budget. A separate wall control of distance 16 failed
+at 401 expansions and completed at 543 with the larger budget. The
+asset-backed regression checks a reachable detour and a clear point.
+Short local movement around obstacles, dynamic occupancy, and partial-route
+completion still have differences. For example, after the order (4,92),
+the sampled original stopped at (6.5,92.5) and native at (3.5,90.5).
+
+After a failed path check, the original scores 16 quarters, then draws a
+corner of the winning quarter. Replaying three incoming RNG states
+against all three sets of quarter counts gave the same selected corner
+for every table at each fixed RNG state. The live original state
+0xf0378f4d produced (60,29) in all three. In a diagnostic build supplying
+only that state at that decision, both native clock schedules issued
+(60,29) and both animals were still Gaia-owned at 2:20.860 (nearest
+recorded-clock sample 2:20.933). Later scouting captured them in both
+controls. The shipping engine uses the simulation RNG.
+
+| Seed 2 Desert scenario, session seed 474 | Winner | Finish | Difference from Windows |
+| --- | --- | --- | --- |
+| Clone Campaigns recording | P3 | 1:05:20.267 | — |
+| Native a33443e, recorded Windows clock intervals | P3 | 1:18:54.529 | 13:34.262 later |
+| Native a33443e, clock selected for matching opening RNG | P3 | 0:45:16.919 | 20:03.348 earlier |
+
+These two complete native matches logged scout orders and herd transfers
+in the same process as the final victory. On the recorded clock the
+scout chose (90,89) at 77.700 s. Both animals stayed Gaia-owned through
+the 199.638 s sample and were captured at 205.425 s. On the matched
+opening clock the scout chose (89,119) at 77.102 s and captured both
+animals at 95.657 s. The original six-minute save still had both at
+their spawn points. The distant order is reproducible; the incoming
+RNG and later scouting still affect capture and match timing.
+
+The arm64 smoke check passed the menu, 60 rendered frames, sound effects
+and streamed music looping. The unmodified asset-backed suite missed
+the 900-second AI victory deadline on the explored map. A diagnostic
+extending that deadline finished at 920.2 s on the explored map and
+894.4 s on the standard map, then passed the remaining end-of-game
+checks. The Windows captures and native logs are local under
+`seed2-scout-1964-2026-11-25`.
