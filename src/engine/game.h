@@ -524,6 +524,10 @@ public:
     int objectPlayer(uint32_t spawnId) const;
     bool setGateLockedForTesting(
         uint32_t spawnId, bool locked);
+    bool explorePathAvailableForTesting(uint32_t id,int originalX,int originalY) {
+        const auto *object=findObject(id);
+        return object && explorePathAvailable(*object,originalX,originalY);
+    }
     bool pathReachesForTesting(uint32_t id,float x,float y) const {
         const Object *object=findObject(id);
         std::vector<std::array<float,2>> path;

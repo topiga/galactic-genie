@@ -91,6 +91,16 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());
     game.setDiplomacyForTesting(1,2,3);game.setDiplomacyForTesting(2,1,3);
+    // A long detour around water is reachable, but exhausts the computer scout's search.
+    swgb::Scenario barrier=scenario;
+    for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;
+    swgb::Game detour(assets);
+    check(detour.initScenario(barrier,&error),error.c_str());
+    const auto scout=detour.spawnObjectForTesting(1,550,2,4,63);
+    check(scout && detour.pathReachesForTesting(scout,20,63) &&
+          !detour.explorePathAvailableForTesting(scout,1,20) &&
+          detour.explorePathAvailableForTesting(scout,6,8),
+          "Computer exploration rejects an over-budget detour and accepts a nearby clear point");
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
     check(game.issueExploreForTesting(worker,27.f,40.5f),"Accept already-arrived exploration child");
     check(game.explorationStateForTesting(worker)==11&&game.explorationChildStatusForTesting(worker)==1&&

@@ -191,12 +191,7 @@ bool Game::queueAiExploreDestination(Object &object) {
             [&](int x,int y){return x<mapSize_ && y<mapSize_ && zones[size_t(y)*mapSize_+x]==zone;},
             [&](int x,int y,int){return geniePointFootprintDistance(float(mapSize_)-object.y,object.x,float(x),float(y),
                 object.unit->collisionSize[1],object.unit->collisionSize[0]);},
-            [&](int x,int y){
-                // shortcut: Native pathfinding supplies virtual230; only the selected record is tested.
-                std::vector<std::array<float,2>> path;
-                return findPath(object,float(y),float(mapSize_-x),path,nullptr,
-                    modifiedUnitAttribute(object,1,object.unit->lineOfSight)-1.0f);
-            },
+            [&](int x,int y){return explorePathAvailable(object,x,y);},
             [&](int x,int y,uint8_t value){if(x<mapSize_ && y<mapSize_)information[size_t(y)*mapSize_+x]=value;});
         if(!destination)return false;
         bx=(*destination)[0];by=(*destination)[1];

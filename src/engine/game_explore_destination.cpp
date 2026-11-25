@@ -4,6 +4,25 @@
 #include "../core/genie_explore_revisit.h"
 
 namespace swgb {
+// Original 4a1d50 tests a proposed destination before the AI reserves it.
+bool Game::explorePathAvailable(const Object &object,int x,int y) {
+    if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return false;
+    const float ox=mapSize_-object.y, oy=object.x;
+    const int sx=int(ox), sy=int(oy);
+    const float tolerance=modifiedUnitAttribute(object,1,object.unit->lineOfSight)-1.f;
+    if (mapSize_>255 || isAirUnit(object) || object.player<=0 || players_[object.player-1].human) {
+        std::vector<std::array<float,2>> path;
+        return findPath(object,float(y),float(mapSize_-x),path,nullptr,tolerance);
+    }
+    if (std::hypot(x-ox,y-oy)<=10 &&
+        segmentClear(object,object.x,object.y,float(y),float(mapSize_-x))) return true;
+    const double distance=std::hypot(double(x-sx),double(y-sy));
+    if (tolerance>1.f && distance<tolerance) return true;
+    // 4bdb40 gives computer players 25 expansions per tile, stopping once that count is exceeded.
+    const int maxExpansions=1+std::min(20000,25*int(distance));
+    return !tilePointRoute(coarsePathGrid(object),sx,sy,x,y,maxExpansions).empty();
+}
+
 void Game::updateAiExplorationInformation(int player) {
     if(player<=0 || size_t(player)>=aiPlayers_.size() || mapSize_<=0)return;
     auto &state=aiPlayers_[size_t(player)];
@@ -73,12 +92,7 @@ bool Game::reissueAiExploreDestination(Object &object) {
             // shortcut: Native footprint/collision provider stands in for actor virtual1a0.
             [&](int a,int b){return positionPassable(object,float(b),float(mapSize_-a),true);},
             [&](int a,int b){return zones[size_t(b)*mapSize_+a]==zone;},
-            [&](int a,int b){
-                // shortcut: Native pathfinding approximates virtual230/4a1d50;
-                // the original request tolerance is masterLOS minus1.
-                std::vector<std::array<float,2>> path;
-                return findPath(object,float(b),float(mapSize_-a),path,nullptr,modifiedUnitAttribute(object,1,object.unit->lineOfSight)-1.0f);
-            },
+            [&](int a,int b){return explorePathAvailable(object,a,b);},
             [&](int a,int b,uint8_t value){state.explorationInformation[size_t(b)*mapSize_+a]=value;},
             [&] {
                 // Original592300 reopens known hidden cells in this actor's zone.
