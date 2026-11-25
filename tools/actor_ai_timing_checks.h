@@ -128,10 +128,16 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         check(game.initScenario(opening, &error, 2, 474), error.c_str());
         const auto interval = game.idleClockForTesting(center.spawnId)[1];
         check(interval >= 750 && interval < 1250, "Command Center uses the original one-second base interval");
+        auto secondary = game.idleRandomFieldsForTesting(center.spawnId);
         uint32_t elapsed = 0;
         for (int step = 0; step < 40; ++step) {
             state = *game.worldCheckpointForTesting();
             if (step % 3 == 1) {
+                const auto now = uint32_t(step + 1) * 75;
+                if (now - secondary[0] >= secondary[1]) {
+                    secondary[0] = now;
+                    secondary[1] = 750 + swgb::genieRandomDraw(state) % 500;
+                }
                 elapsed += step == 1 ? 150 : 225;
                 if (elapsed > interval) {
                     elapsed = 0;
@@ -141,8 +147,9 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
             for (int wrap = 0; wrap < 3; ++wrap) state = swgb::genieRandomDraw(state);
             const auto world = swgb::genieRandomDraw(state);
             game.update(.075f, {});
-            check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
-                  "An idle human Command Center wraps its empty target lookup on its scheduled turn");
+            check(game.idleRandomFieldsForTesting(center.spawnId) == secondary &&
+                  game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
+                  "The human Command Center polls its secondary timer before its scheduled target lookup");
         }
 
         opening.units = {herd};

@@ -17037,15 +17037,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             }
         }
         if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&
-            actorOwnerSchedule_.selected==uint32_t(player) &&
-            aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human) {
+            actorOwnerSchedule_.selected==uint32_t(player)) {
             // Workers override the base idle callback at 5b3df0 and never poll its secondary timer.
             // A captured herd can walk home with its actor-AI command and task both unset.
             const bool herdApproach = o.unit->cls == 1 && o.state == State::Walk &&
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
             if ((o.state == State::Idle || herdApproach) && !isWorker(o))
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
-            o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(player)),legacyRandomState_);
+            if (aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human)
+                o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(player)),legacyRandomState_);
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
         const bool tacticalAtStart=o.tacticalMovement.present;
