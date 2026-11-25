@@ -1395,7 +1395,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                     if (holocron) actionClock.initializeHolocron(legacyRandomState_);
                     else {
                         const auto baseThreshold = actionClock.initializeBase(legacyRandomState_);
-                        if (cls==1 || cls==60) actionClock.threshold = baseThreshold;
+                        if (cls==5) actionClock.renewPredatorThreshold(legacyRandomState_);
+                        else if (cls==1 || cls==60) actionClock.threshold = baseThreshold;
                         else genieRandomDraw(legacyRandomState_);
                     }
                 } else if(effective->type==dat::UT_EyeCandy && effective->cls==31)
@@ -1569,7 +1570,11 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
         if(auto *object=findObject(id)) {
             uint32_t seed=*placement.actorClockSeed;
             if (object->unit->cls==28) object->idleAcquisition.initializeHolocron(seed);
-            else object->idleAcquisition.threshold=object->idleAcquisition.initializeBase(seed);
+            else {
+                auto &clock=object->idleAcquisition;
+                clock.threshold=clock.initializeBase(seed);
+                if (object->unit->cls==5) clock.renewPredatorThreshold(seed);
+            }
         }
     };
     for(size_t i=0;i<generated.objects.size();++i)
@@ -11027,7 +11032,7 @@ bool Game::combatTargetVisible(const Object &source,const Object &target) const 
     return std::hypot(source.x-target.x,source.y-target.y)<=radius;
 }
 
-void Game::acquireAutomaticTarget(Object &source) {
+void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
     if (!canAttack(source) || source.attackTargetId || source.unloadActive ||
         source.attackMode == AttackMode::Passive || source.state != State::Idle ||
         source.moveGoalActive || source.pointMovement.present || source.exploration ||
@@ -11036,7 +11041,26 @@ void Game::acquireAutomaticTarget(Object &source) {
             (size_t)mobileObjectGridWidth_ * mobileObjectGridWidth_)
         return;
 
-    Object *best=chooseCombatTarget(source);
+    Object *best=nullptr;
+    if (predatorSearch) {
+        // 5b2a10 looks for class 58 first. Each 419ee0 query restores its saved draw.
+        legacyRandomState_=genieRandomDraw(legacyRandomState_);
+        best=chooseCombatTarget(source,nullptr,58);
+        float sightFactor=difficulty_==3?.5f:difficulty_==4?1.f/3.f:-1.f;
+        if (!best) {
+            legacyRandomState_=genieRandomDraw(legacyRandomState_);
+            best=chooseCombatTarget(source);
+            sightFactor=1.f/3.f;
+        }
+        if (best && sightFactor>=0) {
+            const float distance=genieTargetDistance(float(mapSize_)-source.y,source.x,
+                source.unit->collisionSize[0],source.unit->collisionSize[1],float(mapSize_)-best->y,best->x,
+                best->unit->collisionSize[0],best->unit->collisionSize[1]);
+            if (distance>source.unit->lineOfSight*sightFactor) return;
+        }
+    } else {
+        best=chooseCombatTarget(source);
+    }
     if (!best) return;
     const float jitter =
         ((float)((source.spawnId * 2654435761u) >> 29) - 3.5f) * 0.10f;
@@ -11047,7 +11071,7 @@ void Game::acquireAutomaticTarget(Object &source) {
     if (source.unit->type == dat::UT_Building) armedBuildingsEngaged_++;
 }
 
-Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker) {
+Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,int unitClass) {
     constexpr float cellSize = 4.0f;
     const float radius = automaticAcquisitionRadius(source);
     if (radius <= 0) return nullptr;
@@ -11109,6 +11133,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker)
         Object *object=findObject(id);
         if(!object)continue;
         Object &candidate=*object;
+        if (unitClass>=0 && candidate.unit->cls!=unitClass) continue;
         // Gaia fauna may be manually hunted, but only hostile Gaia
         // animals initiate combat. Player-owned passive animals are
         // never military auto-acquisition targets.
@@ -17066,6 +17091,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             const bool idle = o.state == State::Idle;
             const bool livestock = o.unit->cls == 1;
             const bool wildlife = !player && o.unit->cls == 60;
+            const bool predator = !player && o.unit->cls == 5 && o.idleAcquisition.threshold;
             // The capture return-home child walks while its actor command and task remain unset.
             const bool herdApproach = livestock && o.state == State::Walk &&
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
@@ -17081,7 +17107,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 const bool secondary = player ? (idle || herdApproach || o.exploration) && !isWorker(o) :
                     (idle || (wildlife && o.tacticalMovement.present)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
-                    (livestock || wildlife || !o.idleAcquisition.threshold);
+                    (livestock || wildlife || predator || !o.idleAcquisition.threshold);
                 if (secondary)
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 const auto delta = actorOwnerSchedule_.delta(uint32_t(player));
@@ -17094,7 +17120,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                         updateWildlifeWander(o);
                     }
                 }
-                if (scheduledScan.has_value()) {
+                if (predator) {
+                    if (o.idleAcquisition.advance(delta,actorIdle)) {
+                        o.idleAcquisition.renewPredatorThreshold(legacyRandomState_);
+                        acquireAutomaticTarget(o,true);
+                    }
+                } else if (scheduledScan.has_value()) {
                     const bool canScan = actorIdle && !o.attackGroundActive;
                     scheduledScan = o.idleAcquisition.advance(delta, canScan);
                     // 419ad8 dispatches the Command Center lookup before 419ae6 polls sight.

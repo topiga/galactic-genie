@@ -141,6 +141,27 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(renewedWhileWalking,"Wildlife polls its secondary timer during movement before reaching its destination");
     }
+    // 5b2a10 renews the predator timer before its worker-first target search.
+    for (bool hasWorker:{false,true}) {
+        auto predator=troop;predator.unitId=1129;predator.spawnId=2;predator.player=0;
+        auto worker=troop;worker.unitId=83;worker.x=predator.x+2;
+        auto contest=scenario;contest.units={predator};
+        if (hasWorker) contest.units.push_back(worker);
+        check(game.initScenario(contest,&error),error.c_str());
+        const auto initial=game.idleClockForTesting(2);
+        check(initial[1]>=4500 && initial[1]<7500,"Predator starts with its 6000 ms base interval");
+        bool dispatched=false;
+        for (int step=0;step<110 && !dispatched;++step) {
+            const auto before=game.idleClockForTesting(2);
+            game.update(.075f,{});
+            dispatched=before[0]>0 && game.idleClockForTesting(2)[0]==0;
+            if (!dispatched) check(game.attackTargetForTesting(2)==0,"Predator waits for its selected-owner deadline");
+        }
+        const auto renewed=game.idleClockForTesting(2);
+        check(dispatched && renewed[1]>=4500 && renewed[1]<7500 &&
+              game.attackTargetForTesting(2)==(hasWorker?1u:0u),
+              "Predator renews its idle timer and acquires an eligible worker on expiry");
+    }
     for(int prototype:{349,217,66,102,285,833,1365,1129,1249,83,293,550,109}) {
         auto wooded=scenario;
         auto tree=troop;tree.unitId=prototype;tree.player=(prototype==83 || prototype==293 || prototype==550 || prototype==109)?1:0;tree.spawnId=2;

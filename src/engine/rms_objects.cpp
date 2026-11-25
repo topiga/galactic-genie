@@ -645,7 +645,7 @@ bool generateRmsGroupedResourcePlacements(uint32_t width,uint32_t height,
             const uint32_t heading=(aquatic || unitId==1465)?0:genieRandomDraw(rng)*8u/32767u;
             placement.headingRadians=float(double(heading)*3.14159265358979323846/4.);
             placement.facet=uint8_t((heading+7)%8);
-            if(!aquatic && (prototype.cls==1 || prototype.cls==60)) placement.actorClockSeed=rng;
+            if(!aquatic && (prototype.cls==1 || prototype.cls==60 || (prototype.cls==5 && prototype.speed>0 && unitId!=1465))) placement.actorClockSeed=rng;
             if(!aquatic)for(int timer=0;timer<((hunt || predator) && unitId!=1465?4:3);++timer)genieRandomDraw(rng);
         } else if(spec->type==20) {
             // Original54fe56 clears the base facet after sprite creation consumes its frame draw.

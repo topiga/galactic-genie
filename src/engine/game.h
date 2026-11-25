@@ -1678,8 +1678,8 @@ private:
     void issueAttack(Object &source, Object &target, float approachAngle,
                      bool automatic = false,
                      float approachDistance = 0);
-    void acquireAutomaticTarget(Object &source);
-    Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr);
+    void acquireAutomaticTarget(Object &source,bool predatorSearch=false);
+    Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr,int unitClass=-1);
     bool combatTargetVisible(const Object &source,const Object &target) const;
     void finishAttack(Object &source, bool returnToPost);
     bool canReachAttackRange(const Object &source, const Object &target) const;
