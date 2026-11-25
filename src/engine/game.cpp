@@ -21,6 +21,8 @@
 #include "terrain_draw_scan.h"
 #include "rms_objects.h"
 #include "rms_map.h"
+#include "rms_walls.h"
+#include "local_obstacle_path.h"
 #include "font_atlas.h"
 #include "sight_stencils.h"
 
@@ -1679,6 +1681,7 @@ void Game::applyPendingFoundation(Object &object) {
             }
         object.pendingFoundation=255;
     pathGridCache_.clear();
+    herdPathGrids_.clear();
 }
 
 bool Game::startEmptyRmsOwner(int owner,std::string *err) {
@@ -2424,6 +2427,7 @@ int Game::civilizationForPlayer(int player) const {
 
 void Game::rebuildAdjacency() {
     pathGridCache_.clear();
+    herdPathGrids_.clear();
     std::vector<Object *> adjacentObjects, adjacentWalls;
     for (Object &object : objects_) {
         if (!object.active || object.hidden || !object.unit->adjacentMode) continue;
@@ -2469,6 +2473,7 @@ void Game::rebuildAdjacency() {
 }
 
 void Game::rebuildObjectClassification() {
+    herdPathGrids_.clear();
     mobileObjectIndices_.clear();
     combatObjectIndices_.clear();
     staticObstructionIndices_.clear();
@@ -2495,6 +2500,7 @@ void Game::classifyObject(size_t index) {
     }
     if (obstructionUnit->obstructionType == 0)
         return;
+    herdPathGrids_.clear();
     staticObstructionIndices_.push_back((uint32_t)index);
     const float halfX =
         std::max(0.05f, obstructionUnit->collisionSize[0]);
@@ -2723,6 +2729,102 @@ void Game::updateWildlifeWander(Object &animal) {
     installPointMoveAction(animal,x,y,0.5f,1); // 5b2510 and command 724 both dispatch through 41d480.
 }
 
+const CoarsePathGrid &Game::herdPathGrid(const Object &animal) {
+    const int restriction=animal.unit->terrainRestriction;
+    auto cached=herdPathGrids_.find(restriction);
+    if (cached!=herdPathGrids_.end()) return cached->second;
+    std::vector<uint8_t> blocked(size_t(mapSize_)*mapSize_,0);
+    for (uint32_t index:staticObstructionIndices_) {
+        const auto &object=objects_[index];
+        if (!object.active || object.hidden || object.garrisonedInId>=0) continue;
+        const auto &unit=object.gate && object.gateClosedUnit ? *object.gateClosedUnit : *object.unit;
+        if ((unit.obstructionType!=1 && unit.obstructionType!=2) || unit.obstructionClass==0) continue;
+        const auto bounds=pathMapFootprint(mapSize_-object.y,object.x,unit.collisionSize[1],unit.collisionSize[0]);
+        for (int x=std::max(0,bounds.left);x<std::min(mapSize_,bounds.right);++x)
+            for (int y=std::max(0,bounds.top);y<std::min(mapSize_,bounds.bottom);++y)
+                blocked[size_t(x)*mapSize_+y]=1;
+    }
+    auto grid=buildCoarsePathGrid(mapSize_,[&](int x,int y) {
+        return !blocked[size_t(x)*mapSize_+y] && terrainPassable(animal,y+.5f,mapSize_-x-.5f);
+    });
+    return herdPathGrids_.emplace(restriction,std::move(grid)).first->second;
+}
+
+static bool sweptFootprint(float ax,float ay,float bx,float by,float cx,float cy,float halfX,float halfY) {
+    const float dx=(bx-ax)*.5f,dy=(by-ay)*.5f;
+    const float mx=ax+dx-cx,my=ay+dy-cy;
+    return std::abs(mx)<halfX+std::abs(dx) && std::abs(my)<halfY+std::abs(dy) &&
+           std::abs(mx*dy-my*dx)<halfX*std::abs(dy)+halfY*std::abs(dx);
+}
+
+bool Game::installHerdRegionPath(Object &animal,const Object &home) {
+    using Point=std::array<float,2>;
+    if (std::hypot(animal.x-home.x,animal.y-home.y)<=10.f) return false;
+    if (animal.unit->collisionSize[0]!=animal.unit->collisionSize[1] ||
+        home.unit->collisionSize[0]!=home.unit->collisionSize[1]) return false;
+    const int sx=int(mapSize_-animal.y),sy=int(animal.x);
+    const float gx=mapSize_-home.y,gy=home.x;
+    const float halfX=animal.unit->collisionSize[0]+home.unit->collisionSize[0];
+    const float halfY=animal.unit->collisionSize[1]+home.unit->collisionSize[1];
+    const auto tiles=coarseTargetRoute(herdPathGrid(animal),sx,sy,gx,gy,halfY);
+    if (tiles.empty()) return false;
+
+    std::vector<Point> path{{animal.x,animal.y}};
+    for (auto tile:tiles) path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+    for (size_t i=2;i<path.size();) {
+        const auto a=path[i-2],b=path[i];
+        const bool obstructed=!segmentClear(animal,a[0],a[1],b[0],b[1]) ||
+            std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),[&](uint32_t index) {
+                const auto &other=objects_[index];
+                if (&other==&animal || !other.active || other.hidden || other.garrisonedInId>=0 ||
+                    isAirUnit(animal)!=isAirUnit(other) || other.unit->collisionSize[2]<=0) return false;
+                return sweptFootprint(a[0],a[1],b[0],b[1],other.x,other.y,
+                    animal.unit->collisionSize[0]+other.unit->collisionSize[0],
+                    animal.unit->collisionSize[1]+other.unit->collisionSize[1]);
+            });
+        if (obstructed) ++i;
+        else path.erase(path.begin()+i-1); // 4a03c0 retests the shortened path at the same index.
+    }
+    const float leg=std::hypot(path.back()[0]-animal.x,path.back()[1]-animal.y);
+    if (path.size()==2 && leg>10.f) {
+        const auto terminal=tiles.back();
+        const auto legs=openTargetRoute(mapSize_,sx,sy,terminal[0],terminal[1],gx,gy,
+                                        home.unit->collisionSize[1],home.unit->collisionSize[0]);
+        path.clear();
+        for (auto tile:legs) path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+    } else {
+        // Retained coarse legs, including the straight short child, precede the final home request.
+        path.erase(path.begin());
+        path.push_back({home.x,home.y});
+    }
+    Point previous{animal.x,animal.y};
+    for (size_t i=0;i<path.size();++i) {
+        auto &next=path[i];
+        const bool contact=std::abs(next[0]-home.x)<=halfX && std::abs(next[1]-home.y)<=halfY;
+        if (contact) {
+            float t=0;
+            for (size_t axis=0;axis<2;++axis) {
+                const float bound=axis?halfY:halfX,center=axis?home.y:home.x;
+                const float edge=std::clamp(previous[axis],center-bound,center+bound);
+                if (edge!=previous[axis]) t=std::max(t,(edge-previous[axis])/(next[axis]-previous[axis]));
+            }
+            next={previous[0]+t*(next[0]-previous[0]),previous[1]+t*(next[1]-previous[1])};
+        }
+        if (!segmentClear(animal,previous[0],previous[1],next[0],next[1])) return false;
+        if (contact) {
+            path.resize(i+1);
+            if (!issueMove(animal,path.front()[0],path.front()[1]) || animal.state!=State::Walk) return false;
+            animal.path=std::move(path);
+            animal.pathGoalId=home.spawnId;
+            animal.pathGoalClearance=0;
+            animal.herdMove=Object::HerdMove::Following;
+            return true;
+        }
+        previous=next;
+    }
+    return false;
+}
+
 // Return true while the herd action owns this update's movement preparation.
 bool Game::advanceHerdMovement(Object &animal) {
     using Phase = Object::HerdMove;
@@ -2770,6 +2872,7 @@ bool Game::advanceHerdMovement(Object &animal) {
         if (!attempts) return true;
     }
     --attempts;
+    if (installHerdRegionPath(animal,*home)) return true;
     animal.herdMove = approach(animal, *home, 0.35f) && animal.state == State::Walk
         ? Phase::Following : Phase::None;
     return true;
@@ -16510,6 +16613,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         cohesion.movingMembers++;
     }
     const auto updateMovement = [&](Object &o) {
+        const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
             return false;
@@ -16547,7 +16651,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 o.resourcePreparationState != kFellingDirectApproach && o.resourcePreparationState != kFellingCornerApproach) {
                 const Object *goal = findObject(o.pathGoalId);
                 if (goal && goal->active &&
-                    withinInteractionRange(o, *goal, o.pathGoalClearance, o.constructionTargetId ? 0.f : 0.04f) &&
+                    (herdContact ? resourceEdgeDistance(o.x-goal->x,o.y-goal->y,o.unit->collisionSize[0],o.unit->collisionSize[1],
+                        goal->unit->collisionSize[0],goal->unit->collisionSize[1])<=0.f :
+                        withinInteractionRange(o,*goal,o.pathGoalClearance,o.constructionTargetId ? 0.f : .04f)) &&
                     !overlapsWorkingUnit(o, o.pathGoalId)) {
                     o.state = State::Idle;
                     o.stateTime = 1.5f + r01(rng_) * 5.0f;
@@ -16672,6 +16778,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             bool staticOk = positionPassable(o, nextX, nextY, false);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
+            if (blocker && herdContact && blocker->unit->cls==1 && blocker->player==o.player &&
+                blocker->unit->collisionSize[0]==blocker->unit->collisionSize[1]) {
+                const auto *home=findObject(o.pathGoalId);
+                const auto intended=home && o.pathIndex+1==o.path.size()
+                    ? std::array<float,2>{home->x,home->y} : waypoint;
+                const auto corner=localObstacleCorner({o.x,o.y},intended,{blocker->x,blocker->y},
+                                                       o.unit->collisionSize[0]+blocker->unit->collisionSize[0]);
+                if (corner && *corner!=waypoint) {
+                    const float cx=(*corner)[0]-o.x,cy=(*corner)[1]-o.y,length=std::hypot(cx,cy);
+                    if (length>0) {
+                        const float t=std::min(1.f,step/length);
+                        const float x=o.x+t*cx,y=o.y+t*cy;
+                        if (segmentClear(o,o.x,o.y,x,y) && !unitBlockerAt(o,x,y)) {
+                            o.path.insert(o.path.begin()+o.pathIndex,*corner);
+                            return false;
+                        }
+                    }
+                }
+            }
             if (blocker && o.resourcePreparationState == kFellingDirectApproach &&
                 blocker->player == o.player && workingOn(*blocker, o.pathGoalId)) {
                 if (const Object *tree = findObject(o.pathGoalId); tree && tree->active) {
@@ -16708,6 +16833,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             if (blocker && o.waypointYieldTo == blocker->spawnId && o.waypointYieldAt == gameTime_)
                 blocker = nullptr;
             if (staticOk && !blocker) {
+                // 4a5b87 consumes a final step into the target alone without applying its velocity.
+                if (herdContact && o.pathIndex+1==o.path.size() && dist<step) {
+                    nextX=o.x;
+                    nextY=o.y;
+                }
                 moved = true;
             } else if (!staticOk) {
                 // Slide along the obstruction edge (axis-separated move).
@@ -16762,7 +16892,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 if (moved || (friendlyWalker && !mutual && other->blockedTime < 0.3f)) {
                     // handled above
                 } else {
-                if (other->state == State::Idle && !other->moveGoalActive &&
+                if (!(o.herdMove==Object::HerdMove::Following && other->unit->cls==1) &&
+                    other->state == State::Idle && !other->moveGoalActive &&
                     other->player == o.player && other->unit->speed > 0 &&
                     !other->attackTargetId && !other->gatherTargetId &&
                     !other->constructionTargetId && !other->repairTargetId &&
@@ -16905,7 +17036,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 // Reached (or passed) the waypoint.
                 const float wx = waypoint[0] - o.x, wy = waypoint[1] - o.y;
                 if (dist <= step || dist <= 0.0001f ||
-                    (!finalExploreStep && o.resourcePreparationState != kFellingCornerApproach &&
+                    (!finalExploreStep && !herdContact &&
+                     o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
                     o.pathIndex++;
                     if (crossedExploreGoal && !blocker && staticOk)
@@ -19032,7 +19164,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         Object &object=*pending;
         applyPendingFoundation(object);
     }
-    if (!pendingFoundations.empty()) pathGridCache_.clear();
+    if (!pendingFoundations.empty()) { pathGridCache_.clear(); herdPathGrids_.clear(); }
 
     for(const auto &fog:fogDraws) {
         const auto &f=*fog.frame;

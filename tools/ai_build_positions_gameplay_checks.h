@@ -282,6 +282,39 @@
     check(remoteAnimal && game.objectPlayer(remoteAnimal) == 2 &&
           std::hypot(nearHome[0] - 8.f, nearHome[1] - 32.f) < 5.f,
           "A computer brings distant captured livestock all the way back to its Command Center");
+    // Original flat 32x32 searches to a Command Center at (14,10), in original axes.
+    {
+        auto routes=scenario;
+        routes.map.width=routes.map.height=32;
+        routes.map.tiles.assign(32*32,{});
+        routes.units.clear();
+        routes.nextUnitId=1;
+        for (const auto start:std::array<std::array<float,2>,2>{{{27.5f,25.5f},{21.5f,17.5f}}}) {
+            check(game.initScenario(routes,&error),error.c_str());
+            check(game.loadAiSourceForTesting(2,"herd-legs","",{},&error),error.c_str());
+            const auto animal=game.spawnObjectForTesting(1,833,0,start[1],32-start[0]);
+            check(game.spawnObjectForTesting(1,109,2,10,18) && animal &&
+                  game.spawnObjectForTesting(1,550,2,start[1]+2,32-start[0]),"Place captured herd approach");
+            std::vector<std::array<float,2>> waypoints;
+            for (int step=0;step<450;++step) {
+                game.update(.075f,{});
+                for (const auto &moving:game.movingObjects()) if (moving.spawnId==animal) {
+                    const std::array<float,2> next{32-moving.waypointY,moving.waypointX};
+                    if (waypoints.empty() || next!=waypoints.back()) waypoints.push_back(next);
+                }
+            }
+            const bool longLeg=start[0]>25;
+            check(!waypoints.empty() && waypoints.front()==std::array<float,2>{16.5f,longLeg?14.5f:10.5f},
+                  "Long tile search and straight short child retain original first waypoints");
+            if (longLeg) check(waypoints.size()>=2 && waypoints[1]==std::array<float,2>{16.5f,12.5f},
+                               "Long approach turns at the original second waypoint");
+            else {
+                const auto rest=game.objectPosition(animal);
+                check(std::abs(32-rest[1]-16.39704f)<.00002f && std::abs(rest[0]-10.47941f)<.00002f,
+                      "The short return stops on the last clear step before the Command Center");
+            }
+        }
+    }
     // Each long approach needs a region search after its initial path request.
     scenario.units.clear();
     for (int i = 0; i < 4; ++i) {
