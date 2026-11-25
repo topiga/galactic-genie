@@ -10425,3 +10425,65 @@ desktop smoke test passed menu navigation, 60 rendered frames, effects
 and streamed music using dummy SDL drivers. The complete logs, input
 checksums, diagnostic controls and Windows captures are local in
 `seed2-power-4880-2026-11-25`.
+
+### Livestock gather animation at 5,181 ms (Desert 2, session 474)
+
+On Windows, P3 worker 1961 finishes its movement child before the gather
+action enters the livestock wait (state 10). At 5,181 ms it installs the
+task's proceeding graphic. For this worker, the civilization resolves
+graphic 10480 to 10481. Starting from P3's RNG state 0x4c22, that sprite
+installation consumes two draws. The worker waits beside the returning
+animal.
+
+Four native control openings matched Windows through 5,106 ms and all
+four first diverged at 5,181 ms. The worker was already waiting and still
+showed its idle graphic. Five openings with the corrected transition
+matched all 78 sampled world/CRT pairs from 1,353 through 7,134 ms,
+including 12660 / 829691256 at 5,181 ms. These samples were selected on
+the incoming 5,106 ms state. At 7,209 ms, both games applied 25 damage
+to tree 2076, and the RNG states diverged again.
+
+At 7,209 ms Windows worker 1962 took the direct melee accuracy roll
+before applying its blow from job prototype 218 to tree 2076. The
+original consumed one draw even with guaranteed accuracy. The native
+attack release now handles projectile-less, non-blast attacks on the
+same path for military units and gathering. The 0%, 1% and 100%
+accuracy controls consumed the same draw, and only the latter two
+damaged the target. An opening on that build matched 89 sampled
+world/CRT pairs through 7,959 ms. At 8,034 ms the next pair was
+2085 / 2284183205 natively and 17699 / 1159972916 on Windows.
+
+### How the two Banthas find P3's Command Center
+
+In the resumed Windows opening both Banthas requested the Command
+Center's center (14,82). The original coarse search ended in the
+8-by-8 block at block coordinates (2,10). Descending that block
+produced tile (16,82). The initial waypoints were as follows, in
+original map axes. Each waypoint is at the center of the named tile.
+
+| Animal | Start tile | Coarse waypoints, in order |
+|---|---|---|
+| 2031 | (27,97) | (25,95), (23,92), (18,87), (16,82) |
+| 2085 | (24,92) | (23,91), (19,87), (16,82) |
+
+The original cache has four levels, with blocks covering 1, 2, 4 or 8
+tiles per side. A capture from each animal provided all 19,125 static
+cells on the 120-by-120 map. The native cache reproduced both from
+terrain passability and static object footprints. The native search
+also reproduced both full waypoint lists with the temporary search
+bits removed from the captured inputs.
+
+Seven translated Command Center approaches and 60 additional
+start/destination pairs on that layout reproduced the original paths.
+On the captured Desert grid, 54 of 60 additional requests finished
+with the original success code. All 54 matched waypoint for waypoint.
+The other six did not produce a complete route in either engine. That
+comparison counts complete routes and does not validate the original
+partial-path behavior.
+
+A coarse waypoint names an approach tile. The animal can stop earlier
+when its collision box touches the depot. On Windows the local tile
+search for 2031 emitted (16,86), (16,84), then (15,83). For 2085 a
+later local sweep hit Bantha 2084. The collision box around that
+animal changed the return path. These captures came from separate
+continuations of the opening save.
