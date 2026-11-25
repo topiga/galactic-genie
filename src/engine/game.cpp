@@ -17038,6 +17038,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             o.builderPathPending = false;
             return false;
         }
+        // The tree work action installs its movement child after this tick's displacement.
+        if (o.state == State::Walk && o.pathCreatedAt == gameTime_ &&
+            o.gatherTargetId && o.pathGoalId == o.gatherTargetId) {
+            const Object *resource = findObject(o.gatherTargetId);
+            if (resource && gatherClass(*resource) == 31) return false;
+        }
         const bool finished = updateMovement(o);
         if (o.herdMove == HerdMove::Following && o.state != State::Walk)
             o.herdMove = HerdMove::None;

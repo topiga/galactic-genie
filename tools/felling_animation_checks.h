@@ -35,8 +35,12 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
     check(game.stopUnitForTesting(worker),"Release felled tree before arrival test");
     const auto newcomer=game.spawnObjectForTesting(1,83,1,22.f,40.5f);
     check(game.issueGatherForTesting(newcomer,tree),"Approach an already-felled resource");
+    const auto start=game.objectPosition(newcomer);
     game.update(.1f,{});
-    check(game.objectTaskReferencesForTesting(tree)==2,"Resource approach owns a movement child");
+    check(game.objectTaskReferencesForTesting(tree)==2 && game.objectPosition(newcomer)==start,
+          "Tree approach installs a movement child without displacing the worker");
+    game.update(.1f,{});
+    check(game.objectPosition(newcomer)!=start,"Tree movement child displaces the worker on its next update");
     game.moveObjectForTesting(newcomer,27.f,40.5f);
     const float remaining=game.objectResourceAmount(tree);
     for(int phase=0;phase<2;++phase) {
