@@ -10069,3 +10069,87 @@ time. Six additional short reruns matched the 1,578 ms checkpoint and
 split evenly between (37,12) and (37,13). The skirmish suite passed 137
 test groups and the desktop smoke test passed 60 render frames, effects,
 and streamed music playback.
+
+### Seed 2 — Gaia wildlife and livestock at 2,330 ms
+
+The original scenario constructor gives each animal a separate primary
+deadline. Ronto 2050 drew 2,254 ms and its neighbor 2051 drew 2,415 ms.
+At 2,330 ms, 2050 renewed its secondary timer first, then declined a
+wander on roll 29,776. At 4,730 ms the same animal accepted the roll
+and requested (48.5,31.5) from (49.5,31.5), in original map axes.
+
+Bantha 2084 had a 2,257 ms primary deadline and performed a nearby-unit
+lookup at 2,330 ms. Its neighbors 2083 and 2085 had deadlines of
+2,576 and 2,676 ms and did not search. The original restores the lookup's
+saved random draw as the new seed. Scenario loading now retains these
+per-animal deadlines. Random-map games also restore the timers from the
+object's placement draws. The forest and flat-map herd fixtures check the
+individual live timers and the original end-of-generation RNG state.
+
+On six native openings checked against the same initial RNG and world
+steps, every sampled world checkpoint and CRT state from 1,353 through
+2,780 ms matched Windows, including 1140/74712993 at 2,330 ms. The first
+difference on all six was at 2,855 ms. By then P3 owned Banthas 2023 and
+2024. Both animals searched on that P3 update in the original.
+
+The captured-herd correction retains the time already accumulated on
+Gaia's turn and advances the same clock on the new owner's scheduled
+turn. An automatic return to the Command Center permits the lookup.
+An explicit move keeps accumulating time and defers the lookup. In the
+Windows trace, both Banthas had accumulated 3,005 ms by 2,855 ms, beyond
+their individual 2,960 and 2,858 ms deadlines. The two lookups reseeded
+the CRT to 0x7348 and then 0x789c. Native now reaches 27485/1801310276
+on that update. Six further openings match all 25 sampled RNG pairs from
+1,353 through 3,155 ms. At 3,230 ms, two P3 animation draws in the
+original account for the entire difference (native 5502/360634361,
+Windows 20535/3493297054). The Gaia draws on that update still match.
+
+Wildlife uses the same point-movement action as the original tactical
+command. For Ronto 2050, the Windows trace records a stationary dispatch
+at 4,730 ms, a stationary preparation frame, then four displacement frames.
+An isolated native actor reproduces that sequence, the original footprint
+range and the following retirement frame with the recorded step lengths.
+This checks the movement independently of the later seed-2 RNG divergence.
+
+### Seed 2 — builder arrival at 3,230 ms
+
+Windows traced both animation draws to P3 builder 1960 entering build
+action state 6 at its foundation. P2 builder 1959 remained in state 4.
+The incoming CRT state was 0x1fe9; the two draws left it at 0x685b2308 and
+then 0x657b55ab. The sprite was UNIT-WORKERA2-C1 (SLP 2395, sequence
+flags 7, eight frames at 0.2 s, replay delay 1 s). On the same native
+frame, worker 1960 transitioned from walking graphic 7085 to standing
+graphic 7066, which references that exact sprite. It previously started
+at frame zero. Builders now use the existing sprite initialization when
+their approach ends in work range and their graphic changes.
+
+Six controlled reruns after the fix match all 26 sampled world/CRT pairs
+from 1,353 to 3,230 ms, ending at 20535/3493297054. The first difference
+is now 3,305 ms (native 19684/1290033219; Windows 4943/2471444580).
+One of the six P2 Food Processing Centers occupied the recorded (37,14),
+four occupied (37,13), and one occupied (37,12).
+
+The next Windows update installed three sprites with sequence flags 7.
+Gaia's Dewback 2049 installed ANIMAL-DEWBACK (graphic 17). P2 scout
+1963 installed UNIT-MBIKE (graphic 6500), which has one frame and no SLP
+of its own. P3 builder 1960 advanced from build action state 6 to 7 and
+installed UNIT-WORKERA2-J-C1 (graphic 10334, SLP 2401, nine frames).
+P2 builder 1959 stayed in state 4. Keeping only the first pair of draws
+reproduces the native end state exactly. The native P3 builder selected
+the composite work graphic 10333 on this update. The reference captures
+and native rerun logs are retained locally under
+`seed2-gaia-2330-2026-11-25`.
+
+| Seed 2 full match after builder arrival fix | P2 first Food Processing Center | P3 first Food Processing Center | Winner | Finish |
+|---|---|---|---|---:|
+| Clone Campaigns recording | (37,14) at 61.640 s | (4,83) at 61.565 s | P3 | 1:05:20.267 |
+| Native, recorded clock intervals | (37,12) at 61.640 s | (4,83) at 61.565 s | P3 | 53:11.490 |
+| Native, RNG-checked opening | (37,13) at 61.717 s | (4,83) at 61.567 s | P3 | 51:40.101 |
+
+Both native matches kept the recorded second-prefab sites, P2 (56,12)
+and P3 (23,81), and ended with P2's Command Center destroyed. They
+finished 12:08.777 and 13:40.166 ahead of the recording, respectively.
+The two runs sample different host-time AI search behavior. Their timings
+do not isolate the effect of the animation change. The full skirmish
+suite passed all 137 reported groups. The headless desktop smoke test
+passed menu navigation, 60 rendered frames, effects, and streamed music.
