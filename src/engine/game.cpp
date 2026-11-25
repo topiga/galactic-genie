@@ -15794,7 +15794,8 @@ void Game::updateAi(int player,float dt) {
         state.economyTime-=dt;
         if(state.economyTime<=0.f) {
             state.economyTime=2.f;
-            updateAiGatherers(int(player),state);
+            if (state.scripted) refreshAiEconomyKnowledge(player);
+            else updateAiGatherersFallback(player,state);
         }
     }
     // Scriptless fixtures can still supply military groups or construction requests.
@@ -15808,6 +15809,10 @@ void Game::updateAi(int player,float dt) {
     };
     tacticalTurns_.visit(player,int(worldPlayerCount_),state.tacticalPhase,eligible,aiHostMilliseconds,
         [&](int phase,uint32_t start,uint32_t budget) {
+            if (state.loaded && state.scripted) {
+                if (phase == 2) updateAiGatherQuota(player,state);
+                if (phase == 3) return updateAiGatherers(player,state,start,budget);
+            }
             // shortcut: The military adapter still batches its inner phases on PER cadence.
             if(phase==7 && state.militaryUpdateDue) {
                 state.processedAttackMemoryVictims.clear();

@@ -6,7 +6,6 @@
 #include "ai_group_search.h"
 #include "ai_gather_controller.h"
 #include "ai_resource_lifecycle.h"
-#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -38,15 +37,21 @@ void Game::removeAiEconomicWorker(int player,int32_t id) {
     auto &economy=aiPlayers_[size_t(player)].economy;
     for(auto &worker:economy.economicWorkers)if(worker.id==id)worker=AiEconomicWorker{};
 }
-void Game::refreshAiEconomyKnowledge(int player) {
-    auto &state=aiPlayers_[size_t(player)];auto &economy=state.economy;
-    const auto aliveOwned=[&](int32_t id) {const auto *o=findObject(uint32_t(id));
-        return o && o->active && o->player==player && o->hitPoints>0;};
+bool Game::aiOwnedObjectAlive(int player,int32_t id) const {
+    const auto *o=findObject(uint32_t(id));
+    return o && o->active && o->player==player && o->hitPoints>0;
+}
+void Game::pruneAiCivilianRoster(int player,AiEconomyState &economy) {
     const auto removeDead=[&](auto &ids) {ids.erase(std::remove_if(ids.begin(),ids.end(),
-        [&](int32_t id){return !aliveOwned(id);}),ids.end());};
+        [&](int32_t id){return !aiOwnedObjectAlive(player,id);}),ids.end());};
     removeDead(economy.civilianIds);removeDead(economy.civilianExplorers);
     removeDead(economy.pendingCivilianAssignments);
-    for(auto &record:economy.economicWorkers)if(record.id>=0 && !aliveOwned(record.id))record=AiEconomicWorker{};
+    for(auto &record:economy.economicWorkers)if(record.id>=0 && !aiOwnedObjectAlive(player,record.id))record=AiEconomicWorker{};
+}
+
+void Game::refreshAiEconomyKnowledge(int player) {
+    auto &economy=aiPlayers_[size_t(player)].economy;
+    pruneAiCivilianRoster(player,economy);
     std::map<int,std::vector<uint8_t>> regions;
     const auto zone=[&](int restriction,float x,float y)->std::optional<uint8_t> {
         auto i=regions.find(restriction);
@@ -88,7 +93,7 @@ void Game::refreshAiEconomyKnowledge(int player) {
     for(size_t i=0;i<economy.depotIds.size();) {
         const int32_t id=economy.depotIds[i];const auto *object=findObject(uint32_t(id));
         const auto prior=economy.depotPrototypes.find(id);
-        if(aliveOwned(id) && object && object->unit && prior!=economy.depotPrototypes.end() &&
+        if(aiOwnedObjectAlive(player,id) && object && object->unit && prior!=economy.depotPrototypes.end() &&
            prior->second==std::make_pair(int(object->unit->id),int(object->unit->cls))) {++i;continue;}
         const auto old=prior==economy.depotPrototypes.end()?std::make_pair(-1,-1):prior->second;
         economy.depotIds.erase(economy.depotIds.begin()+i);economy.depotPrototypes.erase(id);
@@ -156,17 +161,11 @@ void Game::refreshAiEconomyKnowledge(int player) {
     if(economy.foodRefreshTime && aiFoodMetricRefreshDue(now,*economy.foodRefreshTime) && refresh(0))
         economy.foodRefreshTime=now;
 }
-void Game::updateAiGatherers(int player,AiPlayerState &state) {
-    if(!state.scripted) {updateAiGatherersFallback(player,state);return;}
-    // Verified profile defaults, overridden by PER setters. Other strategic numbers
-    // are never silently synthesized by this bounded controller.
+void Game::updateAiGatherQuota(int player,AiPlayerState &state) {
     const auto sn=[&](int n,int initial) {auto i=state.strategicNumbers.find(n);return i==state.strategicNumbers.end()?initial:i->second;};
-    const std::array<int32_t,4> percentages{sn(117,0),sn(120,0),sn(119,0),sn(118,0)};
-    const std::array<int32_t,4> adjustments{sn(156,0),sn(157,0),sn(158,0),sn(159,0)};
-    // Construction also consumes these worker and foundation lists when gathering is disabled.
-    refreshAiEconomyKnowledge(player);
-    if(std::none_of(percentages.begin(),percentages.end(),[](int n){return n>0;}))return;
     auto &economy=state.economy;
+    pruneAiCivilianRoster(player,economy);
+    if (economy.civilianIds.empty()) return;
     int militaryExplorers=0;for(const auto &group:state.militaryGroups)if(group.type==101)militaryExplorers+=int(group.members.size());
     size_t explored=0;const auto sight=sharedSightMask(player);
     for(uint16_t tile:observedTiles_)if(tile&sight)++explored;
@@ -179,13 +178,26 @@ void Game::updateAiGatherers(int player,AiPlayerState &state) {
         sn(0,34),sn(18,4),sn(3,2),sn(5,-1),sn(32,100),sn(145,10),sn(35,0),sn(179,30),false});
     if(!quota)return;
     economy.explorerQuota=quota->explorers;economy.gathererQuota=quota->gatherers;
-    if(gameTime_*1000.0<=5000.0)return;
-    // shortcut: Native admitted economy ticks replace original phase2/3 budget scheduling.
-    // No native force-gatherer override is assumed for original tactical+1648.
-    // shortcut: Pending native commands are consumed between these admitted ticks;
-    // Original59ddf2 clears after the shared tactical pass; this controller still
-    // has an independent native cadence, so its previous-pass reservations end here.
-    economy.pendingCivilianAssignments.clear();
+    updateAiGatherAllocation(state);
+}
+
+void Game::updateAiGatherAllocation(AiPlayerState &state) {
+    auto &economy=state.economy;
+    const auto sn=[&](int n,int initial) {auto i=state.strategicNumbers.find(n);return i==state.strategicNumbers.end()?initial:i->second;};
+    const std::array<int32_t,4> percentages{sn(117,0),sn(120,0),sn(119,0),sn(118,0)};
+    const std::array<int32_t,4> adjustments{sn(156,0),sn(157,0),sn(158,0),sn(159,0)};
+    economy.assigned={};int valid=0;
+    for(const auto &record:economy.economicWorkers) {
+        if(record.resource<0 || record.resource>=4)continue;
+        const auto *worker=findObject(uint32_t(record.id));if(!worker)continue;++valid;
+        if(worker->gatherTargetId || worker->dropOffTargetId || includesId(economy.pendingCivilianAssignments,record.id))++economy.assigned[size_t(record.resource)];
+    }
+    const auto allocation=allocateAiGatherers(valid,economy.gathererQuota,percentages,adjustments);
+    economy.desired=allocation.desired;
+    economy.resourceOrder=allocation.order;
+}
+
+void Game::reconcileAiGatherers(int player,AiEconomyState &economy) {
     const auto registered=[&](int32_t id) {return std::any_of(economy.economicWorkers.begin(),economy.economicWorkers.end(),[&](const auto &w){return w.id==id;});};
     const auto available=[&]()->Object * {
         for(int32_t id:economy.civilianIds) {
@@ -193,36 +205,43 @@ void Game::updateAiGatherers(int player,AiPlayerState &state) {
             auto *o=findObject(uint32_t(id));if(o && !o->hidden && o->garrisonedInId<0 && aiEconomicWorkerIdle(*o))return o;
         }return nullptr;
     };
-    while(int(economy.civilianExplorers.size())<quota->explorers) {
+    while(int(economy.civilianExplorers.size())<economy.explorerQuota) {
         auto *worker=available();if(!worker)break;
         economy.civilianExplorers.push_back(int32_t(worker->spawnId));
     }
-    while(!economy.civilianExplorers.empty() && int(economy.civilianExplorers.size())>quota->explorers) {
+    while(!economy.civilianExplorers.empty() && int(economy.civilianExplorers.size())>economy.explorerQuota) {
         const int32_t id=economy.civilianExplorers.front();economy.civilianExplorers.erase(economy.civilianExplorers.begin());queueAiMilitaryStop(player,id);
     }
     int count=int(std::count_if(economy.economicWorkers.begin(),economy.economicWorkers.end(),[](const auto &w){return w.id>=0;}));
-    while(count<quota->gatherers) {
+    while(count<economy.gathererQuota) {
         auto slot=std::find_if(economy.economicWorkers.begin(),economy.economicWorkers.end(),[](const auto &w){return w.id<0;});
         auto *worker=available();if(slot==economy.economicWorkers.end() || !worker)break;
         *slot=AiEconomicWorker{};slot->id=int32_t(worker->spawnId);++count;
     }
-    AiGatherAllocation allocation;
-    const auto allocate=[&] {
-        economy.assigned={};int valid=0;
-        for(const auto &record:economy.economicWorkers) {
-            if(record.resource<0 || record.resource>=4)continue;
-            const auto *worker=findObject(uint32_t(record.id));if(!worker)continue;++valid;
-            if(worker->gatherTargetId || worker->dropOffTargetId || includesId(economy.pendingCivilianAssignments,record.id))++economy.assigned[size_t(record.resource)];
+}
+
+bool Game::updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint32_t budget) {
+    if (uint32_t(std::llround(gameTime_*1000.0))<=5000) return true;
+    const auto sn=[&](int n,int initial) {auto i=state.strategicNumbers.find(n);return i==state.strategicNumbers.end()?initial:i->second;};
+    auto &economy=state.economy;
+    pruneAiCivilianRoster(player,economy);
+    if (economy.nextCivilianId==-1 && !economy.civilianIds.empty()) reconcileAiGatherers(player,economy);
+    return visitAiGatherers(economy,[&]{return aiHostMilliseconds()-start>=budget;},[&](int32_t id) {
+        auto *worker=findObject(uint32_t(id));
+        if (!worker) return false;
+        const bool available=!worker->hidden && worker->garrisonedInId<0;
+        if (includesId(economy.civilianExplorers,id)) {
+            if (available && aiEconomicWorkerIdle(*worker)) queueAiCivilianExplore(*worker);
+            updateAiGatherAllocation(state);
+            return true;
         }
-        allocation=allocateAiGatherers(valid,quota->gatherers,percentages,adjustments);
-        economy.desired=allocation.desired;
-    };
-    allocate();
-    for(int32_t id:economy.civilianIds) {
-        auto *worker=findObject(uint32_t(id));if(!worker || worker->hidden || worker->garrisonedInId>=0)continue;
-        if(includesId(economy.civilianExplorers,id)) {if(aiEconomicWorkerIdle(*worker))queueAiCivilianExplore(*worker);continue;}
         auto record=std::find_if(economy.economicWorkers.begin(),economy.economicWorkers.end(),[&](const auto &w){return w.id==id;});
-        if(record==economy.economicWorkers.end())continue;
+        if (record==economy.economicWorkers.end()) {
+            auto slot=std::find_if(economy.economicWorkers.begin(),economy.economicWorkers.end(),[](const auto &w){return w.id<0;});
+            if (slot!=economy.economicWorkers.end()) { *slot=AiEconomicWorker{}; slot->id=id; }
+            return false; // 5a0ade registers this civilian and skips the host poll.
+        }
+        if (!available) return false;
         // Native action slots map to original5a8670 inputs; batch and retry policy
         // itself is shared with the original-derived controller, not duplicated here.
         const int task=worker->constructionTargetId?602:worker->repairTargetId?618:
@@ -233,8 +252,7 @@ void Game::updateAiGatherers(int player,AiPlayerState &state) {
         const int command=worker->tacticalMovement.present || worker->pointMovement.present?710:-1;
         const int priority=worker->tacticalMovement.present?worker->tacticalMovement.priority:
             worker->pointMovement.present?100:0;
-        const uint32_t hostTime=uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count());
+        const uint32_t hostTime=aiHostMilliseconds();
         const AiGatherControllerInput input{true,false,true,task,command,priority,
             worker->carriedAmount,hostTime,economy.assigned,economy.desired};
         const auto assignBucket=[&](int bucket,bool force,int retries,int failedCooldown)->bool {
@@ -299,13 +317,14 @@ void Game::updateAiGatherers(int player,AiPlayerState &state) {
             if(bucket>=0 && bucket<4)return assignBucket(bucket,force,5,15);
             //5a95a6's fallback visits allocation-order buckets, one candidate each;
             // it does not use the explicit-bucket five-attempt policy.
-            for(int next:allocation.order) {
+            for(int next:economy.resourceOrder) {
                 if(tried && (*tried)[size_t(next)]==1)continue;
                 if(assignBucket(next,force,1,5))return true;
             }
             return false;
         });
-        allocate();
-    }
+        updateAiGatherAllocation(state);
+        return true;
+    });
 }
 } // namespace swgb

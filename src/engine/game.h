@@ -483,7 +483,14 @@ public:
     std::optional<uint32_t> explorationRevisitTimeForTesting(int player) const { return aiPlayers_[size_t(player)].explorationRevisitTime; }
     std::optional<uint32_t> aiKnownRefreshTimeForTesting(int player) const { return aiPlayers_.at(size_t(player)).knownCategoryMemory.lastRefreshTime; }
     const AiEconomyState &economyForTesting(int player) const {return aiPlayers_.at(size_t(player)).economy;}
-    void updateAiGatherersForTesting(int player) {refreshVisibility();updateAiGatherers(player,aiPlayers_.at(size_t(player)));}
+    void updateAiGatherersForTesting(int player) {
+        refreshVisibility();
+        auto &state=aiPlayers_.at(size_t(player));
+        if (!state.scripted) { updateAiGatherersFallback(player,state); return; }
+        refreshAiEconomyKnowledge(player);
+        updateAiGatherQuota(player,state);
+        updateAiGatherers(player,state,aiHostMilliseconds(),UINT32_MAX);
+    }
     uint32_t aiGatherTargetForTesting(uint32_t id) const {const auto *o=findObject(id);return o?o->gatherTargetId:0;}
     bool queueCivilianExploreForTesting(uint32_t id) {auto *o=findObject(id);return o && queueAiCivilianExplore(*o);}
     bool queueExploreForTesting(uint32_t id,float x,float y) {
@@ -1751,8 +1758,12 @@ private:
     void reevaluateAiResourceFound(int player);
     void updateAiPlayer(
         int player, AiPlayerState &state);
-    void updateAiGatherers(
-        int player, AiPlayerState &state);
+    void updateAiGatherQuota(int player,AiPlayerState &state);
+    bool aiOwnedObjectAlive(int player,int32_t id) const;
+    void pruneAiCivilianRoster(int player,AiEconomyState &economy);
+    void updateAiGatherAllocation(AiPlayerState &state);
+    void reconcileAiGatherers(int player,AiEconomyState &economy);
+    bool updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint32_t budget);
     AiTruth evaluateAiCondition(
         int player, AiPlayerState &state,
         const AiNode &condition);

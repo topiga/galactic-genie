@@ -62,14 +62,18 @@ static void economyGameplayChecks(swgb::Assets &assets) {
     const auto food=game.spawnObjectForTesting(0,berry,0,22,22);
     const auto unseen=game.spawnObjectForTesting(0,berry,0,55,55);
     check(food && unseen && std::all_of(workers.begin(),workers.end(),[](int id){return id>0;}),"Economic production fixtures spawn");
-    advance(65);
+    // Exact simulation steps put the boundary at 5000 ms and the next knowledge refresh at 6125 ms.
+    for(int n=0;n<40;++n)game.update(.125f,{});
     const auto &economy=game.economyForTesting(2);
+    check(economy.gathererQuota==3 && game.aiGathererCountForTesting(2,0)==0,
+          "Tactical phase 2 sets the quota while phase 3 waits through 5000 ms");
+    for(int n=0;n<8;++n)game.update(.125f,{});
     check(economy.civilianIds==workers,"Production economy retains civilian admission order");
     check(economy.gathererQuota==3 && economy.explorerQuota==0 && economy.desired[0]==3,
           "Production PER reaches original quota and rounded allocation");
     check(economy.resourceSlots.count(food)==1 && economy.resourceSlots.count(unseen)==0,
           "Production resource admission uses actual sight, not unknown world objects");
-    check(game.aiGathererCountForTesting(2,0)>0,"Production PER assigns workers through the recovered resource selector");
+    check(game.aiGathererCountForTesting(2,0)>0,"Tactical phase 3 assigns workers before the next knowledge refresh");
     uint32_t loadedWorker=0;
     for(int tick=0;tick<300 && !loadedWorker;++tick) {
         advance(1);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "engine/ai_gather_controller.h"
+#include "engine/ai_economy.h"
 #include <cstdlib>
 #include <iostream>
 #include <vector>
@@ -8,6 +9,26 @@ struct Record {int id=42,resource=0,batch=20,completed=0;uint32_t lastUpdate=0;}
 struct Call {int bucket;bool force,mask;std::array<int32_t,4> tried{};};
 static void check(bool value,const char *message) {if(!value){std::cerr<<message<<'\n';std::exit(1);}}
 int main() {
+ {
+    AiEconomyState economy;
+    economy.civilianIds={7,3,11,2};
+    std::vector<int32_t> visited;
+    const auto expired=[] {return true;};
+    const auto visit=[&](int32_t id) {visited.push_back(id);return id!=7;};
+    check(!visitAiGatherers(economy,expired,visit) && visited.empty() && economy.nextCivilianId==7,
+          "Fresh phase may exhaust its budget before the first civilian");
+    check(!visitAiGatherers(economy,expired,visit) && visited==std::vector<int32_t>{7,3} && economy.nextCivilianId==11,
+          "Resume processes the saved ID and skips the poll after registration");
+    economy.civilianIds.erase(economy.civilianIds.begin());
+    check(!visitAiGatherers(economy,expired,visit) && visited.back()==11 && economy.nextCivilianId==2,
+          "Earlier removals preserve the saved worker ID");
+    economy.civilianIds.pop_back();
+    check(visitAiGatherers(economy,expired,visit) && visited.size()==3 && economy.nextCivilianId==-1,
+          "Removing the saved worker completes the phase");
+    economy.civilianIds={17};
+    check(visitAiGatherers(economy,[]{return false;},visit) && visited.back()==17 && economy.nextCivilianId==-1,
+          "Finishing the last worker clears the cursor");
+ }
  {AiGatherControllerInput in;Record record;std::vector<Call> calls;
  in.registered=true;in.contained=false;in.task=609;in.command=711;in.priority=0;in.carriedAmount=0;in.hostTime=12345;
  in.assigned={4,0,0,0};in.desired={1,3,0,0};record.resource=0;record.batch=20;record.completed=0;
