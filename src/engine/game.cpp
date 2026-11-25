@@ -2600,27 +2600,10 @@ void Game::captureLivestockHerd(Object &first, int player) {
         // shortcut: Dispatch on AI capture until the original herd command scheduler is wired.
         if (aiPlayers_[player].loaded && !players_[player-1].human &&
             livestock.state == State::Idle) {
-            const Object *home = nullptr;
-            float nearest = std::numeric_limits<float>::max();
-            for (const Object &site : objects_) {
-                if (!site.active || site.hidden || site.underConstruction ||
-                    site.player != player || !site.unit ||
-                    (site.unit->id != 109 && site.unit->id != 68)) continue;
-                const float dx = site.x - livestock.x, dy = site.y - livestock.y;
-                const float distance = dx * dx + dy * dy;
-                if (distance < nearest) {
-                    home = &site;
-                    nearest = distance;
-                }
-            }
-            if (home) {
-                const auto &a = livestock.unit->collisionSize, &b = home->unit->collisionSize;
-                const float gap = resourceEdgeDistance(home->y-livestock.y, home->x-livestock.x,
-                                                       a[1], a[0], b[1], b[0]);
-                if (gap > 3.f && gap < 30.f) {
-                    livestock.pathGoalId = home->spawnId;
-                    livestock.herdMove = Object::HerdMove::Transfer;
-                }
+            const auto [home,gap] = livestockHome(livestock);
+            if (home && gap > 3.f && gap < 30.f) {
+                livestock.pathGoalId = home->spawnId;
+                livestock.herdMove = Object::HerdMove::Transfer;
             }
         }
         if (directCapture && player == localPlayer_)
@@ -2686,6 +2669,22 @@ std::optional<std::array<float,2>> Game::localApproachBend(const Object &source,
         if (!blocked) return std::array<float,2>{x,y};
     }
     return std::nullopt;
+}
+
+std::pair<const Game::Object *,float> Game::livestockHome(const Object &animal) const {
+    const Object *home = nullptr;
+    float nearest = std::numeric_limits<float>::max();
+    for (const Object &site : objects_) {
+        if (!site.active || site.hidden || site.underConstruction ||
+            site.player != animal.player || !site.unit ||
+            (site.unit->id != 109 && site.unit->id != 68)) continue;
+        const float dx = site.x-animal.x, dy = site.y-animal.y;
+        const float distance = dx*dx + dy*dy;
+        if (distance < nearest) { home = &site; nearest = distance; }
+    }
+    if (!home) return {nullptr,0.f};
+    const auto &a = animal.unit->collisionSize, &b = home->unit->collisionSize;
+    return {home,resourceEdgeDistance(home->y-animal.y,home->x-animal.x,a[1],a[0],b[1],b[0])};
 }
 
 // Return true while the herd action owns this update's movement preparation.
@@ -5657,6 +5656,7 @@ std::string Game::unitCommandHelp(
 void Game::clearUnitCommandOrder(
     Object &unit, bool preserveGather) {
     unit.herdMove = Object::HerdMove::None;
+    unit.herdWaitPosition.reset();
     unit.pointMovement.cancel();
     unit.tacticalMovement.cancel();
     unit.exploration.reset();
@@ -7661,6 +7661,7 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourceWorkTime = 0.0f;
         worker.resourcePreparationState = 0;
         worker.huntTimer = 0.0f;
+        worker.herdWaitPosition.reset();
     }
     worker.lastGatherClass = resource->unit->cls;
     worker.lastGatherType = resource->resourceType;
@@ -7668,7 +7669,31 @@ void Game::updateGathering(Object &worker, float dt) {
     worker.lastGatherY = resource->y;
     const dat::Task *task =
         gatherTask(worker, *gatherer);
+    const bool ownedLivestock = task && task->actionType == 110 && resource->unit->cls == 1 &&
+        worker.player == resource->player && isLiveAnimal(*resource);
+    const auto livestockMoving = [&] {
+        return resource->state == State::Walk || resource->herdMove != Object::HerdMove::None ||
+            resource->pointMovement.present || resource->tacticalMovement.present;
+    };
+    constexpr float livestockContact = 1.5f;
+    if (ownedLivestock && worker.resourcePreparationState == 10) {
+        const bool moving = livestockMoving();
+        if (moving && (worker.huntTimer += dt) < 1.f) return;
+        worker.huntTimer = 0.f;
+        const std::array<float,2> position{resource->x,resource->y};
+        if (!moving || worker.herdWaitPosition == position) {
+            worker.resourcePreparationState = 12;
+        } else {
+            const auto &a = worker.unit->collisionSize, &b = resource->unit->collisionSize;
+            if (resourceEdgeDistance(resource->y-worker.y,resource->x-worker.x,a[1],a[0],b[1],b[0]) > livestockContact)
+                worker.resourcePreparationState = 4;
+            else worker.facing = std::atan2(resource->y-worker.y,resource->x-worker.x);
+        }
+        worker.herdWaitPosition = position;
+        return;
+    }
     const float workRange =
+        ownedLivestock && worker.resourcePreparationState != 12 ? livestockContact :
         task ? std::max(
                    0.25f, task->workRange)
              : 0.35f;
@@ -7679,7 +7704,7 @@ void Game::updateGathering(Object &worker, float dt) {
     if (followsFellingRoute) worker.resourcePreparationState = 0;
     if (!withinInteractionRange(
             worker, *resource, workRange)) {
-        worker.resourcePreparationState = 0;
+        if (!ownedLivestock) worker.resourcePreparationState = 0;
         worker.initialFrame = 0;
         setTaskReference(worker.gatherChildReference,resource->spawnId);
         if (worker.approachRetry > 0.0f) return;
@@ -7709,6 +7734,24 @@ void Game::updateGathering(Object &worker, float dt) {
             setGatherTarget(worker, next ? next->spawnId : 0);
             worker.manualDropOff = hasCarry(worker);
         }
+        return;
+    }
+    if (ownedLivestock && worker.resourcePreparationState != 12) {
+        const auto [home,gap] = livestockHome(*resource);
+        // Original 56ab42 skips the upper distance limit once this action has entered the herd wait.
+        if (home && gap > 3.f && (gap < 30.f || worker.herdWaitPosition)) {
+            if (!worker.herdWaitPosition && !livestockMoving()) {
+                resource->pathGoalId = home->spawnId;
+                resource->herdMove = Object::HerdMove::Install;
+            }
+            worker.herdWaitPosition = std::array<float,2>{resource->x,resource->y};
+            worker.resourcePreparationState = 10;
+        } else worker.resourcePreparationState = 12;
+        worker.state = State::Idle;
+        worker.path.clear();
+        worker.moveGoalActive = false;
+        worker.huntTimer = 0.f;
+        setTaskReference(worker.gatherChildReference,0);
         return;
     }
     const bool completedResourceApproach = worker.resourcePreparationState == 0 &&

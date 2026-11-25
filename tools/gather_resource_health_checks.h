@@ -1,7 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void gatherLivestockWaitChecks(swgb::Assets &assets) {
+    swgb::Scenario scenario;
+    scenario.map.width=scenario.map.height=32;
+    scenario.map.tiles.resize(32*32);
+    scenario.nextUnitId=1;
+    scenario.civilizations.fill(1);
+    scenario.players[0].active=scenario.players[0].human=true;
+    scenario.players[0].civilization=1;
+    swgb::Game game(assets);
+    std::string error;
+    for (float homeX : {8.f, 17.f, 0.f}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");
+        const auto worker=game.spawnObjectForTesting(1,83,1,21.f,17.f);
+        const auto livestock=game.spawnObjectForTesting(1,833,1,21.f,16.f);
+        check(worker && livestock && game.issueGatherForTesting(worker,livestock),"Assign a worker to owned livestock");
+        const auto start=game.objectPosition(worker), animalStart=game.objectPosition(livestock);
+        const float health=game.objectHitPoints(livestock);
+        if (homeX==8.f) {
+            for (int step=0;step<8;++step) game.update(.1f,{});
+            check(game.objectPosition(livestock)[0]<animalStart[0] && game.objectPosition(worker)==start &&
+                  game.objectHitPoints(livestock)==health,"Worker waits while owned livestock walks home");
+            for (int step=0;step<65 && game.objectPosition(worker)==start;++step) game.update(.1f,{});
+            check(game.objectPosition(worker)!=start && game.objectHitPoints(livestock)==health,
+                  "Worker resumes its approach when livestock moves beyond contact range");
+        }
+        for (int step=0;step<400 && game.objectCarriedAmount(worker)==0;++step) game.update(.1f,{});
+        check(game.objectCarriedAmount(worker)>0,"Worker finishes the livestock action and gathers food");
+        if (homeX!=8.f) check(game.objectPosition(livestock)==animalStart,"Nearby or absent home leaves livestock in place");
+    }
+}
+
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
+    gatherLivestockWaitChecks(assets);
     auto &node=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(102);
     struct Restore {
         swgb::dat::Unit &unit, original;

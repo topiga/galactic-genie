@@ -1103,6 +1103,7 @@ private:
         float carcassDecay = 0.0f;
         float carcassHidden = 0.0f; // not drawn while the dying animation plays
         float huntTimer = 0.0f;
+        std::optional<std::array<float,2>> herdWaitPosition;
         uint32_t resourceWorkTargetId = 0;
         float resourceWorkTime = 0.0f;
         uint8_t resourcePreparationState = 0;
@@ -1342,6 +1343,7 @@ private:
     void updateLivestockOwnership();
     std::optional<std::array<float,2>> localApproachBend(const Object &source, const Object &goal,
                                                          float endX, float endY) const;
+    std::pair<const Object *,float> livestockHome(const Object &animal) const;
     bool advanceHerdMovement(Object &animal);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
