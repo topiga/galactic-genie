@@ -789,7 +789,7 @@ public:
             return false;
         terrain_[(size_t)y * mapSize_ + x] =
             (uint8_t)terrain;
-        herdPathGrids_.clear();
+        coarsePathGrids_.clear();
         return true;
     }
     bool setCornerElevationForTesting(
@@ -1362,7 +1362,7 @@ private:
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);
     bool advanceHerdMovement(Object &animal);
-    const CoarsePathGrid &herdPathGrid(const Object &animal);
+    const CoarsePathGrid &coarsePathGrid(const Object &mover);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
@@ -1765,6 +1765,7 @@ private:
     void updateAiExplorationRevisit(int player);
     void notifyAiAttackMemory(Object &victim,const Object *attacker);
     bool reissueAiExploreDestination(Object &object);
+    bool explorePathAvailable(const Object &object,int x,int y);
     std::optional<AiMilitaryGroups> availableAiMilitaryGroups(int player,std::optional<int> requested,bool exploring=false,bool air=false);
     bool aiMilitaryCanUseNativePolicy(int player,uint32_t id) const;
     void updateAiMilitary(int player,uint32_t budget=2);
@@ -1909,7 +1910,7 @@ private:
     std::vector<uint32_t> staticObstructionIndices_;
     std::vector<std::vector<uint32_t>> staticObstructionCells_;
     mutable std::vector<PathGridCache> pathGridCache_;
-    std::map<int,CoarsePathGrid> herdPathGrids_;
+    std::map<int,CoarsePathGrid> coarsePathGrids_;
     mutable bool pathGridHasGates_ = false;
     mutable uint32_t pathSearches_ = 0;
     mutable std::vector<uint32_t> shieldGeneratorIndices_;

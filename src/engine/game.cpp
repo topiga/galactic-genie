@@ -1681,7 +1681,7 @@ void Game::applyPendingFoundation(Object &object) {
             }
         object.pendingFoundation=255;
     pathGridCache_.clear();
-    herdPathGrids_.clear();
+    coarsePathGrids_.clear();
 }
 
 bool Game::startEmptyRmsOwner(int owner,std::string *err) {
@@ -2427,7 +2427,7 @@ int Game::civilizationForPlayer(int player) const {
 
 void Game::rebuildAdjacency() {
     pathGridCache_.clear();
-    herdPathGrids_.clear();
+    coarsePathGrids_.clear();
     std::vector<Object *> adjacentObjects, adjacentWalls;
     for (Object &object : objects_) {
         if (!object.active || object.hidden || !object.unit->adjacentMode) continue;
@@ -2473,7 +2473,7 @@ void Game::rebuildAdjacency() {
 }
 
 void Game::rebuildObjectClassification() {
-    herdPathGrids_.clear();
+    coarsePathGrids_.clear();
     mobileObjectIndices_.clear();
     combatObjectIndices_.clear();
     staticObstructionIndices_.clear();
@@ -2500,7 +2500,7 @@ void Game::classifyObject(size_t index) {
     }
     if (obstructionUnit->obstructionType == 0)
         return;
-    herdPathGrids_.clear();
+    coarsePathGrids_.clear();
     staticObstructionIndices_.push_back((uint32_t)index);
     const float halfX =
         std::max(0.05f, obstructionUnit->collisionSize[0]);
@@ -2729,10 +2729,10 @@ void Game::updateWildlifeWander(Object &animal) {
     installPointMoveAction(animal,x,y,0.5f,1); // 5b2510 and command 724 both dispatch through 41d480.
 }
 
-const CoarsePathGrid &Game::herdPathGrid(const Object &animal) {
-    const int restriction=animal.unit->terrainRestriction;
-    auto cached=herdPathGrids_.find(restriction);
-    if (cached!=herdPathGrids_.end()) return cached->second;
+const CoarsePathGrid &Game::coarsePathGrid(const Object &mover) {
+    const int restriction=mover.unit->terrainRestriction;
+    auto cached=coarsePathGrids_.find(restriction);
+    if (cached!=coarsePathGrids_.end()) return cached->second;
     std::vector<uint8_t> blocked(size_t(mapSize_)*mapSize_,0);
     for (uint32_t index:staticObstructionIndices_) {
         const auto &object=objects_[index];
@@ -2745,9 +2745,9 @@ const CoarsePathGrid &Game::herdPathGrid(const Object &animal) {
                 blocked[size_t(x)*mapSize_+y]=1;
     }
     auto grid=buildCoarsePathGrid(mapSize_,[&](int x,int y) {
-        return !blocked[size_t(x)*mapSize_+y] && terrainPassable(animal,y+.5f,mapSize_-x-.5f);
+        return !blocked[size_t(x)*mapSize_+y] && terrainPassable(mover,y+.5f,mapSize_-x-.5f);
     });
-    return herdPathGrids_.emplace(restriction,std::move(grid)).first->second;
+    return coarsePathGrids_.emplace(restriction,std::move(grid)).first->second;
 }
 
 static bool sweptFootprint(float ax,float ay,float bx,float by,float cx,float cy,float halfX,float halfY) {
@@ -2766,7 +2766,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     const float gx=mapSize_-home.y,gy=home.x;
     const float halfX=animal.unit->collisionSize[0]+home.unit->collisionSize[0];
     const float halfY=animal.unit->collisionSize[1]+home.unit->collisionSize[1];
-    const auto tiles=coarseTargetRoute(herdPathGrid(animal),sx,sy,gx,gy,halfY);
+    const auto tiles=coarseTargetRoute(coarsePathGrid(animal),sx,sy,gx,gy,halfY);
     if (tiles.empty()) return false;
 
     std::vector<Point> path{{animal.x,animal.y}};
@@ -13376,7 +13376,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         object.path.assign(1, {targetX, targetY});
         // 0x4a4d55 caps the short local search at ten tiles. Validate every longer tile leg.
         if (object.explorationChild.present && !isAirUnit(object) && object.moveBestDistance > 10.f) {
-            const auto turns = openPointRoute(mapSize_, int(mapSize_-object.y), int(object.x),
+            const auto turns = tilePointRoute(coarsePathGrid(object), int(mapSize_-object.y), int(object.x),
                                               int(mapSize_-targetY), int(targetX));
             std::vector<std::array<float,2>> route;
             float x = object.x, y = object.y;
@@ -19165,7 +19165,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         Object &object=*pending;
         applyPendingFoundation(object);
     }
-    if (!pendingFoundations.empty()) { pathGridCache_.clear(); herdPathGrids_.clear(); }
+    if (!pendingFoundations.empty()) { pathGridCache_.clear(); coarsePathGrids_.clear(); }
 
     for(const auto &fog:fogDraws) {
         const auto &f=*fog.frame;

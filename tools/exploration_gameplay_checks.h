@@ -44,6 +44,19 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(swgb::openPointRoute(32,8,13,20,13)==Tiles{{20,13}} &&
           swgb::openPointRoute(32,8,13,32,13).empty(),
           "Straight tile route and map bounds");
+    for (int xSign : {-1,1}) for (int ySign : {-1,1}) {
+        const int sx=xSign<0?5:4, sy=ySign>0?5:15;
+        const int tx=sx+xSign,ty=sy+10*ySign;
+        const auto corner=swgb::buildCoarsePathGrid(32,[&](int x,int y) { return x!=sx || y!=ty; });
+        check(swgb::tilePointRoute(corner,sx,sy,tx,ty)==Tiles{{sx,ty-2*ySign},{tx,ty-ySign},{tx,ty}},
+              "A blocked cardinal neighbour moves the original diagonal turn one tile earlier");
+    }
+    const auto obstacle=swgb::buildCoarsePathGrid(32,[](int x,int y) {
+        return x<6 || x>8 || y<6 || y>9;
+    });
+    check(swgb::tilePointRoute(obstacle,3,8,11,8)==Tiles{{5,10},{9,10},{11,8}} &&
+          swgb::tilePointRoute(obstacle,3,8,11,8,1).empty(),
+          "The tile search follows the original obstructed detour within its expansion budget");
     const auto cache = swgb::buildCoarsePathGrid(32, [](int x,int y) {
         return (x*31 + y*27 + x*y*7 + x*x) % 29 >= 7;
     });
