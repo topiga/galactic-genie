@@ -10299,3 +10299,10 @@ trials then selected (11.5,88.5) with a score of 810. The production
 engine includes both animals. This isolates a sufficient difference in
 the search inputs and leaves the cause of their positions or admission
 in the Windows game open.
+
+On this build, the full native replay of the recorded clock intervals
+gave P3 the win at 42:26.581 (2,652 landed attacks). The controlled
+opening gave P2 the win at 51:51.660 (3,989). Clone Campaigns gave P3
+the win at 1:05:20.267. Both native games destroyed the opposing
+Command Center. Local traces and grid controls are in
+`seed2-power-4880-2026-11-25`.
