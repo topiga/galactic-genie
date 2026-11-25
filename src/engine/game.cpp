@@ -17212,14 +17212,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             if (resource && gatherClass(*resource) == 31) return false;
         }
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
-        const int walkingGraphic = approachingFoundation ? objectGraphic(o,*o.unit) : -1;
+        const bool exploring = o.state == State::Walk && o.explorationChild.present;
+        const int walkingGraphic = approachingFoundation || exploring ? objectGraphic(o,*o.unit) : -1;
         const bool finished = updateMovement(o);
-        if (approachingFoundation && o.state == State::Idle) {
-            const auto *foundation = findObject(o.constructionTargetId);
+        if ((approachingFoundation || exploring) && o.state == State::Idle) {
+            const auto *foundation = approachingFoundation ? findObject(o.constructionTargetId) : nullptr;
+            const bool arrived = (exploring && o.explorationChild.status == GenieMovementStatus::Completed) ||
+                (foundation && withinInteractionRange(o,*foundation,o.pathGoalClearance,0.f));
             const int standingGraphic = objectGraphic(o,*o.unit);
-            if (foundation && standingGraphic != walkingGraphic &&
-                withinInteractionRange(o,*foundation,o.pathGoalClearance,0.f))
-                resetObjectGraphicAnimation(o,standingGraphic);
+            if (arrived && standingGraphic != walkingGraphic) resetObjectGraphicAnimation(o,standingGraphic);
         }
         if (o.herdMove == HerdMove::Following && o.state != State::Walk)
             o.herdMove = HerdMove::None;
