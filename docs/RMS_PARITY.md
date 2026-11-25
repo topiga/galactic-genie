@@ -10487,3 +10487,67 @@ search for 2031 emitted (16,86), (16,84), then (15,83). For 2085 a
 later local sweep hit Bantha 2084. The collision box around that
 animal changed the return path. These captures came from separate
 continuations of the opening save.
+
+### Seed 2 after connecting the coarse path to herd movement
+
+Build c91ff5e uses the coarse path in the livestock return action.
+The short child can approach the selected tile and then request the
+depot itself. Its last unobstructed step matters. On the translated
+32-by-32 and 64-by-64 Command Center fixtures, Bantha 2084 came to rest
+at (16.397041,82.479408) after shifting the coordinates back to
+Desert. The Windows capture gave (16.39704,82.47941). In the full
+native opening, the original first displacement times of 752 and
+827 ms and the scout-induced hold at 1,353 ms were preserved.
+
+In a native replay checked against Windows through 7,959 ms, both
+returning animals were still idle with 200 food during the Power Core
+search. At 199.040 s their coordinates were as follows. The single
+Windows run used for this table sampled the animals between 198.568
+and 200.522 s. Other Windows continuations took different collision
+paths, including one in which 2085 repeatedly requested a local
+route from (16.388,83.500).
+
+| Bantha | Native before the route change, first stop | Native c91ff5e at 199.040 s | Windows at the Power Core search |
+|---|---|---|---|
+| 2031 | (14.6551,84.7144) | (16.0375,84.3917) | (16.3515,84.3515) |
+| 2085 | (15.7489,84.7382) | (16.3879,83.5123) | (16.3505,83.4721) |
+
+Substituting the two Windows positions in this build's placement
+calculation left the native Power Core at (12.5,89.5). At the
+recorded site (11.5,88.5), two other livestock accounted for the
+remaining 15 lost points. Animal 2032 at (14.9533,84.7340) lowered
+one cell by five and 2033 at (14.0806,84.7176) lowered two by five.
+The nine-cell score was 795, against 810 on Windows.
+
+The native P3 scout (1964) was at (47,106) when it captured both
+animals at 140.860 s. In a Windows continuation of the 19.895 s save,
+2032 and 2033 were still Gaia's at 199.570 s, at their spawn positions
+(43.5,105.5) and (43.5,106.5). Both had 7 HP and 200 food. In the same
+Windows sample P3 owned 2031, 2084 and 2085 beside its Command Center.
+This leaves a scout-route and resource-discovery difference even after
+the two targeted animals reach the correct side of the building.
+
+| Seed 2 comparison | Winner | Finish | Difference from Windows |
+|---|---|---:|---:|
+| Clone Campaigns recording | P3 | 1:05:20.267 | — |
+| c91ff5e, recorded clock intervals | P3 | 1:11:50.315 | 6:30.048 later |
+| c91ff5e, clock with matching opening RNG | P2 | 1:03:15.883 | 2:04.384 earlier |
+
+The recorded-clock run ended with 7,057 landed attacks and P2's Command
+Center destroyed. The opening-matched run ended with 6,214 and P3's
+Command Center destroyed. Six preceding launches on the second
+clock were rejected by the opening RNG filter. Both runs used session
+seed 474, the same Desert scenario and original assets. Their schedules
+are distinct. The early RNG agreement does not establish identical AI
+decisions through the battle.
+
+Six additional launches selected for matching at 5,106 ms matched all
+89 world/CRT samples through 7,959 ms and first differed at 8,034 ms.
+The Mac arm64 build passed its desktop smoke check for 60 frames,
+effects and streamed music, including looping at EOF. The unmodified
+asset-backed suite failed the explored-map fallback AI's 900-second
+victory deadline. In a separate diagnostic that only extended that
+deadline, the AI won at 902.9 s on the explored map and 878.7 s on
+the standard map, then passed the remaining end-of-game checks.
+All raw logs, Windows captures, checksums and diagnostic scripts are
+local in `seed2-5181-herd-2026-11-25`.
