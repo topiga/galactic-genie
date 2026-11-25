@@ -10375,3 +10375,53 @@ two sprite draws on wildlife 2050 and one secondary-timer draw on
 2102 before the owner RNG wraps. In three diagnostic runs, adding only
 the eight observed draws at command dispatch reproduced the Windows
 state at 5,106 ms. The next diagnostic mismatch was at 5,181 ms.
+
+### Seed 2 gather orders, gate access and worker sprites
+
+The original match recording contains four opcode-2 orders emitted at
+4,954 ms with an execution stamp of 5,104 ms. The aligned opening trace
+reaches the same world updates at 4,956 and 5,106 ms. In order, workers
+1957 and 1958 target resource 2068, 1961 targets 2024 and 1962 targets
+2076. The native resource selector picked the same objects. However,
+it started work during AI evaluation and deferred the master changes
+to each owner's update. The last worker could miss a whole update.
+
+A profile of the first P3 allocation measured 2,142 µs rebuilding
+the path grid. P2 had just built a grid with identical geometry for
+its workers. Resource selection took about 30 µs. P3 had 1 ms of AI
+time available. Reusing compatible geometry brought the measured
+path lookup down to 3 µs. Tests cover separate gate permissions for
+owners and allies, lock state, transfer, destruction and session reset.
+
+The AI now queues gather orders for the local command phase. Dispatch
+rechecks the worker and target, installs the new role's standing sprite
+and preserves fractional cargo. Ordering is still subject to the host
+clock. In one set of twelve openings that matched 5,031 ms, nine
+also matched 5,106 ms on the final opcode-scoped build. In a separate batch, six openings that passed
+the 5,106 ms checkpoint all matched 51 sampled world/CRT pairs since
+1,353 ms. All six first diverged at 5,181 ms (8832 / 578868020 native,
+12660 / 829691256 Windows).
+
+An intermediate predator-timer build gave P3 a recorded-clock win
+at 1:31:25.199. Its other run was stopped after 4:16:00 with both
+Command Centers standing, four units of population against six, and
+the gather-order build already running. Neither result establishes
+full-game timing parity.
+
+| Seed 2 build 5a5bf2a | P2 first Food Processing Center | P3 first Food Processing Center | Winner | Finish |
+|---|---|---|---|---:|
+| Clone Campaigns recording | (37,14) at 61.640 s | (4,83) at 61.565 s | P3 | 1:05:20.267 |
+| Native, recorded clock intervals | (37,14) at 61.640 s | (4,81) at 61.565 s | P2 | 1:46:45.808 |
+| Native, opening checked through 5,106 ms | (37,12) at 61.642 s | (4,83) at 61.567 s | P2 | 2:18:53.398 |
+
+P2 destroyed P3's Command Center in both native games, with 9,893
+and 15,879 landed attacks respectively. The clock files repeat recorded
+intervals after the end of the Windows match. The two native results
+are individual runs. The AI's host-time budget can change the order in
+which workers receive jobs on a later turn.
+
+The final build passed all 139 asset-backed skirmish checks. The arm64
+desktop smoke test passed menu navigation, 60 rendered frames, effects
+and streamed music using dummy SDL drivers. The complete logs, input
+checksums, diagnostic controls and Windows captures are local in
+`seed2-power-4880-2026-11-25`.
