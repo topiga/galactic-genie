@@ -54,19 +54,17 @@ void Game::queueAiMilitaryStop(int player,int32_t id) {
     });
 }
 
-bool Game::buildAiMilitaryRegions(int restriction,std::vector<uint8_t> &tiles) const {
+const std::vector<uint8_t> *Game::aiMilitaryRegions(int restriction) const {
     const auto &restrictions=assets_.dat().terrainRestrictions;
-    if(mapSize_<=0 || restriction<0 || size_t(restriction)>=restrictions.size())return false;
-    std::vector<uint8_t> terrain(size_t(mapSize_)*mapSize_);
-    for(int y=0;y<mapSize_;++y)for(int x=0;x<mapSize_;++x) {
-        const int value=terrainAt(y,mapSize_-1-x);
-        if(value<0 || value>255)return false;
-        terrain[size_t(y)*mapSize_+x]=uint8_t(value);
-    }
-    // shortcut: Original-coordinate raster is shared; original per-object zone-cache lifetime is not yet represented.
-    RmsZones result;
-    if(!generateRmsZones(uint32_t(mapSize_),terrain,restrictions[size_t(restriction)].passableBuildableDmgMultiplier,result))return false;
-    tiles=std::move(result.tiles);return true;
+    if (mapSize_<=0 || restriction<0 || size_t(restriction)>=restrictions.size()) return nullptr;
+    return aiRegions_.lookup(uint32_t(mapSize_),terrain_,restrictions[size_t(restriction)].passableBuildableDmgMultiplier);
+}
+
+bool Game::buildAiMilitaryRegions(int restriction,std::vector<uint8_t> &tiles) const {
+    const auto *regions=aiMilitaryRegions(restriction);
+    if (!regions) return false;
+    tiles=*regions;
+    return true;
 }
 
 std::optional<AiMilitaryGroups> Game::availableAiMilitaryGroups(int player,std::optional<int> requested,bool exploring,bool air) {

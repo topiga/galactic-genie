@@ -14,6 +14,7 @@
 #include "ai_build_request_queue.h"
 #include "ai_build_positions.h"
 #include "rms_walls.h"
+#include "rms_zones.h"
 #include "../core/genie_explore_search.h"
 
 #include "local_simulation_clock.h"
@@ -1728,6 +1729,7 @@ private:
     void updateProductionAndDecay(float dt,int player);
     void updateAi(int player,float dt);
     void refreshAiMilitaryMembers(int player);
+    const std::vector<uint8_t> *aiMilitaryRegions(int restriction) const;
     bool buildAiMilitaryRegions(int restriction,std::vector<uint8_t> &tiles) const;
     void queueAiMilitaryStop(int player,int32_t id);
     bool formAiMilitaryGroups(int player);
@@ -1862,6 +1864,7 @@ private:
     std::array<int32_t,17> aiRandomNumbers_{};
     int mapSize_ = 0;
     std::vector<uint8_t> terrain_;
+    mutable AiTerrainRegions aiRegions_;
     std::vector<uint8_t> cornerElevation_;
     std::vector<uint8_t> tileElevation_;
     std::vector<uint8_t> tileSlope_;

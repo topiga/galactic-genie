@@ -75,6 +75,24 @@ bool generateRmsZoneAdjacency(uint32_t size,const RmsZones &zones,
     return true;
 }
 
+const std::vector<uint8_t> *AiTerrainRegions::lookup(uint32_t size,const std::vector<uint8_t> &terrain,
+                                                     const std::vector<float> &passability) {
+    if (!size || size>1024 || terrain.size()!=size_t(size)*size) return nullptr;
+    if (terrain_!=terrain) {
+        entries_.clear();
+        terrain_=terrain;
+        rotated_.resize(terrain.size());
+        for (uint32_t y=0;y<size;++y) for (uint32_t x=0;x<size;++x)
+            rotated_[size_t(y)*size+x]=terrain[size_t(size-1-x)*size+y];
+    }
+    for (const auto &entry:entries_)
+        if (entry.passability==passability) return &entry.zones.tiles;
+    RmsZones zones;
+    if (!generateRmsZones(size,rotated_,passability,zones)) return nullptr;
+    entries_.push_back({passability,std::move(zones)});
+    return &entries_.back().zones.tiles;
+}
+
 bool RmsZoneCache::lookup(uint32_t size,const std::vector<uint8_t> &terrain,
     const std::vector<float> &passability,uint32_t &index,std::string *err) {
     index=UINT32_MAX;

@@ -25,6 +25,17 @@ struct RmsZoneAdjacency {
 // Failure clears output; no RNG used.
 bool generateRmsZoneAdjacency(uint32_t size,const RmsZones &zones,
     RmsZoneAdjacency &out,std::string *err=nullptr);
+// Live AI queries label the rotated world raster. Terrain can change between queries.
+class AiTerrainRegions {
+public:
+    const std::vector<uint8_t> *lookup(uint32_t size,const std::vector<uint8_t> &terrain,
+                                      const std::vector<float> &passability);
+private:
+    std::vector<uint8_t> terrain_,rotated_;
+    struct Entry { std::vector<float> passability; RmsZones zones; };
+    std::vector<Entry> entries_;
+};
+
 class RmsZoneCache {
 public:
     struct Entry {

@@ -7,6 +7,21 @@
 #include "rms_owned_connectivity_checks.h"
 using namespace swgb;
 int main() {
+    {
+        AiTerrainRegions regions;
+        std::vector<uint8_t> terrain{0,1,0,1};
+        const std::vector<float> land{1,0};
+        const auto *grid=regions.lookup(2,terrain,land);
+        assert(grid && *grid==std::vector<uint8_t>({0,0,1,1}));
+        assert(regions.lookup(2,terrain,land)==grid);
+        assert(*regions.lookup(2,terrain,{1,1})==std::vector<uint8_t>(4,0));
+        terrain[1]=0;
+        assert(*regions.lookup(2,terrain,land)==std::vector<uint8_t>({0,0,1,0}));
+        terrain[1]=1;
+        assert(*regions.lookup(2,terrain,land)==std::vector<uint8_t>({0,0,1,1}));
+        assert(!regions.lookup(2,terrain,{1}) && !regions.lookup(3,terrain,land));
+        assert(*regions.lookup(1,{0},land)==std::vector<uint8_t>{0});
+    }
     checkOriginalZoneAdjacency();
     checkOriginalOwnedConnectivity();
     // Original624ee0/625560 byte fixtures; local rms-passability-zone-oracle-2026-11-14.

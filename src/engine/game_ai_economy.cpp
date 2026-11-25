@@ -256,11 +256,12 @@ bool Game::updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint
         const AiGatherControllerInput input{true,false,true,task,command,priority,
             worker->carriedAmount,hostTime,economy.assigned,economy.desired};
         const auto assignBucket=[&](int bucket,bool force,int retries,int failedCooldown)->bool {
-            std::vector<int32_t> excluded;std::vector<uint8_t> zones;
-            if(!buildAiMilitaryRegions(worker->unit->terrainRestriction,zones))return false;
+            std::vector<int32_t> excluded;
+            const auto *zones=aiMilitaryRegions(worker->unit->terrainRestriction);
+            if (!zones) return false;
             const auto zone=[&](int x,int y)->std::optional<uint8_t> {
                 if(x<0 || y<0 || x>=mapSize_ || y>=mapSize_)return std::nullopt;
-                return zones[size_t(y)*mapSize_+x];
+                return (*zones)[size_t(y)*mapSize_+x];
             };
             const auto ownZone=zone(int(float(mapSize_)-worker->y),int(worker->x));
             for(int retry=0;retry<retries;++retry) {
