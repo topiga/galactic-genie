@@ -170,6 +170,25 @@
     const auto inAnimalHalo=[](float x,float y) {return std::abs(x-46.f)<=5 && std::abs(y-44.f)<=5;};
     check(inAnimalHalo(afterX,afterY) && !inAnimalHalo(beforeX,beforeY),
           "Real food-depot completion activates original animal attraction in production placement");
+    // Original 565410 permits square-corner captures and retains an occupied herd.
+    {
+        auto captureScenario=scenario;
+        captureScenario.units.clear();
+        captureScenario.players[0].human=captureScenario.players[1].human=true;
+        check(game.initScenario(captureScenario,&error),error.c_str());
+        const auto defended=game.spawnObjectForTesting(1,833,2,12.5f,12.5f);
+        const auto inCorner=game.spawnObjectForTesting(0,833,0,32.5f,32.5f);
+        const auto nearCenter=game.spawnObjectForTesting(1,833,2,48.5f,48.5f);
+        check(game.spawnObjectForTesting(1,83,2,15.5f,15.5f) &&
+              game.spawnObjectForTesting(1,550,1,12.5f,13.5f) &&
+              game.spawnObjectForTesting(1,550,1,35.5f,35.5f) &&
+              game.spawnObjectForTesting(1,109,2,49,48) &&
+              game.spawnObjectForTesting(1,550,1,51.5f,51.5f),"Place three independent capture contests");
+        game.update(.1f,{});
+        check(game.objectPlayer(defended)==2,"A farther eligible defender prevents capture");
+        check(game.objectPlayer(inCorner)==1,"A scout on the diagonal edge captures Gaia livestock");
+        check(game.objectPlayer(nearCenter)==1,"The Command Center alone cannot guard an owned herd");
+    }
     scenario.players[1].human=false;
     swgb::ScenarioUnit bantha{};
     bantha.spawnId = 1;

@@ -2547,51 +2547,54 @@ void Game::rebuildMobileOccupancy() {
 }
 
 void Game::updateLivestockOwnership() {
-    constexpr float captureRadius = 4.0f;
-    for (Object &livestock : objects_) {
-        if (!livestock.active || livestock.hidden ||
-            !livestock.unit ||
-            livestock.unit->cls != 1 ||
-            livestock.unit->name.rfind(
-                "ANIMAL-CAPTURE", 0) != 0)
+    // 565410 counts state-2 creatables in the livestock's original tile square.
+    std::vector<const Object *> captors;
+    std::unordered_set<uint32_t> explicitlyTargeted;
+    for (const auto &unit : objects_) {
+        if (!unit.active || unit.hidden || !unit.unit || unit.player < 1 || unit.player > 8)
             continue;
-        const bool explicitlyTargeted =
-            std::any_of(
-                objects_.begin(), objects_.end(),
-                [&](const Object &unit) {
-                    return unit.active &&
-                           !unit.hidden &&
-                           unit.player > 0 &&
-                           unit.attackTargetId ==
-                               livestock.spawnId &&
-                           !unit.attackAutomatic;
-                });
-        if (explicitlyTargeted) continue;
-        int closestPlayer = 0;
-        float closestDistance =
-            captureRadius * captureRadius;
-        for (uint32_t index : mobileObjectIndices_) {
-            const Object &unit =
-                objects_[(size_t)index];
-            if (!unit.active || unit.hidden ||
-                unit.player <= 0 || !unit.unit ||
-                unit.unit->cls == 1 ||
-                unit.unit->type <
-                    dat::UT_Combatant)
-                continue;
-            const float dx = unit.x - livestock.x;
-            const float dy = unit.y - livestock.y;
-            const float distance =
-                dx * dx + dy * dy;
-            if (distance < closestDistance) {
-                closestDistance = distance;
-                closestPlayer = unit.player;
-            }
+        if (unit.attackTargetId && !unit.attackAutomatic) explicitlyTargeted.insert(unit.attackTargetId);
+        if (unit.unit->type != dat::UT_Creatable || unit.garrisonedInId >= 0 ||
+            unit.hitPoints <= 0 || unit.resourceDeathState || unit.underConstruction) continue;
+        switch (unit.unit->cls) {
+        case 1: case 6: case 7: case 8: case 9: case 10: case 18: case 19:
+        case 20: case 21: case 26: case 28: case 42: continue;
         }
-        if (closestPlayer > 0 &&
-            closestPlayer != livestock.player) {
-            captureLivestockHerd(livestock, closestPlayer);
+        captors.push_back(&unit);
+    }
+    if (captors.empty()) return;
+    std::array<bool,9> captureBonus{};
+    for (size_t p=1;p<=players_.size() && p<captureBonus.size();++p)
+        captureBonus[p]=playerAttribute(int(p),97)>0;
+    for (Object &livestock : objects_) {
+        if (!livestock.active || livestock.hidden || !livestock.unit || livestock.unit->cls!=1 ||
+            livestock.garrisonedInId>=0 || livestock.hitPoints<=0 || explicitlyTargeted.count(livestock.spawnId) ||
+            livestock.unit->name.rfind("ANIMAL-CAPTURE",0)!=0) continue;
+        const int radius=3+int(livestock.unit->collisionSize[0]);
+        const float x=float(mapSize_)-livestock.y,y=livestock.x;
+        std::array<int,9> count{};
+        std::array<float,9> nearest;
+        nearest.fill(999.f);
+        bool anyBonus=false;
+        for (const Object *unit:captors) {
+            const float ux=float(mapSize_)-unit->y,uy=unit->x;
+            if (std::abs(int(ux)-int(x))>radius || std::abs(int(uy)-int(y))>radius) continue;
+            const int owner=unit->player;
+            anyBonus|=captureBonus[owner];
+            count[owner]+=captureBonus[owner]?101:1;
+            // 551b80 compares surface distance between the two collision boxes.
+            const float dx=std::max(0.f,float(std::abs(double(x)-ux)-unit->unit->collisionSize[0]-livestock.unit->collisionSize[0]));
+            const double dy=std::max(0.,std::abs(double(y)-uy)-unit->unit->collisionSize[1]-livestock.unit->collisionSize[1]);
+            nearest[owner]=std::min(nearest[owner],float(std::sqrt(double(dx)*dx+dy*dy)));
         }
+        const int current=livestock.player;
+        if (count[current] && (captureBonus[current] || !anyBonus)) continue;
+        int winner=0;
+        for (int p=1;p<=8;++p) {
+            if (count[p] && (!winner || (anyBonus?count[p]>count[winner]:nearest[p]<nearest[winner])))
+                winner=p;
+        }
+        if (winner && winner!=current) captureLivestockHerd(livestock,winner);
     }
 }
 
