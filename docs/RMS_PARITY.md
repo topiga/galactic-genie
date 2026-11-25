@@ -10351,3 +10351,27 @@ The animals retained their ordinary records and all other objects kept
 their native positions. This pins the site difference to the positions
 that the livestock movement supplies. The substitution exists only in
 the diagnostic replay.
+
+### Seed 2 predator acquisition at 5,031 ms
+
+At 5,031 ms Gaia's idle Krayt Dragon 2056 had accumulated 4,730 ms
+against a 4,751 ms threshold. Its selected-owner delta of 301 ms
+expired the timer. Clone Campaigns renewed it to 4,925 ms and tried
+two target lookups, first for a worker and then for an unrestricted
+target. Each lookup reseeded the CRT from its saved draw. The actor
+stayed idle. After the two subsequent animals renewed their secondary
+timers, the original reached animal 2083 with CRT state 0x0773c96c.
+
+The native scenario and RMS constructors now initialize the predator
+timer. All six controlled seed 2 openings matched the 50 sampled
+Windows world/CRT pairs from 1,353 through 5,031 ms. At 5,031 the
+pair was 8175 / 2683257849. At 5,106 ms it was 6266 / 410713403
+in Galactic Genie and 2191 / 143625179 in Clone Campaigns.
+In the Windows trace four workers install new sprites before Gaia
+updates. Workers 1957 and 1958 switch to master 123 and graphic 7258,
+1961 to master 590 and graphic 7041, and 1962 to master 218 and graphic
+7258. All four installations take two draws. Both engines then take
+two sprite draws on wildlife 2050 and one secondary-timer draw on
+2102 before the owner RNG wraps. In three diagnostic runs, adding only
+the eight observed draws at command dispatch reproduced the Windows
+state at 5,106 ms. The next diagnostic mismatch was at 5,181 ms.
