@@ -10001,3 +10001,55 @@ Host-time AI scheduling varies between runs, so these times cannot
 isolate how much the single site affects the outcome. The skirmish suite
 passed 137 test groups, and the desktop smoke check passed 60 rendered
 frames, effects and streamed music.
+
+### Seed 2 — P2 scout's secondary timer at 1,578 ms
+
+On the P2 update from 1,503 to 1,578 ms, the original scout (1963,
+master 550) retained Explore command 705, task 605, and target ID −1.
+Its explore action (4) was in state 11 with a movement child (1) in
+state 4. The actor controller still called the base task handler. Its
+secondary timer had last renewed at 344 ms with a 976 ms interval, so
+the 1,234 ms elapsed qualified for renewal. The draw from CRT state
+5388 produced 17633 and a new interval of 883 ms. The next P2 turn
+visited the same moving action before expiry and consumed no renewal draw.
+
+Native had the correct old interval but skipped the poll while the
+explorer was walking. Active exploration orders now use the shared
+secondary timer on their owner's scheduled turn. A moving-scout
+regression fixture failed with the old code and passed after the fix.
+Six accepted control openings before the change produced world/CRT
+18403/3353546565 at 1,578 ms. The corrected comparison produced the
+original 3160/2354593482, and both states continued to match on every
+sample through 2,255 ms. The first difference in the detailed trace
+was at 2,330 ms (native 5041/2477864970, Windows 1140/74712993).
+
+Both full native reruns kept the second prefabs at (56,12) and (23,81).
+On the recorded full-match intervals, P2 placed its Food Processing Center
+at (37,14) at 61.640 s, the original recorded site and order timestamp.
+On the RNG-checked opening clock P2 placed it at (37,12) at 61.717 s.
+Six additional corrected openings passed the 1,578 ms checkpoint; three
+chose (37,12) and three chose (37,13). On six pre-fix control openings
+one chose (37,12) and five chose (37,13). These are sample counts, not
+probabilities. P3's processor sat at (4,81) in both full runs, versus
+(4,83) in the recording.
+
+A separate live Clone Campaigns search found a score of 960 at each site
+from (37,11) to (37,15). It admitted (37,12), kept it on the even tie
+draw 8092 at (37,13), then accepted (37,14) on the odd draw 10537.
+The Windows debugger used an extended search deadline for this measurement.
+The site and time in the preceding comparison come from the independent
+recording. The completion logs, timer trace, and placement captures are retained
+locally under `seed2-scout-1578-2026-11-25`.
+
+Three corrected-build diagnostic runs reproduced each P2 site. For the
+ties at (37,13) then (37,14), draws 25236/4364 kept (37,12),
+15379/12492 promoted (37,13), and 9350/6393 selected (37,14). All three runs
+matched the Windows RNG at 1,578 ms. The recordings establish why these
+local scan outcomes differ even after the scout correction.
+
+A follow-up capture isolated the 2,330 ms difference to Gaia. In both
+engines actor 2050 (master 1364) renews its timer and leaves CRT state
+0x0194d082. Windows then draws 29776 for a wander check and advances to
+0xf450b53d without moving. Native visits the next actor without that draw.
+Later in the same pass, Windows Bantha 2084 also makes a target lookup
+that saves and restores a draw. P2's scout does not draw on this update.
