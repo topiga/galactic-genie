@@ -25,9 +25,13 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
           "Target owner admits felling on its next update without deleting the resource");
     check(game.objectTaskReferencesForTesting(tree)==2,
           "Completed attack is replaced by a movement child retaining its own tree reference");
+    game.update(.1f,{});
+    check(game.objectTaskReferencesForTesting(tree)==2 && game.objectCarriedAmount(worker)==0.f,
+          "Post-felling movement reports completion while retaining the child for one more update");
     for(int phase=0;phase<2;++phase) {
         game.update(.1f,{});
-        check(game.objectCarriedAmount(worker)==0.f,"Preparation transitions do not transfer resources");
+        check(game.objectTaskReferencesForTesting(tree)==1 && game.objectCarriedAmount(worker)==0.f,
+              "Preparation retires the completed child, then enters work without transferring resources");
     }
     game.update(.1f,{});
     check(game.objectCarriedAmount(worker)>0.f && game.objectResourceAmount(tree)<100.f,

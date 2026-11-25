@@ -7687,6 +7687,12 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     const bool completedResourceApproach = worker.resourcePreparationState == 0 &&
         worker.gatherChildReference == resource->spawnId;
+    constexpr uint8_t postFellingMovePending = 5;
+    if (worker.resourcePreparationState == postFellingMovePending) {
+        // The post-felling movement child reports completion before the parent retires it.
+        worker.resourcePreparationState = 4;
+        return;
+    }
     if (worker.resourcePreparationState != 12 && worker.resourcePreparationState != 4)
         setTaskReference(worker.gatherChildReference,0);
     const bool farming =
@@ -7882,7 +7888,7 @@ void Game::updateGathering(Object &worker, float dt) {
             // Completed attack -> movement -> facing -> gather; entering7 does no work.
             if (worker.resourcePreparationState == 12) {
                 setTaskReference(worker.gatherChildReference,0);
-                worker.resourcePreparationState = 4;
+                worker.resourcePreparationState = postFellingMovePending;
                 // Original state4 constructs a movement child even when already beside the tree.
                 setTaskReference(worker.gatherChildReference,resource->spawnId);
                 worker.animTime = 0.f; worker.initialFrame = 0;
