@@ -30,7 +30,9 @@ static void explorationReissueGameplayChecks(swgb::Assets &assets) {
     game.updatePaused(1,{});
     check(game.objectPosition(scout)==position && game.explorationStateForTesting(scout)==3 &&
           game.explorationDestinationForTesting(scout)==first,"Pause holds the queued exploration reissue");
-    game.update(0,{});
+    // The finished action waits for the scout's owner turn, then the queued command drains.
+    for (int tick = 0; tick < 4 && game.explorationStateForTesting(scout) == 3; ++tick)
+        game.update(0,{});
     const auto second=game.explorationDestinationForTesting(scout);
     check(game.explorationStateForTesting(scout)==11 && second!=first,
           "Notification spiral and ring retry dispatch a new concrete705 child");
@@ -44,5 +46,28 @@ static void explorationReissueGameplayChecks(swgb::Assets &assets) {
     game.setAmbientRandomForTesting(12345);
     check(game.reissueExploreForTesting(scout),"Controlled live notification can enqueue a destination");
     check(game.legacyRandomForTesting()==expected,"Player514 callback restores the saved rand value after all nested search draws");
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto loneScout = game.spawnObjectForTesting(1,550,2,15,15);
+    check(game.loadAiSourceForTesting(2,"scout-notification-order",
+          "(defrule (true) => (set-strategic-number sn-number-explore-groups 0) (disable-self))",{},&error),
+          error.c_str());
+    check(game.issueExploreForTesting(loneScout,15,15,true),"A coincident destination finishes the movement child");
+    game.setGameTimeForTesting(4); // The scout's initial secondary timer is already due.
+    const auto before = game.idleRandomFieldsForTesting(loneScout);
+    for (int turn = 0; turn < 2; ++turn) {
+        game.update(0,{});
+        check(game.explorationStateForTesting(loneScout) == 3 &&
+              game.idleRandomFieldsForTesting(loneScout) == before,
+              "The completed exploration child waits for its actor's owner turn");
+    }
+    uint32_t stream = 12345;
+    game.seedLegacyRandomForTesting(stream);
+    stream = swgb::genieRandomDraw(stream); // Human owner's AI wrapper.
+    stream = swgb::genieRandomDraw(stream); // Owner event 514 restores its saved draw.
+    const uint32_t interval = 750 + swgb::genieRandomDraw(stream) % 500;
+    game.update(0,{});
+    const auto after = game.idleRandomFieldsForTesting(loneScout);
+    check(after[0] == 4000 && after[1] == interval,
+          "Scout renews its secondary timer after forwarding the completed waypoint to its owner");
     std::puts("PASS: singleton exploration arrival, retained parent, pause, successive destinations and notification RNG");
 }

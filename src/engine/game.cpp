@@ -17056,7 +17056,19 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 o.herdMove = HerdMove::Install;
             }
         }
+        if (o.exploration && o.explorationChild.present &&
+            o.explorationChild.status != GenieMovementStatus::Active) {
+            o.exploration->update(o.explorationChild.status == GenieMovementStatus::Completed ? 1 : 3);
+            o.explorationChild.cancel();
+        }
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
+            // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
+            if (o.exploration && o.exploration->destinationRequestPending) {
+                o.exploration->destinationRequestPending = false;
+                if (!chooseLocalExploreDestination(o,o.exploration->destinationX,o.exploration->destinationY) &&
+                    player && aiPlayers_[size_t(player)].loaded && !reissueAiExploreDestination(o))
+                    queueAiMilitaryStop(player,int32_t(o.spawnId));
+            }
             const bool idle = o.state == State::Idle;
             const bool livestock = o.unit->cls == 1;
             const bool wildlife = !player && o.unit->cls == 60;
@@ -17095,15 +17107,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         if(tacticalAtStart) {updateMovement(o);updateAnimation(o);}
         if(tacticalAtStart && updateTacticalMovement(o,previousGraphic))return false;
         o.pointMovement.retire();
-        if (o.exploration && o.explorationChild.present &&
-            o.explorationChild.status!=GenieMovementStatus::Active) {
-            const auto transition=o.exploration->update(o.explorationChild.status==GenieMovementStatus::Completed?1:3);
-            o.explorationChild.cancel();
-            if(transition && transition->requestDestination &&
-               !chooseLocalExploreDestination(o,o.exploration->destinationX,o.exploration->destinationY) &&
-               o.player>0 && aiPlayers_[size_t(o.player)].loaded)
-                if(!reissueAiExploreDestination(o))queueAiMilitaryStop(o.player,int32_t(o.spawnId));
-        }
         if (o.resourceDeathState == 2) {
             // Base constructor's zero-HP child enters3 on its first same-owner pass.
             o.resourceDeathState = 3;
