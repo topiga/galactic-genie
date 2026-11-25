@@ -229,6 +229,17 @@
           "A human keeps control of newly captured livestock");
     check(game.objectPlayer(computerAnimal)==2 && game.objectPosition(computerAnimal)[0]<24.f,
           "A computer brings captured livestock within reach of its nearer food depot");
+    scenario.units.clear();
+    check(game.initScenario(scenario, &error), error.c_str());
+    check(game.loadAiSourceForTesting(2, "remote-herd", "", {}, &error), error.c_str());
+    check(game.spawnObjectForTesting(1,109,2,8,32) && game.spawnObjectForTesting(1,550,2,53,32),
+          "Place a scout more than thirty tiles from its Command Center");
+    const auto remoteAnimal = game.spawnObjectForTesting(0,833,0,52,32);
+    for (int i = 0; i < 900; ++i) game.update(.1f, {});
+    const auto nearHome = game.objectPosition(remoteAnimal);
+    check(remoteAnimal && game.objectPlayer(remoteAnimal) == 2 &&
+          std::hypot(nearHome[0] - 8.f, nearHome[1] - 32.f) < 5.f,
+          "A computer brings distant captured livestock all the way back to its Command Center");
     // Each long approach needs a region search after its initial path request.
     scenario.units.clear();
     for (int i = 0; i < 4; ++i) {

@@ -2621,7 +2621,8 @@ void Game::captureLivestockHerd(Object &first, int player) {
         if (aiPlayers_[player].loaded && !players_[player-1].human &&
             livestock.state == State::Idle) {
             const auto [home,gap] = livestockHome(livestock);
-            if (home && gap > 3.f && gap < 30.f) {
+            // The animal's own return action accepts distant depots (5652d1).
+            if (home && gap > 3.f) {
                 livestock.pathGoalId = home->spawnId;
                 livestock.herdMove = Object::HerdMove::Transfer;
             }
