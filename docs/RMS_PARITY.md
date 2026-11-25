@@ -10615,3 +10615,46 @@ extending that deadline finished at 920.2 s on the explored map and
 894.4 s on the standard map, then passed the remaining end-of-game
 checks. The Windows captures and native logs are local under
 `seed2-scout-1964-2026-11-25`.
+
+### Seed 2, RNG before P3's second corner
+
+On the opening selected for its matching RNG, the first differing draw was an
+idle Gaia animal's timer at 8,034 ms. Object 2044 tried to walk past 2043.
+Windows left 2043 in place until its 822 ms timer expired. Native gave 2043 a
+sidestep and skipped the renewal. Keeping the idle animal in place restores
+all 95 sampled RNG pairs from 1,353 through 8,410 ms. The regression covers
+both orderings of the two object IDs.
+
+The next difference at 8,485 ms came from P2's foresters 1957 and 1958.
+Completing felling reinstalls graphic 7258 in Windows. Each sprite transition
+consumes a frame draw and a playback-delay draw. Restoring that transition
+matches the Windows RNG at 8,485 and 8,560 ms. At 8,635 ms Windows advances
+1958's gather action first and advances 1957 at 8,710 ms. Native advances
+both together. On a separate live Windows clock with 1,117 sampled updates,
+the first differing pair moved from 8,078 to 8,389 ms.
+
+Playback of the finalized Windows recording shows both Gaia Banthas (2032
+and 2033) still at their spawn points through 8:14.668 and owned by P2 at
+8:14.818. P2's scout 1963 was at (45.52,102.46) at that second sample.
+P3's scout 1964 was at (102.17,61.52). The capture interval is bounded by
+consecutive observations. The recording gave P3 the corner (119,30) at
+1:17.400. Both full native runs below gave it (119,119).
+
+| Seed 2 run, session seed 474 | First owner of both Banthas | Winner | Finish | Later than Windows |
+| --- | --- | --- | --- | --- |
+| Finalized Clone Campaigns recording | P2, 8:14.668–8:14.818 | P3 | 1:05:20.267 | — |
+| Native f741b02, recorded clock intervals | P3, 1:34.754 | P3 | 1:47:06.533 | 41:46.266 |
+| Native f741b02, matched opening | P3, 1:35.958 | P2 | 1:18:15.498 | 12:55.231 |
+
+Windows reported all players active at 1:05:20.117 and P3 victorious at
+1:05:20.267. Each native run logged the first transfer and victory in one
+process. The two schedules exercise different AI update budgets and neither
+reproduces the RNG sequence through P3's corner selection.
+
+The arm64 desktop smoke check passed the menu, 60 rendered frames, effects
+and streamed music looping. The asset-backed suite missed its 900-second
+idle-opponent victory deadline. A separate run with a longer deadline won
+at 855.3 s on the explored map and 915.5 s on the standard map, and passed
+the remaining checks. Native logs are under `seed2-precorner-2026-11-25`
+and original playback observations under
+`seed2-scout-1964-2026-11-25/recorded-herd-transfer` in local research.
