@@ -108,6 +108,70 @@ std::vector<std::array<int, 2>> openTargetRoute(int size, int sx, int sy, int tx
                      {int(double(x) - halfX), int(double(y) - halfY), right, bottom});
 }
 
+CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> &passable) {
+    if (size <= 0) return {};
+    CoarsePathGrid grid;
+    grid.size = size;
+    auto &leaves = grid.levels[0];
+    leaves.resize(size_t(size) * size);
+    std::vector<uint8_t> open(leaves.size());
+    for (int x = 0; x < size; ++x)
+        for (int y = 0; y < size; ++y)
+            open[size_t(x) * size + y] = passable(x,y);
+    for (int x = 0; x < size; ++x) {
+        for (int y = 0; y < size; ++y) {
+            const size_t i = size_t(x) * size + y;
+            if (!open[i]) continue;
+            leaves[i].edges = ((y > 0 && open[i-1]) ? 1 : 0) |
+                              ((x > 0 && open[i-size]) ? 2 : 0) |
+                              ((x+1 < size && open[i+size]) ? 4 : 0) |
+                              ((y+1 < size && open[i+1]) ? 8 : 0);
+        }
+    }
+    int childSide = size;
+    for (int level = 1; level <= 3; ++level) {
+        const int side = (childSide + 1) / 2;
+        auto &parents = grid.levels[level];
+        parents.resize(size_t(side) * side);
+        for (int x = 0; x < side; ++x) {
+            for (int y = 0; y < side; ++y) {
+                auto &parent = parents[size_t(x) * side + y];
+                std::array<CoarsePathCell*,4> children{};
+                std::array<uint8_t,4> edges{};
+                int active = 0;
+                bool subdivided = false;
+                for (int i = 0; i < 4; ++i) {
+                    const int cx = 2*x + (i & 1), cy = 2*y + (i >> 1);
+                    if (cx >= childSide || cy >= childSide) {
+                        parent.flags |= uint8_t(1u << i);
+                        continue;
+                    }
+                    auto &child = grid.levels[level-1][size_t(cx) * childSide + cy];
+                    children[i] = &child;
+                    edges[i] = child.edges;
+                    active += child.edges != 0;
+                    subdivided |= (child.flags & 0x40) != 0;
+                }
+                parent.edges = ((edges[0] | edges[1]) & 1) | ((edges[0] | edges[2]) & 2) |
+                               ((edges[1] | edges[3]) & 4) | ((edges[2] | edges[3]) & 8);
+                const int internal = ((edges[0] & 4) != 0) + ((edges[1] & 8) != 0) +
+                                     ((edges[3] & 2) != 0) + ((edges[2] & 1) != 0);
+                // The four children form a square. With fewer than active-1 links
+                // they are disconnected. 497c70 also splits a three-sided detour.
+                if (subdivided || internal == 3 || internal < active-1) {
+                    parent.flags |= 0x40;
+                    for (auto *child : children)
+                        if (child && !(child->flags & 0x40)) child->flags |= 0x20;
+                } else if (level == 3) {
+                    parent.flags |= 0x20;
+                }
+            }
+        }
+        childSide = side;
+    }
+    return grid;
+}
+
 void TilePathfinder::build(int size, const std::function<bool(int, int)> &passable,
                            const std::function<bool(int, int, int)> &edgeClear) {
     size_ = std::max(0, size);

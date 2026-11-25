@@ -32,6 +32,22 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
 std::vector<std::array<int, 2>> openTargetRoute(int size, int sx, int sy, int tx, int ty,
                                                 float x, float y, float halfX, float halfY);
 
+struct CoarsePathCell {
+    uint8_t edges = 0, flags = 0;
+};
+
+struct CoarsePathGrid {
+    int size = 0;
+    std::array<std::vector<CoarsePathCell>,4> levels;
+    const CoarsePathCell &at(int x, int y, int level) const {
+        const int side = (size + (1 << level) - 1) >> level;
+        return levels[level][size_t(x) * side + y];
+    }
+};
+
+// Original map axes. A passable tile has suitable terrain and no static obstruction.
+CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> &passable);
+
 struct PathGoal {
     float x = 0, y = 0;         // target centre (world tiles)
     float halfX = 0, halfY = 0; // target footprint half size (0 for a point)

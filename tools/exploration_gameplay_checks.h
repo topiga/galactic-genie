@@ -44,6 +44,19 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(swgb::openPointRoute(32,8,13,20,13)==Tiles{{20,13}} &&
           swgb::openPointRoute(32,8,13,32,13).empty(),
           "Straight tile route and map bounds");
+    const auto cache = swgb::buildCoarsePathGrid(32, [](int x,int y) {
+        return (x*31 + y*27 + x*y*7 + x*x) % 29 >= 7;
+    });
+    // 497ba0 regenerated this complete original cache with the same tile mask.
+    const std::array<uint32_t,4> cacheHashes{0x6e8250d3,0xa5eecdd4,0x6b843905,0x52698ec5};
+    for (int level = 0; level < 4; ++level) {
+        uint32_t hash = 2166136261u;
+        for (const auto &cell : cache.levels[level]) {
+            hash = (hash ^ cell.edges) * 16777619u;
+            hash = (hash ^ cell.flags) * 16777619u;
+        }
+        check(hash == cacheHashes[level], "Original coarse connectivity and subdivision flags");
+    }
     check(swgb::openTargetRoute(120,27,97,16,82,14,82,2,2)==Tiles{{16,86},{16,84},{15,83}},
           "Original 2031 route reaches the first occupied Command Center tile");
     check(swgb::openTargetRoute(32,25,3,16,10,14,10,2,2)==Tiles{{18,10},{16,10}} &&
