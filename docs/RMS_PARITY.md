@@ -10261,3 +10261,41 @@ full skirmish suite passed all 137 groups. The desktop smoke test
 verified the menus, 60 rendered frames, sound effects and streamed
 music using SDL's dummy drivers. The Windows traces, CPU replay logs
 and collision comparison are local in `seed2-sprites-3305-2026-11-25`.
+
+### Seed 2 Command Center sight timer and Power Core placement
+
+Clone Campaigns runs the Command Center's idle target lookup before its
+sight report when both expire on one owner turn. At 4,880 ms, P2's
+Command Center 1955 and builder 1959 each received 300 ms of accumulated
+owner time. Both refreshed sight. The Command Center also performed its
+idle lookup. Six native openings that passed the 1,353 ms checkpoint
+matched the Windows world and CRT states at all 49 sampled updates
+through 4,956 ms. At 5,031 ms the states diverged during Gaia's turn,
+between the probes on animals 2051 and 2083.
+
+The native AI previously placed P3's first Power Core at (13.5,85.5)
+on the first free tile in its radial search around the Command Center.
+The Power Core now uses the original placement grid. The scorer takes
+account of unpowered buildings, existing cores, registered positions and
+a one-tile margin around the proposed foundation. It uses twice the
+configured search radius. Eight 32-by-32 grid controls match the
+original executable. Separate simulation checks cover allied power in
+both directions of a one-way alliance.
+
+In six opening runs with the new scanner, P2 chose the Windows site
+(40.5,14.5) four times. P3 chose (12.5,89.5) in all six runs, one tile
+along each axis from its recorded site (11.5,88.5). On a native grid
+the selected footprint scored 810 and the recorded footprint scored
+795. Two herd animals, 2085 and 2031, reduced the scores of two cells
+in the latter footprint. The engine looks up the animals' current
+positions when scoring. Their earlier resource-discovery positions are
+(24,92) and (27,97).
+
+Replaying the original scanner against the twelve native grids, search
+seeds and recorded placement decisions reproduced the winning tile,
+score and outgoing RNG state in every scan. A diagnostic run omitted
+only those two animals from P3's Power Core resource grid. All three
+trials then selected (11.5,88.5) with a score of 810. The production
+engine includes both animals. This isolates a sufficient difference in
+the search inputs and leaves the cause of their positions or admission
+in the Windows game open.
