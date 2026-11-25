@@ -1150,6 +1150,7 @@ private:
         float constructionTotal = 0;
         uint32_t constructionBuilderId = 0;
         bool builderPathPending = false;
+        int pendingBuildGraphic = -1;
         uint32_t constructionTargetId = 0; // owned action target
         uint32_t gatherTargetId = 0;
         uint32_t dropOffTargetId = 0;

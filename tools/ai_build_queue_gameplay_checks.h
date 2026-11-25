@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <tuple>
 [[gnu::noinline]] static void aiBuildQueueGameplayChecks(swgb::Assets &assets) {
     swgb::Game game(assets);std::string error;
     const auto &prefab=assets.dat().civs[1].units[70];
@@ -123,6 +124,33 @@
         const float dy = tree ? .055149f : .023636f;
         check(std::abs(next[0]-start[0]-dx) < .00001f && std::abs(next[1]-start[1]-dy) < .00001f,
               "Builder follows the centerline or turns around the tree corner");
+    }
+    // Original 3,305 ms worker callback, starting at its incoming owner RNG.
+    for (const auto &[civilization, building, expectedPhase] :
+         {std::tuple{1,70,.35f}, {2,70,.8f}, {1,50,.8f}, {2,50,.6f}}) {
+        swgb::Scenario clearing;
+        clearing.map.width = clearing.map.height = 32;
+        clearing.map.tiles.resize(32*32);
+        clearing.playerSlotCount = 1;
+        clearing.players[0].active = clearing.players[0].human = true;
+        clearing.civilizations[0] = clearing.players[0].civilization = civilization;
+        clearing.nextUnitId = 1;
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto worker = game.spawnObjectForTesting(civilization,83,1,15.5f,16.5f);
+        const auto foundation = game.spawnFoundationForTesting(civilization,building,1,18,18,{worker});
+        check(worker && foundation,"Construction graphic fixture has a worker and an assigned site");
+        const float initialHP = game.objectHitPoints(foundation);
+        std::array<float,2> phase{};
+        uint32_t checkpoint = 0;
+        for (int tick = 0; tick < 80 && game.objectHitPoints(foundation) == initialHP; ++tick) {
+            phase = game.objectAnimationForTesting(worker);
+            checkpoint = game.worldCheckpointForTesting().value_or(0);
+            game.seedLegacyRandomForTesting(0x6ea);
+            game.update(.075f,{});
+        }
+        check(game.objectHitPoints(foundation) > initialHP && checkpoint == 4943 &&
+              std::abs(phase[0]-expectedPhase) < .00001f && phase[1] == 0.f,
+              "Construction starts at the randomized phase of the civilization and target-specific work sprite");
     }
     std::puts("PASS: deferred build cost/factory, pending-through-completion, reload, retries, cancellation refund and worker reuse");
 }

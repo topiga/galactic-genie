@@ -6940,11 +6940,13 @@ int Game::builderWorkingGraphic(
         return -1;
     const dat::UnitHeader &header =
         assets_.dat().unitHeaders[(size_t)builder->id];
-    for (const dat::Task &task : header.tasks)
-        if ((task.pickForConstruction ||
-             task.actionType == 101) &&
-            task.proceedingGraphic >= 0)
-            return task.proceedingGraphic;
+    const Object *target = findObject(worker.constructionTargetId);
+    for (const dat::Task &task : header.tasks) {
+        if (!task.pickForConstruction && task.actionType != 101) continue;
+        // 5664d5 selects the working graphic for a farm and the proceeding graphic elsewhere.
+        const int graphic = target && target->unit->id == 50 ? task.workingGraphic : task.proceedingGraphic;
+        if (graphic >= 0) return civilizationGraphic(graphic,worker.player);
+    }
     return -1;
 }
 
@@ -9050,6 +9052,7 @@ void Game::clearConstructionAssignment(Object &worker) {
             building->constructionBuilderId = 0;
     }
     worker.builderPathPending = false;
+    worker.pendingBuildGraphic = -1;
     setTaskReference(worker.constructionTargetId, 0);
     setTaskReference(worker.repairTargetId, 0);
     if (worker.state == State::Build) {
@@ -9713,8 +9716,10 @@ void Game::updateConstruction(float dt,int player) {
                 approachFoundation(builder, building, builder.pathGoalClearance);
             if (working) {
                 if (builder.state != State::Build) {
-                    builder.animTime = 0.0f;
+                    const int oldGraphic = objectGraphic(builder,*builder.unit);
                     builder.state = State::Build;
+                    const int workGraphic = objectGraphic(builder,*builder.unit);
+                    if (workGraphic != oldGraphic) builder.pendingBuildGraphic = workGraphic;
                     continue; // Task 101 enters state 7 one update before it credits work.
                 }
                 // No sound when work starts: the original only plays the
@@ -17170,6 +17175,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         if (master) recover(playerAttribute(o.player,49));
         else if (o.unit->trait & 0x20) recover(playerAttribute(o.player,96));
         if(!tacticalAtStart)updateAnimation(o);
+        // Task 101 installs the new phase after the worker's previous sprite advances.
+        if (o.pendingBuildGraphic >= 0) {
+            if (o.state == State::Build) resetObjectGraphicAnimation(o,o.pendingBuildGraphic);
+            o.pendingBuildGraphic = -1;
+        }
         updateGathering(o, dt);
         o.approachRetry = std::max(0.0f, o.approachRetry - dt);
         updateUnitCommandOrder(o, dt);
