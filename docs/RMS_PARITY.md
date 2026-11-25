@@ -9916,10 +9916,10 @@ zero-range move to its center. Their measured edge distances were
 0.01060 and 0.05526 tiles. Both requests succeeded. Worker 1958's route
 reported completion immediately, and worker 1957's stayed active for one
 step. Native worker 1957 credits carbon at 8,785 ms in the shared-tree
-case. Windows first credits that worker at 8,860 ms. The original route
-cursor's reason for completing without displacement remains unresolved.
-The Windows route and action traces are retained locally with the
-economy samples.
+case. Windows first credits that worker at 8,860 ms. The later collision
+trace below records one 0.0600-tile step by worker 1957. Worker 1958
+completes without displacing. The Windows route and action traces are
+retained locally with the economy samples.
 
 | Seed 2 full-match run | Winner | Game time | Landed attacks |
 |---|---|---:|---:|
@@ -10153,3 +10153,111 @@ The two runs sample different host-time AI search behavior. Their timings
 do not isolate the effect of the animation change. The full skirmish
 suite passed all 137 reported groups. The headless desktop smoke test
 passed menu navigation, 60 rendered frames, effects, and streamed music.
+
+### Seed 2 — exploration arrival and construction work at 3,305 ms
+
+The scout's exploration movement changed to idle when it reached its
+waypoint. Windows initialized standing graphic 6500 on that transition,
+including both draws for its one-frame sequence. In a native run with
+only the scout fix, the checkpoint became 29437/4076696492, the exact
+result of retaining the original Gaia and scout draws without the
+builder draws.
+
+On the same frame, P3 worker 1960 entered the work phase of its build
+action. Its task references graphic 10333. The matching civilization
+variant is 10334 (SLP 2401, nine frames). The original installed that
+variant during the worker's object update. The native renderer already
+selected it, but the simulation had skipped its initial animation phase.
+Construction now resolves the work sprite for the owner's civilization
+and initializes it on the worker's turn. A fixture covers farms and
+prefabs for two civilizations. The scout fixture checks both the
+successful arrival and movement frames before it.
+
+With both corrections six controlled openings matched all 27 sampled
+world checkpoints and CRT states from 1,353 to 3,305 ms, ending at
+4943/2471444580. The next difference was at 3,380 ms in all six. The
+buildings' first work increments still matched at 3,380 ms for P3 and
+3,980 ms for P2.
+
+At 3,380 ms, Windows P2 first renews its Command Center's timer.
+Scout 1963 then processes movement-completion event 510 and forwards
+owner event 514 for exploration task 605. The owner restores the draw
+saved at the start of its notification. Only then does the scout renew
+its own expired timer. Swapping the notification and that final renewal
+reproduced the entire previous native discrepancy. Completion now waits
+for the scout's scheduled owner turn. Pause holds the pending request
+and a forced retarget replaces it.
+
+Six controlled starts with this change matched all 33 sampled RNG
+pairs from 1,353 through 3,755 ms, including 19295/1264565672 at
+3,380 ms. The next difference is at 3,830 ms, where native reaches
+717/2194511758 and Windows reaches 31686/2076590595.
+
+At 3,830 ms, the first differing object was Gaia holocron 1965.
+It made its usual search, then its separate primary timer expired and
+triggered a second search. The 3,830 ms of accumulated time exceeded its
+3,752 ms interval. Neighbor 1966 had a 4,078 ms interval and searched
+once. The original constructor takes its fourth controller draw modulo
+2,500 and adds 3,750 ms. The game now retains this interval both for
+scenario objects and RMS placements, preserving the map-generation
+random stream. A two-holocron scenario fixture checks recurring searches
+and independent deadlines. This comparison covers searches that leave
+ownership unchanged. Transfer to a newly discovered owner remains unverified.
+
+Six controlled openings then matched all 41 world/CRT samples from
+1,353 through 4,355 ms. The first discrepancy in those runs is at
+4,430 ms, with 5349/350575750 in native and 17176/1125671235 in Windows.
+
+At 4,430 ms both engines consumed the same first twelve Gaia draws.
+Dewback 2045 was walking under task 610 with its actor command unset.
+Windows renewed its secondary timer: it had been 1,200 ms since the
+previous renewal and its interval was 1,053 ms. Native skipped the poll
+while it was walking. With the timer polled on Gaia's selected turn
+during wildlife point movement, six controlled runs matched all 47
+sampled world and CRT pairs from 1,353 through 4,805 ms. At 4,880 ms
+the first differing pair is native 24555/3756747057 against Windows
+24503/3753322849.
+
+### Seed 2 — first carbon from the shared tree
+
+A new Windows collision capture identifies why the two workers finish
+their movement at different times. At the 8,485 ms check, worker 1957's
+swept footprint intersects both tree 2068 and worker 1958. Worker 1958
+intersects only the tree and completes immediately. On the next check,
+1957 also intersects only the tree and completes. Its 0.0600-tile
+movement is visible between the 8,560 and 8,635 ms samples. Windows
+credits 0.02925 carbon to 1958 at 8,785 ms and to 1957 at 8,860 ms.
+
+In three of six additional native starts the two workers chose the same
+tree, and both received carbon at 8,785 ms. In the other three, 1958
+chose tree 2069, so its timing measures a different assignment. Applying
+the Windows swept-box test to the two native positions produces two
+contacts at the segment start. Applying it to the Windows positions
+reproduces the two different collision lists. The earlier approach
+leaves worker 1958 about 0.000038 tile away from its Windows coordinate
+on each axis. Reproducing that corner matters to the route result.
+
+In all six four-minute reruns with the RNG-checked opening, P3 placed
+its first Power Core at (13.5,85.5). Windows ordered it at (11.5,88.5)
+at 199.713 s. P2 selected (46.5,16.5) five times and (43.5,16.5)
+once. Windows ordered P2's at (40.5,14.5) at 195.283 s. Every native
+Power Core in these runs started earlier than its Windows counterpart.
+This provides a repeatable building-placement comparison after the
+more variable Food Processing Center.
+
+| Final seed 2 comparison | P2 first Food Processing Center | P3 first Food Processing Center | Winner | Finish |
+|---|---|---|---|---:|
+| Clone Campaigns recording | (37,14) at 61.640 s | (4,83) at 61.565 s | P3 | 1:05:20.267 |
+| Native, recorded clock intervals | (37,13) at 61.715 s | (4,83) at 61.565 s | P3 | 1:25:04.888 |
+| Native, RNG-checked opening | (37,14) at 61.642 s | (4,83) at 61.567 s | P2 | 43:19.297 |
+
+Both native runs retained the original second-prefab sites. The recorded
+clock run repeated intervals after the Windows recording ended and
+finished 19:44.621 later, with 6,869 landed attacks. The controlled
+opening finished 22:00.970 earlier, with 2,422 landed attacks. The
+loser's Command Center was destroyed in each game. These results
+establish opening callback parity over the sampled interval only. The
+full skirmish suite passed all 137 groups. The desktop smoke test
+verified the menus, 60 rendered frames, sound effects and streamed
+music using SDL's dummy drivers. The Windows traces, CPU replay logs
+and collision comparison are local in `seed2-sprites-3305-2026-11-25`.
