@@ -32,6 +32,20 @@
     check(std::find(remainingFoundations.begin(),remainingFoundations.end(),foundation)==remainingFoundations.end() &&
           game.objectActive(foundation) && status(2,70,42,42)==1,
           "Actual completion callback retains the original planned-position record");
+    // The existing prefab is at original (22,42). All four integer sites touch its edge;
+    // the master's half-tile probe overlaps it only from the negative side of each axis.
+    for(const auto &delta:std::array<std::array<int,2>,4>{{{-2,0},{0,-2},{2,0},{0,2}}}) {
+        swgb::AiBuildSearch site;
+        site.grid.emplace(64,10);
+        site.stage=swgb::AiBuildSearch::Stage::Complete;
+        site.originX=22+delta[0];site.originY=42+delta[1];
+        float x=-1,y=-1;
+        const int result=game.chooseAiPrefabPositionForTesting(2,assets.dat().civs[1].units[70],x,y,&error,&site,1000);
+        if(delta[0]<0 || delta[1]<0)
+            check(result==0 && x==-1 && y==-1,"Half-tile master probe rejects the adjacent prefab overlap");
+        else
+            check(result==1 && x==42+delta[1] && y==42-delta[0],"Clear half-tile probe returns the snapped build order");
+    }
     check(game.damageObjectForTesting(foundation,100000) && status(2,70,42,42)==1,
           "Ordinary death does not delete planned-position history");
     check(game.transferObjectForTesting(1,1) && status(1,109,home[0],home[1])==1 && status(2,109,home[0],home[1])==1,

@@ -29,6 +29,29 @@ int main() {
     };
     run(1,0,0,0,0);run(1,1,0,0,0);run(2,0,0,0,0);run(3,0,0,0,0);
     run(1,0,1,0,0);run(1,0,2,0,0);run(1,0,0,1,0);run(1,0,3,0,0);run(1,0,0,0,1);
+    // Two legal prefab footprints score 480 and lie at squared distance 10 from the center.
+    const auto tiedPrefabs=[](int tieDraw,bool allowSecond) {
+        const P first{4,6}, second{8,10};
+        int draws=0;
+        std::vector<P> checked;
+        const auto site=swgb::aiScanPrefabPlacement(16,16,0,0,15,15,7,7,2,
+            [&](int x,int y) {
+                for(auto [cx,cy]:{first,second})
+                    if(x>=cx-1 && x<=cx && y>=cy-1 && y<=cy)return 120;
+                return 255;
+            },[&]{++draws;return tieDraw;},[](int,int){return false;},
+            [&](float x,float y) {
+                checked.emplace_back(int(x),int(y));
+                return checked.back()==first || allowSecond;
+            });
+        const bool trySecond=tieDraw%2!=0;
+        assert(draws==1 && site.score==480);
+        assert(checked==(trySecond?std::vector<P>{first,second}:std::vector<P>{first}));
+        assert(P(site.x,site.y)==(trySecond && allowSecond?second:first));
+    };
+    tiedPrefabs(452,true);
+    tiedPrefabs(6703,true);
+    tiedPrefabs(6703,false);
     // 589740 always scans the first column. A deadline of 1000 at time 1000
     // saved best (2,2), score 1 and next column 3 in the original control.
     swgb::AiBuildScan scan;

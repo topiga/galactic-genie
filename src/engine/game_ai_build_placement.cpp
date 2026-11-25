@@ -92,8 +92,7 @@ int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit 
     if(!std::isfinite(powerRadius) || !std::isfinite(specialRadius))
         return unsupported("invalid player placement attributes");
     if(const auto preset=state.buildPositions.consumePreset(unit.id)) {
-        // Original stored coordinates return at+.5; use the same explicitly
-        // native final-centre snapping as the fresh scanner below.
+        // Presets use the same final foundation snapping as a fresh scan.
         const float offset=int(widthFloat)%2?.5f:0.f;
         x=float(preset->y)+offset;y=float(mapSize_)-(float(preset->x)+offset);
         return 1;
@@ -251,11 +250,8 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
                 const size_t tile=size_t(mapSize_-1-tx)*mapSize_+ty;
                 return tile<exploredTiles_.size() && (exploredTiles_[tile]&sightMask);
             }))return false;
-            // shortcut: Native collision validation uses the final snapped
-            // center; the original master callback receives(x+.5,y+.5).
-            const float offset=width%2?.5f:0.f;
-            const float nx=float(int(oy))+offset,ny=float(mapSize_)-(float(int(ox))+offset);
-            return placementValid(unit,nx,ny);
+            // 589d81 validates the half-tile center before the final foundation is snapped.
+            return placementValid(unit,oy,float(mapSize_)-ox);
         },[&](int ox,int oy,int radius) {
             return state.buildPositions.plannedNearby(unit.id,ox,oy,radius);
         },search.scan,[&]{return timed && aiHostMilliseconds()-start>=budget;});
