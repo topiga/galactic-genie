@@ -116,6 +116,30 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
                   position[0] == start[0] && std::abs(position[1] - start[1] - .00085f*movingMilliseconds[frame]) < .00001f,
                   "Wildlife prepares, walks to footprint range, and retires on the next frame");
         }
+        // A three-tile diagonal keeps task 610 walking across a secondary-clock deadline.
+        constexpr uint32_t longWanderSeed = 224;
+        for (int tick = 0; tick < 100 && game.tacticalMovementStateForTesting(wildlife.spawnId) < 0; ++tick) {
+            game.seedLegacyRandomForTesting(longWanderSeed);
+            game.update(.075f,{});
+        }
+        check(game.tacticalMovementStateForTesting(wildlife.spawnId) == 3,"Gaia dispatches the next wildlife move");
+        bool renewedWhileWalking = false;
+        for (int tick = 0; tick < 30 && !renewedWhileWalking; ++tick) {
+            const auto owner = game.selectedActorOwnerForTesting();
+            const auto before = game.idleRandomFieldsForTesting(wildlife.spawnId);
+            const auto wasWalking = game.tacticalMovementStateForTesting(wildlife.spawnId) == 4;
+            game.seedLegacyRandomForTesting(longWanderSeed);
+            game.update(.075f,{});
+            const auto after = game.idleRandomFieldsForTesting(wildlife.spawnId);
+            if (!wasWalking || game.tacticalMovementStateForTesting(wildlife.spawnId) != 4) continue;
+            if (after[0] == before[0]) continue;
+            uint32_t rng = longWanderSeed;
+            check(owner == 0 && after[0]-before[0] >= before[1] &&
+                  after[1] == 750 + swgb::genieRandomDraw(rng)%500,
+                  "Active wildlife move renews an expired secondary interval on its Gaia turn");
+            renewedWhileWalking = true;
+        }
+        check(renewedWhileWalking,"Wildlife polls its secondary timer during movement before reaching its destination");
     }
     for(int prototype:{349,217,66,102,285,833,1365,1129,1249,83,293,550,109}) {
         auto wooded=scenario;

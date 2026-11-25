@@ -17089,7 +17089,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             if (o.idleAcquisition.secondaryThreshold) {
                 // Workers override the base callback. Explore (705/605) polls while its child walks.
                 const bool secondary = player ? (idle || herdApproach || o.exploration) && !isWorker(o) :
-                    idle && o.unit->cls != 28 && o.unit->speed > 0 &&
+                    (idle || (wildlife && o.tacticalMovement.present)) &&
+                    o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || !o.idleAcquisition.threshold);
                 if (secondary)
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
