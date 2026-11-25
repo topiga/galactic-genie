@@ -1,9 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-// Native continuous-collision regression, not original pathfinder parity.
+#include "../src/engine/local_obstacle_path.h"
+// Native continuous-collision and original local-waypoint checks.
 // Real siege-duel positions plus a mirrored copy. The orthogonal local-grid
 // samples are blocked, but a diagonal between circular footprints is clear.
 [[gnu::noinline]] static void circularObstacleDetourChecks(swgb::Assets &assets) {
+    {
+        // The same original 2085/2084 approach returned no local path to the
+        // coarse tile, then a corner when the child requested the Command Center.
+        const std::array<float, 2> blocker{16.3970394f, 82.4794083f};
+        const std::array<float, 2> start{17.1467152f, 82.7678757f};
+        const std::array<float, 2> commandCenter{14, 82};
+        const auto corner = swgb::localObstacleCorner(start, commandCenter, blocker, 0.7f);
+        check(corner && std::abs((*corner)[0]-17.09704f) < 1e-5f &&
+              std::abs((*corner)[1]-81.77941f) < 1e-5f,
+              "Bantha follows the near face to the original local waypoint");
+        check(!swgb::localObstacleCorner(start, {16.5f, 82.5f}, blocker, 0.7f),
+              "Bantha gets no corner route to an enclosed coarse endpoint");
+        // This separate Windows contact supplies the observed start and upper
+        // corner. The requested center is the route goal in this regression.
+        const auto upper = swgb::localObstacleCorner({16.9610043f, 83.2683563f},
+                                                     commandCenter, blocker, 0.7f);
+        check(upper && std::abs((*upper)[0]-15.69704f) < 1e-5f &&
+              std::abs((*upper)[1]-83.17941f) < 1e-5f,
+              "Bantha skips the projected midpoint and takes the upper corner");
+    }
     for (int direction : {1, -1}) for (int type : {307, 993, 713})
         for (bool convoy : {false, true}) {
         if (convoy && type != 713) continue;
