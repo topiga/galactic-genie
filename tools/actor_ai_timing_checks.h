@@ -152,6 +152,24 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
                   "The human Command Center polls its secondary timer before its scheduled target lookup");
         }
 
+        auto scout = troop;
+        scout.unitId = 550;
+        opening.units = {scout};
+        check(game.initScenario(opening, &error, 2, 474), error.c_str());
+        check(game.issueExploreForTesting(scout.spawnId,26.f,26.f), "Scout accepts a distant exploration order");
+        bool renewedWhileMoving = false;
+        for (uint32_t step = 1; step <= 30 && !renewedWhileMoving; ++step) {
+            const auto before = game.idleRandomFieldsForTesting(scout.spawnId);
+            const auto pos = game.objectPosition(scout.spawnId);
+            game.update(.075f, {});
+            if (game.objectPosition(scout.spawnId) != pos &&
+                game.explorationChildStatusForTesting(scout.spawnId) == int(swgb::GenieMovementStatus::Active) &&
+                step * 75 >= before[0] + before[1] &&
+                game.idleRandomFieldsForTesting(scout.spawnId)[0] == step * 75)
+                renewedWhileMoving = true;
+        }
+        check(renewedWhileMoving, "The exploration movement child keeps the actor secondary timer running");
+
         opening.units = {herd};
         check(game.initScenario(opening, &error), error.c_str());
         bool deferred = false, refreshed = false;

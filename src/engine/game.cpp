@@ -17042,7 +17042,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             // A captured herd can walk home with its actor-AI command and task both unset.
             const bool herdApproach = o.unit->cls == 1 && o.state == State::Walk &&
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
-            if ((o.state == State::Idle || herdApproach) && !isWorker(o))
+            // Explore (command 705, task 605) also polls the timer while its movement child walks.
+            if ((o.state == State::Idle || o.exploration || herdApproach) && !isWorker(o))
                 o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
             if (aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human)
                 o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(player)),legacyRandomState_);
