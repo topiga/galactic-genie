@@ -40,10 +40,16 @@
     constexpr float step = .075f;
     const float initialHealth = game.objectHitPoints(site);
     auto previous = game.objectPosition(builder);
+    std::array<float,2> lastAnimation{}, arrivalAnimation{};
     for (int tick = 0; tick < 800 && game.objectHitPoints(site) == initialHealth; ++tick) {
         previous = game.objectPosition(builder);
+        arrivalAnimation = lastAnimation;
+        lastAnimation = game.objectAnimationForTesting(builder);
+        game.seedLegacyRandomForTesting(12345678u);
         game.update(step,{});
     }
+    check(arrivalAnimation[0] > 0 && arrivalAnimation[1] > 0,
+          "Builder initializes the standing sprite phase on arrival before crediting work");
     const float firstGain = game.objectHitPoints(site) - initialHealth;
     check(game.objectPosition(builder) == previous &&
           std::abs(firstGain - step * game.objectMaxHitPoints(site) / game.constructionDurationForTesting(site)) < .001f,

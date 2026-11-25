@@ -17211,7 +17211,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             const Object *resource = findObject(o.gatherTargetId);
             if (resource && gatherClass(*resource) == 31) return false;
         }
+        const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
+        const int walkingGraphic = approachingFoundation ? objectGraphic(o,*o.unit) : -1;
         const bool finished = updateMovement(o);
+        if (approachingFoundation && o.state == State::Idle) {
+            const auto *foundation = findObject(o.constructionTargetId);
+            const int standingGraphic = objectGraphic(o,*o.unit);
+            if (foundation && standingGraphic != walkingGraphic &&
+                withinInteractionRange(o,*foundation,o.pathGoalClearance,0.f))
+                resetObjectGraphicAnimation(o,standingGraphic);
+        }
         if (o.herdMove == HerdMove::Following && o.state != State::Walk)
             o.herdMove = HerdMove::None;
         return finished;
