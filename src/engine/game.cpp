@@ -16893,7 +16893,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 if (moved || (friendlyWalker && !mutual && other->blockedTime < 0.3f)) {
                     // handled above
                 } else {
-                if (!(o.herdMove==Object::HerdMove::Following && other->unit->cls==1) &&
+                // A Gaia wander may wait for another animal. The original collision
+                // callback can delay a walking blocker, but gives an idle one no new path.
+                const bool wildlifeContact = o.player==0 && o.unit->cls==60 &&
+                    o.tacticalMovement.present && other->unit->cls==60;
+                if (!wildlifeContact && !(o.herdMove==Object::HerdMove::Following && other->unit->cls==1) &&
                     other->state == State::Idle && !other->moveGoalActive &&
                     other->player == o.player && other->unit->speed > 0 &&
                     !other->attackTargetId && !other->gatherTargetId &&

@@ -141,6 +141,33 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(renewedWhileWalking,"Wildlife polls its secondary timer during movement before reaching its destination");
     }
+    for (bool blockerFirst : {true,false}) {
+        auto blocker = troop;
+        blocker.unitId = 1249;
+        blocker.player = 0;
+        blocker.spawnId = blockerFirst ? 20 : 21;
+        blocker.x = 14.5f;
+        blocker.y = 16.5f;
+        auto mover = blocker;
+        mover.spawnId = blockerFirst ? 21 : 20;
+        mover.x += 1.f;
+        auto clearing = scenario;
+        clearing.units = {blocker,mover};
+        clearing.nextUnitId = 22;
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto parked = game.objectPosition(blocker.spawnId);
+        const auto start = game.objectPosition(mover.spawnId);
+        const auto initialTimer = game.idleRandomFieldsForTesting(blocker.spawnId);
+        check(game.queueTacticalMoveForTesting(mover.spawnId,start[0]-2.f,start[1]+3.f,.5f),
+              "Send Gaia wildlife across an idle neighbor's footprint");
+        for (int i=0;i<24;++i) {
+            game.update(.075f,{});
+            check(game.objectPosition(blocker.spawnId)==parked,"Wildlife contact leaves the idle neighbor in place");
+        }
+        check(game.objectPosition(mover.spawnId)!=start &&
+              game.idleRandomFieldsForTesting(blocker.spawnId)[0]!=initialTimer[0],
+              "The moving animal keeps its order and the stationary neighbor renews its actor timer");
+    }
     // 5b2a10 renews the predator timer before its worker-first target search.
     for (bool hasWorker:{false,true}) {
         auto predator=troop;predator.unitId=1129;predator.spawnId=2;predator.player=0;
