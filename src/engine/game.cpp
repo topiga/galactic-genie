@@ -11993,7 +11993,7 @@ void Game::updateAttackGround(
             : 1.5f;
 }
 
-void Game::updateAttack(Object &source, float dt) {
+void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledScan) {
     source.attackCooldown = std::max(0.0f, source.attackCooldown - dt);
     if (source.volleyRemaining > 0) {
         std::uniform_real_distribution<float> r01(0, 1);
@@ -12014,26 +12014,15 @@ void Game::updateAttack(Object &source, float dt) {
         }
     }
     source.attackRepathTime -= dt;
-    // shortcut: Owner admission covers idle scans; queued actor messages and tactical tasks remain native.
-    const bool originalIdleClock = source.idleAcquisition.threshold != 0 &&
-        source.unit->cls != 1 && source.unit->cls != 60 && source.unit->cls != 28;
-    bool idleScan = false;
-    if (originalIdleClock && actorOwnerSchedule_.selected == uint32_t(source.player)) {
-        const bool idle = !source.attackTargetId && !source.attackGroundActive &&
-            source.state == State::Idle && !source.moveGoalActive && !source.pointMovement.present && !source.exploration;
-        idleScan = source.idleAcquisition.advance(actorOwnerSchedule_.delta(uint32_t(source.player)),idle);
-    } else if (!originalIdleClock) source.autoAcquireTime -= dt;
+    if (!scheduledScan.has_value()) source.autoAcquireTime -= dt;
     if (source.attackGroundActive) {
         updateAttackGround(source, dt);
         return;
     }
     if (!source.attackTargetId) {
-        if (originalIdleClock ? idleScan : source.autoAcquireTime <= 0) {
-            if (!originalIdleClock) source.autoAcquireTime =
+        if (scheduledScan.value_or(source.autoAcquireTime <= 0)) {
+            if (!scheduledScan.has_value()) source.autoAcquireTime =
                 0.45f + (source.spawnId % 5) * 0.04f;
-            // 41a150 saves a draw around the Command Center lookup, including empty searches.
-            if (idleScan && source.unit->type == dat::UT_Building && source.unit->cls == 18)
-                legacyRandomState_ = genieRandomDraw(legacyRandomState_);
             acquireAutomaticTarget(source);
         }
         if (!source.attackTargetId) return;
@@ -17065,6 +17054,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             o.exploration->update(o.explorationChild.status == GenieMovementStatus::Completed ? 1 : 3);
             o.explorationChild.cancel();
         }
+        std::optional<bool> scheduledScan;
+        if (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28)
+            scheduledScan = false;
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
             if (o.exploration && o.exploration->destinationRequestPending) {
@@ -17103,6 +17095,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                     } else {
                         updateWildlifeWander(o);
                     }
+                }
+                if (scheduledScan.has_value()) {
+                    const bool canScan = actorIdle && !o.attackGroundActive;
+                    scheduledScan = o.idleAcquisition.advance(delta, canScan);
+                    // 419ad8 dispatches the Command Center lookup before 419ae6 polls sight.
+                    if (*scheduledScan && o.unit->type == dat::UT_Building && o.unit->cls == 18)
+                        legacyRandomState_ = genieRandomDraw(legacyRandomState_);
                 }
                 if (player && aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human)
                     o.idleAcquisition.updateSight(delta,legacyRandomState_);
@@ -17209,7 +17208,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             o.attackGroundActive = false;
             o.attackShotPending = false;
         } else if (!o.healTargetId && !o.conversionTargetId) {
-            updateAttack(o, dt);
+            updateAttack(o, dt, scheduledScan);
         }
         if (!o.active) return false;
         if (preparingHerd || tacticalAtStart) return false;

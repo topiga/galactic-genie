@@ -390,6 +390,34 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
             check(game.idleRandomFieldsForTesting(worker.spawnId) == initial,
                   "Idle worker controller preserves its secondary timer beyond the deadline");
         }
+        auto center = worker;
+        center.unitId = 109;
+        opening.units = {center};
+        check(game.initScenario(opening, &error, 2, 474), error.c_str());
+        const auto [offset, secondary, primary] = game.idleRandomFieldsForTesting(center.spawnId);
+        swgb::GenieTroopIdleClock clock;
+        clock.initialOffset = offset;
+        clock.secondaryThreshold = secondary;
+        clock.threshold = primary;
+        bool coincided = false;
+        for (uint32_t step = 1; step <= 600 && !coincided; ++step) {
+            auto state = *game.worldCheckpointForTesting();
+            state = swgb::genieRandomDraw(state); // P1
+            if (game.selectedActorOwnerForTesting() == 2) {
+                clock.updateSecondary(step*75, state);
+                const bool lookup = clock.advance(225, true);
+                if (lookup) state = swgb::genieRandomDraw(state);
+                coincided = lookup && clock.sightElapsed+225 > clock.sightInterval;
+                clock.updateSight(225, state);
+            }
+            state = swgb::genieRandomDraw(state); // P2
+            state = swgb::genieRandomDraw(state); // Auxiliary pass
+            const auto world = swgb::genieRandomDraw(state);
+            game.update(.075f, {});
+            check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
+                  "Computer Command Center checks its target before reporting sight on the same owner turn");
+        }
+        check(coincided, "The Command Center test crosses both acquisition and sight deadlines together");
     }
     auto second=troop;second.spawnId=2;second.player=2;second.x=20;second.y=20;
     scenario.units.push_back(second);scenario.nextUnitId=3;

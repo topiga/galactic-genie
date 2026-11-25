@@ -1683,7 +1683,7 @@ private:
     void retryAttackApproach(Object &source);
     float automaticAcquisitionRadius(const Object &source) const;
     float automaticPursuitLeash(const Object &source) const;
-    void updateAttack(Object &source, float dt);
+    void updateAttack(Object &source, float dt, std::optional<bool> scheduledScan);
     void updateAttackGround(
         Object &source, float dt);
     bool attackReleaseReady(
