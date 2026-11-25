@@ -71,6 +71,9 @@ static void objectSleepReferenceChecks(swgb::Assets &assets) {
     check(postAttack.objectFelled(timber) && postAttack.objectTaskReferencesForTesting(timber)==2,
           "State4 retains parent and newly created movement child even in range");
     postAttack.update(.1f,{});
+    check(postAttack.objectTaskReferencesForTesting(timber)==2 && postAttack.objectCarriedAmount(finisher)==0.f,
+          "Completed movement child retains its reference until the parent runs again");
+    postAttack.update(.1f,{});
     check(postAttack.objectTaskReferencesForTesting(timber)==1 && postAttack.objectCarriedAmount(finisher)==0.f,
           "Movement completion releases child before entering state6, without gathering");
     postAttack.update(.1f,{});
