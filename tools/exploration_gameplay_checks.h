@@ -57,6 +57,12 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(hash == cacheHashes[level], "Original coarse connectivity and subdivision flags");
     }
+    const auto depotGrid=swgb::buildCoarsePathGrid(32,[](int x,int y) {
+        return !(x>=12 && x<16 && y>=8 && y<12) && !(x>=1 && x<5 && y>=25 && y<29);
+    });
+    check(swgb::coarseTargetRoute(depotGrid,27,25,14,10,2.35f)==Tiles{{25,23},{23,20},{19,15},{16,10}} &&
+          swgb::coarseTargetRoute(depotGrid,1,10,14,10,2.35f)==Tiles{{8,10},{14,12}},
+          "Coarse livestock routes cross the original block edges and approach the depot from either side");
     check(swgb::openTargetRoute(120,27,97,16,82,14,82,2,2)==Tiles{{16,86},{16,84},{15,83}},
           "Original 2031 route reaches the first occupied Command Center tile");
     check(swgb::openTargetRoute(32,25,3,16,10,14,10,2,2)==Tiles{{18,10},{16,10}} &&

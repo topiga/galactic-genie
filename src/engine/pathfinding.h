@@ -14,7 +14,7 @@
 //
 // The original searches a 4-level quadtree of 1/2/4/8-tile blocks and emits
 // waypoints where the straight line to the next block crosses a block edge.
-// Native uses a flat search for obstructed paths. The local point planner
+// Native also retains a flat region search for obstructed paths. The local point planner
 // below retains changes of direction on open ground.
 #pragma once
 
@@ -47,6 +47,10 @@ struct CoarsePathGrid {
 
 // Original map axes. A passable tile has suitable terrain and no static obstruction.
 CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> &passable);
+
+// Ordered tile centres for a zero-range approach to a footprint, excluding the start.
+std::vector<std::array<int,2>> coarseTargetRoute(const CoarsePathGrid &grid, int sx, int sy,
+                                                  float targetX, float targetY, float radius);
 
 struct PathGoal {
     float x = 0, y = 0;         // target centre (world tiles)

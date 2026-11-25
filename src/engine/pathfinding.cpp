@@ -5,6 +5,8 @@
 #include <cmath>
 #include <limits>
 #include <queue>
+#include <optional>
+#include <set>
 
 namespace swgb {
 
@@ -170,6 +172,168 @@ CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> 
         childSide = side;
     }
     return grid;
+}
+
+// Block coordinates and direction bits use the original map axes.
+std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, int sx, int sy, float targetX,
+                                                  float targetY, float radius) {
+    constexpr unsigned representative = 0x20, subdivided = 0x40;
+    using Block = std::array<int, 3>;
+    const auto inside = [&](int x, int y) { return x >= 0 && y >= 0 && x < grid.size && y < grid.size; };
+    if (!(std::isfinite(radius) && radius >= 0 && targetX >= 0 && targetY >= 0 && targetX < grid.size && targetY < grid.size))
+        return {};
+    if (!inside(sx, sy)) return {};
+    const auto at = [&](Block block) { return grid.at(block[0], block[1], block[2]); };
+    const auto inGoal = [&](Block block) {
+        const int width = 1 << block[2], bx = block[0] * width, by = block[1] * width;
+        if (bx > std::trunc(double(targetX) + radius) || by > std::trunc(double(targetY) + radius) || bx + width <= std::trunc(double(targetX) - radius) ||
+            by + width <= std::trunc(double(targetY) - radius))
+            return false;
+        for (int x = bx; x < std::min(grid.size, bx + width); ++x)
+            for (int y = by; y < std::min(grid.size, by + width); ++y) {
+                if (!(grid.at(x, y, 0).edges & 15)) continue;
+                float dx = std::max(0.f, std::abs(x + .5f - targetX) - radius);
+                float dy = std::max(0.f, std::abs(y + .5f - targetY) - radius);
+                if (dx * dx + dy * dy <= .25f) return true;
+            }
+        return false;
+    };
+    const int gx = int(targetX), gy = int(targetY);
+    // Descend the admitted block. The original scores positive offsets on each axis.
+    const auto terminal = [&](Block block) -> std::array<int, 2> {
+        if (grid.at(gx, gy, 0).edges & 15) return {gx, gy};
+        while (block[2] > 0) {
+            const int k = block[2] - 1, x = block[0] * 2, y = block[1] * 2;
+            int best = std::numeric_limits<int>::max();
+            block = {x, y, k};
+            for (int i = x; i <= x + 1; ++i)
+                for (int j = y; j <= y + 1; ++j) {
+                    if (!inside(i << k, j << k)) continue;
+                    const auto c = grid.at(i, j, k);
+                    if (!(c.edges & 15) || (c.flags & 15) == 15) continue;
+                    const int dist = std::max(0, (gx >> k) - i) + std::max(0, (gy >> k) - j);
+                    if (dist < best) {
+                        best = dist;
+                        block = {i, j, k};
+                    }
+                }
+        }
+        return {block[0], block[1]};
+    };
+    Block start{};
+    for (int k = 3; k >= 0; --k) {
+        start = {sx >> k, sy >> k, k};
+        if (k == 0 || (at(start).flags & representative)) break;
+    }
+    if (!(at(start).edges & 15)) return {};
+    if (inGoal(start)) return {terminal(start)};
+    struct Node {
+        Block block;
+        int px, py, parent, entry;
+        bool turned;
+        float cost;
+    };
+    std::vector<Node> nodes{{start, sx, sy, -1, 0, false, 0}};
+
+    // Each transition crosses a shared block side. Aim from the last emitted tile
+    // toward the crossing two parents ahead (499240 and 499590).
+    const auto crossing = [&](int i, std::array<int, 2> from, std::array<int, 2> toward, bool midpoint) {
+        const auto &node = nodes[i];
+        const Block small =
+            node.block[2] <= nodes[node.parent].block[2] ? node.block : nodes[node.parent].block;
+        const int d = node.entry, axis = (d == 1 || d == 8) ? 1 : 0, other = 1 - axis;
+        const int width = 1 << node.block[2], span = 1 << small[2];
+        const int edge =
+            std::min(grid.size - 1, node.block[axis] * width + ((d == 4 || d == 8) ? width - 1 : 0));
+        const int low = small[other] * span, high = std::min(grid.size - 1, low + span - 1);
+        int aim = from[other];
+        const int along = toward[axis] - from[axis];
+        if (midpoint)
+            aim = low + span / 2;
+        else if (along && ((d == 1 || d == 2) ? edge <= from[axis] : edge >= from[axis]))
+            aim += (edge - from[axis]) * (toward[other] - from[other]) / along;
+        int bestDistance = std::numeric_limits<int>::max();
+        std::array<int, 2> chosen{-1, -1};
+        for (int t = high; t >= low; --t) {
+            const std::array<int, 2> p = axis ? std::array<int, 2>{t, edge} : std::array<int, 2>{edge, t};
+            const int distance = std::abs(t - aim);
+            if ((grid.at(p[0], p[1], 0).edges & d) && distance < bestDistance) {
+                chosen = p;
+                bestDistance = distance;
+            }
+        }
+        return chosen;
+    };
+    const auto reconstruct = [&](int index) {
+        std::vector<std::array<int, 2>> route{terminal(nodes[index].block)};
+        std::array<int, 2> anchor{gx, gy};
+        while (nodes[index].parent >= 0) {
+            const int parent = nodes[index].parent;
+            const int grandparent = nodes[parent].parent;
+            std::array<int, 2> toward{sx, sy};
+            if (grandparent >= 0 && nodes[grandparent].parent >= 0)
+                toward = crossing(grandparent, {}, {}, true);
+            anchor = crossing(index, anchor, toward, false);
+            if (anchor[0] < 0 || anchor[1] < 0) return std::vector<std::array<int, 2>>{};
+            route.push_back(anchor);
+            index = parent;
+        }
+        std::reverse(route.begin(), route.end());
+        return route;
+    };
+    // Equal scores are inserted before older nodes.
+    std::priority_queue<std::pair<float, int>> open;
+    open.push({0, 0});
+    std::set<Block> closed;
+    while (!open.empty()) {
+        const int index = open.top().second;
+        open.pop();
+        const Node current = nodes[index];
+        if (!closed.insert(current.block).second) continue;
+        const auto [x, y, k] = current.block;
+        const auto admit = [&](auto &&self, Block block, int direction) -> std::optional<int> {
+            if (block[2] < 0 || block[2] > 3 ||
+                !inside(block[0] * (1 << block[2]), block[1] * (1 << block[2])))
+                return {};
+            const auto cell = at(block);
+            if (!(cell.edges & direction)) return {};
+            if (!(cell.flags & representative)) {
+                if (!(cell.flags & subdivided))
+                    return self(self, {block[0] / 2, block[1] / 2, block[2] + 1}, direction);
+                constexpr int faces[] = {3, 5, 10, 12};
+                for (int child = 0; child < 4; ++child)
+                    if (faces[child] & direction) {
+                        auto found =
+                            self(self, {2 * block[0] + child % 2, 2 * block[1] + child / 2, block[2] - 1},
+                                 direction);
+                        if (found) return found;
+                    }
+                return {};
+            }
+            if (closed.count(block)) return {};
+
+            // On alternate orthogonal turns the original prices the diagonal from the parent.
+            const bool turn =
+                current.parent >= 0 && !current.turned && bool(current.entry & 6) != bool(direction & 6);
+            const Node &from = turn ? nodes[current.parent] : current;
+            const int width = 1 << block[2], px = block[0] * width + width / 2,
+                      py = block[1] * width + width / 2;
+            const float cost =
+                (turn ? 1.1 * from.cost : from.cost) + std::hypot(double(px - from.px), double(py - from.py));
+            const float remaining = std::hypot(double(gx - px), double(gy - py));
+            nodes.push_back({block, px, py, index, direction, turn, cost});
+            if (inGoal(block)) return int(nodes.size() - 1);
+            open.push({-(cost + remaining), int(nodes.size() - 1)});
+            return {};
+        };
+        // Offset, exit edge and opposite entry edge in original expansion order.
+        constexpr int steps[][4] = {{-1, 0, 2, 4}, {1, 0, 4, 2}, {0, -1, 1, 8}, {0, 1, 8, 1}};
+        for (const auto &s : steps)
+            if (at(current.block).edges & s[2]) {
+                if (auto result = admit(admit, {x + s[0], y + s[1], k}, s[3])) return reconstruct(*result);
+            }
+    }
+    return {};
 }
 
 void TilePathfinder::build(int size, const std::function<bool(int, int)> &passable,
