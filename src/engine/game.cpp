@@ -1532,6 +1532,7 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
         if (placement.alive) placeResource(placement.unitId,placement.x,placement.y,placement.facet,nextId);
         ++nextId;
     }
+    const uint32_t objectIdBase=nextId;
     for (const auto &placement:generated.objects)
         placeResource(placement.unitId,placement.x,placement.y,placement.facet,nextId++);
     const uint32_t ownedIdBase=nextId;
@@ -1559,6 +1560,16 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
             cornerElevation_[size_t(y)*(mapSize_+1)+x]=static_cast<uint8_t>(elevationAt(float(x),float(y)));
         lookAt(mapSize_*.5f,mapSize_*.5f);
     }
+    // Replay the object's three recorded constructor draws without advancing the session RNG.
+    auto restoreAnimalClock=[&](const RmsTimberPlacement &placement,uint32_t id) {
+        if(!placement.animalClockSeed) return;
+        if(auto *object=findObject(id)) {
+            uint32_t seed=*placement.animalClockSeed;
+            object->idleAcquisition.threshold=object->idleAcquisition.initializeBase(seed);
+        }
+    };
+    for(size_t i=0;i<generated.objects.size();++i)
+        restoreAnimalClock(generated.objects[i],objectIdBase+uint32_t(i));
     for (size_t index=0;index<generated.ownedObjects.size();++index) {
         const auto &placement=generated.ownedObjects[index];
         const auto &unit=assets_.dat().civs[placement.civilization].units[placement.unitId];
@@ -1573,6 +1584,7 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
     }
     for(size_t index=0;index<generated.resourcesAfterOwned.size();++index) {
         const auto &placement=generated.resourcesAfterOwned[index];
+        restoreAnimalClock(placement,resourceIdBase+uint32_t(index));
         recordStartupResources(assets_.dat().civs[placement.owner?playerCivilizations[placement.owner-1]:0].units[placement.unitId],placement.owner);
         if(auto *object=findObject(resourceIdBase+uint32_t(index))) {
             if(placement.annexParentIndex!=UINT32_MAX)object->annexParentId=resourceIdBase+placement.annexParentIndex;

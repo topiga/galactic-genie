@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 #include "rms_player_starts.h"
@@ -35,6 +36,7 @@ struct RmsTimberPlacement {
     float heightAboveGround=0;
     uint8_t pendingFoundation=255;
     uint32_t annexParentIndex=UINT32_MAX; // Index in resourcesAfterOwned; RMS emits annexes explicitly.
+    std::optional<uint32_t> animalClockSeed{};
 };
 // One original ungrouped unit348 row, default modifiers, on a flat map.
 // Occupied tiles represent verified centered, half-tile scenery footprints.
