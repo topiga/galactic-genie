@@ -5338,6 +5338,8 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                 gatherTask(o, *visualUnit);
             if (o.resourcePreparationState == 12 && visualUnit->attackGraphic >= 0) {
                 gid = visualUnit->attackGraphic;
+            } else if (o.resourcePreparationState == kPostFellingMovePending && task && task->actionType == 110) {
+                gid = visualUnit->standingGraphic[0];
             } else if (task) {
                 if (task->workingGraphic >= 0)
                     gid = task->workingGraphic;
@@ -8149,7 +8151,9 @@ void Game::updateGathering(Object &worker, float dt) {
                 worker.resourcePreparationState = kPostFellingMovePending;
                 // Original state4 constructs a movement child even when already beside the tree.
                 setTaskReference(worker.gatherChildReference,resource->spawnId);
-                worker.animTime = 0.f; worker.initialFrame = 0;
+                // Finishing the attack child restores the worker role's standing sprite (40192b).
+                if (role.unit.attackGraphic != role.unit.standingGraphic[0])
+                    resetObjectGraphicAnimation(worker,role.unit.standingGraphic[0]);
                 return;
             }
         }

@@ -20,9 +20,14 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
             check(game.objectHitPoints(tree)==50.f,"Pause freezes felling animation and damage");
         }
     }
+    game.seedLegacyRandomForTesting(20475);
     game.update(.1f,{});
     check(game.objectFelled(tree) && game.objectActive(tree),
           "Target owner admits felling on its next update without deleting the resource");
+    const auto releaseAnimation=game.objectAnimationForTesting(worker);
+    check(std::abs(releaseAnimation[0]-1.4f)<.0001f &&
+          std::abs(releaseAnimation[1]-.931602f)<.0001f,
+          "Releasing the felling attack initializes the forester's standing frame and replay delay");
     check(game.objectTaskReferencesForTesting(tree)==2,
           "Completed attack is replaced by a movement child retaining its own tree reference");
     game.update(.1f,{});
