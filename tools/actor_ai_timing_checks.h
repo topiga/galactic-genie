@@ -88,6 +88,35 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     check(scanned,"Integration crosses at least one idle scan");
     const auto before=game.idleClockForTesting(1);const auto owner=game.selectedActorOwnerForTesting();game.updatePaused(3,{});
     check(game.idleClockForTesting(1)==before&&game.selectedActorOwnerForTesting()==owner,"Pause freezes actor clock and owner scheduling");
+    {
+        auto clearing = scenario;
+        auto wildlife = troop;
+        wildlife.unitId = 1364;
+        wildlife.player = 0;
+        wildlife.x = wildlife.y = 16.5f;
+        clearing.units = {wildlife};
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto start = game.objectPosition(wildlife.spawnId);
+        for (int step = 0; step < 100 && game.tacticalMovementStateForTesting(wildlife.spawnId) < 0; ++step) {
+            game.seedLegacyRandomForTesting(0x1e7b7a26); // Isolate the successful Windows wander draw.
+            game.update(.075f,{});
+        }
+        check(game.tacticalMovementStateForTesting(wildlife.spawnId) == 3 &&
+              game.objectPosition(wildlife.spawnId) == start &&
+              game.pointMovementDestinationForTesting(wildlife.spawnId) == std::array<float,2>{start[0],start[1]+1.f},
+              "Wildlife installs task 610 at its current position on the dispatch frame");
+        // Clone Campaigns frames following 4,730 ms. Four displacements bring the footprint into range.
+        const int milliseconds[] = {75,75,76,75,75,75};
+        const int movingMilliseconds[] = {0,75,151,226,301,301};
+        const int actionState[] = {4,4,4,4,1,-1};
+        for (int frame = 0; frame < 6; ++frame) {
+            game.update(milliseconds[frame]*.001f,{});
+            const auto position = game.objectPosition(wildlife.spawnId);
+            check(game.tacticalMovementStateForTesting(wildlife.spawnId) == actionState[frame] &&
+                  position[0] == start[0] && std::abs(position[1] - start[1] - .00085f*movingMilliseconds[frame]) < .00001f,
+                  "Wildlife prepares, walks to footprint range, and retires on the next frame");
+        }
+    }
     for(int prototype:{349,217,66,102,285,833,1365,1129,1249,83,293,550,109}) {
         auto wooded=scenario;
         auto tree=troop;tree.unitId=prototype;tree.player=(prototype==83 || prototype==293 || prototype==550 || prototype==109)?1:0;tree.spawnId=2;
@@ -134,6 +163,19 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         game.update(0,{});
         check(game.worldCheckpointForTesting()==checkpoint,
               "Gaia updates before nearby troops capture its herd on the first world step");
+
+        check(game.initScenario(opening, &error, 2, 474), error.c_str());
+        game.update(.075f, {});
+        const auto inherited = game.idleClockForTesting(herd.spawnId);
+        check(game.objectPlayer(herd.spawnId) == 1 && inherited[0] == 75,
+              "Captured Bantha keeps the first Gaia turn in its idle timer");
+        game.update(.075f, {});
+        check(game.idleClockForTesting(herd.spawnId) == std::array<uint32_t,2>{225,inherited[1]},
+              "New owner adds its accumulated 150 ms without reconstructing the Bantha's timer");
+        check(game.issuePointMoveForTesting(herd.spawnId, 27.f, 27.f), "Captured herd accepts a long move order");
+        for (int step = 0; step < 51; ++step) game.update(.075f, {});
+        check(game.idleClockForTesting(herd.spawnId)[0] > inherited[1],
+              "A moving, explicitly ordered herd accumulates time past its idle lookup deadline");
 
         auto otherHerd = herd;
         otherHerd.spawnId = 4;

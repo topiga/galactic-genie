@@ -1369,6 +1369,7 @@ private:
     void recordStartupResources(const dat::Unit &unit,uint16_t owner);
     bool queueTacticalAttack(Object &actor,const Object &target);
     bool queueTacticalMove(Object &object,float x,float y,float range);
+    void installPointMoveAction(Object &object,float x,float y,float range,uint8_t priority);
     bool issueTacticalMove(Object &object,const TacticalCommandQueue::Order &order);
     bool updateTacticalMovement(Object &object,int previousGraphic);
     void applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> &orders);

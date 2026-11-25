@@ -2705,10 +2705,7 @@ void Game::updateWildlifeWander(Object &animal) {
                                                       legacyRandomState_);
     if (!destination) return;
     const auto [x,y] = *destination;
-    animal.pointMovement.begin(x,y,0.5f);
-    animal.moveAnchorX = x;
-    animal.moveAnchorY = y;
-    animal.moveGoalActive = issueMove(animal,x,y) && animal.state == State::Walk;
+    installPointMoveAction(animal,x,y,0.5f,1); // 5b2510 and command 724 both dispatch through 41d480.
 }
 
 // Return true while the herd action owns this update's movement preparation.
@@ -16494,8 +16491,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 float arrival =
                     std::max(0.20f,
                              collisionRadius(o) * 0.75f);
-                if (o.pointMovement.present && o.pointMovement.clearance > 0.f)
-                    arrival = collisionRadius(o) + o.pointMovement.clearance;
                 if (o.moveGroupId != 0 &&
                     o.pathIndex + 1 >= o.path.size())
                     arrival = 0.10f;
@@ -17044,26 +17039,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             return true;
         }
         if (!o.active) return false;
-        if (player == 0 && actorOwnerSchedule_.selected == 0 && !o.hidden) {
-            const bool idle = o.state == State::Idle;
-            const bool baseAnimal = o.unit->cls == 1 || o.unit->cls == 60;
-            if (idle && o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
-                // 5b79a0 repeats the relic search on each Gaia turn. 41bc70 restores its saved draw.
-                legacyRandomState_ = genieRandomDraw(legacyRandomState_);
-            } else if (idle && o.unit->cls != 28 && o.unit->speed > 0 &&
-                       (baseAnimal || !o.idleAcquisition.threshold)) {
-                o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
-            }
-            if (baseAnimal && o.idleAcquisition.threshold &&
-                o.idleAcquisition.advance(actorOwnerSchedule_.delta(0), idle)) {
-                if (o.unit->cls == 1) {
-                    // 420da5 dispatches the idle livestock lookup; 419ee0 restores its saved draw.
-                    legacyRandomState_ = genieRandomDraw(legacyRandomState_);
-                } else {
-                    updateWildlifeWander(o);
-                }
-            }
-        }
+        const bool tacticalAtStart = o.tacticalMovement.present;
         using HerdMove = Object::HerdMove;
         const bool preparingHerd = advanceHerdMovement(o);
         if (o.pendingHerdOwnerReset && actorOwnerSchedule_.selected == uint32_t(player)) {
@@ -17075,24 +17051,44 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 o.herdMove = HerdMove::Install;
             }
         }
-        if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&
-            actorOwnerSchedule_.selected==uint32_t(player)) {
-            // Workers override the base idle callback at 5b3df0 and never poll its secondary timer.
-            // A captured herd can walk home with its actor-AI command and task both unset.
-            const bool herdApproach = o.unit->cls == 1 && o.state == State::Walk &&
+        if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
+            const bool idle = o.state == State::Idle;
+            const bool livestock = o.unit->cls == 1;
+            const bool wildlife = !player && o.unit->cls == 60;
+            // The capture return-home child walks while its actor command and task remain unset.
+            const bool herdApproach = livestock && o.state == State::Walk &&
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
-            // Explore (command 705, task 605) also polls the timer while its movement child walks.
-            if ((o.state == State::Idle || o.exploration || herdApproach) && !isWorker(o))
-                o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
-            if (aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human)
-                o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(player)),legacyRandomState_);
+            const bool actorIdle = herdApproach || (idle && !o.moveGoalActive && !o.tacticalMovement.present &&
+                !o.pointMovement.present && !o.attackTargetId && !o.exploration);
+            if (!player && idle && o.unit->type == dat::UT_Creatable && o.unit->cls == 28) {
+                // 5b79a0 repeats the relic search on each Gaia turn. 41bc70 restores its saved draw.
+                legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+            }
+            if (o.idleAcquisition.secondaryThreshold) {
+                // Workers override the base callback. Explore (705/605) polls while its child walks.
+                const bool secondary = player ? (idle || herdApproach || o.exploration) && !isWorker(o) :
+                    idle && o.unit->cls != 28 && o.unit->speed > 0 &&
+                    (livestock || wildlife || !o.idleAcquisition.threshold);
+                if (secondary)
+                    o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
+                const auto delta = actorOwnerSchedule_.delta(uint32_t(player));
+                if ((livestock || wildlife) && o.idleAcquisition.threshold && o.idleAcquisition.advance(delta, actorIdle)) {
+                    if (livestock) {
+                        // 420da5 dispatches the lookup after the secondary poll, including after a transfer.
+                        legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+                    } else {
+                        updateWildlifeWander(o);
+                    }
+                }
+                if (player && aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human)
+                    o.idleAcquisition.updateSight(delta,legacyRandomState_);
+            }
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
-        const bool tacticalAtStart=o.tacticalMovement.present;
         const int previousGraphic=tacticalAtStart?objectGraphic(o,*o.unit):-1;
         // Original4a1a00 runs motion and sprite advancement before409870 advances actions.
         if(tacticalAtStart) {updateMovement(o);updateAnimation(o);}
-        if(updateTacticalMovement(o,previousGraphic))return false;
+        if(tacticalAtStart && updateTacticalMovement(o,previousGraphic))return false;
         o.pointMovement.retire();
         if (o.exploration && o.explorationChild.present &&
             o.explorationChild.status!=GenieMovementStatus::Active) {

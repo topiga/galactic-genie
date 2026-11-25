@@ -19,13 +19,17 @@ bool Game::issueTacticalMove(Object &object,const TacticalCommandQueue::Order &o
        !std::isfinite(order.x) || !std::isfinite(order.y) || !std::isfinite(order.range) ||
        (!unset && (order.x<0 || order.y<0 || order.x>=mapSize_ || order.y>=mapSize_)) || order.range<0)return false;
     stopUnit(object);
-    auto &action=object.tacticalMovement;
-    action.present=true;action.state=3;action.priority=order.flagC;
-    action.destinationX=order.x;action.destinationY=order.y;action.range=order.range;
-    object.pointMovement.begin(order.x,order.y);
-    object.moveAnchorX=order.x;object.moveAnchorY=order.y;
-    object.targetX=order.x;object.targetY=order.y;
+    installPointMoveAction(object,order.x,order.y,order.range,order.flagC);
     return true;
+}
+
+void Game::installPointMoveAction(Object &object,float x,float y,float range,uint8_t priority) {
+    auto &action=object.tacticalMovement;
+    action.present=true;action.state=3;action.priority=priority;
+    action.destinationX=x;action.destinationY=y;action.range=range;
+    object.pointMovement.begin(x,y);
+    object.moveAnchorX=x;object.moveAnchorY=y;
+    object.targetX=x;object.targetY=y;
 }
 
 // Returns true when this admitted owner pass must not run the native Walk provider.
