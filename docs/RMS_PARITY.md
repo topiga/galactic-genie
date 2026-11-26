@@ -10757,3 +10757,70 @@ The unmodified asset-backed suite missed the 900-second idle-opponent
 victory deadline in two runs. A separate diagnostic with a longer deadline
 finished at 906.3 s on the explored map and 790.5 s on the standard map
 and passed all 137 check groups.
+
+### Seed 2, Gaia animal 2044 walking past 2043
+
+Animal 2044 starts at (41.5,29.5) and receives a move toward (38.5,27.5).
+Neighbor 2043 stands at (40.5,29.5). Previously, native let 2044 slide
+past the neighbor and enter its stopping range at 10,361 ms. The switch
+from walking graphic 21 to standing graphic 17 took two random draws.
+The saved Windows trace has zero Gaia draws on that update.
+
+In controls using the original executable's local route solver, the
+first perpendicular candidate is obstructed. The second gives a bend
+at (41.28447,28.32330) after translation into the original map position.
+A mirrored control reverses the accepted side. The native short-route
+solver now uses that bend for a stationary wildlife neighbor at initial
+contact, checks both legs, and continues to check other obstacles. Tests
+cover reversed object IDs and another animal blocking the active route.
+
+At 10,361 ms native now has 2044 walking at (39.73014,27.86373).
+It switches to standing at (39.47037,27.78692) at 10,662 ms. Starting
+at 1,353 ms, 125 consecutive sampled world and CRT RNG pairs agree with
+the saved Windows opening, up from 120. The first unequal pair is at
+10,737 ms. On the independent 1,117-update Windows clock, the first
+difference remains at 8,389 ms. The Windows movement order, the solver
+controls, and the RNG comparisons are independent observations. Running
+the original movement routines on the same translated geometry and clock
+reproduces the 10,662 ms completion. Across all 46 movement updates from
+7,284 ms, the largest native position error against that control is
+0.000071 tile. The original control uses an isolated blocker and a flat map.
+The Windows game itself was unavailable for new position samples.
+
+At 10,737 ms there is a second, independent difference. In the original,
+the point action sends completion event 506 for task 610. The actor consumes
+that event, clears task 610 and then checks its primary timer. Animal 2044
+has 3,302 ms accumulated, a 301 ms owner update and a 3,392 ms threshold,
+so it gets one wander roll on this turn. Running the original callback
+with the matched native input 0x390f474d gives 14,800, a failed wander
+trial. An unfinished move or a timer below the threshold suppresses it.
+Previously, native checked eligibility while the old task was still attached.
+
+Commit 0b0dd75 runs the movement action before the actor callback for Gaia
+wildlife. The matched opening now agrees on 132 consecutive samples through
+11,187 ms. At 11,262 ms, native reports 25190/1650859137 and Windows
+reports 16044/1051468325. The independent clock still first differs at
+8,389 ms. Its scout position at that tick agrees within 0.000002 tile.
+With the native sequence of reseeds held fixed, inserting a single raw draw
+between the P1 and P2 AI callbacks reproduces that independent checkpoint.
+It does not identify which P2 object or manager made the draw.
+
+| Seed 2, session 474 | First capture of both Banthas | Winner | Finish |
+| --- | --- | --- | --- |
+| Finalized Clone Campaigns recording | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native 0b0dd75, recording's clock intervals | P3 at 3:52.997 | P3 | 1:14:05.117 |
+| Native 0b0dd75, matched opening | P3 at 3:18.814 | P2 | 0:43:32.517 |
+
+Both native runs logged each transfer and the destruction of the losing
+Command Center. The recording-clock win came 8:44.850 later than Windows.
+The matched-opening game ended 21:47.750 earlier with the opposite winner.
+The clocks supply simulation intervals. Host-time AI search budgets can
+still affect which orders the players issue.
+
+The desktop menu and 60-frame rendering, effects and streaming-music
+checks passed. The stock suite passed 135 groups before the AI's
+900-second idle-opponent deadline expired. Raising only the deadline in
+a diagnostic run produced victories at 906.3 s (explored) and 855.1 s
+(standard), with all 137 groups passing. The source fingerprints, route
+and actor controls, opening checkpoints and full-match logs are local
+under `seed2-gaia-2044-2026-11-26` and `seed2-wildlife-10361-2026-11-26`.
