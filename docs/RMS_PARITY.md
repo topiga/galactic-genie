@@ -10889,3 +10889,21 @@ contact in an isolated experiment kept 2024 walking and reduced its
 11,262 ms position error to 0.0524 tile. The RNG pair still differed
 at exactly the same update. The experiment is available in the local
 research controls. The actor responsible for the two draws remains open.
+
+### Seed 2, session 474 — the two draws at 11,262 ms
+
+A live Clone Campaigns trace attributes both draws to P3's Bantha 2023.
+It follows its movement child around tree 2070 and reaches the Command
+Center at 11,262 ms. Switching from walking graphic 5 to standing graphic 1
+consumes two draws. Its incoming CRT state is 3917. The graphic switch
+advances it to 840819932 and then 153837615, before Bantha 2024 updates
+its secondary timer. The world/CRT pairs are 29639/4089965298 at 11,187 ms
+and 16044/1051468325 at 11,262 ms.
+
+Running the original movement and sprite routines offline with the loaded
+Bantha and tree masters reproduces both draws on the same update. Across
+141 post-update samples from 752 through 11,262 ms the largest position
+difference from live Windows is 0.000063 tile in the translated test world.
+Windows stops at (11.62743,81.94875). Removing tree 2070 delays arrival and
+both draws to 11,562 ms. Removing only the other nearby tree preserves the
+original arrival time. Reapplying the standing graphic consumes zero draws.
