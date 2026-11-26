@@ -2563,13 +2563,17 @@ void Game::rebuildMobileOccupancy() {
     }
 }
 
-void Game::updateLivestockOwnership() {
+void Game::updateLivestockOwnership(float dt) {
     // 565410 counts state-2 creatables in the livestock's original tile square.
     std::vector<const Object *> captors;
+    std::vector<std::pair<Object *,int>> animals;
     std::unordered_set<uint32_t> explicitlyTargeted;
-    for (const auto &unit : objects_) {
-        if (!unit.active || unit.hidden || !unit.unit || unit.player < 1 || unit.player > 8)
-            continue;
+    for (auto &unit : objects_) {
+        if (!unit.active || unit.hidden || !unit.unit) continue;
+        if (unit.unit->cls == 1 && unit.garrisonedInId < 0 && unit.hitPoints > 0 &&
+            unit.unit->name.rfind("ANIMAL-CAPTURE",0) == 0)
+            animals.emplace_back(&unit,unit.player);
+        if (unit.player < 1 || unit.player > 8) continue;
         if (unit.attackTargetId && !unit.attackAutomatic) explicitlyTargeted.insert(unit.attackTargetId);
         if (unit.unit->type != dat::UT_Creatable || unit.garrisonedInId >= 0 ||
             unit.hitPoints <= 0 || unit.resourceDeathState || unit.underConstruction) continue;
@@ -2579,14 +2583,25 @@ void Game::updateLivestockOwnership() {
         }
         captors.push_back(&unit);
     }
-    if (captors.empty()) return;
     std::array<bool,9> captureBonus{};
     for (size_t p=1;p<=players_.size() && p<captureBonus.size();++p)
         captureBonus[p]=playerAttribute(int(p),97)>0;
-    for (Object &livestock : objects_) {
-        if (!livestock.active || livestock.hidden || !livestock.unit || livestock.unit->cls!=1 ||
-            livestock.garrisonedInId>=0 || livestock.hitPoints<=0 || explicitlyTargeted.count(livestock.spawnId) ||
-            livestock.unit->name.rfind("ANIMAL-CAPTURE",0)!=0) continue;
+    for (const auto &[animal,owner] : animals) {
+        Object &livestock = *animal;
+        if (livestock.player != owner) continue; // Already transferred by a neighbor's recursive search.
+        // Action 107 polls in state 6, on the update after its state-10 wait expires.
+        using Phase = Object::HerdMove;
+        if (livestock.herdMove == Phase::None) {
+            if (livestock.herdCheckRemaining > 0.f) {
+                livestock.herdCheckRemaining -= dt;
+                continue;
+            }
+            livestock.herdCheckRemaining = livestock.player ? 1.f : .5f;
+        } else if (livestock.herdMove != Phase::Choose &&
+                   (livestock.herdMove < Phase::Prepare || livestock.herdCheckRemaining > 0.f)) {
+            continue; // The returning animal's parent advances this same timer in its owner update.
+        }
+        if (captors.empty() || explicitlyTargeted.count(livestock.spawnId)) continue;
         const int radius=3+int(livestock.unit->collisionSize[0]);
         const float x=float(mapSize_)-livestock.y,y=livestock.x;
         std::array<int,9> count{};
@@ -2633,6 +2648,7 @@ void Game::captureLivestockHerd(Object &first, int player) {
     const auto capture = [&](Object &livestock, bool directCapture) {
         transferObjectPrototype(livestock, player);
         livestock.herdMove = Object::HerdMove::None;
+        livestock.herdCheckRemaining = 0.f;
         livestock.pendingHerdOwnerReset = true;
         // shortcut: Dispatch on AI capture until the original herd command scheduler is wired.
         if (aiPlayers_[player].loaded && !players_[player-1].human &&
@@ -18788,7 +18804,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         updateProductionAndDecay(dt,int(player));
         updatePlayerObjects(dt,int(player));
         // Gaia visits its livestock before capture transfers them to a normal owner.
-        if (player==0) updateLivestockOwnership();
+        if (player==0) updateLivestockOwnership(dt);
         updateGarrisoning(int(player));
         if(player)updateAi(int(player),dt);
         // Original61f8cb flushes AI staging after each owner; local dispatch precedes the next traversal.

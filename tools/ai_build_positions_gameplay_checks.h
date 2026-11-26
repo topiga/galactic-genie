@@ -230,6 +230,22 @@
         check(game.objectPlayer(defended)==2,"A farther eligible defender prevents capture");
         check(game.objectPlayer(inCorner)==1,"A scout on the diagonal edge captures Gaia livestock");
         check(game.objectPlayer(nearCenter)==1,"The Command Center alone cannot guard an owned herd");
+
+        check(game.initScenario(captureScenario,&error),error.c_str());
+        const auto neutral=game.spawnObjectForTesting(0,833,0,16.5f,16.5f);
+        const auto owned=game.spawnObjectForTesting(1,833,2,48.5f,48.5f);
+        game.update(.125f,{}); // Both animals search the empty area.
+        check(game.spawnObjectForTesting(1,550,1,18.5f,16.5f) &&
+              game.spawnObjectForTesting(1,550,1,50.5f,48.5f),"Scouts enter between two herd checks");
+        for (float dt : {.125f,.25f,.125f}) game.update(dt,{});
+        check(game.objectPlayer(neutral)==0 && game.objectPlayer(owned)==2,
+              "Expiring the Gaia wait does not poll until the next action update");
+        game.update(.125f,{});
+        check(game.objectPlayer(neutral)==1,"A neutral animal searches again after its half-second wait");
+        for (int step=0;step<3;++step) game.update(.125f,{});
+        check(game.objectPlayer(owned)==2,"Owned livestock waits a full second before its next search");
+        game.update(.125f,{});
+        check(game.objectPlayer(owned)==1,"An unattended owned animal transfers on its next search");
     }
     scenario.players[1].human=false;
     swgb::ScenarioUnit bantha{};
