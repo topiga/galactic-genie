@@ -11021,3 +11021,41 @@ run captured the pair 61.354 seconds late and reversed the winner.
 The matched-opening run reproduced the winner but finished 13:50.152
 early and gave the pair to the other player. The fixed-budget opening
 trace above is the reproducible check for the actor changes.
+
+### Seed 2, P2 scout 1963 and the first four northern Banthas
+
+P2's scout passes its prefab on the way to (57,3). Clone Campaigns keeps
+(48.5,2.5) as an intermediate point in its coarse path. The fine path
+visits (45.5,3.5) and (46.5,2.5) on the way there. Native previously
+smoothed this to a leg through (49.5,2.5). Reusing the coarse route and
+checking each retained leg restores all three turns. A regression places
+the scout and prefab at different coordinates and checks all four
+destinations. On the finalized Windows recording the scout was at
+(52.66971,2.74528) at 15,011 ms. The corrected scout was within
+0.00009 tile of that position at 15,013 ms on the matched opening clock.
+
+Clone Campaigns installs default action 107 on the first world update.
+The animal polls from state 6 on its next action update. A miss starts
+a 0.5-second wait for Gaia or a one-second wait for an owned animal.
+The update that expires the wait returns to state 6. The following
+update polls again. Animals newly transferred to another owner also
+install a fresh action. This dispatch uses the unit's default task in
+the DAT and runs on the animal's owner turn.
+
+In the canonical Windows opening, all four checks made during
+13,437–13,512 ms returned empty. The scout was at (48.86237,2.52132)
+when those checks started. At the next poll it was at
+(50.31428,2.60672). Animals 2018 and 2019 again found no captor, then
+2020 admitted P2 and propagated the transfer through the visible herd.
+All four belonged to P2 at 14,113 ms. Native reproduces the 95 direct
+checks in order, including which animal first finds a captor. The
+35 sampled scout positions between 11.5 and 14.5 seconds differ by at
+most 0.00016 tile. On the finalized recording the same transition occurs
+during 14,036–14,111 ms. A native run on those intervals with the same
+451 ms opening RNG captures the four at 14,111 ms.
+
+In separate controls, correcting just the scout route moved native
+capture from 13,437 to 13,587 ms. Applying the timer alone, before
+correcting its initial action installation, gave 13,962 ms. The final
+fixed-budget comparison matches 174 consecutive world/CRT pairs from
+1,353 through 14,338 ms. The next pair differs at 14,413 ms.
