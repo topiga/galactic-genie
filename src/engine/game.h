@@ -1373,6 +1373,8 @@ private:
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);
     bool advanceHerdMovement(Object &animal);
+    static float objectEdgeDistance(const Object &a,const Object &b);
+    bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);

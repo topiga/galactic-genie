@@ -67,6 +67,9 @@ int16_t applyShortEffect(int16_t current,const dat::EffectCommand &command) {
 constexpr float kPi = 3.14159265358979f;
 constexpr uint8_t kFellingDirectApproach = 1;
 constexpr uint8_t kFellingCornerApproach = 2;
+constexpr uint8_t kLivestockRepathPending = 3;
+constexpr uint8_t kLivestockApproachComplete = 9;
+constexpr uint8_t kLivestockAttackPending = 11;
 constexpr uint8_t kPostFellingMovePending = 5;
 constexpr uint8_t kPostFellingStepPending = 8;
 constexpr uint8_t kSequenceAnimated = 0x1;
@@ -2746,8 +2749,7 @@ std::pair<const Game::Object *,float> Game::livestockHome(const Object &animal) 
         if (distance < nearest) { home = &site; nearest = distance; }
     }
     if (!home) return {nullptr,0.f};
-    const auto &a = animal.unit->collisionSize, &b = home->unit->collisionSize;
-    return {home,resourceEdgeDistance(home->y-animal.y,home->x-animal.x,a[1],a[0],b[1],b[0])};
+    return {home,objectEdgeDistance(animal,*home)};
 }
 
 void Game::updateWildlifeWander(Object &animal) {
@@ -2882,6 +2884,19 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         previous=next;
     }
     return false;
+}
+
+float Game::objectEdgeDistance(const Object &a,const Object &b) {
+    return resourceEdgeDistance(a.y-b.y,a.x-b.x,a.unit->collisionSize[1],a.unit->collisionSize[0],
+                                b.unit->collisionSize[1],b.unit->collisionSize[0]);
+}
+
+bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
+    if (!issueMove(worker,animal.x,animal.y) || worker.state!=State::Walk) return false;
+    worker.pathGoalId=animal.spawnId;
+    worker.pathGoalClearance=range;
+    if (range>0.f) worker.resourcePreparationState=4;
+    return true;
 }
 
 // Return true while the herd action owns this update's movement preparation.
@@ -5391,6 +5406,9 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         if (workingGraphic >= 0)
             gid = workingGraphic;
     }
+    if (o.state==State::Idle && (o.resourcePreparationState==kLivestockApproachComplete ||
+        o.resourcePreparationState==kLivestockAttackPending) && visualUnit->walkingGraphic>=0)
+        gid=visualUnit->walkingGraphic;
     if (o.state == State::Idle && o.resourcePreparationState == 10 && o.gatherTargetId) {
         if (const auto *task = gatherTask(o,*visualUnit); task && task->proceedingGraphic >= 0)
             gid = visualUnit->cls == 58 ? civilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
@@ -7975,14 +7993,19 @@ void Game::updateGathering(Object &worker, float dt) {
             worker.workAttack.actionState = 4;
             setTaskReference(worker.gatherChildReference,resource->spawnId);
         } else {
-            const auto &a = worker.unit->collisionSize, &b = resource->unit->collisionSize;
-            if (resourceEdgeDistance(resource->y-worker.y,resource->x-worker.x,a[1],a[0],b[1],b[0]) > livestockContact)
+            if (objectEdgeDistance(worker,*resource)>livestockContact)
                 worker.resourcePreparationState = 4;
             else worker.facing = std::atan2(resource->y-worker.y,resource->x-worker.x);
         }
         worker.herdWaitPosition = position;
         return;
     }
+    const bool completedHerdApproach=ownedLivestock && worker.resourcePreparationState==kLivestockApproachComplete;
+    if (completedHerdApproach) worker.resourcePreparationState=4;
+    if (ownedLivestock && worker.resourcePreparationState==kLivestockAttackPending)
+        worker.resourcePreparationState=12;
+    if (ownedLivestock && (worker.resourcePreparationState==4 || worker.resourcePreparationState==kLivestockRepathPending) &&
+        worker.state==State::Walk && worker.pathGoalId==resource->spawnId) return;
     const bool meleeSlaughter = ownedLivestock && gatherer->projectileUnitId == -1 && role.unit.maxRange == 0.f;
     const float workRange =
         meleeSlaughter && worker.resourcePreparationState == 12 ? 0.f :
@@ -7995,8 +8018,18 @@ void Game::updateGathering(Object &worker, float dt) {
     if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId)
         return;
     if (followsFellingRoute) worker.resourcePreparationState = 0;
-    if (!withinInteractionRange(
-            worker, *resource, workRange)) {
+    bool inRange=ownedLivestock && worker.resourcePreparationState!=12
+        ? objectEdgeDistance(worker,*resource)<=workRange : withinInteractionRange(worker,*resource,workRange);
+    if (!inRange && meleeSlaughter && worker.resourcePreparationState==12 && worker.pathGoalId==resource->spawnId &&
+        worker.targetX==resource->x && worker.targetY==resource->y) {
+        const auto &a=worker.unit->collisionSize, &b=resource->unit->collisionSize;
+        const auto contact=footprintEntry({worker.x,worker.y},{resource->x,resource->y},
+            {resource->x,resource->y},{a[0]+b[0],a[1]+b[1]});
+        const float distance=std::hypot(resource->x-worker.x,resource->y-worker.y);
+        inRange=worker.state==State::Gather || (contact && worker.pathIndex+1==worker.path.size() &&
+            *contact*distance<=modifiedUnitAttribute(worker,5,worker.unit->speed)*dt);
+    }
+    if (!inRange) {
         if (resource->carcassClass == 1 && worker.resourcePreparationState == kPostFellingMovePending)
             worker.resourcePreparationState = 4;
         else if (!ownedLivestock && !(resource->carcassClass == 1 && worker.resourcePreparationState == 4))
@@ -8031,6 +8064,14 @@ void Game::updateGathering(Object &worker, float dt) {
                 }
             }
         }
+        if (ownedLivestock && worker.resourcePreparationState!=12) {
+            if (beginLivestockApproach(worker,*resource,workRange)) return;
+            worker.resourcePreparationState=0;
+        }
+        if (meleeSlaughter && worker.resourcePreparationState==12 && worker.workAttack.actionState==4 &&
+            (worker.state!=State::Walk || worker.pathGoalId!=resource->spawnId)) {
+            if (beginLivestockApproach(worker,*resource,0.f)) return;
+        }
         if (!approach(worker, *resource, workRange) && task && task->actionType == 110 &&
             gatherClass(*resource) == 31 && resource->resourceDeathState < 3) {
             // Failed felling movement requests a drop site (56b5a2 -> 56a637).
@@ -8063,10 +8104,10 @@ void Game::updateGathering(Object &worker, float dt) {
             worker.resourcePreparationState = 10;
             if (task->proceedingGraphic >= 0) resetObjectGraphicAnimation(worker,objectGraphic(worker,*worker.unit));
         } else {
-            worker.resourcePreparationState = 12;
+            worker.resourcePreparationState = completedHerdApproach ? kLivestockAttackPending : 12;
             worker.workAttack.actionState = 4;
         }
-        setTaskReference(worker.gatherChildReference,worker.resourcePreparationState == 12 ? resource->spawnId : 0);
+        setTaskReference(worker.gatherChildReference,worker.resourcePreparationState == 10 ? 0 : resource->spawnId);
         return;
     }
     const bool completedResourceApproach = worker.resourcePreparationState == 0 &&
@@ -16825,7 +16866,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             std::min(cohesion.nearestRemaining, remaining);
         cohesion.movingMembers++;
     }
-    const auto updateMovement = [&](Object &o) {
+    const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
@@ -16860,7 +16901,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             // stops the moment its edge distance is within its work range,
             // wherever it is around the target. Builders, gatherers and
             // repairers therefore never fight over one exact spot.
-            if (o.pathGoalId && o.state == State::Walk && !o.attackTargetId &&
+            if (o.pathGoalId && o.state == State::Walk && !o.attackTargetId && !pursuingLivestock &&
                 o.resourcePreparationState != kFellingDirectApproach && o.resourcePreparationState != kFellingCornerApproach) {
                 const Object *goal = findObject(o.pathGoalId);
                 if (goal && goal->active &&
@@ -17728,13 +17769,34 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         if (o.state == State::Walk && o.pathCreatedAt == gameTime_ &&
             o.gatherTargetId && o.pathGoalId == o.gatherTargetId) {
             const Object *resource = findObject(o.gatherTargetId);
-            if (resource && gatherClass(*resource) == 31) return false;
+            if (resource && (gatherClass(*resource)==31 ||
+                (resource->unit->cls==1 && resource->player==o.player && o.resourcePreparationState==12))) return false;
         }
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
         const bool exploring = o.state == State::Walk && o.explorationChild.present;
         const bool herdWalking=o.state==State::Walk && o.herdMove==HerdMove::Following && o.pathGoalClearance==0;
+        const auto *livestock=o.state==State::Walk &&
+            (o.resourcePreparationState==4 || o.resourcePreparationState==kLivestockRepathPending) &&
+            o.gatherTargetId && o.pathGoalId==o.gatherTargetId ? findObject(o.gatherTargetId) : nullptr;
+        if (livestock && (livestock->unit->cls!=1 || livestock->player!=o.player || !isLiveAnimal(*livestock)))
+            livestock=nullptr;
+        if (livestock && o.pathCreatedAt==gameTime_) return false;
         const int walkingGraphic = (approachingFoundation || herdWalking) ? objectGraphic(o,*o.unit) : -1;
-        const bool finished = updateMovement(o);
+        const bool finished = updateMovement(o,livestock!=nullptr);
+        if (livestock) {
+            if (o.resourcePreparationState==kLivestockRepathPending) {
+                if (!beginLivestockApproach(o,*livestock,o.pathGoalClearance)) o.resourcePreparationState=0;
+            } else if (std::abs(o.targetX-livestock->x)>.5f || std::abs(o.targetY-livestock->y)>.5f) {
+                // 40875b requests a new snapshot after moving; the next update still integrates the old leg.
+                o.resourcePreparationState=kLivestockRepathPending;
+            } else if (objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
+                o.state=State::Idle;
+                o.path.clear();
+                o.moveGoalActive=false;
+                // The gather parent retains walking art across the change to its attack child.
+                o.resourcePreparationState=kLivestockApproachComplete;
+            }
+        }
         if (exploring && o.state==State::Idle && o.explorationChild.status!=GenieMovementStatus::Active) {
             o.path.clear();
             o.pathIndex=0;

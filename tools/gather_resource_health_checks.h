@@ -32,9 +32,28 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
             for (int step=0;step<6;++step) game.update(.1f,{});
             check(game.objectPosition(livestock)[0]<animalStart[0] && game.objectPosition(worker)==start &&
                   game.objectHitPoints(livestock)==health,"Worker waits while owned livestock walks home");
-            for (int step=0;step<65 && game.objectPosition(worker)==start;++step) game.update(.1f,{});
+            bool installedSnapshot=false;
+            for (int step=0;step<65 && game.objectPosition(worker)==start;++step) {
+                const auto before=game.objectPosition(livestock);
+                game.update(.1f,{});
+                for (const auto &unit:game.movingObjects()) {
+                    if (unit.spawnId==worker && game.objectPosition(worker)==start &&
+                        unit.targetX==before[0] && unit.targetY==before[1]) installedSnapshot=true;
+                }
+            }
+            check(installedSnapshot,"Livestock pursuit installs the target snapshot one update before the worker moves");
             check(game.objectPosition(worker)!=start && game.objectHitPoints(livestock)==health,
                   "Worker resumes its approach when livestock moves beyond contact range");
+            const int walking=game.objectGraphicForTesting(worker);
+            bool retainedWalk=false;
+            for (int step=0;step<240 && !retainedWalk;++step) {
+                const auto before=game.objectPosition(worker);
+                game.update(.075f,{});
+                const auto moving=game.movingObjects();
+                const bool workerMoving=std::any_of(moving.begin(),moving.end(),[&](const auto &o){ return o.spawnId==worker; });
+                retainedWalk=!workerMoving && game.objectPosition(worker)==before && game.objectGraphicForTesting(worker)==walking;
+            }
+            check(retainedWalk,"Worker retains the walking graphic while the gather parent consumes the completed pursuit");
         }
         for (int step=0;step<400 && game.objectCarriedAmount(worker)==0;++step) game.update(.1f,{});
         check(game.objectCarriedAmount(worker)>0,"Worker finishes the livestock action and gathers food");
