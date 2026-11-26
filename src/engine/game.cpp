@@ -2760,7 +2760,7 @@ static bool sweptFootprint(float ax,float ay,float bx,float by,float cx,float cy
 
 bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     using Point=std::array<float,2>;
-    if (std::hypot(animal.x-home.x,animal.y-home.y)<=10.f) return false;
+    const bool shortRange=std::hypot(animal.x-home.x,animal.y-home.y)<=10.f;
     if (animal.unit->collisionSize[0]!=animal.unit->collisionSize[1] ||
         home.unit->collisionSize[0]!=home.unit->collisionSize[1]) return false;
     const int sx=int(mapSize_-animal.y),sy=int(animal.x);
@@ -2786,6 +2786,12 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (obstructed) ++i;
         else path.erase(path.begin()+i-1); // 4a03c0 retests the shortened path at the same index.
     }
+    // A short, collapsed coarse route requests the exact target through the local solver.
+    if (shortRange && path.size() == 2) return false;
+    if (shortRange) {
+        const auto &a=path[path.size()-2], &b=path.back();
+        if (!sweptFootprint(a[0],a[1],b[0],b[1],home.x,home.y,halfX,halfY)) return false;
+    }
     const float leg=std::hypot(path.back()[0]-animal.x,path.back()[1]-animal.y);
     if (path.size()==2 && leg>10.f) {
         const auto terminal=tiles.back();
@@ -2798,24 +2804,60 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         path.erase(path.begin());
         path.push_back({home.x,home.y});
     }
+    bool treeBypass=false;
     Point previous{animal.x,animal.y};
     for (size_t i=0;i<path.size();++i) {
-        auto &next=path[i];
-        const bool contact=std::abs(next[0]-home.x)<=halfX && std::abs(next[1]-home.y)<=halfY;
-        if (contact) {
-            float t=0;
-            for (size_t axis=0;axis<2;++axis) {
-                const float bound=axis?halfY:halfX,center=axis?home.y:home.x;
-                const float edge=std::clamp(previous[axis],center-bound,center+bound);
-                if (edge!=previous[axis]) t=std::max(t,(edge-previous[axis])/(next[axis]-previous[axis]));
+        const auto intended=path[i];
+        auto next=intended;
+        // A retained coarse leg can enter and leave the target before its tile center.
+        float enter=0.f, leave=1.f;
+        for (size_t axis=0;axis<2;++axis) {
+            const float center=axis ? home.y : home.x, half=axis ? halfY : halfX;
+            const float delta=intended[axis]-previous[axis];
+            if (delta==0.f) {
+                if (std::abs(previous[axis]-center)>half) leave=-1.f;
+            } else {
+                const float a=(center-half-previous[axis])/delta, b=(center+half-previous[axis])/delta;
+                enter=std::max(enter,std::min(a,b));
+                leave=std::min(leave,std::max(a,b));
             }
-            next={previous[0]+t*(next[0]-previous[0]),previous[1]+t*(next[1]-previous[1])};
         }
-        if (!segmentClear(animal,previous[0],previous[1],next[0],next[1])) return false;
+        const bool contact=enter<=leave;
+        if (contact) next={previous[0]+enter*(intended[0]-previous[0]),previous[1]+enter*(intended[1]-previous[1])};
+        const Object *blocker=nullptr;
+        if (!segmentClear(animal,previous[0],previous[1],next[0],next[1],&blocker,nullptr,shortRange)) {
+            if (!shortRange || !blocker || blocker->unit->cls!=31 ||
+                blocker->unit->collisionSize[0]!=blocker->unit->collisionSize[1]) return false;
+            const auto sides=localObstacleBypasses({mapSize_-previous[1],previous[0]},
+                {mapSize_-intended[1],intended[0]}, {mapSize_-blocker->y,blocker->x},
+                blocker->unit->collisionSize[0],animal.unit->collisionSize[0]);
+            if (!sides) return false;
+            const auto clearSide=std::find_if(sides->begin(),sides->end(),[&](const Point &side) {
+                return segmentClear(animal,previous[0],previous[1],side[1],mapSize_-side[0],nullptr,nullptr,true) &&
+                       segmentClear(animal,side[1],mapSize_-side[0],intended[0],intended[1],nullptr,&home,true);
+            });
+            if (clearSide==sides->end()) return false;
+            previous={(*clearSide)[1],mapSize_-(*clearSide)[0]};
+            path.insert(path.begin()+i,previous);
+            treeBypass=true;
+            continue;
+        }
         if (contact) {
+            // Clear short routes and mobile detours belong to the local solver.
+            if (shortRange && !treeBypass) return false;
+            auto &attempts=pathAttemptsLeft_[animal.player];
+            if (!attempts) {
+                animal.herdMove=Object::HerdMove::RegionPath;
+                return true;
+            }
+            path[i]=next;
             path.resize(i+1);
             if (!issueMove(animal,path.front()[0],path.front()[1]) || animal.state!=State::Walk) return false;
+            --attempts;
             animal.path=std::move(path);
+            animal.targetX=next[0];
+            animal.targetY=next[1];
+            animal.moveBestDistance=std::hypot(next[0]-animal.x,next[1]-animal.y);
             animal.pathGoalId=home.spawnId;
             animal.pathGoalClearance=0;
             animal.herdMove=Object::HerdMove::Following;
@@ -2846,6 +2888,7 @@ bool Game::advanceHerdMovement(Object &animal) {
     if (!attempts) return true;
     if (animal.herdMove == Phase::LocalPath) {
         --attempts;
+        if (std::hypot(animal.x-home->x,animal.y-home->y)<=10.f && installHerdRegionPath(animal,*home)) return true;
         constexpr float clearance = 0.35f;
         float x, y;
         interactionPoint(animal, *home, clearance * 0.6f, x, y);
@@ -2872,8 +2915,8 @@ bool Game::advanceHerdMovement(Object &animal) {
         animal.herdMove = Phase::RegionPath;
         if (!attempts) return true;
     }
-    --attempts;
     if (installHerdRegionPath(animal,*home)) return true;
+    --attempts;
     animal.herdMove = approach(animal, *home, 0.35f) && animal.state == State::Walk
         ? Phase::Following : Phase::None;
     return true;
@@ -12987,7 +13030,7 @@ bool Game::positionPassable(
 // True if the unit's circle can travel the straight segment without touching
 // a static obstruction or impassable terrain (sampled every 0.2 tiles).
 bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
-                        float by, const Object **blocker, const Object *ignore) const {
+                        float by, const Object **blocker, const Object *ignore, bool localTreeBounds) const {
     const float dx = bx - ax, dy = by - ay;
     const float length = std::sqrt(dx * dx + dy * dy);
     const int samples = std::max(1, (int)std::ceil(length / 0.2f));
@@ -13000,8 +13043,10 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
     // a segment the movement step's positionPassable check cannot follow.
     auto hitsBox = [&](float px, float py, float qx, float qy,
                        const Object &other) {
-        float ex = std::max(0.05f, other.unit->collisionSize[0]) + radius - 0.01f;
-        float ey = std::max(0.05f, other.unit->collisionSize[1]) + radius - 0.01f;
+        // The original local solver expands a tree's bounds by half the moving unit's radius.
+        const float margin=localTreeBounds && other.unit->cls==31 ? object.unit->collisionSize[0]*.5f : radius-.01f;
+        float ex = std::max(0.05f, other.unit->collisionSize[0]) + margin;
+        float ey = std::max(0.05f, other.unit->collisionSize[1]) + margin;
         const float startDx = std::abs(ax - other.x), startDy = std::abs(ay - other.y);
         if (startDx < ex && startDy < ey) {
             // The inset rectangle contains exactly the positions that penetrate
@@ -16910,9 +16955,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
-            bool snapExplorePoint = exploreLeg && o.explorationWaypointSnap;
+            const bool correctedLeg=exploreLeg || (herdContact && o.pathIndex+1<o.path.size());
+            bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
-            if (exploreLeg && dist>step && step>0 && dist<=2.f*step) {
+            if (correctedLeg && dist>step && step>0 && dist<=2.f*step) {
                 const float predictedX=nextX+dx*scale, predictedY=nextY+dy*scale;
                 const float leftX=waypoint[0]-nextX, leftY=waypoint[1]-nextY;
                 if (std::hypot(waypoint[0]-predictedX,waypoint[1]-predictedY) <= std::hypot(leftX,leftY))
@@ -16939,6 +16985,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 advanceFelling();
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
+            if (!staticOk && herdContact)
+                staticOk=segmentClear(o,o.x,o.y,nextX,nextY,nullptr,nullptr,true);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
             if (blocker && herdContact && blocker->unit->cls==1 && blocker->player==o.player &&
@@ -17224,8 +17272,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 }
                 // Reached (or passed) the waypoint.
                 const float wx = waypoint[0] - o.x, wy = waypoint[1] - o.y;
-                if (exploreLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
-                if (snapExplorePoint || dist <= step || dist <= 0.0001f ||
+                if (correctedLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
+                const bool predictedContact=herdContact && staticOk && !blocker &&
+                    o.pathIndex+1==o.path.size() && dist<=2.f*step;
+                if (predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
                     (!exploreLeg && !herdContact && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
@@ -17660,7 +17710,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
         const bool exploring = o.state == State::Walk && o.explorationChild.present;
-        const int walkingGraphic = approachingFoundation ? objectGraphic(o,*o.unit) : -1;
+        const bool herdWalking=o.state==State::Walk && o.herdMove==HerdMove::Following && o.pathGoalClearance==0;
+        const int walkingGraphic = (approachingFoundation || herdWalking) ? objectGraphic(o,*o.unit) : -1;
         const bool finished = updateMovement(o);
         if (exploring && o.state==State::Idle && o.explorationChild.status!=GenieMovementStatus::Active) {
             o.path.clear();
@@ -17674,8 +17725,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             const int standingGraphic = objectGraphic(o,*o.unit);
             if (arrived && standingGraphic != walkingGraphic) resetObjectGraphicAnimation(o,standingGraphic);
         }
-        if (o.herdMove == HerdMove::Following && o.state != State::Walk)
+        if (o.herdMove == HerdMove::Following && o.state != State::Walk) {
             o.herdMove = HerdMove::None;
+            const int standing=objectGraphic(o,*o.unit);
+            if (herdWalking && walkingGraphic!=standing) resetObjectGraphicAnimation(o,standing);
+        }
         return finished;
     };
     objectUpdateList(player,auxiliary ? 2 : 0).traverse([&](size_t index) {

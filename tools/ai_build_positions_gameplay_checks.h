@@ -314,6 +314,24 @@
                       "The short return stops on the last clear step before the Command Center");
             }
         }
+        check(game.initScenario(routes,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"herd-tree","",{},&error),error.c_str());
+        // Translate the original CC/tree/animal positions by 72 tiles along original Y.
+        const auto animal=game.spawnObjectForTesting(0,833,0,8.5f,27.5f);
+        check(animal && game.spawnObjectForTesting(1,109,2,10,18) &&
+              game.spawnObjectForTesting(0,350,0,10.5f,21.5f) &&
+              game.spawnObjectForTesting(1,550,2,6.5f,27.5f),"Place captured livestock beside a tree");
+        bool reachedCoarseTile=false,reachedTreeBend=false;
+        for (unsigned step=0;step<250;++step) {
+            game.update(.075f,{});
+            const auto pos=game.objectPosition(animal);
+            reachedCoarseTile |= pos[0]==9.5f && pos[1]==23.5f;
+            reachedTreeBend |= std::hypot(32-pos[1]-11.037587f,pos[0]-9.424826f)<.00002f;
+        }
+        const auto rest=game.objectPosition(animal);
+        check(reachedCoarseTile && reachedTreeBend,"Herd movement visits the coarse tile and the tree bypass");
+        check(game.objectGraphicForTesting(animal)==1 && std::hypot(32-rest[1]-11.627445f,rest[0]-9.948692f)<.025f,
+              "Herd movement restores standing on predicted Command Center contact");
     }
     // Each long approach needs a region search after its initial path request.
     scenario.units.clear();
