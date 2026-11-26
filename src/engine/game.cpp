@@ -12980,7 +12980,7 @@ bool Game::positionPassable(
 // True if the unit's circle can travel the straight segment without touching
 // a static obstruction or impassable terrain (sampled every 0.2 tiles).
 bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
-                        float by, const Object **blocker) const {
+                        float by, const Object **blocker, const Object *ignore) const {
     const float dx = bx - ax, dy = by - ay;
     const float length = std::sqrt(dx * dx + dy * dy);
     const int samples = std::max(1, (int)std::ceil(length / 0.2f));
@@ -13041,7 +13041,7 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
                     for (uint32_t index :
                          staticObstructionCells_[(size_t)cellY * mapSize_ + cellX]) {
                         const Object &other = objects_[(size_t)index];
-                        if (!other.active || other.hidden || &other == &object) continue;
+                        if (!other.active || other.hidden || &other == &object || &other == ignore) continue;
                         if (other.gate && !gateBlocks(other, object)) continue;
                         if (hitsBox(prevX, prevY, x, y, other)) {
                             if (blocker) *blocker = &other;
@@ -13269,6 +13269,32 @@ bool Game::findPath(const Object &object, float targetX, float targetY,
         fromX = tiles[furthest][0];
         fromY = tiles[furthest][1];
         i = furthest + 1;
+    }
+    // The short-range solver tries the two directional bypasses around a lone
+    // obstacle before retaining the coarse tile bend (4aa650).
+    if (object.explorationChild.present && !goalObject && !air) {
+        // Long orders first travel to their coarse waypoint, then run the local search.
+        const size_t firstTurn = std::hypot(targetX-object.x,targetY-object.y) > 10.f ? 1 : 0;
+        for (size_t turn = firstTurn; turn + 1 < path.size(); ++turn) {
+            const auto from = turn ? path[turn-1] : std::array<float, 2>{object.x,object.y};
+            const auto &to = path[turn+1];
+            if (std::hypot(to[0]-from[0],to[1]-from[1]) > 10.f) continue;
+            const Object *blocker = nullptr;
+            if (segmentClear(object,from[0],from[1],to[0],to[1],&blocker) || !blocker) continue;
+            const auto &size = blocker->unit->collisionSize;
+            if (size[0] != size[1] || size[0] <= 0 ||
+                !segmentClear(object,from[0],from[1],to[0],to[1],nullptr,blocker)) continue;
+            const auto sides = localObstacleBypasses({mapSize_-from[1],from[0]}, {mapSize_-to[1],to[0]},
+                {mapSize_-blocker->y,blocker->x},size[0],object.unit->collisionSize[0]);
+            if (!sides) continue;
+            for (const auto &side : *sides) {
+                const float x = side[1], y = mapSize_-side[0];
+                if (segmentClear(object,from[0],from[1],x,y) && segmentClear(object,x,y,to[0],to[1])) {
+                    path[turn] = {x,y};
+                    break;
+                }
+            }
+        }
     }
     return !path.empty();
 }

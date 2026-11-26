@@ -101,6 +101,22 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
           !detour.explorePathAvailableForTesting(scout,1,20) &&
           detour.explorePathAvailableForTesting(scout,6,8),
           "Computer exploration rejects an over-budget detour and accepts a nearby clear point");
+    {
+        swgb::Game bend(assets);
+        check(bend.initScenario(scenario,&error),error.c_str());
+        bend.spawnObjectForTesting(0,217,0,8.5f,51.5f);
+        bend.spawnObjectForTesting(0,102,0,6.5f,49.5f);
+        const auto rider=bend.spawnObjectForTesting(1,550,1,10.5f,51.5f);
+        check(bend.issueExploreForTesting(rider,7,50,true),"Explore past a tree toward an obstructed point");
+        bool passedApproach=false, passedBypass=false;
+        for(int i=0;i<26;++i) {
+            bend.update(.075f,{});
+            const auto pos=bend.objectPosition(rider);
+            passedApproach |= std::hypot(64-pos[1]-13.25f,pos[0]-9.255f)<.025f;
+            passedBypass |= std::hypot(64-pos[1]-13.50623f,pos[0]-8.83541f)<.01f;
+        }
+        check(passedApproach && passedBypass,"The scout follows the directional tree bypass on its local leg");
+    }
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
     check(game.issueExploreForTesting(worker,27.f,40.5f),"Accept already-arrived exploration child");
     check(game.explorationStateForTesting(worker)==11&&game.explorationChildStatusForTesting(worker)==1&&

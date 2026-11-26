@@ -1408,7 +1408,7 @@ private:
                   const Object *goalObject = nullptr, float clearance = 0.0f,
                   bool requireComplete = false) const;
     bool segmentClear(const Object &object, float ax, float ay, float bx, float by,
-                      const Object **blocker = nullptr) const;
+                      const Object **blocker = nullptr, const Object *ignore = nullptr) const;
     bool staticPassableAt(const Object &object, float x, float y, const Object *ignore = nullptr) const;
     const Object *unitBlockerAt(const Object &object, float x, float y) const;
     bool detourAround(Object &object, float goalX, float goalY);
