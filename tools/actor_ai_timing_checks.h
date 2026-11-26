@@ -160,13 +160,34 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         const auto initialTimer = game.idleRandomFieldsForTesting(blocker.spawnId);
         check(game.queueTacticalMoveForTesting(mover.spawnId,start[0]-2.f,start[1]+3.f,.5f),
               "Send Gaia wildlife across an idle neighbor's footprint");
+        // Original 4aa650, translated from (41.5,29.5) past its stationary peer toward (38.5,27.5).
+        const std::array<float,2> bend{start[0]-1.1766968f,start[1]+.215535f};
+        bool reachedBend=false;
         for (int i=0;i<24;++i) {
             game.update(.075f,{});
+            const auto position=game.objectPosition(mover.spawnId);
+            reachedBend |= std::hypot(position[0]-bend[0],position[1]-bend[1])<.0001f;
             check(game.objectPosition(blocker.spawnId)==parked,"Wildlife contact leaves the idle neighbor in place");
         }
+        check(reachedBend,"Both object orders reach the original perpendicular waypoint before turning");
         check(game.objectPosition(mover.spawnId)!=start &&
               game.idleRandomFieldsForTesting(blocker.spawnId)[0]!=initialTimer[0],
               "The moving animal keeps its order and the stationary neighbor renews its actor timer");
+        if (blockerFirst) {
+            check(game.initScenario(clearing,&error),error.c_str());
+            check(game.queueTacticalMoveForTesting(mover.spawnId,start[0]-2.f,start[1]+3.f,.5f),
+                  "Prepare the same wildlife route before another animal enters it");
+            for (int i=0;i<4 && game.tacticalMovementStateForTesting(mover.spawnId)!=4;++i)
+                game.update(.075f,{});
+            const auto third=game.spawnObjectForTesting(0,1249,0,bend[0],bend[1]);
+            check(third && game.tacticalMovementStateForTesting(mover.spawnId)==4,"Place a third animal on the installed route");
+            for (int i=0;i<18;++i) {
+                game.update(.075f,{});
+                const auto moving=game.objectPosition(mover.spawnId), other=game.objectPosition(third);
+                check(std::hypot(moving[0]-other[0],moving[1]-other[1])>=1.f,
+                      "A wildlife bypass keeps collision checks against other animals");
+            }
+        }
     }
     // 5b2a10 renews the predator timer before its worker-first target search.
     for (bool hasWorker:{false,true}) {

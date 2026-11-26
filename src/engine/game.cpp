@@ -12565,6 +12565,9 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                         return &other;
                     continue;
                 }
+                if (object.tacticalMovement.bypassPeer && object.tacticalMovement.bypassPeer==other.spawnId &&
+                    other.state==State::Idle && localMobileSegmentClear({object.x,object.y},{x,y},{other.x,other.y},
+                        other.unit->collisionSize[0],object.unit->collisionSize[0])) continue;
                 const float dx = x - other.x, dy = y - other.y;
                 const float separation = radius + collisionRadius(other) + 0.05f;
                 const float oldDx = object.x - other.x, oldDy = object.y - other.y;
@@ -13401,6 +13404,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         object.resourcePreparationState = 0;
     object.pathCreatedAt = gameTime_;
     object.explorationWaypointSnap = false;
+    object.tacticalMovement.bypassPeer = 0;
     object.waypointYieldTo = 0;
     object.herdMove = Object::HerdMove::None;
     if(object.pointMovement.present)object.pointMovement.status=GenieMovementStatus::Active;
@@ -13474,6 +13478,24 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     if (!goalObject && staticPassableAt(object, targetX, targetY) &&
         segmentClear(object, object.x, object.y, targetX, targetY)) {
         object.path.assign(1, {targetX, targetY});
+        if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&
+            object.moveBestDistance<=10.f) {
+            const Object *peer=unitBlockerAt(object,object.x,object.y);
+            if (peer && peer->player==0 && peer->unit->cls==60 && peer->state==State::Idle &&
+                peer->unit->collisionSize[0]==peer->unit->collisionSize[1] &&
+                object.unit->collisionSize[0]==object.unit->collisionSize[1]) {
+                const auto bend=localClearMobileBypass({mapSize_-object.y,object.x},{mapSize_-targetY,targetX},
+                    {mapSize_-peer->y,peer->x},peer->unit->collisionSize[0],object.unit->collisionSize[0]);
+                if (bend) {
+                    const std::array<float,2> waypoint{(*bend)[1],mapSize_-(*bend)[0]};
+                    if (segmentClear(object,object.x,object.y,waypoint[0],waypoint[1]) &&
+                        segmentClear(object,waypoint[0],waypoint[1],targetX,targetY)) {
+                        object.path.insert(object.path.begin(),waypoint);
+                        object.tacticalMovement.bypassPeer=peer->spawnId;
+                    }
+                }
+            }
+        }
         // 0x4a4d55 caps the short local search at ten tiles. Validate every longer tile leg.
         if (object.explorationChild.present && !isAirUnit(object) && object.moveBestDistance > 10.f) {
             const auto turns = tilePointRoute(coarsePathGrid(object), int(mapSize_-object.y), int(object.x),
@@ -17204,7 +17226,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 const float wx = waypoint[0] - o.x, wy = waypoint[1] - o.y;
                 if (exploreLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
                 if (snapExplorePoint || dist <= step || dist <= 0.0001f ||
-                    (!exploreLeg && !herdContact &&
+                    (!exploreLeg && !herdContact && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
                     o.pathIndex++;
