@@ -10907,3 +10907,43 @@ difference from live Windows is 0.000063 tile in the translated test world.
 Windows stops at (11.62743,81.94875). Removing tree 2070 delays arrival and
 both draws to 11,562 ms. Removing only the other nearby tree preserves the
 original arrival time. Reapplying the standing graphic consumes zero draws.
+
+Native herd returns now retain the coarse tile when the local route must
+go around a tree, predict contact with the Command Center footprint, and
+restore the standing graphic at arrival. On the worker detour, the last
+leg runs from the bypass toward the center of the target. The two
+seed-2 animals switch to standing on their respective Windows updates.
+These checks use the normal native simulation in the loaded scenario.
+
+| Animal | Obstacle | Arrival on both engines | Distance between final positions |
+| --- | --- | ---: | ---: |
+| 2023 | Tree 2070 | 11,262 ms | 0.000040 tile |
+| 2024 | Stationary worker | 11,712 ms | 0.000183 tile |
+
+A second offline execution for 2023 uses a 120×120 world at the actual
+map coordinates. It reproduces the two graphic calls at 11,262 ms. Its
+141 positions are within 0.000067 tile of the Windows trace. A separate
+2024 control supplies the observed pause between 1,052 and 1,428 ms and
+reaches standing at 11,712 ms.
+
+With the opening's AI time budget held fixed, 141 consecutive paired
+world/CRT checkpoints match from 1,353 through 11,862 ms. The first
+difference is at 11,937 ms (Windows 27479/1800882250, native
+17294/1133435304). On that update the Windows movement child for
+worker 1961 reaches its destination at (9.63397,80.61343). Native 1961
+is already stationary at (9.57980,80.46092) and resumes walking at
+12,087 ms. Which actor causes the RNG difference at 11,937 ms still
+requires attribution.
+
+| Seed 2 run | First capture of 2032 and 2033 | Winner | Finish |
+| --- | --- | --- | ---: |
+| Clone Campaigns recording | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native before, matched opening clock | P3 at 3:18.814 | P2 | 56:48.562 |
+| Native after, matched opening clock | P2 at 2:42.402 | P3 | 1:13:20.969 |
+| Native before, recording clock | P3 at 1:33.251 | P2 | 52:12.225 |
+| Native after, recording clock | P3 at 1:50.444 | P2 | 1:44:19.010 |
+
+The complete matches use live AI work budgets. Only the short checkpoint
+comparison holds those inputs fixed. The matched-opening run reproduces
+the capture owner and winner, while both clocks still produce different
+capture and victory times from the recording.
