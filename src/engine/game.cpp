@@ -2666,8 +2666,27 @@ void Game::captureLivestockHerd(Object &first, int player) {
 }
 
 // The original short-path solver (4aa650) tries either side of a single obstruction.
+// First contact with the target's expanded footprint along a movement leg.
+static std::optional<float> footprintEntry(const std::array<float,2> &from, const std::array<float,2> &to,
+        const std::array<float,2> &center, const std::array<float,2> &half) {
+    float enter=0.f, leave=1.f;
+    for (size_t axis=0;axis<2;++axis) {
+        const float delta=to[axis]-from[axis];
+        if (delta==0.f) {
+            if (std::abs(from[axis]-center[axis])>half[axis]) return std::nullopt;
+        } else {
+            const float a=(center[axis]-half[axis]-from[axis])/delta;
+            const float b=(center[axis]+half[axis]-from[axis])/delta;
+            enter=std::max(enter,std::min(a,b));
+            leave=std::min(leave,std::max(a,b));
+        }
+    }
+    if (enter>leave) return std::nullopt;
+    return enter;
+}
+
 std::optional<std::array<float,2>> Game::localApproachBend(const Object &source, const Object &goal,
-                                                          float endX, float endY) const {
+                                                          float &endX, float &endY) const {
     const float radius = collisionRadius(source);
     const auto intersects = [&](float x, float y, float tx, float ty, const Object &other) {
         const float dx = (tx-x)*0.5f, dy = (ty-y)*0.5f;
@@ -2696,12 +2715,21 @@ std::optional<std::array<float,2>> Game::localApproachBend(const Object &source,
     for (float side : {1.f,-1.f}) {
         const float x = obstacle->x + side*dy/length*offset;
         const float y = obstacle->y - side*dx/length*offset;
-        if (!segmentClear(source,source.x,source.y,x,y) || !segmentClear(source,x,y,endX,endY)) continue;
+        const auto &a=source.unit->collisionSize, &b=goal.unit->collisionSize;
+        const auto contact=footprintEntry({x,y},{goal.x,goal.y},{goal.x,goal.y},{a[0]+b[0],a[1]+b[1]});
+        if (!contact || *contact<=0.f) continue;
+        const float contactX=x+*contact*(goal.x-x), contactY=y+*contact*(goal.y-y);
+        if (!segmentClear(source,source.x,source.y,x,y) ||
+            !segmentClear(source,x,y,contactX,contactY,nullptr,&goal)) continue;
         const bool blocked = std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),[&](uint32_t i) {
             const auto &other = objects_[i];
             return eligible(other) && (intersects(source.x,source.y,x,y,other) || intersects(x,y,goal.x,goal.y,other));
         });
-        if (!blocked) return std::array<float,2>{x,y};
+        if (!blocked) {
+            endX=contactX;
+            endY=contactY;
+            return std::array<float,2>{x,y};
+        }
     }
     return std::nullopt;
 }
@@ -2810,20 +2838,8 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         const auto intended=path[i];
         auto next=intended;
         // A retained coarse leg can enter and leave the target before its tile center.
-        float enter=0.f, leave=1.f;
-        for (size_t axis=0;axis<2;++axis) {
-            const float center=axis ? home.y : home.x, half=axis ? halfY : halfX;
-            const float delta=intended[axis]-previous[axis];
-            if (delta==0.f) {
-                if (std::abs(previous[axis]-center)>half) leave=-1.f;
-            } else {
-                const float a=(center-half-previous[axis])/delta, b=(center+half-previous[axis])/delta;
-                enter=std::max(enter,std::min(a,b));
-                leave=std::min(leave,std::max(a,b));
-            }
-        }
-        const bool contact=enter<=leave;
-        if (contact) next={previous[0]+enter*(intended[0]-previous[0]),previous[1]+enter*(intended[1]-previous[1])};
+        const auto contact=footprintEntry(previous,intended,{home.x,home.y},{halfX,halfY});
+        if (contact) next={previous[0]+*contact*(intended[0]-previous[0]),previous[1]+*contact*(intended[1]-previous[1])};
         const Object *blocker=nullptr;
         if (!segmentClear(animal,previous[0],previous[1],next[0],next[1],&blocker,nullptr,shortRange)) {
             if (!shortRange || !blocker || blocker->unit->cls!=31 ||
@@ -2902,12 +2918,18 @@ bool Game::advanceHerdMovement(Object &animal) {
             direct = !blocker || blocker->state == State::Walk;
         }
         if (direct && issueMove(animal, x, y)) {
+            animal.pathGoalClearance = clearance;
             if (animal.path.size() == 1) {
-                if (auto bend = localApproachBend(animal,*home,x,y))
+                if (auto bend = localApproachBend(animal,*home,x,y)) {
+                    animal.path.back()={x,y};
+                    animal.targetX=x;
+                    animal.targetY=y;
+                    animal.moveBestDistance=std::hypot(x-animal.x,y-animal.y);
+                    animal.pathGoalClearance=0.f;
                     animal.path.insert(animal.path.begin(),*bend);
+                }
             }
             animal.pathGoalId = home->spawnId;
-            animal.pathGoalClearance = clearance;
             animal.herdMove = animal.state == State::Walk ? Phase::Following : Phase::None;
             return true;
         }

@@ -371,5 +371,10 @@
     check(game.objectPlayer(bending)==2 && std::abs(first[0]-origin[0]-.00309f)<.00002f &&
           std::abs(first[1]-origin[1]+.05241f)<.00002f,
           "Captured livestock takes the original perpendicular bend around a stationary worker");
+    for (int i=0;i<240;++i) game.update(.075f,{});
+    const auto herdRest=game.objectPosition(bending);
+    check(game.objectGraphicForTesting(bending)==1 &&
+          std::hypot(herdRest[0]-34.0007f,herdRest[1]-30.35255f)<.055f,
+          "After the worker bend the final step reaches the Command Center footprint");
     std::puts("PASS: original four resource-depot grids in normal gameplay, upgrades and hidden stationary resources");
 }
