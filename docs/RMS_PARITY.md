@@ -10824,3 +10824,62 @@ a diagnostic run produced victories at 906.3 s (explored) and 855.1 s
 (standard), with all 137 groups passing. The source fingerprints, route
 and actor controls, opening checkpoints and full-match logs are local
 under `seed2-gaia-2044-2026-11-26` and `seed2-wildlife-10361-2026-11-26`.
+
+### Seed 2, repeatability of the full-match comparison
+
+Two runs of the same 0b0dd75 executable with the recording's simulation
+intervals gave different results. P3 won the first at 1:14:05.117. P2
+won the repeat at 0:56:01.344 and took both Banthas at 22:00.876. The
+first observed RNG difference between those two native runs was at
+300 ms. P3 placed the same first prefab at 376 ms and 300 ms respectively.
+With the matched opening, both runs showed P3 taking the animals at
+3:18.814 and P2 winning. The finishes were 43:32.517 and 55:14.122.
+All 1,229 sampled RNG pairs through the first 92.5 seconds agreed between
+those two native runs. Exactly matching a short opening and replaying
+all simulation intervals still leaves variability in the AI's host-time
+budgets.
+
+A local research build recorded 1,196,453 host-clock reads during the
+first 15 simulated minutes, including the call site of each read.
+Replaying them twice reproduced the same 510,979-byte observation log,
+including every sampled RNG pair and all live objects' positions, health,
+resources, state and path target at the endpoint. This gives a repeatable
+native control for experiments on identical inputs. The captured budget
+values describe this Mac's run.
+
+A full-game control recorded 6,055,291 budget-clock reads. Replaying all
+of them reproduced the same 99,343 bytes of match observations, including
+P3 taking both animals at 2:39.849, P2 winning at 1:00:07.822 and 10,738
+landed attacks. The capture and replay output SHA-256 was
+`2876d93bde90e316f508ba16f519b0413862b0856c58fd806b23f56714109993`.
+For future Windows-opening comparisons, a separate 15-minute control
+retains 1,206,124 reads and reproduced all logged observations twice.
+It agrees with Windows on the first 132 sampled RNG pairs. The native
+builds used for player testing still use the Mac's actual budget clock.
+
+Rebuilding each earlier revision and feeding it the same captured budget
+reads isolates the two fixes. Both older builds consumed the same first
+9,229 clock reads in the 12-second control.
+
+| Native revision | Matched pairs from 1,353 ms | Last match | First mismatch |
+| --- | ---: | ---: | ---: |
+| 77a8f64, before the detour | 120 | 10,286 ms | 10,361 ms |
+| c744d1b, detour | 125 | 10,662 ms | 10,737 ms |
+| 0b0dd75, detour and action retirement | 132 | 11,187 ms | 11,262 ms |
+
+The 11,262 ms divergence is in P3's update if the difference consists
+of two omitted ordinary draws. Adding them around the native secondary
+timer draw restores the Windows checkpoint. The saved Windows object
+trace also establishes a separate path discrepancy. At 677 ms the
+original returns three points for Bantha 2024, ending at the center of
+its Command Center, (14,82). Native starts with the same bend but aims
+the second leg at (11.44124,79.96275). By 11,262 ms native is standing
+0.933 tile from the original's still-moving position. The gathering
+worker 1961 is 0.156 tile from its Windows position. Another worker,
+1962, agrees within 0.000003 tile.
+
+Redirecting short return routes toward the center and using footprint
+contact in an isolated experiment kept 2024 walking and reduced its
+11,262 ms position error to 0.0524 tile. The RNG pair still differed
+at exactly the same update. The experiment is available in the local
+research controls. The actor responsible for the two draws remains open.
