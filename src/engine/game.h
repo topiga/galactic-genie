@@ -32,6 +32,7 @@
 #include "../core/genie_update_list.h"
 #include "../core/genie_conversion_action.h"
 #include "../core/genie_orientation.h"
+#include "../core/genie_ground_motion.h"
 
 #include <array>
 #include <cmath>
@@ -1129,6 +1130,7 @@ private:
         uint32_t resourceWorkTargetId = 0;
         float resourceWorkTime = 0.0f;
         uint8_t resourcePreparationState = 0;
+        std::optional<GenieGroundMotion> fellingMotion;
         GenieWorkAttackState workAttack;
         float damageSoundTime = 0.0f; // next fire/damage graphic sound
         uint8_t pendingFoundation = 255; // Deferred original RMS building terrain.

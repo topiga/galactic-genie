@@ -211,7 +211,7 @@ struct Unit {
     int16_t trackingUnit = -1;
     uint8_t trackingUnitMode = 0;
     float trackingUnitDensity = 0;
-    float turnRadius = 0, turnRadiusSpeed = 0;
+    float turnRadius = 0, turnRadiusSpeed = 0, maxMovingYawPerSecond = 0;
     // Type >= Bird
     int16_t defaultTaskId = -1;
     float searchRadius = 0, workRate = 0;

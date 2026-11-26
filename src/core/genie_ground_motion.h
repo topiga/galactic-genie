@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace swgb {
+
+// Physical heading and position in the original map axes. A rotated float
+// position loses precision if it is projected into native space and back.
+struct GenieGroundMotion {
+    using Point = std::array<float,2>;
+    Point position{}, heading{1.f,0.f}, destination{};
+
+    static Point normalized(float x, float y) {
+        const double length=std::hypot(double(x),double(y));
+        return length ? Point{float(x/length),float(y/length)} : Point{};
+    }
+
+    // 4a6350 turns the previous heading by acos of a rounded dot product;
+    // 4a3c40 rounds the rotation matrix and normalizes the rotated heading.
+    void advance(float step, float maxTurn) {
+        const float dx=destination[0]-position[0], dy=destination[1]-position[1];
+        const double distance=std::hypot(double(dx),double(dy));
+        if (distance==0 || step<=0) return;
+        const auto wanted=normalized(dx,dy);
+        const float dot=float(double(heading[0])*wanted[0]+double(heading[1])*wanted[1]);
+        float angle=std::min(maxTurn,float(std::acos(std::clamp(double(dot),-1.,1.))));
+        if (double(heading[0])*wanted[1] < double(heading[1])*wanted[0]) angle=-angle;
+        const float c=float(std::cos(double(angle))), s=float(std::sin(double(angle)));
+        heading=normalized(float(double(heading[0])*c-double(heading[1])*s),
+                           float(double(heading[0])*s+double(heading[1])*c));
+        if (step>=distance) {
+            position=destination;
+        } else {
+            for (size_t i=0;i<2;++i)
+                position[i]=float(double(position[i])+float(double(heading[i])*step));
+        }
+    }
+};
+
+} // namespace swgb

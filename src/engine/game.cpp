@@ -7953,6 +7953,15 @@ void Game::updateGathering(Object &worker, float dt) {
                     worker.pathGoalId = resource->spawnId;
                     worker.pathGoalClearance = workRange;
                     worker.resourcePreparationState = kFellingDirectApproach;
+                    if (!worker.fellingMotion) {
+                        worker.fellingMotion.emplace();
+                        if (worker.lastWaypointMoveAt > 0)
+                            worker.fellingMotion->heading = {-std::sin(worker.facing),std::cos(worker.facing)};
+                    }
+                    auto &motion = *worker.fellingMotion;
+                    if (mapSize_-motion.position[0] != worker.y || motion.position[1] != worker.x)
+                        motion.position = {mapSize_-worker.y,worker.x};
+                    motion.destination = {mapSize_-resource->y,resource->x};
                     return;
                 }
             }
@@ -16835,6 +16844,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                     nextY = throughY;
                 }
             }
+            std::optional<GenieGroundMotion> fellingStep;
+            const auto advanceFelling = [&]() {
+                fellingStep = o.fellingMotion;
+                fellingStep->advance(step,dt*o.unit->maxMovingYawPerSecond);
+                nextX = fellingStep->position[1];
+                nextY = mapSize_-fellingStep->position[0];
+            };
+            if (o.fellingMotion && (o.resourcePreparationState == kFellingDirectApproach ||
+                                    o.resourcePreparationState == kFellingCornerApproach))
+                advanceFelling();
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
             const Object *blocker =
@@ -16861,7 +16880,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             if (blocker && o.resourcePreparationState == kFellingDirectApproach &&
                 blocker->player == o.player && workingOn(*blocker, o.pathGoalId)) {
                 if (const Object *tree = findObject(o.pathGoalId); tree && tree->active) {
-                    const std::array<float,2> start{mapSize_-o.y,o.x},goal{mapSize_-tree->y,tree->x};
+                    const std::array<float,2> start=o.fellingMotion ? o.fellingMotion->position :
+                        std::array<float,2>{mapSize_-o.y,o.x};
+                    const std::array<float,2> goal{mapSize_-tree->y,tree->x};
                     const std::array<float,2> center{mapSize_-blocker->y,blocker->x};
                     const float moverRadius=o.unit->collisionSize[1],blockerRadius=blocker->unit->collisionSize[1];
                     const auto bypasses=localObstacleBypasses(start,goal,center,blockerRadius,moverRadius);
@@ -16876,6 +16897,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                             !segmentClear(o,o.x,o.y,probe.x,probe.y) || unitBlockerAt(o,probe.x,probe.y))
                             continue;
                         waypoint={probe.x,probe.y};
+                        if (o.fellingMotion) o.fellingMotion->destination=point;
                         found=true;
                         break;
                     }
@@ -16886,6 +16908,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                         dist = std::hypot(dx, dy);
                         const float cornerScale = dist > step ? step / dist : 1.f;
                         nextX = o.x + dx * cornerScale; nextY = o.y + dy * cornerScale;
+                        if (o.fellingMotion) advanceFelling();
                         staticOk = positionPassable(o, nextX, nextY, false);
                         blocker = staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
                     }
@@ -17045,6 +17068,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                         other.waypointYieldAt = gameTime_;
                         other.waypointResumeAt = gameTime_ + 0.5;
                     }
+                }
+                if (fellingStep && nextX==fellingStep->position[1] && nextY==mapSize_-fellingStep->position[0]) {
+                    o.fellingMotion=fellingStep;
+                } else if (o.fellingMotion && (nextX!=o.x || nextY!=o.y)) {
+                    o.fellingMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
+                    o.fellingMotion->position={mapSize_-nextY,nextX};
                 }
                 o.x = nextX;
                 o.y = nextY;

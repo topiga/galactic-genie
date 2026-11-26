@@ -353,7 +353,7 @@ void readUnit(R &r, Unit &u) {
         r.u8(); // old move algorithm
         u.turnRadius = r.f32();
         u.turnRadiusSpeed = r.f32();
-        r.f32(); // max yaw per second moving
+        u.maxMovingYawPerSecond = r.f32();
         r.f32(); // stationary yaw revolution time
         r.f32(); // max yaw per second stationary
     }

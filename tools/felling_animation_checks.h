@@ -208,12 +208,26 @@ static void fellingApproachChecks(swgb::Assets &assets) {
     check(std::abs(firstStep[0]-12.526833f)<.0001f && std::abs(firstStep[1]-22.446334f)<.0001f &&
           std::abs(secondStep[0]-11.542426f)<.0001f && std::abs(secondStep[1]-22.457573f)<.0001f,
           "Clear melee pursuit approaches the tree center before adjusting for blockers");
-    for (int tick=0;tick<38;++tick) game.update(.075f,{});
+    game.update(.075f,{});
+    const auto steered=game.objectPosition(second);
+    check(steered[0]==11.584867477f && steered[1]==64.f-41.584838867f,
+          "The second diagonal pursuit update rotates the previous heading using the rounded dot product");
+    for (int tick=0;tick<37;++tick) game.update(.075f,{});
     const auto firstArrival=game.objectPosition(first), secondArrival=game.objectPosition(second);
     check(std::abs(firstArrival[0]-13.144f)<.002f && std::abs(firstArrival[1]-21.211f)<.002f &&
           std::abs(secondArrival[0]-firstArrival[0]+.4f)<.0001f &&
           std::abs(secondArrival[1]-firstArrival[1]+.4f)<.0001f,
           "Second felling worker follows the nearby coworker's expanded footprint corner");
+
+    check(game.stopUnitForTesting(second) && game.moveObjectForTesting(second, 24.5f, 28.5f),
+          "Interrupt the first pursuit and relocate the forester");
+    const auto newTree=game.spawnObjectForTesting(0,350,0,24.5f,25.5f);
+    check(game.issueGatherForTesting(second,newTree),"Start the forester on another tree");
+    game.update(.075f,{});
+    game.update(.075f,{});
+    const auto newStep=game.objectPosition(second);
+    check(std::abs(newStep[0]-24.5f)<.0001f && std::abs(newStep[1]-28.44f)<.0001f,
+          "A new felling child starts at the current position and follows its new target");
 
     check(game.initScenario(scenario, &error), error.c_str());
     const auto nearWorker = game.spawnObjectForTesting(1,83,1,13.144697189f,64.f-42.789398193f);
