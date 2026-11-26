@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace swgb {
@@ -26,6 +27,60 @@ inline std::optional<std::array<std::array<float,2>,2>> localObstacleBypasses(
         {float(cx+double(nx)*distance),float(cy+double(ny)*distance)},
         {float(cx-double(nx)*distance),float(cy-double(ny)*distance)}
     }};
+}
+
+// Short local search for a point on the raw corner of an isolated rectangle.
+// 4abe40 builds the reverse route from a blocked goal. A ring sample projects
+// onto one expanded face, then follows that face to the corner. 4ac650 removes
+// the projection if the sample can reach the corner directly. World obstacles
+// along the resulting route are checked by the caller.
+inline std::optional<std::array<std::array<float, 2>, 2>> localBlockedGoalCorner(
+        const std::array<float, 2> &start, const std::array<float, 2> &goal,
+        const std::array<float, 4> &bounds, float radius) {
+    if (!(radius > 0)) return std::nullopt;
+    std::array<float, 2> corner, outward;
+    for (int axis = 0; axis < 2; ++axis) {
+        if (!(bounds[axis] < bounds[axis + 2])) return std::nullopt;
+        if (goal[axis] == bounds[axis]) outward[axis] = -1;
+        else if (goal[axis] == bounds[axis + 2]) outward[axis] = 1;
+        else return std::nullopt;
+        corner[axis] = goal[axis] + outward[axis] * radius;
+        if ((start[axis] - corner[axis]) * outward[axis] <= 0) return std::nullopt;
+    }
+
+    // This is the original 4a7010 table, including its repeated direction.
+    constexpr float a = 0.707106769f, b = 0.382683426f, c = 0.923879504f;
+    constexpr std::array<std::array<float, 2>, 16> directions{{
+        {0,1},{1,0},{0,-1},{-1,0}, {a,a},{a,-a},{-a,-a},{-a,a},
+        {b,c},{c,b},{c,-b},{c,-b}, {-b,-c},{-c,-b},{-c,b},{-b,c}
+    }};
+    float best = std::numeric_limits<float>::infinity();
+    float bestProjection = best;
+    std::array<float, 2> terminal{};
+    for (auto it = directions.rbegin(); it != directions.rend(); ++it) {
+        // The search stores each position and each cumulative node cost as a float.
+        const std::array<float, 2> sample{
+            float(goal[0] + double((*it)[0]) * 2 * radius),
+            float(goal[1] + double((*it)[1]) * 2 * radius)
+        };
+        const bool outsideX = (sample[0] - corner[0]) * outward[0] > 0;
+        const bool outsideY = (sample[1] - corner[1]) * outward[1] > 0;
+        if (outsideX == outsideY) continue;
+        const int normal = outsideX ? 0 : 1, along = 1 - normal;
+        const float farFace = outward[along] < 0 ? bounds[along+2]+radius : bounds[along]-radius;
+        if ((sample[along] - farFace) * outward[along] < 0) continue;
+        const float ringCost = float(std::hypot(double(sample[0])-goal[0], double(sample[1])-goal[1]));
+        const float projectionCost = float(ringCost + std::abs(double(sample[normal])-corner[normal]));
+        const float total = float(projectionCost + std::abs(double(sample[along])-corner[along]));
+        // Equal-cost updates keep the parent whose projection was expanded first.
+        if (total < best || (total == best && projectionCost < bestProjection)) {
+            best = total;
+            bestProjection = projectionCost;
+            terminal = sample;
+        }
+    }
+    if (!std::isfinite(best)) return std::nullopt;
+    return std::array<std::array<float, 2>, 2>{corner, terminal};
 }
 
 // Reject a bypass if either leg crosses the inscribed disc of the expanded

@@ -6,6 +6,27 @@
 // samples are blocked, but a diagonal between circular footprints is clear.
 [[gnu::noinline]] static void circularObstacleDetourChecks(swgb::Assets &assets) {
     {
+        using Point = std::array<float, 2>;
+        const auto mineral = swgb::localBlockedGoalCorner({13.5f,67.5f}, {14,67}, {14,66,15,67}, .25f);
+        check(mineral && (*mineral)[0] == Point{13.75f,67.25f} &&
+              (*mineral)[1] == Point{13.808658600f,67.461936951f},
+              "A blocked scout goal finishes at the original corner and ring point");
+        const std::array<float, 4> building{12,8,16,12};
+        const auto compare = [&](Point from, Point goal, float radius, Point corner, Point terminal) {
+            const auto route = swgb::localBlockedGoalCorner(from, goal, building, radius);
+            return route && (*route)[0] == corner && (*route)[1] == terminal;
+        };
+        check(compare({11.5f,12.5f}, {12,12}, .25f, {11.75f,12.25f}, {11.808658600f,12.461939812f}) &&
+              compare({16.5f,12.5f}, {16,12}, .25f, {16.25f,12.25f}, {16.461938858f,12.191341400f}) &&
+              compare({16.5f,7.5f}, {16,8}, .25f, {16.25f,7.75f}, {16.461938858f,7.808658123f}) &&
+              compare({11.5f,7.5f}, {12,8}, .25f, {11.75f,7.75f}, {11.538060188f,7.808658123f}) &&
+              compare({11.5f,7.5f}, {12,8}, .35f, {11.649999619f,7.650000095f}, {11.732121468f,7.353284359f}),
+              "Reverse rectangle search matches original routes on all four corners and two mover sizes");
+        check(!swgb::localBlockedGoalCorner({11.25f,12.25f},{12,12},building,.25f) &&
+              !swgb::localBlockedGoalCorner({14,13},{14,12},building,.25f),
+              "Approaches along a face and destinations along an edge keep their existing route");
+    }
+    {
         // The same original 2085/2084 approach returned no local path to the
         // coarse tile, then a corner when the child requested the Command Center.
         const std::array<float, 2> blocker{16.3970394f, 82.4794083f};
