@@ -10708,3 +10708,52 @@ The desktop menu and 60-frame rendering, effects and streaming-music
 checks passed. The comparison logs and build fingerprints are local under
 `seed2-worker-1958-2026-11-26`, with Windows movement evidence under
 `seed2-forester-route-2026-11-26`.
+
+### Seed 2, P3 scout's blocked exploration goal at 9,685 ms
+
+Both engines send scout 1964 toward (14,67). The requested point touches a
+mineral deposit. The previous native route ended at (13.5,67.5), leaving
+the scout idle at 9,460 ms. In Clone Campaigns it first bends around tree
+1268 using the second perpendicular bypass, reaches (13.5,67.5) at 9,385 ms,
+and continues to (13.75,67.25) at 9,535 ms. For a destination at an isolated
+footprint corner the local search compares points on a ring of twice the
+mover's radius. Its accumulated edge costs and queue tie order determine
+the reachable endpoint. Original-executable controls cover all four corners,
+two mover radii, and a translated equal-cost case.
+
+At 9,610 ms the movement child completes at (13.80866,67.46194) with the
+walking graphic still active. At 9,685 ms the parent consumes that status
+and reinstalls standing graphic 6500. The native route now reproduces
+these updates. Projecting into native map coordinates accounts for less than
+0.000005 tile in the reported final X. P2 provides an independent control:
+its move publishes a brief crossing into tile (31,12) and corrects to
+(32,13) on the same update. The tile stays explored. The scout then picks
+the original next goal (37,3).
+
+The matched opening at 27bf059 agrees on 120 consecutive sampled world/CRT
+pairs from 1,353 to 10,286 ms, including 9477/621088182 at 9,685 ms. At
+10,361 ms Gaia animal 2044 consumes two sprite initialization draws from
+incoming state 0x690c in native. Windows passes that state directly to the
+first player. On the separate live Windows clock the first mismatch is still
+at 8,389 ms. Comparison logs are local under `seed2-scout-9685-2026-11-26`
+and `seed2-scout-terminal-2026-11-26`.
+
+| Seed 2 run (session seed 474) | First capture of both Banthas | P3 scout corner | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Finalized Clone Campaigns recording | P2 at 8:14.743 | (119,30) | P3 | 1:05:20.267 |
+| Native 27bf059, recording's clock intervals | P3 at 3:11.000 | (90,89) | P3 | 1:16:31.141 |
+| Native 27bf059, matched opening | P2 at 5:24.261 | (90,89) | P2 | 3:27:37.431 |
+
+The recording-clock run finished 11:10.874 later than Windows. The
+matched-opening run lasted 2:22:17.164 longer and ended with P2 destroying
+P3's Command Center after 21,530 landed attacks. Both runs tracked the
+two individual ownership transfers and the victory in the same process.
+The early RNG match alone does not predict the later scout order or winner.
+Native tracing at 10,361 ms identifies the extra sprite reset as a tactical
+movement update for 2044.
+
+The desktop menu and 60-frame rendering and audio smoke tests passed.
+The unmodified asset-backed suite missed the 900-second idle-opponent
+victory deadline in two runs. A separate diagnostic with a longer deadline
+finished at 906.3 s on the explored map and 790.5 s on the standard map
+and passed all 137 check groups.
