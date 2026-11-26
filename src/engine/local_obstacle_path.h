@@ -1,10 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 
 namespace swgb {
+
+// 4aa650 tries the two sides of a lone obstacle in this order. The local
+// solver reads the blocker's rounded bounds and works in original map axes.
+inline std::optional<std::array<std::array<float,2>,2>> localObstacleBypasses(
+    std::array<float,2> start,std::array<float,2> goal,std::array<float,2> center,
+    float blockerRadius,float moverRadius) {
+    const double dx=double(goal[0])-start[0],dy=double(goal[1])-start[1];
+    const double length=std::hypot(dx,dy);
+    if (length==0) return std::nullopt;
+    const float left=center[0]-blockerRadius,right=center[0]+blockerRadius;
+    const float bottom=center[1]-blockerRadius,top=center[1]+blockerRadius;
+    const float cx=float((double(right)+left)*.5),cy=float((double(top)+bottom)*.5);
+    const float distance=float(((double(right)-left)*.5+moverRadius)*std::sqrt(2.f));
+    const double inverse=1./length;
+    const float nx=float(float(inverse)*float(dy)),ny=float(-dx*inverse);
+    return std::array<std::array<float,2>,2>{{
+        {float(cx+double(nx)*distance),float(cy+double(ny)*distance)},
+        {float(cx-double(nx)*distance),float(cy-double(ny)*distance)}
+    }};
+}
+
+// Reject a bypass if either leg crosses the inscribed disc of the expanded
+// blocker. Terrain and endpoint occupancy are checked by the movement caller.
+inline bool crossesRoundObstacle(std::array<float,2> start,std::array<float,2> goal,
+                                 std::array<float,2> center,float radius) {
+    const double dx=double(goal[0])-start[0],dy=double(goal[1])-start[1];
+    const double x=double(center[0])-start[0],y=double(center[1])-start[1];
+    const double lengthSquared=dx*dx+dy*dy;
+    const double t=lengthSquared?std::clamp((x*dx+y*dy)/lengthSquared,0.,1.):0.;
+    return std::hypot(x-t*dx,y-t*dy)<radius;
+}
 
 // First local waypoint after contact with one round mobile obstacle. The
 // original short-range solver expands the obstacle's bounds by the mover's

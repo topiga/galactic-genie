@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../src/engine/local_obstacle_path.h"
 
 static void fellingAnimationChecks(swgb::Assets &assets) {
     swgb::Game game(assets);std::string error;
@@ -162,6 +163,23 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
 }
 
 static void fellingApproachChecks(swgb::Assets &assets) {
+    const auto original=swgb::localObstacleBypasses({42.732128143f,12.731978416f},{43.5f,13.5f},
+        {42.789398193f,13.144697189f},.2f,.2f);
+    check(original && (*original)[0]==std::array<float,2>{43.189437866f,12.744735718f} &&
+          (*original)[1]==std::array<float,2>{42.389358521f,13.544658661f},
+          "Nearby blocker produces both original forester bypass points in search order");
+    const auto crosses=[&](std::array<float,2> a,std::array<float,2> b) {
+        return swgb::crossesRoundObstacle(a,b,{42.789398193f,13.144697189f},.4f);
+    };
+    check(original && !crosses({42.732128143f,12.731978416f},(*original)[0]) &&
+          !crosses((*original)[0],{43.5f,13.5f}) &&
+          crosses({42.732128143f,12.731978416f},(*original)[1]),
+          "Only the outward forester bypass clears the working peer");
+    const auto oblique=swgb::localObstacleBypasses({3.2f,5.3f},{8.f,9.f},{5.f,7.f},.25f,.35f);
+    const auto reverse=swgb::localObstacleBypasses({8.f,9.f},{3.2f,5.3f},{5.f,7.f},.25f,.35f);
+    check(oblique && reverse && (*oblique)[0]==std::array<float,2>{5.518033028f,6.327957153f} &&
+          (*oblique)[1]==std::array<float,2>{4.481966972f,7.672042847f} && (*reverse)[0]==(*oblique)[1],
+          "Reversing an oblique approach exchanges the two obstacle bypasses");
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=64;
     scenario.map.tiles.resize(64*64);

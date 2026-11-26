@@ -16861,24 +16861,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             if (blocker && o.resourcePreparationState == kFellingDirectApproach &&
                 blocker->player == o.player && workingOn(*blocker, o.pathGoalId)) {
                 if (const Object *tree = findObject(o.pathGoalId); tree && tree->active) {
-                    // The blocker corner leaves the worker on the side of its current approach.
-                    const float halfX = o.unit->collisionSize[0] + blocker->unit->collisionSize[0];
-                    const float halfY = o.unit->collisionSize[1] + blocker->unit->collisionSize[1];
-                    float best = std::numeric_limits<float>::max();
-                    Object probe = o;
-                    for (int sx : {-1,1}) for (int sy : {-1,1}) {
-                        if ((o.x - blocker->x) * sx < halfX - 0.00001f &&
-                            (o.y - blocker->y) * sy < halfY - 0.00001f) continue;
-                        probe.x = blocker->x + sx * halfX;
-                        probe.y = blocker->y + sy * halfY;
-                        const float score = std::hypot(probe.x - tree->x, probe.y - tree->y);
-                        if (score >= best || !withinInteractionRange(probe, *tree, o.pathGoalClearance) ||
-                            !segmentClear(o, o.x, o.y, probe.x, probe.y) || unitBlockerAt(o, probe.x, probe.y))
+                    const std::array<float,2> start{mapSize_-o.y,o.x},goal{mapSize_-tree->y,tree->x};
+                    const std::array<float,2> center{mapSize_-blocker->y,blocker->x};
+                    const float moverRadius=o.unit->collisionSize[1],blockerRadius=blocker->unit->collisionSize[1];
+                    const auto bypasses=localObstacleBypasses(start,goal,center,blockerRadius,moverRadius);
+                    bool found=false;
+                    Object probe=o;
+                    if (bypasses) for (auto point:*bypasses) {
+                        if (crossesRoundObstacle(start,point,center,blockerRadius+moverRadius) ||
+                            crossesRoundObstacle(point,goal,center,blockerRadius+moverRadius)) continue;
+                        probe.x=point[1];
+                        probe.y=mapSize_-point[0];
+                        if (!withinInteractionRange(probe,*tree,o.pathGoalClearance) ||
+                            !segmentClear(o,o.x,o.y,probe.x,probe.y) || unitBlockerAt(o,probe.x,probe.y))
                             continue;
-                        best = score;
-                        waypoint = {probe.x, probe.y};
+                        waypoint={probe.x,probe.y};
+                        found=true;
+                        break;
                     }
-                    if (best < std::numeric_limits<float>::max()) {
+                    if (found) {
                         o.resourcePreparationState = kFellingCornerApproach;
                         o.targetX = waypoint[0]; o.targetY = waypoint[1];
                         dx = waypoint[0] - o.x; dy = waypoint[1] - o.y;
