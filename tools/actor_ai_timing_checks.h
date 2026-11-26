@@ -141,6 +141,24 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(renewedWhileWalking,"Wildlife polls its secondary timer during movement before reaching its destination");
     }
+    for (const float travel : {4.f,4.1f}) {
+        auto wildlife=troop;
+        wildlife.unitId=1249;wildlife.player=0;wildlife.spawnId=20;wildlife.x=14.5f;wildlife.y=16.5f;
+        auto clearing=scenario;clearing.units={wildlife};clearing.nextUnitId=21;
+        check(game.initScenario(clearing,&error,2,474),error.c_str());
+        const auto start=game.objectPosition(wildlife.spawnId);
+        check(game.queueTacticalMoveForTesting(wildlife.spawnId,start[0]+travel,start[1],.5f),"Start wildlife task 610");
+        for (int i=0;i<80 && game.tacticalMovementStateForTesting(wildlife.spawnId)!=1;++i)
+            game.update(.075f,{});
+        const auto before=game.idleClockForTesting(wildlife.spawnId);
+        const bool gaiaTurn=game.selectedActorOwnerForTesting()==0;
+        check(game.tacticalMovementStateForTesting(wildlife.spawnId)==1 && before[0]>before[1] && gaiaTurn==(travel>4.f),
+              "The two routes end with an overdue timer on different owners' turns");
+        game.update(.075f,{});
+        const auto after=game.idleClockForTesting(wildlife.spawnId);
+        check(game.tacticalMovementStateForTesting(wildlife.spawnId)==-1 && after[0]==(gaiaTurn ? 0u : before[0]),
+              "Action retirement clears task 610 before Gaia polls its expired primary timer");
+    }
     for (bool blockerFirst : {true,false}) {
         auto blocker = troop;
         blocker.unitId = 1249;

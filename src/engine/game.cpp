@@ -17446,6 +17446,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         if (!o.active) return false;
         const bool tacticalAtStart = o.tacticalMovement.present;
+        const auto advanceTactical = [&] {
+            const int previousGraphic=objectGraphic(o,*o.unit);
+            updateMovement(o);
+            updateAnimation(o);
+            return updateTacticalMovement(o,previousGraphic);
+        };
+        // 444da0 advances the action (409870) before polling ActorAI (419250).
+        // Gaia wildlife can retire task 610 and run its overdue idle callback on this turn.
+        const bool wildlifeMove=tacticalAtStart && o.player==0 && o.unit->cls==60;
+        const bool wildlifeStepFinished=wildlifeMove && advanceTactical();
         using HerdMove = Object::HerdMove;
         const bool preparingHerd = advanceHerdMovement(o);
         if (o.pendingHerdOwnerReset && actorOwnerSchedule_.selected == uint32_t(player)) {
@@ -17529,10 +17539,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             }
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
-        const int previousGraphic=tacticalAtStart?objectGraphic(o,*o.unit):-1;
-        // Original4a1a00 runs motion and sprite advancement before409870 advances actions.
-        if(tacticalAtStart) {updateMovement(o);updateAnimation(o);}
-        if(tacticalAtStart && updateTacticalMovement(o,previousGraphic))return false;
+        if (wildlifeStepFinished || (tacticalAtStart && !wildlifeMove && advanceTactical())) return false;
         o.pointMovement.retire();
         if (o.resourceDeathState == 2) {
             // Base constructor's zero-HP child enters3 on its first same-owner pass.
