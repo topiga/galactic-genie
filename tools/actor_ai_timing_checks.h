@@ -293,15 +293,16 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         const auto checkpoint=swgb::genieRandomDraw(state);
         game.update(0,{});
         check(game.worldCheckpointForTesting()==checkpoint,
-              "Gaia updates before nearby troops capture its herd on the first world step");
+              "Gaia runs its first timer callbacks while the herd action installs");
 
         check(game.initScenario(opening, &error, 2, 474), error.c_str());
         game.update(.075f, {});
         const auto inherited = game.idleClockForTesting(herd.spawnId);
-        check(game.objectPlayer(herd.spawnId) == 1 && inherited[0] == 75,
-              "Captured Bantha keeps the first Gaia turn in its idle timer");
+        check(game.objectPlayer(herd.spawnId) == 0 && inherited[0] == 75,
+              "Installing a Bantha’s default action leaves the animal with Gaia for the first turn");
         game.update(.075f, {});
-        check(game.idleClockForTesting(herd.spawnId) == std::array<uint32_t,2>{225,inherited[1]},
+        check(game.objectPlayer(herd.spawnId) == 1 &&
+              game.idleClockForTesting(herd.spawnId) == std::array<uint32_t,2>{225,inherited[1]},
               "New owner adds its accumulated 150 ms without reconstructing the Bantha's timer");
         check(game.issuePointMoveForTesting(herd.spawnId, 27.f, 27.f), "Captured herd accepts a long move order");
         for (int step = 0; step < 51; ++step) game.update(.075f, {});

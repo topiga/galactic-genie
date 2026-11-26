@@ -227,6 +227,9 @@
               game.spawnObjectForTesting(1,109,2,49,48) &&
               game.spawnObjectForTesting(1,550,1,51.5f,51.5f),"Place three independent capture contests");
         game.update(.1f,{});
+        check(game.objectPlayer(inCorner)==0 && game.objectPlayer(nearCenter)==2,
+              "Newly spawned livestock install the herd action before checking nearby units");
+        game.update(.1f,{});
         check(game.objectPlayer(defended)==2,"A farther eligible defender prevents capture");
         check(game.objectPlayer(inCorner)==1,"A scout on the diagonal edge captures Gaia livestock");
         check(game.objectPlayer(nearCenter)==1,"The Command Center alone cannot guard an owned herd");
@@ -234,6 +237,7 @@
         check(game.initScenario(captureScenario,&error),error.c_str());
         const auto neutral=game.spawnObjectForTesting(0,833,0,16.5f,16.5f);
         const auto owned=game.spawnObjectForTesting(1,833,2,48.5f,48.5f);
+        game.update(.075f,{}); // Install both herd actions.
         game.update(.125f,{}); // Both animals search the empty area.
         check(game.spawnObjectForTesting(1,550,1,18.5f,16.5f) &&
               game.spawnObjectForTesting(1,550,1,50.5f,48.5f),"Scouts enter between two herd checks");
@@ -270,6 +274,7 @@
     const auto middle = game.spawnObjectForTesting(0, 833, 0, 27, 16);
     const auto far = game.spawnObjectForTesting(0, 833, 0, 24, 16);
     const auto isolated = game.spawnObjectForTesting(0, 833, 0, 20, 16);
+    game.update(.1f, {});
     game.update(.1f, {});
     check(middle && far && isolated && game.objectPlayer(middle) == 1 &&
           game.objectPlayer(far) == 1 && game.objectPlayer(isolated) == 0,

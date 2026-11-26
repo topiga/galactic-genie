@@ -2563,71 +2563,42 @@ void Game::rebuildMobileOccupancy() {
     }
 }
 
-void Game::updateLivestockOwnership(float dt) {
-    // 565410 counts state-2 creatables in the livestock's original tile square.
-    std::vector<const Object *> captors;
-    std::vector<std::pair<Object *,int>> animals;
-    std::unordered_set<uint32_t> explicitlyTargeted;
-    for (auto &unit : objects_) {
-        if (!unit.active || unit.hidden || !unit.unit) continue;
-        if (unit.unit->cls == 1 && unit.garrisonedInId < 0 && unit.hitPoints > 0 &&
-            unit.unit->name.rfind("ANIMAL-CAPTURE",0) == 0)
-            animals.emplace_back(&unit,unit.player);
-        if (unit.player < 1 || unit.player > 8) continue;
-        if (unit.attackTargetId && !unit.attackAutomatic) explicitlyTargeted.insert(unit.attackTargetId);
+int Game::livestockCaptor(const Object &livestock) const {
+    const int radius=3+int(livestock.unit->collisionSize[0]);
+    const float x=float(mapSize_)-livestock.y,y=livestock.x;
+    std::array<int,9> count{};
+    std::array<float,9> nearest;
+    nearest.fill(999.f);
+    bool anyBonus=false;
+    for (const Object &unit : objects_) {
+        if (!unit.active || unit.hidden || !unit.unit || unit.player < 1 || unit.player > 8)
+            continue;
+        if (unit.attackTargetId && unit.attackTargetId == livestock.spawnId && !unit.attackAutomatic) return 0;
         if (unit.unit->type != dat::UT_Creatable || unit.garrisonedInId >= 0 ||
             unit.hitPoints <= 0 || unit.resourceDeathState || unit.underConstruction) continue;
         switch (unit.unit->cls) {
         case 1: case 6: case 7: case 8: case 9: case 10: case 18: case 19:
         case 20: case 21: case 26: case 28: case 42: continue;
         }
-        captors.push_back(&unit);
+        const float ux=float(mapSize_)-unit.y,uy=unit.x;
+        if (std::abs(int(ux)-int(x))>radius || std::abs(int(uy)-int(y))>radius) continue;
+        const int owner=unit.player;
+        const bool bonus=playerAttribute(owner,97)>0;
+        anyBonus|=bonus;
+        count[owner]+=bonus?101:1;
+        // 551b80 compares surface distance between the two collision boxes.
+        const float dx=std::max(0.f,float(std::abs(double(x)-ux)-unit.unit->collisionSize[0]-livestock.unit->collisionSize[0]));
+        const double dy=std::max(0.,std::abs(double(y)-uy)-unit.unit->collisionSize[1]-livestock.unit->collisionSize[1]);
+        nearest[owner]=std::min(nearest[owner],float(std::sqrt(double(dx)*dx+dy*dy)));
     }
-    std::array<bool,9> captureBonus{};
-    for (size_t p=1;p<=players_.size() && p<captureBonus.size();++p)
-        captureBonus[p]=playerAttribute(int(p),97)>0;
-    for (const auto &[animal,owner] : animals) {
-        Object &livestock = *animal;
-        if (livestock.player != owner) continue; // Already transferred by a neighbor's recursive search.
-        // Action 107 polls in state 6, on the update after its state-10 wait expires.
-        using Phase = Object::HerdMove;
-        if (livestock.herdMove == Phase::None) {
-            if (livestock.herdCheckRemaining > 0.f) {
-                livestock.herdCheckRemaining -= dt;
-                continue;
-            }
-            livestock.herdCheckRemaining = livestock.player ? 1.f : .5f;
-        } else if (livestock.herdMove != Phase::Choose &&
-                   (livestock.herdMove < Phase::Prepare || livestock.herdCheckRemaining > 0.f)) {
-            continue; // The returning animal's parent advances this same timer in its owner update.
-        }
-        if (captors.empty() || explicitlyTargeted.count(livestock.spawnId)) continue;
-        const int radius=3+int(livestock.unit->collisionSize[0]);
-        const float x=float(mapSize_)-livestock.y,y=livestock.x;
-        std::array<int,9> count{};
-        std::array<float,9> nearest;
-        nearest.fill(999.f);
-        bool anyBonus=false;
-        for (const Object *unit:captors) {
-            const float ux=float(mapSize_)-unit->y,uy=unit->x;
-            if (std::abs(int(ux)-int(x))>radius || std::abs(int(uy)-int(y))>radius) continue;
-            const int owner=unit->player;
-            anyBonus|=captureBonus[owner];
-            count[owner]+=captureBonus[owner]?101:1;
-            // 551b80 compares surface distance between the two collision boxes.
-            const float dx=std::max(0.f,float(std::abs(double(x)-ux)-unit->unit->collisionSize[0]-livestock.unit->collisionSize[0]));
-            const double dy=std::max(0.,std::abs(double(y)-uy)-unit->unit->collisionSize[1]-livestock.unit->collisionSize[1]);
-            nearest[owner]=std::min(nearest[owner],float(std::sqrt(double(dx)*dx+dy*dy)));
-        }
-        const int current=livestock.player;
-        if (count[current] && (captureBonus[current] || !anyBonus)) continue;
-        int winner=0;
-        for (int p=1;p<=8;++p) {
-            if (count[p] && (!winner || (anyBonus?count[p]>count[winner]:nearest[p]<nearest[winner])))
-                winner=p;
-        }
-        if (winner && winner!=current) captureLivestockHerd(livestock,winner);
+    const int current=livestock.player;
+    if (count[current] && (!anyBonus || playerAttribute(current,97)>0)) return 0;
+    int winner=0;
+    for (int p=1;p<=8;++p) {
+        if (count[p] && (!winner || (anyBonus?count[p]>count[winner]:nearest[p]<nearest[winner])))
+            winner=p;
     }
+    return winner!=current ? winner : 0;
 }
 
 void Game::captureLivestockHerd(Object &first, int player) {
@@ -2648,7 +2619,7 @@ void Game::captureLivestockHerd(Object &first, int player) {
     const auto capture = [&](Object &livestock, bool directCapture) {
         transferObjectPrototype(livestock, player);
         livestock.herdMove = Object::HerdMove::None;
-        livestock.herdCheckRemaining = 0.f;
+        livestock.herdActionInstalled = false;
         livestock.pendingHerdOwnerReset = true;
         // shortcut: Dispatch on AI capture until the original herd command scheduler is wired.
         if (aiPlayers_[player].loaded && !players_[player-1].human &&
@@ -2657,7 +2628,7 @@ void Game::captureLivestockHerd(Object &first, int player) {
             // The animal's own return action accepts distant depots (5652d1).
             if (home && gap > 3.f) {
                 livestock.pathGoalId = home->spawnId;
-                livestock.herdMove = Object::HerdMove::Transfer;
+                livestock.herdMove = Object::HerdMove::Install;
             }
         }
         if (directCapture && player == localPlayer_)
@@ -2964,12 +2935,28 @@ bool Game::beginLivestockApproach(Object &worker,const Object &animal,float rang
 // Return true while the herd action owns this update's movement preparation.
 bool Game::advanceHerdMovement(Object &animal, float dt) {
     using Phase = Object::HerdMove;
-    if (animal.herdMove == Phase::None) return false;
-    // Parent 107 counts down even while its movement child is running.
-    if (animal.herdMove >= Phase::Prepare) {
+    if (animal.unit->cls != 1 || animal.hidden || animal.garrisonedInId >= 0 || animal.hitPoints <= 0.f)
+        return false;
+    const auto &headers = assets_.dat().unitHeaders;
+    const size_t unitId = size_t(animal.unit->id), task = size_t(animal.unit->defaultTaskId);
+    if (unitId >= headers.size() || task >= headers[unitId].tasks.size() ||
+        headers[unitId].tasks[task].actionType != 107) return false;
+    if (!animal.herdActionInstalled || animal.herdMove == Phase::Install) {
+        // 409870 installs the default action and returns before polling it.
+        animal.herdActionInstalled = true;
+        animal.herdCheckRemaining = 0.f;
+        if (animal.herdMove == Phase::Install) animal.herdMove = Phase::Choose;
+        return false;
+    }
+    // Parent 107 polls on the update after its wait expires, even with a movement child.
+    if (animal.herdMove == Phase::None || animal.herdMove == Phase::Choose || animal.herdMove >= Phase::Prepare) {
         if (animal.herdCheckRemaining > 0.f) animal.herdCheckRemaining -= dt;
         else {
-            animal.herdCheckRemaining = 1.f;
+            if (const int captor = livestockCaptor(animal)) {
+                captureLivestockHerd(animal,captor);
+                return true;
+            }
+            animal.herdCheckRemaining = animal.player ? 1.f : .5f;
             if (animal.herdMove == Phase::AtDepot) {
                 const auto [depot,gap] = livestockHome(animal);
                 if (depot) {
@@ -2980,17 +2967,14 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
             }
         }
     }
-    if (animal.herdMove == Phase::Following || animal.herdMove == Phase::AtDepot) return false;
+    if (animal.herdMove == Phase::None || animal.herdMove == Phase::Following || animal.herdMove == Phase::AtDepot) return false;
     const Object *home = findObject(animal.pathGoalId);
     if (!home || !home->active || home->hidden || home->player != animal.player) {
         animal.herdMove = Phase::None;
         return false;
     }
     switch (animal.herdMove) {
-    case Phase::Transfer: animal.herdMove = Phase::Install; return true;
-    case Phase::Install: animal.herdMove = Phase::Choose; return true;
     case Phase::Choose:
-        animal.herdCheckRemaining = 1.f;
         animal.herdMove = Phase::Prepare; // 565342 installs child state 3.
         return true;
     case Phase::RetryDepot: {
@@ -6011,6 +5995,7 @@ std::string Game::unitCommandHelp(
 void Game::clearUnitCommandOrder(
     Object &unit, bool preserveGather) {
     unit.herdMove = Object::HerdMove::None;
+    unit.herdActionInstalled = false;
     unit.herdWaitPosition.reset();
     unit.pointMovement.cancel();
     unit.tacticalMovement.cancel();
@@ -17672,6 +17657,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         const bool wildlifeStepFinished=wildlifeMove && advanceTactical();
         using HerdMove = Object::HerdMove;
         const bool preparingHerd = advanceHerdMovement(o,dt);
+        if (o.player != player) return false;
         if (o.pendingHerdOwnerReset && actorOwnerSchedule_.selected == uint32_t(player)) {
             o.pendingHerdOwnerReset = false;
             const bool returningHome = o.herdMove != HerdMove::None;
@@ -18824,7 +18810,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     }
     pendingCarcasses_.clear();
     rebuildMobileOccupancy();
-    // shortcut: Native capture/group planning remain global until original list transitions are mapped.
+    // shortcut: March groups still plan globally before the owner traversals.
     updateMarchGroups(dt);
     tacticalTurns_.remaining=3; // Default world budget 2 scaled by the normal 1.5x clock.
     for(uint32_t player=0;player<=worldPlayerCount_;++player) {
@@ -18832,8 +18818,6 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         rebuildMobileOccupancy();
         updateProductionAndDecay(dt,int(player));
         updatePlayerObjects(dt,int(player));
-        // Gaia visits its livestock before capture transfers them to a normal owner.
-        if (player==0) updateLivestockOwnership(dt);
         updateGarrisoning(int(player));
         if(player)updateAi(int(player),dt);
         // Original61f8cb flushes AI staging after each owner; local dispatch precedes the next traversal.

@@ -1079,9 +1079,10 @@ private:
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;
         bool moveGoalActive = false;
-        enum class HerdMove : uint8_t { None, Transfer, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot };
+        enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot };
         HerdMove herdMove = HerdMove::None;
         float herdCheckRemaining = 0.f;
+        bool herdActionInstalled = false;
         bool pendingHerdOwnerReset = false;
         bool wander = false;
         bool drawShadows = true;
@@ -1368,7 +1369,7 @@ private:
     bool configureGate(Object &object);
     bool gateBlocks(const Object &gate, const Object &mover) const;
     void rebuildMobileOccupancy();
-    void updateLivestockOwnership(float dt);
+    int livestockCaptor(const Object &livestock) const;
     std::optional<std::array<float,2>> localApproachBend(const Object &source, const Object &goal,
                                                          float &endX, float &endY) const;
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
