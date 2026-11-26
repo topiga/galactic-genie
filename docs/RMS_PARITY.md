@@ -10658,3 +10658,53 @@ at 855.3 s on the explored map and 915.5 s on the standard map, and passed
 the remaining checks. Native logs are under `seed2-precorner-2026-11-25`
 and original playback observations under
 `seed2-scout-1964-2026-11-25/recorded-herd-transfer` in local research.
+
+### Seed 2, worker 1958's approach to tree 2068
+
+Worker 1958 starts walking from (41.5,11.5) toward (43.5,13.5). Both
+engines reached the same position on the first update at 5,181 ms. On the
+next update Windows rotated the stored heading from (0.70710677,0.70710677)
+to (0.70686257,0.70735085). Normalizing a new direction toward the same
+destination each update lost that turn in native. At 5,256 ms the errors
+were +0.000015259 and −0.000015258 tile in the original map axes.
+
+The original rounds the dot product to a float, takes its arccosine, signs
+the angle with the cross product, then rotates and normalizes the previous
+heading. The worker's DAT yaw limit allows the full turn. Carrying the
+position in the original map axes also avoids rounding it on every conversion
+to the displayed axes. At 7,209 ms the Windows route already contains the
+waypoint (43.189437866,12.744735718). Its displacement from worker 1957
+is perpendicular to the *incoming route*. Testing both sides reproduces all
+ten original candidate positions across five obstacle controls.
+
+Worker 1958 now reaches that waypoint at 7,884 ms and is still on it at
+8,635 ms. Once felling ends, worker 1957 takes one more movement step.
+The gather transition installs the standing and working graphics in order.
+Workers 1958 and 1957 receive their first 0.02925 carbon at 8,785 ms and
+8,860 ms, respectively. No replay state or worker coordinates were injected.
+The matched opening reproduces 111 consecutive sampled world/CRT RNG pairs
+from 1,353 through 9,610 ms. The first differing pair at 9,685 ms coincides
+with P3 scout 1964 reinstalling graphic 6500 on Windows. On the separate
+1,117-update Windows clock the first mismatch is still at 8,389 ms.
+
+| Seed 2 run (session seed 474) | First owner of 2032 and 2033 | P3 scout corner | Winner | Finish | Later than Windows |
+| --- | --- | --- | --- | --- | --- |
+| Windows recording | P2 at 8:14.743 | (119,30) | P3 | 1:05:20.267 | — |
+| Native 5abd9bb, recording's clock intervals | P2 at 11:41.880 | (60,29) | P3 | 1:29:47.874 | 24:27.607 |
+| Native 5abd9bb, matched opening | P2 at 2:56.136 | (119,89) | P2 | 1:40:00.578 | 34:40.311 |
+
+A second pass over the finalized recording observed P2 ownership at
+494,743 ms inside the previously measured transfer interval. Each native
+match logged the first transfer of both individual animals and the final
+victory in the same process. Both prior native runs at f741b02 first gave
+the animals to P3. With the recording's clock intervals the same winner
+now finishes 17:18.659 sooner than the previous native run. Host-time AI
+budgets still vary, so these individual finishes measure outcomes rather
+than a deterministic timing improvement.
+
+All 137 asset-backed checks passed in this build, including the explored
+and standard idle-opponent victories at 895.9 and 860.2 simulated seconds.
+The desktop menu and 60-frame rendering, effects and streaming-music
+checks passed. The comparison logs and build fingerprints are local under
+`seed2-worker-1958-2026-11-26`, with Windows movement evidence under
+`seed2-forester-route-2026-11-26`.
