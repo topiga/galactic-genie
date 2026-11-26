@@ -10947,3 +10947,23 @@ The complete matches use live AI work budgets. Only the short checkpoint
 comparison holds those inputs fixed. The matched-opening run reproduces
 the capture owner and winner, while both clocks still produce different
 capture and victory times from the recording.
+
+### Seed 2, session 474 — worker 1961 approaches Bantha 2024
+
+The saved Windows action trace records a movement child under gather
+action 110. The worker starts at (8.5,80.5). The child takes a snapshot
+of the moving Bantha, and the worker's first displacement is at 10,587 ms.
+At 11,337 ms the child requests a new route. The worker continues along
+the old heading through 11,412 ms. Its next displacement follows the new
+heading toward the stored Bantha position (11.40585,80.89791). At
+11,937 ms the worker reaches (9.63397,80.61343) and the child completes.
+
+An isolated execution of the original movement child with worker master
+590, its loaded walking/standing graphics and the recorded Bantha positions
+reproduces all 20 child states from 10,511 through 11,937 ms. The maximum
+position error in the translated world is 0.000027 tile. The arrival changes
+walking graphic 7060 to standing graphic 7041. Given P3's incoming CRT state
+22431, the two sprite calls advance it to 508089318 and then 2034711313.
+Giving walking and standing the same graphic preserves every position and
+child state and eliminates both arrival draws. Holding the Bantha at its
+10,436 ms position instead brings the worker to rest at 10,887 ms.
