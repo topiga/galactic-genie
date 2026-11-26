@@ -10961,9 +10961,63 @@ heading toward the stored Bantha position (11.40585,80.89791). At
 An isolated execution of the original movement child with worker master
 590, its loaded walking/standing graphics and the recorded Bantha positions
 reproduces all 20 child states from 10,511 through 11,937 ms. The maximum
-position error in the translated world is 0.000027 tile. The arrival changes
-walking graphic 7060 to standing graphic 7041. Given P3's incoming CRT state
-22431, the two sprite calls advance it to 508089318 and then 2034711313.
+position error in the translated world is 0.000027 tile. With the isolated child's default sprite settings, arrival changes
+walking graphic 7060 to standing graphic 7041 and consumes two draws. In the
+live game the worker's child retains 7060 and consumes zero. Both settings
+reproduce the same route, so verifying the RNGs at the actor boundaries is
+essential for attribution.
 Giving walking and standing the same graphic preserves every position and
 child state and eliminates both arrival draws. Holding the Bantha at its
 10,436 ms position instead brings the worker to rest at 10,887 ms.
+
+The per-object Windows trace attributes both draws at 11,937 ms to Bantha
+2023. Worker 1961 enters and leaves its callback with state 22431. Its
+walking graphic 7060 remains active when the child completes and while
+the subsequent attack child approaches the Bantha. At 11,937 ms the native
+worker is within 0.00003 tile of its Windows position. It reaches melee
+contact at 13,887 ms and switches to the carcass at 14,488 ms.
+
+The Bantha's parent action 107 starts a one-second timer when it issues
+the depot order. That timer continues during travel. After arriving at
+11,262 ms, the parent releases its first child at 11,337 ms. The timer
+expires at 11,787 ms, and the next update creates a fresh movement child
+targeting Command Center 1956. At 11,937 ms this child selects walking
+graphic 5 and then standing graphic 1 within the same callback. Its
+first movement prediction already reaches the depot. There is no
+displacement. The standing sprite consumes both draws, taking 22431
+through 508089318 to 2034711313. The same cycle recurs at 13,062 ms.
+
+Clone Campaigns checks the distance between the actor and target
+footprints when starting the child. Bantha 2024's gap of 0.00255 tile
+is inside the 0.01-tile tolerance, so its fresh child completes without
+switching to walking. Bantha 2023's gap of 0.02257 tile is outside that
+tolerance but within the first movement prediction. Original-routine
+controls reproduce both branches at gaps of 0.009 and 0.011 tile and
+show physical movement when the gap exceeds a full movement step.
+
+The fixed-budget native replay matches 163 consecutive Windows world/CRT
+pairs from 1,353 through 13,512 ms. At 11,937 and 13,062 ms the native
+before/after RNG states for objects 1961, 2023 and 2024 also match the live
+Windows trace. The next RNG difference at 13,587 ms follows an earlier
+ownership difference. At 13,437 ms native transfers Banthas 2018–2021
+to P2. They still belong to Gaia in the Windows sample at 13,587 ms.
+Worker 1959 and scout 1963 agree at their RNG boundaries. Native then
+updates the four extra P2 animals, starting with 2020. The opening evidence
+does not yet distinguish capture-check timing from a difference in the
+scout's route.
+
+Seed 2 full-match results after the worker and herd changes (session seed
+474). Capture is the first ownership transfer for both Banthas 2032 and
+2033. Times are simulation time.
+
+| Run | First capture | Winner | Finish |
+| --- | --- | --- | --- |
+| Clone Campaigns recording | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Galactic Genie, recording clock | P2 at 9:16.097 | P2 | 3:01:06.802 |
+| Galactic Genie, matched opening clock | P3 at 5:07.657 | P3 | 51:30.115 |
+
+The full native matches use live AI work budgets. The recording-clock
+run captured the pair 61.354 seconds late and reversed the winner.
+The matched-opening run reproduced the winner but finished 13:50.152
+early and gave the pair to the other player. The fixed-budget opening
+trace above is the reproducible check for the actor changes.
