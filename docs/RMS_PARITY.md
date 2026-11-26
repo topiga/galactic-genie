@@ -11059,3 +11059,24 @@ capture from 13,437 to 13,587 ms. Applying the timer alone, before
 correcting its initial action installation, gave 13,962 ms. The final
 fixed-budget comparison matches 174 consecutive world/CRT pairs from
 1,353 through 14,338 ms. The next pair differs at 14,413 ms.
+
+All three full seed 2 matches below ran engine commit 22b5cea with ordinary
+host-time AI work budgets. The first native row uses the finalized recording's
+world intervals and selects an opening with the observed 451 ms RNG and
+first herd transfer. The second uses the same intervals with no opening
+selection. The third uses the live trace's opening clock and selects by
+the earlier RNG checkpoints. Capture columns show the first transfer of
+every animal in that group to the displayed owner.
+
+| Match | Banthas 2018–2021 | Banthas 2032–2033 | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Clone Campaigns recording | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native, recording clock with matched first capture | P2 at 0:14.111 | P3 at 1:35.805 | P3 | 2:10:17.492 |
+| Native, ordinary recording-clock run | P2 at 1:09.969 | P3 at 1:34.001 | P2 | 2:15:30.968 |
+| Native, matched live opening | P2 at 0:14.113 | P3 at 8:56.795 | P2 | 3:53:58.619 |
+
+The ordinary recording-clock run already differed from the controlled
+opening at 451 ms. In the run with the matching first capture, the
+later herd went to the other player and the game lasted 1:04:57.225
+longer than the recording. These single matches measure outcomes on the
+specified schedules. The actor-level comparison above isolates the fix.
