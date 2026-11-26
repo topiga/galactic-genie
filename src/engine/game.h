@@ -264,6 +264,10 @@ public:
         const Object *o = findObject(spawnId);
         return o ? o->facing : 0.0f;
     }
+    int objectGraphicForTesting(uint32_t id) const {
+        const Object *o = findObject(id);
+        return o && o->unit ? objectGraphic(*o, *o->unit) : -1;
+    }
     std::array<float,2> objectAnimationForTesting(uint32_t id) const {
         const Object *o=findObject(id);
         return o?std::array<float,2>{o->animTime,o->initialIdleDelay}:std::array<float,2>{};
@@ -1403,7 +1407,7 @@ private:
                   bool requireComplete = false) const;
     bool segmentClear(const Object &object, float ax, float ay, float bx, float by,
                       const Object **blocker = nullptr) const;
-    bool staticPassableAt(const Object &object, float x, float y) const;
+    bool staticPassableAt(const Object &object, float x, float y, const Object *ignore = nullptr) const;
     const Object *unitBlockerAt(const Object &object, float x, float y) const;
     bool detourAround(Object &object, float goalX, float goalY);
     bool approach(Object &object, const Object &target, float clearance);
@@ -1641,6 +1645,7 @@ private:
     bool assignAutomaticWorkerTask(
         Object &worker,
         const Object &completedBuilding);
+    void continueFelledTreeApproach(Object &worker, const Object &tree, float dt);
     void updateGathering(Object &worker, float dt);
     bool isFriendlyPlayer(int sourcePlayer,
                           int targetPlayer) const;

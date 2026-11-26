@@ -68,6 +68,7 @@ constexpr float kPi = 3.14159265358979f;
 constexpr uint8_t kFellingDirectApproach = 1;
 constexpr uint8_t kFellingCornerApproach = 2;
 constexpr uint8_t kPostFellingMovePending = 5;
+constexpr uint8_t kPostFellingStepPending = 8;
 constexpr uint8_t kSequenceAnimated = 0x1;
 constexpr int kCursorSlp = 51000;
 // mcursors.shp frames, verified against captures from the original game:
@@ -5341,8 +5342,14 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
             } else if (o.resourcePreparationState == kPostFellingMovePending && task && task->actionType == 110) {
                 gid = visualUnit->standingGraphic[0];
             } else if (task) {
-                if (task->workingGraphic >= 0)
-                    gid = task->workingGraphic;
+                const bool felling = task->actionType == 110 && o.lastGatherClass == 31;
+                if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending))
+                    gid = visualUnit->walkingGraphic >= 0 ? visualUnit->walkingGraphic : gid;
+                else if (felling && o.resourcePreparationState == 6)
+                    gid = visualUnit->standingGraphic[0];
+                else if (task->workingGraphic >= 0)
+                    gid = felling && visualUnit->cls == 58
+                        ? civilizationGraphic(task->workingGraphic, o.player) : task->workingGraphic;
                 else if (task->proceedingGraphic >= 0)
                     gid = task->proceedingGraphic;
             }
@@ -7724,6 +7731,36 @@ Game::Object *Game::nextResourceLike(const Object &worker, const dat::Unit &curr
     return best;
 }
 
+// After the attack child releases its tree, the gather child takes one more step
+// if its sweep clips a fellow cutter as well as its target (4a5a0f / 4a5b87).
+void Game::continueFelledTreeApproach(Object &worker, const Object &tree, float dt) {
+    const float dx = tree.x - worker.x, dy = tree.y - worker.y;
+    const float distance = std::hypot(dx, dy);
+    if (distance == 0.f) return;
+    const float speed = modifiedUnitAttribute(worker, 5, worker.unit->speed);
+    const float scale = std::min(1.f, speed * dt / distance);
+    if (scale <= 0.f) return;
+    const float x = worker.x + dx * scale, y = worker.y + dy * scale;
+    if (!staticPassableAt(worker, x, y, &tree) || unitBlockerAt(worker, x, y)) return;
+    // Use the map axes here: a float subtraction in the rotated render frame
+    // can change which corner of a peer's footprint the short sweep crosses.
+    for (uint32_t index : mobileObjectIndices_) {
+        const Object &peer = objects_[index];
+        if (&peer == &worker || !peer.active || peer.hidden ||
+            peer.player != worker.player || !workingOn(peer, tree.spawnId)) continue;
+        const float halfX = worker.unit->collisionSize[0] + peer.unit->collisionSize[0];
+        const float halfY = worker.unit->collisionSize[1] + peer.unit->collisionSize[1];
+        if ((std::abs(x-peer.x) >= halfX || std::abs(y-peer.y) >= halfY) &&
+            sweptFootprint(mapSize_-worker.y, worker.x, mapSize_-y, x,
+                           mapSize_-peer.y, peer.x, halfY, halfX)) {
+            worker.targetX = x;
+            worker.targetY = y;
+            worker.resourcePreparationState = kPostFellingStepPending;
+            return;
+        }
+    }
+}
+
 void Game::updateGathering(Object &worker, float dt) {
     if (!worker.active || worker.hidden ||
         !worker.unit ||
@@ -7960,9 +7997,21 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     const bool completedResourceApproach = worker.resourcePreparationState == 0 &&
         worker.gatherChildReference == resource->spawnId;
+    const bool startingPostFellingMove = worker.resourcePreparationState == kPostFellingMovePending;
+    if (worker.resourcePreparationState == kPostFellingStepPending) {
+        worker.x = worker.targetX;
+        worker.y = worker.targetY;
+        worker.resourcePreparationState = kPostFellingMovePending;
+    }
     if (worker.resourcePreparationState == kPostFellingMovePending) {
-        // The post-felling movement child reports completion before the parent retires it.
+        // The child reports completion before the parent retires it in state 4.
         worker.resourcePreparationState = 4;
+        if (resource->felled && resource->unit->cls == 31) {
+            if (startingPostFellingMove && role.unit.walkingGraphic >= 0 &&
+                role.unit.walkingGraphic != role.unit.standingGraphic[0])
+                resetObjectGraphicAnimation(worker, role.unit.walkingGraphic);
+            continueFelledTreeApproach(worker, *resource, dt);
+        }
         return;
     }
     if (worker.resourcePreparationState != 12 && worker.resourcePreparationState != 4)
@@ -8092,9 +8141,16 @@ void Game::updateGathering(Object &worker, float dt) {
             (completedResourceApproach && resource->resourceDeathState == 3)) {
             setTaskReference(worker.gatherChildReference,0);
             worker.resourcePreparationState = 6;
+            if (resource->felled && resource->unit->cls == 31)
+                resetObjectGraphicAnimation(worker, role.unit.standingGraphic[0]);
             return;
         }
-        if (worker.resourcePreparationState == 6) { worker.resourcePreparationState = 7; return; }
+        if (worker.resourcePreparationState == 6) {
+            worker.resourcePreparationState = 7;
+            if (resource->felled && resource->unit->cls == 31 && task->workingGraphic >= 0)
+                resetObjectGraphicAnimation(worker, objectGraphic(worker, *worker.unit));
+            return;
+        }
     }
     if (meleeSlaughter || (task && task->actionType == 110 && resource->unit->cls == 31 &&
         gatherer->projectileUnitId == -1 && gatherer->id != 1239)) {
@@ -12992,7 +13048,7 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
 
 // Static-only passability for an arbitrary point: terrain, map edge and
 // building/tree/wall footprints (gates per gateBlocks), ignoring units.
-bool Game::staticPassableAt(const Object &object, float x, float y) const {
+bool Game::staticPassableAt(const Object &object, float x, float y, const Object *ignore) const {
     const float radius = collisionRadius(object);
     if (x < radius || y < radius || x >= mapSize_ - radius ||
         y >= mapSize_ - radius || !terrainPassable(object, x, y))
@@ -13007,7 +13063,7 @@ bool Game::staticPassableAt(const Object &object, float x, float y) const {
             for (uint32_t index :
                  staticObstructionCells_[(size_t)cellY * mapSize_ + cellX]) {
                 const Object &other = objects_[(size_t)index];
-                if (!other.active || other.hidden || &other == &object) continue;
+                if (!other.active || other.hidden || &other == &object || &other == ignore) continue;
                 if (other.gate && !gateBlocks(other, object)) continue;
                 const float halfX = std::max(0.05f, other.unit->collisionSize[0]);
                 const float halfY = std::max(0.05f, other.unit->collisionSize[1]);

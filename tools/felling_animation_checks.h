@@ -196,4 +196,44 @@ static void fellingApproachChecks(swgb::Assets &assets) {
           std::abs(secondArrival[0]-firstArrival[0]+.4f)<.0001f &&
           std::abs(secondArrival[1]-firstArrival[1]+.4f)<.0001f,
           "Second felling worker follows the nearby coworker's expanded footprint corner");
+
+    check(game.initScenario(scenario, &error), error.c_str());
+    const auto nearWorker = game.spawnObjectForTesting(1,83,1,13.144697189f,64.f-42.789398193f);
+    const auto cornerWorker = game.spawnObjectForTesting(1,83,1,12.744735718f,64.f-43.189437866f);
+    const auto sharedTree = game.spawnObjectForTesting(0,350,0,13.5f,64.f-43.5f);
+    check(game.issueGatherForTesting(nearWorker,sharedTree) &&
+          game.issueGatherForTesting(cornerWorker,sharedTree), "Foresters share the corner tree");
+    for (int i=0; i<80 && !game.objectFelled(sharedTree); ++i) game.update(.075f,{});
+    check(game.objectFelled(sharedTree), "Both foresters finish the felling attack");
+    const auto &cutter = assets.dat().civs.at(1).units.at(123);
+    check(game.objectGraphicForTesting(nearWorker)==cutter.standingGraphic[0] &&
+          game.objectGraphicForTesting(cornerWorker)==cutter.standingGraphic[0],
+          "Both attack children restore the forester's standing sprite");
+    const auto startNear = game.objectPosition(nearWorker);
+    const auto startCorner = game.objectPosition(cornerWorker);
+    game.update(.075f,{});
+    check(game.objectPosition(nearWorker)==startNear && game.objectPosition(cornerWorker)==startCorner &&
+          game.objectGraphicForTesting(nearWorker)==cutter.walkingGraphic &&
+          game.objectGraphicForTesting(cornerWorker)==cutter.walkingGraphic,
+          "Post-felling child prepares displacement before moving either forester");
+    game.update(.075f,{});
+    const auto endNear = game.objectPosition(nearWorker);
+    check(std::abs(endNear[0]-13.17152977f)<.00001f &&
+          std::abs(endNear[1]-(64.f-42.843063354f))<.00001f &&
+          game.objectPosition(cornerWorker)==startCorner &&
+          game.objectGraphicForTesting(nearWorker)==cutter.walkingGraphic &&
+          game.objectGraphicForTesting(cornerWorker)==cutter.standingGraphic[0],
+          "Only the forester whose sweep clips its neighbor takes a final step");
+    game.update(.075f,{});
+    const auto *workGraphic = assets.dat().graphic(game.objectGraphicForTesting(cornerWorker));
+    check(game.objectGraphicForTesting(nearWorker)==cutter.standingGraphic[0] &&
+          workGraphic && workGraphic->name=="UNIT-WORKERA8-J-C1",
+          "Completed movement displays the standing pose before starting the civilization's work sprite");
+    game.update(.075f,{});
+    check(game.objectCarriedAmount(nearWorker)==0.f &&
+          std::abs(game.objectCarriedAmount(cornerWorker)-.02925f)<.00001f,
+          "The unobstructed forester starts collecting one update earlier");
+    game.update(.075f,{});
+    check(std::abs(game.objectCarriedAmount(nearWorker)-.02925f)<.00001f,
+          "The other forester begins work after completing its last step");
 }
