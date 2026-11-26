@@ -56,12 +56,13 @@ inline std::optional<std::array<std::array<float, 2>, 2>> localBlockedGoalCorner
     }};
     float best = std::numeric_limits<float>::infinity();
     float bestProjection = best;
+    float bestRingCost = 0;
     std::array<float, 2> terminal{};
-    for (auto it = directions.rbegin(); it != directions.rend(); ++it) {
+    for (const auto &direction : directions) {
         // The search stores each position and each cumulative node cost as a float.
         const std::array<float, 2> sample{
-            float(goal[0] + double((*it)[0]) * 2 * radius),
-            float(goal[1] + double((*it)[1]) * 2 * radius)
+            float(goal[0] + double(direction[0]) * 2 * radius),
+            float(goal[1] + double(direction[1]) * 2 * radius)
         };
         const bool outsideX = (sample[0] - corner[0]) * outward[0] > 0;
         const bool outsideY = (sample[1] - corner[1]) * outward[1] > 0;
@@ -72,10 +73,13 @@ inline std::optional<std::array<std::array<float, 2>, 2>> localBlockedGoalCorner
         const float ringCost = float(std::hypot(double(sample[0])-goal[0], double(sample[1])-goal[1]));
         const float projectionCost = float(ringCost + std::abs(double(sample[normal])-corner[normal]));
         const float total = float(projectionCost + std::abs(double(sample[along])-corner[along]));
-        // Equal-cost updates keep the parent whose projection was expanded first.
-        if (total < best || (total == best && projectionCost < bestProjection)) {
+        // The queue inserts before equal-cost entries. For equal projections
+        // that reverses the ring pop order, restoring table order on a full tie.
+        if (total < best || (total == best && (projectionCost < bestProjection ||
+            (projectionCost == bestProjection && ringCost > bestRingCost)))) {
             best = total;
             bestProjection = projectionCost;
+            bestRingCost = ringCost;
             terminal = sample;
         }
     }
