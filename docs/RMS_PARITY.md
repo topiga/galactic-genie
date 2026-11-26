@@ -10787,6 +10787,12 @@ reproduces the 10,662 ms completion. Across all 46 movement updates from
 0.000071 tile. The original control uses an isolated blocker and a flat map.
 The Windows game itself was unavailable for new position samples.
 
+On the independent Windows update schedule, varying the step lengths moves
+arrival to 10,674 ms for both native and the isolated original solver.
+The maximum position difference over its 42 movement updates is 0.000029
+tile. The committed regression also fails when the old native early
+waypoint tolerance is restored in a private build.
+
 At 10,737 ms there is a second, independent difference. In the original,
 the point action sends completion event 506 for task 610. The actor consumes
 that event, clears task 610 and then checks its primary timer. Animal 2044
