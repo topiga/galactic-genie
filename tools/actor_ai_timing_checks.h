@@ -180,12 +180,27 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
               "Send Gaia wildlife across an idle neighbor's footprint");
         // Original 4aa650, translated from (41.5,29.5) past its stationary peer toward (38.5,27.5).
         const std::array<float,2> bend{start[0]-1.1766968f,start[1]+.215535f};
-        bool reachedBend=false;
-        for (int i=0;i<24;++i) {
+        for (int i=0;i<4 && game.tacticalMovementStateForTesting(mover.spawnId)!=4;++i)
             game.update(.075f,{});
+        check(game.objectPosition(mover.spawnId)==start && game.tacticalMovementStateForTesting(mover.spawnId)==4,
+              "The prepared movement starts at rest");
+        bool reachedBend=false;
+        for (int timeMs=7209;timeMs<10662;) {
+            const int dt=(timeMs==8184 || timeMs==10135 || timeMs==10511) ? 76 : 75;
+            game.update(dt*.001f,{});
+            timeMs+=dt;
             const auto position=game.objectPosition(mover.spawnId);
+            if (!reachedBend) check(game.objectPosition(blocker.spawnId)==parked,"Wildlife contact leaves the idle neighbor in place");
             reachedBend |= std::hypot(position[0]-bend[0],position[1]-bend[1])<.0001f;
-            check(game.objectPosition(blocker.spawnId)==parked,"Wildlife contact leaves the idle neighbor in place");
+            check(game.tacticalMovementStateForTesting(mover.spawnId)==(timeMs==10662 ? 1 : 4),
+                  "The detour stays active until the original arrival update");
+            if (timeMs==10361 || timeMs==10662) {
+                // Displacements measured in the translated original-executable control.
+                const auto offset=timeMs==10361 ? std::array<float,2>{-1.636301f,1.769913f}
+                                                : std::array<float,2>{-1.713089f,2.029703f};
+                check(std::hypot(position[0]-start[0]-offset[0],position[1]-start[1]-offset[1])<.00015f,
+                      "Walking and arrival positions follow the original movement trace");
+            }
         }
         check(reachedBend,"Both object orders reach the original perpendicular waypoint before turning");
         check(game.objectPosition(mover.spawnId)!=start &&
