@@ -117,6 +117,25 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(passedApproach && passedBypass,"The scout follows the directional tree bypass on its local leg");
     }
+    {
+        swgb::Game obstructed(assets);
+        check(obstructed.initScenario(scenario,&error),error.c_str());
+        const auto scout=obstructed.spawnObjectForTesting(1,550,1,17.5f,50.5f);
+        check(obstructed.spawnObjectForTesting(0,102,0,16.5f,49.5f) &&
+              obstructed.issueExploreForTesting(scout,17.f,50.f), "Scout explores a point on a tree corner");
+        for (int i=0;i<100 && obstructed.explorationChildStatusForTesting(scout)==0;++i)
+            obstructed.update(.075f,{});
+        const auto end=obstructed.objectPosition(scout);
+        const auto &unit=assets.dat().civs[1].units[550];
+        check(obstructed.explorationChildStatusForTesting(scout)==1 &&
+              std::abs(std::hypot(end[0]-17.f,end[1]-50.f)-.5f)<.0001f &&
+              obstructed.objectGraphicForTesting(scout)==unit.walkingGraphic,
+              "The completed scout child stays on its reachable half-tile ring with walking art");
+        obstructed.update(.075f,{});
+        check(obstructed.objectPosition(scout)==end && obstructed.explorationStateForTesting(scout)==3 &&
+              obstructed.objectGraphicForTesting(scout)==unit.standingGraphic[0],
+              "The exploration parent switches the stationary scout to its standing graphic on the next update");
+    }
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
     check(game.issueExploreForTesting(worker,27.f,40.5f),"Accept already-arrived exploration child");
     check(game.explorationStateForTesting(worker)==11&&game.explorationChildStatusForTesting(worker)==1&&
@@ -140,12 +159,10 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     const auto start = game.objectPosition(worker);
     game.update(.075f,{});
     check(game.objectPosition(worker)==start,"Preparing an exploration waypoint keeps the actor in place");
-    bool crossed=false;
     for(int i=0;i<400 && game.explorationChildStatusForTesting(worker)==0;++i) {
         game.update(.075f,{});
-        crossed |= game.objectPosition(worker)[0]<24.f;
     }
-    check(crossed && game.objectPosition(worker)[0]==24.f && game.observedForTesting(1,edge,40) &&
+    check(game.objectPosition(worker)[0]==24.f && game.observedForTesting(1,edge,40) &&
           !game.worldSoundVisibleForTesting(edge+.5f,40.5f),"Waypoint correction retains sight from the crossing");
     check(game.explorationChildStatusForTesting(worker)==1&&game.explorationStateForTesting(worker)==11,
           "Real arrival completes only the exploration child");

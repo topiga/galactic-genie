@@ -1145,6 +1145,7 @@ private:
         GenieExploreHistory explorationHistory;
         GenieMovementAction explorationChild;
         bool explorationPathPending = false;
+        bool explorationWaypointSnap = false;
         uint32_t pathGoalId = 0;      // object approached (region goal), 0 = point
         float pathGoalClearance = 0;
         uint8_t repathCount = 0;
@@ -1743,6 +1744,7 @@ private:
     uint16_t sharedSightMask(int viewer) const;
     bool playerSees(int viewer,float x,float y) const;
     bool playerSeesTarget(int viewer, const Object &target) const;
+    void stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles) const;
     bool sourceSeesTile(const Object &source,int originalX,int originalY,int radius) const;
     bool objectVisible(const Object &object) const;
     bool renderPointVisible(float x,float y) const;

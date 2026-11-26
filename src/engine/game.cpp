@@ -10564,6 +10564,15 @@ int Game::rememberedTerrainAt(int x,int y) const {
     return index<rememberedTerrain_.size()?rememberedTerrain_[index]:terrainAt(x,y);
 }
 
+void Game::stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles) const {
+    const int reach=std::max(radius,int(std::ceil(std::max(source.unit->collisionSize[0],source.unit->collisionSize[1]))))+1;
+    const int cx=int(source.x),cy=int(std::ceil(source.y))-1;
+    const uint16_t bit=uint16_t(1u<<(source.player-1));
+    for(int y=std::max(0,cy-reach);y<=std::min(mapSize_-1,cy+reach);++y)
+        for(int x=std::max(0,cx-reach);x<=std::min(mapSize_-1,cx+reach);++x)
+            if(sourceSeesTile(source,mapSize_-1-y,x,radius)) tiles[size_t(y)*mapSize_+x]|=bit;
+}
+
 void Game::refreshVisibility() {
     if(mapSize_<=0) return;
     viewSightMask_=sharedSightMask(localPlayer_);
@@ -10579,14 +10588,9 @@ void Game::refreshVisibility() {
            source.player<=0 || source.player>16) continue;
         const int radius=std::clamp(int(modifiedUnitAttribute(source,1,source.unit->lineOfSight)),0,20);
         if(viewSightMask_&(1u<<(source.player-1)))localSightSources.emplace_back(&source,radius);
-        const int reach=std::max(radius,int(std::ceil(std::max(source.unit->collisionSize[0],source.unit->collisionSize[1]))))+1;
-        const int cx=int(source.x),cy=int(std::ceil(source.y))-1;
-        const uint16_t bit=uint16_t(1u<<(source.player-1));
-        for(int y=std::max(0,cy-reach);y<=std::min(mapSize_-1,cy+reach);++y)
-            for(int x=std::max(0,cx-reach);x<=std::min(mapSize_-1,cx+reach);++x)
-                if(sourceSeesTile(source,mapSize_-1-y,x,radius)) visibleTiles_[size_t(y)*mapSize_+x]|=bit;
+        stampSight(source,radius,visibleTiles_);
     }
-    for(size_t i=0;i<count;++i) {exploredTiles_[i]|=visibleTiles_[i];observedTiles_[i]|=visibleTiles_[i];}
+    for(size_t i=0;i<count;++i) {observedTiles_[i]|=visibleTiles_[i];exploredTiles_[i]|=observedTiles_[i];}
     std::array<uint16_t,16> viewerMasks{};
     for(int viewer=1;viewer<=16;++viewer)viewerMasks[size_t(viewer-1)]=sharedSightMask(viewer);
     // shortcut: Membership uses the native visibility refresh, not original per-object callback timing.
@@ -13396,6 +13400,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         object.resourcePreparationState == kFellingCornerApproach)
         object.resourcePreparationState = 0;
     object.pathCreatedAt = gameTime_;
+    object.explorationWaypointSnap = false;
     object.waypointYieldTo = 0;
     object.herdMove = Object::HerdMove::None;
     if(object.pointMovement.present)object.pointMovement.status=GenieMovementStatus::Active;
@@ -13488,9 +13493,33 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
                 object.targetY = y;
             }
         }
-    } else if (!findPath(object, targetX, targetY, object.path, goalObject,
-                         clearance)) {
+    } else if (!findPath(object,targetX,targetY,object.path,goalObject,clearance)) {
         object.path.clear();
+    }
+    if (object.explorationChild.present && !goalObject && !isAirUnit(object)) {
+        const auto from=object.path.empty() ? std::array<float,2>{object.x,object.y} : object.path.back();
+        const Object *blocker=nullptr;
+        if ((from[0]!=targetX || from[1]!=targetY) && std::hypot(from[0]-targetX,from[1]-targetY)<=10.f &&
+            !segmentClear(object,from[0],from[1],targetX,targetY,&blocker) && blocker) {
+            const float cx=mapSize_-blocker->y, cy=blocker->x;
+            const auto &half=blocker->unit->collisionSize;
+            const auto end=localBlockedGoalCorner({mapSize_-from[1],from[0]}, {mapSize_-targetY,targetX},
+                {cx-half[1],cy-half[0],cx+half[1],cy+half[0]}, object.unit->collisionSize[0]);
+            if (end) {
+                const std::array<float,2> corner{(*end)[0][1],mapSize_-(*end)[0][0]};
+                const std::array<float,2> terminal{(*end)[1][1],mapSize_-(*end)[1][0]};
+                if (segmentClear(object,from[0],from[1],corner[0],corner[1]) &&
+                    segmentClear(object,corner[0],corner[1],terminal[0],terminal[1]) &&
+                    !unitBlockerAt(object,corner[0],corner[1]) && !unitBlockerAt(object,terminal[0],terminal[1])) {
+                    object.path.push_back(corner);
+                    object.path.push_back(terminal);
+                    object.targetX=terminal[0];
+                    object.targetY=terminal[1];
+                }
+            }
+        }
+    }
+    if (object.path.empty()) {
         object.state = State::Idle;
         object.pointMovement.fail();
         object.explorationChild.fail();
@@ -16856,19 +16885,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             const float step = moveSpeed * dt;
             const float scale = dist <= step || dist <= 0.0001f ? 1.0f : step / dist;
             float nextX = o.x + dx * scale, nextY = o.y + dy * scale;
-            // 4a63f0 keeps a predicted crossing only while its endpoint is at least as close to the waypoint.
-            const bool finalExploreStep = explorePoint && o.pathIndex + 1 == o.path.size();
-            bool crossedExploreGoal = false;
-            if (finalExploreStep && dist > 0 && dist < step &&
-                segmentClear(o, o.x, o.y, nextX, nextY) && !unitBlockerAt(o, nextX, nextY)) {
-                const float throughX = o.x + (dx / dist) * step;
-                const float throughY = o.y + (dy / dist) * step;
-                if (std::hypot(throughX-waypoint[0],throughY-waypoint[1]) <= dist &&
-                    segmentClear(o, nextX, nextY, throughX, throughY) && !unitBlockerAt(o, throughX, throughY)) {
-                    crossedExploreGoal = true;
-                    nextX = throughX;
-                    nextY = throughY;
-                }
+            // 4a63f0 compares the next prediction from the integrated position.
+            // A closer crossing marks a waypoint for correction on the following update.
+            const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
+            bool snapExplorePoint = exploreLeg && o.explorationWaypointSnap;
+            bool markExplorePoint = false;
+            if (exploreLeg && dist>step && step>0 && dist<=2.f*step) {
+                const float predictedX=nextX+dx*scale, predictedY=nextY+dy*scale;
+                const float leftX=waypoint[0]-nextX, leftY=waypoint[1]-nextY;
+                if (std::hypot(waypoint[0]-predictedX,waypoint[1]-predictedY) <= std::hypot(leftX,leftY))
+                    markExplorePoint=true;
+                else
+                    snapExplorePoint=true;
+            }
+            if (snapExplorePoint && segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]) &&
+                !unitBlockerAt(o,waypoint[0],waypoint[1])) {
+                nextX=waypoint[0];
+                nextY=waypoint[1];
+            } else {
+                snapExplorePoint=false;
             }
             std::optional<GenieGroundMotion> fellingStep;
             const auto advanceFelling = [&]() {
@@ -17101,6 +17136,17 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                     o.fellingMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
                     o.fellingMotion->position={mapSize_-nextY,nextX};
                 }
+                if (snapExplorePoint && dist>0 && o.player>0 &&
+                    !observedTiles_.empty() && staticOk && !blocker) {
+                    // Position publication precedes the correction, so its sight survives the snap.
+                    const float integratedX=o.x+dx/dist*step, integratedY=o.y+dy/dist*step;
+                    if ((int(integratedX)!=int(nextX) || int(mapSize_-integratedY)!=int(mapSize_-nextY)) &&
+                        segmentClear(o,o.x,o.y,integratedX,integratedY) && !unitBlockerAt(o,integratedX,integratedY)) {
+                        o.x=integratedX;
+                        o.y=integratedY;
+                        stampSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20),observedTiles_);
+                    }
+                }
                 o.x = nextX;
                 o.y = nextY;
                 o.facing = std::atan2(dy, dx);
@@ -17156,13 +17202,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 }
                 // Reached (or passed) the waypoint.
                 const float wx = waypoint[0] - o.x, wy = waypoint[1] - o.y;
-                if (dist <= step || dist <= 0.0001f ||
-                    (!finalExploreStep && !herdContact &&
+                if (exploreLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
+                if (snapExplorePoint || dist <= step || dist <= 0.0001f ||
+                    (!exploreLeg && !herdContact &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
                     o.pathIndex++;
-                    if (crossedExploreGoal && !blocker && staticOk)
-                        return false;
+                    o.explorationWaypointSnap=false;
                     if (o.pathIndex >= o.path.size()) {
                         const bool marching =
                             o.marchGroupId != 0 &&
@@ -17391,8 +17437,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         if (o.exploration && o.explorationChild.present &&
             o.explorationChild.status != GenieMovementStatus::Active) {
+            const bool wasWalking = o.state == State::Walk;
+            const int previousGraphic = wasWalking ? objectGraphic(o,*o.unit) : -1;
             o.exploration->update(o.explorationChild.status == GenieMovementStatus::Completed ? 1 : 3);
             o.explorationChild.cancel();
+            if (wasWalking) {
+                o.state=State::Idle;
+                const int standing=objectGraphic(o,*o.unit);
+                if (standing!=previousGraphic) resetObjectGraphicAnimation(o,standing);
+            }
         }
         std::optional<bool> scheduledScan;
         if (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28)
@@ -17578,12 +17631,17 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
         const bool exploring = o.state == State::Walk && o.explorationChild.present;
-        const int walkingGraphic = approachingFoundation || exploring ? objectGraphic(o,*o.unit) : -1;
+        const int walkingGraphic = approachingFoundation ? objectGraphic(o,*o.unit) : -1;
         const bool finished = updateMovement(o);
-        if ((approachingFoundation || exploring) && o.state == State::Idle) {
-            const auto *foundation = approachingFoundation ? findObject(o.constructionTargetId) : nullptr;
-            const bool arrived = (exploring && o.explorationChild.status == GenieMovementStatus::Completed) ||
-                (foundation && withinInteractionRange(o,*foundation,o.pathGoalClearance,0.f));
+        if (exploring && o.state==State::Idle && o.explorationChild.status!=GenieMovementStatus::Active) {
+            o.path.clear();
+            o.pathIndex=0;
+            // The explore parent restores standing when it consumes the child status.
+            o.state=State::Walk;
+        }
+        if (approachingFoundation && o.state == State::Idle) {
+            const auto *foundation = findObject(o.constructionTargetId);
+            const bool arrived = foundation && withinInteractionRange(o,*foundation,o.pathGoalClearance,0.f);
             const int standingGraphic = objectGraphic(o,*o.unit);
             if (arrived && standingGraphic != walkingGraphic) resetObjectGraphicAnimation(o,standingGraphic);
         }

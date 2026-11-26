@@ -381,16 +381,16 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         const auto scoutStart = game.objectPosition(scout.spawnId);
         check(game.issueExploreForTesting(scout.spawnId,scoutStart[0]+2.f,scoutStart[1]),
               "Scout accepts a reachable exploration waypoint");
-        bool completedExplore = false;
-        for (uint32_t step = 1; step <= 30 && !completedExplore; ++step) {
+        bool completedExplore = false, retiredExplore = false;
+        for (uint32_t step = 1; step <= 30 && !retiredExplore; ++step) {
             state = *game.worldCheckpointForTesting();
             const auto secondary = game.idleRandomFieldsForTesting(scout.spawnId);
             if (game.selectedActorOwnerForTesting() == 1 && step*75-secondary[0] >= secondary[1])
                 swgb::genieRandomDraw(state);
             game.update(.075f, {});
-            completedExplore = game.explorationChildStatusForTesting(scout.spawnId) ==
-                int(swgb::GenieMovementStatus::Completed);
-            if (completedExplore) {
+            retiredExplore = completedExplore && game.explorationChildStatusForTesting(scout.spawnId) == -1;
+            completedExplore |= game.explorationChildStatusForTesting(scout.spawnId) == int(swgb::GenieMovementStatus::Completed);
+            if (retiredExplore) {
                 // Windows scout 1963 installs UNIT-MBIKE (6500) with 423747 and 423c68 at arrival.
                 swgb::genieRandomDraw(state);
                 swgb::genieRandomDraw(state);
@@ -400,7 +400,7 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
             check(game.worldCheckpointForTesting() == world && game.legacyRandomForTesting() == state,
                   "Scout initializes its standing graphic only on the move-to-idle transition");
         }
-        check(completedExplore, "Scout finished its movement child at the chosen waypoint");
+        check(retiredExplore, "Scout finished its movement child and its parent restored the standing sprite");
 
         opening.units = {herd};
         check(game.initScenario(opening, &error), error.c_str());
