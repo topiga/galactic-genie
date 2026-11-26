@@ -7,6 +7,15 @@
 [[gnu::noinline]] static void circularObstacleDetourChecks(swgb::Assets &assets) {
     {
         using Point = std::array<float, 2>;
+        const Point peer{20.5f,19.5f}, depart{21.5f,19.5f};
+        const auto below = swgb::localClearMobileBypass(depart, {18.5f,17.5f}, peer, .5f, .5f);
+        const auto above = swgb::localClearMobileBypass(depart, {18.5f,21.5f}, peer, .5f, .5f);
+        check(below && *below == Point{21.284463882f,18.323303223f} &&
+              above && *above == Point{21.284463882f,20.676696777f},
+              "Mirrored wildlife contact selects the two original fast-path waypoints");
+        check(!swgb::localClearMobileBypass(depart, {24,19}, peer, .5f, .5f) &&
+              !swgb::localClearMobileBypass(depart, peer, peer, .5f, .5f),
+              "An unobstructed route or a goal inside the blocker cannot use a certified bypass");
         const auto mineral = swgb::localBlockedGoalCorner({13.5f,67.5f}, {14,67}, {14,66,15,67}, .25f);
         check(mineral && (*mineral)[0] == Point{13.75f,67.25f} &&
               (*mineral)[1] == Point{13.808658600f,67.461936951f},

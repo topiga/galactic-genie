@@ -29,6 +29,48 @@ inline std::optional<std::array<std::array<float,2>,2>> localObstacleBypasses(
     }};
 }
 
+// The short solver's map query (4aac60, 4b2385) inflates a mobile
+// blocker's stored bounds by half the mover radius.
+inline bool localMobileSegmentClear(const std::array<float, 2> &from, const std::array<float, 2> &to,
+                                    const std::array<float, 2> &center, float blockerRadius, float moverRadius) {
+    for (int axis = 0; axis < 2; ++axis) {
+        const float low = (center[axis] - blockerRadius) - moverRadius * .5f;
+        const float high = (center[axis] + blockerRadius) + moverRadius * .5f;
+        if (std::max(from[axis], to[axis]) < low || std::min(from[axis], to[axis]) > high)
+            return true;
+    }
+    return false;
+}
+
+// Certify a single-blocker detour when the direct segment penetrates the
+// rectangle and the broad phase clears both legs around it.
+inline std::optional<std::array<float, 2>> localClearMobileBypass(
+        const std::array<float, 2> &start, const std::array<float, 2> &goal,
+        const std::array<float, 2> &center, float blockerRadius, float moverRadius) {
+    if (!(blockerRadius > 0 && moverRadius > 0)) return std::nullopt;
+    double entry = 0, exit = 1;
+    for (int axis = 0; axis < 2; ++axis) {
+        const float low = (center[axis] - blockerRadius) - moverRadius * .5f;
+        const float high = (center[axis] + blockerRadius) + moverRadius * .5f;
+        const double delta = double(goal[axis]) - start[axis];
+        if (delta == 0) {
+            if (start[axis] <= low || start[axis] >= high) return std::nullopt;
+        } else {
+            const double t1 = (double(low) - start[axis]) / delta;
+            const double t2 = (double(high) - start[axis]) / delta;
+            entry = std::max(entry, std::min(t1, t2));
+            exit = std::min(exit, std::max(t1, t2));
+        }
+    }
+    if (entry >= exit) return std::nullopt;
+    const auto sides = localObstacleBypasses(start, goal, center, blockerRadius, moverRadius);
+    if (sides)
+        for (const auto &point : *sides)
+            if (localMobileSegmentClear(start, point, center, blockerRadius, moverRadius) &&
+                localMobileSegmentClear(point, goal, center, blockerRadius, moverRadius)) return point;
+    return std::nullopt;
+}
+
 // Short local search for a point on the raw corner of an isolated rectangle.
 // 4abe40 builds the reverse route from a blocked goal. A ring sample projects
 // onto one expanded face, then follows that face to the corner. 4ac650 removes
