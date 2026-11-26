@@ -1079,8 +1079,9 @@ private:
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;
         bool moveGoalActive = false;
-        enum class HerdMove : uint8_t { None, Transfer, Install, Choose, Prepare, LocalPath, RegionPath, Following };
+        enum class HerdMove : uint8_t { None, Transfer, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot };
         HerdMove herdMove = HerdMove::None;
+        float herdCheckRemaining = 0.f;
         bool pendingHerdOwnerReset = false;
         bool wander = false;
         bool drawShadows = true;
@@ -1372,7 +1373,7 @@ private:
                                                          float &endX, float &endY) const;
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);
-    bool advanceHerdMovement(Object &animal);
+    bool advanceHerdMovement(Object &animal, float dt);
     static float objectEdgeDistance(const Object &a,const Object &b);
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);

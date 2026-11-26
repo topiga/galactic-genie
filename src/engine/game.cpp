@@ -2900,9 +2900,25 @@ bool Game::beginLivestockApproach(Object &worker,const Object &animal,float rang
 }
 
 // Return true while the herd action owns this update's movement preparation.
-bool Game::advanceHerdMovement(Object &animal) {
+bool Game::advanceHerdMovement(Object &animal, float dt) {
     using Phase = Object::HerdMove;
-    if (animal.herdMove == Phase::None || animal.herdMove == Phase::Following) return false;
+    if (animal.herdMove == Phase::None) return false;
+    // Parent 107 counts down even while its movement child is running.
+    if (animal.herdMove >= Phase::Prepare) {
+        if (animal.herdCheckRemaining > 0.f) animal.herdCheckRemaining -= dt;
+        else {
+            animal.herdCheckRemaining = 1.f;
+            if (animal.herdMove == Phase::AtDepot) {
+                const auto [depot,gap] = livestockHome(animal);
+                if (depot) {
+                    animal.pathGoalId = depot->spawnId;
+                    if (gap > .01f) animal.herdMove = Phase::RetryDepot;
+                }
+                return false;
+            }
+        }
+    }
+    if (animal.herdMove == Phase::Following || animal.herdMove == Phase::AtDepot) return false;
     const Object *home = findObject(animal.pathGoalId);
     if (!home || !home->active || home->hidden || home->player != animal.player) {
         animal.herdMove = Phase::None;
@@ -2911,7 +2927,45 @@ bool Game::advanceHerdMovement(Object &animal) {
     switch (animal.herdMove) {
     case Phase::Transfer: animal.herdMove = Phase::Install; return true;
     case Phase::Install: animal.herdMove = Phase::Choose; return true;
-    case Phase::Choose: animal.herdMove = Phase::Prepare; return true; // 565342 installs child state 3.
+    case Phase::Choose:
+        animal.herdCheckRemaining = 1.f;
+        animal.herdMove = Phase::Prepare; // 565342 installs child state 3.
+        return true;
+    case Phase::RetryDepot: {
+        const auto &a=animal.unit->collisionSize, &b=home->unit->collisionSize;
+        const float dx=home->x-animal.x, dy=home->y-animal.y;
+        const float distance=std::hypot(dx,dy);
+        const auto contact=footprintEntry({animal.x,animal.y},{home->x,home->y},
+                                          {home->x,home->y},{a[0]+b[0],a[1]+b[1]});
+        const float step=modifiedUnitAttribute(animal,5,animal.unit->speed)*dt;
+        if (contact && distance*(*contact)<=step) {
+            // The fresh child installs walking and completes on its first prediction, before displacement.
+            const int standing=objectGraphic(animal,*animal.unit), walking=animal.unit->walkingGraphic;
+            if (walking>=0 && walking!=standing) {
+                resetObjectGraphicAnimation(animal,walking);
+                resetObjectGraphicAnimation(animal,standing);
+            }
+            animal.herdMove=Phase::AtDepot;
+            return true;
+        }
+        if (contact && distance<=10.f) {
+            const float x=animal.x+dx*(*contact), y=animal.y+dy*(*contact);
+            if (segmentClear(animal,animal.x,animal.y,x,y,nullptr,home,true) && issueMove(animal,x,y)) {
+                // A short herd leg can still need displacement below the point-move arrival tolerance.
+                if (animal.state==State::Idle) {
+                    animal.path={{x,y}};
+                    animal.state=State::Walk;
+                }
+                animal.pathGoalId=home->spawnId;
+                animal.pathGoalClearance=0.f;
+                animal.herdMove=Phase::Following;
+                return true;
+            }
+        }
+        animal.pathGoalId=home->spawnId;
+        animal.herdMove=Phase::LocalPath;
+        break;
+    }
     case Phase::Prepare: animal.herdMove = Phase::LocalPath; break;    // Child enters state 4.
     default: break;
     }
@@ -7979,7 +8033,9 @@ void Game::updateGathering(Object &worker, float dt) {
     const bool ownedLivestock = task && task->actionType == 110 && resource->unit->cls == 1 &&
         worker.player == resource->player && isLiveAnimal(*resource);
     const auto livestockMoving = [&] {
-        return resource->state == State::Walk || resource->herdMove != Object::HerdMove::None ||
+        return resource->state == State::Walk ||
+            (resource->herdMove != Object::HerdMove::None && resource->herdMove != Object::HerdMove::AtDepot &&
+             resource->herdMove != Object::HerdMove::RetryDepot) ||
             resource->pointMovement.present || resource->tacticalMovement.present;
     };
     constexpr float livestockContact = 1.5f;
@@ -17570,7 +17626,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         const bool wildlifeMove=tacticalAtStart && o.player==0 && o.unit->cls==60;
         const bool wildlifeStepFinished=wildlifeMove && advanceTactical();
         using HerdMove = Object::HerdMove;
-        const bool preparingHerd = advanceHerdMovement(o);
+        const bool preparingHerd = advanceHerdMovement(o,dt);
         if (o.pendingHerdOwnerReset && actorOwnerSchedule_.selected == uint32_t(player)) {
             o.pendingHerdOwnerReset = false;
             const bool returningHome = o.herdMove != HerdMove::None;
@@ -17810,7 +17866,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             if (arrived && standingGraphic != walkingGraphic) resetObjectGraphicAnimation(o,standingGraphic);
         }
         if (o.herdMove == HerdMove::Following && o.state != State::Walk) {
-            o.herdMove = HerdMove::None;
+            o.herdMove = herdWalking ? HerdMove::AtDepot : HerdMove::None;
             const int standing=objectGraphic(o,*o.unit);
             if (herdWalking && walkingGraphic!=standing) resetObjectGraphicAnimation(o,standing);
         }

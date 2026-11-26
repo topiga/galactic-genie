@@ -332,6 +332,21 @@
         check(reachedCoarseTile && reachedTreeBend,"Herd movement visits the coarse tile and the tree bypass");
         check(game.objectGraphicForTesting(animal)==1 && std::hypot(32-rest[1]-11.627445f,rest[0]-9.948692f)<.025f,
               "Herd movement restores standing on predicted Command Center contact");
+        std::vector<unsigned> restarts;
+        float previous=game.objectAnimationForTesting(animal)[0];
+        for (unsigned step=0;step<60;++step) {
+            game.update(.075f,{});
+            const float current=game.objectAnimationForTesting(animal)[0];
+            if (std::abs(current-previous-.075f)>.0001f) restarts.push_back(step);
+            previous=current;
+        }
+        check(restarts.size()>=2 && (restarts.back()-restarts.front())%15==0 &&
+              game.objectPosition(animal)==rest && game.objectGraphicForTesting(animal)==1,
+              "The herd retries the depot on its parent timer and restarts standing without displacement");
+        for (unsigned step=0;step<120;++step) game.update(.02f,{});
+        const auto closer=game.objectPosition(animal);
+        check(closer[1]<rest[1] && std::hypot(closer[0]-rest[0],closer[1]-rest[1])<.04f,
+              "A shorter movement step advances a herd that cannot yet reach the depot on its first prediction");
     }
     // Each long approach needs a region search after its initial path request.
     scenario.units.clear();
