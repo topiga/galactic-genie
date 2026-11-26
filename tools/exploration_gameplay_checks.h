@@ -102,6 +102,22 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
           detour.explorePathAvailableForTesting(scout,6,8),
           "Computer exploration rejects an over-budget detour and accepts a nearby clear point");
     {
+        swgb::Game aroundPrefab(assets);
+        check(aroundPrefab.initScenario(scenario,&error),error.c_str());
+        const auto prefab=aroundPrefab.spawnObjectForTesting(1,70,1,4,48);
+        const auto rider=aroundPrefab.spawnObjectForTesting(1,550,1,3.5f,58.5f);
+        check(prefab && rider && aroundPrefab.issueExploreForTesting(rider,3.f,39.f,true),
+              "Explore past a two-tile prefab");
+        const std::array<std::array<float,2>,4> route{{{13.5f,3.5f},{14.5f,2.5f},{16.5f,2.5f},{25.f,3.f}}};
+        size_t next=0;
+        for (int i=0;i<140 && next<route.size();++i) {
+            aroundPrefab.update(.075f,{});
+            const auto pos=aroundPrefab.objectPosition(rider);
+            if (std::hypot(64-pos[1]-route[next][0],pos[0]-route[next][1])<.01f) ++next;
+        }
+        check(next==route.size(),"The scout follows the tile turns to its retained coarse waypoint");
+    }
+    {
         swgb::Game bend(assets);
         check(bend.initScenario(scenario,&error),error.c_str());
         bend.spawnObjectForTesting(0,217,0,8.5f,51.5f);

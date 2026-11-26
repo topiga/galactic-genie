@@ -2804,6 +2804,65 @@ static bool sweptFootprint(float ax,float ay,float bx,float by,float cx,float cy
            std::abs(mx*dy-my*dx)<halfX*std::abs(dy)+halfY*std::abs(dx);
 }
 
+void Game::pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> &path) const {
+    for (size_t i=2;i<path.size();) {
+        const auto a=path[i-2],b=path[i];
+        const bool obstructed=!segmentClear(mover,a[0],a[1],b[0],b[1]) ||
+            std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),[&](uint32_t index) {
+                const auto &other=objects_[index];
+                if (&other==&mover || !other.active || other.hidden || other.garrisonedInId>=0 ||
+                    isAirUnit(mover)!=isAirUnit(other) || other.unit->collisionSize[2]<=0) return false;
+                return sweptFootprint(a[0],a[1],b[0],b[1],other.x,other.y,
+                    mover.unit->collisionSize[0]+other.unit->collisionSize[0],
+                    mover.unit->collisionSize[1]+other.unit->collisionSize[1]);
+            });
+        if (obstructed) ++i;
+        else path.erase(path.begin()+i-1); // 4a03c0 retests the shortened path at the same index.
+    }
+}
+
+bool Game::installLongExplorePath(Object &scout,float targetX,float targetY,bool clearPoint) {
+    using Point=std::array<float,2>;
+    const auto &grid=coarsePathGrid(scout);
+    std::vector<Point> coarse{{scout.x,scout.y}};
+    if (clearPoint) {
+        coarse.push_back({targetX,targetY});
+    } else {
+        const auto tiles=coarseTargetRoute(grid,int(mapSize_-scout.y),int(scout.x),
+                                           mapSize_-targetY,targetX,0.f);
+        if (tiles.empty()) return false;
+        for (const auto tile:tiles) coarse.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+        coarse.back()={targetX,targetY};
+        pruneCoarsePath(scout,coarse);
+    }
+    std::vector<Point> result;
+    Point from=coarse.front();
+    for (size_t i=1;i<coarse.size();++i) {
+        const Point to=coarse[i];
+        // 4a4d55 dispatches each retained leg by its own length.
+        if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) {
+            const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),
+                                            int(mapSize_-to[1]),int(to[0]));
+            if (turns.empty()) return false;
+            for (const auto tile:turns) {
+                const Point next{tile[1]+.5f,mapSize_-tile[0]-.5f};
+                if (!segmentClear(scout,from[0],from[1],next[0],next[1])) return false;
+                result.push_back(next);
+                from=next;
+            }
+        } else {
+            if (!segmentClear(scout,from[0],from[1],to[0],to[1])) return false;
+            result.push_back(to);
+            from=to;
+        }
+    }
+    if (result.empty()) return false;
+    scout.targetX=result.back()[0];
+    scout.targetY=result.back()[1];
+    scout.path=std::move(result);
+    return true;
+}
+
 bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     using Point=std::array<float,2>;
     const bool shortRange=std::hypot(animal.x-home.x,animal.y-home.y)<=10.f;
@@ -2818,20 +2877,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
 
     std::vector<Point> path{{animal.x,animal.y}};
     for (auto tile:tiles) path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
-    for (size_t i=2;i<path.size();) {
-        const auto a=path[i-2],b=path[i];
-        const bool obstructed=!segmentClear(animal,a[0],a[1],b[0],b[1]) ||
-            std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),[&](uint32_t index) {
-                const auto &other=objects_[index];
-                if (&other==&animal || !other.active || other.hidden || other.garrisonedInId>=0 ||
-                    isAirUnit(animal)!=isAirUnit(other) || other.unit->collisionSize[2]<=0) return false;
-                return sweptFootprint(a[0],a[1],b[0],b[1],other.x,other.y,
-                    animal.unit->collisionSize[0]+other.unit->collisionSize[0],
-                    animal.unit->collisionSize[1]+other.unit->collisionSize[1]);
-            });
-        if (obstructed) ++i;
-        else path.erase(path.begin()+i-1); // 4a03c0 retests the shortened path at the same index.
-    }
+    pruneCoarsePath(animal,path);
     // A short, collapsed coarse route requests the exact target through the local solver.
     if (shortRange && path.size() == 2) return false;
     if (shortRange) {
@@ -13654,9 +13700,11 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
             }
         }
     }
-    // Use the open-ground route when the goal is a clear point.
-    if (!goalObject && staticPassableAt(object, targetX, targetY) &&
-        segmentClear(object, object.x, object.y, targetX, targetY)) {
+    const bool openPoint=!goalObject && staticPassableAt(object,targetX,targetY);
+    const bool clearPoint=openPoint && segmentClear(object,object.x,object.y,targetX,targetY);
+    const bool explorePath=openPoint && object.explorationChild.present && !isAirUnit(object) &&
+        object.moveBestDistance>10.f && installLongExplorePath(object,targetX,targetY,clearPoint);
+    if (!explorePath && clearPoint) {
         object.path.assign(1, {targetX, targetY});
         if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&
             object.moveBestDistance<=10.f) {
@@ -13676,26 +13724,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
                 }
             }
         }
-        // 0x4a4d55 caps the short local search at ten tiles. Validate every longer tile leg.
-        if (object.explorationChild.present && !isAirUnit(object) && object.moveBestDistance > 10.f) {
-            const auto turns = tilePointRoute(coarsePathGrid(object), int(mapSize_-object.y), int(object.x),
-                                              int(mapSize_-targetY), int(targetX));
-            std::vector<std::array<float,2>> route;
-            float x = object.x, y = object.y;
-            for (const auto &tile : turns) {
-                float nx = tile[1]+0.5f, ny = mapSize_-tile[0]-0.5f;
-                if (!segmentClear(object,x,y,nx,ny)) break;
-                route.push_back({nx,ny});
-                x = nx;
-                y = ny;
-            }
-            if (!route.empty() && route.size()==turns.size()) {
-                object.path = std::move(route);
-                object.targetX = x;
-                object.targetY = y;
-            }
-        }
-    } else if (!findPath(object,targetX,targetY,object.path,goalObject,clearance)) {
+    } else if (!explorePath && !findPath(object,targetX,targetY,object.path,goalObject,clearance)) {
         object.path.clear();
     }
     if (object.explorationChild.present && !goalObject && !isAirUnit(object)) {

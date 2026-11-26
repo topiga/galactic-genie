@@ -1377,6 +1377,8 @@ private:
     static float objectEdgeDistance(const Object &a,const Object &b);
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
+    void pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> &path) const;
+    bool installLongExplorePath(Object &scout,float targetX,float targetY,bool clearPoint);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
