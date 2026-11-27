@@ -52,7 +52,7 @@ static void economyGameplayChecks(swgb::Assets &assets) {
     advance(65);
     const auto &foodRecords=game.economyForTesting(2).resources[0].records;
     check(std::any_of(foodRecords.begin(),foodRecords.end(),[&](const auto &record) {
-        return game.objectUnitId(record.id)==834 && game.objectPlayer(record.id)==0 &&
+        return record.id==int32_t(bantha) && game.objectUnitId(record.id)==833 && game.objectPlayer(record.id)==0 &&
                game.objectResourceAmount(record.id)>0;
     }) && game.aiGoalForTesting(2,90)==0,
           "A slaughtered Bantha remains nearby neutral food for the original farming rule");
