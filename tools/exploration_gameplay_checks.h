@@ -118,6 +118,28 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(next==route.size(),"The scout follows the tile turns to its retained coarse waypoint");
     }
     {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
+        // Original forest fragment translated by multiples of the eight-tile path blocks.
+        constexpr std::string_view rows[]{"...######",".########","#########","#########",
+                                          "####..###",".########","...#....#"};
+        for (int y=0;y<7;++y) for (int x=0;x<9;++x) {
+            if (rows[y][x]=='#') forest.spawnObjectForTesting(0,217,0,23.5f+y,46.5f-x);
+        }
+        const auto rider=forest.spawnObjectForTesting(1,550,1,14.f,46.f);
+        check(rider && forest.issueExploreForTesting(rider,34.f,46.f,true),
+              "Explore past a stand of adjacent trees");
+        const std::array<std::array<float,2>,7> route{{{18.5f,22.5f},{17.5f,23.5f},{17.5f,24.5f},
+            {16.75f,24.749f},{16.75f,28.25f},{18.5f,32.5f},{18.f,34.f}}};
+        size_t next=0;
+        for (int step=0;step<160 && next<route.size();++step) {
+            forest.update(.075f,{});
+            const auto pos=forest.objectPosition(rider);
+            if (std::hypot(64-pos[1]-route[next][0],pos[0]-route[next][1])<.0011f) ++next;
+        }
+        check(next==route.size(),"An obstructed short leg keeps both forest corners and the remaining coarse turns");
+    }
+    {
         swgb::Game bend(assets);
         check(bend.initScenario(scenario,&error),error.c_str());
         bend.spawnObjectForTesting(0,217,0,8.5f,51.5f);

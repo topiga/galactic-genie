@@ -2792,6 +2792,40 @@ void Game::pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> 
     }
 }
 
+// Refine the short solver's tile turns against the expanded static footprints.
+std::array<float,2> Game::localExploreCorner(const Object &scout,std::array<float,2> from,
+                                             std::array<float,2> turn,std::array<float,2> to) const {
+    using Point=std::array<float,2>;
+    if (turn[0]!=std::floor(turn[0])+.5f || turn[1]!=std::floor(turn[1])+.5f) return turn;
+    const auto length=[&](Point p) {
+        return std::hypot(p[0]-from[0],p[1]-from[1])+std::hypot(to[0]-p[0],to[1]-p[1]);
+    };
+    Point best=turn;
+    float shortest=length(turn);
+    const float reach=collisionRadius(scout)+.5f;
+    const int x0=std::max(0,int(turn[0]-reach)),x1=std::min(mapSize_-1,int(turn[0]+reach));
+    const int y0=std::max(0,int(turn[1]-reach)),y1=std::min(mapSize_-1,int(turn[1]+reach));
+    for (int x=x0;x<=x1;++x) for (int y=y0;y<=y1;++y) {
+        for (uint32_t index:staticObstructionCells_[size_t(y)*mapSize_+x]) {
+            const auto &other=objects_[index];
+            if (!other.active || other.hidden || (other.gate && !gateBlocks(other,scout))) continue;
+            const float halfX=other.unit->collisionSize[0]+scout.unit->collisionSize[0];
+            const float halfY=other.unit->collisionSize[1]+scout.unit->collisionSize[1];
+            for (float cx:{other.x-halfX,other.x+halfX}) for (float cy:{other.y-halfY,other.y+halfY}) {
+                if (std::abs(cx-turn[0])>.5f || std::abs(cy-turn[1])>.5f) continue;
+                const float cost=length({cx,cy});
+                if (cost<shortest && segmentClear(scout,from[0],from[1],cx,cy) &&
+                    segmentClear(scout,cx,cy,to[0],to[1])) {
+                    best={cx,cy};
+                    shortest=cost;
+                }
+            }
+        }
+    }
+    // shortcut: the full rectangle search can displace a projected corner by 0.001 tile.
+    return best;
+}
+
 bool Game::installLongExplorePath(Object &scout,float targetX,float targetY,bool clearPoint) {
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
@@ -2821,9 +2855,21 @@ bool Game::installLongExplorePath(Object &scout,float targetX,float targetY,bool
                 result.push_back(next);
                 from=next;
             }
-        } else {
-            if (!segmentClear(scout,from[0],from[1],to[0],to[1])) return false;
+        } else if (segmentClear(scout,from[0],from[1],to[0],to[1])) {
             result.push_back(to);
+            from=to;
+        } else {
+            Object probe=scout;
+            probe.x=from[0];
+            probe.y=from[1];
+            std::vector<Point> local;
+            if (!findPath(probe,to[0],to[1],local,nullptr,0,true) ||
+                local.empty() || local.back()!=to) return false;
+            for (size_t turn=0;turn+1<local.size();++turn) {
+                local[turn]=localExploreCorner(scout,from,local[turn],local[turn+1]);
+                from=local[turn];
+            }
+            result.insert(result.end(),local.begin(),local.end());
             from=to;
         }
     }

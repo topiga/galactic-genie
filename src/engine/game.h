@@ -1379,6 +1379,8 @@ private:
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     void pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> &path) const;
+    std::array<float,2> localExploreCorner(const Object &scout,std::array<float,2> from,
+                                           std::array<float,2> turn,std::array<float,2> to) const;
     bool installLongExplorePath(Object &scout,float targetX,float targetY,bool clearPoint);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
