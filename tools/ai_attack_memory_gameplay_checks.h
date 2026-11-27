@@ -35,7 +35,17 @@ static void aiAttackMemoryGameplayChecks(swgb::Assets &assets) {
           "Human/no-AI owner preserves wrapper RNG without tactical memory");
     game.setAmbientRandomForTesting(1);
     game.damageObjectForTesting(victim,1);
-    check(game.legacyRandomForTesting()==1,"Sourceless damage has no actor500-to-owner513 wrapper");
+    check(game.legacyRandomForTesting()==41 && game.attackMemoryQuarterForTesting(2,10).received==2,
+          "Sourceless damage wraps owner530 RNG without recording an attacker");
+    const auto friendly=game.spawnObjectForTesting(1,307,2,22.f,20.f);
+    check(friendly!=0,"Same-owner damage fixture");
+    game.setAmbientRandomForTesting(1);
+    game.damageObjectForTesting(friendly,1,victim);
+    check(game.legacyRandomForTesting()==1 && game.attackMemoryQuarterForTesting(2,10).received==2,
+          "Surviving same-owner hit skips immediate owner notification");
+    game.damageObjectForTesting(friendly,100000,victim);
+    check(game.legacyRandomForTesting()==1 && game.attackMemoryQuarterForTesting(2,10).received==2,
+          "Fatal same-owner hit skips immediate owner notification");
     const auto doomed=game.spawnObjectForTesting(1,307,2,20.f,20.f);
     check(doomed!=0,"Fatal notification fixture");
     game.damageObjectForTesting(doomed,100000,source);

@@ -18,7 +18,7 @@ void Game::drainConversionThreats(Object &target) {
         // 41f2e0 emits owner513 before target reselection. Reuse the same
         // owner admission/RNG/dedup path as damage, without damage statistics.
         Object *attacker=findObject(attackerId);
-        notifyAiAttackMemory(target,attacker);
+        if (attacker && attacker->unit) notifyAiAttackMemory(target,attacker);
         // The same generic target response follows owner513, without damage.
         respondToAttackThreat(target,attacker,true);
     }

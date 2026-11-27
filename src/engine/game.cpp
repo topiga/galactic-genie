@@ -11842,7 +11842,9 @@ void Game::damageObject(Object &object, int damage, uint32_t attackerId) {
         0.0f, object.hitPoints - hitPointDamage);
     object.flashTime = std::max(object.flashTime, 0.15f);
     attacksLanded_++;
-    notifyAiAttackMemory(object,attacker);
+    // 4448f1 skips immediate owner message 530 for same-owner damage.
+    if (!attacker || attacker->player != object.player)
+        notifyAiAttackMemory(object, attacker);
     if (object.hitPoints <= 0) {
         killObject(object);
         return;

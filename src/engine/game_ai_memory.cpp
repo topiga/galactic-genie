@@ -7,9 +7,8 @@
 
 namespace swgb {
 void Game::notifyAiAttackMemory(Object &victim,const Object *attacker) {
-    // Original4448ab emits actor500 only with a source; sourceless damage
-    // follows owner530 instead. Gaia's owner/controller path is separate.
-    if(!attacker || !victim.unit || !attacker->unit || victim.player<=0 ||
+    // Gaia has a separate owner/controller path.
+    if(!victim.unit || victim.player<=0 ||
        size_t(victim.player)>=aiPlayers_.size())return;
     // Original5d2fda/5d3034 wraps normal-owner notifications even without AI:
     // draw once, run callbacks, then seed with that15-bit draw (not old CRT).
@@ -21,7 +20,8 @@ void Game::notifyAiAttackMemory(Object &victim,const Object *attacker) {
     // shortcut: Native loaded AI is the MainAI-presence adapter. Original
     // queued actor500/527 dispatch and specialized actor emission remain
     // separate from this native post-damage callback; no full timing claim.
-    if(!state.loaded)return;
+    // Sourceless damage sends owner530 with attacker -1 and has no actor500.
+    if(!attacker || !attacker->unit || !state.loaded)return;
     updateAiExplorationInformation(victim.player);
     AiAttackMemoryNotification event;
     event.victimId=victim.spawnId;
