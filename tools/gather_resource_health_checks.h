@@ -67,16 +67,28 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(game.objectHitPoints(bantha)==7.f,"Owned Bantha keeps full health before attack frame four");
     game.update(.075f,{});
     check(game.objectHitPoints(bantha)==0.f,"Shepherd's melee packet kills the Bantha on attack frame four");
+    const auto finishWorldUpdate = [](uint32_t state) {
+        state=swgb::genieRandomDraw(state); // Normal owner.
+        state=swgb::genieRandomDraw(state); // Auxiliary pass.
+        swgb::genieRandomDraw(state); // World checkpoint.
+        return state;
+    };
     uint32_t endOfAttack=game.worldCheckpointForTesting().value();
     swgb::genieRandomDraw(endOfAttack); // 423747 chooses the standing sprite's initial frame.
     swgb::genieRandomDraw(endOfAttack); // 423c68 chooses its animation time.
-    endOfAttack=swgb::genieRandomDraw(endOfAttack); // Normal owner.
-    endOfAttack=swgb::genieRandomDraw(endOfAttack); // Auxiliary pass.
-    swgb::genieRandomDraw(endOfAttack); // World checkpoint.
+    endOfAttack=finishWorldUpdate(endOfAttack);
     game.update(.075f,{});
     check(game.legacyRandomForTesting()==endOfAttack,
           "Completing the herder's attack installs the randomized standing sprite");
-    for (int step=0;step<3;++step) game.update(.075f,{});
+    for (int step=0;step<2;++step) game.update(.075f,{});
+    check(game.objectGraphicForTesting(shepherd)==7041, "Herder faces the carcass before working");
+    uint32_t workStart=game.worldCheckpointForTesting().value();
+    swgb::genieRandomDraw(workStart); // 423747 and 423c68 initialize the working sprite.
+    swgb::genieRandomDraw(workStart);
+    workStart=finishWorldUpdate(workStart);
+    game.update(.075f,{});
+    check(game.legacyRandomForTesting()==workStart && game.objectGraphicForTesting(shepherd)==10424,
+          "Herder installs the civilization's working sprite once on reaching gather state 7");
     check(game.objectCarriedAmount(shepherd)==0.f,"Carcass movement and facing finish before first food");
     game.update(.075f,{});
     check(game.objectCarriedAmount(shepherd)>0.f,"Shepherd collects food on the fifth update after the strike");
@@ -93,9 +105,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectHitPoints(tree)==50.f,"The tree takes damage only on the strike frame");
         uint32_t expected=game.worldCheckpointForTesting().value();
         swgb::genieRandomDraw(expected); // Direct attack release, including zero and full accuracy.
-        expected=swgb::genieRandomDraw(expected); // Human owner.
-        expected=swgb::genieRandomDraw(expected); // Auxiliary pass.
-        swgb::genieRandomDraw(expected); // World checkpoint.
+        expected=finishWorldUpdate(expected);
         game.update(.075f,{});
         check(game.legacyRandomForTesting()==expected && game.objectHitPoints(tree)==(percent>0?25.f:50.f),
               "Direct melee rolls once and any positive accuracy delivers the felling packet");

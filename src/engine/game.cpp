@@ -5530,10 +5530,13 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                 const bool felling = task->actionType == 110 && o.lastGatherClass == 31;
                 if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending))
                     gid = visualUnit->walkingGraphic >= 0 ? visualUnit->walkingGraphic : gid;
-                else if (felling && o.resourcePreparationState == 6)
-                    gid = visualUnit->standingGraphic[0];
-                else if (task->workingGraphic >= 0)
-                    gid = felling && visualUnit->cls == 58
+                else if (task->actionType == 110 && o.resourcePreparationState == 6) {
+                    const int travel = o.carriedAmount > 0 && o.carriedResourceType == task->resourceIn &&
+                        task->carryingGraphic >= 0 ? task->carryingGraphic : task->movingGraphic;
+                    if (travel >= 0)
+                        gid = visualUnit->cls == 58 ? civilizationGraphic(travel, o.player) : travel;
+                } else if (task->workingGraphic >= 0)
+                    gid = task->actionType == 110 && visualUnit->cls == 58
                         ? civilizationGraphic(task->workingGraphic, o.player) : task->workingGraphic;
                 else if (task->proceedingGraphic >= 0)
                     gid = task->proceedingGraphic;
@@ -8378,9 +8381,12 @@ void Game::updateGathering(Object &worker, float dt) {
             return;
         }
         if (worker.resourcePreparationState == 6) {
+            const int previous = objectGraphic(worker, *worker.unit);
             worker.resourcePreparationState = 7;
-            if (resource->felled && resource->unit->cls == 31 && task->workingGraphic >= 0)
-                resetObjectGraphicAnimation(worker, objectGraphic(worker, *worker.unit));
+            const int working = objectGraphic(worker, *worker.unit);
+            // 56ade8 installs the task's work sprite on entry into state 7.
+            if (task->workingGraphic >= 0 && working != previous)
+                resetObjectGraphicAnimation(worker, working);
             return;
         }
     }
