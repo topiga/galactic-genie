@@ -11080,3 +11080,34 @@ opening at 451 ms. In the run with the matching first capture, the
 later herd went to the other player and the game lasted 1:04:57.225
 longer than the recording. These single matches measure outcomes on the
 specified schedules. The actor-level comparison above isolates the fix.
+
+### Seed 2, worker 1961's killing hit at 14,413 ms
+
+The Windows step from 14,338 to 14,413 ms has two actors that change
+the RNG. P1 object 2102 makes a controller query first, changing the
+state from 0x1b96 to 0x5a3c in both engines. On P3's turn worker 1961
+strikes its own Bantha 2024. The attack animation reaches frame 4 of
+graphic 7035. The original melee routine makes one accuracy draw at
+0x444790, taking 0x7ee8 to 0x9e92c20b. Bantha 2024 drops from 7 HP
+to zero. The old native run made the same draw and then incorrectly
+reseeded to 0x661a while reporting the hit to the animal's owner.
+
+The original damage routine queues actor event 500 when an attacker
+exists. It sends the immediate owner event 530 when the attacker has
+a different owner or when damage has no attacker. With a same-owner
+attacker only the queued actor event remains. Six original-routine
+controls check these three source cases on both fatal and nonfatal
+damage. Native now uses the owner comparison for the immediate
+notification. Damage without an attacker applies the owner's RNG
+reseed and records no attacker in AI memory. Generic controllers can
+also send owner event 513 when they later process queued actor events;
+the seed 2 comparison here covers the immediate damage callback.
+
+On the fixed AI budget, native matches both actors' RNG changes and
+175 consecutive Windows world/CRT pairs through 14,413 ms, ending at
+32118/4252401165. The next differing pair occurs at 14,488 ms.
+Windows keeps object 2024 in life state 4 with 200 food. Native
+creates Gaia carcass 2111, switches the worker's target and starts
+decay immediately. In both games the worker collects its first food
+at 14,788 ms. The target identity and decay differences are measured;
+the first differing RNG call at 14,488 ms has not been attributed.
