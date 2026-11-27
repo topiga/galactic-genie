@@ -11190,3 +11190,80 @@ final revision reproduced the same 2,411 simulation log lines, including
 the winner and finish. This P3 win was 8:15.796 later than Windows. Both
 engines give the first herd to P2. The later herd goes to P3 on all four
 native budgets, while Windows gives it to P2.
+
+### Seed 2 scouts on the finalized recording
+
+A fresh playback of the finalized MG1 logged commanded destinations, scout
+positions and owners. The first 15 destinations of P3 scout 1964 agree
+with the previous recording-interval native run. An independent Windows
+game ordered (29,82) on its eighth decision, but the finalized recording
+ordered (24,82), as native did. Its observed order times are bounded by
+the playback sampler; a read can fall inside a world update.
+
+The approach to that eighth order differed. On the move from (34,62) to
+(34,82), native discarded its coarse route when one short leg met trees.
+Preserving the coarse turns and following the inflated obstacle corners
+reduces maximum position error from 1.5184 to 0.001 tile on 121 updates
+of an independently clock-matched Windows game. Both issue (24,82) at
+36,563 ms in that control. The finalized recording shows it at 36,561 ms.
+
+The first different destination in the recording-interval P3 comparison
+is order 16. The original ordered (4,92) at 65,994 ms, reached the
+region path's clipped endpoint (6.5,92.5) at 69,294 ms, then ordered
+(1,87) at 72,296 ms. Previously the flat fallback took native to
+(3.5,90.5) and it selected a distant corner immediately in the ordinary
+run. The game's next recorded corner was (119,30), first observed at
+77,475 ms. The reference P2 scout first captured both southern animals
+at 494,743 ms. The northern four had transferred at 14,111 ms.
+
+Inside the finalized replay the fallback actually ran at 77,325 ms.
+The scout at (1,87) tested (1,96), failed the path check, and selected
+quarter 13. The final draw 0x7bef selected its (119,30) corner. A native
+control selected the same quarter but its RNG selected (119,59). Forcing
+just the recorded corner in a private paired run did not reproduce the
+Windows transfer. In both arms both animals still belonged to Gaia after
+nine minutes. The simulation and AI budget histories were identical up to
+the fork; host work budgets were independent afterward.
+
+The archived recording has P2's scout at (45.52,102.46) within one update
+of the southern transfer, with the Banthas at (43.5,105.5) and (43.5,106.5).
+P3's scout was at (102.17,61.52). These positions establish proximity;
+the recorded ownership transition identifies P2.
+
+The original path constructor gives movement ten search attempts. After
+the initial search, nine failed attempts wait 0.25 s apiece. On the
+recording's roughly 75 ms steps each wait takes four updates. The last
+wait expires at 71,996 ms, and the parent consumes failure on the next
+update. Ground scouts now retain their intended order across this retry.
+A newly opened path can succeed, and a stop or replacement order cancels
+the wait. This behavior is specific to a blocked destination clipped by
+the region search.
+
+In the corrected native run with the verified opening, scout 1964 issued
+(42,106) from (45,102) at 203,246 ms. Both Banthas transferred to P3 on
+the following update at 203,321 ms. The first 16 P3 destinations now agree
+with the recording. Order 17 and the route afterward still differ.
+
+On the separate Windows run with the controlled opening, both RNG values
+agree through 18,168 ms. At 18,244 ms Bantha 2025 switches to its standing
+graphic in Windows and consumes two draws. It spent six updates stationary
+on its first leg; native spent eight. This identifies an earlier difference
+in RNG history. Its individual effect on the later corner and final winner
+has not been isolated.
+
+| Seed 2, session 474 | Northern herd | Southern herd | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Clone Campaigns recording | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Verified opening, then live AI budgets | P2 at 0:14.113 | P3 at 3:23.321 | P3 | 47:40.364 |
+| Recording intervals | P2 at 0:14.111 | P3 at 3:14.303 | P2 | 1:45:03.409 |
+| Recording intervals, selected opening | P2 at 0:14.111 | P3 at 3:16.709 | P3 | 1:47:10.884 |
+
+The recording-interval runs use live AI time budgets. The selected
+opening required the reference RNG at 451 ms and first northern transfer
+at 14,111 ms. The independent verified-opening run replayed the previously
+validated AI budget reads through 14,713 ms and then used live budgets.
+Two of three final native runs produced the recorded winner; all three
+gave the southern herd to P3. The headless desktop smoke test passed.
+The stock suite missed its 15-minute idle-opponent victory deadline
+after 135 passing groups. With the runtime allowance extended to 25
+minutes for that check, all 137 groups passed.
