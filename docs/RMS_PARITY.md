@@ -11111,3 +11111,25 @@ creates Gaia carcass 2111, switches the worker's target and starts
 decay immediately. In both games the worker collects its first food
 at 14,788 ms. The target identity and decay differences are measured;
 the first differing RNG call at 14,488 ms has not been attributed.
+
+Full seed 2 matches on 97ebe72, with times measured on the simulation
+clock. Capture time is the first transfer from Gaia for every animal in
+the indicated group. Each run ended with one surviving Command Center.
+
+| Run | Banthas 2018–2021 | Banthas 2032–2033 | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Finalized Windows recording | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native, recording intervals and matching first capture | P2 at 0:14.111 | P2 at 4:53.443 | P2 | 1:02:43.676 |
+| Native, recording intervals and ordinary startup | P2 at 1:09.969 | P2 at 7:28.477 | P2 | 1:32:05.857 |
+| Native, live opening matched through the strike | P2 at 0:14.113 | P2 at 8:56.195 | P2 | 1:00:10.676 |
+
+The first native recording-clock result was selected for the Windows
+451 ms RNG and first herd transfer. The ordinary recording-clock run had
+no admission check. Both used live AI work budgets throughout. Ordinary
+launch selection on the live opening clock did not reproduce the entire
+14,413 ms prefix in 100 attempts. For the third complete match the harness
+replayed the verified AI work-budget reads through the strike, then resumed
+live budgets on the same simulation instance. All three games gave the
+later herd to its recorded owner, but P2 won all three. The opening with
+the matching recording-clock capture ended 2:36.591 earlier than Windows.
+The runs do not isolate the strike's effect on the final result.
