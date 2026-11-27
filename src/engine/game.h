@@ -1147,6 +1147,8 @@ private:
         GenieExploreHistory explorationHistory;
         GenieMovementAction explorationChild;
         bool explorationPathPending = false;
+        int explorationRetriesLeft = -1; // A clipped coarse route owns a retry budget.
+        float explorationRetryWait = 0.f;
         bool explorationWaypointSnap = false;
         uint32_t pathGoalId = 0;      // object approached (region goal), 0 = point
         float pathGoalClearance = 0;
@@ -1395,6 +1397,8 @@ private:
                    const Object *goalObject = nullptr, float clearance = 0.0f);
     bool issueExplore(Object &object,float x,float y,bool force);
     void beginExploreMovement(Object &object, float x, float y);
+    std::array<float,2> exploreMovementEndpoint(Object &object,float x,float y);
+    void waitForExploreRetry(Object &object);
     bool chooseLocalExploreDestination(Object &object,float commandX,float commandY);
     bool queueAiCivilianExplore(Object &object);
     bool queueAiInitialExplore(Object &object,bool civilian);

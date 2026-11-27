@@ -181,11 +181,46 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             woods.spawnObjectForTesting(0,102,0,y+.5f,64.f-x-.5f);
         const auto scout=woods.spawnObjectForTesting(1,550,1,1.f,63.f);
         check(woods.issueExploreForTesting(scout,9.f,51.f),"Scout accepts an order into a forest");
-        for (int i=0;i<250 && woods.explorationChildStatusForTesting(scout)==0;++i)
+        const std::array<float,2> terminal{9.5f,52.5f};
+        for (int i=0;i<250 && woods.objectPosition(scout)!=terminal;++i) woods.update(.075f,{});
+        check(woods.objectPosition(scout)==terminal && woods.explorationChildStatusForTesting(scout)==0,
+              "The clipped child retains its requested goal at the last reachable tile");
+        for (int i=0;i<35;++i) {
             woods.update(.075f,{});
-        check(woods.objectPosition(scout)==std::array<float,2>{9.5f,52.5f} &&
-              woods.explorationChildStatusForTesting(scout)==1,
-              "Scout reaches the region terminal for an enclosed exploration point");
+            check(woods.objectPosition(scout)==terminal && woods.explorationChildStatusForTesting(scout)==0,
+                  "A blocked final leg waits through nine path-search intervals");
+        }
+        woods.update(.075f,{});
+        check(woods.explorationChildStatusForTesting(scout)==2,
+              "The movement child reports failure when its search budget expires");
+        woods.issueExploreForTesting(scout,9.f,51.f,true);
+        woods.update(.075f,{});
+        check(woods.stopUnitForTesting(scout),"Stop the waiting scout");
+        for (int i=0;i<40;++i) woods.update(.075f,{});
+        check(woods.explorationChildStatusForTesting(scout)==-1 && woods.objectPosition(scout)==terminal,
+              "A canceled retry cannot revive the movement order");
+        woods.issueExploreForTesting(scout,9.f,51.f,true);
+        woods.issueExploreForTesting(scout,6.f,55.f,true);
+        for (int i=0;i<100 && woods.explorationChildStatusForTesting(scout)==0;++i) woods.update(.075f,{});
+        check(woods.explorationChildStatusForTesting(scout)==1 &&
+              woods.objectPosition(scout)==std::array<float,2>{6.f,55.f},
+              "Replacing a blocked order clears the child retry timer");
+    }
+    {
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(scenario,&error),error.c_str());
+        for (int x=12;x<20;++x) for (int y=8;y<16;++y) crossing.setTerrainForTesting(y,63-x,1);
+        const auto scout=crossing.spawnObjectForTesting(1,550,1,1.f,63.f);
+        check(crossing.issueExploreForTesting(scout,9.f,51.f),"Scout crosses toward a blocked shore");
+        for (int i=0;i<250 && crossing.objectPosition(scout)!=std::array<float,2>{9.5f,52.5f};++i)
+            crossing.update(.075f,{});
+        check(crossing.objectPosition(scout)==std::array<float,2>{9.5f,52.5f} &&
+              crossing.explorationChildStatusForTesting(scout)==0,"Scout waits on shore");
+        for (int x=12;x<20;++x) for (int y=8;y<16;++y) crossing.setTerrainForTesting(y,63-x,0);
+        for (int i=0;i<100 && crossing.explorationChildStatusForTesting(scout)==0;++i) crossing.update(.075f,{});
+        check(crossing.explorationChildStatusForTesting(scout)==1 &&
+              crossing.objectPosition(scout)==std::array<float,2>{9.f,51.f},
+              "A retry resumes the same movement child when its original destination becomes accessible");
     }
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
     check(game.issueExploreForTesting(worker,27.f,40.5f),"Accept already-arrived exploration child");

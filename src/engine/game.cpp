@@ -13677,26 +13677,49 @@ bool Game::issueExplore(Object &object,float x,float y,bool force) {
     return true;
 }
 
+std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y) {
+    const float originalX=mapSize_-y;
+    if (!isAirUnit(object) && originalX>=0 && originalX<mapSize_ && x>=0 && x<mapSize_ &&
+        !staticPassableAt(object,x,y)) {
+        const auto &grid=coarsePathGrid(object);
+        const int gx=int(originalX), gy=int(x);
+        if (!grid.at(gx,gy,0).edges) {
+            const auto route=coarseTargetRoute(grid,int(mapSize_-object.y),int(object.x),originalX,x,0.f);
+            if (!route.empty() && route.back()!=std::array<int,2>{gx,gy}) {
+                const float endX=route.back()[1]+.5f, endY=mapSize_-route.back()[0]-.5f;
+                if (staticPassableAt(object,endX,endY)) return {endX,endY};
+            }
+        }
+    }
+    return {x,y};
+}
+
+// 4a581b checks the remaining search attempts after a final empty leg.
+void Game::waitForExploreRetry(Object &object) {
+    object.moveGoalActive=false;
+    object.explorationPathPending=false;
+    if (!object.explorationRetriesLeft) {
+        object.explorationChild.fail();
+        return;
+    }
+    --object.explorationRetriesLeft;
+    object.explorationRetryWait=.25f;
+    object.explorationChild.status=GenieMovementStatus::Active;
+}
+
 void Game::beginExploreMovement(Object &object, float x, float y) {
     object.explorationChild.begin(x,y);
     object.moveAnchorX=x;
     object.moveAnchorY=y;
     object.moveGoalActive=true;
-    // The exploration order keeps its requested point even when the region search clips the move.
-    if (!isAirUnit(object) && x >= 0 && x < mapSize_ && y > 0 && y <= mapSize_ &&
-        !staticPassableAt(object,x,y)) {
-        const auto &grid = coarsePathGrid(object);
-        const int gx = int(mapSize_-y), gy = int(x);
-        if (!(grid.at(gx,gy,0).edges & 15)) {
-            const auto route = coarseTargetRoute(grid,int(mapSize_-object.y),int(object.x),mapSize_-y,x,0.f);
-            if (!route.empty() && route.back() != std::array<int,2>{gx,gy}) {
-                const float endX = route.back()[1]+.5f, endY = mapSize_-route.back()[0]-.5f;
-                if (staticPassableAt(object,endX,endY)) { x=endX; y=endY; }
-            }
-        }
-    }
-    if (!issueMove(object,x,y)) object.moveGoalActive=false;
+    object.explorationRetryWait=0.f;
+    // 4a4a30 consumes the initial search out of the ordinary ten-attempt budget.
+    const auto end=exploreMovementEndpoint(object,x,y);
+    object.explorationRetriesLeft=(end[0]!=x || end[1]!=y) ? 9 : -1;
+    if (!issueMove(object,end[0],end[1])) object.moveGoalActive=false;
     object.explorationPathPending=object.state==State::Walk;
+    if (object.explorationChild.status==GenieMovementStatus::Completed && object.explorationRetriesLeft>=0)
+        waitForExploreRetry(object);
 }
 
 bool Game::issueMove(Object &object, float targetX, float targetY,
@@ -17959,6 +17982,21 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         if (!o.active) return false;
         if (preparingHerd || tacticalAtStart) return false;
+        if (o.explorationChild.present && o.explorationRetryWait>0.f) {
+            // 4a4818 retries on the frame the timer crosses zero; overshoot is discarded.
+            o.explorationRetryWait=std::max(0.f,o.explorationRetryWait-dt);
+            if (o.explorationRetryWait>0.f) return false;
+            const float x=o.explorationChild.destinationX, y=o.explorationChild.destinationY;
+            const auto end=exploreMovementEndpoint(o,x,y);
+            if (end==std::array<float,2>{o.x,o.y} && (end[0]!=x || end[1]!=y)) {
+                waitForExploreRetry(o);
+            } else {
+                if (end[0]==x && end[1]==y) o.explorationRetriesLeft=-1;
+                o.moveGoalActive=true;
+                if (!issueMove(o,end[0],end[1])) o.moveGoalActive=false;
+            }
+            return false;
+        }
         if (o.explorationChild.present && o.explorationPathPending && o.state == State::Walk) {
             // The child installs its waypoint on one update and displaces on the next.
             if (pathAttemptsLeft_[player]) {
@@ -18002,6 +18040,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 // The gather parent retains walking art across the change to its attack child.
                 o.resourcePreparationState=kLivestockApproachComplete;
             }
+        }
+        if (exploring && o.explorationChild.status==GenieMovementStatus::Completed && o.explorationRetriesLeft>=0) {
+            waitForExploreRetry(o);
         }
         if (exploring && o.state==State::Idle && o.explorationChild.status!=GenieMovementStatus::Active) {
             o.path.clear();
