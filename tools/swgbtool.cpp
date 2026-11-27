@@ -4572,21 +4572,23 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
         const bool ordered = g.issueGatherForTesting(worker, nerf);
         const float food0 = g.resource(1, 0);
         for (int f = 0; f < 30 * 60; f++) g.update(1.0f / 30.0f, {});
-        const bool nerfDead = !g.objectActive(nerf);
+        const bool nerfDead = g.objectHitPoints(nerf) == 0.f;
         const bool gotFood = g.resource(1, 0) > food0 + 5.0f;
         g.damageObjectForTesting(other, 100);
         g.update(1.0f / 30.0f, {});
         g.update(1.0f / 30.0f, {});
-        uint32_t carcass = 0;
-        for (uint32_t id = other + 1; id < other + 400; id++)
-            if (g.objectActive(id) && g.objectUnitId(id) == 595 &&
-                std::abs(g.objectPosition(id)[0] - 60.0f) < 0.5f) carcass = id;
-        const float c0 = carcass ? g.objectResourceAmount(carcass) : 0.0f;
+        const bool retained = g.objectActive(other) && g.objectUnitId(other) == 594 &&
+                              g.objectPlayer(other) == 0 && g.objectHitPoints(other) == 0.f;
+        const float c0 = g.objectResourceAmount(other);
         for (int f = 0; f < 30 * 20; f++) g.update(1.0f / 30.0f, {});
-        const float c1 = carcass ? g.objectResourceAmount(carcass) : 0.0f;
-        report("hunting", ordered && nerfDead && gotFood && carcass && c0 > 100.0f && c1 < c0 - 4.0f,
+        const float c1 = g.objectResourceAmount(other);
+        const uint32_t fresh = g.spawnObjectForTesting(3,83,1,60.0f,18.0f);
+        const bool freshOrder = g.issueGatherForTesting(fresh,other);
+        for (int f = 0; f < 30 * 4; f++) g.update(1.0f / 30.0f, {});
+        report("hunting", ordered && nerfDead && gotFood && retained && c0 > 100.f && c1 < c0 - 4.f &&
+                   freshOrder && g.objectCarriedAmount(fresh) > 0.f,
                "ordered " + std::to_string(ordered) + " dead " + std::to_string(nerfDead) + " food " +
-                   std::to_string(gotFood) + " carcass " + std::to_string(carcass) + " " +
+                   std::to_string(gotFood) + " retained " + std::to_string(retained) + " " +
                    std::to_string(c0) + "->" + std::to_string(c1));
     }
     // 25) Animal Nursery: a captured nerf garrisons and produces food.

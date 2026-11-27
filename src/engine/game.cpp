@@ -5485,6 +5485,8 @@ const dat::Unit *Game::effectiveUnitForPlayer(int player,const dat::Unit *unit) 
 }
 
 int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
+    if ((o.resourceDeathState == 4 || o.resourceDeathState == 5) && base.dyingGraphic >= 0)
+        return base.dyingGraphic;
     const dat::Unit *visualUnit =
         o.state == State::Build
             ? builderUnit(o)
@@ -8077,6 +8079,13 @@ void Game::updateGathering(Object &worker, float dt) {
     worker.lastGatherY = resource->y;
     const dat::Task *task =
         gatherTask(worker, *gatherer);
+    const bool slaughteredLivestock = resource->unit->cls == 1 && resource->resourceDeathState >= 2 &&
+        resource->hitPoints <= 0.f;
+    if (slaughteredLivestock && worker.resourcePreparationState == 12 &&
+        worker.gatherChildReference == resource->spawnId) {
+        worker.resourcePreparationState = kPostFellingMovePending;
+        return;
+    }
     const bool ownedLivestock = task && task->actionType == 110 && resource->unit->cls == 1 &&
         worker.player == resource->player && isLiveAnimal(*resource);
     const auto livestockMoving = [&] {
@@ -8133,9 +8142,10 @@ void Game::updateGathering(Object &worker, float dt) {
             *contact*distance<=modifiedUnitAttribute(worker,5,worker.unit->speed)*dt);
     }
     if (!inRange) {
-        if (resource->carcassClass == 1 && worker.resourcePreparationState == kPostFellingMovePending)
+        const bool livestockCarcass = slaughteredLivestock || resource->carcassClass == 1;
+        if (livestockCarcass && worker.resourcePreparationState == kPostFellingMovePending)
             worker.resourcePreparationState = 4;
-        else if (!ownedLivestock && !(resource->carcassClass == 1 && worker.resourcePreparationState == 4))
+        else if (!ownedLivestock && !(livestockCarcass && worker.resourcePreparationState == 4))
             worker.resourcePreparationState = 0;
         worker.initialFrame = 0;
         setTaskReference(worker.gatherChildReference,resource->spawnId);
@@ -8491,7 +8501,7 @@ void Game::updateGathering(Object &worker, float dt) {
         // Resource subtraction5519b0 does not kill a living base object.
         if (resource->unit->type < dat::UT_Combatant && resource->hitPoints >= 1.f)
             return;
-        if (resource->resourceDeathState == 3) return; // its owner advances death next step
+        if (resource->resourceDeathState >= 3 || slaughteredLivestock) return; // its owner advances death
         // shortcut: Other dead resources still need original owner-list lifecycle and final removal.
         killObject(*resource, false);
     }
@@ -11703,7 +11713,7 @@ void Game::syncFarmTerrain(Object &farm, bool dying) {
 void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     setBuildingFrozen(object,false);
     wakeObject(object);
-    if (object.resourceDeathState == 3) object.resourceDeathState = 7;
+    if (object.resourceDeathState == 3 || object.resourceDeathState == 5) object.resourceDeathState = 7;
     clearUnitCommandOrder(object);
     if (object.unit->cls == 7 && object.unit->type == dat::UT_Building)
         syncFarmTerrain(object, true);
@@ -11812,7 +11822,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
 }
 
 void Game::damageObject(Object &object, int damage, uint32_t attackerId) {
-    if (!object.active) return;
+    if (!object.active || (object.unit->cls == 1 && object.resourceDeathState && object.hitPoints <= 0.f)) return;
     setBuildingFrozen(object,false);
     if (damage <= 0) return;
     Object *attacker = findObject(attackerId);
@@ -11846,6 +11856,16 @@ void Game::damageObject(Object &object, int damage, uint32_t attackerId) {
     if (!attacker || attacker->player != object.player)
         notifyAiAttackMemory(object, attacker);
     if (object.hitPoints <= 0) {
+        if (object.unit->cls == 1 && object.unit->type == dat::UT_Creatable &&
+            object.resourceType == 0 && !object.unit->undeadMode && object.garrisonedInId < 0) {
+            // 55b470 transfers the same dying animal to Gaia at impact.
+            if (attacker && attacker->unit->cls != 58) object.resourceAmount = 0.f;
+            if (object.player != 0) transferObjectPrototype(object, 0);
+            wakeObject(object);
+            object.resourceDeathState = 2;
+            ++unitsKilled_;
+            return;
+        }
         killObject(object);
         return;
     }
@@ -17646,6 +17666,34 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             return true;
         }
         if (!o.active) return false;
+        if (o.unit->cls == 1 && o.unit->type == dat::UT_Creatable && o.resourceDeathState) {
+            const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
+            if (o.resourceDeathState == 2) {
+                clearUnitCommandOrder(o);
+                o.path.clear();
+                o.moveGoalActive = false;
+                o.state = State::Idle;
+                o.resourceDeathState = dying ? 4 : 5;
+                resetObjectGraphicAnimation(o, o.unit->dyingGraphic);
+                const int sound = o.unit->dyingSound >= 0 ? o.unit->dyingSound : graphicSound(o.unit->dyingGraphic);
+                playWorldUnitSound(o, sound);
+                o.dyingSoundPlayed = true;
+            } else if (o.resourceDeathState == 4) {
+                // 422cd0 checks whether the dying sprite finished before advancing its clock.
+                if (!dying || !(dying->sequenceType & kSequenceAnimated) ||
+                    ((dying->sequenceType & 8) && o.animTime >= dying->frameCount * dying->frameDuration))
+                    o.resourceDeathState = 5;
+            } else if (o.resourceDeathState == 5) {
+                if (o.resourceAmount <= 0.f) {
+                    o.felled = true; // the death animation already finished
+                    killObject(o, false);
+                } else if (o.unit->resourceDecay > 0.f) {
+                    o.resourceAmount = std::max(0.f, float(double(o.resourceAmount) - double(dt)*o.unit->resourceDecay));
+                }
+            }
+            if (o.resourceDeathState == 4) o.animTime += dt;
+            return false;
+        }
         const bool tacticalAtStart = o.tacticalMovement.present;
         const auto advanceTactical = [&] {
             const int previousGraphic=objectGraphic(o,*o.unit);
@@ -19278,6 +19326,10 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         int gid = objectGraphic(o,*o.unit);
         gid = civilizationGraphic(gid, o.player);
         float graphicTime = o.animTime;
+        if (o.resourceDeathState == 4 || o.resourceDeathState == 5) {
+            if (const auto *dying = assets_.dat().graphic(gid); dying && (dying->sequenceType & 8))
+                graphicTime = std::min(graphicTime, std::max(0, dying->frameCount - 1) * dying->frameDuration);
+        }
         float graphicFacing = o.facing;
         int graphicFrameOverride = -1;
         if (o.underConstruction) {
