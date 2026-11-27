@@ -7960,6 +7960,13 @@ void Game::updateGathering(Object &worker, float dt) {
         setDropOffTarget(worker, 0);
         return;
     }
+    const auto &role = workerRolePrototype(worker, *gatherer);
+    const auto finishAttackChild = [&] {
+        // The completed attack restores its saved standing sprite (40191c).
+        worker.resourcePreparationState = kPostFellingMovePending;
+        if (role.unit.attackGraphic != role.unit.standingGraphic[0])
+            resetObjectGraphicAnimation(worker, role.unit.standingGraphic[0]);
+    };
     Object *resource =
         findObject(worker.gatherTargetId);
     if (resource && !resource->active && resource->carcassId)
@@ -7970,10 +7977,8 @@ void Game::updateGathering(Object &worker, float dt) {
             setGatherTarget(worker, carcass->spawnId);
             if (slaughtered) {
                 worker.resourceWorkTargetId = carcass->spawnId;
-                worker.resourcePreparationState = kPostFellingMovePending;
                 setTaskReference(worker.gatherChildReference,carcass->spawnId);
-                worker.animTime = 0.f;
-                worker.initialFrame = 0;
+                finishAttackChild();
                 return;
             }
             resource = carcass;
@@ -7982,7 +7987,6 @@ void Game::updateGathering(Object &worker, float dt) {
         std::any_of(pendingCarcasses_.begin(), pendingCarcasses_.end(),
                     [&](const PendingCarcass &p) { return p.animalId == resource->spawnId; }))
         return; // its carcass appears next frame
-    const auto &role = workerRolePrototype(worker, *gatherer);
     const float capacity = workerCapacity(role);
     if (!worker.manualDropOff &&
         (!resource ||
@@ -8083,7 +8087,7 @@ void Game::updateGathering(Object &worker, float dt) {
         resource->hitPoints <= 0.f;
     if (slaughteredLivestock && worker.resourcePreparationState == 12 &&
         worker.gatherChildReference == resource->spawnId) {
-        worker.resourcePreparationState = kPostFellingMovePending;
+        finishAttackChild();
         return;
     }
     const bool ownedLivestock = task && task->actionType == 110 && resource->unit->cls == 1 &&
@@ -8432,12 +8436,9 @@ void Game::updateGathering(Object &worker, float dt) {
             // Completed attack -> movement -> facing -> gather; entering7 does no work.
             if (worker.resourcePreparationState == 12) {
                 setTaskReference(worker.gatherChildReference,0);
-                worker.resourcePreparationState = kPostFellingMovePending;
                 // Original state4 constructs a movement child even when already beside the tree.
                 setTaskReference(worker.gatherChildReference,resource->spawnId);
-                // Finishing the attack child restores the worker role's standing sprite (40192b).
-                if (role.unit.attackGraphic != role.unit.standingGraphic[0])
-                    resetObjectGraphicAnimation(worker,role.unit.standingGraphic[0]);
+                finishAttackChild();
                 return;
             }
         }

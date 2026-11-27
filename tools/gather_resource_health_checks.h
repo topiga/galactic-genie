@@ -67,7 +67,16 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(game.objectHitPoints(bantha)==7.f,"Owned Bantha keeps full health before attack frame four");
     game.update(.075f,{});
     check(game.objectHitPoints(bantha)==0.f,"Shepherd's melee packet kills the Bantha on attack frame four");
-    for (int step=0;step<4;++step) game.update(.075f,{});
+    uint32_t endOfAttack=game.worldCheckpointForTesting().value();
+    swgb::genieRandomDraw(endOfAttack); // 423747 chooses the standing sprite's initial frame.
+    swgb::genieRandomDraw(endOfAttack); // 423c68 chooses its animation time.
+    endOfAttack=swgb::genieRandomDraw(endOfAttack); // Normal owner.
+    endOfAttack=swgb::genieRandomDraw(endOfAttack); // Auxiliary pass.
+    swgb::genieRandomDraw(endOfAttack); // World checkpoint.
+    game.update(.075f,{});
+    check(game.legacyRandomForTesting()==endOfAttack,
+          "Completing the herder's attack installs the randomized standing sprite");
+    for (int step=0;step<3;++step) game.update(.075f,{});
     check(game.objectCarriedAmount(shepherd)==0.f,"Carcass movement and facing finish before first food");
     game.update(.075f,{});
     check(game.objectCarriedAmount(shepherd)>0.f,"Shepherd collects food on the fifth update after the strike");
