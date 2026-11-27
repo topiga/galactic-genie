@@ -80,8 +80,10 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     game.update(.075f,{});
     check(game.legacyRandomForTesting()==endOfAttack,
           "Completing the herder's attack installs the randomized standing sprite");
-    for (int step=0;step<2;++step) game.update(.075f,{});
-    check(game.objectGraphicForTesting(shepherd)==7041, "Herder faces the carcass before working");
+    for (int step=0;step<2;++step) {
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(shepherd)==7041, "Herder keeps standing art until work begins");
+    }
     uint32_t workStart=game.worldCheckpointForTesting().value();
     swgb::genieRandomDraw(workStart); // 423747 and 423c68 initialize the working sprite.
     swgb::genieRandomDraw(workStart);

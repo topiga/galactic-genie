@@ -5530,6 +5530,9 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                 const bool felling = task->actionType == 110 && o.lastGatherClass == 31;
                 if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending))
                     gid = visualUnit->walkingGraphic >= 0 ? visualUnit->walkingGraphic : gid;
+                else if (task->actionType == 110 && o.lastGatherClass == 1 && o.resourcePreparationState == 4 &&
+                         !o.workAttack.pendingHit && o.gatherChildReference == o.gatherTargetId)
+                    gid = visualUnit->standingGraphic[0]; // A stationary herder keeps its post-strike sprite.
                 else if (task->actionType == 110 && o.resourcePreparationState == 6) {
                     const int travel = o.carriedAmount > 0 && o.carriedResourceType == task->resourceIn &&
                         task->carryingGraphic >= 0 ? task->carryingGraphic : task->movingGraphic;
