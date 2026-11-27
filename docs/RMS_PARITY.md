@@ -11133,3 +11133,60 @@ live budgets on the same simulation instance. All three games gave the
 later herd to its recorded owner, but P2 won all three. The opening with
 the matching recording-clock capture ended 2:36.591 earlier than Windows.
 The runs do not isolate the strike's effect on the final result.
+
+### Seed 2 livestock death and the worker update at 14,488 ms
+
+Worker 1961 kills P3's Bantha 2024 at 14,413 ms. The original lethal
+damage routine transfers the animal to Gaia with its object ID intact.
+Running the lethal branch with both a worker and a military attacker, once
+for Gaia and once for P3, confirmed that only the worker preserves its 200
+food. On Gaia's next turn the animal starts its death animation. A worker
+can harvest during that animation. The first collection is 0.02475 food at
+14,788 ms. The corpse enters state 5 at 15,914 ms and then decays.
+
+Previously the native engine substituted carcass 2111 and began decay on
+the first Gaia update. The shared livestock path now preserves the target
+across the ownership change. The native food, worker cargo and life-state
+transitions agree with 22 Windows samples from 14,338 through 15,914 ms
+(food and cargo within 0.000001).
+
+The two missing RNG calls belong to the worker's completed attack child.
+The original restores its saved standing graphic at 0x40192b. The sprite
+reset calls at 0x423747 and 0x423c68 advance P3's RNG from 0x773a through
+0x857ea115 to 0xf5b34f84. Restoring the standing graphic in the shared
+gathering path matches the Windows end-of-update world and CRT states at
+178 consecutive checkpoints from 1,353 through 14,638 ms. A fresh Windows
+trace identifies worker 1961 as the only P3 actor making either call. The
+worker changes from graphic 7035 to 7041 while the animal changes from
+standing graphic 1 to dying graphic 3.
+
+At 14,713 ms the worker enters state 7. The original selects task 110's
+working graphic 10423, resolves it to civilization 1's graphic 10424
+and starts the work animation before granting any food. After the shared
+task transition was corrected, both native RNG values matched all 195
+archived checkpoints from 1,353 through 15,914 ms. A fresh Windows run
+confirmed both sprite transitions and all 212 world/CRT pairs from
+150 through 16,065 ms. Five further pairs in an earlier Windows trace
+extend the verified opening through 16,441 ms.
+
+Full matches on the same seed and scenario with the livestock and work
+animation changes gave the following results. Each native run uses the
+original assets. The recording-interval runs use live AI work budgets.
+One selects an opening that matches the 451 ms RNG and first herd capture.
+The verified-opening run replays AI clock reads through 14,713 ms and
+then resumes the live host clock.
+
+| Run | Banthas 2018–2021 | Banthas 2032–2033 | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Clone Campaigns recording | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Verified opening, then live budgets | P2 at 0:14.113 | P3 at 5:18.098 | P2 | 1:38:46.031 |
+| Recording intervals | P2 at 0:14.111 | P3 at 1:30.401 | P2 | 2:44:09.073 |
+| Recording intervals, selected opening | P2 at 0:14.111 | P3 at 10:35.289 | P2 | 1:23:15.419 |
+| Verified opening, separately recorded AI budget | P2 at 0:14.113 | P3 at 5:18.098 | P3 | 1:13:36.063 |
+
+The last row also provides a before/after control for the intermediate
+standing-frame correction. Replaying all 8,457,931 AI clock reads on the
+final revision reproduced the same 2,411 simulation log lines, including
+the winner and finish. This P3 win was 8:15.796 later than Windows. Both
+engines give the first herd to P2. The later herd goes to P3 on all four
+native budgets, while Windows gives it to P2.
