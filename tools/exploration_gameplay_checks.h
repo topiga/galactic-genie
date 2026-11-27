@@ -152,6 +152,19 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               obstructed.objectGraphicForTesting(scout)==unit.standingGraphic[0],
               "The exploration parent switches the stationary scout to its standing graphic on the next update");
     }
+    {
+        swgb::Game woods(assets);
+        check(woods.initScenario(scenario,&error),error.c_str());
+        for (int x=12;x<20;++x) for (int y=8;y<16;++y)
+            woods.spawnObjectForTesting(0,102,0,y+.5f,64.f-x-.5f);
+        const auto scout=woods.spawnObjectForTesting(1,550,1,1.f,63.f);
+        check(woods.issueExploreForTesting(scout,9.f,51.f),"Scout accepts an order into a forest");
+        for (int i=0;i<250 && woods.explorationChildStatusForTesting(scout)==0;++i)
+            woods.update(.075f,{});
+        check(woods.objectPosition(scout)==std::array<float,2>{9.5f,52.5f} &&
+              woods.explorationChildStatusForTesting(scout)==1,
+              "Scout reaches the region terminal for an enclosed exploration point");
+    }
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
     check(game.issueExploreForTesting(worker,27.f,40.5f),"Accept already-arrived exploration child");
     check(game.explorationStateForTesting(worker)==11&&game.explorationChildStatusForTesting(worker)==1&&

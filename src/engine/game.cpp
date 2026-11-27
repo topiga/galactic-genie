@@ -13636,6 +13636,19 @@ void Game::beginExploreMovement(Object &object, float x, float y) {
     object.moveAnchorX=x;
     object.moveAnchorY=y;
     object.moveGoalActive=true;
+    // The exploration order keeps its requested point even when the region search clips the move.
+    if (!isAirUnit(object) && x >= 0 && x < mapSize_ && y > 0 && y <= mapSize_ &&
+        !staticPassableAt(object,x,y)) {
+        const auto &grid = coarsePathGrid(object);
+        const int gx = int(mapSize_-y), gy = int(x);
+        if (!(grid.at(gx,gy,0).edges & 15)) {
+            const auto route = coarseTargetRoute(grid,int(mapSize_-object.y),int(object.x),mapSize_-y,x,0.f);
+            if (!route.empty() && route.back() != std::array<int,2>{gx,gy}) {
+                const float endX = route.back()[1]+.5f, endY = mapSize_-route.back()[0]-.5f;
+                if (staticPassableAt(object,endX,endY)) { x=endX; y=endY; }
+            }
+        }
+    }
     if (!issueMove(object,x,y)) object.moveGoalActive=false;
     object.explorationPathPending=object.state==State::Walk;
 }
