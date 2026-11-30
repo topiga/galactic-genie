@@ -11472,3 +11472,26 @@ worker 1960's contribution and the worker switches to its standing graphic
 on the following update. Across all four tested coarse-search radii (point,
 0.35, 1.25, 2.35 tiles), all 896 native route results match the original on
 the supplied obstacle grids, including 251 partial paths and 32 failed starts.
+
+The completed worker retains task 101 while the target remains assigned.
+Each worker update entering state 3 sends itself event 514 for order 602.
+On the scheduled actor turn, each event searches the six construction
+classes in order (18, 6, 8, 10, 9, 7). An unsuccessful search appends a
+506 notification to the same queue. Only the first matching 506 clears the
+order and notifies the owner. Windows P3 worker 1960 queued three 514s;
+P2 worker 1959 queued two. Native c8ce40c matches both checkpoint pairs at
+23,572 and 24,097 ms and all 333 consecutive pairs through 25,147 ms.
+
+Both Command Centers produce a worker at 25,222 ms. The original creates
+P2 worker 2111 as master 83 and P3 worker 2112 as master 293. Each creation
+initializes its standing sprite and heading, followed by three base actor
+clock draws. The native worker constructor in 3ee80b6 matches the Windows
+world seed 8550 and CRT state 2707869344 at this checkpoint. Original frame
+and facing pairs were (7,6) and (1,1). The stock skirmish suite passed on the
+isolated worker-constructor change, with the AI winning its two idle-player
+matches within the 15-minute limit.
+
+Earlier native 446b6e7 completed another seed-2 match with P2 order 19 to
+(27,15) at 1:33.251, the northern capture at 0:14.111, and P2 taking the
+southern pair at 4:28.806. P3 won at 2:18:51.668. These match times use
+recorded simulation intervals and independently sampled native AI work budgets.
