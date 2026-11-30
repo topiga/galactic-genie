@@ -13694,8 +13694,44 @@ std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y
     return {x,y};
 }
 
+// At a clipped coarse endpoint, 4abe40 starts a local search around the requested
+// point before the movement controller spends another timed retry.
+bool Game::finishBlockedExploreApproach(Object &object) {
+    using Point = std::array<float,2>;
+    const float x=object.moveAnchorX, y=object.moveAnchorY;
+    if (std::hypot(object.x-x,object.y-y)>10.f || staticPassableAt(object,x,y)) return false;
+    const float diameter=2.f*object.unit->collisionSize[0];
+    float best=std::numeric_limits<float>::infinity();
+    std::vector<Point> bestPath;
+    for (const auto &direction:localBlockedGoalDirections) {
+        const Point end{float(x+double(direction[1])*diameter),float(y-double(direction[0])*diameter)};
+        if (!staticPassableAt(object,end[0],end[1]) || unitBlockerAt(object,end[0],end[1])) continue;
+        std::vector<Point> path;
+        if (!findPath(object,end[0],end[1],path,nullptr,0,true) || path.empty() || path.back()!=end) continue;
+        Point from{object.x,object.y};
+        float length=0;
+        for (size_t i=0;i<path.size();++i) {
+            if (i+1<path.size()) path[i]=localExploreCorner(object,from,path[i],path[i+1]);
+            length+=std::hypot(path[i][0]-from[0],path[i][1]-from[1]);
+            from=path[i];
+        }
+        if (length<best) {
+            best=length;
+            bestPath=std::move(path);
+        }
+    }
+    if (bestPath.empty()) return false;
+    const auto end=bestPath.back();
+    if (!issueMove(object,end[0],end[1])) return false;
+    object.explorationRetriesLeft=-1;
+    object.moveGoalActive=object.state==State::Walk;
+    if (object.moveGoalActive) object.path=std::move(bestPath);
+    return true;
+}
+
 // 4a581b checks the remaining search attempts after a final empty leg.
 void Game::waitForExploreRetry(Object &object) {
+    if (object.explorationChild.status==GenieMovementStatus::Completed && finishBlockedExploreApproach(object)) return;
     object.moveGoalActive=false;
     object.explorationPathPending=false;
     if (!object.explorationRetriesLeft) {

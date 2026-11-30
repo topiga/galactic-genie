@@ -1398,6 +1398,7 @@ private:
     bool issueExplore(Object &object,float x,float y,bool force);
     void beginExploreMovement(Object &object, float x, float y);
     std::array<float,2> exploreMovementEndpoint(Object &object,float x,float y);
+    bool finishBlockedExploreApproach(Object &object);
     void waitForExploreRetry(Object &object);
     bool chooseLocalExploreDestination(Object &object,float commandX,float commandY);
     bool queueAiCivilianExplore(Object &object);

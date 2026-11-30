@@ -71,6 +71,15 @@ inline std::optional<std::array<float, 2>> localClearMobileBypass(
     return std::nullopt;
 }
 
+// The original 4a7010 initializer repeats one of the sixteen directions.
+inline constexpr auto localBlockedGoalDirections = [] {
+    constexpr float a = 0.707106769f, b = 0.382683426f, c = 0.923879504f;
+    return std::array<std::array<float, 2>, 16>{{
+        {0,1},{1,0},{0,-1},{-1,0}, {a,a},{a,-a},{-a,-a},{-a,a},
+        {b,c},{c,b},{c,-b},{c,-b}, {-b,-c},{-c,-b},{-c,b},{-b,c}
+    }};
+}();
+
 // Short local search for a point on the raw corner of an isolated rectangle.
 // 4abe40 builds the reverse route from a blocked goal. A ring sample projects
 // onto one expanded face, then follows that face to the corner. 4ac650 removes
@@ -90,17 +99,11 @@ inline std::optional<std::array<std::array<float, 2>, 2>> localBlockedGoalCorner
         if ((start[axis] - corner[axis]) * outward[axis] <= 0) return std::nullopt;
     }
 
-    // This is the original 4a7010 table, including its repeated direction.
-    constexpr float a = 0.707106769f, b = 0.382683426f, c = 0.923879504f;
-    constexpr std::array<std::array<float, 2>, 16> directions{{
-        {0,1},{1,0},{0,-1},{-1,0}, {a,a},{a,-a},{-a,-a},{-a,a},
-        {b,c},{c,b},{c,-b},{c,-b}, {-b,-c},{-c,-b},{-c,b},{-b,c}
-    }};
     float best = std::numeric_limits<float>::infinity();
     float bestProjection = best;
     float bestRingCost = 0;
     std::array<float, 2> terminal{};
-    for (const auto &direction : directions) {
+    for (const auto &direction : localBlockedGoalDirections) {
         // The search stores each position and each cumulative node cost as a float.
         const std::array<float, 2> sample{
             float(goal[0] + double(direction[0]) * 2 * radius),

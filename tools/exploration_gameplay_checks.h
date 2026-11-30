@@ -175,6 +175,26 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               "The exploration parent switches the stationary scout to its standing graphic on the next update");
     }
     {
+        swgb::Game forestEdge(assets);
+        check(forestEdge.initScenario(scenario,&error),error.c_str());
+        // This stand has the same footprint as the five trees around P2's blocked point.
+        for (auto tile:std::array<std::array<int,2>,5>{{{33,26},{33,27},{32,27},{33,28},{32,28}}})
+            forestEdge.spawnObjectForTesting(0,102,0,tile[1]+.5f,63.5f-tile[0]);
+        const auto scout=forestEdge.spawnObjectForTesting(1,550,1,23.5f,36.5f);
+        check(forestEdge.issueExploreForTesting(scout,28.f,32.f),"Scout accepts a blocked forest-edge point");
+        bool sawCoarseEnd=false, sawCorner=false;
+        for (int tick=0;tick<120 && forestEdge.explorationChildStatusForTesting(scout)==0;++tick) {
+            forestEdge.update(.075f,{});
+            const auto position=forestEdge.objectPosition(scout);
+            sawCoarseEnd |= position==std::array<float,2>{29.5f,31.5f};
+            sawCorner |= sawCoarseEnd && position==std::array<float,2>{29.25f,32.25f};
+        }
+        const auto end=forestEdge.objectPosition(scout);
+        check(sawCorner && forestEdge.explorationChildStatusForTesting(scout)==1 &&
+              std::abs(end[0]-28.353554f)<.00001f && std::abs(end[1]-32.353554f)<.00001f,
+              "The scout rounds the trees after the coarse endpoint and reaches the free ring sample");
+    }
+    {
         swgb::Game woods(assets);
         check(woods.initScenario(scenario,&error),error.c_str());
         for (int x=12;x<20;++x) for (int y=8;y<16;++y)
