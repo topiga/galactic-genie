@@ -271,6 +271,10 @@ public:
         const Object *o = findObject(id);
         return o && o->unit ? objectGraphic(*o, *o->unit) : -1;
     }
+    int objectInitialFrameForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object ? object->initialFrame : -1;
+    }
     std::array<float,2> objectAnimationForTesting(uint32_t id) const {
         const Object *o=findObject(id);
         return o?std::array<float,2>{o->animTime,o->initialIdleDelay}:std::array<float,2>{};
@@ -1716,7 +1720,14 @@ private:
     bool assignBuilder(Object &worker, Object &building);
     bool placeBuilding(float screenX, float screenY,
                        int screenW, int screenH);
-    void updateConstruction(float dt,int player);
+    struct FoundationCompletion {
+        enum Phase { FinishBuilding, ReleaseWorker };
+        uint32_t workerId, buildingId;
+        Phase phase;
+    };
+    using FoundationCompletions = std::vector<FoundationCompletion>;
+    void finishFoundationAppearance(Object &building);
+    FoundationCompletions updateConstruction(float dt,int player);
     struct ContextCommand {
         std::vector<uint32_t> actors;
         uint32_t resource=0, friendly=0, enemy=0, memory=0;
@@ -1789,7 +1800,7 @@ private:
     std::array<int,2> worldSoundMix(float x,float y) const;
     void updateAmbience(float dt, int screenW, int screenH);
     void updateFrame(float dt,float uiDt,const InputState &in,bool advanceWorld,double worldTime);
-    void updateProductionAndDecay(float dt,int player);
+    FoundationCompletions updateProductionAndDecay(float dt,int player);
     void updateAi(int player,float dt);
     void refreshAiMilitaryMembers(int player);
     const std::vector<uint8_t> *aiMilitaryRegions(int restriction) const;
@@ -1808,7 +1819,7 @@ private:
     void updateAiMilitary(int player,uint32_t budget=2);
     void updateAiMilitaryTargets(int player,uint32_t budget,bool air=false);
     void queueAiMilitaryAttack(int player,const AiMilitaryGatherGroup &group,const Object &target);
-    void updatePlayerObjects(float dt,int player, bool auxiliary = false);
+    void updatePlayerObjects(float dt,int player, bool auxiliary = false, FoundationCompletions completions = {});
     AiSessionContext aiScriptContext(int player, const std::unordered_set<std::string> &defines) const;
     AiSessionContext aiScriptContext(AiSessionContextSettings settings, const std::unordered_set<std::string> &defines) const;
     bool advanceAiBuildGrid(AiBuildSearch&,int player,const dat::Unit&,bool timed,uint32_t start,uint32_t budget);

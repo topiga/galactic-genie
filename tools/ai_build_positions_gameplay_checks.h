@@ -118,6 +118,27 @@
     for(int i=0;i<2;++i) {scenario.players[i].active=scenario.players[i].human=true;scenario.players[i].civilization=1;
         scenario.players[i].diplomacy.fill(3);scenario.players[i].diplomacy[size_t(i+1)]=0;}
     swgb::Game game(assets);std::string error;
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto worker=game.spawnObjectForTesting(1,83,2,8.5f,8.5f);
+        const auto prefab=game.spawnFoundationForTesting(1,70,2,10,8.5f,{worker});
+        check(worker && prefab,"Place the one-builder prefab");
+        for (int step=0; step<30; ++step) game.update(.075f,{});
+        const int workingGraphic=game.objectGraphicForTesting(worker);
+        check(game.objectHitPoints(prefab)>1 && game.setConstructionProgressForTesting(prefab,.999f),
+              "The worker has begun crediting construction");
+        game.seedLegacyRandomForTesting(12459);
+        game.update(.075f,{});
+        check(game.underConstructionObjectCount()==0 && game.objectInitialFrameForTesting(prefab)==0 &&
+              game.objectGraphicForTesting(worker)==workingGraphic && game.objectTaskReferencesForTesting(prefab)==1 &&
+              game.legacyRandomForTesting()==550832317,
+              "Completion preserves the building variant and consumes the sprite and terrain draws on the builder turn");
+        game.seedLegacyRandomForTesting(12459);
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(worker)!=workingGraphic && game.objectTaskReferencesForTesting(prefab)==0 &&
+              game.legacyRandomForTesting()==710914041,
+              "The next builder update releases the prefab and installs the standing sprite once");
+    }
     for(bool upgraded:{false,true})for(const auto pair:std::array<std::array<int,2>,4>{{{68,59},{562,348},{323,66},{584,102}}}) {
         check(game.initScenario(scenario,&error),error.c_str());game.setLocalPlayerForTesting(2);
         check(game.spawnObjectForTesting(1,109,2,32,32) && game.spawnObjectForTesting(1,83,2,35,32),"Original grid home and builder");

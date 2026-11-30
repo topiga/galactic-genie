@@ -10278,21 +10278,37 @@ bool Game::placeBuildingWorld(float worldX, float worldY) {
     return true;
 }
 
-void Game::updateConstruction(float dt,int player) {
+void Game::finishFoundationAppearance(Object &building) {
+    // 554710 installs the finished sprite, then restores a saved CRT draw after the terrain effect.
+    const auto variant = building.initialFrame;
+    resetObjectGraphicAnimation(building, civilizationGraphic(objectGraphic(building, *building.unit), building.player));
+    // 554855 applies the stored building variant after constructing the sprite.
+    building.initialFrame = variant;
+    building.animTime = 0.f;
+    const auto saved = genieRandomDraw(legacyRandomState_);
+    if (building.unit->cls == 7) syncFarmTerrain(building);
+    legacyRandomState_ = saved;
+}
+
+Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
+    FoundationCompletions callbacks;
     for (Object &worker : objects_) {
         if (worker.player != player || !worker.constructionTargetId) continue;
         const Object *target = findObject(worker.constructionTargetId);
-        if (!target || !target->active || !target->underConstruction || target->player != worker.player)
+        if (!target || !target->active || target->player != worker.player)
             stopUnit(worker);
+        else if (!target->underConstruction)
+            callbacks.push_back({worker.spawnId, target->spawnId, FoundationCompletion::ReleaseWorker});
     }
     struct CompletedBuilding {
         uint32_t spawnId;
         const dat::Unit *unit;
         int player;
         float x, y, facing;
-        std::vector<uint32_t> builders;
     };
     std::vector<CompletedBuilding> completed;
+    struct Credit { const Object *worker; float work; };
+    std::vector<Credit> credits;
     const size_t count = objects_.size();
     for (size_t index = 0; index < count; index++) {
         Object &building = objects_[index];
@@ -10303,7 +10319,7 @@ void Game::updateConstruction(float dt,int player) {
         const bool forceComplete =
             forceBuildCheat_ &&
             building.player == localPlayer_;
-        size_t workingBuilders = 0;
+        credits.clear();
         float work = 0.f;
         for (Object &builder : objects_) {
             if (!builder.active ||
@@ -10340,8 +10356,9 @@ void Game::updateConstruction(float dt,int player) {
                     const auto &role = workerRolePrototype(builder, *unit);
                     for (const auto &task : assets_.dat().unitHeaders[unit->id].tasks) {
                         if (task.actionType != 101) continue;
-                        work += dt * applyAttributeEffects(role.unit.workRate, 13, role.commands) * task.workValue1;
-                        ++workingBuilders;
+                        const float amount = dt * applyAttributeEffects(role.unit.workRate, 13, role.commands) * task.workValue1;
+                        credits.push_back({&builder,amount});
+                        work += amount;
                         break;
                     }
                 }
@@ -10351,6 +10368,8 @@ void Game::updateConstruction(float dt,int player) {
             }
         }
         // Force build finishes the moment a builder actually starts work.
+        const auto workingBuilders = credits.size();
+        float workScale = 1.f;
         if (forceComplete && workingBuilders > 0)
             work = building.constructionRemaining;
         else if (workingBuilders > 0) {
@@ -10359,8 +10378,10 @@ void Game::updateConstruction(float dt,int player) {
             if (building.unit->id == 276) bonus = std::min(bonus,1.2f);
             if (bonus > 0.f) work *= bonus;
             const float share = (1.f + 0.33f * (workingBuilders - 1)) / workingBuilders;
+            workScale = share * (bonus > 0.f ? bonus : 1.f);
             work = std::min(building.constructionRemaining, work * share);
         }
+        const float remainingBeforeWork = building.constructionRemaining;
         building.constructionRemaining -= work;
         const float earnedHealth = building.maxHitPoints * work
             / std::max(0.001f, building.constructionTotal);
@@ -10383,30 +10404,37 @@ void Game::updateConstruction(float dt,int player) {
                 building.hitPoints=std::clamp(building.hitPoints+building.maxHitPoints-previousMaximum,1.f,building.maxHitPoints);
                 configureGate(building);
             }
-        if (building.unit->cls == 7) syncFarmTerrain(building); // food + grown field
+        if (credits.empty()) {
+            finishFoundationAppearance(building);
+        } else {
+            // Task 101 finishes the building on the worker whose credit reaches the total.
+            std::sort(credits.begin(), credits.end(), [](const Credit &a, const Credit &b) {
+                return a.worker->updateSlot < b.worker->updateSlot;
+            });
+            float remaining = remainingBeforeWork;
+            const Object *finisher = credits.back().worker;
+            for (const auto &credit : credits) {
+                remaining -= credit.work * workScale;
+                if (forceComplete || remaining <= 0.f) {
+                    finisher = credit.worker;
+                    break;
+                }
+            }
+            callbacks.push_back({finisher->spawnId, building.spawnId, FoundationCompletion::FinishBuilding});
+        }
         // Building set_state 0 -> 2 (0x554710) plays master+0x1c8, the
         // construction sound, for the local player's buildings only.
         if (building.player == localPlayer_ &&
             building.unit->constructionSound >= 0)
             playWorldUnitSound(building,
                                building.unit->constructionSound);
-        std::vector<uint32_t> builders;
-        for (Object &builder : objects_)
-            if (builder.constructionTargetId ==
-                building.spawnId) {
-                builders.push_back(builder.spawnId);
-                setTaskReference(builder.constructionTargetId, 0);
-                builder.state = State::Idle;
-                builder.animTime = 0.0f;
-            }
         building.constructionBuilderId = 0;
         // Original 554710: owned light-wall completion freezes outside the scenario editor.
         if (building.player != 0 && building.unit->id == 72) setBuildingFrozen(building,true);
         completed.push_back(
             {building.spawnId, building.unit,
              building.player, building.x,
-             building.y, building.facing,
-             std::move(builders)});
+             building.y, building.facing});
     }
     for (const CompletedBuilding &building : completed) {
         const int civilization =
@@ -10431,21 +10459,8 @@ void Game::updateConstruction(float dt,int player) {
     if (!completed.empty()) {
         refreshAllAutomaticTechnologies();
         rebuildAdjacency();
-        for (const CompletedBuilding &building :
-             completed) {
-            const Object *completedObject =
-                findObject(building.spawnId);
-            if (!completedObject) continue;
-            for (uint32_t builderId :
-                 building.builders) {
-                Object *builder =
-                    findObject(builderId);
-                if (builder)
-                    assignAutomaticWorkerTask(
-                        *builder, *completedObject);
-            }
-        }
     }
+    return callbacks;
 }
 
 void Game::commandAtScreen(float screenX, float screenY, int screenW, int screenH) {
@@ -16897,7 +16912,7 @@ void Game::handleControlGroup(const InputState &in) {
     }
 }
 
-void Game::updateProductionAndDecay(float dt,int player) {
+Game::FoundationCompletions Game::updateProductionAndDecay(float dt,int player) {
     struct ProductionSpawn {
         const dat::Unit *unit;
         int player;
@@ -17059,7 +17074,7 @@ void Game::updateProductionAndDecay(float dt,int player) {
             if (building && unit) sendToGatherPoint(*building, *unit);
         }
     }
-    updateConstruction(dt,player);
+    auto completions = updateConstruction(dt,player);
     updateShields(dt,player);
     rebuildMobileOccupancy();
     updateRepairing(dt,player);
@@ -17199,11 +17214,12 @@ void Game::updateProductionAndDecay(float dt,int player) {
         object.damageSoundTime = std::max(2.0f, cycle);
         playWorldUnitSound(object, graphicSound(stage->graphicId));
     }
+    return completions;
 }
 
-void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
+void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCompletions completions) {
     if (!auxiliary) pathAttemptsLeft_[player] = 6; // 4c197e resets the owner's path counter each world step.
-    if (objectUpdateList(player,auxiliary ? 2 : 0).empty()) return;
+    if (completions.empty() && objectUpdateList(player,auxiliary ? 2 : 0).empty()) return;
     std::uniform_real_distribution<float> r01(0, 1);
     auto spreadBlockedMoveGoal = [&](Object &object) {
         const float originalX = object.moveAnchorX;
@@ -18299,7 +18315,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         }
         return finished;
     };
+    const auto finishConstruction = [&](const FoundationCompletion &entry) {
+        Object *building=findObject(entry.buildingId);
+        if (!building || !building->active) return;
+        if (entry.phase==FoundationCompletion::FinishBuilding) {
+            finishFoundationAppearance(*building);
+        } else if (auto *worker=findObject(entry.workerId); worker && worker->constructionTargetId==building->spawnId) {
+            // Task 101 releases the finished building on the following worker update.
+            stopUnit(*worker);
+            assignAutomaticWorkerTask(*worker,*building);
+        }
+    };
     objectUpdateList(player,auxiliary ? 2 : 0).traverse([&](size_t index) {
+        for (auto it=completions.begin(); it!=completions.end(); ++it) {
+            if (it->workerId==objects_[index].spawnId) {
+                finishConstruction(*it);
+                completions.erase(it);
+                break;
+            }
+        }
         const bool finalize = updateObject(index);
         // Release all callback borrows before addObject can reallocate backing storage.
         if (pendingDead) {
@@ -18321,6 +18355,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
         object.resourceDeathState = 9;
         unregisterObjectUpdate(object);
     });
+    // The primary list can skip a swapped-in worker when a preceding object falls asleep.
+    for (const auto &entry : completions)
+        finishConstruction(entry);
 }
 
 void Game::update(float dt,const InputState &in) {
@@ -19212,8 +19249,8 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     for(uint32_t player=0;player<=worldPlayerCount_;++player) {
         actorOwnerSchedule_.beginOwner(player,stepMilliseconds);
         rebuildMobileOccupancy();
-        updateProductionAndDecay(dt,int(player));
-        updatePlayerObjects(dt,int(player));
+        auto completions = updateProductionAndDecay(dt,int(player));
+        updatePlayerObjects(dt,int(player),false,std::move(completions));
         updateGarrisoning(int(player));
         if(player)updateAi(int(player),dt);
         // Original61f8cb flushes AI staging after each owner; local dispatch precedes the next traversal.
