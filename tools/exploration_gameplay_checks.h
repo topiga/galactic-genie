@@ -86,6 +86,14 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(swgb::tileTargetRoute(32,25,3,16,10,14,10,2,2)==Tiles{{18,10},{16,10}} &&
           swgb::tileTargetRoute(32,14,25,14,12,14,10,2,2)==Tiles{{14,12}},
           "Original object searches can terminate on the coarse tile before reaching the footprint");
+    // A tree borders the west approach. A diagonal may enter the receiver only if both flanks are clear.
+    const auto passable=[](int x,int y) {
+        const bool depot=x>=12 && x<16 && y>=8 && y<12;
+        return !depot && !(x==14 && y==6);
+    };
+    check(swgb::tileTargetRoute(32,1,6,14,7,14,10,2,2,passable,[](int,int){return true;})==
+              Tiles{{12,6},{13,7},{13,8}},
+          "A herd turns along the Command Center face before stepping inside its footprint");
     for (bool peer : {false,true}) {
         const auto herdRoute=swgb::tileTargetRoute(32,23,1,17,13,15,13,2,2,[&](int x,int y) {
             const bool depot=x>=13 && x<17 && y>=11 && y<15;
