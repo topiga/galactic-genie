@@ -1381,6 +1381,8 @@ private:
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     void pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> &path) const;
+    std::optional<std::array<float,2>> localExploreContact(const Object &scout, std::array<float,2> from,
+                                                            std::array<float,2> goal, const Object &target) const;
     std::array<float,2> localExploreCorner(const Object &scout,std::array<float,2> from,
                                            std::array<float,2> turn,std::array<float,2> to) const;
     bool findLocalExplorePath(const Object &scout,float targetX,float targetY,

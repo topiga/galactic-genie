@@ -274,6 +274,28 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(visitedTurn==(clearance==0.f) && cliffs.objectPosition(scout)==std::array<float,2>{23.f,43.f},
               "A tangent cliff keeps the coarse waypoint, while a clear shortcut reaches the same destination");
     }
+    for (bool transposed : {false,true}) {
+        swgb::Game pocket(assets);
+        check(pocket.initScenario(scenario,&error),error.c_str());
+        // A joined treeline leaves the scout one cardinal step from the requested tree.
+        const std::array<std::string_view,5> rows{".###..",".#.#..","#...#.",".#...#","..###."};
+        const auto position=[&](float x,float y) {
+            return transposed ? std::array<float,2>{x,64.f-y} : std::array<float,2>{y,64.f-x};
+        };
+        for (size_t y=0;y<rows.size();++y) for (size_t x=0;x<rows[y].size();++x) {
+            if (rows[y][x]!='#') continue;
+            const auto tree=position(17.5f+x,15.5f+y);
+            pocket.spawnObjectForTesting(0,217,0,tree[0],tree[1]);
+        }
+        const auto from=position(17.5f,16.5f),goal=position(19.f,17.f);
+        const auto scout=pocket.spawnObjectForTesting(1,550,1,from[0],from[1]);
+        check(pocket.issueExploreForTesting(scout,goal[0],goal[1],true),"Scout accepts order inside joined treeline");
+        for (int tick=0;tick<8 && pocket.explorationChildStatusForTesting(scout)==0;++tick)
+            pocket.update(.075f,{});
+        check(pocket.objectPosition(scout)==position(17.75f,16.5f) &&
+              pocket.explorationChildStatusForTesting(scout)==1,
+              "The scout finishes on the first cardinal boundary touching the requested tree");
+    }
     for (bool gap : {false,true}) {
         swgb::Game cliffs(assets);
         check(cliffs.initScenario(scenario,&error),error.c_str());

@@ -2828,6 +2828,43 @@ std::array<float,2> Game::localExploreCorner(const Object &scout,std::array<floa
     return best;
 }
 
+// Within one merged obstacle polygon, 4abe40 tries cardinal contacts. A node
+// touching the object under the requested point satisfies the partial search.
+std::optional<std::array<float,2>> Game::localExploreContact(const Object &scout, std::array<float,2> from,
+                                                             std::array<float,2> goal, const Object &target) const {
+    using Point=std::array<float,2>;
+    const auto &half=target.unit->collisionSize;
+    if (std::abs(goal[0]-target.x)>half[0] || std::abs(goal[1]-target.y)>half[1]) return {};
+    const float radius=collisionRadius(scout);
+    const Object *faces[2]{};
+    Point contact[2]{from,from};
+    for (int axis=0;axis<2;++axis) {
+        Point to=from;
+        to[axis]=goal[axis];
+        if (segmentClear(scout,from[0],from[1],to[0],to[1],&faces[axis]) || !faces[axis]) return {};
+        const auto &face=*faces[axis];
+        const float center=axis==0 ? face.x : face.y;
+        contact[axis][axis]=center-std::copysign(face.unit->collisionSize[axis]+radius,to[axis]-from[axis]);
+        if ((contact[axis][axis]-from[axis])*(to[axis]-from[axis])<=0.f) return {};
+    }
+    // Equal overlapping rectangles have the convex hull of a swept rectangle.
+    // shortcut: certify this one-node contact; longer polygon walks use the existing approach.
+    const auto &a=*faces[0],&b=*faces[1];
+    if ((&a!=&target && &b!=&target) || a.unit->collisionSize[0]!=b.unit->collisionSize[0] ||
+        a.unit->collisionSize[1]!=b.unit->collisionSize[1]) return {};
+    const float hx=half[0]+radius,hy=half[1]+radius;
+    if (std::abs(a.x-b.x)>2*hx || std::abs(a.y-b.y)>2*hy ||
+        !sweptFootprint(a.x,a.y,b.x,b.y,from[0],from[1],hx,hy)) return {};
+    float cost[2];
+    for (int axis=0;axis<2;++axis)
+        cost[axis]=std::abs(contact[axis][axis]-from[axis])+std::hypot(goal[0]-contact[axis][0],goal[1]-contact[axis][1]);
+    if (cost[0]==cost[1]) return {};
+    const int first=cost[0]<cost[1] ? 0 : 1;
+    if (faces[first]!=&target || unitBlockerAt(scout,contact[first][0],contact[first][1]) ||
+        !segmentClear(scout,from[0],from[1],contact[first][0],contact[first][1])) return {};
+    return contact[first];
+}
+
 bool Game::findLocalExplorePath(const Object &scout,float targetX,float targetY,
                                 std::vector<std::array<float,2>> &path) const {
     const int sx=int(mapSize_-scout.y), sy=int(scout.x);
@@ -13759,7 +13796,13 @@ bool Game::finishBlockedExploreApproach(Object &object) {
             bestPath=std::move(path);
         }
     }
-    if (bestPath.empty()) return false;
+    if (bestPath.empty()) {
+        const Object *blocker=nullptr;
+        if (segmentClear(object,object.x,object.y,x,y,&blocker) || !blocker) return false;
+        const auto contact=localExploreContact(object,{object.x,object.y},{x,y},*blocker);
+        if (!contact) return false;
+        bestPath.push_back(*contact);
+    }
     const auto end=bestPath.back();
     if (!issueMove(object,end[0],end[1])) return false;
     object.explorationRetriesLeft=-1;
@@ -13921,6 +13964,10 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
                     object.targetX=terminal[0];
                     object.targetY=terminal[1];
                 }
+            } else if (const auto contact=localExploreContact(object,from,{targetX,targetY},*blocker)) {
+                object.path.push_back(*contact);
+                object.targetX=(*contact)[0];
+                object.targetY=(*contact)[1];
             }
         }
     }
