@@ -187,7 +187,7 @@ CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> 
 
 // Block coordinates and direction bits use the original map axes.
 std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, int sx, int sy, float targetX,
-                                                  float targetY, float radius) {
+                                                  float targetY, float radius, bool allowPartial) {
     constexpr unsigned representative = 0x20, subdivided = 0x40;
     using Block = std::array<int, 3>;
     const auto inside = [&](int x, int y) { return x >= 0 && y >= 0 && x < grid.size && y < grid.size; };
@@ -225,8 +225,8 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
     }
     if (goals.empty()) goals.insert(blockAt(gx, gy));
     // Descend the admitted block. The original scores positive offsets on each axis.
-    const auto terminal = [&](Block block) -> std::array<int, 2> {
-        if (grid.at(gx, gy, 0).edges & 15) return {gx, gy};
+    const auto terminal = [&](Block block, bool reached) -> std::array<int, 2> {
+        if (reached && (grid.at(gx, gy, 0).edges & 15)) return {gx, gy};
         while (block[2] > 0) {
             const int k = block[2] - 1, x = block[0] * 2, y = block[1] * 2;
             int best = std::numeric_limits<int>::max();
@@ -247,7 +247,7 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
     };
     const Block start = blockAt(sx, sy);
     if (!(at(start).edges & 15)) return {};
-    if (goals.count(start)) return {terminal(start)};
+    if (goals.count(start)) return {terminal(start, true)};
     struct Node {
         Block block;
         int px, py, parent, entry;
@@ -306,8 +306,8 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
         }
         return chosen;
     };
-    const auto reconstruct = [&](int index) {
-        std::vector<std::array<int, 2>> route{terminal(nodes[index].block)};
+    const auto reconstruct = [&](int index, bool reached) {
+        std::vector<std::array<int, 2>> route{terminal(nodes[index].block, reached)};
         std::array<int, 2> anchor{gx, gy};
         while (nodes[index].parent >= 0) {
             const int parent = nodes[index].parent;
@@ -325,13 +325,22 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
     };
     // Equal scores are inserted before older nodes.
     std::priority_queue<std::pair<float, int>> open;
-    open.push({0, 0});
+    open.push({-std::hypot(float(gx - sx), float(gy - sy)), 0});
+    float closestDistance = std::numeric_limits<float>::infinity();
+    int closest = -1;
     std::set<Block> closed;
     while (!open.empty()) {
         const int index = open.top().second;
+        const float total = -open.top().first;
         open.pop();
         const Node current = nodes[index];
         if (!closed.insert(current.block).second) continue;
+        // 498820 retains the first popped node with the smallest stored total minus travelled cost.
+        const float distance = total - current.cost;
+        if (allowPartial && distance < closestDistance) {
+            closestDistance = distance;
+            closest = index;
+        }
         const auto [x, y, k] = current.block;
         const auto admit = [&](auto &&self, Block block, int direction) -> std::optional<int> {
             if (block[2] < 0 || block[2] > 3 ||
@@ -372,10 +381,10 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
         constexpr int steps[][4] = {{-1, 0, 2, 4}, {1, 0, 4, 2}, {0, -1, 1, 8}, {0, 1, 8, 1}};
         for (const auto &s : steps)
             if (at(current.block).edges & s[2]) {
-                if (auto result = admit(admit, {x + s[0], y + s[1], k}, s[3])) return reconstruct(*result);
+                if (auto result = admit(admit, {x + s[0], y + s[1], k}, s[3])) return reconstruct(*result, true);
             }
     }
-    return {};
+    return closest >= 0 ? reconstruct(closest, false) : std::vector<std::array<int, 2>>{};
 }
 
 void TilePathfinder::build(int size, const std::function<bool(int, int)> &passable,

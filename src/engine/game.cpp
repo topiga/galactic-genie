@@ -13790,7 +13790,7 @@ std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y
         const auto &grid=coarsePathGrid(object);
         const int gx=int(originalX), gy=int(x);
         if (!grid.at(gx,gy,0).edges) {
-            const auto route=coarseTargetRoute(grid,int(mapSize_-object.y),int(object.x),originalX,x,0.f);
+            const auto route=coarseTargetRoute(grid,int(mapSize_-object.y),int(object.x),originalX,x,0.f,true);
             if (!route.empty() && route.back()!=std::array<int,2>{gx,gy}) {
                 const float endX=route.back()[1]+.5f, endY=mapSize_-route.back()[0]-.5f;
                 if (staticPassableAt(object,endX,endY)) return {endX,endY};

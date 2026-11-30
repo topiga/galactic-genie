@@ -76,6 +76,13 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(swgb::coarseTargetRoute(depotGrid,27,25,14,10,2.35f)==Tiles{{25,23},{23,20},{19,15},{16,10}} &&
           swgb::coarseTargetRoute(depotGrid,1,10,14,10,2.35f)==Tiles{{8,10},{14,12}},
           "Coarse livestock routes cross the original block edges and approach the depot from either side");
+    const auto island=swgb::buildCoarsePathGrid(32,[](int x,int y) {
+        return x<8 || x>=24 || y<8 || y>=24 || (x>=15 && x<18 && y>=15 && y<18);
+    });
+    check(swgb::coarseTargetRoute(island,4,16,16,16,0).empty() &&
+          swgb::coarseTargetRoute(island,4,16,16,16,0,true)==Tiles{{7,16}} &&
+          swgb::coarseTargetRoute(island,27,27,15,15,0,true)==Tiles{{23,26},{15,25},{7,24},{7,23},{7,15},{7,15}},
+          "Unreachable goals retain the first closest popped block only for partial searches");
     const auto blocked=swgb::buildCoarsePathGrid(32,[](int x,int y) {
         return !(x>=12 && x<20 && y>=8 && y<16);
     });

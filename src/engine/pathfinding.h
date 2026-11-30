@@ -61,9 +61,9 @@ CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> 
 std::vector<std::array<int,2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy,
                                             int tx, int ty, int maxExpansions=20001);
 
-// Ordered tile centres for a zero-range approach to a footprint, excluding the start.
+// Ordered tile centres excluding the start. A partial route ends in the closest reachable block.
 std::vector<std::array<int,2>> coarseTargetRoute(const CoarsePathGrid &grid, int sx, int sy,
-                                                  float targetX, float targetY, float radius);
+                                                  float targetX, float targetY, float radius, bool allowPartial = false);
 
 struct PathGoal {
     float x = 0, y = 0;         // target centre (world tiles)
