@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+namespace swgb {
+
+using LocalPathPoint = std::array<float, 2>;
+using LocalPathRect = std::array<float, 4>;
+
+// Each merged group stores its convex hull clockwise, beginning with the
+// rightmost point of the upper edge. Hull rays retain that edge index.
+inline std::vector<LocalPathPoint> localObstacleHull(const std::vector<LocalPathRect> &rects) {
+    std::vector<LocalPathPoint> corners;
+    for (const auto &r : rects)
+        for (int x : {0, 2})
+            for (int y : {1, 3}) corners.push_back({r[x], r[y]});
+    std::sort(corners.begin(), corners.end());
+    corners.erase(std::unique(corners.begin(), corners.end()), corners.end());
+    if (corners.size() < 3) return {};
+    std::vector<LocalPathPoint> hull;
+    const auto append = [&](const LocalPathPoint &point, size_t first) {
+        while (hull.size() >= first + 2) {
+            const auto &a = hull[hull.size() - 2], &b = hull.back();
+            if ((b[0] - a[0]) * (point[1] - b[1]) > (b[1] - a[1]) * (point[0] - b[0])) break;
+            hull.pop_back();
+        }
+        hull.push_back(point);
+    };
+    for (const auto &p : corners) append(p, 0);
+    const size_t split = hull.size() - 1;
+    for (auto it = corners.rbegin() + 1; it != corners.rend(); ++it) append(*it, split);
+    hull.pop_back();
+    std::reverse(hull.begin(), hull.end());
+    const auto first = std::max_element(hull.begin(), hull.end(), [](auto a, auto b) {
+        return a[1] < b[1] || (a[1] == b[1] && a[0] < b[0]);
+    });
+    std::rotate(hull.begin(), first, hull.end());
+    return hull;
+}
+
+// 4abe40 retains the visited point nearest the requested goal. Rays may
+// land on a rectangle face or on the hull. 4ac650 then removes clear bends
+// beginning at the terminal end of the parent chain.
+template <class SegmentClear>
+std::vector<LocalPathPoint>
+localObstaclePocketPath(LocalPathPoint start, LocalPathPoint goal, const LocalPathRect &limits,
+                        const std::vector<LocalPathRect> &obstacles, SegmentClear clear) {
+    // Restrict rays to the connected footprints surrounding the requested point.
+    const auto contains = [](const LocalPathRect &r, LocalPathPoint p) {
+        return p[0] > r[0] && p[0] < r[2] && p[1] > r[1] && p[1] < r[3];
+    };
+    const auto root =
+        std::find_if(obstacles.begin(), obstacles.end(), [&](const auto &r) { return contains(r, goal); });
+    if (root == obstacles.end()) return {};
+    std::vector<size_t> component{size_t(root - obstacles.begin())};
+    std::vector<bool> included(obstacles.size());
+    included[component.front()] = true;
+    for (size_t j = 0; j < component.size(); ++j) {
+        const auto &r = obstacles[component[j]];
+        for (size_t i = 0; i < obstacles.size(); ++i) {
+            const auto &q = obstacles[i];
+            if (included[i] || q[0] > r[2] || q[2] < r[0] || q[1] > r[3] || q[3] < r[1]) continue;
+            included[i] = true;
+            component.push_back(i);
+        }
+    }
+    if (component.size() < 2) return {};
+    std::sort(component.begin(), component.end());
+    std::vector<LocalPathRect> rects;
+    for (auto i : component) {
+        if (contains(obstacles[i], start)) return {};
+        rects.push_back(obstacles[i]);
+    }
+    const auto hull = localObstacleHull(rects);
+    const auto inside = [&](const LocalPathPoint &p) {
+        for (size_t i = 0; i < hull.size(); ++i) {
+            const auto &a = hull[i], &b = hull[(i + 1) % hull.size()];
+            if ((b[0] - a[0]) * (p[1] - a[1]) >= (b[1] - a[1]) * (p[0] - a[0])) return false;
+        }
+        return !hull.empty();
+    };
+    if (!inside(start) || !inside(goal)) return {};
+    const auto distance = [](LocalPathPoint a, LocalPathPoint b) {
+        return std::hypot(a[0] - b[0], a[1] - b[1]);
+    };
+    struct Node {
+        LocalPathPoint point;
+        float cost, remaining;
+        int parent, rect, side, direction;
+    };
+    std::vector<Node> nodes{{start, 0, distance(start, goal), -1, -1, -1, -1}};
+    std::vector<int> open{0}, closed;
+    int best = 0;
+    while (!open.empty() && closed.size() < 64) {
+        const int index = open.front();
+        open.erase(open.begin());
+        closed.push_back(index);
+        const auto node = nodes[index];
+        const auto p = node.point;
+        if (p[0] <= limits[0] || p[1] <= limits[1] || p[0] >= limits[2] || p[1] >= limits[3]) break;
+        if (node.remaining < nodes[best].remaining) best = index;
+        for (int dir = 0; dir < 4; ++dir) {
+            constexpr int blockedDirection[]{0, 2, 1, 3};
+            if (node.direction >= 0 && node.direction / 2 == dir / 2) continue;
+            if (node.side >= 0 && node.side < 4 && blockedDirection[node.side] == dir) continue;
+            const int axis = 1 - dir / 2, other = 1 - axis, sign = dir % 2 ? 1 : -1;
+            const float origin = sign * p[axis];
+            float length = std::numeric_limits<float>::infinity();
+            int obstacle = -1, side = -1;
+            for (size_t i = 0; i < rects.size(); ++i) {
+                const auto &r = rects[i];
+                if (p[other] < r[other] || p[other] > r[other + 2]) continue;
+                const float near = sign * r[axis + (sign < 0 ? 2 : 0)],
+                            far = sign * r[axis + (sign > 0 ? 2 : 0)];
+                const bool atNear = origin < near || (origin == near && int(i) != node.rect);
+                if (!atNear && origin >= far) continue;
+                const float travel = (atNear ? near : far) - origin;
+                if (travel >= length) continue;
+                constexpr int nearSides[]{0, 2, 1, 3}, farSides[]{2, 0, 3, 1};
+                length = travel;
+                side = atNear ? nearSides[dir] : farSides[dir];
+                obstacle = int(i);
+            }
+            if (obstacle < 0) {
+                for (size_t i = 0; i < hull.size(); ++i) {
+                    const auto &a = hull[i], &b = hull[(i + hull.size() - 1) % hull.size()];
+                    if (p[other] < std::min(a[other], b[other]) || p[other] > std::max(a[other], b[other]))
+                        continue;
+                    float end;
+                    if (a[other] == b[other]) {
+                        if (std::max(sign * a[axis], sign * b[axis]) < origin) continue;
+                        end = std::max(origin, std::min(sign * a[axis], sign * b[axis]));
+                    } else
+                        end = sign *
+                              (a[axis] + (b[axis] - a[axis]) * (p[other] - a[other]) / (b[other] - a[other]));
+                    if (end < origin || end - origin >= length) continue;
+                    length = end - origin;
+                    side = int(i);
+                }
+            }
+            if (!std::isfinite(length)) continue;
+            LocalPathPoint next = p;
+            next[axis] = sign * (origin + length);
+            const float cost = node.cost + length, remaining = distance(next, goal);
+            const auto samePoint = [&](int n) {
+                const auto &q = nodes[n].point;
+                return std::abs(q[0] - next[0]) < 1e-7f && std::abs(q[1] - next[1]) < 1e-7f;
+            };
+            // 4aa130 skips the latest closed node in its duplicate scan.
+            if (std::any_of(closed.begin(), closed.end() - 1,
+                            [&](int n) { return samePoint(n) && nodes[n].cost <= cost; }))
+                continue;
+            const auto previous = std::find_if(open.begin(), open.end(), samePoint);
+            if (previous != open.end()) {
+                if (nodes[*previous].cost <= cost) continue;
+                open.erase(previous);
+            }
+            const auto position = std::find_if(open.begin(), open.end(), [&](int n) {
+                return cost + remaining < nodes[n].cost + nodes[n].remaining;
+            });
+            open.insert(position, int(nodes.size()));
+            nodes.push_back({next, cost, remaining, index, obstacle, side, dir});
+        }
+    }
+    std::vector<LocalPathPoint> route;
+    for (int n = best; n > 0;) {
+        route.push_back(nodes[n].point);
+        int parent = nodes[n].parent;
+        while (parent > 0 && clear(nodes[n].point, nodes[nodes[parent].parent].point))
+            parent = nodes[parent].parent;
+        if (!clear(nodes[n].point, nodes[parent].point)) return {};
+        n = parent;
+    }
+    std::reverse(route.begin(), route.end());
+    return route;
+}
+} // namespace swgb

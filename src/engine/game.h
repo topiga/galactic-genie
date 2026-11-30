@@ -1403,6 +1403,7 @@ private:
     bool issueExplore(Object &object,float x,float y,bool force);
     void beginExploreMovement(Object &object, float x, float y);
     std::array<float,2> exploreMovementEndpoint(Object &object,float x,float y);
+    std::vector<std::array<float,2>> blockedExplorePocket(const Object &object,float x,float y) const;
     bool finishBlockedExploreApproach(Object &object);
     void waitForExploreRetry(Object &object);
     bool chooseLocalExploreDestination(Object &object,float commandX,float commandY);

@@ -308,6 +308,35 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               "A tangent cliff keeps the coarse waypoint, while a clear shortcut reaches the same destination");
     }
     for (bool transposed : {false,true}) {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
+        // The clipped final search from the Windows run and its transposed x86 control.
+        constexpr std::string_view rows[]{"######..","######..","######..","######..",
+                                          "######..","#####...","###.....","#####..."};
+        const auto position=[&](float x,float y) {
+            return transposed ? std::array<float,2>{x,64.f-y} : std::array<float,2>{y,64.f-x};
+        };
+        for (int row=0;row<8;++row) for (int col=0;col<8;++col) {
+            if (rows[row][col]!='#') continue;
+            const auto tree=position(30.5f+col,26.5f+row);
+            forest.spawnObjectForTesting(0,217,0,tree[0],tree[1]);
+        }
+        const auto start=position(35.5f,31.5f),goal=position(32,28);
+        const auto scout=forest.spawnObjectForTesting(1,550,1,start[0],start[1]);
+        check(forest.issueExploreForTesting(scout,goal[0],goal[1],true),"Scout accepts a goal inside a forest");
+        const auto corner=position(35.25f,32.25f),terminal=position(33.25f,32.25f);
+        bool crossedCorner=false,reachedEnd=false;
+        for (int tick=0;tick<150 && forest.explorationChildStatusForTesting(scout)==0;++tick) {
+            forest.update(.075f,{});
+            const auto p=forest.objectPosition(scout);
+            crossedCorner |= p==corner;
+            if (reachedEnd) check(p==terminal,"A short failed retry keeps the closest local point");
+            reachedEnd |= crossedCorner && p==terminal;
+        }
+        check(reachedEnd && forest.explorationChildStatusForTesting(scout)==2,
+              "The partial forest route ends at the original corner and exhausts its retry budget");
+    }
+    for (bool transposed : {false,true}) {
         swgb::Game pocket(assets);
         check(pocket.initScenario(scenario,&error),error.c_str());
         // A joined treeline leaves the scout one cardinal step from the requested tree.

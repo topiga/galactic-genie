@@ -22,6 +22,7 @@
 #include "rms_objects.h"
 #include "rms_map.h"
 #include "rms_walls.h"
+#include "local_obstacle_pocket.h"
 #include "local_obstacle_path.h"
 #include "font_atlas.h"
 #include "sight_stencils.h"
@@ -13799,6 +13800,45 @@ std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y
     return {x,y};
 }
 
+std::vector<std::array<float,2>> Game::blockedExplorePocket(const Object &object,float x,float y) const {
+    const LocalPathPoint start{mapSize_-object.y,object.x}, goal{mapSize_-y,x};
+    const int left=std::max(0,int(std::min(start[0],goal[0]))-2);
+    const int top=std::max(0,int(std::min(start[1],goal[1]))-2);
+    const int right=std::min(mapSize_-1,int(std::max(start[0],goal[0]))+2);
+    const int bottom=std::min(mapSize_-1,int(std::max(start[1],goal[1]))+2);
+    const float radius=collisionRadius(object);
+    std::vector<uint32_t> indices;
+    for (int row=top;row<=bottom;++row) for(int col=left;col<=right;++col) {
+        const auto &cell=staticObstructionCells_[size_t(mapSize_-1-col)*mapSize_+row];
+        indices.insert(indices.end(),cell.begin(),cell.end());
+    }
+    std::sort(indices.begin(),indices.end());
+    indices.erase(std::unique(indices.begin(),indices.end()),indices.end());
+    std::vector<LocalPathRect> rects;
+    for (auto index:indices) {
+        const auto &other=objects_[index];
+        if (!other.active || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
+        const float cx=mapSize_-other.y,cy=other.x;
+        if(int(cx)<left || int(cx)>right || int(cy)<top || int(cy)>bottom) continue;
+        const float rx=radius+other.unit->collisionSize[1],ry=radius+other.unit->collisionSize[0];
+        rects.push_back({cx-rx,cy-ry,cx+rx,cy+ry});
+    }
+    // Original tile enumeration is row-major in original map coordinates.
+    std::stable_sort(rects.begin(),rects.end(),[](auto a,auto b) {
+        return std::pair{int((a[1]+a[3])*.5f),int((a[0]+a[2])*.5f)}<
+               std::pair{int((b[1]+b[3])*.5f),int((b[0]+b[2])*.5f)};
+    });
+    const auto clear=[&](LocalPathPoint a,LocalPathPoint b) {
+        return segmentClear(object,a[1],mapSize_-a[0],b[1],mapSize_-b[0]);
+    };
+    auto path=localObstaclePocketPath(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},rects,clear);
+    for(auto &p:path) {
+        p={p[1],mapSize_-p[0]};
+        if(unitBlockerAt(object,p[0],p[1])) return {};
+    }
+    return path;
+}
+
 // At a clipped coarse endpoint, 4abe40 starts a local search around the requested
 // point before the movement controller spends another timed retry.
 bool Game::finishBlockedExploreApproach(Object &object) {
@@ -13807,10 +13847,13 @@ bool Game::finishBlockedExploreApproach(Object &object) {
     if (std::hypot(object.x-x,object.y-y)>10.f || staticPassableAt(object,x,y)) return false;
     const float diameter=2.f*object.unit->collisionSize[0];
     float best=std::numeric_limits<float>::infinity();
+    bool ringBlocked=true;
     std::vector<Point> bestPath;
     for (const auto &direction:localBlockedGoalDirections) {
         const Point end{float(x+double(direction[1])*diameter),float(y-double(direction[0])*diameter)};
-        if (!staticPassableAt(object,end[0],end[1]) || unitBlockerAt(object,end[0],end[1])) continue;
+        if (!staticPassableAt(object,end[0],end[1])) continue;
+        ringBlocked=false;
+        if (unitBlockerAt(object,end[0],end[1])) continue;
         std::vector<Point> path;
         if (!findPath(object,end[0],end[1],path,nullptr,0,true) || path.empty() || path.back()!=end) continue;
         Point from{object.x,object.y};
@@ -13825,16 +13868,21 @@ bool Game::finishBlockedExploreApproach(Object &object) {
             bestPath=std::move(path);
         }
     }
+    bool partial=false;
     if (bestPath.empty()) {
         const Object *blocker=nullptr;
         if (segmentClear(object,object.x,object.y,x,y,&blocker) || !blocker) return false;
         const auto contact=localExploreContact(object,{object.x,object.y},{x,y},*blocker);
-        if (!contact) return false;
-        bestPath.push_back(*contact);
+        if (contact) bestPath.push_back(*contact);
+        else if (ringBlocked) {
+            bestPath=blockedExplorePocket(object,x,y);
+            partial=true;
+        }
+        if (bestPath.empty()) return false;
     }
     const auto end=bestPath.back();
     if (!issueMove(object,end[0],end[1])) return false;
-    object.explorationRetriesLeft=-1;
+    if (!partial) object.explorationRetriesLeft=-1;
     object.moveGoalActive=object.state==State::Walk;
     if (object.moveGoalActive) object.path=std::move(bestPath);
     return true;
@@ -18157,6 +18205,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             o.explorationRetryWait=std::max(0.f,o.explorationRetryWait-dt);
             if (o.explorationRetryWait>0.f) return false;
             const float x=o.explorationChild.destinationX, y=o.explorationChild.destinationY;
+            // 4a47b0 retries a short blocked order from its current local endpoint.
+            if (o.targetX==o.x && o.targetY==o.y && std::hypot(o.x-x,o.y-y)<=5.f && !staticPassableAt(o,x,y)) {
+                if (!finishBlockedExploreApproach(o)) waitForExploreRetry(o);
+                return false;
+            }
             const auto end=exploreMovementEndpoint(o,x,y);
             if (end==std::array<float,2>{o.x,o.y} && (end[0]!=x || end[1]!=y)) {
                 waitForExploreRetry(o);
