@@ -7598,6 +7598,10 @@ bool Game::buildingAcceptsResource(
     return false;
 }
 
+void Game::finishComputerBuilderTask(Object &worker) {
+    stopUnit(worker);
+}
+
 bool Game::assignAutomaticWorkerTask(
     Object &worker,
     const Object &completedBuilding) {
@@ -10292,12 +10296,13 @@ void Game::finishFoundationAppearance(Object &building) {
 
 Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
     FoundationCompletions callbacks;
+    const bool computer = player>0 && size_t(player)<=players_.size() && !players_[size_t(player-1)].human;
     for (Object &worker : objects_) {
         if (worker.player != player || !worker.constructionTargetId) continue;
         const Object *target = findObject(worker.constructionTargetId);
         if (!target || !target->active || target->player != worker.player)
             stopUnit(worker);
-        else if (!target->underConstruction)
+        else if (!target->underConstruction && (!computer || worker.state!=State::Idle))
             callbacks.push_back({worker.spawnId, target->spawnId, FoundationCompletion::ReleaseWorker});
     }
     struct CompletedBuilding {
@@ -18075,6 +18080,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28)
             scheduledScan = false;
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
+            if (o.state==State::Idle && o.constructionTargetId && player>0 && !players_[size_t(player-1)].human) {
+                const auto *foundation=findObject(o.constructionTargetId);
+                if (foundation && !foundation->underConstruction) finishComputerBuilderTask(o);
+            }
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
             if (o.exploration && o.exploration->destinationRequestPending) {
                 o.exploration->destinationRequestPending = false;
@@ -18325,9 +18334,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (entry.phase==FoundationCompletion::FinishBuilding) {
             finishFoundationAppearance(*building);
         } else if (auto *worker=findObject(entry.workerId); worker && worker->constructionTargetId==building->spawnId) {
-            // Task 101 releases the finished building on the following worker update.
-            stopUnit(*worker);
-            assignAutomaticWorkerTask(*worker,*building);
+            if (worker->state==State::Build && worker->player>0 && !players_[size_t(worker->player-1)].human) {
+                // Computer task 101 enters state 3 with its target intact (566840, state e0).
+                const int previous=objectGraphic(*worker,*worker->unit);
+                worker->state=State::Idle;
+                const int standing=objectGraphic(*worker,*worker->unit);
+                if (standing!=previous) resetObjectGraphicAnimation(*worker,standing);
+            } else {
+                stopUnit(*worker);
+                assignAutomaticWorkerTask(*worker,*building);
+            }
         }
     };
     objectUpdateList(player,auxiliary ? 2 : 0).traverse([&](size_t index) {

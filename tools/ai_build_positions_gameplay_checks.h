@@ -139,6 +139,28 @@
               game.legacyRandomForTesting()==710914041,
               "The next builder update releases the prefab and installs the standing sprite once");
     }
+    {
+        auto computer=scenario;
+        computer.players[1].human=false;
+        check(game.initScenario(computer,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"builder-retirement","",{},&error),error.c_str());
+        const auto worker=game.spawnObjectForTesting(1,83,2,8.5f,8.5f);
+        const auto prefab=game.spawnFoundationForTesting(1,70,2,10,8.5f,{worker});
+        for (int step=0; step<40 && (game.objectHitPoints(prefab)<=1 || game.selectedActorOwnerForTesting()!=2); ++step)
+            game.update(.075f,{});
+        check(game.objectHitPoints(prefab)>1 && game.selectedActorOwnerForTesting()==2 &&
+              game.setConstructionProgressForTesting(prefab,.999f),"Align a computer builder with its owner turn");
+        const int workingGraphic=game.objectGraphicForTesting(worker);
+        game.update(.075f,{});
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(worker)!=workingGraphic && game.objectTaskReferencesForTesting(prefab)==1,
+              "The standing computer builder still owns its completed construction task");
+        game.update(.075f,{});
+        check(game.selectedActorOwnerForTesting()==2 && game.objectTaskReferencesForTesting(prefab)==1,
+              "The construction target survives intervening owner turns");
+        game.update(.075f,{});
+        check(game.objectTaskReferencesForTesting(prefab)==0,"The computer retires construction on its own actor turn");
+    }
     for(bool upgraded:{false,true})for(const auto pair:std::array<std::array<int,2>,4>{{{68,59},{562,348},{323,66},{584,102}}}) {
         check(game.initScenario(scenario,&error),error.c_str());game.setLocalPlayerForTesting(2);
         check(game.spawnObjectForTesting(1,109,2,32,32) && game.spawnObjectForTesting(1,83,2,35,32),"Original grid home and builder");

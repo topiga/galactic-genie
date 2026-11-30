@@ -1727,6 +1727,7 @@ private:
     };
     using FoundationCompletions = std::vector<FoundationCompletion>;
     void finishFoundationAppearance(Object &building);
+    void finishComputerBuilderTask(Object &worker);
     FoundationCompletions updateConstruction(float dt,int player);
     struct ContextCommand {
         std::vector<uint32_t> actors;
