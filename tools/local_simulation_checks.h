@@ -45,6 +45,9 @@ static void localSimulationChecks(swgb::Assets &assets) {
         game.update(.2f,{});
         const int trained=game.objectUnitId(3);
         check(trained==83 || trained==293,"Worker exit creates a valid civilization worker");
+        const auto clock=game.idleRandomFieldsForTesting(3);
+        check(clock[0]<500 && clock[1]>=750 && clock[1]<1250 && clock[2]==0,
+              "Both trained worker variants initialize their base actor timers");
         trainedA|=trained==83;
         trainedB|=trained==293;
     }

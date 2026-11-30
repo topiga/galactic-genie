@@ -17103,9 +17103,19 @@ Game::FoundationCompletions Game::updateProductionAndDecay(float dt,int player) 
         if (created) {
             created->wander = false;
             created->state = State::Idle;
-            created->animTime = 0.0f;
-            created->stateTime = 0.0f;
-            created->initialFrame = 0;
+            if (isWorker(*created)) {
+                const int standing = created->unit->standingGraphic[0];
+                if (const auto *graphic=assets_.dat().graphic(standing)) {
+                    const int angles=graphic->angleCount;
+                    genieScenarioBaseFacetRandom(legacyRandomState_,graphic->sequenceType,angles);
+                    resetObjectGraphicAnimation(*created,standing);
+                    if ((graphic->sequenceType&2) && angles>1) {
+                        const unsigned heading=genieRandomDraw(legacyRandomState_)*unsigned(angles)/32767u;
+                        created->facing=rmsTimberFacing((heading+angles-1)%angles,angles);
+                    }
+                }
+                created->idleAcquisition.initializeBase(legacyRandomState_);
+            }
             const uint32_t createdId = created->spawnId;
             classifyObject(objects_.size() - 1);
             Object *building = findObject(spawned.buildingId);
