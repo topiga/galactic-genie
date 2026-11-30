@@ -1387,6 +1387,7 @@ private:
     bool advanceHerdMovement(Object &animal, float dt);
     static float objectEdgeDistance(const Object &a,const Object &b);
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
+    bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     std::optional<std::array<float,2>> localStaticBypass(const Object &mover,
         std::array<float,2> from, std::array<float,2> to) const;
@@ -1438,12 +1439,12 @@ private:
                   std::vector<std::array<float, 2>> &path,
                   const Object *goalObject = nullptr, float clearance = 0.0f,
                   bool requireComplete = false, const TileBounds *bounds = nullptr) const;
-    enum class SegmentBounds { Movement, LocalTree, Coarse };
+    enum class SegmentBounds { Movement, Local, Coarse };
     bool segmentClear(const Object &object, float ax, float ay, float bx, float by,
                       const Object **blocker = nullptr, const Object *ignore = nullptr,
                       SegmentBounds bounds = SegmentBounds::Movement) const;
     bool staticPassableAt(const Object &object, float x, float y, const Object *ignore = nullptr) const;
-    const Object *unitBlockerAt(const Object &object, float x, float y) const;
+    const Object *unitBlockerAt(const Object &object, float x, float y, const Object *ignore=nullptr) const;
     bool detourAround(Object &object, float goalX, float goalY);
     bool approach(Object &object, const Object &target, float clearance);
     bool positionPassable(

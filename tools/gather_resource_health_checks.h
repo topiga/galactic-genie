@@ -109,6 +109,35 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(std::abs(moved[0]-5.290945f)<.00002f && std::abs((32.f-moved[1])-8.377865f)<.00002f,
           "The hunter follows the original local bypass around a tree on the first step");
 
+    check(game.initScenario(scenario,&error),error.c_str());
+    check(game.spawnObjectForTesting(1,109,1,10.f,18.f) && game.spawnObjectForTesting(0,350,0,6.5f,17.5f),
+          "Create a carcass approach at the corner of a Command Center");
+    const auto collector=game.spawnObjectForTesting(1,293,1,2.299217f,32.f-15.185607f);
+    const auto carcass=game.spawnObjectForTesting(1,833,1,9.000526f,32.f-11.647450f);
+    check(game.damageObjectForTesting(carcass,100),"Slaughter the livestock before assigning the collector");
+    game.update(.075f,{});
+    check(game.issueGatherForTesting(collector,carcass),"Order a distant worker to gather from the carcass");
+    const auto origin=game.objectPosition(collector);
+    game.update(.075f,{});
+    check(game.objectPosition(collector)==origin,"The new carcass movement child holds its installation update");
+    game.update(.075f,{});
+    const auto first=game.objectPosition(collector);
+    check(std::abs(first[0]-2.350793f)<.00002f && std::abs((32.f-first[1])-15.154951f)<.00002f,
+          "The collector walks toward the last coarse tile before the carcass");
+    for (int step=2;step<=119;++step) game.update(.075f,{});
+    const auto arrived=game.objectPosition(collector);
+    check(std::abs(arrived[0]-8.385318f)<.0002f && std::abs((32.f-arrived[1])-11.568165f)<.0002f &&
+          game.objectGraphicForTesting(collector)==7060,"The movement child retains walking art on arrival");
+    game.update(.075f,{});
+    check(game.objectPosition(collector)==arrived && game.objectGraphicForTesting(collector)==7041,
+          "The hunter faces the carcass and switches to standing");
+    game.update(.075f,{});
+    check(game.objectGraphicForTesting(collector)==10424 && game.objectCarriedAmount(collector)==0.f,
+          "Work animation starts one update before gathering");
+    game.update(.075f,{});
+    check(std::abs(game.objectCarriedAmount(collector)-.02475f)<.00001f,
+          "The collector receives its first food after the work animation begins");
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {
