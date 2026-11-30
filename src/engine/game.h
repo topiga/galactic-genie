@@ -1888,7 +1888,7 @@ private:
     bool aiBuild(
         int player, const dat::Unit &unit);
     bool aiBuildPositionRejected(int player,int prototype,float x,float y) const;
-    void registerAiBuildPosition(const Object &object);
+    void registerAiOwnedObject(const Object &object);
     bool chooseAiBuildPosition(int player,const dat::Unit&,float &x,float &y,AiBuildSearch *search,uint32_t start,uint32_t budget);
     uint32_t nearestAiBuilder(int player,float x,float y);
     void resumeAiConstruction(int player);

@@ -18,12 +18,18 @@ bool Game::aiBuild(int player,const dat::Unit &unit) {
     return true; // Accepted request, not completed construction or resources spent.
 }
 
-void Game::registerAiBuildPosition(const Object &object) {
+void Game::registerAiOwnedObject(const Object &object) {
     if(object.player<=0 || size_t(object.player)>=aiPlayers_.size() || !object.unit ||
        !std::isfinite(object.x) || !std::isfinite(object.y))return;
     const int cls=object.unit->cls;
+    auto &ai=aiPlayers_[size_t(object.player)];
+    if (cls==58 && ai.loaded && object.active && object.hitPoints>0) {
+        auto &ids=ai.economy.civilianIds;
+        const int32_t id=int32_t(object.spawnId);
+        if (std::find(ids.begin(),ids.end(),id)==ids.end()) ids.push_back(id);
+    }
     if((cls>=6 && cls<=10) || cls==18)
-        aiPlayers_[size_t(object.player)].buildPositions.upsert(object.unit->id,
+        ai.buildPositions.upsert(object.unit->id,
             int(float(mapSize_)-object.y),int(object.x),1);
 }
 

@@ -59,6 +59,8 @@ static void economyGameplayChecks(swgb::Assets &assets) {
     initialize(false);
     std::vector<int32_t> workers;
     for(int n=0;n<3;++n)workers.push_back(int32_t(game.spawnObjectForTesting(1,83,2,20.f+n,20.f)));
+    check(game.economyForTesting(2).civilianIds==workers,
+          "The AI can assign a newly created civilian before its next knowledge refresh");
     const auto food=game.spawnObjectForTesting(0,berry,0,22,22);
     const auto unseen=game.spawnObjectForTesting(0,berry,0,55,55);
     check(food && unseen && std::all_of(workers.begin(),workers.end(),[](int id){return id>0;}),"Economic production fixtures spawn");

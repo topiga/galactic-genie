@@ -2222,7 +2222,7 @@ void Game::setObjectOwner(Object &object, int player) {
     unregisterObjectUpdate(object);
     object.player = player;
     registerObjectUpdate(index);
-    registerAiBuildPosition(object);
+    registerAiOwnedObject(object);
 }
 
 bool Game::canTransferConvertedObject(const Object &object,int player) const {
@@ -2364,7 +2364,7 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     objects_.push_back(object);
     registerObjectUpdate(objects_.size() - 1);
     if (spawnId) objectIndices_[spawnId] = objects_.size() - 1;
-    registerAiBuildPosition(objects_.back());
+    registerAiOwnedObject(objects_.back());
     return &objects_.back();
 }
 
