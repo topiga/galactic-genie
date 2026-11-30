@@ -11333,13 +11333,13 @@ the same cells in starting directions 0 through 3 produces (25,19),
 (24,19), (17,20) and (25,19), respectively. Reconstructing sight along
 either recorded approach reproduces all 112 Windows exploration and
 visibility reads on this decision. The earlier native choice of (17,20)
-is explained by rotation 2; changing target priority would give a wrong
+follows from rotation 2. Changing target priority would give a wrong
 result for a valid original input.
 
 The preceding order also exposed a movement difference. The straight
 segment from (25.5,26.5) to (21,23) touches the expanded cliff corner at
 (23.25,24.75). Ghidra shows two distance tests in 4a47b0. Beyond five
-tiles the scout requests a coarse route; each retained leg subsequently uses
+tiles the scout requests a coarse route. Each retained leg subsequently uses
 the ten-tile limit to choose its local solver. Running 4a03c0 from the
 original executable on a translated route preserved the tangent turn.
 Moving the obstruction 0.01 tile away allowed the shortcut. The native
@@ -11348,9 +11348,8 @@ gameplay regression exercises both cases.
 On the first full recording-interval run with commit 6fab01b and the
 selected opening, P2 followed the bend at (22.5,23.5), issued (25,19)
 at 89,048 ms, and then issued (29,22). The first 19 destinations agreed.
-Order 20 differed: (33,20) at 94,152 ms versus (33,19) at 95,956 ms.
-The route and spiral observations establish separate effects; they do not
-establish that the bend alone changed the RNG.
+For order 20, native chose (33,20) at 94,152 ms and Windows chose (33,19) at 95,956 ms.
+The effect of the bend alone on the later RNG remains unmeasured.
 
 A native selector trace at 88,966 ms recorded state 0x71bf8339 and
 rotation 2. That control supplied the previous two recorded search states
@@ -11378,3 +11377,43 @@ for the initial RNG and northern capture also matched the first 15 or 16
 destinations. An independent native trace at (25.5,26.5) confirmed
 that (21,23) remained unexplored and matched all 98 Windows queries at
 order 17. The next search rotation still depended on earlier updates.
+
+### Seed 2 — livestock occupancy and the search input for order 18
+
+At 14,488 ms the original tile search for Bantha 2018 includes Bantha
+2019's occupied tile, (55,0). With the same terrain, start, depot and goal
+bounds, including that tile reproduces the first turn at (55,7).
+Bantha 2020's first turn is at (52,10). Both head toward the retained
+depot approach tile (49,13). The tile search excludes the receiving
+building, while continuing to check terrain, other footprints and mobile
+occupants. This also preserves the original second turn on the flat
+32-by-32 depot fixture.
+
+The corrected route puts 2018 in P2 scout 1963's forward sweep at
+15,914 ms. The yielding animal and the scout now follow the original
+single-obstacle bypass. The scout visits (55.450172,3.292762) and arrives
+at (57,3) at 16,892 ms. On the controlled opening, both the world and CRT
+RNG now match for 244 consecutive checkpoints through 18,469 ms.
+The first different pair is at 18,545 ms. The Windows pair was
+5915 / 2535160853 and the native pair was 15266 / 1000533231.
+
+On build 64da25c, the full recording-interval run selected for the initial
+RNG at 451 ms and the northern herd capture at 14,111 ms matched P2's first
+18 destinations without supplying subsequent RNG states or destinations.
+Order 18 went to (25,19) at 88,438 ms, 2,413 ms earlier than Windows.
+Order 19 went to (29,23) at 91,151 ms. Windows chose (29,22) at 93,551 ms.
+A separate control supplied the three recorded search states to verify the
+selector in isolation. The other full run replayed the recorded AI work
+budget through 14,713 ms. Its first different P2 destination was order 17.
+
+| Seed 2, build 64da25c | Northern herd | Banthas 2032 and 2033 | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Clone Campaigns on Windows | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native, recording intervals and selected opening | P2 at 0:14.111 | P3 at 3:58.177 | P3 | 1:21:05.864 |
+| Native, verified opening then live AI budgets | P2 at 0:14.113 | P3 at 18:14.155 | P3 | 51:58.638 |
+
+The desktop smoke check passed 60 rendered frames, sound effects, streamed
+music and looping. The stock suite passed 135 groups before missing the
+15-minute idle-opponent victory deadline. A separate run giving that check
+25 simulated minutes passed all 137 groups. The herd-arrival test observes
+the standing graphic at arrival, before a worker can gather the animal.
