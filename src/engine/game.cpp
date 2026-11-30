@@ -2826,11 +2826,26 @@ std::array<float,2> Game::localExploreCorner(const Object &scout,std::array<floa
     return best;
 }
 
-bool Game::installLongExplorePath(Object &scout,float targetX,float targetY,bool clearPoint) {
+bool Game::findLocalExplorePath(const Object &scout,float targetX,float targetY,
+                                std::vector<std::array<float,2>> &path) const {
+    const int sx=int(mapSize_-scout.y), sy=int(scout.x);
+    const int gx=int(mapSize_-targetY), gy=int(targetX);
+    for (int pad=2;;pad+=2) {
+        // 4aaa20 searches two tiles beyond the endpoints; 4a9880 caps each expansion.
+        const int left=std::max(0,std::min(sx,gx)-pad), right=std::min(mapSize_-1,std::max(sx,gx)+pad);
+        const int top=std::max(0,std::min(sy,gy)-pad), bottom=std::min(mapSize_-1,std::max(sy,gy)+pad);
+        if (pad>2 && (right-left)*(bottom-top)>100) return false;
+        const TileBounds bounds{top,mapSize_-1-right,bottom,mapSize_-1-left};
+        if (findPath(scout,targetX,targetY,path,nullptr,0,true,&bounds)) return true;
+        if (left==0 && top==0 && right==mapSize_-1 && bottom==mapSize_-1) return false;
+    }
+}
+
+bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool clearPoint) {
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
     std::vector<Point> coarse{{scout.x,scout.y}};
-    if (clearPoint) {
+    if (clearPoint || std::hypot(targetX-scout.x,targetY-scout.y)<=10.f) {
         coarse.push_back({targetX,targetY});
     } else {
         const auto tiles=coarseTargetRoute(grid,int(mapSize_-scout.y),int(scout.x),
@@ -2845,32 +2860,35 @@ bool Game::installLongExplorePath(Object &scout,float targetX,float targetY,bool
     for (size_t i=1;i<coarse.size();++i) {
         const Point to=coarse[i];
         // 4a4d55 dispatches each retained leg by its own length.
-        if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) {
-            const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),
-                                            int(mapSize_-to[1]),int(to[0]));
-            if (turns.empty()) return false;
-            for (const auto tile:turns) {
-                const Point next{tile[1]+.5f,mapSize_-tile[0]-.5f};
-                if (!segmentClear(scout,from[0],from[1],next[0],next[1])) return false;
-                result.push_back(next);
-                from=next;
+        if (std::hypot(to[0]-from[0],to[1]-from[1])<=10.f) {
+            if (segmentClear(scout,from[0],from[1],to[0],to[1])) {
+                result.push_back(to);
+                from=to;
+                continue;
             }
-        } else if (segmentClear(scout,from[0],from[1],to[0],to[1])) {
-            result.push_back(to);
-            from=to;
-        } else {
             Object probe=scout;
             probe.x=from[0];
             probe.y=from[1];
             std::vector<Point> local;
-            if (!findPath(probe,to[0],to[1],local,nullptr,0,true) ||
-                local.empty() || local.back()!=to) return false;
-            for (size_t turn=0;turn+1<local.size();++turn) {
-                local[turn]=localExploreCorner(scout,from,local[turn],local[turn+1]);
-                from=local[turn];
+            if (findLocalExplorePath(probe,to[0],to[1],local) && !local.empty() && local.back()==to) {
+                for (size_t turn=0;turn+1<local.size();++turn) {
+                    local[turn]=localExploreCorner(scout,from,local[turn],local[turn+1]);
+                    from=local[turn];
+                }
+                result.insert(result.end(),local.begin(),local.end());
+                from=to;
+                continue;
             }
-            result.insert(result.end(),local.begin(),local.end());
-            from=to;
+        }
+        // A failed short search falls through to the same tile solver as a long leg.
+        const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),
+                                        int(mapSize_-to[1]),int(to[0]));
+        if (turns.empty()) return false;
+        for (const auto tile:turns) {
+            const Point next{tile[1]+.5f,mapSize_-tile[0]-.5f};
+            if (!segmentClear(scout,from[0],from[1],next[0],next[1])) return false;
+            result.push_back(next);
+            from=next;
         }
     }
     if (result.empty()) return false;
@@ -13384,7 +13402,7 @@ bool Game::staticPassableAt(const Object &object, float x, float y, const Object
 // object, which is how the original approaches gather/build/attack targets.
 bool Game::findPath(const Object &object, float targetX, float targetY,
                     std::vector<std::array<float, 2>> &path,
-                    const Object *goalObject, float clearance, bool requireComplete) const {
+                    const Object *goalObject, float clearance, bool requireComplete, const TileBounds *bounds) const {
     path.clear();
     if (mapSize_ <= 0) return false;
     const bool air = isAirUnit(object);
@@ -13468,7 +13486,7 @@ bool Game::findPath(const Object &object, float targetX, float targetY,
                            [&](int x, int y) {
                                return segmentClear(object, object.x, object.y,
                                                    x + 0.5f, y + 0.5f);
-                           });
+                           },bounds);
     pathSearches_++;
     if (result == PathResult::Failed && !goalObject) return false;
     // A reachable fractional point can have no tile centre inside the search
@@ -13838,7 +13856,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     const bool openPoint=!goalObject && staticPassableAt(object,targetX,targetY);
     const bool clearPoint=openPoint && segmentClear(object,object.x,object.y,targetX,targetY);
     const bool explorePath=openPoint && object.explorationChild.present && !isAirUnit(object) &&
-        object.moveBestDistance>10.f && installLongExplorePath(object,targetX,targetY,clearPoint);
+        (!clearPoint || object.moveBestDistance>10.f) && installExplorePath(object,targetX,targetY,clearPoint);
     if (!explorePath && clearPoint) {
         object.path.assign(1, {targetX, targetY});
         if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&

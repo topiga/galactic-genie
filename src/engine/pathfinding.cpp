@@ -11,13 +11,6 @@
 namespace swgb {
 
 namespace {
-struct TileBounds {
-    int left, top, right, bottom;
-    bool contains(int x, int y) const {
-        return x >= left && x <= right && y >= top && y <= bottom;
-    }
-};
-
 // 0x4bd6a0 and 0x4be980. Equal-score heap ordering affects the sight along a route.
 std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int ty, TileBounds goal,
                                          const CoarsePathGrid *grid = nullptr,
@@ -418,7 +411,7 @@ static float footprintDistance(float cx, float cy, const PathGoal &goal) {
 PathResult TilePathfinder::find(float sx, float sy, const PathGoal &goal,
                                 std::vector<std::array<float, 2>> &out,
                                 int maxExpansions,
-                                const std::function<bool(int, int)> &startClear) {
+                                const std::function<bool(int, int)> &startClear, const TileBounds *bounds) {
     out.clear();
     if (size_ <= 0) return PathResult::Failed;
     const size_t count = (size_t)size_ * size_;
@@ -491,6 +484,7 @@ PathResult TilePathfinder::find(float sx, float sy, const PathGoal &goal,
         const float g = cost_[(size_t)index];
         for (const auto &d : dirs) {
             const int nx = cx + d[0], ny = cy + d[1];
+            if (bounds && !bounds->contains(nx,ny)) continue;
             if (!passable(nx, ny)) continue;
             const bool diagonal = d[0] != 0 && d[1] != 0;
             if (index == start && startClear) {

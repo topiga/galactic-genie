@@ -242,6 +242,24 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               crossing.objectPosition(scout)==std::array<float,2>{9.f,51.f},
               "A retry resumes the same movement child when its original destination becomes accessible");
     }
+    for (bool gap : {false,true}) {
+        swgb::Game cliffs(assets);
+        check(cliffs.initScenario(scenario,&error),error.c_str());
+        cliffs.setInitiallyExploredForTesting(false);
+        cliffs.spawnObjectForTesting(0,266,0,15.5f,54.5f);
+        if (!gap) cliffs.spawnObjectForTesting(0,272,0,16.f,52.f);
+        cliffs.spawnObjectForTesting(0,265,0,18.5f,51.5f);
+        cliffs.spawnObjectForTesting(0,265,0,21.5f,51.5f);
+        const auto scout=cliffs.spawnObjectForTesting(1,550,1,18.f,53.f);
+        check(cliffs.issueExploreForTesting(scout,16.f,49.f,true),"Scout accepts a short order across cliffs");
+        for (int i=0;i<150 && cliffs.explorationChildStatusForTesting(scout)==0;++i)
+            cliffs.update(.075f,{});
+        const std::array<float,2> end=gap ? std::array<float,2>{16.f,49.f} : std::array<float,2>{16.5f,48.5f};
+        check(cliffs.objectPosition(scout)==end && cliffs.explorationChildStatusForTesting(scout)==1,
+              "A gap admits the local point, while a blocked search uses the tile centre");
+        if (!gap)
+            check(cliffs.tileVisibilityForTesting(13,52)==0,"The tile detour keeps the far side of the cliffs unexplored");
+    }
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
     check(game.issueExploreForTesting(worker,27.f,40.5f),"Accept already-arrived exploration child");
     check(game.explorationStateForTesting(worker)==11&&game.explorationChildStatusForTesting(worker)==1&&

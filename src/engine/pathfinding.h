@@ -25,6 +25,13 @@
 
 namespace swgb {
 
+struct TileBounds {
+    int left, top, right, bottom;
+    bool contains(int x, int y) const {
+        return x >= left && x <= right && y >= top && y <= bottom;
+    }
+};
+
 // Original map axes. Returns centres at changes of direction, start excluded.
 std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty);
 
@@ -85,7 +92,7 @@ public:
     PathResult find(float sx, float sy, const PathGoal &goal,
                     std::vector<std::array<float, 2>> &out,
                     int maxExpansions = 20000,
-                    const std::function<bool(int, int)> &startClear = {});
+                    const std::function<bool(int, int)> &startClear = {}, const TileBounds *bounds = nullptr);
 
 private:
     int size_ = 0;

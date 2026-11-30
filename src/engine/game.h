@@ -1383,7 +1383,9 @@ private:
     void pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> &path) const;
     std::array<float,2> localExploreCorner(const Object &scout,std::array<float,2> from,
                                            std::array<float,2> turn,std::array<float,2> to) const;
-    bool installLongExplorePath(Object &scout,float targetX,float targetY,bool clearPoint);
+    bool findLocalExplorePath(const Object &scout,float targetX,float targetY,
+                              std::vector<std::array<float,2>> &path) const;
+    bool installExplorePath(Object &scout,float targetX,float targetY,bool clearPoint);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
@@ -1420,7 +1422,7 @@ private:
     bool findPath(const Object &object, float targetX, float targetY,
                   std::vector<std::array<float, 2>> &path,
                   const Object *goalObject = nullptr, float clearance = 0.0f,
-                  bool requireComplete = false) const;
+                  bool requireComplete = false, const TileBounds *bounds = nullptr) const;
     bool segmentClear(const Object &object, float ax, float ay, float bx, float by,
                       const Object **blocker = nullptr, const Object *ignore = nullptr,
                       bool localTreeBounds = false) const;
