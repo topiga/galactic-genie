@@ -2976,9 +2976,14 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
                 peer.unit->collisionSize[2]>0 && isAirUnit(peer)==isAirUnit(animal))
                 occupied.insert(int(mapSize_-peer.y)*mapSize_+int(peer.x));
         }
+        const auto target=pathMapFootprint(gx,gy,home.unit->collisionSize[1],home.unit->collisionSize[0]);
         const auto legs=tileTargetRoute(mapSize_,sx,sy,terminal[0],terminal[1],gx,gy,
             home.unit->collisionSize[1],home.unit->collisionSize[0],[&](int x,int y) {
-                return grid.at(x,y,0).edges && !occupied.count(x*mapSize_+y);
+                if (occupied.count(x*mapSize_+y)) return false;
+                if (grid.at(x,y,0).edges) return true;
+                // The destination is excluded from 4be8f0's tile collision query.
+                return x>=target.left && x<target.right && y>=target.top && y<target.bottom &&
+                    staticPassableAt(animal,y+.5f,mapSize_-x-.5f,&home);
             });
         if (legs.empty()) return false;
         path.clear();
