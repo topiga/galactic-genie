@@ -11322,3 +11322,32 @@ and differ on capture ownership and finish time. The desktop smoke test
 passed. The stock suite passed 135 groups before its 15-minute victory
 deadline failed. All 137 passed in a separate run allowing 25 minutes for
 that check.
+
+### Seed 2 — P2's eighteenth scout order
+
+The Windows scout reached (21,23) and chose its next destination at 90,776 ms.
+The order appeared at 90,851 ms. At entry to the spiral, CRT state
+0x51d5a0fc produced 11356, so the search started in direction 0. Both
+(25,19) and (17,20) were unseen, in the scout's zone and reachable. Scanning
+the same cells in starting directions 0 through 3 produces (25,19),
+(24,19), (17,20) and (25,19), respectively. Reconstructing sight along
+either recorded approach reproduces all 112 Windows exploration and
+visibility reads on this decision. The earlier native choice of (17,20)
+is explained by rotation 2; changing target priority would give a wrong
+result for a valid original input.
+
+The preceding order also exposed a movement difference. The straight
+segment from (25.5,26.5) to (21,23) touches the expanded cliff corner at
+(23.25,24.75). Ghidra shows two distance tests in 4a47b0. Beyond five
+tiles the scout requests a coarse route; each retained leg subsequently uses
+the ten-tile limit to choose its local solver. Running 4a03c0 from the
+original executable on a translated route preserved the tangent turn.
+Moving the obstruction 0.01 tile away allowed the shortcut. The native
+gameplay regression exercises both cases.
+
+On the first full recording-interval run with commit 6fab01b and the
+selected opening, P2 followed the bend at (22.5,23.5), issued (25,19)
+at 89,048 ms, and then issued (29,22). The first 19 destinations agreed.
+Order 20 differed: (33,20) at 94,152 ms versus (33,19) at 95,956 ms.
+The route and spiral observations establish separate effects; they do not
+establish that the bend alone changed the RNG.
