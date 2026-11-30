@@ -1388,6 +1388,8 @@ private:
     static float objectEdgeDistance(const Object &a,const Object &b);
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
+    std::optional<std::array<float,2>> localStaticBypass(const Object &mover,
+        std::array<float,2> from, std::array<float,2> to) const;
     void pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> &path) const;
     std::optional<std::array<float,2>> localExploreContact(const Object &scout, std::array<float,2> from,
                                                             std::array<float,2> goal, const Object &target) const;

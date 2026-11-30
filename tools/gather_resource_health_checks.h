@@ -95,6 +95,20 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     game.update(.075f,{});
     check(game.objectCarriedAmount(shepherd)>0.f,"Shepherd collects food on the fifth update after the strike");
 
+    check(game.initScenario(scenario,&error),error.c_str());
+    check(game.spawnObjectForTesting(1,109,1,13.f,25.f) && game.spawnObjectForTesting(0,350,0,6.5f,22.5f),
+          "Create a livestock chase beside a tree");
+    const auto hunter=game.spawnObjectForTesting(1,83,1,5.2775655f,32.f-8.319374f);
+    const auto chaseTarget=game.spawnObjectForTesting(1,833,1,6.700256f,32.f-10.493706f);
+    check(game.issueGatherForTesting(hunter,chaseTarget),"Order the hunter around the tree");
+    const auto initial=game.objectPosition(hunter);
+    game.update(.075f,{});
+    check(game.objectPosition(hunter)==initial,"Installing the livestock chase holds the current position");
+    game.update(.075f,{});
+    const auto moved=game.objectPosition(hunter);
+    check(std::abs(moved[0]-5.290945f)<.00002f && std::abs((32.f-moved[1])-8.377865f)<.00002f,
+          "The hunter follows the original local bypass around a tree on the first step");
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {

@@ -3073,8 +3073,35 @@ float Game::objectEdgeDistance(const Object &a,const Object &b) {
                                 b.unit->collisionSize[1],b.unit->collisionSize[0]);
 }
 
+// 4aa650 visits the two sides of a single rectangular obstacle in original map order.
+std::optional<std::array<float,2>> Game::localStaticBypass(const Object &mover,
+        std::array<float,2> from, std::array<float,2> to) const {
+    const auto clear = [&](std::array<float,2> a, std::array<float,2> b,
+                           const Object **hit=nullptr, const Object *ignore=nullptr) {
+        return segmentClear(mover,a[0],a[1],b[0],b[1],hit,ignore,SegmentBounds::LocalTree);
+    };
+    const Object *blocker=nullptr;
+    if (clear(from,to,&blocker) || !blocker || !clear(from,to,nullptr,blocker)) return std::nullopt;
+    const auto &size=blocker->unit->collisionSize;
+    if (size[0]!=size[1] || size[0]<=0) return std::nullopt;
+    const auto sides=localObstacleBypasses({mapSize_-from[1],from[0]}, {mapSize_-to[1],to[0]},
+        {mapSize_-blocker->y,blocker->x},size[0],mover.unit->collisionSize[0]);
+    if (sides) {
+        for (const auto &side:*sides) {
+            const std::array<float,2> point{side[1],mapSize_-side[0]};
+            if (clear(from,point) && clear(point,to)) return point;
+        }
+    }
+    return std::nullopt;
+}
+
 bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
     if (!issueMove(worker,animal.x,animal.y) || worker.state!=State::Walk) return false;
+    if (std::hypot(animal.x-worker.x,animal.y-worker.y)<=5.f) {
+        const std::array<float,2> target{animal.x,animal.y};
+        if (const auto bend=localStaticBypass(worker,{worker.x,worker.y},target))
+            worker.path={*bend,target};
+    }
     worker.pathGoalId=animal.spawnId;
     worker.pathGoalClearance=range;
     if (range>0.f) worker.resourcePreparationState=4;
@@ -13683,25 +13710,7 @@ bool Game::findPath(const Object &object, float targetX, float targetY,
             const auto from = turn ? path[turn-1] : std::array<float, 2>{object.x,object.y};
             const auto &to = path[turn+1];
             if (std::hypot(to[0]-from[0],to[1]-from[1]) > 10.f) continue;
-            const auto localClear = [&](float x0,float y0,float x1,float y1,
-                                        const Object **hit=nullptr,const Object *ignore=nullptr) {
-                return segmentClear(object,x0,y0,x1,y1,hit,ignore,SegmentBounds::LocalTree);
-            };
-            const Object *blocker = nullptr;
-            if (localClear(from[0],from[1],to[0],to[1],&blocker) || !blocker) continue;
-            const auto &size = blocker->unit->collisionSize;
-            if (size[0] != size[1] || size[0] <= 0 ||
-                !localClear(from[0],from[1],to[0],to[1],nullptr,blocker)) continue;
-            const auto sides = localObstacleBypasses({mapSize_-from[1],from[0]}, {mapSize_-to[1],to[0]},
-                {mapSize_-blocker->y,blocker->x},size[0],object.unit->collisionSize[0]);
-            if (!sides) continue;
-            for (const auto &side : *sides) {
-                const float x = side[1], y = mapSize_-side[0];
-                if (localClear(from[0],from[1],x,y) && localClear(x,y,to[0],to[1])) {
-                    path[turn] = {x,y};
-                    break;
-                }
-            }
+            if (const auto side=localStaticBypass(object,from,to)) path[turn]=*side;
         }
     }
     return !path.empty();
