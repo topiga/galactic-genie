@@ -242,6 +242,22 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               crossing.objectPosition(scout)==std::array<float,2>{9.f,51.f},
               "A retry resumes the same movement child when its original destination becomes accessible");
     }
+    for (float clearance : {0.f,.01f}) {
+        swgb::Game cliffs(assets);
+        check(cliffs.initScenario(scenario,&error),error.c_str());
+        cliffs.spawnObjectForTesting(0,272,0,26.f+clearance,42.f);
+        cliffs.spawnObjectForTesting(0,265,0,28.5f,41.5f);
+        cliffs.spawnObjectForTesting(0,217,0,26.5f,37.5f);
+        const auto scout=cliffs.spawnObjectForTesting(1,550,1,26.5f,38.5f);
+        check(cliffs.issueExploreForTesting(scout,23.f,43.f,true),"Scout accepts a route past a cliff corner");
+        bool visitedTurn=false;
+        for (int step=0;step<90 && cliffs.explorationChildStatusForTesting(scout)==0;++step) {
+            cliffs.update(.075f,{});
+            if (cliffs.objectPosition(scout)==std::array<float,2>{23.5f,41.5f}) visitedTurn=true;
+        }
+        check(visitedTurn==(clearance==0.f) && cliffs.objectPosition(scout)==std::array<float,2>{23.f,43.f},
+              "A tangent cliff keeps the coarse waypoint, while a clear shortcut reaches the same destination");
+    }
     for (bool gap : {false,true}) {
         swgb::Game cliffs(assets);
         check(cliffs.initScenario(scenario,&error),error.c_str());

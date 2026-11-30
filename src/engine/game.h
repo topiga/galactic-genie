@@ -1385,7 +1385,7 @@ private:
                                            std::array<float,2> turn,std::array<float,2> to) const;
     bool findLocalExplorePath(const Object &scout,float targetX,float targetY,
                               std::vector<std::array<float,2>> &path) const;
-    bool installExplorePath(Object &scout,float targetX,float targetY,bool clearPoint);
+    bool installExplorePath(Object &scout,float targetX,float targetY);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
@@ -1423,9 +1423,10 @@ private:
                   std::vector<std::array<float, 2>> &path,
                   const Object *goalObject = nullptr, float clearance = 0.0f,
                   bool requireComplete = false, const TileBounds *bounds = nullptr) const;
+    enum class SegmentBounds { Movement, LocalTree, Coarse };
     bool segmentClear(const Object &object, float ax, float ay, float bx, float by,
                       const Object **blocker = nullptr, const Object *ignore = nullptr,
-                      bool localTreeBounds = false) const;
+                      SegmentBounds bounds = SegmentBounds::Movement) const;
     bool staticPassableAt(const Object &object, float x, float y, const Object *ignore = nullptr) const;
     const Object *unitBlockerAt(const Object &object, float x, float y) const;
     bool detourAround(Object &object, float goalX, float goalY);
