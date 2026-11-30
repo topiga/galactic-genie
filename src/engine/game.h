@@ -1387,6 +1387,7 @@ private:
                                            std::array<float,2> turn,std::array<float,2> to) const;
     bool findLocalExplorePath(const Object &scout,float targetX,float targetY,
                               std::vector<std::array<float,2>> &path) const;
+    void clipOccupiedExploreWaypoint(Object &scout);
     bool installExplorePath(Object &scout,float targetX,float targetY);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);

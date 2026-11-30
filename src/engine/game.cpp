@@ -2880,6 +2880,19 @@ bool Game::findLocalExplorePath(const Object &scout,float targetX,float targetY,
     }
 }
 
+void Game::clipOccupiedExploreWaypoint(Object &scout) {
+    if (scout.pathIndex+1>=scout.path.size()) return;
+    auto &to=scout.path[scout.pathIndex];
+    if (std::hypot(to[0]-scout.x,to[1]-scout.y)>10.f) return;
+    const auto *peer=unitBlockerAt(scout,to[0],to[1]);
+    if (!peer || peer->state!=State::Idle || to[0]!=peer->x || to[1]!=peer->y) return;
+    const auto &a=scout.unit->collisionSize, &b=peer->unit->collisionSize;
+    // 4aaa20 returns a partial local leg at first contact with a centered obstruction.
+    const auto t=footprintEntry({scout.x,scout.y},to,{peer->x,peer->y},{a[0]+b[0],a[1]+b[1]});
+    if (t && *t>0.f && segmentClear(scout,scout.x,scout.y,to[0],to[1]))
+        to={scout.x+*t*(to[0]-scout.x),scout.y+*t*(to[1]-scout.y)};
+}
+
 bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
@@ -17703,6 +17716,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                      wx * wx + wy * wy <= 0.0025f)) {
                     o.pathIndex++;
                     o.explorationWaypointSnap=false;
+                    if (exploreLeg) clipOccupiedExploreWaypoint(o);
                     if (o.pathIndex >= o.path.size()) {
                         const bool marching =
                             o.marchGroupId != 0 &&
@@ -18160,6 +18174,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
             // The child installs its waypoint on one update and displaces on the next.
             if (pathAttemptsLeft_[player]) {
                 --pathAttemptsLeft_[player];
+                clipOccupiedExploreWaypoint(o);
                 o.explorationPathPending = false;
             }
             return false;

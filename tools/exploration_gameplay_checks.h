@@ -115,6 +115,23 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         crossing.update(.075f,{});
         check(crossing.objectPosition(bantha)[0]>waiting[0],"The Bantha resumes after the half-second yield");
     }
+    {
+        swgb::Game leg(assets);
+        check(leg.initScenario(scenario,&error),error.c_str());
+        const auto rider=leg.spawnObjectForTesting(1,550,1,33.5f,16.5f);
+        const auto animal=leg.spawnObjectForTesting(1,833,1,23.5f,16.5f);
+        check(animal && leg.issueExploreForTesting(rider,23.f,17.f,true),"Start scout past occupied waypoint");
+        for (int tick=0;tick<25;++tick) leg.update(.075f,{});
+        check(leg.moveObjectForTesting(animal,13.5f,22.5f),"Vacate the waypoint after the scout starts its leg");
+        bool touched=false, arrived=false;
+        for (int tick=0;tick<65 && !arrived;++tick) {
+            leg.update(.075f,{});
+            const auto pos=leg.objectPosition(rider);
+            touched|=std::hypot(pos[0]-24.1f,pos[1]-16.5f)<.001f;
+            arrived=pos==std::array<float,2>{23.f,17.f};
+        }
+        check(touched && arrived,"Scout retains its planned footprint contact and continues to the exact goal");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;
