@@ -11267,3 +11267,58 @@ gave the southern herd to P3. The headless desktop smoke test passed.
 The stock suite missed its 15-minute idle-opponent victory deadline
 after 135 passing groups. With the runtime allowance extended to 25
 minutes for that check, all 137 groups passed.
+
+### Seed 2 — P2 scout 1963 and the southern herd
+
+On the finalized Windows recording, P2 reached the passable edge of the
+blocked forest destination (62,28) at (61.646446,28.353554). Its next order,
+(67,33), appeared at 36,786 ms. The native scout now reproduces that
+position and order on the matching route. It previously stopped at
+(62.5,29.5) and spent nine waits retrying.
+
+At 81,532 ms the original approached (25,26) from (21,28). Four cliff
+footprints close the initial local search rectangle. Expanding it by two
+tiles per side gives a 12-by-10 span. The check at 4a98f3 rejects this
+expansion because its area exceeds 100. The tile solver then takes the
+scout around the cliffs via (21.5,33.5), (23.5,33.5), (23.5,31.5) and
+(25.5,29.5), ending at (25.5,26.5). A translated gameplay fixture checks
+that this detour keeps the far side unexplored and that removing one cliff
+allows the scout to reach the original fractional destination.
+
+The route affects the *next* order. Native previously revealed (21,23) on
+the approach. At the same spiral rotation as Windows, native then chose
+(29,23). Replaying the original sight stencil along the Windows route
+reproduces all 98 observed exploration and visibility reads and selects
+(21,23). The choice also depends on the earlier order and incoming RNG.
+In the controlled opening the two RNG checkpoints still match for 240
+consecutive comparisons through 18,168 ms.
+
+On Windows the scout was still carrying its (30,119) order at 494,743 ms.
+From (45.684,102.132) it directly captured Bantha 2032 at (43.5,105.5).
+The neighboring Bantha 2033 transferred to P2 in the same update.
+
+In a native opening selected for the reference northern transfer and search
+rotation, the first 17 P2 destinations agree. Order 17 originated at the
+recorded position (25.5,26.5) and chose (21,23) at 86,338 ms, versus
+88,138 ms in Windows. The trace read the rotation from a copy of the RNG
+state. It did not supply either the RNG state or the orders. Order 18
+differed: native chose (17,20) at 89,048 ms, Windows chose (25,19) at
+90,851 ms. These are destination counts; arrival times and intermediate
+positions already differ on earlier legs.
+For example, the following (47,33) order appeared at 40,396 ms from
+(65.5,32.5) on that native run. Windows issued it at 39,796 ms from
+(65.75,32.5).
+
+| Seed 2, session 474 | Northern herd | Southern herd | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Clone Campaigns recording | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native, verified opening then live AI budgets | P2 at 0:14.113 | P3 at 3:20.916 | P3 | 1:20:05.260 |
+| Native, recording intervals and selected opening | P2 at 0:14.111 | P2 at 4:22.201 | P3 | 44:22.678 |
+| Native, recording intervals and unrestricted opening | P2 at 1:30.401 | P2 at 6:01.342 | Undecided at 2:30:00 | Unmeasured |
+
+The unrestricted comparison was stopped after both Command Centers survived
+the 2:30:00 checkpoint. The two completed native runs agree on the winner
+and differ on capture ownership and finish time. The desktop smoke test
+passed. The stock suite passed 135 groups before its 15-minute victory
+deadline failed. All 137 passed in a separate run allowing 25 minutes for
+that check.
