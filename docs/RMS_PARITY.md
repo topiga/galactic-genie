@@ -11417,3 +11417,42 @@ music and looping. The stock suite passed 135 groups before missing the
 15-minute idle-opponent victory deadline. A separate run giving that check
 25 simulated minutes passed all 137 groups. The herd-arrival test observes
 the standing graphic at arrival, before a worker can gather the animal.
+
+### Seed 2 — Bantha 2022 and the nineteenth scout order
+
+The first different draw on the update ending at 18,545 ms belongs to P3
+Bantha 2022. In Clone Campaigns its tile search turns at (12,78), then
+(13,79), and enters the Command Center footprint at (13,80). The target
+tile itself is admissible. A diagonal entry still checks both adjoining
+tiles. The animal reaches (13.5,79.6056976), switches to standing and
+initializes its sprite with two draws. After 62e2ca3 the controlled opening
+matches both original RNG values at all 308 checkpoints through 23,272 ms.
+At 23,347 ms the original consumes two draws as P3 worker 1960 finishes
+prefab 2110.
+
+The finalized Windows recording enters P2's nineteenth scout search at
+93,476 ms with CRT state 0xb721bf22. The first draw is 3820, giving rotation
+zero. Both the original selector and Galactic Genie choose (29,22) with those
+inputs. The queued order takes effect at 93,551 ms.
+
+| Seed 2, session 474 | P2 order 19 | Northern Banthas | Banthas 2032 and 2033 | Winner | Finish |
+| --- | --- | --- | --- | --- | --- |
+| Finalized Windows recording | (29,22) at 1:33.551 | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native, isolated diagonal-entry fix | (27,16) at 1:30.251 | P2 at 0:14.111 | P3 at 4:58.857 | P3 | 1:43:27.025 |
+
+The native match ran 61284c7 plus the movement change from 62e2ca3 on the
+recorded simulation intervals. The run was selected on the 451 ms RNG and
+the first northern capture. Subsequent search inputs, orders, captures and
+victory came from the simulation. The first different P2 destination was
+order 17. Native AI work budgets use host time, so one full game's outcome
+does not determine the timing change attributable to this movement fix.
+
+Two separate scout path controls resolve later movement differences. An
+occupied intermediate point uses the scout and obstruction footprint sizes.
+At 51,810 ms the scout reaches (47.5,24.1000004), then continues to (47,23).
+A short local search within joined forest obstacles reproduces the partial
+route via (35.25,32.25) to (33.25,32.25). The next order starts there at
+65,018 ms. On eight generated obstacle maps, all 224 tested coarse routes
+matched the shipped x86 routine, including 67 partial results and eight
+failed starts. The comparison supplies both implementations the same
+four-level connectivity grid and checks every returned turn.
