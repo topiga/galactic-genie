@@ -139,7 +139,7 @@
               game.legacyRandomForTesting()==710914041,
               "The next builder update releases the prefab and installs the standing sprite once");
     }
-    {
+    for (bool hasNextSite : {false,true}) {
         auto computer=scenario;
         computer.players[1].human=false;
         check(game.initScenario(computer,&error),error.c_str());
@@ -150,6 +150,9 @@
             game.update(.075f,{});
         check(game.objectHitPoints(prefab)>1 && game.selectedActorOwnerForTesting()==2 &&
               game.setConstructionProgressForTesting(prefab,.999f),"Align a computer builder with its owner turn");
+        const auto next = hasNextSite ? game.spawnFoundationForTesting(1,70,2,7,10,{}) : 0;
+        const auto enemy = game.spawnFoundationForTesting(1,70,1,7,7,{});
+        check(enemy && (!hasNextSite || next),"Place nearby foundations for the completed-build search");
         const int workingGraphic=game.objectGraphicForTesting(worker);
         game.update(.075f,{});
         game.update(.075f,{});
@@ -160,6 +163,8 @@
               "The construction target survives intervening owner turns");
         game.update(.075f,{});
         check(game.objectTaskReferencesForTesting(prefab)==0,"The computer retires construction on its own actor turn");
+        check(game.objectTaskReferencesForTesting(enemy)==0 && (!hasNextSite || game.constructionBuilderId(next)==worker),
+              "A computer builder can continue at a nearby owned foundation");
     }
     for(bool upgraded:{false,true})for(const auto pair:std::array<std::array<int,2>,4>{{{68,59},{562,348},{323,66},{584,102}}}) {
         check(game.initScenario(scenario,&error),error.c_str());game.setLocalPlayerForTesting(2);

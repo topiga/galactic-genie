@@ -67,6 +67,9 @@ static void supportTaskReferenceChecks(swgb::Assets &assets) {
     check(finished && game.objectTaskReferencesForTesting(finished)==1 &&
           game.completeFoundationForTesting(finished),"Finish a referenced foundation");
     game.update(.1f,{});
+    check(game.objectTaskReferencesForTesting(finished)==1,
+          "The finishing worker holds the foundation until its next update");
+    game.update(.1f,{});
     check(game.objectTaskReferencesForTesting(finished)==0,
           "Building completion releases the builder's original primary slot");
     const auto orphan=game.spawnObjectForTesting(1,83,1,60.f,70.f);

@@ -7599,6 +7599,31 @@ bool Game::buildingAcceptsResource(
 }
 
 void Game::finishComputerBuilderTask(Object &worker) {
+    // Each task-101 state 3 sends event 514. The actor drains those events on its owner's turn.
+    const auto pending = worker.pendingBuildCompletions;
+    constexpr int classes[] = {18,6,8,10,9,7};
+    std::array<uint8_t,17> partitions{};
+    partitions[size_t(worker.player)] = 1;
+    const auto groups = visibleTargets_.query(size_t(worker.player-1),int(mapSize_-worker.y),int(worker.x),
+        genieTargetQueryRadius(unitSearchRadius(worker),modifiedUnitAttribute(worker,1,worker.unit->lineOfSight)),
+        classes,partitions);
+    for (unsigned event=0; event<pending; ++event) {
+        Object *next = nullptr;
+        int closest = 256;
+        for (const int cls : classes) {
+            legacyRandomState_ = genieRandomDraw(legacyRandomState_); // 419ee0 saves and restores a draw per lookup.
+            for (const auto &record : groups[1]) {
+                if (record.distance >= closest) continue;
+                auto *target = findObject(record.id);
+                if (target && target->active && target->underConstruction && target->unit->cls == cls) {
+                    closest = record.distance;
+                    next = target;
+                }
+            }
+        }
+        if (next && assignBuilder(worker,*next)) return; // A successful follow-up ends this actor's event drain.
+    }
+    legacyRandomState_ = genieRandomDraw(legacyRandomState_); // First 506/602 clears the order and notifies the owner.
     stopUnit(worker);
 }
 
@@ -9663,6 +9688,7 @@ void Game::clearConstructionAssignment(Object &worker) {
     }
     worker.builderPathPending = false;
     worker.pendingBuildGraphic = -1;
+    worker.pendingBuildCompletions = 0;
     setTaskReference(worker.constructionTargetId, 0);
     setTaskReference(worker.repairTargetId, 0);
     if (worker.state == State::Build) {
@@ -18079,11 +18105,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         std::optional<bool> scheduledScan;
         if (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28)
             scheduledScan = false;
-        if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
-            if (o.state==State::Idle && o.constructionTargetId && player>0 && !players_[size_t(player-1)].human) {
-                const auto *foundation=findObject(o.constructionTargetId);
-                if (foundation && !foundation->underConstruction) finishComputerBuilderTask(o);
+        if (!o.hidden && o.state==State::Idle && o.constructionTargetId && player>0 && !players_[size_t(player-1)].human) {
+            const auto *foundation=findObject(o.constructionTargetId);
+            if (foundation && !foundation->underConstruction) {
+                ++o.pendingBuildCompletions;
+                if (actorOwnerSchedule_.selected==uint32_t(player)) finishComputerBuilderTask(o);
             }
+        }
+        if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
             if (o.exploration && o.exploration->destinationRequestPending) {
                 o.exploration->destinationRequestPending = false;
