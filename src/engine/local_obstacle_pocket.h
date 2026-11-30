@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace swgb {
@@ -43,20 +44,33 @@ inline std::vector<LocalPathPoint> localObstacleHull(const std::vector<LocalPath
     return hull;
 }
 
+struct LocalPocketSearch {
+    std::vector<LocalPathPoint> path;
+    bool exhausted = false;
+};
+
 // 4abe40 retains the visited point nearest the requested goal. Rays may
 // land on a rectangle face or on the hull. 4ac650 then removes clear bends
 // beginning at the terminal end of the parent chain.
 template <class SegmentClear>
-std::vector<LocalPathPoint>
-localObstaclePocketPath(LocalPathPoint start, LocalPathPoint goal, const LocalPathRect &limits,
-                        const std::vector<LocalPathRect> &obstacles, SegmentClear clear) {
+LocalPocketSearch localObstaclePocketSearch(LocalPathPoint start, LocalPathPoint goal,
+                                            const LocalPathRect &limits, float radius,
+                                            const std::vector<LocalPathRect> &obstacles, SegmentClear clear) {
     // Restrict rays to the connected footprints surrounding the requested point.
     const auto contains = [](const LocalPathRect &r, LocalPathPoint p) {
         return p[0] > r[0] && p[0] < r[2] && p[1] > r[1] && p[1] < r[3];
     };
-    const auto root =
+    auto root =
         std::find_if(obstacles.begin(), obstacles.end(), [&](const auto &r) { return contains(r, goal); });
-    if (root == obstacles.end()) return {};
+    const bool buried = root != obstacles.end();
+    if (!buried) {
+        // An open coarse waypoint may be in another gap of this same polygon.
+        // Start on a footprint face to identify the relevant group.
+        root = std::find_if(obstacles.begin(), obstacles.end(), [&](const auto &r) {
+            return start[0] >= r[0] && start[0] <= r[2] && start[1] >= r[1] && start[1] <= r[3];
+        });
+        if (root == obstacles.end()) return {};
+    }
     std::vector<size_t> component{size_t(root - obstacles.begin())};
     std::vector<bool> included(obstacles.size());
     included[component.front()] = true;
@@ -102,7 +116,12 @@ localObstaclePocketPath(LocalPathPoint start, LocalPathPoint goal, const LocalPa
         closed.push_back(index);
         const auto node = nodes[index];
         const auto p = node.point;
-        if (p[0] <= limits[0] || p[1] <= limits[1] || p[0] >= limits[2] || p[1] >= limits[3]) break;
+        if (p[0] <= limits[0] || p[1] <= limits[1] || p[0] >= limits[2] || p[1] >= limits[3]) {
+            if (!buried) return {};
+            break;
+        }
+        if (!buried && (node.remaining * node.remaining <= radius * radius + .0001f || clear(p, goal)))
+            return {};
         if (node.remaining < nodes[best].remaining) best = index;
         for (int dir = 0; dir < 4; ++dir) {
             constexpr int blockedDirection[]{0, 2, 1, 3};
@@ -127,6 +146,8 @@ localObstaclePocketPath(LocalPathPoint start, LocalPathPoint goal, const LocalPa
                 obstacle = int(i);
             }
             if (obstacle < 0) {
+                // A ray escaping the rectangles leaves an exterior path to investigate.
+                if (!buried) return {};
                 for (size_t i = 0; i < hull.size(); ++i) {
                     const auto &a = hull[i], &b = hull[(i + hull.size() - 1) % hull.size()];
                     if (p[other] < std::min(a[other], b[other]) || p[other] > std::max(a[other], b[other]))
@@ -167,6 +188,9 @@ localObstaclePocketPath(LocalPathPoint start, LocalPathPoint goal, const LocalPa
             nodes.push_back({next, cost, remaining, index, obstacle, side, dir});
         }
     }
+    // When every ray hits a face and the open list empties, 4aaa20 returns
+    // status 3. An open tile in a different gap still needs the tile solver.
+    if (!buried) return {{}, open.empty()};
     std::vector<LocalPathPoint> route;
     for (int n = best; n > 0;) {
         route.push_back(nodes[n].point);
@@ -177,6 +201,6 @@ localObstaclePocketPath(LocalPathPoint start, LocalPathPoint goal, const LocalPa
         n = parent;
     }
     std::reverse(route.begin(), route.end());
-    return route;
+    return {std::move(route), false};
 }
 } // namespace swgb

@@ -319,6 +319,28 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(visitedTurn==(clearance==0.f) && cliffs.objectPosition(scout)==std::array<float,2>{23.f,43.f},
               "A tangent cliff keeps the coarse waypoint, while a clear shortcut reaches the same destination");
     }
+    {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
+        // Retained local waypoint on the opposite side of the merged forest polygon.
+        constexpr std::string_view rows[]{"########..","########..","########..","#######...",
+                                          "#####.....","#######...","######....","######....",
+                                          "###..#....","....hhh...","..........","....h...h.",
+                                          "....hh..h."};
+        for (int y=0;y<13;++y) for (int x=0;x<10;++x) {
+            const char cell=rows[y][x];
+            if (cell!='.') forest.spawnObjectForTesting(0,cell=='#' ? 217 : 1365,0,28.5f+y,35.5f-x);
+        }
+        const auto scout=forest.spawnObjectForTesting(1,550,1,32.25f,30.75f);
+        check(forest.issueExploreForTesting(scout,36.5f,32.5f,true),"Scout accepts waypoint across a forest pocket");
+        const std::array<std::array<float,2>,4> turns{{{32.5f,28.5f},{38.5f,28.5f},{38.5f,32.5f},{36.5f,32.5f}}};
+        size_t next=0;
+        for (int tick=0;tick<150 && next<turns.size();++tick) {
+            forest.update(.075f,{});
+            if (forest.objectPosition(scout)==turns[next]) ++next;
+        }
+        check(next==turns.size(),"An exhausted local search takes the original tile route around occupied herd tiles");
+    }
     for (bool transposed : {false,true}) {
         swgb::Game forest(assets);
         check(forest.initScenario(scenario,&error),error.c_str());

@@ -60,6 +60,8 @@ CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> 
 // Static-obstruction tile search. Turns use the original map axes and exclude the start.
 std::vector<std::array<int,2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy,
                                             int tx, int ty, int maxExpansions=20001);
+std::vector<std::array<int,2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy, int tx, int ty,
+                                              const std::function<bool(int,int)> &occupied, int maxExpansions=20001);
 
 // Ordered tile centres excluding the start. A partial route ends in the closest reachable block.
 std::vector<std::array<int,2>> coarseTargetRoute(const CoarsePathGrid &grid, int sx, int sy,

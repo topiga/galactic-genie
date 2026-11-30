@@ -106,8 +106,13 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
 
 std::vector<std::array<int, 2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy,
                                                int tx, int ty, int maxExpansions) {
+    return tilePointRoute(grid, sx, sy, tx, ty, {}, maxExpansions);
+}
+
+std::vector<std::array<int, 2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy, int tx, int ty,
+                                               const std::function<bool(int,int)> &occupied, int maxExpansions) {
     return tileRoute(grid.size, sx, sy, tx, ty, {tx,ty,tx,ty},
-                     [&](int x,int y) { return grid.at(x,y,0).edges!=0; }, {}, maxExpansions);
+                     [&](int x,int y) { return grid.at(x,y,0).edges && (!occupied || !occupied(x,y)); }, {}, maxExpansions);
 }
 
 std::vector<std::array<int, 2>> tileTargetRoute(int size, int sx, int sy, int tx, int ty,

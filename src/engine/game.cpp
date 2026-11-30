@@ -2876,7 +2876,11 @@ bool Game::findLocalExplorePath(const Object &scout,float targetX,float targetY,
         const int top=std::max(0,std::min(sy,gy)-pad), bottom=std::min(mapSize_-1,std::max(sy,gy)+pad);
         if (pad>2 && (right-left)*(bottom-top)>100) return false;
         const TileBounds bounds{top,mapSize_-1-right,bottom,mapSize_-1-left};
-        if (findPath(scout,targetX,targetY,path,nullptr,0,true,&bounds)) return true;
+        if (findPath(scout,targetX,targetY,path,nullptr,0,true,&bounds)) {
+            if (!searchExplorePocket(scout,targetX,targetY).exhausted) return true;
+            path.clear();
+            return false;
+        }
         if (left==0 && top==0 && right==mapSize_-1 && bottom==mapSize_-1) return false;
     }
 }
@@ -2892,6 +2896,18 @@ void Game::clipOccupiedExploreWaypoint(Object &scout) {
     const auto t=footprintEntry({scout.x,scout.y},to,{peer->x,peer->y},{a[0]+b[0],a[1]+b[1]});
     if (t && *t>0.f && segmentClear(scout,scout.x,scout.y,to[0],to[1]))
         to={scout.x+*t*(to[0]-scout.x),scout.y+*t*(to[1]-scout.y)};
+}
+
+// 4be8f0 checks occupants registered on each candidate tile of the mover's layer.
+std::unordered_set<int> Game::occupiedPathTiles(const Object &mover) const {
+    std::unordered_set<int> occupied;
+    for (auto index:mobileObjectIndices_) {
+        const auto &peer=objects_[index];
+        if (peer.spawnId!=mover.spawnId && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
+            peer.unit->collisionSize[2]>0 && isAirUnit(peer)==isAirUnit(mover))
+            occupied.insert(int(mapSize_-peer.y)*mapSize_+int(peer.x));
+    }
+    return occupied;
 }
 
 bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
@@ -2911,6 +2927,7 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
         pruneCoarsePath(scout,coarse);
     }
     std::vector<Point> result;
+    std::optional<std::unordered_set<int>> occupied;
     Point from=coarse.front();
     for (size_t i=1;i<coarse.size();++i) {
         const Point to=coarse[i];
@@ -2940,8 +2957,9 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
             }
         }
         // A failed short search falls through to the same tile solver as a long leg.
-        const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),
-                                        int(mapSize_-to[1]),int(to[0]));
+        if (!occupied) occupied=occupiedPathTiles(scout);
+        const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),int(mapSize_-to[1]),int(to[0]),
+            [&](int x,int y){return occupied->count(x*mapSize_+y)!=0;});
         if (turns.empty()) return false;
         for (const auto tile:turns) {
             const Point next{tile[1]+.5f,mapSize_-tile[0]-.5f};
@@ -2982,14 +3000,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     if (path.size()==2 && leg>10.f) {
         const auto terminal=tiles.back();
         const auto &grid=coarsePathGrid(animal);
-        // 4be8f0 checks same-layer occupants registered on each candidate tile.
-        std::unordered_set<int> occupied;
-        for (auto index:mobileObjectIndices_) {
-            const auto &peer=objects_[index];
-            if (&peer!=&animal && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
-                peer.unit->collisionSize[2]>0 && isAirUnit(peer)==isAirUnit(animal))
-                occupied.insert(int(mapSize_-peer.y)*mapSize_+int(peer.x));
-        }
+        const auto occupied=occupiedPathTiles(animal);
         const auto legs=tileTargetRoute(mapSize_,sx,sy,terminal[0],terminal[1],gx,gy,
             home.unit->collisionSize[1],home.unit->collisionSize[0],[&](int x,int y) {
                 return grid.at(x,y,0).edges && !occupied.count(x*mapSize_+y);
@@ -13800,7 +13811,7 @@ std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y
     return {x,y};
 }
 
-std::vector<std::array<float,2>> Game::blockedExplorePocket(const Object &object,float x,float y) const {
+LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y) const {
     const LocalPathPoint start{mapSize_-object.y,object.x}, goal{mapSize_-y,x};
     const int left=std::max(0,int(std::min(start[0],goal[0]))-2);
     const int top=std::max(0,int(std::min(start[1],goal[1]))-2);
@@ -13831,12 +13842,13 @@ std::vector<std::array<float,2>> Game::blockedExplorePocket(const Object &object
     const auto clear=[&](LocalPathPoint a,LocalPathPoint b) {
         return segmentClear(object,a[1],mapSize_-a[0],b[1],mapSize_-b[0]);
     };
-    auto path=localObstaclePocketPath(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},rects,clear);
-    for(auto &p:path) {
+    auto result=localObstaclePocketSearch(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},
+                                          radius,rects,clear);
+    for(auto &p:result.path) {
         p={p[1],mapSize_-p[0]};
         if(unitBlockerAt(object,p[0],p[1])) return {};
     }
-    return path;
+    return result;
 }
 
 // At a clipped coarse endpoint, 4abe40 starts a local search around the requested
@@ -13875,7 +13887,7 @@ bool Game::finishBlockedExploreApproach(Object &object) {
         const auto contact=localExploreContact(object,{object.x,object.y},{x,y},*blocker);
         if (contact) bestPath.push_back(*contact);
         else if (ringBlocked) {
-            bestPath=blockedExplorePocket(object,x,y);
+            bestPath=searchExplorePocket(object,x,y).path;
             partial=true;
         }
         if (bestPath.empty()) return false;
