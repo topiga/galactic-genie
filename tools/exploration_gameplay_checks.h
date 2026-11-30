@@ -135,6 +135,32 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         crossing.update(.075f,{});
         check(crossing.objectPosition(bantha)[0]>waiting[0],"The Bantha resumes after the half-second yield");
     }
+    for (bool stopPeer : {false,true}) {
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(scenario,&error),error.c_str());
+        const auto scout=crossing.spawnObjectForTesting(1,550,1,24.2f,stopPeer ? 32.55f : 32.25f);
+        const auto bantha=crossing.spawnObjectForTesting(1,833,1,24.5f,34.5f);
+        check(crossing.issueExploreForTesting(scout,24,34,true) &&
+              crossing.issuePointMoveForTesting(bantha,20,30),"Start crossing paths over the exploration goal");
+        const int contactTick=stopPeer ? 7 : 8;
+        for(int tick=0;tick<contactTick;++tick) crossing.update(.075f,{});
+        const auto contact=crossing.objectPosition(scout);
+        if (stopPeer) check(crossing.stopUnitForTesting(bantha),"Stop the peer covering the final waypoint");
+        for (int tick=0;tick<8;++tick) {
+            crossing.update(.075f,{});
+            check(crossing.objectPosition(scout)==contact && crossing.explorationChildStatusForTesting(scout)==0,
+                  "A blocked final waypoint keeps the exploration child active through two local searches");
+        }
+        for (int tick=0;tick<45 && crossing.explorationChildStatusForTesting(scout)==0;++tick)
+            crossing.update(.075f,{});
+        if (stopPeer)
+            check(crossing.explorationChildStatusForTesting(scout)==2 && crossing.objectPosition(scout)==contact,
+                  "A peer that stays on the destination exhausts the local search budget");
+        else
+            check(crossing.explorationChildStatusForTesting(scout)==1 &&
+                  crossing.objectPosition(scout)==std::array<float,2>{24.f,34.f},
+                  "The retried child reaches the exact destination when the blocking peer resumes movement");
+    }
     {
         swgb::Game leg(assets);
         check(leg.initScenario(scenario,&error),error.c_str());

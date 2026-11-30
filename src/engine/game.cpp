@@ -13003,6 +13003,9 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                 if (object.tacticalMovement.bypassPeer && object.tacticalMovement.bypassPeer==other.spawnId &&
                     other.state==State::Idle && localMobileSegmentClear({object.x,object.y},{x,y},{other.x,other.y},
                         other.unit->collisionSize[0],object.unit->collisionSize[0])) continue;
+                // The successful local retry omitted this moving peer from the retained final leg.
+                if (object.explorationPeerRetry && object.explorationChild.present &&
+                    !object.explorationRetryWait && object.waypointBypassPeer==other.spawnId) continue;
                 if (object.waypointBypassPeer==other.spawnId && other.waypointYieldTo==object.spawnId &&
                     other.waypointResumeAt>gameTime_ && other.lastWaypointMoveAt<=object.pathCreatedAt) continue;
                 const float dx = x - other.x, dy = y - other.y;
@@ -13989,6 +13992,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     object.tacticalMovement.bypassPeer = 0;
     object.waypointYieldTo = 0;
     object.waypointBypassPeer = 0;
+    object.explorationPeerRetry = false;
     object.herdMove = Object::HerdMove::None;
     if(object.pointMovement.present)object.pointMovement.status=GenieMovementStatus::Active;
     if(object.explorationChild.present)object.explorationChild.status=GenieMovementStatus::Active;
@@ -17640,7 +17644,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool wildlifeContact = o.player==0 && o.unit->cls==60 &&
                     o.tacticalMovement.present && other->unit->cls==60;
                 if (!wildlifeContact && !(o.herdMove==Object::HerdMove::Following && other->unit->cls==1) &&
-                    other->state == State::Idle && !other->moveGoalActive &&
+                    other->state == State::Idle && !other->moveGoalActive && !other->exploration &&
                     other->player == o.player && other->unit->speed > 0 &&
                     !other->attackTargetId && !other->gatherTargetId &&
                     !other->constructionTargetId && !other->repairTargetId &&
@@ -17740,6 +17744,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                             o.path.insert(o.path.begin()+o.pathIndex,{(*side)[1],mapSize_-(*side)[0]});
                             o.pathCreatedAt=gameTime_;
                             o.waypointBypassPeer=peer->spawnId;
+                        } else if (o.pathIndex+1==o.path.size() &&
+                                   !localMobileSegmentClear(waypoint,waypoint,{peer->x,peer->y},
+                                                            peer->unit->collisionSize[0],o.unit->collisionSize[0])) {
+                            // A stopped peer covering the final point gives the short search no usable leg.
+                            o.explorationPeerRetry=true;
+                            o.waypointBypassPeer=peer->spawnId;
+                            o.explorationRetriesLeft=9;
+                            o.explorationRetryWait=.25f;
+                            o.pathCreatedAt=gameTime_;
                         }
                     }
                 }
@@ -18274,6 +18287,29 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 4a4818 retries on the frame the timer crosses zero; overshoot is discarded.
             o.explorationRetryWait=std::max(0.f,o.explorationRetryWait-dt);
             if (o.explorationRetryWait>0.f) return false;
+            if (o.explorationPeerRetry) {
+                const auto *peer=findObject(o.waypointBypassPeer);
+                // 4a9cc0 omits moving peers on a fresh search. A stationary one still covers the goal.
+                const std::array<float,2> goal{o.targetX,o.targetY};
+                if (peer && peer->active && !peer->hidden && peer->garrisonedInId<0 &&
+                    (peer->state!=State::Walk || peer->lastWaypointMoveAt<=o.pathCreatedAt) &&
+                    !localMobileSegmentClear(goal,goal,{peer->x,peer->y},peer->unit->collisionSize[0],o.unit->collisionSize[0])) {
+                    if (o.explorationRetriesLeft>0) {
+                        --o.explorationRetriesLeft;
+                        o.explorationRetryWait=.25f;
+                    } else {
+                        o.path.clear();
+                        o.pathIndex=0;
+                        o.moveGoalActive=false;
+                        o.state=State::Idle;
+                        o.explorationChild.fail();
+                    }
+                } else {
+                    o.pathCreatedAt=gameTime_;
+                    o.explorationRetriesLeft=-1;
+                }
+                return false;
+            }
             const float x=o.explorationChild.destinationX, y=o.explorationChild.destinationY;
             // 4a47b0 retries a short blocked order from its current local endpoint.
             if (o.targetX==o.x && o.targetY==o.y && std::hypot(o.x-x,o.y-y)<=5.f && !staticPassableAt(o,x,y)) {

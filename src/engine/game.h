@@ -1153,6 +1153,7 @@ private:
         GenieExploreHistory explorationHistory;
         GenieMovementAction explorationChild;
         bool explorationPathPending = false;
+        bool explorationPeerRetry = false;
         int explorationRetriesLeft = -1; // A clipped coarse route owns a retry budget.
         float explorationRetryWait = 0.f;
         bool explorationWaypointSnap = false;
