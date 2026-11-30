@@ -11351,3 +11351,30 @@ at 89,048 ms, and then issued (29,22). The first 19 destinations agreed.
 Order 20 differed: (33,20) at 94,152 ms versus (33,19) at 95,956 ms.
 The route and spiral observations establish separate effects; they do not
 establish that the bend alone changed the RNG.
+
+A native selector trace at 88,966 ms recorded state 0x71bf8339 and
+rotation 2. That control supplied the previous two recorded search states
+so that P2 reached the comparison position. It left the eighteenth search
+state alone. The Windows input produced rotation 0 in a separate control
+on the integrated build. Neither override is part of gameplay.
+
+The direct approach also concealed two earlier movement differences.
+The original scout takes a single partial step to the tree face at
+(65.75,32.5) on its ninth order. On the matching recording clock this
+restores the following order at 39,796 ms. At the early crossing between
+P3's scout and Bantha 2025, the original uses the two units' collision
+half-widths. Replaying the crossing reproduces the six-update wait and
+Bantha 2025's transition to standing at 18,244 ms.
+
+| Seed 2, build ec4dce1 | Northern herd | Southern herd | Winner | Finish |
+| --- | --- | --- | --- | --- |
+| Windows recording | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native, verified opening then live AI budgets | P2 at 0:14.113 | P2 at 4:16.194 | P3 | 48:29.731 |
+| Native, recording intervals and selected opening | P2 at 0:14.111 | P3 at 13:49.871 | P3 | 50:58.634 |
+
+The full runs first differed in P2 destination on orders 17 and 16,
+respectively. Sixteen additional recording-interval openings selected only
+for the initial RNG and northern capture also matched the first 15 or 16
+destinations. An independent native trace at (25.5,26.5) confirmed
+that (21,23) remained unexplored and matched all 98 Windows queries at
+order 17. The next search rotation still depended on earlier updates.
