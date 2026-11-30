@@ -2967,15 +2967,27 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     const float leg=std::hypot(path.back()[0]-animal.x,path.back()[1]-animal.y);
     if (path.size()==2 && leg>10.f) {
         const auto terminal=tiles.back();
-        const auto legs=openTargetRoute(mapSize_,sx,sy,terminal[0],terminal[1],gx,gy,
-                                        home.unit->collisionSize[1],home.unit->collisionSize[0]);
+        const auto &grid=coarsePathGrid(animal);
+        // 4be8f0 checks same-layer occupants registered on each candidate tile.
+        std::unordered_set<int> occupied;
+        for (auto index:mobileObjectIndices_) {
+            const auto &peer=objects_[index];
+            if (&peer!=&animal && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
+                peer.unit->collisionSize[2]>0 && isAirUnit(peer)==isAirUnit(animal))
+                occupied.insert(int(mapSize_-peer.y)*mapSize_+int(peer.x));
+        }
+        const auto legs=tileTargetRoute(mapSize_,sx,sy,terminal[0],terminal[1],gx,gy,
+            home.unit->collisionSize[1],home.unit->collisionSize[0],[&](int x,int y) {
+                return grid.at(x,y,0).edges && !occupied.count(x*mapSize_+y);
+            });
+        if (legs.empty()) return false;
         path.clear();
         for (auto tile:legs) path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
     } else {
         // Retained coarse legs, including the straight short child, precede the final home request.
         path.erase(path.begin());
-        path.push_back({home.x,home.y});
     }
+    path.push_back({home.x,home.y});
     bool treeBypass=false;
     Point previous{animal.x,animal.y};
     for (size_t i=0;i<path.size();++i) {
@@ -12918,6 +12930,8 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                 if (object.tacticalMovement.bypassPeer && object.tacticalMovement.bypassPeer==other.spawnId &&
                     other.state==State::Idle && localMobileSegmentClear({object.x,object.y},{x,y},{other.x,other.y},
                         other.unit->collisionSize[0],object.unit->collisionSize[0])) continue;
+                if (object.waypointBypassPeer==other.spawnId && other.waypointYieldTo==object.spawnId &&
+                    other.waypointResumeAt>gameTime_ && other.lastWaypointMoveAt<=object.pathCreatedAt) continue;
                 const float dx = x - other.x, dy = y - other.y;
                 const float separation = radius + collisionRadius(other) + 0.05f;
                 const float oldDx = object.x - other.x, oldDy = object.y - other.y;
@@ -13849,6 +13863,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     object.explorationWaypointSnap = false;
     object.tacticalMovement.bypassPeer = 0;
     object.waypointYieldTo = 0;
+    object.waypointBypassPeer = 0;
     object.herdMove = Object::HerdMove::None;
     if(object.pointMovement.present)object.pointMovement.status=GenieMovementStatus::Active;
     if(object.explorationChild.present)object.explorationChild.status=GenieMovementStatus::Active;
@@ -17304,7 +17319,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 }
                 return false;
             }
-            auto &waypoint = o.path[o.pathIndex];
+            auto waypoint = o.path[o.pathIndex];
             float dx = waypoint[0] - o.x, dy = waypoint[1] - o.y;
             float dist = std::sqrt(dx * dx + dy * dy);
             const float unitSpeed =
@@ -17413,6 +17428,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                             !segmentClear(o,o.x,o.y,probe.x,probe.y) || unitBlockerAt(o,probe.x,probe.y))
                             continue;
                         waypoint={probe.x,probe.y};
+                        o.path[o.pathIndex]=waypoint;
                         if (o.fellingMotion) o.fellingMotion->destination=point;
                         found=true;
                         break;
@@ -17571,6 +17587,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                 if (explorePoint && !blocker && dist > step && scale > 0) {
                     // 4a5c47 delays newly moved, higher-ID blockers on the scout's next step.
                     const float aheadX = nextX + (nextX - o.x), aheadY = nextY + (nextY - o.y);
+                    const Object *peer=nullptr;
+                    int delayed=0;
                     for (uint32_t index : mobileObjectIndices_) {
                         Object &other = objects_[index];
                         if (other.spawnId <= o.spawnId || other.state != State::Walk || !other.active ||
@@ -17583,6 +17601,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary) {
                         other.waypointYieldTo = o.spawnId;
                         other.waypointYieldAt = gameTime_;
                         other.waypointResumeAt = gameTime_ + 0.5;
+                        peer=&other;
+                        ++delayed;
+                    }
+                    if (delayed==1 && peer->unit->collisionSize[0]==peer->unit->collisionSize[1] &&
+                        o.unit->collisionSize[0]==o.unit->collisionSize[1]) {
+                        const auto side=localClearMobileBypass({mapSize_-nextY,nextX},
+                            {mapSize_-waypoint[1],waypoint[0]},{mapSize_-peer->y,peer->x},
+                            peer->unit->collisionSize[0],o.unit->collisionSize[0]);
+                        if (side && segmentClear(o,nextX,nextY,(*side)[1],mapSize_-(*side)[0]) &&
+                            segmentClear(o,(*side)[1],mapSize_-(*side)[0],waypoint[0],waypoint[1])) {
+                            o.path.insert(o.path.begin()+o.pathIndex,{(*side)[1],mapSize_-(*side)[0]});
+                            o.pathCreatedAt=gameTime_;
+                            o.waypointBypassPeer=peer->spawnId;
+                        }
                     }
                 }
                 if (fellingStep && nextX==fellingStep->position[1] && nextY==mapSize_-fellingStep->position[0]) {

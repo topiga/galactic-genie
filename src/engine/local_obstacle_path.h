@@ -33,36 +33,29 @@ inline std::optional<std::array<std::array<float,2>,2>> localObstacleBypasses(
 // blocker's stored bounds by half the mover radius.
 inline bool localMobileSegmentClear(const std::array<float, 2> &from, const std::array<float, 2> &to,
                                     const std::array<float, 2> &center, float blockerRadius, float moverRadius) {
-    for (int axis = 0; axis < 2; ++axis) {
-        const float low = (center[axis] - blockerRadius) - moverRadius * .5f;
-        const float high = (center[axis] + blockerRadius) + moverRadius * .5f;
-        if (std::max(from[axis], to[axis]) < low || std::min(from[axis], to[axis]) > high)
-            return true;
-    }
-    return false;
-}
-
-// Certify a single-blocker detour when the direct segment penetrates the
-// rectangle and the broad phase clears both legs around it.
-inline std::optional<std::array<float, 2>> localClearMobileBypass(
-        const std::array<float, 2> &start, const std::array<float, 2> &goal,
-        const std::array<float, 2> &center, float blockerRadius, float moverRadius) {
-    if (!(blockerRadius > 0 && moverRadius > 0)) return std::nullopt;
     double entry = 0, exit = 1;
     for (int axis = 0; axis < 2; ++axis) {
         const float low = (center[axis] - blockerRadius) - moverRadius * .5f;
         const float high = (center[axis] + blockerRadius) + moverRadius * .5f;
-        const double delta = double(goal[axis]) - start[axis];
+        const double delta = double(to[axis]) - from[axis];
         if (delta == 0) {
-            if (start[axis] <= low || start[axis] >= high) return std::nullopt;
+            if (from[axis] <= low || from[axis] >= high) return true;
         } else {
-            const double t1 = (double(low) - start[axis]) / delta;
-            const double t2 = (double(high) - start[axis]) / delta;
+            const double t1 = (double(low) - from[axis]) / delta;
+            const double t2 = (double(high) - from[axis]) / delta;
             entry = std::max(entry, std::min(t1, t2));
             exit = std::min(exit, std::max(t1, t2));
         }
     }
-    if (entry >= exit) return std::nullopt;
+    return entry >= exit;
+}
+
+// 4aa650 accepts the first side whose two legs clear the expanded rectangle.
+inline std::optional<std::array<float, 2>> localClearMobileBypass(
+        const std::array<float, 2> &start, const std::array<float, 2> &goal,
+        const std::array<float, 2> &center, float blockerRadius,float moverRadius) {
+    if (!(blockerRadius > 0 && moverRadius > 0) ||
+        localMobileSegmentClear(start,goal,center,blockerRadius,moverRadius)) return std::nullopt;
     const auto sides = localObstacleBypasses(start, goal, center, blockerRadius, moverRadius);
     if (sides)
         for (const auto &point : *sides)

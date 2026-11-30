@@ -13,7 +13,7 @@ namespace swgb {
 namespace {
 // 0x4bd6a0 and 0x4be980. Equal-score heap ordering affects the sight along a route.
 std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int ty, TileBounds goal,
-                                         const CoarsePathGrid *grid = nullptr,
+                                         const std::function<bool(int,int)> &passable = {},
                                          int maxExpansions = std::numeric_limits<int>::max()) {
     const auto inside = [size](int x, int y) { return x >= 0 && x < size && y >= 0 && y < size; };
     if (size > 255 || !inside(sx, sy) || !inside(tx, ty) || goal.contains(sx,sy)) return {};
@@ -72,8 +72,8 @@ std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int 
             const int nx = x + dx[d], ny = y + dy[d];
             if ((backwardDirections[prev] & (1u<<d)) || !inside(nx,ny) || (nx==sx && ny==sy)) continue;
             // 4be260..4be2ca checks both adjacent cardinal tiles for diagonal travel.
-            if (grid && (!grid->at(nx,ny,0).edges ||
-                         (dx[d] && dy[d] && (!grid->at(x,ny,0).edges || !grid->at(nx,y,0).edges))))
+            if (passable && (!passable(nx,ny) ||
+                         (dx[d] && dy[d] && (!passable(x,ny) || !passable(nx,y)))))
                 continue;
             const int cost = travelled + distance(nx,ny) +
                        (dx[d] && dy[d] ? 23 : 16) + (prev != d);
@@ -104,16 +104,18 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
 
 std::vector<std::array<int, 2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy,
                                                int tx, int ty, int maxExpansions) {
-    return tileRoute(grid.size, sx, sy, tx, ty, {tx,ty,tx,ty}, &grid, maxExpansions);
+    return tileRoute(grid.size, sx, sy, tx, ty, {tx,ty,tx,ty},
+                     [&](int x,int y) { return grid.at(x,y,0).edges!=0; }, maxExpansions);
 }
 
-std::vector<std::array<int, 2>> openTargetRoute(int size, int sx, int sy, int tx, int ty,
-                                                float x, float y, float halfX, float halfY) {
+std::vector<std::array<int, 2>> tileTargetRoute(int size, int sx, int sy, int tx, int ty,
+                                                float x, float y, float halfX, float halfY,
+                                               const std::function<bool(int,int)> &passable) {
     // 4bd781 and 4be100 accept the center tile or the occupied footprint.
     const int right = std::max(int(x), int(double(x) + halfX - .01f));
     const int bottom = std::max(int(y), int(double(y) + halfY - .01f));
     return tileRoute(size, sx, sy, tx, ty,
-                     {int(double(x) - halfX), int(double(y) - halfY), right, bottom});
+                     {int(double(x) - halfX), int(double(y) - halfY), right, bottom}, passable);
 }
 
 CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> &passable) {

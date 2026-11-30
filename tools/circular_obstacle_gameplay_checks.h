@@ -16,6 +16,11 @@
         check(!swgb::localClearMobileBypass(depart, {24,19}, peer, .5f, .5f) &&
               !swgb::localClearMobileBypass(depart, peer, peer, .5f, .5f),
               "An unobstructed route or a goal inside the blocker cannot use a certified bypass");
+        const auto passing=swgb::localClearMobileBypass({22.846363f,2.873315f},{25,3},
+                                                       {23.5f,2.4456997f},.35f,.25f);
+        check(passing && std::abs((*passing)[0]-23.450172f)<.00001f &&
+              std::abs((*passing)[1]-3.292762f)<.00001f,
+              "A scout crosses the yielding herd's bounding box on a leg that clears its rectangle");
         const auto mineral = swgb::localBlockedGoalCorner({13.5f,67.5f}, {14,67}, {14,66,15,67}, .25f);
         check(mineral && (*mineral)[0] == Point{13.75f,67.25f} &&
               (*mineral)[1] == Point{13.808658600f,67.461936951f},

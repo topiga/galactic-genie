@@ -35,9 +35,10 @@ struct TileBounds {
 // Original map axes. Returns centres at changes of direction, start excluded.
 std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty);
 
-// Unobstructed zero-range search for an object. tx,ty are the coarse destination tile.
-std::vector<std::array<int, 2>> openTargetRoute(int size, int sx, int sy, int tx, int ty,
-                                                float x, float y, float halfX, float halfY);
+// Zero-range search for an object. tx,ty are the coarse destination tile.
+std::vector<std::array<int, 2>> tileTargetRoute(int size, int sx, int sy, int tx, int ty,
+                                                float x, float y, float halfX, float halfY,
+                                               const std::function<bool(int,int)> &passable = {});
 
 struct CoarsePathCell {
     uint8_t edges = 0, flags = 0;

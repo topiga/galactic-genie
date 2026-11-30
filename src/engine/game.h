@@ -1023,7 +1023,7 @@ private:
         size_t pathIndex = 0;
         double pathCreatedAt = 0, lastWaypointMoveAt = 0;
         double waypointYieldAt = -1, waypointResumeAt = -1;
-        uint32_t waypointYieldTo = 0;
+        uint32_t waypointYieldTo = 0, waypointBypassPeer = 0;
         float blockedTime = 0;
         float moveRetryTime = 0;
         float moveStallTime = 0;

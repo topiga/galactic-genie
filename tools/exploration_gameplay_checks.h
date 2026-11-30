@@ -81,11 +81,19 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     });
     check(swgb::coarseTargetRoute(blocked,1,1,13,9,.35f)==Tiles{{8,6},{11,8},{11,9}},
           "An enclosed destination uses the original goal block when no adjacent tile is in range");
-    check(swgb::openTargetRoute(120,27,97,16,82,14,82,2,2)==Tiles{{16,86},{16,84},{15,83}},
+    check(swgb::tileTargetRoute(120,27,97,16,82,14,82,2,2)==Tiles{{16,86},{16,84},{15,83}},
           "Original 2031 route reaches the first occupied Command Center tile");
-    check(swgb::openTargetRoute(32,25,3,16,10,14,10,2,2)==Tiles{{18,10},{16,10}} &&
-          swgb::openTargetRoute(32,14,25,14,12,14,10,2,2)==Tiles{{14,12}},
+    check(swgb::tileTargetRoute(32,25,3,16,10,14,10,2,2)==Tiles{{18,10},{16,10}} &&
+          swgb::tileTargetRoute(32,14,25,14,12,14,10,2,2)==Tiles{{14,12}},
           "Original object searches can terminate on the coarse tile before reaching the footprint");
+    for (bool peer : {false,true}) {
+        const auto herdRoute=swgb::tileTargetRoute(32,23,1,17,13,15,13,2,2,[&](int x,int y) {
+            const bool depot=x>=13 && x<17 && y>=11 && y<15;
+            return !depot && !(x==17 && y==6) && !(x==15 && y==9) && !(peer && x==23 && y==0);
+        });
+        check(herdRoute==(peer ? Tiles{{23,7},{17,13}} : Tiles{{18,6},{18,12},{17,13}}),
+              "A livestock return route changes its first turn when a peer occupies the neighboring tile");
+    }
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
     scenario.nextUnitId=1;scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
