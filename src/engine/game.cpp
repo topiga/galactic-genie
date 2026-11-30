@@ -12884,8 +12884,15 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                 const float dx = x - other.x, dy = y - other.y;
                 const float separation = radius + collisionRadius(other) + 0.05f;
                 const float oldDx = object.x - other.x, oldDy = object.y - other.y;
-                if (dx * dx + dy * dy < separation * separation &&
-                    dx * dx + dy * dy <= oldDx * oldDx + oldDy * oldDy)
+                const bool scoutCrossing = object.player == other.player &&
+                    object.state == State::Walk && other.state == State::Walk &&
+                    (object.explorationChild.present || other.explorationChild.present);
+                // 4b32f0 tests the peer rectangle expanded by the moving actor's DAT half-widths.
+                const bool touching = scoutCrossing
+                    ? std::abs(dx) < object.unit->collisionSize[0] + other.unit->collisionSize[0] &&
+                      std::abs(dy) < object.unit->collisionSize[1] + other.unit->collisionSize[1]
+                    : dx * dx + dy * dy < separation * separation;
+                if (touching && dx * dx + dy * dy <= oldDx * oldDx + oldDy * oldDy)
                     return &other;
             }
     return nullptr;

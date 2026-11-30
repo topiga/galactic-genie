@@ -91,6 +91,22 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());
     game.setDiplomacyForTesting(1,2,3);game.setDiplomacyForTesting(2,1,3);
+    {
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(scenario,&error),error.c_str());
+        const auto scout=crossing.spawnObjectForTesting(1,550,1,22.635f,49.005f);
+        const auto bantha=crossing.spawnObjectForTesting(1,833,1,21.824f,49.959f);
+        check(crossing.issueExploreForTesting(scout,17,50) &&
+              crossing.issuePointMoveForTesting(bantha,24.5f,45.5f),"Start two crossing movement actions");
+        for (int step=0;step<6;++step) crossing.update(.075f,{});
+        const auto waiting=crossing.objectPosition(bantha);
+        const auto passing=crossing.objectPosition(scout);
+        for (int step=0;step<6;++step) crossing.update(.075f,{});
+        check(crossing.objectPosition(bantha)==waiting && crossing.objectPosition(scout)[0]<passing[0],
+              "A crossing scout advances while the Bantha yields for six updates");
+        crossing.update(.075f,{});
+        check(crossing.objectPosition(bantha)[0]>waiting[0],"The Bantha resumes after the half-second yield");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;
