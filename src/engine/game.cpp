@@ -2845,7 +2845,8 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool cle
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
     std::vector<Point> coarse{{scout.x,scout.y}};
-    if (clearPoint || std::hypot(targetX-scout.x,targetY-scout.y)<=10.f) {
+    const bool shortOrder=std::hypot(targetX-scout.x,targetY-scout.y)<=10.f;
+    if (clearPoint || shortOrder) {
         coarse.push_back({targetX,targetY});
     } else {
         const auto tiles=coarseTargetRoute(grid,int(mapSize_-scout.y),int(scout.x),
@@ -2871,6 +2872,10 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool cle
             probe.y=from[1];
             std::vector<Point> local;
             if (findLocalExplorePath(probe,to[0],to[1],local) && !local.empty() && local.back()==to) {
+                if (shortOrder) {
+                    scout.path=std::move(local);
+                    return true;
+                }
                 for (size_t turn=0;turn+1<local.size();++turn) {
                     local[turn]=localExploreCorner(scout,from,local[turn],local[turn+1]);
                     from=local[turn];
