@@ -17,6 +17,7 @@
 #include "../src/engine/rms_map.h"
 #include "../src/engine/rms_zones.h"
 #include "../src/engine/game.h"
+#include "../src/engine/production_exit.h"
 #include "../src/render/soft_renderer.h"
 
 #include <algorithm>
@@ -3823,115 +3824,51 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
                    " through " + std::to_string(throughGate) + " around " + std::to_string(around) +
                    " leftover " + std::to_string(left) + " replaced " + std::to_string(again));
     }
-    // 10) Production uses distinct immediate perimeter exits, blocks at
-    //     100% when they are full, and resumes after one becomes available.
+    // 10) Check the original worker exit and the 559c60 crowded-tile fallback.
     {
+        Scenario scenario;
+        scenario.map.width=scenario.map.height=64;
+        scenario.map.tiles.resize(64*64);
+        scenario.nextUnitId=1;
+        scenario.playerSlotCount=1;
+        scenario.players[0].active=scenario.players[0].human=true;
+        scenario.players[0].civilization=1;
+        scenario.players[0].populationLimit=50;
+        scenario.civilizations.fill(1);
         Game g(assets);
-        if (!g.init(7, 96, &err)) { fprintf(stderr, "%s\n", err.c_str()); return 1; }
-        g.setLocalPlayerForTesting(1);
-        const float bx = 64.0f, by = 64.0f;
-        const uint32_t center =
-            g.spawnObjectForTesting(
-                3, 87, 1, bx, by);
-        for (int index = 0; index < 20;
-             index++)
-            g.spawnObjectForTesting(
-                1, 70, 1,
-                6.0f + (index % 5) * 2.5f,
-                6.0f + (index / 5) * 2.5f);
-        std::vector<uint32_t> before;
-        for (uint32_t id = 1; id < 20000; id++)
-            if (g.objectActive(id) &&
-                g.objectUnitId(id) == 460)
-                before.push_back(id);
-        for (int i = 0; i < 64; i++)
-            g.queueUnitForTesting(center, 460);
-        // Keep produced combat units passive so this test observes exit
-        // placement rather than their later automatic engagement orders.
-        std::vector<uint32_t> seen = before;
-        for (int frame = 0; frame < 30 * 15; frame++) {
-            g.update(1.0f / 30.0f, {});
-            for (uint32_t id = 1; id < 20000; id++)
-                if (g.objectActive(id) &&
-                    g.objectUnitId(id) == 460 &&
-                    std::find(
-                        seen.begin(), seen.end(), id) ==
-                        seen.end()) {
-                    const auto position =
-                        g.objectPosition(id);
-                    g.setAttackModeForTesting(id, 3);
-                    g.moveObjectForTesting(
-                        id, position[0], position[1]);
-                    seen.push_back(id);
-                }
-        }
-        std::vector<uint32_t> produced;
-        for (uint32_t id = 1; id < 20000; id++) {
-            if (!g.objectActive(id) ||
-                g.objectUnitId(id) != 460 ||
-                std::find(before.begin(), before.end(), id) !=
-                    before.end())
-                continue;
-            produced.push_back(id);
-        }
-        bool immediate = !produced.empty();
-        bool separate = true;
-        float closest = 1000.0f;
-        for (size_t i = 0; i < produced.size(); i++) {
-            const auto a =
-                g.objectPosition(produced[i]);
-            immediate &=
-                std::abs(a[0] - bx) <= 2.01f &&
-                std::abs(a[1] - by) <= 2.01f;
-            for (size_t j = i + 1;
-                 j < produced.size(); j++) {
-                const auto b =
-                    g.objectPosition(produced[j]);
-                const float dx = a[0] - b[0];
-                const float dy = a[1] - b[1];
-                closest = std::min(
-                    closest,
-                    std::sqrt(dx * dx + dy * dy));
-                separate &=
-                    dx * dx + dy * dy >=
-                    0.44f * 0.44f;
-            }
-        }
-        const size_t blockedQueue =
-            g.productionQueueSizeForTesting(center);
-        const bool blocked =
-            blockedQueue > 0 &&
-            g.productionRemainingForTesting(center) <=
-                0.001f;
+        if (!g.initScenario(scenario,&err)) { fprintf(stderr,"%s\n",err.c_str()); return 1; }
+        const auto center=g.spawnObjectForTesting(1,109,1,20.f,20.f);
+        const auto house=g.spawnObjectForTesting(1,70,1,10.f,10.f);
+        auto train=[&](uint32_t expectedId) {
+            g.queueUnitForTesting(center,83);
+            for (int tick=0;tick<30 && !g.objectActive(expectedId);++tick) g.update(.075f,{});
+            return g.objectPosition(expectedId);
+        };
+        using Point=std::array<float,2>;
+        const auto first=train(house+1),second=train(house+2);
+        // North in original coordinates is positive native X.
+        const bool rallied=g.setGatherPointForTesting(center,30.f,20.f);
+        const auto third=train(house+3);
+        // The newborn may already have taken its first 75 ms step toward its rally.
+        report("production-exits",first==Point{22.5f,22.5f} && second==Point{22.f,22.5f} &&
+            rallied && third[0]>=22.5f && third[0]<=22.561f && third[1]==20.f,
+            "no rally, occupied first slot and a north rally");
         g.lookAtObject(center);
-        shot(g, "_production_blocked");
-        bool resumed = false;
-        if (!produced.empty()) {
-            g.moveObjectForTesting(
-                produced.front(),
-                bx + 8.0f, by + 8.0f);
-            step(g, 0.5f);
-            resumed =
-                g.productionQueueSizeForTesting(center) <
-                blockedQueue;
-        }
-        report(
-            "production-exits",
-            immediate && separate && blocked && resumed,
-            "produced=" +
-                std::to_string(produced.size()) +
-                " queued=" +
-                std::to_string(blockedQueue) +
-                " immediate=" +
-                std::to_string(immediate) +
-                " separate=" +
-                std::to_string(separate) +
-                " closest=" +
-                std::to_string(closest) +
-                " blocked=" +
-                std::to_string(blocked) +
-                " resumed=" +
-                std::to_string(resumed));
+        shot(g,"_production_exits");
+
+        const auto corner=productionExit({47,13},{2,2},{.2f,.2f},std::nullopt,
+            [](float,float){return true;},[](int x,int y){return (x==44 && y==14) || (x==45 && y==15);},
+            [](int,int){return 0u;});
+        report("production-wall-corner",corner==Point{49.5f,15.5f},"class 6 walls cover both northwest corner tiles");
+        auto full=[&](auto occupancy) {
+            return productionExit({47,13},{2,2},{.2f,.2f},std::nullopt,
+                [](float,float){return false;},[](int,int){return false;},occupancy);
+        };
+        const auto empty=full([](int x,int y){return x==48 && y==13 ? 0u : 8u;});
+        const auto tied=full([](int,int){return 8u;});
+        const auto saturated=full([](int,int){return 255u;});
+        report("production-crowded-exits",empty==Point{48.5f,13.5f} && tied==Point{45.5f,14.5f} && !saturated,
+            "original inner tile scan, stable ties and exhausted occupancy");
     }
 
     // Population is DAT resource storage type 4. A completed queue waits

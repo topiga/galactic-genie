@@ -16,6 +16,7 @@
 #include "../core/genie_gather.h"
 #include "../core/genie_target_selection.h"
 #include "game.h"
+#include "production_exit.h"
 #include "ai_conversion_eligibility.h"
 #include "../core/genie_visibility_stencil.h"
 #include "terrain_draw_scan.h"
@@ -8803,116 +8804,57 @@ float Game::animalNurseryFoodRate(
            (float)animals;
 }
 
-// Production exit finder, modelled on battlegrounds_x1.exe 0x558810, called
-// by the production-completion activity at 0x56e390. The original packs
-// candidate positions around the producer's immediate rectangular perimeter,
-// using the produced unit's X/Y collision diameter plus 0.1 tile as its slot
-// spacing. A rally point changes which side/slot is tried first. It does not
-// expand through arbitrary rings: a full perimeter leaves production at 100%.
+// Production-completion activity 56e390 calls 558810 with the trained unit's footprint.
 bool Game::findProductionExit(
     const Object &building, const dat::Unit &unit,
     const std::vector<std::array<float, 4>> &reserved,
     float &x, float &y) const {
     Object candidate;
-    candidate.unit = &unit;
-    candidate.player = building.player;
-    candidate.x = building.x;
-    candidate.y = building.y;
-
-    const float halfX =
-        std::max(0.05f, building.unit->collisionSize[0]);
-    const float halfY =
-        std::max(0.05f, building.unit->collisionSize[1]);
-    const float unitHalfX =
-        std::max(0.05f, unit.collisionSize[0]);
-    const float unitHalfY =
-        std::max(0.05f, unit.collisionSize[1]);
-    const float stepX = unitHalfX * 2.0f + 0.1f;
-    const float stepY = unitHalfY * 2.0f + 0.1f;
-    const float edgeX = halfX + stepX;
-    const float edgeY = halfY + stepY;
-    const bool air = isAirUnit(candidate);
-
-    struct Slot {
-        float x;
-        float y;
-        int side;
-        size_t order;
-    };
-    std::vector<Slot> slots;
-    auto appendRange = [&](int side, bool horizontal) {
-        const float begin =
-            horizontal ? building.x - edgeX
-                       : building.y - edgeY + stepY;
-        const float end =
-            horizontal ? building.x + edgeX
-                       : building.y + edgeY - stepY;
-        const float step = horizontal ? stepX : stepY;
-        size_t order = 0;
-        for (float value = begin;
-             value <= end + 0.001f;
-             value += step, order++) {
-            float slotX = building.x;
-            float slotY = building.y;
-            if (horizontal) {
-                slotX = value;
-                slotY =
-                    side == 0 ? building.y + edgeY
-                              : building.y - edgeY;
-            } else {
-                slotX =
-                    side == 1 ? building.x + edgeX
-                              : building.x - edgeX;
-                slotY = value;
-            }
-            slots.push_back({slotX, slotY, side, order});
+    candidate.unit=&unit;
+    candidate.player=building.player;
+    candidate.x=building.x;
+    candidate.y=building.y;
+    const bool air=isAirUnit(candidate);
+    const float radius=collisionRadius(candidate);
+    const auto canPlace=[&](float originalX,float originalY) {
+        const float nativeX=originalY,nativeY=mapSize_-originalX;
+        if (!positionPassable(candidate,nativeX,nativeY,true)) return false;
+        for (const auto &other:reserved) {
+            if ((other[3]!=0.f)!=air) continue;
+            const float dx=nativeX-other[0],dy=nativeY-other[1];
+            const float separation=radius+other[2]+.04f;
+            if (dx*dx+dy*dy<separation*separation) return false;
         }
-    };
-    // Original no-rally preference starts at the positive-Y side.
-    appendRange(0, true);
-    appendRange(1, false);
-    appendRange(2, true);
-    appendRange(3, false);
-
-    if (building.rallyActive) {
-        std::stable_sort(
-            slots.begin(), slots.end(),
-            [&](const Slot &a, const Slot &b) {
-                const float adx = a.x - building.rallyX;
-                const float ady = a.y - building.rallyY;
-                const float bdx = b.x - building.rallyX;
-                const float bdy = b.y - building.rallyY;
-                return adx * adx + ady * ady <
-                       bdx * bdx + bdy * bdy;
-            });
-    }
-
-    const float radius = collisionRadius(candidate);
-    for (const Slot &slot : slots) {
-        if (!positionPassable(
-                candidate, slot.x, slot.y, true))
-            continue;
-        bool occupied = false;
-        for (const std::array<float, 4> &other :
-             reserved) {
-            if ((other[3] != 0.0f) != air)
-                continue;
-            const float dx = slot.x - other[0];
-            const float dy = slot.y - other[1];
-            const float separation =
-                radius + other[2] + 0.04f;
-            if (dx * dx + dy * dy <
-                separation * separation) {
-                occupied = true;
-                break;
-            }
-        }
-        if (occupied) continue;
-        x = slot.x;
-        y = slot.y;
         return true;
-    }
-    return false;
+    };
+    const auto registered=[&](const Object &object,int tileX,int tileY) {
+        return object.active && !object.hidden && object.garrisonedInId<0 &&
+            int(mapSize_-object.y)==tileX && int(object.x)==tileY;
+    };
+    const auto hasWall=[&](int tileX,int tileY) {
+        return std::any_of(objects_.begin(),objects_.end(),[&](const Object &object) {
+            return object.unit && object.unit->cls==6 && registered(object,tileX,tileY);
+        });
+    };
+    const auto occupancy=[&](int tileX,int tileY)->unsigned {
+        if (tileX<0 || tileY<0 || tileX>=mapSize_ || tileY>=mapSize_) return 255;
+        const auto count=std::count_if(objects_.begin(),objects_.end(),[&](const Object &object) {
+            return registered(object,tileX,tileY);
+        });
+        return unsigned(count+std::count_if(reserved.begin(),reserved.end(),[&](const auto &other) {
+            return int(mapSize_-other[1])==tileX && int(other[0])==tileY;
+        }));
+    };
+    std::optional<std::array<float,2>> rally;
+    if (building.rallyActive && building.rallyTargetId!=building.spawnId)
+        rally=std::array<float,2>{mapSize_-building.rallyY,building.rallyX};
+    const auto &extent=building.unit->collisionSize;
+    const auto slot=productionExit({mapSize_-building.y,building.x},{extent[1],extent[0]},
+        {unit.collisionSize[1],unit.collisionSize[0]},rally,canPlace,hasWall,occupancy);
+    if (!slot) return false;
+    x=(*slot)[1];
+    y=mapSize_-(*slot)[0];
+    return true;
 }
 
 bool Game::issueGarrisonCommand(Object &building) {
