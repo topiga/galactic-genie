@@ -11456,3 +11456,19 @@ route via (35.25,32.25) to (33.25,32.25). The next order starts there at
 matched the shipped x86 routine, including 67 partial results and eight
 failed starts. The comparison supplies both implementations the same
 four-level connectivity grid and checks every returned turn.
+
+Two subsequent full matches used the same opening admission and recorded
+simulation intervals. Native host-time budgets beyond admission were free
+to vary between runs.
+
+| Native revision | P2 order 19 | Northern Banthas | Banthas 2032 and 2033 | Winner | Finish |
+| --- | --- | --- | --- | --- | --- |
+| 9e9a384 | (27,15) at 1:32.051 | P2 at 0:14.111 | P3 at 12:57.030 | P2 | 2:40:44.338 |
+| 76ce73c | (27,15) at 1:33.251 | P2 at 0:14.111 | P2 at 16:56.084 | P2 | 0:50:34.380 |
+
+On the separately clocked Windows opening, 76ce73c matches 310 consecutive
+world and CRT checkpoint pairs through 23,422 ms. Prefab 2110 completes on
+worker 1960's contribution and the worker switches to its standing graphic
+on the following update. Across all four tested coarse-search radii (point,
+0.35, 1.25, 2.35 tiles), all 896 native route results match the original on
+the supplied obstacle grids, including 251 partial paths and 32 failed starts.
