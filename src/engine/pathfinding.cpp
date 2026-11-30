@@ -369,8 +369,9 @@ std::vector<std::array<int, 2>> coarseTargetRoute(const CoarsePathGrid &grid, in
             const Node &from = turn ? nodes[current.parent] : current;
             const int width = 1 << block[2], px = block[0] * width + width / 2,
                       py = block[1] * width + width / 2;
-            const float cost =
-                (turn ? 1.1 * from.cost : from.cost) + std::hypot(double(px - from.px), double(py - from.py));
+            // 498ace loads the turn multiplier from a four-byte constant before adding the step.
+            const double baseCost = turn ? double(1.1f) * from.cost : from.cost;
+            const float cost = baseCost + std::hypot(double(px - from.px), double(py - from.py));
             const float remaining = std::hypot(double(gx - px), double(gy - py));
             nodes.push_back({block, px, py, index, direction, turn, cost});
             if (goals.count(block)) return int(nodes.size() - 1);

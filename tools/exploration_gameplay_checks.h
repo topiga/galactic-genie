@@ -83,6 +83,11 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
           swgb::coarseTargetRoute(island,4,16,16,16,0,true)==Tiles{{7,16}} &&
           swgb::coarseTargetRoute(island,27,27,15,15,0,true)==Tiles{{23,26},{15,25},{7,24},{7,23},{7,15},{7,15}},
           "Unreachable goals retain the first closest popped block only for partial searches");
+    const auto wall=swgb::buildCoarsePathGrid(32,[](int x,int y) {
+        return x!=17 && !(x==4 && (y==19 || y==20));
+    });
+    check(swgb::coarseTargetRoute(wall,5,10,26,18,0,true)==Tiles{{8,12},{16,15},{16,16},{16,17}},
+          "Weighted turns preserve the original tie between approach blocks beside a wall");
     const auto blocked=swgb::buildCoarsePathGrid(32,[](int x,int y) {
         return !(x>=12 && x<20 && y>=8 && y<16);
     });
