@@ -407,7 +407,8 @@
     check(game.objectPlayer(bending)==2 && std::abs(first[0]-origin[0]-.00309f)<.00002f &&
           std::abs(first[1]-origin[1]+.05241f)<.00002f,
           "Captured livestock takes the original perpendicular bend around a stationary worker");
-    for (int i=0;i<240;++i) game.update(.075f,{});
+    // Observe arrival before an AI worker can slaughter the herd for food.
+    for (int i=0;i<240 && game.objectGraphicForTesting(bending)!=1;++i) game.update(.075f,{});
     const auto herdRest=game.objectPosition(bending);
     check(game.objectGraphicForTesting(bending)==1 &&
           std::hypot(herdRest[0]-34.0007f,herdRest[1]-30.35255f)<.055f,
