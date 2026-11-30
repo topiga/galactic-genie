@@ -341,6 +341,22 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(next==turns.size(),"An exhausted local search takes the original tile route around occupied herd tiles");
     }
+    {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
+        forest.spawnObjectForTesting(0,217,0,36.5f,33.5f);
+        forest.spawnObjectForTesting(0,217,0,36.5f,34.5f);
+        const auto scout=forest.spawnObjectForTesting(1,550,1,36.5f,32.5f);
+        check(forest.issueExploreForTesting(scout,38.5f,36.5f,true),"Scout accepts a route past adjacent trees");
+        bool tookBypass=false;
+        for (int tick=0;tick<80 && forest.explorationChildStatusForTesting(scout)==0;++tick) {
+            forest.update(.075f,{});
+            const auto point=forest.objectPosition(scout);
+            tookBypass |= std::abs(point[0]-37.448683f)<.00001f && std::abs(point[1]-33.025658f)<.00001f;
+        }
+        check(tookBypass && forest.objectPosition(scout)==std::array<float,2>{38.5f,36.5f},
+              "The short local bypass clears the second tree using half the scout radius");
+    }
     for (bool transposed : {false,true}) {
         swgb::Game forest(assets);
         check(forest.initScenario(scenario,&error),error.c_str());

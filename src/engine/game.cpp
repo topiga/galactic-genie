@@ -13707,17 +13707,21 @@ bool Game::findPath(const Object &object, float targetX, float targetY,
             const auto from = turn ? path[turn-1] : std::array<float, 2>{object.x,object.y};
             const auto &to = path[turn+1];
             if (std::hypot(to[0]-from[0],to[1]-from[1]) > 10.f) continue;
+            const auto localClear = [&](float x0,float y0,float x1,float y1,
+                                        const Object **hit=nullptr,const Object *ignore=nullptr) {
+                return segmentClear(object,x0,y0,x1,y1,hit,ignore,SegmentBounds::LocalTree);
+            };
             const Object *blocker = nullptr;
-            if (segmentClear(object,from[0],from[1],to[0],to[1],&blocker) || !blocker) continue;
+            if (localClear(from[0],from[1],to[0],to[1],&blocker) || !blocker) continue;
             const auto &size = blocker->unit->collisionSize;
             if (size[0] != size[1] || size[0] <= 0 ||
-                !segmentClear(object,from[0],from[1],to[0],to[1],nullptr,blocker)) continue;
+                !localClear(from[0],from[1],to[0],to[1],nullptr,blocker)) continue;
             const auto sides = localObstacleBypasses({mapSize_-from[1],from[0]}, {mapSize_-to[1],to[0]},
                 {mapSize_-blocker->y,blocker->x},size[0],object.unit->collisionSize[0]);
             if (!sides) continue;
             for (const auto &side : *sides) {
                 const float x = side[1], y = mapSize_-side[0];
-                if (segmentClear(object,from[0],from[1],x,y) && segmentClear(object,x,y,to[0],to[1])) {
+                if (localClear(from[0],from[1],x,y) && localClear(x,y,to[0],to[1])) {
                     path[turn] = {x,y};
                     break;
                 }
