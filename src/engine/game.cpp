@@ -13780,9 +13780,7 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
             return sweptFootprint(ax,ay,bx,by,other.x,other.y,hx,hy,true);
         }
         // 4aac60 prepares the local obstruction query with half the mover radius.
-        const bool localRectangle=bounds==SegmentBounds::Local &&
-            (other.unit->cls==31 || other.unit->type==dat::UT_Building);
-        const float margin=localRectangle ? object.unit->collisionSize[0]*.5f : radius-.01f;
+        const float margin=bounds==SegmentBounds::Local ? object.unit->collisionSize[0]*.5f : radius-.01f;
         float ex = std::max(0.05f, other.unit->collisionSize[0]) + margin;
         float ey = std::max(0.05f, other.unit->collisionSize[1]) + margin;
         const float startDx = std::abs(ax - other.x), startDy = std::abs(ay - other.y);
@@ -14310,24 +14308,34 @@ bool Game::finishBlockedExploreApproach(Object &object) {
     const float diameter=2.f*object.unit->collisionSize[0];
     float best=std::numeric_limits<float>::infinity();
     bool ringBlocked=true;
-    std::vector<Point> bestPath;
-    for (const auto &direction:localBlockedGoalDirections) {
-        const Point end{float(x+double(direction[1])*diameter),float(y-double(direction[0])*diameter)};
-        if (!staticPassableAt(object,end[0],end[1])) continue;
-        ringBlocked=false;
-        if (unitBlockerAt(object,end[0],end[1])) continue;
-        std::vector<Point> path;
-        if (!findPath(object,end[0],end[1],path,nullptr,0,true) || path.empty() || path.back()!=end) continue;
-        Point from{object.x,object.y};
-        float length=0;
-        for (size_t i=0;i<path.size();++i) {
-            if (i+1<path.size()) path[i]=localExploreCorner(object,from,path[i],path[i+1]);
-            length+=std::hypot(path[i][0]-from[0],path[i][1]-from[1]);
-            from=path[i];
-        }
-        if (length<best) {
-            best=length;
-            bestPath=std::move(path);
+    // 4ab330 searches out from the occupied goal. The blocked last segment
+    // leaves the scout at the reachable entry point on the obstacle group.
+    auto bestPath=localContactPath(object,here,{x,y},nullptr,0.f,{},nullptr);
+    if (bestPath.size()>1 && bestPath.back()==Point{x,y}) {
+        const Point last=bestPath[bestPath.size()-2];
+        if (!segmentClear(object,last[0],last[1],x,y,nullptr,nullptr,SegmentBounds::Local))
+            bestPath.pop_back();
+        else bestPath.clear();
+    } else bestPath.clear();
+    if (bestPath.empty()) {
+        for (const auto &direction:localBlockedGoalDirections) {
+            const Point end{float(x+double(direction[1])*diameter),float(y-double(direction[0])*diameter)};
+            if (!staticPassableAt(object,end[0],end[1])) continue;
+            ringBlocked=false;
+            if (unitBlockerAt(object,end[0],end[1])) continue;
+            std::vector<Point> path;
+            if (!findPath(object,end[0],end[1],path,nullptr,0,true) || path.empty() || path.back()!=end) continue;
+            Point from{object.x,object.y};
+            float length=0;
+            for (size_t i=0;i<path.size();++i) {
+                if (i+1<path.size()) path[i]=localExploreCorner(object,from,path[i],path[i+1]);
+                length+=std::hypot(path[i][0]-from[0],path[i][1]-from[1]);
+                from=path[i];
+            }
+            if (length<best) {
+                best=length;
+                bestPath=std::move(path);
+            }
         }
     }
     bool partial=false;

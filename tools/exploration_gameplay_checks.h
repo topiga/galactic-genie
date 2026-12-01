@@ -248,6 +248,28 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(turned && clipped,"Scout rounds the nearer animal and reaches the original partial contact");
     }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        const auto spawn=[&](int owner,int master,float x,float y) {
+            return field.spawnObjectForTesting(owner?1:0,master,owner,y,64.f-x);
+        };
+        for (auto position : {std::array<float,2>{23.5f,26.5f},{23.5f,27.5f},
+                              {22.5f,27.5f},{23.5f,28.5f},{22.5f,28.5f}})
+            check(spawn(0,102,position[0],position[1]),"Place the ore group");
+        const auto rider=spawn(1,550,17.5f,23.5f);
+        check(field.issueExploreForTesting(rider,28.f,42.f,true),"Send scout to the occupied ore tile");
+        bool bypass=false,corner=false,partial=false;
+        for (int tick=0;tick<75;++tick) {
+            field.update(.075f,{});
+            const auto p=field.objectPosition(rider);
+            const auto at=[&](float x,float y){return std::hypot(64.f-p[1]-x,p[0]-y)<.001f;};
+            bypass|=at(21.671763f,29.16259f);
+            corner|=at(21.75f,29.25f);
+            partial|=at(21.646446f,28.353554f);
+        }
+        check(bypass && corner && partial,"Scout clears the ore face and approaches the blocked point along its hull");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;
