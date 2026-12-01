@@ -611,9 +611,12 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(forest.issueExploreForTesting(scout,goal[0],goal[1],true),"Scout accepts a goal inside a forest");
         const auto corner=position(35.25f,32.25f),terminal=position(33.25f,32.25f);
         bool crossedCorner=false,reachedEnd=false,atOuterExit=false,atInnerExit=false;
+        bool stayedAtEndpoint=false,atEndpoint=false;
         for (int tick=0;tick<150 && forest.explorationChildStatusForTesting(scout)==0;++tick) {
             forest.update(.075f,{});
             const auto p=forest.objectPosition(scout);
+            stayedAtEndpoint |= atEndpoint && p==coarseEnd;
+            atEndpoint=p==coarseEnd;
             atOuterExit |= p==position(36.25f,30.25f);
             atInnerExit |= atOuterExit && p==position(36.25f,31.25f);
             crossedCorner |= p==corner;
@@ -621,6 +624,8 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             reachedEnd |= crossedCorner && p==terminal;
         }
         if (fromCoarseStart) check(atInnerExit,"The scout joins both original forest entry waypoints");
+        if (fromCoarseStart && elevation) check(!stayedAtEndpoint,
+            "The raised repeated waypoint transfers to the next local route during arrival");
         if (fromCoarseStart && !elevation) {
             check(!crossedCorner && forest.objectPosition(scout)==coarseEnd,
                   "A repeated zero-height coarse endpoint holds the scout on flat ground");
