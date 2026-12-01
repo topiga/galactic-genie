@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "circular_obstacle_gameplay_checks.h"
+#include "local_exterior_path_checks.h"
 #include "siege_exit_checks.h"
 // Restored native Arid crowd: all cargo must be credited through ordinary drop-off.
 [[gnu::noinline]] static void crowdedDepotDeliveryChecks(swgb::Assets &assets) {
@@ -249,6 +250,7 @@ static void attackDetourProgressChecks(swgb::Assets &assets) {
 [[gnu::noinline]] static void dynamicDetourGameplayChecks(swgb::Assets &assets) {
     attackDetourProgressChecks(assets);
     circularObstacleDetourChecks(assets);
+    localExteriorPathChecks();
     siegeExitChecks(assets);
     failedYieldRecoveryChecks(assets);
     overlappingStartMovementChecks(assets);
