@@ -3412,6 +3412,18 @@ std::vector<std::array<float,2>> Game::shortObjectApproachPath(const Object &wor
 }
 
 bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast) {
+    // Child state 3 completes within range before installing the walking graphic (40856b).
+    if (objectEdgeDistance(worker,target)<=range) {
+        const int installed=objectGraphic(worker,*worker.unit);
+        worker.state=State::Idle;
+        worker.path.clear();
+        worker.pathIndex=0;
+        worker.pathGoalId=target.spawnId;
+        worker.pathGoalClearance=range;
+        worker.resourcePreparationState=phase;
+        worker.retainedGatherGraphic=installed;
+        return true;
+    }
     const LocalPathPoint from{worker.x,worker.y},to{target.x,target.y};
     if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) return false;
     auto route=tryFast ? shortObjectApproachPath(worker,target) : std::vector<LocalPathPoint>{};
@@ -8616,7 +8628,9 @@ void Game::continueFelledTreeApproach(Object &worker, const Object &tree, float 
 }
 
 void Game::updateGathering(Object &worker, float dt) {
-    worker.retainedGatherGraphic=-1;
+    if (worker.resourcePreparationState!=kGatherReturnPending &&
+        !(worker.resourcePreparationState==kGatherDeliveryApproach && worker.state==State::Idle))
+        worker.retainedGatherGraphic=-1;
     if (!worker.active || worker.hidden ||
         !worker.unit ||
         (!worker.gatherTargetId &&

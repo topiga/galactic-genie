@@ -413,6 +413,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     check(working,"The worker completed a full carbon delivery and resumed gathering");
 
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto center=game.spawnObjectForTesting(1,109,1,13.f,17.f);
+        const auto collector=game.spawnObjectForTesting(1,83,1,10.70539f,15.68611f);
+        const auto animal=game.spawnObjectForTesting(1,833,1,10.61481f,15.07705f);
+        check(center && collector && animal && game.damageObjectForTesting(animal,100),"Place a carcass within reach of the depot");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(collector,animal),"Assign the worker standing between the depot and carcass");
+        for (int tick=0;tick<30 && !game.objectCarriedAmount(collector);++tick)game.update(.075f,{});
+        check(game.objectCarriedAmount(collector)>0 && game.setWorkerCargoForTesting(collector,0,9.89f),
+              "Prime the last food transfer of the current load");
+        const auto position=game.objectPosition(collector);
+        const float before=game.resource(1,0);
+        const int workingGraphic=game.objectGraphicForTesting(collector);
+        for(int tick=0;tick<7;++tick) {
+            game.update(.075f,{});
+            check(game.objectPosition(collector)==position && game.resource(1,0)==before+(tick>=2 ? 10.f : 0.f),
+                  "A worker already in range deposits on the next parent update without moving");
+            check((game.objectGraphicForTesting(collector)==workingGraphic)==(tick!=4),
+                  "The two completed movement children retain the gather sprite until standing is installed");
+        }
+        check(game.objectCarriedAmount(collector)>0.f,"Gathering resumes after the stationary delivery");
+    }
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {
