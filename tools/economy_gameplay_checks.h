@@ -26,6 +26,37 @@ static void economyGameplayChecks(swgb::Assets &assets) {
             "(defrule (idle-farm-count < 0) => (set-goal 91 -1))",{},&error),error.c_str());
     };
     auto advance=[&](int ticks) {for(int n=0;n<ticks;++n)game.update(.1f,{});};
+    {
+        swgb::Scenario clearing;
+        clearing.map.width=clearing.map.height=40;
+        clearing.map.tiles.resize(40*40);
+        clearing.nextUnitId=1;
+        clearing.playerSlotCount=2;
+        clearing.civilizations.fill(1);
+        for(int i=0;i<2;++i) {
+            clearing.players[i].active=true;
+            clearing.players[i].human=i==0;
+            clearing.players[i].civilization=1;
+        }
+        clearing.players[1].aiType=0;
+        clearing.players[1].aiName="idle";
+        clearing.players[1].aiSource="(defrule (true) => (disable-self))";
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),error.c_str());
+        field.spawnObjectForTesting(1,109,2,13,23);
+        const auto herd=field.spawnObjectForTesting(0,833,0,23.5f,22.5f);
+        field.spawnObjectForTesting(1,329,2,25.5f,22.5f);
+        for(int tick=0;tick<230;++tick)field.update(.075f,{});
+        const auto settled=field.objectPosition(herd);
+        check(field.objectPlayer(herd)==2 && std::abs(settled[0]-15.39704f)<.01f &&
+              std::abs(settled[1]-22.52059f)<.01f,"Captured Bantha reaches its depot");
+        const auto runner=field.spawnObjectForTesting(1,83,2,settled[0],settled[1]+2.5f);
+        check(field.issuePointMoveForTesting(runner,settled[0],settled[1]-2.5f),
+              "Order a worker across the settled Bantha");
+        for(int tick=0;tick<100;++tick)field.update(.075f,{});
+        check(field.objectPosition(herd)==settled && field.objectPosition(runner)[1]<settled[1]-1.f,
+              "The worker passes without displacing livestock from its depot");
+    }
     initialize(false);
     const int capacity = assets.dat().civs[1].units[319].garrisonCapacity;
     const std::string nurseryRules =

@@ -18240,6 +18240,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool wildlifeContact = o.player==0 && o.unit->cls==60 && o.tacticalMovement.present;
                 if (!wildlifeContact && !(o.herdMove==Object::HerdMove::Following && other->unit->cls==1) &&
                     other->state == State::Idle && !other->moveGoalActive && !other->exploration &&
+                    other->herdMove==Object::HerdMove::None &&
                     other->player == o.player && other->unit->speed > 0 &&
                     !other->attackTargetId && !other->gatherTargetId &&
                     !other->constructionTargetId && !other->repairTargetId &&
