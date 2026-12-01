@@ -14028,8 +14028,12 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
                 float(std::min(right+1,occupied.right)),float(std::min(bottom+1,occupied.bottom))};
             if (clipped[0]<clipped[2] && clipped[1]<clipped[3]) tileBlocks->push_back(clipped);
         }
-        if (&other==excluded || int(cx)<left || int(cx)>right || int(cy)<top || int(cy)>bottom) continue;
+        if (&other==excluded) continue;
         const float rx=margin+other.unit->collisionSize[1],ry=margin+other.unit->collisionSize[0];
+        if (cx<left || cx>=right+1 || cy<top || cy>=bottom+1) {
+            // A large registered shape can overlap this window even when its center is outside.
+            if (!tileBlocks || cx+rx<=left || cx-rx>=right+1 || cy+ry<=top || cy-ry>=bottom+1) continue;
+        }
         rects.push_back({cx-rx,cy-ry,cx+rx,cy+ry});
     }
     // Original tile enumeration is row-major in original map coordinates.
