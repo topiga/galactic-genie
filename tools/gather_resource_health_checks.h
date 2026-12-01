@@ -247,6 +247,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(game.legacyRandomForTesting()==expected && game.objectGraphicForTesting(herder.spawnId)==7041,
           "The gather action installs standing before ActorAI draws its next sight interval");
 
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto depot=game.spawnObjectForTesting(1,109,1,13.f,17.f);
+    const auto carbon=game.spawnObjectForTesting(0,350,0,13.5f,20.5f);
+    const auto cutter=game.spawnObjectForTesting(1,83,1,12.744735f,20.810562f);
+    check(depot && carbon && cutter && game.issueGatherForTesting(cutter,carbon),
+          "Gather carbon across the west face of a Command Center");
+    bool full=false,delivered=false,working=false;
+    for (int step=0;step<800 && !working;++step) {
+        game.update(.075f,{});
+        const float carried=game.objectCarriedAmount(cutter);
+        const auto position=game.objectPosition(cutter);
+        if (!delivered && full && carried==0.f) {
+            const float edge=15.f-(32.f-position[1])-2.2f;
+            check(edge>=0.f && edge<.06f,"Carbon delivery reaches the last clear step outside the depot");
+            delivered=true;
+        } else if (delivered && carried>0.f) {
+            const float edge=(32.f-position[1])-11.5f-.7f;
+            check(edge>=0.f && edge<.06f,"Carbon collection resumes on the last clear step outside the tree");
+            working=true;
+        }
+        full|=carried==10.f;
+    }
+    check(working,"The worker completed a full carbon delivery and resumed gathering");
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {

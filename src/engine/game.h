@@ -1394,7 +1394,7 @@ private:
         std::array<float,2> from, std::array<float,2> to, const Object &target,float range) const;
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range);
-    bool beginHunterContactApproach(Object &worker,const Object &target,uint8_t phase);
+    bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     std::optional<std::array<float,2>> localStaticBypass(const Object &mover,
@@ -1418,6 +1418,7 @@ private:
     std::vector<std::array<float,2>> herdTileTurns(const Object &animal,const Object &home,
         std::array<float,2> start,std::array<int,2> terminal);
     void yieldMovingPeer(Object &peer,uint32_t mover);
+    bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
     bool admitSharedDepotStep(Object &animal,float x,float y);
     bool replanHerdRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY);
     bool installHerdRegionPath(Object &animal,const Object &home);
