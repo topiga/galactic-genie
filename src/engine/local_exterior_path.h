@@ -25,15 +25,10 @@ inline std::vector<Polygon> buildHulls(const std::vector<Rect> &raw, float radiu
     for (const auto &box : raw)
         if (box[0] < box[2] && box[1] < box[3])
             boxes.push_back({box[0]-radius, box[1]-radius, box[2]+radius, box[3]+radius});
-    std::vector<bool> used(boxes.size());
     std::vector<Polygon> result;
-    for (size_t i = 0; i < boxes.size(); ++i) {
-        if (used[i]) continue;
+    for (const auto &group:localObstacleComponents(boxes)) {
         std::vector<Rect> component;
-        for (size_t j : localObstacleComponent(boxes, i)) {
-            used[j] = true;
-            component.push_back(boxes[j]);
-        }
+        for (size_t j:group) component.push_back(boxes[j]);
         result.push_back(localObstacleHull(component));
     }
     return result;
@@ -74,14 +69,11 @@ inline bool clearSegment(const Point &a, const Point &b, const std::vector<Rect>
 
 namespace swgb {
 
-// 4aaa20 searches obstacle boundaries from outside. Both endpoints must be
-// outside the expanded polygons; blocked-goal and partial paths use other branches.
-inline std::vector<LocalPathPoint> localExteriorPath(LocalPathPoint start, LocalPathPoint goal,
-        float moverRadius, const std::vector<LocalPathRect> &bounds) {
+inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, LocalPathPoint goal,
+        float moverRadius, const std::vector<LocalPathRect> &bounds,
+        const std::vector<local_exterior::Polygon> &polygons,
+        const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr) {
     using namespace local_exterior;
-    if (start == goal || moverRadius <= 0) return {};
-    const auto polygons = buildHulls(bounds, moverRadius);
-    if (firstContact(start, start, polygons).polygon >= 0 || firstContact(goal, goal, polygons).polygon >= 0) return {};
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
     struct Candidate {
         float estimate;
@@ -93,16 +85,26 @@ inline std::vector<LocalPathPoint> localExteriorPath(LocalPathPoint start, Local
     const auto distance = [](Point a, Point b) { return std::hypot(a[0]-b[0], a[1]-b[1]); };
     std::vector<Node> nodes{{start,-1,-1,-1,0}};
     std::priority_queue<Candidate> queue;
-    queue.push({distance(start,goal),0});
+    if (exits.empty()) queue.push({distance(start,goal),0});
+    for (const auto &route:exits) {
+        int parent=0;
+        for (size_t i=1;i<route.size();++i) {
+            const float cost=nodes[parent].walked+distance(nodes[parent].pos,route[i]);
+            nodes.push_back({route[i],-1,-1,parent,cost});
+            parent=int(nodes.size()-1);
+        }
+        queue.push({nodes[parent].walked+distance(nodes[parent].pos,goal),parent});
+    }
     std::vector<std::vector<float>> best;
     for (const auto &p : polygons) best.emplace_back(p.size(), std::numeric_limits<float>::infinity());
     const auto vertex = [&](int polygon, int index, int parent) {
         const Point &p = polygons[polygon][index];
         const float walked = nodes[parent].walked + distance(nodes[parent].pos, p);
-        if (walked >= best[polygon][index]) return;
+        if (walked >= best[polygon][index]) return -1;
         best[polygon][index] = walked;
         nodes.push_back({p,polygon,index,parent,walked});
         queue.push({walked + distance(p,goal), int(nodes.size()-1)});
+        return int(nodes.size()-1);
     };
     while (!queue.empty()) {
         const int index = queue.top().node;
@@ -115,8 +117,16 @@ inline std::vector<LocalPathPoint> localExteriorPath(LocalPathPoint start, Local
             cost = -1;
         }
         const Contact hit = firstContact(current.pos, goal, polygons);
-        if (hit.polygon < 0) {
-            std::vector<Point> reverse{goal};
+        bool reached=false;
+        if (target) {
+            const auto &b=target->bounds;
+            const float dx=std::max({0.f,b[0]-current.pos[0],current.pos[0]-b[2]});
+            const float dy=std::max({0.f,b[1]-current.pos[1],current.pos[1]-b[3]});
+            reached=std::hypot(dx,dy)<=moverRadius+target->range+.0001f;
+        }
+        if (reached || hit.polygon < 0) {
+            std::vector<Point> reverse;
+            if (!reached) reverse.push_back(goal);
             for (int i = index; i >= 0; i = nodes[i].parent) reverse.push_back(nodes[i].pos);
             // 4ac650 edits the parent chain in place, beginning at the goal.
             for (size_t i = 0; i+2 < reverse.size();) {
@@ -126,21 +136,39 @@ inline std::vector<LocalPathPoint> localExteriorPath(LocalPathPoint start, Local
             }
             return {reverse.rbegin()+1, reverse.rend()};
         }
-        if (current.vertex >= 0) {
-            const int count = int(polygons[current.polygon].size());
-            vertex(current.polygon,(current.vertex+count-1)%count,index);
-            vertex(current.polygon,(current.vertex+1)%count,index);
-        }
         if (hit.edge >= 0 && hit.polygon != current.polygon) {
             const Point impact{
                 float(current.pos[0] + hit.entry*(double(goal[0])-current.pos[0])),
                 float(current.pos[1] + hit.entry*(double(goal[1])-current.pos[1]))};
             const int contact = int(nodes.size());
             nodes.push_back({impact,hit.polygon,-1,index,current.walked+distance(current.pos,impact)});
-            vertex(hit.polygon,hit.edge,contact);
-            vertex(hit.polygon,(hit.edge+1)%int(polygons[hit.polygon].size()),contact);
+            // On the first contact with a polygon, 4ab938/4ab96c enqueue
+            // half its perimeter in each direction. A vertex cannot extend
+            // its own walk past the opposite side on a later update.
+            const int count=int(polygons[hit.polygon].size());
+            int left=contact,right=contact,lv=hit.edge,rv=(hit.edge+1)%count;
+            for(int step=0;step<count/2;++step) {
+                if(left>=0) left=vertex(hit.polygon,lv,left);
+                if(right>=0) right=vertex(hit.polygon,rv,right);
+                lv=(lv+count-1)%count;
+                rv=(rv+1)%count;
+            }
+            if(count%2 && (left>=0 || right>=0)) {
+                const int parent=left<0 || (right>=0 && nodes[right].walked<=nodes[left].walked) ? right : left;
+                vertex(hit.polygon,lv,parent);
+            }
         }
     }
     return {};
+}
+// 4aaa20 searches obstacle boundaries from outside. Both endpoints must be
+// outside the expanded polygons; blocked-goal and partial paths use other branches.
+inline std::vector<LocalPathPoint> localExteriorPath(LocalPathPoint start, LocalPathPoint goal,
+        float moverRadius, const std::vector<LocalPathRect> &bounds) {
+    using namespace local_exterior;
+    if (start==goal || moverRadius<=0) return {};
+    const auto polygons=buildHulls(bounds,moverRadius);
+    if (firstContact(start,start,polygons).polygon>=0 || firstContact(goal,goal,polygons).polygon>=0) return {};
+    return localExteriorSearch(start,goal,moverRadius,bounds,polygons);
 }
 } // namespace swgb

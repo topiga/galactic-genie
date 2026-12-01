@@ -68,6 +68,16 @@ static void localObjectApproachChecks() {
            .2f, 1.5f, {45,11,49,15}, waitingCrowd,
            {{48.372955f,10.064812f},{49.472954f,10.064812f},
             {50.554657f,10.425130f},{50.554657f,11.525130f}});
+    // The hull of the Command Center, tree, hunter and livestock surrounds
+    // this origin. The left-hand exit reaches the opposite building face.
+    verify({46.683537f,10.419717f}, {49.397041f,13.479408f}, actor(49.397041f,13.479408f,.35f),
+           .2f, 1.5f, {45,11,49,15},
+           {actor(48.922955f,10.614812f,.35f),actor(48.853324f,10.039423f,.2f),
+            {47,9,48,10},{45,11,49,15}},
+           {{44.8f,10.799f},{44.8f,15.2f},{49.2f,15.2f}});
+    const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
+    check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
+          "Merged convex footprints absorb a covered object and preserve a separate corner");
     const auto blocked = localObjectApproachPath({5,5}, {6,6}, {0,0,10,10}, .2f,
                                                   {{4,4,7,7}}, {5.9f,5.9f,6.1f,6.1f});
     check(blocked.exhausted && blocked.path.empty(), "A fully covered escape ring exhausts the search");
