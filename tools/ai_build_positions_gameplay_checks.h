@@ -21,6 +21,21 @@
         check(game.loadAiSourceForTesting(2,"placement-registry","",{},&error),error.c_str());
         for(int type=0;type<4;++type)game.setResourceForTesting(2,type,1000);
     };
+    {
+        auto field=scenario;
+        field.units.clear();
+        check(game.initScenario(field,&error),error.c_str());
+        const auto builder=game.spawnObjectForTesting(1,83,2,7.5f,14.5f);
+        check(builder && game.spawnObjectForTesting(0,350,0,6.5f,14.5f) &&
+              game.spawnFoundationForTesting(1,70,2,4,16,{builder}),"Place a tree on the prefab approach");
+        bool reachedCorner=false;
+        for (int step=0;step<60;++step) {
+            game.update(.075f,{});
+            const auto pos=game.objectPosition(builder);
+            reachedCorner |= std::hypot(pos[0]-7.2f,pos[1]-15.2f)<.00001f;
+        }
+        check(reachedCorner,"The builder reaches the expanded tree corner before turning toward its prefab");
+    }
     reset();const auto home=game.objectPosition(1);
     check(count(2)==1 && status(2,109,home[0],home[1])==1,
           "Scenario admission registers the owned building class, not worker or troop classes");

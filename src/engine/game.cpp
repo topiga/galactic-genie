@@ -17643,7 +17643,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
-            const bool correctedLeg=exploreLeg || ((footprintContact || pursuingLivestock) && o.pathIndex+1<o.path.size());
+            const bool correctedLeg=exploreLeg || ((footprintContact || pursuingLivestock || o.constructionTargetId) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
             if (correctedLeg && dist>step && step>0 && dist<=2.f*step) {
@@ -18002,7 +18002,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool predictedContact=footprintContact && staticOk && !blocker &&
                     o.pathIndex+1==o.path.size() && dist<=2.f*step;
                 if (predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
-                    (!exploreLeg && !footprintContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
+                    (!correctedLeg && !footprintContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
                     o.pathIndex++;
