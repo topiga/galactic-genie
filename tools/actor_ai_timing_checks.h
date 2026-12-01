@@ -92,6 +92,27 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(tookBend,"A wildlife path includes the original bend before reaching its stationary neighbor");
     }
+    {
+        swgb::Game field(assets);
+        std::string error;
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto walker=field.spawnObjectForTesting(0,1249,0,12.5f,18.5f);
+        const std::array<std::array<float,2>,4> animals{{{12.5f,10.5f},{14.5f,13.5f},{11.5f,12.5f},{11.5f,13.5f}}};
+        for (auto point:animals) field.spawnObjectForTesting(0,1365,0,point[1],32.f-point[0]);
+        field.spawnObjectForTesting(0,1249,0,9.5f,21.5f);
+        check(field.queueTacticalMoveForTesting(walker,10.5f,19.5f,.5f),"Start wildlife moving to an occupied point");
+        bool tookCorner=false;
+        for (int tick=0;tick<24;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker)
+                tookCorner|=std::hypot(m.waypointX-11.3f,m.waypointY-18.7f)<.001f;
+        }
+        const auto stop=field.objectPosition(walker);
+        check(tookCorner && std::hypot(stop[0]-11.36722f,stop[1]-18.68880f)<.001f,
+              "Wildlife stops in range while approaching the reachable corner of an occupied point");
+    }
     swgb::ScenarioUnit troop;troop.unitId=329;troop.player=1;troop.spawnId=1;troop.state=2;troop.x=10;troop.y=10;
     scenario.units={troop};scenario.nextUnitId=2;
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());

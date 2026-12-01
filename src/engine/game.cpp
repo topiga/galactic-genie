@@ -3046,10 +3046,72 @@ void Game::yieldMovingPeer(Object &peer,uint32_t mover) {
     peer.waypointResumeAt=gameTime_+.5;
 }
 
+void Game::refineWildlifePointPath(Object &object,std::array<float,2> to) {
+    const LocalPathPoint start{mapSize_-object.y,object.x},goal{mapSize_-to[1],to[0]};
+    const float radius=object.unit->collisionSize[0];
+    const auto tiles=localPathTiles(start,goal,mapSize_);
+    const auto bounds=localObstacleBounds(object,tiles,true);
+    if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
+        return localRectSegmentClear(start,goal,box,radius*.5f);
+    })) return;
+    auto &action=object.tacticalMovement;
+    std::vector<LocalPathPoint> route;
+    const auto *occupied=unitBlockerAt(object,to[0],to[1]);
+    if (occupied && occupied->state==State::Idle) {
+        const auto &half=occupied->unit->collisionSize;
+        const float cx=mapSize_-occupied->y,cy=occupied->x;
+        const LocalRangeTarget target{{cx-half[1],cy-half[0],cx+half[1],cy+half[0]},action.range};
+        if (localRectContains(target.bounds,goal)) {
+            const auto hulls=local_exterior::buildHulls(bounds,radius);
+            if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull){return localHullContains(hull,start);}))
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},&target,true);
+            if (!route.empty()) action.bypassPeer=occupied->spawnId;
+        }
+    }
+    if (route.empty()) {
+        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+            const std::array<float,2> waypoint{(*side)[1],mapSize_-(*side)[0]};
+            if (segmentClear(object,object.x,object.y,waypoint[0],waypoint[1]) &&
+                segmentClear(object,waypoint[0],waypoint[1],to[0],to[1])) {
+                for (auto index:mobileObjectIndices_) {
+                    const auto &peer=objects_[index];
+                    if (&peer==&object || !peer.active || peer.hidden || peer.state!=State::Idle ||
+                        isAirUnit(peer)!=isAirUnit(object)) continue;
+                    const float x=mapSize_-peer.y,y=peer.x;
+                    const auto &half=peer.unit->collisionSize;
+                    if (localRectSegmentClear(start,goal,{x-half[1],y-half[0],x+half[1],y+half[0]},radius*.5f))
+                        continue;
+                    object.path.insert(object.path.begin(),waypoint);
+                    action.bypassPeer=peer.spawnId;
+                    return;
+                }
+            }
+        }
+        // A waypoint in the merged hull is reached by searching back out of it.
+        auto approach=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr);
+        if (!approach.empty()) {
+            object.path=std::move(approach);
+            action.rangePath=true;
+            return;
+        }
+        route=localExteriorPath(start,goal,radius,bounds);
+        if (route.empty()) return;
+    }
+    std::array<float,2> previous{object.x,object.y};
+    for (auto &point:route) {
+        point={point[1],mapSize_-point[0]};
+        if (!segmentClear(object,previous[0],previous[1],point[0],point[1],nullptr,nullptr,SegmentBounds::Local)) return;
+        previous=point;
+    }
+    object.path=std::move(route);
+    action.rangePath=true;
+}
+
 // A covered region waypoint can terminate on the blocking actor's reachable face.
 bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const Object &peer) {
     if (mover.pathIndex>=mover.path.size()) return false;
-    const auto to=mover.path[mover.pathIndex];
+    const auto to=mover.tacticalMovement.present ?
+        std::array<float,2>{mover.tacticalMovement.destinationX,mover.tacticalMovement.destinationY}:mover.path[mover.pathIndex];
     if (std::hypot(from[0]-to[0],from[1]-to[1])>10.f) return false;
     const auto &half=peer.unit->collisionSize;
     const bool covered=localRectContains({peer.x-half[0],peer.y-half[1],peer.x+half[0],peer.y+half[1]},to);
@@ -3059,7 +3121,8 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
     auto route=localContactPath(mover,from,to,covered ? &peer : nullptr,action.present ? action.range : 0.f,
                                 {uint32_t(&peer-objects_.data())},nullptr);
     if (route.empty()) return false;
-    auto insertion=mover.path.erase(mover.path.begin()+mover.pathIndex);
+    auto current=mover.path.begin()+mover.pathIndex;
+    auto insertion=mover.path.erase(current,action.present ? mover.path.end() : current+1);
     mover.path.insert(insertion,route.begin(),route.end());
     if (action.present) {
         action.bypassPeer=peer.spawnId;
@@ -13336,6 +13399,9 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                 if (&other == &object || !other.active || other.hidden ||
                     isAirUnit(other) != air)
                     continue;
+                // Stationary actors already contributed their bounds to the local path.
+                if (object.tacticalMovement.rangePath && other.state!=State::Walk &&
+                    other.lastWaypointMoveAt<=object.pathCreatedAt) continue;
                 // The original only treats units that moved since the path
                 // was planned as blockers (0x4a47b0); settled co-workers on
                 // the same target are walked through rather than jammed on.
@@ -14502,31 +14568,8 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         (!clearPoint || object.moveBestDistance>5.f) && installExplorePath(object,targetX,targetY,!openPoint);
     if (!explorePath && clearPoint) {
         object.path.assign(1, {targetX, targetY});
-        if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&
-            object.moveBestDistance<=10.f) {
-            const LocalPathPoint start{mapSize_-object.y,object.x},goal{mapSize_-targetY,targetX};
-            const float radius=object.unit->collisionSize[0];
-            const auto tiles=localPathTiles(start,goal,mapSize_);
-            const auto bounds=localObstacleBounds(object,tiles,true);
-            if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
-                const std::array<float,2> waypoint{(*side)[1],mapSize_-(*side)[0]};
-                if (segmentClear(object,object.x,object.y,waypoint[0],waypoint[1]) &&
-                    segmentClear(object,waypoint[0],waypoint[1],targetX,targetY)) {
-                    for (auto index:mobileObjectIndices_) {
-                        const auto &peer=objects_[index];
-                        if (&peer==&object || !peer.active || peer.hidden || peer.state!=State::Idle ||
-                            isAirUnit(peer)!=isAirUnit(object)) continue;
-                        const float x=mapSize_-peer.y,y=peer.x;
-                        const auto &half=peer.unit->collisionSize;
-                        if (localRectSegmentClear(start,goal,{x-half[1],y-half[0],x+half[1],y+half[0]},radius*.5f))
-                            continue;
-                        object.path.insert(object.path.begin(),waypoint);
-                        object.tacticalMovement.bypassPeer=peer.spawnId;
-                        break;
-                    }
-                }
-            }
-        }
+        if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present && object.moveBestDistance<=10.f)
+            refineWildlifePointPath(object,{targetX,targetY});
     } else if (!explorePath && !findPath(object,targetX,targetY,object.path,goalObject,clearance)) {
         object.path.clear();
     }
@@ -17749,7 +17792,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
         // A peer that has yet to update spends its first delay interval on
         // the issuing frame, while integrating the already-admitted step.
-        if (gatherApproach && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
+        if ((gatherApproach || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
             o.waypointYieldStage==Object::YieldStage::Waiting)
             o.waypointResumeAt-=dt;
         if (o.waypointYieldTo && gameTime_ != o.waypointYieldAt) {
@@ -17764,8 +17807,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (goal && beginGatherContactApproach(o,*goal,o.resourcePreparationState,o.pathGoalClearance))
                         return false;
                 }
-                if (o.tacticalMovement.present && yieldedTo && o.waypointYieldStage==Object::YieldStage::HoldThroughResume)
-                    refineMobileContactLeg(o,{o.x,o.y},*yieldedTo);
+                if (o.tacticalMovement.present && yieldedTo && o.pathIndex<o.path.size()) {
+                    const auto end=o.path[o.pathIndex];
+                    const float dx=end[0]-o.x,dy=end[1]-o.y,length=std::hypot(dx,dy);
+                    if (length>0.f) {
+                        const float scale=std::min(1.f,modifiedUnitAttribute(o,5,o.unit->speed)*dt/length);
+                        const auto &a=o.unit->collisionSize,&b=yieldedTo->unit->collisionSize;
+                        if (std::abs(o.x+dx*scale-yieldedTo->x)<a[0]+b[0] &&
+                            std::abs(o.y+dy*scale-yieldedTo->y)<a[1]+b[1])
+                            refineMobileContactLeg(o,{o.x,o.y},*yieldedTo);
+                    }
+                    return false;
+                }
                 if (o.waypointYieldStage==Object::YieldStage::HoldThroughResume) {
                     if ((herdContact || buildingRegion) && !o.retainedRegionGoals.empty() && o.pathIndex<o.path.size()) {
                         const auto next=o.path[o.pathIndex];
@@ -17922,7 +17975,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
-            const bool correctedLeg=exploreLeg || ((footprintContact || gatherContact || pursuingLivestock || o.constructionTargetId) && o.pathIndex+1<o.path.size());
+            const bool correctedLeg=exploreLeg || ((footprintContact || gatherContact || pursuingLivestock ||
+                o.constructionTargetId || o.tacticalMovement.rangePath) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
             if (correctedLeg && dist>step && step>0 && dist<=2.f*step) {
@@ -18172,6 +18226,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (o.attackTargetId && staticOk && !blocker && dist > 0 && step > 0)
                     o.attackStallTime = 0;
                 if (nextX != o.x || nextY != o.y) o.lastWaypointMoveAt = gameTime_;
+                if (o.player==0 && o.tacticalMovement.present && o.unit->cls==60 && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step) {
+                    const float ax=nextX+nextX-o.x,ay=nextY+nextY-o.y;
+                    for (auto index:mobileObjectIndices_) {
+                        auto &peer=objects_[index];
+                        if (&peer==&o || !peer.active || peer.hidden || peer.state!=State::Walk ||
+                            peer.lastWaypointMoveAt<=o.pathCreatedAt || isAirUnit(o)!=isAirUnit(peer)) continue;
+                        const auto &a=o.unit->collisionSize,&b=peer.unit->collisionSize;
+                        if (std::abs(ax-peer.x)>=a[0]+b[0] || std::abs(ay-peer.y)>=a[1]+b[1]) continue;
+                        if (peer.spawnId>o.spawnId && !peer.waypointYieldTo) yieldMovingPeer(peer,o.spawnId);
+                        if (refineMobileContactLeg(o,{nextX,nextY},peer)) break;
+                    }
+                }
                 if (explorePoint && !blocker && dist > step && scale > 0) {
                     // 4a5c47 delays newly moved, higher-ID blockers on the scout's next step.
                     const float aheadX = nextX + (nextX - o.x), aheadY = nextY + (nextY - o.y);

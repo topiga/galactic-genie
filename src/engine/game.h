@@ -1411,6 +1411,7 @@ private:
                                            std::array<float,2> turn,std::array<float,2> to) const;
     bool findLocalExplorePath(const Object &scout,float targetX,float targetY,
                               std::vector<std::array<float,2>> &path) const;
+    void refineWildlifePointPath(Object &object,std::array<float,2> to);
     bool refineMobileContactLeg(Object &mover,std::array<float,2> from,const Object &peer);
     void clipOccupiedExploreWaypoint(Object &scout);
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
