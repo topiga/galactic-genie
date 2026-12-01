@@ -330,9 +330,9 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
     }
     if (originExits) return {};
     if (reverse) return localGoalFaceContact(start, goal, *goalObject, radius, hull, exits, clear);
-    // When every ray hits a face and the open list empties, 4aaa20 returns
-    // status 3. An open tile in a different gap still needs the tile solver.
-    if (target && !reached) return {{}, open.empty()};
+    // 4abe40 retains the closest visited point when the requested region
+    // waypoint lies behind a blocked face. An unexpanded origin has no route.
+    if (target && !reached && best==0) return {{}, open.empty()};
     if (!buried && !target) return {{}, open.empty()};
     std::vector<LocalPathPoint> route;
     for (int n = best; n > 0;) {

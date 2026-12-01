@@ -93,6 +93,12 @@ static void localObjectApproachChecks() {
     verify({47.171530f,8.843063f},{47,13},{45,11,49,15},.2f,0.f,{45,11,49,15},
            {actor(46.744736f,9.189438f,.2f),{47,9,48,10}},
            {{46.344736f,8.78844f},{46.344736f,9.589439f},{47,10.8f}});
+    // The foundation is beyond this regional waypoint. Two stationary herd
+    // animals block the waypoint, leaving a two-turn partial approach.
+    verify({48.0782967f,15.397995f},{47.5f,15.5f},{36,11,38,13},.2f,.1f,{45,13,49,15},
+           {{45,11,49,15},actor(49.34555f,13.46911f,.35f),actor(47.2321205f,16.1467152f,.35f),
+            actor(47.4794083f,15.3970394f,.35f)},
+           {{48.0294075f,15.94704f},{47.7821198f,15.94704f}});
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");
