@@ -210,6 +210,29 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             if (tick==135) check(pose!=held,"The follower moves along its new tangent on the next turn");
         }
     }
+    {
+        swgb::Game herd(assets);
+        check(herd.initScenario(scenario,&error) && herd.loadAiSourceForTesting(2,"depot","",{},&error),
+              "Start a herd with one member obstructing its depot approach");
+        const auto peer=herd.spawnObjectForTesting(0,833,0,23.5f,16.2f);
+        const auto animal=herd.spawnObjectForTesting(0,833,0,22.5f,17.5f);
+        herd.spawnObjectForTesting(1,109,2,13,17);
+        herd.spawnObjectForTesting(0,350,0,19.5f,17.5f);
+        herd.spawnObjectForTesting(1,550,2,24.5f,17.5f);
+        std::array<float,2> held{};
+        for (int tick=0;tick<=181;++tick) {
+            herd.update(.075f,{});
+            const auto pose=herd.objectPosition(animal);
+            if (tick==172) {
+                held=pose;
+                check(std::hypot(pose[0]-16.146715f,pose[1]-16.767879f)<.001f,
+                      "The partial depot approach reaches its last clear hull exit");
+            }
+            if (tick>172 && tick<=179) check(pose==held,"Partial route retries preserve the animal's position");
+            if (tick==179) check(herd.issuePointMoveForTesting(peer,2,2),"Move the obstructing animal away");
+            if (tick==181) check(pose!=held,"The original movement child resumes when space opens");
+        }
+    }
     for (bool stopPeer : {false,true}) {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());

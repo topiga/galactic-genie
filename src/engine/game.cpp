@@ -3174,7 +3174,7 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
 }
 
 // After integration 4a5b19 checks the next prediction against actors that moved since planning.
-bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY) {
+bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry) {
     if (mover.retainedRegionGoals.empty()) return false;
     std::vector<uint32_t> contacts;
     for (auto index:mobileObjectIndices_) {
@@ -3188,7 +3188,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         if (peer.spawnId>mover.spawnId && peer.state==State::Walk) yieldMovingPeer(peer,mover.spawnId);
     }
     mover.regionStepAdmitted=contacts.empty();
-    if (contacts.empty()) return false;
+    if (contacts.empty() && !retry) return false;
     const bool toFoundation=mover.constructionTargetId && mover.constructionTargetId==mover.pathGoalId;
     const auto *targetObject=findObject(mover.pathGoalId);
     if (!targetObject) return false;
@@ -3206,13 +3206,18 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
         if (path.empty() && !segmentClear(mover,x,y,goal[0],goal[1],nullptr,targetObject,SegmentBounds::Local)) return false;
     }
+    if (retry && (path.empty() || std::hypot(path.back()[0]-x,path.back()[1]-y)<.001f)) return false;
     if (path.empty()) path.push_back(goal);
+    // A partial leg ending outside the target footprint leaves the movement child active.
+    const bool outsideTarget=std::abs(path.back()[0]-target[0])>half[0] || std::abs(path.back()[1]-target[1])>half[1];
+    const bool partialHerd=!toFoundation && path.back()!=goal && outsideTarget;
+    mover.regionRetryAt=partialHerd ? 0.f : -1.f;
     if (path.back()==goal || (toFoundation && mover.retainedRegionGoals.size()>1)) {
         // A partial local route consumes its regional waypoint at the closest reachable point.
         mover.retainedRegionGoals.front()=path.back();
         path.insert(path.end(),mover.retainedRegionGoals.begin()+1,mover.retainedRegionGoals.end());
     }
-    if (!toFoundation || path.back()!=target) path.push_back(target);
+    if (!partialHerd && (!toFoundation || path.back()!=target)) path.push_back(target);
     if (!toFoundation) {
         for (size_t i=0;i<path.size();++i) {
             const auto next=path[i];
@@ -14559,6 +14564,7 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
     object.explorationPeerRetry = false;
     object.retainedRegionGoals.clear();
     object.regionStepAdmitted=false;
+    object.regionRetryAt=-1.f;
     object.herdMove = Object::HerdMove::None;
     if(object.pointMovement.present)object.pointMovement.status=GenieMovementStatus::Active;
     if(object.explorationChild.present)object.explorationChild.status=GenieMovementStatus::Active;
@@ -17862,6 +17868,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
             return false;
+        const auto retryRegion=[&] {
+            o.regionRetryAt=gameTime_+.25f;
+            replanRegionLeg(o,o.x,o.y,o.x,o.y,true);
+        };
+        if (herdContact && o.regionRetryAt>=0.f && o.pathIndex>=o.path.size()) {
+            if (gameTime_>=o.regionRetryAt) retryRegion();
+            return false;
+        }
         const bool yieldingPrediction=o.waypointYieldTo && gameTime_!=o.waypointYieldAt &&
             o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
         // A peer that has yet to update spends its first delay interval on
@@ -18049,7 +18063,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
-            const bool correctedLeg=exploreLeg || ((footprintContact || gatherContact || pursuingLivestock ||
+            const bool correctedLeg=exploreLeg || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
                 o.constructionTargetId || o.tacticalMovement.rangePath) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
@@ -18177,7 +18191,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 blocker = nullptr;
             if (staticOk && !blocker) {
                 // 4a5b87 consumes a final step into the target alone without applying its velocity.
-                if (footprintContact && o.pathIndex+1==o.path.size() && (dist<step || hitGoal)) {
+                if (footprintContact && o.regionRetryAt<0.f && o.pathIndex+1==o.path.size() && (dist<step || hitGoal)) {
                     nextX=o.x;
                     nextY=o.y;
                 }
@@ -18443,7 +18457,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // Reached (or passed) the waypoint.
                 const float wx = waypoint[0] - o.x, wy = waypoint[1] - o.y;
                 if (correctedLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
-                const bool predictedContact=footprintContact && staticOk && !blocker &&
+                const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
                     o.pathIndex+1==o.path.size() && dist<=2.f*step;
                 const auto *gatherGoal=gatherContact ? findObject(o.pathGoalId) : nullptr;
                 const bool nextHitsTarget=gatherGoal && o.pathGoalClearance==0.f && dist>step &&
@@ -18498,6 +18512,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         refineExploreWaypoint(o);
                     }
                     if (o.pathIndex >= o.path.size()) {
+                        if (herdContact && o.regionRetryAt>=0.f) {
+                            retryRegion();
+                            return false;
+                        }
                         const bool marching =
                             o.marchGroupId != 0 &&
                             o.moveGoalActive;

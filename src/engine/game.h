@@ -1092,6 +1092,7 @@ private:
         HerdMove herdMove = HerdMove::None;
         std::vector<std::array<float,2>> retainedRegionGoals;
         bool regionStepAdmitted = false;
+        float regionRetryAt = -1.f;
         bool movingObstruction = false;
         float herdCheckRemaining = 0.f;
         bool herdActionInstalled = false;
@@ -1433,7 +1434,7 @@ private:
     bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
     bool admitSharedDepotStep(Object &animal,float x,float y);
     bool refineFoundationRegionLeg(Object &worker);
-    bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY);
+    bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY,bool retry=false);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
