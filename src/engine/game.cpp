@@ -10316,7 +10316,7 @@ Game::Object *Game::createFoundation(const dat::Unit &unit, int player, float x,
     const auto *standing = assets_.dat().graphic(master.standingGraphic[0]);
     // 5531a0 creates the standing facet and sprite before the building's base action timers.
     if (standing && master.cls==18 && master.projectileUnitId<0 && master.secondaryProjectileUnit<0 &&
-        standing->angleCount==1 && standing->sequenceType==6) {
+        standing->angleCount==1) {
         genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
         building->idleAcquisition.initializeBase(legacyRandomState_);
     }

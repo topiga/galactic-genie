@@ -179,6 +179,21 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(tookCorner,"A point inside a tree's footprint resolves to the reachable forest corner");
     }
+    {
+        swgb::Game field(assets);
+        std::string error;
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        check(field.initScenario(clearing,&error),error.c_str());
+        // The Windows Food Processing Center has no randomized standing facet.
+        for (int id:{68,562}) {
+            field.seedLegacyRandomForTesting(0x7749u);
+            const auto depot=field.spawnFoundationForTesting(1,id,1,id==68 ? 8.f : 20.f,12.f,{});
+            check(depot && field.legacyRandomForTesting()==0xc57252a2u &&
+                  field.idleRandomFieldsForTesting(depot)==std::array<uint32_t,3>{455,1028,0},
+                  "Economic foundations install the three original base-controller draws before a builder moves");
+        }
+    }
     swgb::ScenarioUnit troop;troop.unitId=329;troop.player=1;troop.spawnId=1;troop.state=2;troop.x=10;troop.y=10;
     scenario.units={troop};scenario.nextUnitId=2;
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());
