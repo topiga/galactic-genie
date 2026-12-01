@@ -17644,18 +17644,29 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
-        const bool gatherContact=buildingRegion || o.resourcePreparationState==kGatherDeliveryApproach ||
+        const bool gatherApproach=o.resourcePreparationState==kGatherDeliveryApproach ||
             o.resourcePreparationState==kGatherReturnApproach;
+        const bool gatherContact=buildingRegion || gatherApproach;
         const bool footprintContact=herdContact || o.resourcePreparationState==kCarcassRegionApproach;
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
             return false;
+        // A peer that has yet to update spends its first delay interval on
+        // the issuing frame, while integrating the already-admitted step.
+        if (gatherApproach && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
+            o.waypointYieldStage==Object::YieldStage::Waiting)
+            o.waypointResumeAt-=dt;
         if (o.waypointYieldTo && gameTime_ != o.waypointYieldAt) {
             if (o.waypointYieldStage==Object::YieldStage::IntegratePrediction) {
                 o.waypointYieldStage=Object::YieldStage::HoldThroughResume;
             } else {
                 if (gameTime_<o.waypointResumeAt) return false;
                 o.waypointYieldTo=0;
+                if (gatherApproach) {
+                    const Object *goal=findObject(o.pathGoalId);
+                    if (goal && beginGatherContactApproach(o,*goal,o.resourcePreparationState,o.pathGoalClearance))
+                        return false;
+                }
                 if (o.waypointYieldStage==Object::YieldStage::HoldThroughResume) {
                     if ((herdContact || buildingRegion) && !o.retainedRegionGoals.empty() && o.pathIndex<o.path.size()) {
                         const auto next=o.path[o.pathIndex];

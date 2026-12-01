@@ -235,7 +235,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int tick=0;tick<7;++tick) game.update(.075f,{});
         const auto foundation=game.spawnFoundationForTesting(1,70,1,16,9,{builder});
         check(foundation,"Place a foundation beyond the occupied Command Center");
-        for (int tick=0;tick<=311;++tick) {
+        for (int tick=0;tick<=304;++tick) {
             game.update(.075f,{});
             const auto pos=game.objectPosition(builder);
             if (tick==54) {
@@ -244,11 +244,18 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
                       std::hypot(32.f-other[1]-9.8f,other[0]-9.93999f)<.001f,
                       "Builder follows the new exterior corner while the incoming collector yields");
             }
-            if (tick>=308) {
+            if (tick==56 || tick==57) {
+                const auto other=game.objectPosition(collector);
+                const std::array<float,2> expected=tick==56 ? std::array<float,2>{9.8f,9.93999f} :
+                                                             std::array<float,2>{9.85348f,9.91279f};
+                check(std::hypot(32.f-other[1]-expected[0],other[0]-expected[1])<.001f,
+                      "Collector waits through the replan and resumes directly toward the carcass");
+            }
+            if (tick>=301) {
                 const std::array<int,4> graphic{7085,7066,10334,10334};
                 check(std::hypot(32.f-pos[1]-21.73003f,pos[0]-15.31617f)<.001f &&
-                      game.objectGraphicForTesting(builder)==graphic[tick-308] &&
-                      game.objectHitPoints(foundation)==(tick==311?4.f:1.f),
+                      game.objectGraphicForTesting(builder)==graphic[tick-301] &&
+                      game.objectHitPoints(foundation)==(tick==304?4.f:1.f),
                       "Builder arrives, stands, selects the construction graphic, then credits work");
             }
         }
