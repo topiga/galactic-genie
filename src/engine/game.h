@@ -1400,6 +1400,8 @@ private:
                               std::vector<std::array<float,2>> &path) const;
     void clipOccupiedExploreWaypoint(Object &scout);
     bool installExplorePath(Object &scout,float targetX,float targetY);
+    std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
+        std::array<int,4> tiles, bool includeMobile, float margin=0.f) const;
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);

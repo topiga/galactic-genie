@@ -24,6 +24,7 @@
 #include "rms_map.h"
 #include "rms_walls.h"
 #include "local_obstacle_pocket.h"
+#include "local_exterior_path.h"
 #include "local_obstacle_path.h"
 #include "font_atlas.h"
 #include "sight_stencils.h"
@@ -2977,6 +2978,12 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
     return true;
 }
 
+// 4aaa20 searches two tiles beyond the endpoint rectangle in original map coordinates.
+static std::array<int,4> localPathTiles(LocalPathPoint start,LocalPathPoint goal,int size) {
+    return {std::max(0,int(std::min(start[0],goal[0]))-2),std::max(0,int(std::min(start[1],goal[1]))-2),
+            std::min(size-1,int(std::max(start[0],goal[0]))+2),std::min(size-1,int(std::max(start[1],goal[1]))+2)};
+}
+
 bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     using Point=std::array<float,2>;
     const bool shortRange=std::hypot(animal.x-home.x,animal.y-home.y)<=10.f;
@@ -2999,7 +3006,8 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (!sweptFootprint(a[0],a[1],b[0],b[1],home.x,home.y,halfX,halfY)) return false;
     }
     const float leg=std::hypot(path.back()[0]-animal.x,path.back()[1]-animal.y);
-    if (path.size()==2 && leg>10.f) {
+    const bool useTilePath=path.size()==2 && leg>10.f;
+    if (useTilePath) {
         const auto terminal=tiles.back();
         const auto &grid=coarsePathGrid(animal);
         const auto occupied=occupiedPathTiles(animal);
@@ -3015,6 +3023,22 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     } else {
         // Retained coarse legs, including the straight short child, precede the final home request.
         path.erase(path.begin());
+    }
+    if (!shortRange && !useTilePath && !path.empty()) {
+        const Point start{mapSize_-animal.y,animal.x},goal{mapSize_-path.front()[1],path.front()[0]};
+        const auto bounds=localObstacleBounds(animal,localPathTiles(start,goal,mapSize_),true);
+        const float radius=animal.unit->collisionSize[0];
+        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+            path.insert(path.begin(),{(*side)[1],mapSize_-(*side)[0]});
+        } else if (std::any_of(bounds.begin(),bounds.end(),[&](const auto &box) {
+            return !localRectSegmentClear(start,goal,box,radius*.5f);
+        })) {
+            auto bends=localExteriorPath(start,goal,radius,bounds);
+            if (bends.empty()) return false;
+            bends.pop_back(); // The retained coarse endpoint is already in the route.
+            for (auto &point:bends) point={point[1],mapSize_-point[0]};
+            path.insert(path.begin(),bends.begin(),bends.end());
+        }
     }
     path.push_back({home.x,home.y});
     bool treeBypass=false;
@@ -13861,17 +13885,23 @@ std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y
     return {x,y};
 }
 
-LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y) const {
-    const LocalPathPoint start{mapSize_-object.y,object.x}, goal{mapSize_-y,x};
-    const int left=std::max(0,int(std::min(start[0],goal[0]))-2);
-    const int top=std::max(0,int(std::min(start[1],goal[1]))-2);
-    const int right=std::min(mapSize_-1,int(std::max(start[0],goal[0]))+2);
-    const int bottom=std::min(mapSize_-1,int(std::max(start[1],goal[1]))+2);
-    const float radius=collisionRadius(object);
+std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
+        std::array<int,4> tiles,bool includeMobile,float margin) const {
     std::vector<uint32_t> indices;
+    const auto [left,top,right,bottom]=tiles;
     for (int row=top;row<=bottom;++row) for(int col=left;col<=right;++col) {
         const auto &cell=staticObstructionCells_[size_t(mapSize_-1-col)*mapSize_+row];
         indices.insert(indices.end(),cell.begin(),cell.end());
+    }
+    if (includeMobile) {
+        for (auto index:mobileObjectIndices_) {
+            const auto &peer=objects_[index];
+            if (&peer==&object || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
+                peer.unit->collisionSize[2]<=0 || isAirUnit(object)!=isAirUnit(peer)) continue;
+            if (peer.state==State::Walk && peer.lastWaypointMoveAt>peer.pathCreatedAt) continue;
+            const int col=int(mapSize_-peer.y),row=int(peer.x);
+            if (col>=left && col<=right && row>=top && row<=bottom) indices.push_back(index);
+        }
     }
     std::sort(indices.begin(),indices.end());
     indices.erase(std::unique(indices.begin(),indices.end()),indices.end());
@@ -13881,7 +13911,7 @@ LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y
         if (!other.active || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
         const float cx=mapSize_-other.y,cy=other.x;
         if(int(cx)<left || int(cx)>right || int(cy)<top || int(cy)>bottom) continue;
-        const float rx=radius+other.unit->collisionSize[1],ry=radius+other.unit->collisionSize[0];
+        const float rx=margin+other.unit->collisionSize[1],ry=margin+other.unit->collisionSize[0];
         rects.push_back({cx-rx,cy-ry,cx+rx,cy+ry});
     }
     // Original tile enumeration is row-major in original map coordinates.
@@ -13889,6 +13919,15 @@ LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y
         return std::pair{int((a[1]+a[3])*.5f),int((a[0]+a[2])*.5f)}<
                std::pair{int((b[1]+b[3])*.5f),int((b[0]+b[2])*.5f)};
     });
+    return rects;
+}
+
+LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y) const {
+    const LocalPathPoint start{mapSize_-object.y,object.x}, goal{mapSize_-y,x};
+    const auto tiles=localPathTiles(start,goal,mapSize_);
+    const auto [left,top,right,bottom]=tiles;
+    const float radius=collisionRadius(object);
+    const auto rects=localObstacleBounds(object,tiles,false,radius);
     const auto clear=[&](LocalPathPoint a,LocalPathPoint b) {
         return segmentClear(object,a[1],mapSize_-a[0],b[1],mapSize_-b[0]);
     };
