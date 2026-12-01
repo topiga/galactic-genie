@@ -3304,29 +3304,41 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
 
 bool Game::beginCarcassRegionApproach(Object &worker,const Object &carcass) {
     if (std::hypot(worker.x-carcass.x,worker.y-carcass.y)<=5.f) return false;
-    const auto &a=worker.unit->collisionSize, &b=carcass.unit->collisionSize;
     auto route=objectRegionWaypoints(worker,carcass,0.f);
+    if (route.size()<2) return false;
+    route.erase(route.begin());
+    return installCarcassRegionLeg(worker,carcass,std::move(route));
+}
+
+bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
+                                   std::vector<std::array<float,2>> goals) {
     using Point=std::array<float,2>;
-    // The zero-range movement child tests the target bounds with a .01 tile tolerance.
-    const Point target{carcass.x,carcass.y}, half{a[0]+b[0]+.01f,a[1]+b[1]+.01f};
-    for (size_t i=1;i<route.size();++i) {
-        const auto from=route[i-1], to=route[i];
-        const auto contact=footprintEntry(from,to,target,half);
-        if (contact) route[i]={from[0]+*contact*(to[0]-from[0]),from[1]+*contact*(to[1]-from[1])};
-        if (!segmentClear(worker,from[0],from[1],route[i][0],route[i][1],nullptr,&carcass,SegmentBounds::Local)) return false;
-        if (!contact) continue;
-        route.resize(i+1);
-        route.erase(route.begin());
-        if (!issueMove(worker,route.front()[0],route.front()[1]) || worker.state!=State::Walk) return false;
-        worker.path=std::move(route);
-        worker.pathGoalId=carcass.spawnId;
-        worker.pathGoalClearance=0.f;
-        worker.targetX=carcass.x;
-        worker.targetY=carcass.y;
-        worker.resourcePreparationState=kCarcassRegionApproach;
-        return true;
+    const auto &a=worker.unit->collisionSize, &b=carcass.unit->collisionSize;
+    const Point from{worker.x,worker.y}, target{carcass.x,carcass.y};
+    const Point half{a[0]+b[0]+.01f,a[1]+b[1]+.01f};
+    // Local collision checks use the actors present when this leg starts.
+    const Point goal=goals.front();
+    auto next=goal;
+    const auto contact=footprintEntry(from,goal,target,half);
+    if (contact) next={from[0]+*contact*(goal[0]-from[0]),from[1]+*contact*(goal[1]-from[1])};
+    if (!segmentClear(worker,from[0],from[1],next[0],next[1],nullptr,&carcass,SegmentBounds::Local)) {
+        if (goals.size()==1)
+            return beginGatherContactApproach(worker,carcass,kGatherReturnApproach,.1f);
+        return false;
     }
-    return false;
+    if (!issueMove(worker,next[0],next[1]) || worker.state!=State::Walk) return false;
+    if (contact) {
+        worker.path={next};
+    } else {
+        worker.path=goals;
+        worker.retainedRegionGoals=std::move(goals);
+    }
+    worker.pathGoalId=carcass.spawnId;
+    worker.pathGoalClearance=0.f;
+    worker.targetX=carcass.x;
+    worker.targetY=carcass.y;
+    worker.resourcePreparationState=kCarcassRegionApproach;
+    return true;
 }
 
 std::vector<std::array<float,2>> Game::localChasePath(const Object &worker,
@@ -18288,8 +18300,21 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
-                    if (!o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front())
+                    if (!o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front()) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
+                        if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {
+                            const auto *carcass=findObject(o.pathGoalId);
+                            if (!carcass || !installCarcassRegionLeg(o,*carcass,std::move(o.retainedRegionGoals))) {
+                                // Let the gather action request a new approach on its next update.
+                                o.path.clear();
+                                o.pathIndex=0;
+                                o.moveGoalActive=false;
+                                o.state=State::Idle;
+                                o.resourcePreparationState=0;
+                            }
+                            return false;
+                        }
+                    }
                     o.pathIndex++;
                     o.explorationWaypointSnap=false;
                     if (exploreLeg) {

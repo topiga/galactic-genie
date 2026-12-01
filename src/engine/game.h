@@ -1398,6 +1398,8 @@ private:
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range);
     bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
+    bool installCarcassRegionLeg(Object &worker,const Object &carcass,
+                                std::vector<std::array<float,2>> goals);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     std::optional<std::array<float,2>> localStaticBypass(const Object &mover,
         std::array<float,2> from, std::array<float,2> to) const;
