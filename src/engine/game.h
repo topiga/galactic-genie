@@ -1372,6 +1372,7 @@ private:
     int carryTypeForSite(const Object &worker) const;
     bool siteAcceptsType(const Object &worker, const Object &building, int type) const;
     bool hasCarry(const Object &worker) const;
+    void creditCarriedLoad(Object &worker);
     bool depositAt(Object &worker, const Object &building);
 
     bool retainCurrentTargetOnHit(const Object &object) const;

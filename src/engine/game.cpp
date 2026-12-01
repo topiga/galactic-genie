@@ -8264,20 +8264,24 @@ bool Game::siteAcceptsType(const Object &worker, const Object &building, int typ
     return gatherer && buildingAcceptsResource(building, *gatherer);
 }
 
+void Game::creditCarriedLoad(Object &worker) {
+    addResource(worker.player,worker.carriedResourceType,worker.carriedAmount);
+    // Original40585d credits raw cargo;405869 truncates only the AI delivery notification.
+    if(worker.player>0 && size_t(worker.player)<aiPlayers_.size() &&
+       std::isfinite(worker.carriedAmount) && double(worker.carriedAmount)<=INT32_MAX)
+        creditAiEconomicDelivery(aiPlayers_[size_t(worker.player)].economy.economicWorkers,
+            int32_t(worker.spawnId),worker.carriedResourceType,int32_t(worker.carriedAmount));
+    worker.carriedAmount = 0.0f;
+    worker.carriedResourceType = -1;
+}
+
 // Deposits the carried load and any stashed resources the building takes.
 // Returns true if anything was deposited.
 bool Game::depositAt(Object &worker, const Object &building) {
     bool deposited = false;
     if (worker.carriedAmount > 0.001f &&
         siteAcceptsType(worker, building, worker.carriedResourceType)) {
-        addResource(worker.player,worker.carriedResourceType,worker.carriedAmount);
-        // Original40585d credits raw cargo;405869 truncates only the AI delivery notification.
-        if(worker.player>0 && size_t(worker.player)<aiPlayers_.size() &&
-           std::isfinite(worker.carriedAmount) && double(worker.carriedAmount)<=INT32_MAX)
-            creditAiEconomicDelivery(aiPlayers_[size_t(worker.player)].economy.economicWorkers,
-                int32_t(worker.spawnId),worker.carriedResourceType,int32_t(worker.carriedAmount));
-        worker.carriedAmount = 0.0f;
-        worker.carriedResourceType = -1;
+        creditCarriedLoad(worker);
         deposited = true;
     }
     for (int type = 0; type < 4; type++)
@@ -19090,9 +19094,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto finishConstruction = [&](const FoundationCompletion &entry) {
         Object *building=findObject(entry.buildingId);
         if (!building || !building->active) return;
-        if (entry.phase==FoundationCompletion::FinishBuilding) {
-            finishFoundationAppearance(*building);
-        } else if (auto *worker=findObject(entry.workerId); worker && worker->constructionTargetId==building->spawnId) {
+        if (entry.phase==FoundationCompletion::FinishBuilding) finishFoundationAppearance(*building);
+        auto *worker=findObject(entry.workerId);
+        if (worker && worker->constructionTargetId==building->spawnId &&
+            worker->carriedResourceType>=0 && worker->carriedAmount>0.f) {
+            // Task 101 state 0xe0 credits the active load for these original masters (5665e6).
+            switch (building->unit->id) {
+            case 621: case 68: case 584: case 323: case 562: case 50:
+                creditCarriedLoad(*worker);
+                break;
+            }
+        }
+        if (entry.phase==FoundationCompletion::ReleaseWorker && worker && worker->constructionTargetId==building->spawnId) {
             if (worker->state==State::Build && worker->player>0 && !players_[size_t(worker->player-1)].human) {
                 // Computer task 101 enters state 3 with its target intact (566840, state e0).
                 const int previous=objectGraphic(*worker,*worker->unit);

@@ -125,6 +125,26 @@
         check(std::abs(next[0]-start[0]-dx) < .00001f && std::abs(next[1]-start[1]-dy) < .00001f,
               "Builder follows the centerline or turns around the tree corner");
     }
+    for (const int master : {68,562,70}) {
+        swgb::Scenario clearing;
+        clearing.map.width=clearing.map.height=32;
+        clearing.map.tiles.resize(32*32);
+        clearing.playerSlotCount=1;
+        clearing.players[0].active=clearing.players[0].human=true;
+        clearing.civilizations[0]=clearing.players[0].civilization=1;
+        clearing.nextUnitId=1;
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto builder=game.spawnObjectForTesting(1,83,1,16,16);
+        const auto site=game.spawnFoundationForTesting(1,master,1,18,18,{builder});
+        check(site && game.setWorkerCargoForTesting(builder,0,1.125f) &&
+              game.setConstructionProgressForTesting(site,.99f),"Place a builder with fractional food at a nearly finished site");
+        const auto food=game.resource(1,0);
+        for(int tick=0;tick<200 && game.underConstructionObjectCount()!=0;++tick)game.update(.075f,{});
+        const float credit=master==70 ? 0.f : 1.125f;
+        check(game.underConstructionObjectCount()==0 && game.resource(1,0)==food+credit &&
+              game.objectCarriedAmount(builder)==1.125f-credit,
+              "The finishing builder credits its current load exactly once at an original economic site");
+    }
     // Original 3,305 ms worker callback, starting at its incoming owner RNG.
     for (const auto &[civilization, building, expectedPhase] :
          {std::tuple{1,70,.35f}, {2,70,.8f}, {1,50,.8f}, {2,50,.6f}}) {
