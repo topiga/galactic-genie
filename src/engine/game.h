@@ -1399,7 +1399,7 @@ private:
     bool findLocalExplorePath(const Object &scout,float targetX,float targetY,
                               std::vector<std::array<float,2>> &path) const;
     void clipOccupiedExploreWaypoint(Object &scout);
-    bool installExplorePath(Object &scout,float targetX,float targetY);
+    bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
         std::array<int,4> tiles, bool includeMobile, float margin=0.f) const;
     bool installHerdRegionPath(Object &animal,const Object &home);
@@ -1416,7 +1416,7 @@ private:
     bool issueExplore(Object &object,float x,float y,bool force);
     void beginExploreMovement(Object &object, float x, float y);
     std::array<float,2> exploreMovementEndpoint(Object &object,float x,float y);
-    LocalPocketSearch searchExplorePocket(const Object &object,float x,float y) const;
+    LocalPocketSearch searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach = false) const;
     std::unordered_set<int> occupiedPathTiles(const Object &mover) const;
     bool finishBlockedExploreApproach(Object &object);
     void waitForExploreRetry(Object &object);

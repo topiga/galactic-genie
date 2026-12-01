@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "local_obstacle_path.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -49,13 +51,62 @@ struct LocalPocketSearch {
     bool exhausted = false;
 };
 
+struct LocalHullExit {
+    LocalPathPoint point;
+    int edge;
+};
+
+template <class SegmentClear>
+LocalPocketSearch localGoalFaceContact(LocalPathPoint start, LocalPathPoint goal, const LocalPathRect &goalObject,
+                                       float radius, const std::vector<LocalPathPoint> &hull,
+                                       const std::vector<LocalHullExit> &exits, SegmentClear clear) {
+    const auto distance = [](LocalPathPoint a, LocalPathPoint b) {
+        return std::hypot(a[0] - b[0], a[1] - b[1]);
+    };
+    if (exits.empty()) return {};
+    // 4ab8b8 splits the entry face at the direct ray, then enqueues the
+    // face vertices in both directions. Handle the direct approach when
+    // all the exits lie on this face; other faces require a polygon walk.
+    const int edge = exits.front().edge;
+    if (std::any_of(exits.begin(), exits.end(), [&](const LocalHullExit &exit) { return exit.edge != edge; })) return {};
+    const auto &a = hull[edge], &b = hull[(edge + hull.size() - 1) % hull.size()];
+    const auto side = [&](LocalPathPoint point) {
+        return (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0]);
+    };
+    const float origin = side(start), destination = side(goal);
+    if (origin > 0 || destination <= 0) return {};
+    const float t = origin / (origin - destination);
+    const LocalPathPoint contact{start[0] + t * (goal[0] - start[0]), start[1] + t * (goal[1] - start[1])};
+    if (distance(contact, a) + distance(contact, b) > distance(a, b) + .0001f) return {};
+    float lowest = std::numeric_limits<float>::max();
+    const LocalHullExit *chosen = nullptr;
+    for (const auto &exit : exits) {
+        const float cost = distance(contact, exit.point) + distance(exit.point, goal);
+        if (cost < lowest) {
+            lowest = cost;
+            chosen = &exit;
+        } else if (cost == lowest) {
+            chosen = nullptr;
+        }
+    }
+    if (!chosen || !clear(start, chosen->point)) return {};
+    // 551c60 measures from the candidate to the raw bounds of the first
+    // object registered at the destination. Contact finishes this leg.
+    const auto &end = chosen->point;
+    const float dx = std::max({0.f, goalObject[0] - end[0], end[0] - goalObject[2]});
+    const float dy = std::max({0.f, goalObject[1] - end[1], end[1] - goalObject[3]});
+    if (std::hypot(dx, dy) > radius + .0001f) return {};
+    return {{end}, false};
+}
+
 // 4abe40 retains the visited point nearest the requested goal. Rays may
 // land on a rectangle face or on the hull. 4ac650 then removes clear bends
 // beginning at the terminal end of the parent chain.
 template <class SegmentClear>
 LocalPocketSearch localObstaclePocketSearch(LocalPathPoint start, LocalPathPoint goal,
                                             const LocalPathRect &limits, float radius,
-                                            const std::vector<LocalPathRect> &obstacles, SegmentClear clear) {
+                                            const std::vector<LocalPathRect> &obstacles, SegmentClear clear,
+                                            const LocalPathRect *goalObject = nullptr) {
     // Restrict rays to the connected footprints surrounding the requested point.
     const auto contains = [](const LocalPathRect &r, LocalPathPoint p) {
         return p[0] > r[0] && p[0] < r[2] && p[1] > r[1] && p[1] < r[3];
@@ -98,7 +149,8 @@ LocalPocketSearch localObstaclePocketSearch(LocalPathPoint start, LocalPathPoint
         }
         return !hull.empty();
     };
-    if (!inside(start) || !inside(goal)) return {};
+    const bool reverse = goalObject && buried && !inside(start);
+    if (!inside(goal) || (!reverse && !inside(start)) || (goalObject && !reverse)) return {};
     const auto distance = [](LocalPathPoint a, LocalPathPoint b) {
         return std::hypot(a[0] - b[0], a[1] - b[1]);
     };
@@ -109,8 +161,25 @@ LocalPocketSearch localObstaclePocketSearch(LocalPathPoint start, LocalPathPoint
     };
     std::vector<Node> nodes{{start, 0, distance(start, goal), -1, -1, -1, -1}};
     std::vector<int> open{0}, closed;
+    // With only the goal inside the polygon, 4abe40 starts at the free ring
+    // samples and collects up to four exits. These nodes have no heuristic.
+    std::vector<LocalHullExit> exits;
+    if (reverse) {
+        open.clear();
+        closed.push_back(0);
+        nodes[0].point = goal;
+        for (auto v : localBlockedGoalDirections) {
+            LocalPathPoint sample{float(goal[0] + double(v[0]) * 2 * radius),
+                                  float(goal[1] + double(v[1]) * 2 * radius)};
+            if (std::any_of(rects.begin(), rects.end(), [&](const auto &r) { return contains(r, sample); })) continue;
+            const float length = distance(goal, sample);
+            const auto position = std::find_if(open.begin(), open.end(), [&](int n) { return length <= nodes[n].cost; });
+            open.insert(position, int(nodes.size()));
+            nodes.push_back({sample, length, 0, 0, -1, -1, -1});
+        }
+    }
     int best = 0;
-    while (!open.empty() && closed.size() < 64) {
+    while (!open.empty() && closed.size() < 64 && exits.size() < 4) {
         const int index = open.front();
         open.erase(open.begin());
         closed.push_back(index);
@@ -167,7 +236,12 @@ LocalPocketSearch localObstaclePocketSearch(LocalPathPoint start, LocalPathPoint
             if (!std::isfinite(length)) continue;
             LocalPathPoint next = p;
             next[axis] = sign * (origin + length);
-            const float cost = node.cost + length, remaining = distance(next, goal);
+            const float cost = node.cost + length, remaining = reverse ? 0 : distance(next, goal);
+            if (reverse && obstacle < 0) {
+                if (exits.size() < 4 && std::none_of(exits.begin(), exits.end(), [&](const auto &exit) { return exit.point == next; }))
+                    exits.push_back({next, side});
+                continue;
+            }
             const auto samePoint = [&](int n) {
                 const auto &q = nodes[n].point;
                 return std::abs(q[0] - next[0]) < 1e-7f && std::abs(q[1] - next[1]) < 1e-7f;
@@ -188,6 +262,7 @@ LocalPocketSearch localObstaclePocketSearch(LocalPathPoint start, LocalPathPoint
             nodes.push_back({next, cost, remaining, index, obstacle, side, dir});
         }
     }
+    if (reverse) return localGoalFaceContact(start, goal, *goalObject, radius, hull, exits, clear);
     // When every ray hits a face and the open list empties, 4aaa20 returns
     // status 3. An open tile in a different gap still needs the tile solver.
     if (!buried) return {{}, open.empty()};

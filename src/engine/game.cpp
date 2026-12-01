@@ -2913,7 +2913,7 @@ std::unordered_set<int> Game::occupiedPathTiles(const Object &mover) const {
     return occupied;
 }
 
-bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
+bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal) {
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
     std::vector<Point> coarse{{scout.x,scout.y}};
@@ -2936,14 +2936,29 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
         const Point to=coarse[i];
         // 4a4d55 dispatches each retained leg by its own length.
         if (std::hypot(to[0]-from[0],to[1]-from[1])<=10.f) {
-            if (segmentClear(scout,from[0],from[1],to[0],to[1])) {
-                result.push_back(to);
-                from=to;
-                continue;
+            const bool blockedEnd=blockedGoal && i+1==coarse.size();
+            if (!blockedEnd) {
+                if (segmentClear(scout,from[0],from[1],to[0],to[1])) {
+                    result.push_back(to);
+                    from=to;
+                    continue;
+                }
+                if (const auto side=localStaticBypass(scout,from,to)) {
+                    result.push_back(*side);
+                    result.push_back(to);
+                    from=to;
+                    continue;
+                }
             }
             Object probe=scout;
             probe.x=from[0];
             probe.y=from[1];
+            if (blockedEnd) {
+                auto partial=searchExplorePocket(probe,to[0],to[1],true);
+                if (partial.path.empty()) return false;
+                result.insert(result.end(),partial.path.begin(),partial.path.end());
+                break;
+            }
             std::vector<Point> local;
             if (findLocalExplorePath(probe,to[0],to[1],local) && !local.empty() && local.back()==to) {
                 if (coarse.size()==2 && distance<=10.f) {
@@ -2959,6 +2974,7 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY) {
                 continue;
             }
         }
+        if (blockedGoal && i+1==coarse.size()) return false;
         // A failed short search falls through to the same tile solver as a long leg.
         if (!occupied) occupied=occupiedPathTiles(scout);
         const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),int(mapSize_-to[1]),int(to[0]),
@@ -13922,17 +13938,33 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
     return rects;
 }
 
-LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y) const {
+LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach) const {
     const LocalPathPoint start{mapSize_-object.y,object.x}, goal{mapSize_-y,x};
     const auto tiles=localPathTiles(start,goal,mapSize_);
     const auto [left,top,right,bottom]=tiles;
     const float radius=collisionRadius(object);
     const auto rects=localObstacleBounds(object,tiles,false,radius);
+    std::optional<LocalPathRect> goalObject;
+    if (exteriorApproach) {
+        if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return {};
+        // The point query used by 4aaa20 picks the first object registered
+        // over the destination, before the solver sorts its obstacle list.
+        for (auto index:staticObstructionCells_[size_t(y)*mapSize_+int(x)]) {
+            const auto &other=objects_[index];
+            if (!other.active || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
+            const auto &half=other.unit->collisionSize;
+            if (std::abs(x-other.x)>half[0] || std::abs(y-other.y)>half[1]) continue;
+            const float ox=mapSize_-other.y;
+            goalObject=LocalPathRect{ox-half[1],other.x-half[0],ox+half[1],other.x+half[0]};
+            break;
+        }
+        if (!goalObject) return {};
+    }
     const auto clear=[&](LocalPathPoint a,LocalPathPoint b) {
         return segmentClear(object,a[1],mapSize_-a[0],b[1],mapSize_-b[0]);
     };
     auto result=localObstaclePocketSearch(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},
-                                          radius,rects,clear);
+                                          radius,rects,clear,goalObject ? &*goalObject : nullptr);
     for(auto &p:result.path) {
         p={p[1],mapSize_-p[0]};
         if(unitBlockerAt(object,p[0],p[1])) return {};
@@ -14099,8 +14131,8 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     }
     const bool openPoint=!goalObject && staticPassableAt(object,targetX,targetY);
     const bool clearPoint=openPoint && segmentClear(object,object.x,object.y,targetX,targetY);
-    const bool explorePath=openPoint && object.explorationChild.present && !isAirUnit(object) &&
-        (!clearPoint || object.moveBestDistance>5.f) && installExplorePath(object,targetX,targetY);
+    const bool explorePath=!goalObject && object.explorationChild.present && !isAirUnit(object) &&
+        (!clearPoint || object.moveBestDistance>5.f) && installExplorePath(object,targetX,targetY,!openPoint);
     if (!explorePath && clearPoint) {
         object.path.assign(1, {targetX, targetY});
         if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&
@@ -14124,7 +14156,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     } else if (!explorePath && !findPath(object,targetX,targetY,object.path,goalObject,clearance)) {
         object.path.clear();
     }
-    if (object.explorationChild.present && !goalObject && !isAirUnit(object)) {
+    if (!explorePath && object.explorationChild.present && !goalObject && !isAirUnit(object)) {
         const auto from=object.path.empty() ? std::array<float,2>{object.x,object.y} : object.path.back();
         const Object *blocker=nullptr;
         if ((from[0]!=targetX || from[1]!=targetY) && std::hypot(from[0]-targetX,from[1]-targetY)<=10.f &&

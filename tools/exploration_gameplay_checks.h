@@ -227,6 +227,27 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(next==route.size(),"An obstructed short leg keeps both forest corners and the remaining coarse turns");
     }
     {
+        swgb::Game boundary(assets);
+        check(boundary.initScenario(scenario,&error),error.c_str());
+        // Seed 2 forest translated by whole coarse blocks. The requested tile
+        // is reachable on the grid, but its exact corner lies inside two trees.
+        constexpr std::string_view rows[]{".#######","..######","..######","########",
+                                          ".#######","..######","..######","..######",".......#"};
+        for (int y=0;y<9;++y) for (int x=0;x<8;++x)
+            if (rows[y][x]=='#') boundary.spawnObjectForTesting(0,217,0,14.5f+y,49.5f-x);
+        const auto scout=boundary.spawnObjectForTesting(1,550,1,17,51);
+        check(boundary.issueExploreForTesting(scout,22,46,true),"Scout starts a coarse route to a blocked forest corner");
+        const std::array<std::array<float,2>,4> route{{{13.5f,20.5f},{15.9116516f,22.3825226f},
+                                                       {16.5f,22.5f},{17.25f,22.25f}}};
+        size_t next=0;
+        for(int tick=0;tick<90 && next<route.size();++tick) {
+            boundary.update(.075f,{});
+            const auto pos=boundary.objectPosition(scout);
+            if(std::hypot(64-pos[1]-route[next][0],pos[0]-route[next][1])<.0001f) ++next;
+        }
+        check(next==route.size(),"The scout follows both coarse legs and stops at the original partial forest waypoint");
+    }
+    {
         swgb::Game bend(assets);
         check(bend.initScenario(scenario,&error),error.c_str());
         bend.spawnObjectForTesting(0,217,0,8.5f,51.5f);
