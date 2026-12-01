@@ -309,7 +309,13 @@ void foodNovaChecks() {
   {2,64,0,16.0f,16.0f,false,false,3570042246u},
   {2,64,0,16.0f,16.0f,false,true,3570042246u},
  };
- for(const auto &r:resources) {swgb::AiBuildPlacementGrid grid(32,r.category);grid.resource(r.bucket,r.cls,r.x,r.y,.5f,.5f,r.disabled,r.foodDepot);assert(fingerprint(grid)==r.hash);}
+ const auto emptyGridHash=fingerprint(swgb::AiBuildPlacementGrid(32));
+ for(const auto &r:resources) {
+  swgb::AiBuildPlacementGrid grid(32,r.category);
+  const bool processed=grid.resource(r.bucket,r.cls,r.x,r.y,.5f,.5f,r.disabled,r.foodDepot);
+  assert(processed==(r.hash!=emptyGridHash));
+  assert(fingerprint(grid)==r.hash);
+ }
  struct TerrainCase {int category,terrain;uint32_t mask,hash;};
  const TerrainCase terrains[]={
   {1,0,0u,900439493u},

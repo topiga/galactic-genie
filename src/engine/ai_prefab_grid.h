@@ -58,12 +58,12 @@ public:
         return {ix-half,iy-half,ix+half-even,iy+half-even};
     }
     // Category10 skips resource bucket1 entirely, and disabled record+d==1.
-    // Supply only resolved persistent records; other invalidation is upstream.
-    void resource(int bucket,int unitClass,float x,float y,float radiusX,float radiusY,bool disabled=false,
+    // A processed record reaches the work-clock check at 58c792.
+    bool resource(int bucket,int unitClass,float x,float y,float radiusX,float radiusY,bool disabled=false,
                   bool hasCompletedFoodDepot=false) {
         const bool resourceDepot=requestedCategory_==1 || requestedCategory_==2 ||
                                  requestedCategory_==11 || requestedCategory_==13;
-        if(size_==0 || (!resourceDepot && bucket==1) || disabled)return;
+        if(size_==0 || (!resourceDepot && bucket==1) || disabled)return false;
         auto r=clamp({int(double(x)-radiusX-.5),int(double(y)-radiusY-.5),
                       int(double(x)+radiusX+.5),int(double(y)+radiusY+.5)});
         forbid({int(x),int(y),int(x),int(y)});
@@ -77,7 +77,7 @@ public:
                 r=expand(r,2.);add(r,15);
             } else if(unitClass==29 || unitClass==30)subtract(expand(r,3.),128);
             else if(unitClass==31)subtract(expand(r,1.),5);
-            return;
+            return true;
         }
         if(resourceDepot) {
             if(unitClass==27)subtract(expand(r,5.),128);
@@ -93,10 +93,11 @@ public:
                 r=expand(r,3.);add(r,requestedCategory_==11?4:8);
                 r=expand(r,5.);add(r,requestedCategory_==11?1:4);
             }
-            return;
+            return true;
         }
         if(unitClass!=31)r=expand(r,2.);
         subtract(r,5);
+        return true;
     }
     void terrain(int x,int y,int terrainId,uint32_t occupancy) {
         if(size_==0)return;

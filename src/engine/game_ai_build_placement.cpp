@@ -118,10 +118,10 @@ bool Game::advanceAiBuildGrid(AiBuildSearch &search,int player,const dat::Unit &
             while(search.record<records.size()) {
                 const auto &record=records[search.record++];
                 const auto *resource=findObject(uint32_t(record.id));
-                if(resource && resource->active && resource->unit)
-                    grid.resource(int(search.bucket),resource->unit->cls,float(mapSize_)-resource->y,resource->x,
-                        resource->unit->collisionSize[0],resource->unit->collisionSize[1],record.invalid==1,hasFoodDepot);
-                if(expired())return false;
+                if(!resource || !resource->active || !resource->unit)continue;
+                const bool applied=grid.resource(int(search.bucket),resource->unit->cls,float(mapSize_)-resource->y,resource->x,
+                    resource->unit->collisionSize[0],resource->unit->collisionSize[1],record.invalid==1,hasFoodDepot);
+                if(applied && expired())return false;
             }
         }
         search.stage=Stage::Terrain;
