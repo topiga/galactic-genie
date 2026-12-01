@@ -376,6 +376,27 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
           detour.explorePathAvailableForTesting(scout,6,8),
           "Computer exploration rejects an over-budget detour and accepts a nearby clear point");
     {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // The final tile center and the exact point lie on different sides of a Nova Crystal deposit.
+        constexpr std::string_view rows[]{"..NN....","..NN....","..NN....","..N.....",".TT.....","TTTTTT..","...TTT.T"};
+        for (int y=0;y<7;++y) for (int x=0;x<8;++x) {
+            const char asset=rows[y][x];
+            if (asset!='.') field.spawnObjectForTesting(0,asset=='T'?217:66,0,22.5f+y,63.5f-x);
+        }
+        const auto scout=field.spawnObjectForTesting(1,550,1,28.5f,57.5f);
+        check(field.issueExploreForTesting(scout,24.f,63.f,true),"Send scout around the Nova Crystal deposit");
+        bool atCorner=false,onRay=false,arrived=false;
+        for (int tick=0;tick<100 && !arrived;++tick) {
+            field.update(.075f,{});
+            const auto p=field.objectPosition(scout);
+            if (atCorner) onRay=std::hypot(p[0]-21.922188f,p[1]-62.307395f)<.0001f;
+            atCorner=p==std::array<float,2>{21.75f,62.25f};
+            arrived=p==std::array<float,2>{24.f,63.f};
+        }
+        check(onRay && arrived,"Scout follows the final local ray to the exact point beyond the Nova Crystal deposit");
+    }
+    {
         swgb::Game aroundPrefab(assets);
         check(aroundPrefab.initScenario(scenario,&error),error.c_str());
         const auto prefab=aroundPrefab.spawnObjectForTesting(1,70,1,4,48);

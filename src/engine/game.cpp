@@ -2959,8 +2959,9 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
     if (distance<=5.f) {
         coarse.push_back({targetX,targetY});
     } else {
+        // 4a47b0 includes the mover's radius in the coarse target even for a point command.
         const auto tiles=coarseTargetRoute(grid,int(mapSize_-scout.y),int(scout.x),
-                                           mapSize_-targetY,targetX,0.f);
+                                           mapSize_-targetY,targetX,scout.unit->collisionSize[0]);
         if (tiles.empty()) return false;
         for (const auto tile:tiles) coarse.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
         coarse.back()={targetX,targetY};
