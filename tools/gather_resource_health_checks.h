@@ -276,7 +276,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
             }
         }
     }
-    {
+    for (float cargo : {0.f,.5f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto home=game.spawnObjectForTesting(1,109,1,13.f,17.f);
         const auto worker=game.spawnObjectForTesting(1,293,1,15.5f,19.5f);
@@ -286,6 +286,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(home && worker && carcass && game.damageObjectForTesting(carcass,100),"Create carcass behind Command Center");
         game.update(.075f,{});
         check(game.issueGatherForTesting(worker,carcass),"Route worker to the carcass");
+        if (cargo>0.f) check(game.setWorkerCargoForTesting(worker,0,cargo),"Retain food when resuming the hunt");
         for (int tick=0;tick<=101;++tick) {
             game.update(.075f,{});
             const auto pos=game.objectPosition(worker);
@@ -296,7 +297,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
                 check(std::hypot(32.f-pos[1]-16.55515f,pos[0]-15.47637f)<.001f,
                       "The next local leg bends around the occupied Command Center");
             if (tick>=99) {
-                const std::array<int,3> graphic{7060,7041,10424};
+                const std::array<int,3> graphic{cargo>0.f?10415:7060,cargo>0.f?10415:7041,10424};
                 check(std::hypot(32.f-pos[1]-17.29553f,pos[0]-14.06401f)<.001f &&
                       game.objectGraphicForTesting(worker)==graphic[tick-99],
                       "Worker reaches the carcass and starts collecting on the original child updates");

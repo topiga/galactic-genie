@@ -18868,11 +18868,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if ((livestock || o.resourcePreparationState==kCarcassRegionApproach ||
              o.resourcePreparationState==kGatherDeliveryApproach || o.resourcePreparationState==kGatherReturnApproach) &&
             o.pathCreatedAt==gameTime_) return false;
-        const bool fellingWalk=o.state==State::Walk &&
-            (o.resourcePreparationState==kFellingDirectApproach || o.resourcePreparationState==kFellingCornerApproach);
-        const int walkingGraphic = (approachingFoundation || herdWalking || fellingWalk) ? objectGraphic(o,*o.unit) : -1;
+        const bool gatherWalk=o.state==State::Walk &&
+            (o.resourcePreparationState==kFellingDirectApproach || o.resourcePreparationState==kFellingCornerApproach ||
+             o.resourcePreparationState==kCarcassRegionApproach || o.resourcePreparationState==kGatherReturnApproach);
+        const int walkingGraphic = (approachingFoundation || herdWalking || gatherWalk) ? objectGraphic(o,*o.unit) : -1;
         const bool finished = updateMovement(o,livestock!=nullptr);
-        if (fellingWalk && o.state==State::Idle && !o.path.empty() && o.pathIndex==o.path.size())
+        if (gatherWalk && o.state==State::Idle && !o.path.empty() && o.pathIndex==o.path.size())
             o.retainedGatherGraphic=walkingGraphic;
         if (livestock) {
             if (o.resourcePreparationState==kLivestockRepathPending) {
