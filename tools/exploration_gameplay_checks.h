@@ -229,6 +229,25 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(touched && arrived,"Scout retains its planned footprint contact and continues to the exact goal");
     }
+    {
+        swgb::Game leg(assets);
+        check(leg.initScenario(scenario,&error),error.c_str());
+        const auto rider=leg.spawnObjectForTesting(1,550,1,33.5f,16.5f);
+        const auto herd=leg.spawnObjectForTesting(1,833,1,23.5f,16.5f);
+        leg.spawnObjectForTesting(1,833,1,22.5f,17.5f);
+        leg.spawnObjectForTesting(0,1364,1,28.752781f,16.741718f);
+        leg.spawnObjectForTesting(0,1364,1,31.033728f,15.235435f);
+        check(leg.issueExploreForTesting(rider,23.f,17.f,true),"Start scout between wildlife and its occupied waypoint");
+        bool turned=false,clipped=false;
+        for (int tick=0;tick<75 && !clipped;++tick) {
+            leg.update(.075f,{});
+            if (tick==30) check(leg.moveObjectForTesting(herd,14.5f,23.5f),"Vacate the planned partial contact");
+            const auto p=leg.objectPosition(rider);
+            turned |= std::hypot(p[0]-29.302780f,p[1]-16.191719f)<.015f;
+            clipped |= std::hypot(p[0]-24.1f,p[1]-16.460667f)<.015f;
+        }
+        check(turned && clipped,"Scout rounds the nearer animal and reaches the original partial contact");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;

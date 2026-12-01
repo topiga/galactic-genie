@@ -72,7 +72,8 @@ namespace swgb {
 inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, LocalPathPoint goal,
         float moverRadius, const std::vector<LocalPathRect> &bounds,
         const std::vector<local_exterior::Polygon> &polygons,
-        const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr) {
+        const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr,
+        bool allowPartial=false) {
     using namespace local_exterior;
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
     struct Candidate {
@@ -106,6 +107,28 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         queue.push({walked + distance(p,goal), int(nodes.size()-1)});
         return int(nodes.size()-1);
     };
+    const auto makePath = [&](int index,bool appendGoal) {
+        std::vector<Point> reverse;
+        if (appendGoal) reverse.push_back(goal);
+        for (int i = index; i >= 0; i = nodes[i].parent) reverse.push_back(nodes[i].pos);
+        // 4ac650 edits the parent chain in place, beginning at the goal.
+        for (size_t i = 0; i+2 < reverse.size();) {
+            if (clearSegment(reverse[i], reverse[i+2], bounds, moverRadius*.5f))
+                reverse.erase(reverse.begin()+i+1);
+            else ++i;
+        }
+        return std::vector<Point>(reverse.rbegin()+1,reverse.rend());
+    };
+    float closestDistance=distance(start,goal);
+    int closest=0;
+    const auto considerPartial=[&](int index) {
+        if (!allowPartial) return;
+        const float remaining=distance(nodes[index].pos,goal);
+        if (remaining<closestDistance) {
+            closestDistance=remaining;
+            closest=index;
+        }
+    };
     while (!queue.empty()) {
         const int index = queue.top().node;
         queue.pop();
@@ -116,6 +139,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             // A* has finalized this vertex. Subsequent contacts cannot improve its cost.
             cost = -1;
         }
+        considerPartial(index);
         const Contact hit = firstContact(current.pos, goal, polygons);
         bool reached=false;
         if (target) {
@@ -130,16 +154,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             localHullContains(polygons[current.polygon],goal) &&
             clearSegment(current.pos,goal,bounds,moverRadius*.5f);
         if (reached || hit.polygon < 0 || canEnterGoal) {
-            std::vector<Point> reverse;
-            if (!reached) reverse.push_back(goal);
-            for (int i = index; i >= 0; i = nodes[i].parent) reverse.push_back(nodes[i].pos);
-            // 4ac650 edits the parent chain in place, beginning at the goal.
-            for (size_t i = 0; i+2 < reverse.size();) {
-                if (clearSegment(reverse[i], reverse[i+2], bounds, moverRadius*.5f))
-                    reverse.erase(reverse.begin()+i+1);
-                else ++i;
-            }
-            return {reverse.rbegin()+1, reverse.rend()};
+            return makePath(index,!reached);
         }
         if (hit.edge >= 0 && hit.polygon != current.polygon) {
             const Point impact{
@@ -147,6 +162,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
                 float(current.pos[1] + hit.entry*(double(goal[1])-current.pos[1]))};
             const int contact = int(nodes.size());
             nodes.push_back({impact,hit.polygon,-1,index,current.walked+distance(current.pos,impact)});
+            considerPartial(contact);
             // On the first contact with a polygon, 4ab938/4ab96c enqueue
             // half its perimeter in each direction. A vertex cannot extend
             // its own walk past the opposite side on a later update.
@@ -164,7 +180,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             }
         }
     }
-    return {};
+    return closest ? makePath(closest,false) : std::vector<Point>{};
 }
 // 4aaa20 searches obstacle boundaries from outside. Both endpoints must be
 // outside the expanded polygons; blocked-goal and partial paths use other branches.

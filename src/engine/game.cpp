@@ -2895,17 +2895,37 @@ bool Game::findLocalExplorePath(const Object &scout,float targetX,float targetY,
     }
 }
 
+// 4aaa20 searches two tiles beyond the endpoint rectangle in original map coordinates.
+static std::array<int,4> localPathTiles(LocalPathPoint start,LocalPathPoint goal,int size) {
+    return {std::max(0,int(std::min(start[0],goal[0]))-2),std::max(0,int(std::min(start[1],goal[1]))-2),
+            std::min(size-1,int(std::max(start[0],goal[0]))+2),std::min(size-1,int(std::max(start[1],goal[1]))+2)};
+}
+
 void Game::clipOccupiedExploreWaypoint(Object &scout) {
     if (scout.pathIndex+1>=scout.path.size()) return;
     auto &to=scout.path[scout.pathIndex];
     if (std::hypot(to[0]-scout.x,to[1]-scout.y)>10.f) return;
     const auto *peer=unitBlockerAt(scout,to[0],to[1]);
     if (!peer || peer->state!=State::Idle || to[0]!=peer->x || to[1]!=peer->y) return;
+    if (!segmentClear(scout,scout.x,scout.y,to[0],to[1])) return;
+    const LocalPathPoint start{mapSize_-scout.y,scout.x}, goal{mapSize_-to[1],to[0]};
+    const auto bounds=localObstacleBounds(scout,localPathTiles(start,goal,mapSize_),true);
+    const float radius=scout.unit->collisionSize[0];
+    const auto hulls=local_exterior::buildHulls(bounds,radius);
+    // 4ab8b8 keeps the closest intersection reached while the exterior search
+    // walks around intervening actors on its way to the occupied point.
+    if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull) { return localHullContains(hull,start); })) {
+        auto route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,true);
+        if (!route.empty()) {
+            for (auto &point:route) point={point[1],mapSize_-point[0]};
+            to=route.back();
+            scout.path.insert(scout.path.begin()+scout.pathIndex,route.begin(),route.end()-1);
+            return;
+        }
+    }
     const auto &a=scout.unit->collisionSize, &b=peer->unit->collisionSize;
-    // 4aaa20 returns a partial local leg at first contact with a centered obstruction.
     const auto t=footprintEntry({scout.x,scout.y},to,{peer->x,peer->y},{a[0]+b[0],a[1]+b[1]});
-    if (t && *t>0.f && segmentClear(scout,scout.x,scout.y,to[0],to[1]))
-        to={scout.x+*t*(to[0]-scout.x),scout.y+*t*(to[1]-scout.y)};
+    if (t && *t>0.f) to={scout.x+*t*(to[0]-scout.x),scout.y+*t*(to[1]-scout.y)};
 }
 
 // 4be8f0 checks occupants registered on each candidate tile of the mover's layer.
@@ -2999,12 +3019,6 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
     scout.targetY=result.back()[1];
     scout.path=std::move(result);
     return true;
-}
-
-// 4aaa20 searches two tiles beyond the endpoint rectangle in original map coordinates.
-static std::array<int,4> localPathTiles(LocalPathPoint start,LocalPathPoint goal,int size) {
-    return {std::max(0,int(std::min(start[0],goal[0]))-2),std::max(0,int(std::min(start[1],goal[1]))-2),
-            std::min(size-1,int(std::max(start[0],goal[0]))+2),std::min(size-1,int(std::max(start[1],goal[1]))+2)};
 }
 
 std::vector<std::array<float,2>> Game::herdTileTurns(const Object &animal,const Object &home,
