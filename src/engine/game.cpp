@@ -13467,7 +13467,9 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
             return sweptFootprint(ax,ay,bx,by,other.x,other.y,hx,hy,true);
         }
         // 4aac60 prepares the local obstruction query with half the mover radius.
-        const float margin=bounds==SegmentBounds::Local ? object.unit->collisionSize[0]*.5f : radius-.01f;
+        const bool localRectangle=bounds==SegmentBounds::Local &&
+            (other.unit->cls==31 || other.unit->type==dat::UT_Building);
+        const float margin=localRectangle ? object.unit->collisionSize[0]*.5f : radius-.01f;
         float ex = std::max(0.05f, other.unit->collisionSize[0]) + margin;
         float ey = std::max(0.05f, other.unit->collisionSize[1]) + margin;
         const float startDx = std::abs(ax - other.x), startDy = std::abs(ay - other.y);
