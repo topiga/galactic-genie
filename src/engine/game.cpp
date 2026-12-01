@@ -3240,13 +3240,23 @@ bool Game::beginCarcassRegionApproach(Object &worker,const Object &carcass) {
     return false;
 }
 
-std::vector<std::array<float,2>> Game::localStaticChasePath(const Object &worker,
-        std::array<float,2> from, std::array<float,2> to, const Object &target) const {
-    if (const auto side=localStaticBypass(worker,from,to)) return {*side,to};
-    if (segmentClear(worker,from[0],from[1],to[0],to[1],nullptr,&target,SegmentBounds::Local)) return {};
-    const std::array<float,2> start{mapSize_-from[1],from[0]}, goal{mapSize_-to[1],to[0]};
-    const auto bounds=localObstacleBounds(worker,localPathTiles(start,goal,mapSize_),false);
-    auto route=localExteriorPath(start,goal,worker.unit->collisionSize[0],bounds);
+std::vector<std::array<float,2>> Game::localChasePath(const Object &worker,
+        std::array<float,2> from, std::array<float,2> to, const Object &target,float range) const {
+    const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-to[1],to[0]};
+    const auto tiles=localPathTiles(start,goal,mapSize_);
+    const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target);
+    const float radius=worker.unit->collisionSize[0];
+    const auto clear=[&](const LocalPathRect &r) { return localRectSegmentClear(start,goal,r,radius*.5f); };
+    if (std::all_of(bounds.begin(),bounds.end(),clear) &&
+        segmentClear(worker,from[0],from[1],to[0],to[1],nullptr,&target,SegmentBounds::Local)) return {to};
+    std::vector<LocalPathPoint> route;
+    if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+        route={*side,goal};
+    } else {
+        auto contact=localObjectContactPath(worker,from,to,target,range);
+        if (!contact.empty()) return contact;
+        route=localExteriorPath(start,goal,radius,bounds);
+    }
     for (auto &point:route) point={point[1],mapSize_-point[0]};
     return route;
 }
@@ -3255,15 +3265,13 @@ bool Game::beginLivestockApproach(Object &worker,const Object &animal,float rang
     if (!issueMove(worker,animal.x,animal.y) || worker.state!=State::Walk) return false;
     const std::array<float,2> start{worker.x,worker.y},goal{animal.x,animal.y};
     if (std::hypot(goal[0]-start[0],goal[1]-start[1])<=5.f) {
-        auto route=localStaticChasePath(worker,start,goal,animal);
+        auto route=localChasePath(worker,start,goal,animal,range);
         if (!route.empty()) worker.path=std::move(route);
     } else {
         auto region=objectRegionWaypoints(worker,animal,range);
         if (region.size()>=2) {
             const auto leg=region[1];
-            auto route=localStaticChasePath(worker,start,leg,animal);
-            if (route.empty() && segmentClear(worker,start[0],start[1],leg[0],leg[1],nullptr,&animal,SegmentBounds::Local))
-                route.push_back(leg);
+            auto route=localChasePath(worker,start,leg,animal,range);
             if (!route.empty()) {
                 route.insert(route.end(),region.begin()+2,region.end());
                 worker.path=std::move(route);
@@ -14009,7 +14017,9 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
             const auto &peer=objects_[index];
             if (&peer==&object || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
                 peer.unit->collisionSize[2]<=0 || isAirUnit(object)!=isAirUnit(peer)) continue;
-            if (peer.state==State::Walk && peer.lastWaypointMoveAt>peer.pathCreatedAt) continue;
+            // 4a9cc0 includes stopped actors while their movement child waits for a peer.
+            const bool yielding=peer.waypointYieldTo && peer.waypointYieldStage!=Object::YieldStage::IntegratePrediction;
+            if (peer.state==State::Walk && !yielding && peer.lastWaypointMoveAt>peer.pathCreatedAt) continue;
             const int col=int(mapSize_-peer.y),row=int(peer.x);
             if (col>=left && col<=right && row>=top && row<=bottom) indices.push_back(index);
         }

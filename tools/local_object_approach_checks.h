@@ -53,6 +53,21 @@ static void localObjectApproachChecks() {
                actor(10.5000000f, 82.5000000f, 0.50f),
                actor(10.8560181f, 83.2120361f, 0.20f),
            }, {{11.1641951f, 79.9919586f}, {11.9641943f, 79.9919586f}});
+    // A distant prey animal is in range of a corner on the stationary animal
+    // occupying the requested coarse waypoint. The route ends at that corner.
+    const std::vector<LocalPathRect> crowd{
+        {45,11,49,15}, {47,9,48,10}, actor(43.18944f,12.74474f,.2f),
+        actor(48.922955f,10.614812f,.35f)
+    };
+    verify({44.919605f,10.790303f}, {48.5f,10.5f}, actor(50.491825f,12.508092f,.35f),
+           .2f, 1.5f, {45,11,49,13}, crowd,
+           {{48.372955f,10.064812f},{49.472954f,10.064812f},{49.472954f,11.164812f}});
+    auto waitingCrowd=crowd;
+    waitingCrowd.push_back(actor(50.004658f,10.975130f,.35f));
+    verify({45.801956f,10.604897f}, {49.933971f,13.065923f}, actor(49.933971f,13.065923f,.35f),
+           .2f, 1.5f, {45,11,49,15}, waitingCrowd,
+           {{48.372955f,10.064812f},{49.472954f,10.064812f},
+            {50.554657f,10.425130f},{50.554657f,11.525130f}});
     const auto blocked = localObjectApproachPath({5,5}, {6,6}, {0,0,10,10}, .2f,
                                                   {{4,4,7,7}}, {5.9f,5.9f,6.1f,6.1f});
     check(blocked.exhausted && blocked.path.empty(), "A fully covered escape ring exhausts the search");
