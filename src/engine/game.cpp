@@ -2211,7 +2211,10 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
 }
 
 void Game::setGatherTarget(Object &worker, uint32_t target) {
-    if (worker.gatherPrimaryReference != target) setTaskReference(worker.gatherChildReference,0);
+    if (worker.gatherPrimaryReference != target) {
+        setTaskReference(worker.gatherChildReference,0);
+        worker.retainedGatherGraphic=-1;
+    }
     setTaskReference(worker.gatherPrimaryReference,target);
     worker.gatherTargetId = target;
 }
@@ -5949,6 +5952,7 @@ const dat::Unit *Game::effectiveUnitForPlayer(int player,const dat::Unit *unit) 
 int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
     if ((o.resourceDeathState == 4 || o.resourceDeathState == 5) && base.dyingGraphic >= 0)
         return base.dyingGraphic;
+    if (o.state==State::Idle && o.gatherTargetId && o.retainedGatherGraphic>=0) return o.retainedGatherGraphic;
     const dat::Unit *visualUnit =
         o.state == State::Build
             ? builderUnit(o)
@@ -6477,6 +6481,7 @@ void Game::clearUnitCommandOrder(
     unit.herdMove = Object::HerdMove::None;
     unit.herdActionInstalled = false;
     unit.herdWaitPosition.reset();
+    unit.retainedGatherGraphic=-1;
     unit.pointMovement.cancel();
     unit.tacticalMovement.cancel();
     unit.exploration.reset();
@@ -8455,6 +8460,7 @@ void Game::continueFelledTreeApproach(Object &worker, const Object &tree, float 
 }
 
 void Game::updateGathering(Object &worker, float dt) {
+    worker.retainedGatherGraphic=-1;
     if (!worker.active || worker.hidden ||
         !worker.unit ||
         (!worker.gatherTargetId &&
@@ -8635,9 +8641,11 @@ void Game::updateGathering(Object &worker, float dt) {
             worker.workAttack.actionState = 4;
             setTaskReference(worker.gatherChildReference,resource->spawnId);
         } else {
-            if (objectEdgeDistance(worker,*resource)>livestockContact)
+            if (objectEdgeDistance(worker,*resource)>livestockContact) {
+                // The pursuit child installs its walking sprite on its own update.
+                worker.retainedGatherGraphic=objectGraphic(worker,*worker.unit);
                 worker.resourcePreparationState = 4;
-            else worker.facing = std::atan2(resource->y-worker.y,resource->x-worker.x);
+            } else worker.facing = std::atan2(resource->y-worker.y,resource->x-worker.x);
         }
         worker.herdWaitPosition = position;
         return;
@@ -18797,8 +18805,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if ((livestock || o.resourcePreparationState==kCarcassRegionApproach ||
              o.resourcePreparationState==kGatherDeliveryApproach || o.resourcePreparationState==kGatherReturnApproach) &&
             o.pathCreatedAt==gameTime_) return false;
-        const int walkingGraphic = (approachingFoundation || herdWalking) ? objectGraphic(o,*o.unit) : -1;
+        const bool fellingWalk=o.state==State::Walk &&
+            (o.resourcePreparationState==kFellingDirectApproach || o.resourcePreparationState==kFellingCornerApproach);
+        const int walkingGraphic = (approachingFoundation || herdWalking || fellingWalk) ? objectGraphic(o,*o.unit) : -1;
         const bool finished = updateMovement(o,livestock!=nullptr);
+        if (fellingWalk && o.state==State::Idle && !o.path.empty() && o.pathIndex==o.path.size())
+            o.retainedGatherGraphic=walkingGraphic;
         if (livestock) {
             if (o.resourcePreparationState==kLivestockRepathPending) {
                 if (o.pathGoalClearance==0.f) o.resourcePreparationState=12;

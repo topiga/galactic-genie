@@ -1143,6 +1143,7 @@ private:
         uint32_t resourceWorkTargetId = 0;
         float resourceWorkTime = 0.0f;
         uint8_t resourcePreparationState = 0;
+        int16_t retainedGatherGraphic = -1;
         std::optional<GenieGroundMotion> fellingMotion;
         GenieWorkAttackState workAttack;
         float damageSoundTime = 0.0f; // next fire/damage graphic sound

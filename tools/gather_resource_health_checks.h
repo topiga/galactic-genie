@@ -34,11 +34,15 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
                   game.objectHitPoints(livestock)==health,"Worker waits while owned livestock walks home");
             bool installedSnapshot=false;
             for (int step=0;step<65 && game.objectPosition(worker)==start;++step) {
+                const int precedingGraphic=game.objectGraphicForTesting(worker);
                 const auto before=game.objectPosition(livestock);
                 game.update(.1f,{});
                 for (const auto &unit:game.movingObjects()) {
                     if (unit.spawnId==worker && game.objectPosition(worker)==start &&
-                        unit.targetX==before[0] && unit.targetY==before[1]) installedSnapshot=true;
+                        unit.targetX==before[0] && unit.targetY==before[1]) {
+                        check(precedingGraphic==10481,"Worker retains its herd signal until the pursuit sprite is installed");
+                        installedSnapshot=true;
+                    }
                 }
             }
             check(installedSnapshot,"Livestock pursuit installs the target snapshot one update before the worker moves");
@@ -58,6 +62,18 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int step=0;step<400 && game.objectCarriedAmount(worker)==0;++step) game.update(.1f,{});
         check(game.objectCarriedAmount(worker)>0,"Worker finishes the livestock action and gathers food");
         if (homeX!=8.f) check(game.objectPosition(livestock)==animalStart,"Nearby or absent home leaves livestock in place");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto worker=game.spawnObjectForTesting(1,83,1,13.f,14.f);
+        const auto tree=game.spawnObjectForTesting(0,349,0,17.f,14.f);
+        check(worker && tree && game.issueGatherForTesting(worker,tree),"Approach a tree for the first strike");
+        for (int tick=0;tick<56;++tick) game.update(.075f,{});
+        const auto contact=game.objectPosition(worker);
+        check(game.objectGraphicForTesting(worker)==7277,"Worker retains its walk on the tree contact update");
+        game.update(.075f,{});
+        check(game.objectPosition(worker)==contact && game.objectGraphicForTesting(worker)==7245,
+              "Tree attack installs its strike sprite on the following update");
     }
     check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
