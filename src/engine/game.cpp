@@ -3203,7 +3203,13 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         path=herdTileTurns(mover,*targetObject,previous,terminal);
         if (path.empty()) return false;
     } else {
-        path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
+        if (!toFoundation && goal==target) {
+            const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
+            const auto bounds=localObstacleBounds(mover,localPathTiles(start,end,mapSize_),true,0.f,targetObject,nullptr,contacts);
+            path=localExteriorPath(start,end,mover.unit->collisionSize[0],bounds);
+            for (auto &point:path) point={point[1],mapSize_-point[0]};
+        }
+        if (path.empty()) path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
         if (path.empty() && !segmentClear(mover,x,y,goal[0],goal[1],nullptr,targetObject,SegmentBounds::Local)) return false;
     }
     if (retry && (path.empty() || std::hypot(path.back()[0]-x,path.back()[1]-y)<.001f)) return false;
@@ -3212,6 +3218,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const bool outsideTarget=std::abs(path.back()[0]-target[0])>half[0] || std::abs(path.back()[1]-target[1])>half[1];
     const bool partialHerd=!toFoundation && path.back()!=goal && outsideTarget;
     mover.regionRetryAt=partialHerd ? 0.f : -1.f;
+    if (partialHerd) mover.regionRetriesLeft=9;
     if (path.back()==goal || (toFoundation && mover.retainedRegionGoals.size()>1)) {
         // A partial local route consumes its regional waypoint at the closest reachable point.
         mover.retainedRegionGoals.front()=path.back();
@@ -3612,6 +3619,8 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
                 }
                 animal.pathGoalId=home->spawnId;
                 animal.pathGoalClearance=0.f;
+                animal.retainedRegionGoals={{home->x,home->y}};
+                replanRegionLeg(animal,animal.x,animal.y,animal.x,animal.y,true);
                 animal.herdMove=Phase::Following;
                 return true;
             }
@@ -17874,7 +17883,17 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         const auto retryRegion=[&] {
             o.regionRetryAt=gameTime_+.25f;
-            replanRegionLeg(o,o.x,o.y,o.x,o.y,true);
+            if (replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return;
+            if (o.regionRetriesLeft>0) {
+                --o.regionRetriesLeft;
+                return;
+            }
+            o.regionRetryAt=-1.f;
+            o.retainedRegionGoals.clear();
+            o.path.clear();
+            o.pathIndex=0;
+            o.moveGoalActive=false;
+            o.state=State::Idle;
         };
         if (herdContact && o.regionRetryAt>=0.f && o.pathIndex>=o.path.size()) {
             if (gameTime_>=o.regionRetryAt) retryRegion();
@@ -18487,6 +18506,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                      wx * wx + wy * wy <= 0.0025f)) {
                     if (!o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front()) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
+                        if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
                         if (buildingRegion && refineFoundationRegionLeg(o)) return false;
                         if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {
                             const auto *carcass=findObject(o.pathGoalId);

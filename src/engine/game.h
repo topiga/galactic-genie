@@ -1093,6 +1093,7 @@ private:
         std::vector<std::array<float,2>> retainedRegionGoals;
         bool regionStepAdmitted = false;
         float regionRetryAt = -1.f;
+        int regionRetriesLeft = 0;
         bool movingObstruction = false;
         float herdCheckRemaining = 0.f;
         bool herdActionInstalled = false;

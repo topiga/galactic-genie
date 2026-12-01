@@ -210,7 +210,7 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             if (tick==135) check(pose!=held,"The follower moves along its new tangent on the next turn");
         }
     }
-    {
+    for (bool openEarly : {true,false}) {
         swgb::Game herd(assets);
         check(herd.initScenario(scenario,&error) && herd.loadAiSourceForTesting(2,"depot","",{},&error),
               "Start a herd with one member obstructing its depot approach");
@@ -220,7 +220,7 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         herd.spawnObjectForTesting(0,350,0,19.5f,17.5f);
         herd.spawnObjectForTesting(1,550,2,24.5f,17.5f);
         std::array<float,2> held{};
-        for (int tick=0;tick<=181;++tick) {
+        for (int tick=0;tick<=(openEarly ? 181 : 239);++tick) {
             herd.update(.075f,{});
             const auto pose=herd.objectPosition(animal);
             if (tick==172) {
@@ -229,8 +229,14 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
                       "The partial depot approach reaches its last clear hull exit");
             }
             if (tick>172 && tick<=179) check(pose==held,"Partial route retries preserve the animal's position");
-            if (tick==179) check(herd.issuePointMoveForTesting(peer,2,2),"Move the obstructing animal away");
-            if (tick==181) check(pose!=held,"The original movement child resumes when space opens");
+            if (openEarly && tick==179) check(herd.issuePointMoveForTesting(peer,2,2),"Move the obstructing animal away");
+            if (!openEarly && tick>=172 && tick<=208)
+                check(pose==held && herd.objectGraphicForTesting(animal)==(tick==208 ? 1 : 5),
+                      "Ten unsuccessful searches leave the herd stationary until the child restores standing");
+            if (!openEarly && tick==239)
+                check(std::hypot(pose[0]-15.31153f,pose[1]-17.16464f)<.001f && herd.objectGraphicForTesting(animal)==1,
+                      "The parent requests a fresh depot route past the stationary peer");
+            if (openEarly && tick==181) check(pose!=held,"The original movement child resumes when space opens");
         }
     }
     for (bool stopPeer : {false,true}) {
