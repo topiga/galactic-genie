@@ -49,6 +49,34 @@ void Game::pruneAiCivilianRoster(int player,AiEconomyState &economy) {
     for(auto &record:economy.economicWorkers)if(record.id>=0 && !aiOwnedObjectAlive(player,record.id))record=AiEconomicWorker{};
 }
 
+void Game::observeMovementSight(const Object &source,int radius) {
+    std::vector<size_t> revealed;
+    stampSight(source,radius,observedTiles_,&revealed);
+    if (revealed.empty()) return;
+    // 585570 enumerates the occupants of each first-seen tile, including those
+    // exposed by an integrated step before the movement child snaps to its waypoint.
+    const auto sourceIndex=size_t(&source-objects_.data());
+    const uint16_t bit=uint16_t(1u<<(source.player-1));
+    for (size_t tile:revealed) {
+        const auto remember=[&](uint32_t index) {
+            const auto &resource=objects_[index];
+            if (!resource.active || !resource.unit || resource.hidden || resource.garrisonedInId>=0 ||
+                originalResourceBucket(gatherClass(resource))<0) return;
+            const int x=int(resource.x),y=int(std::ceil(resource.y))-1;
+            if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_ || size_t(y)*mapSize_+x!=tile) return;
+            for (size_t player=1;player<aiPlayers_.size();++player) {
+                if (!(sharedSightMask(int(player))&bit)) continue;
+                auto &state=aiPlayers_[player];
+                if (!state.economy.resourceSlots.count(resource.spawnId))
+                    state.economy.firstSightResources.emplace(resource.spawnId,sourceIndex);
+                if (resource.unit->cls==31) state.resourceKnowledge.forestTile(terrain_[tile],true);
+            }
+        };
+        for (auto index:staticObstructionCells_[tile]) remember(index);
+        for (auto index:mobileObjectIndices_) remember(index);
+    }
+}
+
 void Game::refreshAiEconomyKnowledge(int player) {
     auto &economy=aiPlayers_[size_t(player)].economy;
     pruneAiCivilianRoster(player,economy);
@@ -116,12 +144,15 @@ void Game::refreshAiEconomyKnowledge(int player) {
     std::vector<Observation> observations;
     std::unordered_set<uint32_t> currentlyVisible;
     for(const auto &o:objects_) {
-        if(!o.active || !o.unit || visibleTargets_.slot(size_t(player-1),o.spawnId)==size_t(-1))continue;
+        if(!o.active || !o.unit)continue;
         const int bucket=originalResourceBucket(gatherClass(o));if(bucket<0)continue;
-        currentlyVisible.insert(o.spawnId);
+        const bool visible=visibleTargets_.slot(size_t(player-1),o.spawnId)!=size_t(-1);
+        const auto transient=economy.firstSightResources.find(o.spawnId);
+        if (!visible && transient==economy.firstSightResources.end()) continue;
+        if (visible) currentlyVisible.insert(o.spawnId);
         auto known=economy.resourceSlots.find(o.spawnId);
         if(known!=economy.resourceSlots.end() && economy.visibleResources.count(o.spawnId))continue;
-        observations.push_back({&o,objects_.size(),int(o.x),int(float(mapSize_)-o.y)});
+        observations.push_back({&o,transient==economy.firstSightResources.end()?objects_.size():transient->second,int(o.x),int(float(mapSize_)-o.y)});
     }
     if (observations.size()>1) {
         const uint16_t mask=sharedSightMask(player);
@@ -155,6 +186,7 @@ void Game::refreshAiEconomyKnowledge(int player) {
             observeAiResourceMetric(oldBucket,oldBucket.records[known->second.second],*value);
         }
     }
+    economy.firstSightResources.clear();
     economy.visibleResources=std::move(currentlyVisible);
     // shortcut: This original InfoAI timer is sampled at native economy cadence.
     const uint32_t now=uint32_t(gameTime_*1000.0);

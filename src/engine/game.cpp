@@ -11447,13 +11447,18 @@ int Game::rememberedTerrainAt(int x,int y) const {
     return index<rememberedTerrain_.size()?rememberedTerrain_[index]:terrainAt(x,y);
 }
 
-void Game::stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles) const {
+void Game::stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles,
+                      std::vector<size_t> *newTiles) const {
     const int reach=std::max(radius,int(std::ceil(std::max(source.unit->collisionSize[0],source.unit->collisionSize[1]))))+1;
     const int cx=int(source.x),cy=int(std::ceil(source.y))-1;
     const uint16_t bit=uint16_t(1u<<(source.player-1));
     for(int y=std::max(0,cy-reach);y<=std::min(mapSize_-1,cy+reach);++y)
         for(int x=std::max(0,cx-reach);x<=std::min(mapSize_-1,cx+reach);++x)
-            if(sourceSeesTile(source,mapSize_-1-y,x,radius)) tiles[size_t(y)*mapSize_+x]|=bit;
+            if(sourceSeesTile(source,mapSize_-1-y,x,radius)) {
+                const size_t index=size_t(y)*mapSize_+x;
+                if (newTiles && !(tiles[index]&bit)) newTiles->push_back(index);
+                tiles[index]|=bit;
+            }
 }
 
 void Game::refreshVisibility() {
@@ -18367,7 +18372,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         segmentClear(o,o.x,o.y,integratedX,integratedY) && !unitBlockerAt(o,integratedX,integratedY)) {
                         o.x=integratedX;
                         o.y=integratedY;
-                        stampSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20),observedTiles_);
+                        observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
                     }
                 }
                 const bool newRegionPath=(herdContact || buildingRegion) && !blocker && !snapExplorePoint && dist>step &&

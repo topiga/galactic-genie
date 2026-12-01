@@ -18,9 +18,9 @@ void Game::updateAiResourceKnowledge(int player) {
         if(!o.active || !o.unit)continue;
         const int x=int(std::floor(o.x)),y=int(std::ceil(o.y))-1;
         if(o.unit->cls==31 && x>=0 && y>=0 && x<mapSize_ && y<mapSize_)trees[size_t(y)*mapSize_+x]=1;
-        // shortcut: Native visible-index admission replaces original588340 notifications;
-        // resource knowledge persists when sight is lost. Never grant unseen object knowledge.
-        if(visibleTargets_.slot(size_t(player-1),o.spawnId)==size_t(-1))continue;
+        // A first-sight resource notification survives loss of current visibility.
+        if(visibleTargets_.slot(size_t(player-1),o.spawnId)==size_t(-1) &&
+           !state.economy.firstSightResources.count(o.spawnId) && !state.economy.resourceSlots.count(o.spawnId))continue;
         const int cls=o.unit->cls;
         if(cls!=27 && cls!=29 && cls!=30)continue;
         if(!knowledge.objects.insert(o.spawnId).second)continue;

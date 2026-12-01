@@ -1819,7 +1819,9 @@ private:
     uint16_t sharedSightMask(int viewer) const;
     bool playerSees(int viewer,float x,float y) const;
     bool playerSeesTarget(int viewer, const Object &target) const;
-    void stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles) const;
+    void stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles,
+                    std::vector<size_t> *newTiles=nullptr) const;
+    void observeMovementSight(const Object &source,int radius);
     bool sourceSeesTile(const Object &source,int originalX,int originalY,int radius) const;
     bool objectVisible(const Object &object) const;
     bool renderPointVisible(float x,float y) const;

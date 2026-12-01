@@ -74,5 +74,19 @@ static void aiResourceKnowledgeGameplayChecks(swgb::Assets &assets) {
     advance(30);
     check(game.aiGoalForTesting(2,939)==1,
           "PER SN86 change reevaluates remembered mineral without requiring current sight");
+    reset();
+    load("");
+    game.setInitiallyExploredForTesting(false);
+    const auto scout=game.spawnObjectForTesting(1,550,2,14.5f,25.5f);
+    const auto inside=game.spawnObjectForTesting(0,nova,0,11.5f,36.5f);
+    const auto outside=game.spawnObjectForTesting(0,nova,0,11.5f,37.5f);
+    check(scout && inside && outside && game.issueExploreForTesting(scout,13,32,true),
+          "Send the scout toward the corner beside two nova deposits");
+    for (int tick=0;tick<38;++tick) game.update(.075f,{});
+    game.updateAiGatherersForTesting(2);
+    const auto &slots=game.economyForTesting(2).resourceSlots;
+    check(game.objectPosition(scout)==std::array<float,2>{13.f,32.f} &&
+          !game.targetVisibleForTesting(2,inside) && slots.count(inside) && !slots.count(outside),
+          "Only the deposit revealed by the scout's intermediate step enters the economy");
     std::puts("PASS: production resource-found discovery, animal exclusion, unknown fog, persistence and SN reevaluation");
 }

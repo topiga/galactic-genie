@@ -21,6 +21,7 @@ struct AiEconomyState {
     std::unordered_map<uint32_t,std::pair<int,size_t>> resourceSlots;
     std::unordered_map<int32_t,std::pair<int,int>> depotPrototypes;
     std::unordered_set<uint32_t> visibleResources;
+    std::unordered_map<uint32_t,size_t> firstSightResources;
     std::array<bool,4> pendingDepotRefresh{}; // Retry unsupported native region callbacks without losing events.
     std::optional<uint32_t> foodRefreshTime; // Captured constructor RNG metadata; absent for unsupported startup paths.
     int32_t nextCivilianId=-1;
