@@ -9136,25 +9136,14 @@ float Game::animalNurseryFoodRate(
 // Production-completion activity 56e390 calls 558810 with the trained unit's footprint.
 bool Game::findProductionExit(
     const Object &building, const dat::Unit &unit,
-    const std::vector<std::array<float, 4>> &reserved,
     float &x, float &y) const {
     Object candidate;
     candidate.unit=&unit;
     candidate.player=building.player;
     candidate.x=building.x;
     candidate.y=building.y;
-    const bool air=isAirUnit(candidate);
-    const float radius=collisionRadius(candidate);
     const auto canPlace=[&](float originalX,float originalY) {
-        const float nativeX=originalY,nativeY=mapSize_-originalX;
-        if (!positionPassable(candidate,nativeX,nativeY,true)) return false;
-        for (const auto &other:reserved) {
-            if ((other[3]!=0.f)!=air) continue;
-            const float dx=nativeX-other[0],dy=nativeY-other[1];
-            const float separation=radius+other[2]+.04f;
-            if (dx*dx+dy*dy<separation*separation) return false;
-        }
-        return true;
+        return positionPassable(candidate,originalY,mapSize_-originalX,true);
     };
     const auto registered=[&](const Object &object,int tileX,int tileY) {
         return object.active && !object.hidden && object.garrisonedInId<0 &&
@@ -9170,9 +9159,7 @@ bool Game::findProductionExit(
         const auto count=std::count_if(objects_.begin(),objects_.end(),[&](const Object &object) {
             return registered(object,tileX,tileY);
         });
-        return unsigned(count+std::count_if(reserved.begin(),reserved.end(),[&](const auto &other) {
-            return int(mapSize_-other[1])==tileX && int(other[0])==tileY;
-        }));
+        return unsigned(count);
     };
     std::optional<std::array<float,2>> rally;
     if (building.rallyActive && building.rallyTargetId!=building.spawnId)
@@ -17312,178 +17299,128 @@ void Game::handleControlGroup(const InputState &in) {
     }
 }
 
-Game::FoundationCompletions Game::updateProductionAndDecay(float dt,int player) {
-    struct ProductionSpawn {
-        const dat::Unit *unit;
-        int player;
-        float x, y;
-        uint32_t buildingId;
-    };
-    std::vector<ProductionSpawn> productionSpawns;
-    std::vector<std::array<float, 4>>
-        reservedProductionExits;
-    std::array<float, 17> reservedPopulation{};
-    for (size_t player = 1;
-         player < reservedPopulation.size();
-         player++)
-        reservedPopulation[player] =
-            populationUsed((int)player);
-    const size_t productionObjectCount = objects_.size();
-    for (size_t index = 0; index < productionObjectCount;
-         index++) {
-        Object &building = objects_[index];
-        if(building.player!=player)continue;
-        if (!building.active || building.buildingFrozen ||
-            building.productionQueue.empty())
-            continue;
-        const int pendingTechnology=building.productionQueue.front().technologyId;
-        if (pendingTechnology>=0 && disabledTechs_[size_t(building.player)].count(pendingTechnology)) {
-            building.productionQueue.pop_front();
-            building.productionRemaining=building.productionQueue.empty()?0.f:building.productionQueue.front().duration;
-            continue;
-        }
-        if (forceBuildCheat_ && building.player == localPlayer_)
-            building.productionRemaining = 0.0f;
-        else {
-            const float rate =
-                isPowered(building) ? 1.0f : 0.25f;
-            building.productionRemaining -= dt * rate *
-                std::max(0.f,modifiedUnitAttribute(building,13,building.unit->workRate));
-        }
-        if (building.productionRemaining > 0) continue;
-        const ProductionItem item =
-            building.productionQueue.front();
-        if (item.technologyId >= 0) {
-            const bool researched =
-                researchTechnology(
-                    building.player,
-                    item.technologyId);
-            if (researched &&
-                building.player == localPlayer_ &&
-                item.technologyId >= 1 &&
-                item.technologyId <= 3)
-                playInterfaceFeedback(
-                    kInterfaceTechLevelSound);
-            building.productionQueue.pop_front();
-            building.productionRemaining =
-                building.productionQueue.empty()
-                    ? 0.0f
-                    : building.productionQueue.front().duration;
-            statusMessage_ =
-                assets_.localizedString(
-                    assets_.dat()
-                        .techs[(size_t)item.technologyId]
-                        .languageDllName) +
-                " COMPLETE";
-            statusTime_ = 3.0f;
-            continue;
-        }
-        const dat::Unit *unit = item.unit;
-        if (!unit) {
-            building.productionQueue.pop_front();
-            building.productionRemaining =
-                building.productionQueue.empty()
-                    ? 0.0f
-                    : building.productionQueue.front().duration;
-            continue;
-        }
-        // 56e390 draws on each worker exit attempt, before checking for a free exit.
-        if(unit->id==83 && genieRandomDraw(legacyRandomState_)%100>=50) {
-            const auto *alternate=findUnit(civilizationForPlayer(building.player),293);
-            if(alternate)unit=effectiveUnitForPlayer(building.player,alternate);
-        }
-        const float population =
-            populationUse(*unit);
-        const float capacity =
-            populationCapacity(building.player);
-        if (population > 0.0f &&
-            building.player > 0 &&
-            (size_t)building.player <
-                reservedPopulation.size() &&
-            reservedPopulation[
-                (size_t)building.player] +
-                    population >
-                capacity + 0.001f) {
-            building.productionRemaining = 0.0f;
-            if (!building.productionPopulationBlocked &&
-                building.player == localPlayer_) {
-                statusMessage_ =
-                    assets_.localizedString(3005);
-                if (statusMessage_.empty())
-                    statusMessage_ =
-                        "YOU NEED TO BUILD MORE SHELTERS";
-                statusTime_ = 3.0f;
-                playInterfaceFeedback(
-                    kInterfaceNeedHousingSound);
-            }
-            building.productionPopulationBlocked =
-                true;
-            continue;
-        }
-        building.productionPopulationBlocked = false;
-        float exitX = 0.0f;
-        float exitY = 0.0f;
-        if (!findProductionExit(
-                building, *unit,
-                reservedProductionExits,
-                exitX, exitY)) {
-            building.productionRemaining = 0;
-            continue;
-        }
-        Object candidate;
-        candidate.unit = unit;
-        candidate.player = building.player;
-        productionSpawns.push_back(
-            {unit, building.player, exitX, exitY,
-             building.spawnId});
-        if (building.player > 0 &&
-            (size_t)building.player <
-                reservedPopulation.size())
-            reservedPopulation[
-                (size_t)building.player] +=
-                population;
-        reservedProductionExits.push_back(
-            {exitX, exitY, collisionRadius(candidate),
-             isAirUnit(candidate) ? 1.0f : 0.0f});
-        if (unit->trainSound >= 0)
-            playWorldUnitSound(
-                building, unit->trainSound);
+void Game::updateBuildingProduction(Object &building, float dt) {
+    if (!building.active || building.buildingFrozen || building.productionQueue.empty()) return;
+    const int pendingTechnology=building.productionQueue.front().technologyId;
+    if (pendingTechnology>=0 && disabledTechs_[size_t(building.player)].count(pendingTechnology)) {
+        building.productionQueue.pop_front();
+        building.productionRemaining=building.productionQueue.empty()?0.f:building.productionQueue.front().duration;
+        return;
+    }
+    if (forceBuildCheat_ && building.player == localPlayer_)
+        building.productionRemaining = 0.0f;
+    else {
+        const float rate =
+            isPowered(building) ? 1.0f : 0.25f;
+        building.productionRemaining -= dt * rate *
+            std::max(0.f,modifiedUnitAttribute(building,13,building.unit->workRate));
+    }
+    if (building.productionRemaining > 0) return;
+    const ProductionItem item =
+        building.productionQueue.front();
+    if (item.technologyId >= 0) {
+        const bool researched =
+            researchTechnology(
+                building.player,
+                item.technologyId);
+        if (researched &&
+            building.player == localPlayer_ &&
+            item.technologyId >= 1 &&
+            item.technologyId <= 3)
+            playInterfaceFeedback(
+                kInterfaceTechLevelSound);
         building.productionQueue.pop_front();
         building.productionRemaining =
             building.productionQueue.empty()
                 ? 0.0f
-                : forceBuildCheat_ &&
-                         building.player == localPlayer_
-                     ? 0.0f
                 : building.productionQueue.front().duration;
+        statusMessage_ =
+            assets_.localizedString(
+                assets_.dat()
+                    .techs[(size_t)item.technologyId]
+                    .languageDllName) +
+            " COMPLETE";
+        statusTime_ = 3.0f;
+        return;
     }
-    for (const ProductionSpawn &spawned : productionSpawns) {
-        Object *created = addObject(
-            spawned.unit, spawned.player, spawned.x, spawned.y,
-            -kPi * 0.5f, nextSpawnId_++);
-        if (created) {
-            created->wander = false;
-            created->state = State::Idle;
-            if (isWorker(*created)) {
-                const int standing = created->unit->standingGraphic[0];
-                if (const auto *graphic=assets_.dat().graphic(standing)) {
-                    const int angles=graphic->angleCount;
-                    genieScenarioBaseFacetRandom(legacyRandomState_,graphic->sequenceType,angles);
-                    resetObjectGraphicAnimation(*created,standing);
-                    if ((graphic->sequenceType&2) && angles>1) {
-                        const unsigned heading=genieRandomDraw(legacyRandomState_)*unsigned(angles)/32767u;
-                        created->facing=rmsTimberFacing((heading+angles-1)%angles,angles);
-                    }
-                }
-                created->idleAcquisition.initializeBase(legacyRandomState_);
-            }
-            const uint32_t createdId = created->spawnId;
-            classifyObject(objects_.size() - 1);
-            Object *building = findObject(spawned.buildingId);
-            Object *unit = findObject(createdId);
-            if (building && unit) sendToGatherPoint(*building, *unit);
+    const dat::Unit *unit = item.unit;
+    if (!unit) {
+        building.productionQueue.pop_front();
+        building.productionRemaining =
+            building.productionQueue.empty()
+                ? 0.0f
+                : building.productionQueue.front().duration;
+        return;
+    }
+    // 56e390 draws on each worker exit attempt, before checking for a free exit.
+    if(unit->id==83 && genieRandomDraw(legacyRandomState_)%100>=50) {
+        const auto *alternate=findUnit(civilizationForPlayer(building.player),293);
+        if(alternate)unit=effectiveUnitForPlayer(building.player,alternate);
+    }
+    const float population =
+        populationUse(*unit);
+    const float capacity =
+        populationCapacity(building.player);
+    if (population > 0.f && building.player > 0 &&
+        populationUsed(building.player) + population > capacity + 0.001f) {
+        building.productionRemaining = 0.0f;
+        if (!building.productionPopulationBlocked &&
+            building.player == localPlayer_) {
+            statusMessage_ =
+                assets_.localizedString(3005);
+            if (statusMessage_.empty())
+                statusMessage_ =
+                    "YOU NEED TO BUILD MORE SHELTERS";
+            statusTime_ = 3.0f;
+            playInterfaceFeedback(
+                kInterfaceNeedHousingSound);
         }
+        building.productionPopulationBlocked =
+            true;
+        return;
     }
+    building.productionPopulationBlocked = false;
+    float exitX = 0.0f;
+    float exitY = 0.0f;
+    if (!findProductionExit(building, *unit, exitX, exitY)) {
+        building.productionRemaining = 0;
+        return;
+    }
+    if (unit->trainSound >= 0)
+        playWorldUnitSound(
+            building, unit->trainSound);
+    building.productionQueue.pop_front();
+    building.productionRemaining =
+        building.productionQueue.empty()
+            ? 0.0f
+            : forceBuildCheat_ &&
+                     building.player == localPlayer_
+                 ? 0.0f
+            : building.productionQueue.front().duration;
+    const uint32_t buildingId = building.spawnId;
+    Object *created = addObject(unit,building.player,exitX,exitY,-kPi * 0.5f,nextSpawnId_++);
+    if (!created) return;
+    created->wander = false;
+    created->state = State::Idle;
+    if (isWorker(*created)) {
+        const int standing = created->unit->standingGraphic[0];
+        if (const auto *graphic=assets_.dat().graphic(standing)) {
+            const int angles=graphic->angleCount;
+            genieScenarioBaseFacetRandom(legacyRandomState_,graphic->sequenceType,angles);
+            resetObjectGraphicAnimation(*created,standing);
+            if ((graphic->sequenceType&2) && angles>1) {
+                const unsigned heading=genieRandomDraw(legacyRandomState_)*unsigned(angles)/32767u;
+                created->facing=rmsTimberFacing((heading+angles-1)%angles,angles);
+            }
+        }
+        created->idleAcquisition.initializeBase(legacyRandomState_);
+    }
+    classifyObject(objects_.size() - 1);
+    rebuildMobileOccupancy();
+    if (Object *producer = findObject(buildingId)) sendToGatherPoint(*producer,*created);
+}
+
+Game::FoundationCompletions Game::updateConstructionAndDecay(float dt,int player) {
     auto completions = updateConstruction(dt,player);
     updateShields(dt,player);
     rebuildMobileOccupancy();
@@ -18858,6 +18795,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         const bool finalize = updateObject(index);
+        // 56e390 runs inside the producer's turn, after its base actor timers.
+        if (!auxiliary && !finalize && !objects_[index].productionQueue.empty())
+            updateBuildingProduction(objects_[index],dt);
         // Release all callback borrows before addObject can reallocate backing storage.
         if (pendingDead) {
             const DeadCreation creation = *pendingDead;
@@ -19772,7 +19712,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     for(uint32_t player=0;player<=worldPlayerCount_;++player) {
         actorOwnerSchedule_.beginOwner(player,stepMilliseconds);
         rebuildMobileOccupancy();
-        auto completions = updateProductionAndDecay(dt,int(player));
+        auto completions = updateConstructionAndDecay(dt,int(player));
         updatePlayerObjects(dt,int(player),false,std::move(completions));
         updateGarrisoning(int(player));
         if(player)updateAi(int(player),dt);

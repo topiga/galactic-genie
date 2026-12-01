@@ -1718,7 +1718,6 @@ private:
                      const Object &building) const;
     bool findProductionExit(
         const Object &building, const dat::Unit &unit,
-        const std::vector<std::array<float, 4>> &reserved,
         float &x, float &y) const;
     uint8_t garrisonCategory(const Object &unit) const;
     size_t garrisonedCount(const Object &building,
@@ -1828,7 +1827,8 @@ private:
     std::array<int,2> worldSoundMix(float x,float y) const;
     void updateAmbience(float dt, int screenW, int screenH);
     void updateFrame(float dt,float uiDt,const InputState &in,bool advanceWorld,double worldTime);
-    FoundationCompletions updateProductionAndDecay(float dt,int player);
+    void updateBuildingProduction(Object &building, float dt);
+    FoundationCompletions updateConstructionAndDecay(float dt,int player);
     void updateAi(int player,float dt);
     void refreshAiMilitaryMembers(int player);
     const std::vector<uint8_t> *aiMilitaryRegions(int restriction) const;

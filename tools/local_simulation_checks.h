@@ -52,6 +52,26 @@ static void localSimulationChecks(swgb::Assets &assets) {
         trainedB|=trained==293;
     }
     check(trainedA && trainedB,"Standard worker orders produce both original worker variants");
+    {
+        swgb::Scenario twoCenters=scenario;
+        auto second=center;
+        second.spawnId=2;
+        second.x=23;
+        twoCenters.units={center,second};
+        check(game.initScenario(twoCenters,&error),error.c_str());
+        // Waking the first center appends it after the second in the owner's live list.
+        check(game.setBuildingFrozenForTesting(1,true),"Freeze first producer");
+        game.update(.1f,{});
+        check(game.setBuildingFrozenForTesting(1,false),"Wake first producer");
+        check(game.queueUnitForTesting(1,83) && game.queueUnitForTesting(2,83),"Queue simultaneous workers");
+        game.update(.2f,{});
+        const auto nearProducer=[&](uint32_t workerId,uint32_t buildingId) {
+            const auto worker=game.objectPosition(workerId), building=game.objectPosition(buildingId);
+            return std::hypot(worker[0]-building[0],worker[1]-building[1]) < 5.f;
+        };
+        check(game.objectActive(3) && game.objectActive(4) && nearProducer(3,2) && nearProducer(4,1),
+              "Workers are born in producer update order after sleep and wake");
+    }
     initialize();
     check(game.queueUnitForTesting(1,83),"Queue actual worker production for local scheduling check");
     game.lookAtObject(2);
