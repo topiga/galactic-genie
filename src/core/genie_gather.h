@@ -6,6 +6,8 @@
 
 namespace swgb {
 
+enum class GenieGatherAction { Regular, Hunt };
+
 struct GenieGatherResult {
     float remaining;
     float carried;
@@ -18,7 +20,8 @@ struct GenieGatherResult {
 // extended-precision input. Do not replace them with float intermediates.
 inline GenieGatherResult genieGather(float dt, float workRate, float taskFactor,
                                     float multiplier, float remaining,
-                                    float carried, float capacity) {
+                                    float carried, float capacity,
+                                    GenieGatherAction action = GenieGatherAction::Regular) {
     // Outside the finite normal-data domain, preserve state without a transfer.
     if (!std::isfinite(dt) || !std::isfinite(workRate) ||
         !std::isfinite(taskFactor) || !std::isfinite(multiplier) ||
@@ -28,13 +31,14 @@ inline GenieGatherResult genieGather(float dt, float workRate, float taskFactor,
         capacity < carried)
         return {remaining, carried, 0.f};
 
+    const bool hunting = action == GenieGatherAction::Hunt;
     double removed = std::min(double(remaining), double(dt) * workRate * taskFactor);
     const double factor = multiplier > 0.f ? double(multiplier) : 1.0;
     const double product = removed * factor;
     if (product > double(std::numeric_limits<float>::max()))
         return {remaining, carried, 0.f};
     float credited = float(product);
-    const double total = product + double(carried);
+    const double total = (hunting ? double(credited) : product) + double(carried);
     if (total > double(capacity)) {
         const double excess = total - double(capacity);
         credited = float(double(credited) - excess);
@@ -42,12 +46,20 @@ inline GenieGatherResult genieGather(float dt, float workRate, float taskFactor,
     }
 
     remaining = float(double(remaining) + double(float(-removed)));
-    if (remaining > 0.f && remaining < 0.1f) {
+    if ((hunting || remaining > 0.f) && remaining < 0.1f) {
         credited = float(double(credited) + double(remaining) + double(0.01f));
         remaining = 0.f;
     }
     // The original does not clamp again after flushing the tiny remainder.
     carried = float(double(carried) + double(credited));
+    // Action 110 makes a second, unscaled transfer when less than 0.1 remains
+    // to fill the carrier (56b803..56b86b). Each object stores both writes.
+    const float shortage = capacity - carried;
+    if (hunting && shortage > 0.f && shortage < 0.1f && remaining >= shortage) {
+        remaining -= shortage;
+        carried += shortage;
+        credited += shortage;
+    }
     return {remaining, carried, credited};
 }
 

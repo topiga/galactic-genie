@@ -114,6 +114,20 @@ static void gatherArithmeticChecks() {
               bits(result.credited)==row[9],
               "Gather arithmetic matches original stored resource and callback bits");
     }
+    // 56b6ec..56b880 using the original 5519b0 resource mutations.
+    const auto hunt = swgb::GenieGatherAction::Hunt;
+    const auto filled = swgb::genieGather(.075f,.33f,1,1,100,9.888466835f,10,hunt);
+    check(bits(filled.remaining)==0x42c7c6e5 && filled.carried==10,
+          "Hunter fills the first seed-2 food load in the harvesting update");
+    const auto boosted = swgb::genieGather(.02f,1,1,2,20,9.875f,10,hunt);
+    check(bits(boosted.remaining)==0x419f28f6 && boosted.carried==10,
+          "Hunter's second transfer removes the unscaled shortage from the source");
+    const auto partial = swgb::genieGather(.01f,1,1,1,20,9.85f,10,hunt);
+    check(bits(partial.carried)==0x411dc290 && bits(partial.remaining)==0x419feb85,
+          "Hunter keeps harvesting when the shortage exceeds the tolerance");
+    const auto depleted = swgb::genieGather(.125f,1,1,1,.0625f,0,10,hunt);
+    check(bits(depleted.carried)==0x3d947ae1 && depleted.remaining==0,
+          "Hunter credits the original small depletion adjustment on an exact last bite");
     const auto invalid=swgb::genieGather(std::numeric_limits<float>::infinity(),1,1,1,20,3,10);
     check(invalid.remaining==20 && invalid.carried==3 && invalid.credited==0,
           "Invalid gather input preserves resources");

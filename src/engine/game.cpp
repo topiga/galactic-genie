@@ -8843,7 +8843,8 @@ void Game::updateGathering(Object &worker, float dt) {
         ? playerAttribute(worker.player, task->resourceMultiplier) : 1.f;
     const GenieGatherResult transfer = genieGather(
         dt, applyAttributeEffects(role.unit.workRate, 13, role.commands), task ? task->workValue1 : 1.f,
-        multiplier, resource->resourceAmount, worker.carriedAmount, capacity);
+        multiplier, resource->resourceAmount, worker.carriedAmount, capacity,
+        task && task->actionType == 110 ? GenieGatherAction::Hunt : GenieGatherAction::Regular);
     if (transfer.remaining == resource->resourceAmount &&
         transfer.carried == worker.carriedAmount) return;
     worker.carriedResourceType = resource->resourceType;
