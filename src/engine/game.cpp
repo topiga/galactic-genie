@@ -3056,17 +3056,17 @@ void Game::yieldMovingPeer(Object &peer,uint32_t mover) {
     peer.waypointResumeAt=gameTime_+.5;
 }
 
-void Game::refineWildlifePointPath(Object &object,std::array<float,2> to) {
+bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const Object *occupied) {
     const LocalPathPoint start{mapSize_-object.y,object.x},goal{mapSize_-to[1],to[0]};
     const float radius=object.unit->collisionSize[0];
     const auto tiles=localPathTiles(start,goal,mapSize_);
     const auto bounds=localObstacleBounds(object,tiles,true);
     if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
         return localRectSegmentClear(start,goal,box,radius*.5f);
-    })) return;
+    })) return false;
     auto &action=object.tacticalMovement;
     std::vector<LocalPathPoint> route;
-    const auto *occupied=unitBlockerAt(object,to[0],to[1]);
+    if (!occupied) occupied=unitBlockerAt(object,to[0],to[1]);
     if (occupied && occupied->state==State::Idle) {
         const auto &half=occupied->unit->collisionSize;
         const float cx=mapSize_-occupied->y,cy=occupied->x;
@@ -3091,9 +3091,9 @@ void Game::refineWildlifePointPath(Object &object,std::array<float,2> to) {
                     const auto &half=peer.unit->collisionSize;
                     if (localRectSegmentClear(start,goal,{x-half[1],y-half[0],x+half[1],y+half[0]},radius*.5f))
                         continue;
-                    object.path.insert(object.path.begin(),waypoint);
+                    object.path={waypoint,to};
                     action.bypassPeer=peer.spawnId;
-                    return;
+                    return true;
                 }
             }
         }
@@ -3102,19 +3102,20 @@ void Game::refineWildlifePointPath(Object &object,std::array<float,2> to) {
         if (!approach.empty()) {
             object.path=std::move(approach);
             action.rangePath=true;
-            return;
+            return true;
         }
         route=localExteriorPath(start,goal,radius,bounds);
-        if (route.empty()) return;
+        if (route.empty()) return false;
     }
     std::array<float,2> previous{object.x,object.y};
     for (auto &point:route) {
         point={point[1],mapSize_-point[0]};
-        if (!segmentClear(object,previous[0],previous[1],point[0],point[1],nullptr,nullptr,SegmentBounds::Local)) return;
+        if (!segmentClear(object,previous[0],previous[1],point[0],point[1],nullptr,nullptr,SegmentBounds::Local)) return false;
         previous=point;
     }
     object.path=std::move(route);
     action.rangePath=true;
+    return true;
 }
 
 // A covered region waypoint can terminate on the blocking actor's reachable face.
@@ -14396,6 +14397,20 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
     return result.path;
 }
 
+const Game::Object *Game::staticObjectAtPoint(const Object &object,float x,float y) const {
+    if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return {};
+    // The point query used by 4aaa20 picks the first object registered
+    // over the destination, before the solver sorts its obstacle list.
+    for (auto index:staticObstructionCells_[size_t(y)*mapSize_+int(x)]) {
+        const auto &other=objects_[index];
+        if (!other.active || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
+        const auto &half=other.unit->collisionSize;
+        if (std::abs(x-other.x)>half[0] || std::abs(y-other.y)>half[1]) continue;
+        return &other;
+    }
+    return nullptr;
+}
+
 LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach) const {
     const LocalPathPoint start{mapSize_-object.y,object.x}, goal{mapSize_-y,x};
     const auto tiles=localPathTiles(start,goal,mapSize_);
@@ -14404,19 +14419,11 @@ LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y
     const auto rects=localObstacleBounds(object,tiles,false,radius);
     std::optional<LocalPathRect> goalObject;
     if (exteriorApproach) {
-        if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return {};
-        // The point query used by 4aaa20 picks the first object registered
-        // over the destination, before the solver sorts its obstacle list.
-        for (auto index:staticObstructionCells_[size_t(y)*mapSize_+int(x)]) {
-            const auto &other=objects_[index];
-            if (!other.active || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
-            const auto &half=other.unit->collisionSize;
-            if (std::abs(x-other.x)>half[0] || std::abs(y-other.y)>half[1]) continue;
-            const float ox=mapSize_-other.y;
-            goalObject=LocalPathRect{ox-half[1],other.x-half[0],ox+half[1],other.x+half[0]};
-            break;
-        }
-        if (!goalObject) return {};
+        const auto *other=staticObjectAtPoint(object,x,y);
+        if (!other) return {};
+        const auto &half=other->unit->collisionSize;
+        const float ox=mapSize_-other->y;
+        goalObject=LocalPathRect{ox-half[1],other->x-half[0],ox+half[1],other->x+half[0]};
     }
     const auto clear=[&](LocalPathPoint a,LocalPathPoint b) {
         return segmentClear(object,a[1],mapSize_-a[0],b[1],mapSize_-b[0]);
@@ -14617,12 +14624,15 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     const bool clearPoint=openPoint && segmentClear(object,object.x,object.y,targetX,targetY);
     const bool explorePath=!goalObject && object.explorationChild.present && !isAirUnit(object) &&
         (!clearPoint || object.moveBestDistance>5.f) && installExplorePath(object,targetX,targetY,!openPoint);
-    if (!explorePath && clearPoint) {
-        object.path.assign(1, {targetX, targetY});
-        if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present && object.moveBestDistance<=10.f)
-            refineWildlifePointPath(object,{targetX,targetY});
-    } else if (!explorePath && !findPath(object,targetX,targetY,object.path,goalObject,clearance)) {
-        object.path.clear();
+    bool wildlifePath=false;
+    if (!goalObject && object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&
+        object.moveBestDistance<=10.f) {
+        const auto *occupied=openPoint ? nullptr : staticObjectAtPoint(object,targetX,targetY);
+        if (clearPoint || occupied) wildlifePath=refineWildlifePointPath(object,{targetX,targetY},occupied);
+    }
+    if (!explorePath && !wildlifePath) {
+        if (clearPoint) object.path.assign(1,{targetX,targetY});
+        else if (!findPath(object,targetX,targetY,object.path,goalObject,clearance)) object.path.clear();
     }
     if (!explorePath && object.explorationChild.present && !goalObject && !isAirUnit(object)) {
         const auto from=object.path.empty() ? std::array<float,2>{object.x,object.y} : object.path.back();

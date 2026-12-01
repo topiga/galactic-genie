@@ -160,6 +160,25 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         check(tookTileTurn && field.objectPosition(walker)[0]>8.7f,
               "A recently stopped peer blocks the local goal and the next prediction uses a tile turn");
     }
+    for (bool mirrored:{false,true}) {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const float fromX=mirrored ? 7.458794f : 13.541206f;
+        const float goalX=mirrored ? 10.458794f : 10.541206f;
+        field.spawnObjectForTesting(0,217,0,8.5f,21.5f);
+        const auto walker=field.spawnObjectForTesting(0,1249,0,10.819592f,32.f-fromX);
+        check(field.queueTacticalMoveForTesting(walker,8.819592f,32.f-goalX,.5f),"Start wildlife moving into forest");
+        bool tookCorner=false;
+        for (int tick=0;tick<45;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker)
+                tookCorner|=m.waypointX==9.5f && m.waypointY==(mirrored ? 22.5f : 20.5f);
+        }
+        check(tookCorner,"A point inside a tree's footprint resolves to the reachable forest corner");
+    }
     swgb::ScenarioUnit troop;troop.unitId=329;troop.player=1;troop.spawnId=1;troop.state=2;troop.x=10;troop.y=10;
     scenario.units={troop};scenario.nextUnitId=2;
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());

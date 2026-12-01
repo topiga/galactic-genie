@@ -1412,7 +1412,8 @@ private:
                                            std::array<float,2> turn,std::array<float,2> to) const;
     bool findLocalExplorePath(const Object &scout,float targetX,float targetY,
                               std::vector<std::array<float,2>> &path) const;
-    void refineWildlifePointPath(Object &object,std::array<float,2> to);
+    const Object *staticObjectAtPoint(const Object &object,float x,float y) const;
+    bool refineWildlifePointPath(Object &object,std::array<float,2> to,const Object *occupied);
     bool refineMobileContactLeg(Object &mover,std::array<float,2> from,const Object &peer);
     void refineExploreWaypoint(Object &scout);
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
