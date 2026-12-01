@@ -445,6 +445,21 @@
         const auto closer=game.objectPosition(animal);
         check(closer[1]<rest[1] && std::hypot(closer[0]-rest[0],closer[1]-rest[1])<.04f,
               "A shorter movement step advances a herd that cannot yet reach the depot on its first prediction");
+
+        check(game.initScenario(routes,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"herd-crossing","",{},&error),error.c_str());
+        const auto returning=game.spawnObjectForTesting(0,833,0,22.5f,17.5f);
+        check(returning && game.spawnObjectForTesting(1,109,2,13,17) &&
+              game.spawnObjectForTesting(0,350,0,19.5f,17.5f) && game.spawnObjectForTesting(1,550,2,24.5f,17.5f),
+              "Place the captured herd with a tree in front of its terminal crossing");
+        bool passedTree=false,reachedCrossing=false;
+        for (unsigned step=0;step<220;++step) {
+            game.update(.075f,{});
+            const auto pos=game.objectPosition(returning);
+            passedTree |= std::hypot(32.f-pos[1]-13.31f,pos[0]-19.33f)<.00003f;
+            reachedCrossing |= passedTree && std::hypot(32.f-pos[1]-15.5f,pos[0]-15.5f)<.00003f;
+        }
+        check(reachedCrossing,"Captured herd clears the tree before reaching the retained terminal crossing");
     }
     // Each long approach needs a region search after its initial path request.
     scenario.units.clear();

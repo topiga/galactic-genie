@@ -3216,6 +3216,10 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     std::vector<Point> path{{animal.x,animal.y}};
     for (auto tile:tiles) path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
     pruneCoarsePath(animal,path);
+    // A crossing can coincide with the terminal region tile. Keep the crossing
+    // and direct the final request to the actual depot, as the movement child does.
+    if (shortRange && path.size()>2 && path.back()==path[path.size()-2])
+        path.back()={home.x,home.y};
     // A short, collapsed coarse route requests the exact target through the local solver.
     if (shortRange && path.size() == 2) return false;
     if (shortRange) {
