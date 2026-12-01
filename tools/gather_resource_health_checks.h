@@ -303,6 +303,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
             }
         }
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto home=game.spawnObjectForTesting(1,109,1,13.f,17.f);
+        const auto builder=game.spawnObjectForTesting(1,293,1,14.06242f,14.70434f);
+        const auto carcass=game.spawnObjectForTesting(1,833,1,13.46911f,14.65444f);
+        check(home && builder && carcass && game.damageObjectForTesting(carcass,100),"Create a carcass beside the builder");
+        game.update(.075f,{});
+        const auto prefab=game.spawnFoundationForTesting(1,70,1,12.f,8.f,{builder});
+        check(prefab,"Place a foundation beyond the carcass");
+        for (int tick=0;tick<=99;++tick) {
+            game.update(.075f,{});
+            const auto pos=game.objectPosition(builder);
+            if(tick==5)
+                check(std::hypot(32.f-pos[1]-17.57426f,pos[0]-14.21255f)<.001f,
+                      "Builder follows the carcass bypass before turning toward its foundation");
+            if(tick>=96) {
+                const std::array<int,4> graphic{7085,7066,10334,10334};
+                check(std::hypot(32.f-pos[1]-22.73680f,pos[0]-12.43494f)<.001f &&
+                      game.objectGraphicForTesting(builder)==graphic[tick-96] &&
+                      game.objectHitPoints(prefab)==(tick==99?4.f:1.f),
+                      "The final ray reaches the building face before the first work credit");
+            }
+        }
+    }
     auto scheduled=scenario;
     scheduled.playerSlotCount=8;
     for (int p=0;p<8;++p) {

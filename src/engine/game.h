@@ -1396,6 +1396,7 @@ private:
         std::array<float,2> from, std::array<float,2> to, const Object &target,float range) const;
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range);
+    std::vector<std::array<float,2>> shortObjectApproachPath(const Object &worker,const Object &target) const;
     bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     bool installCarcassRegionLeg(Object &worker,const Object &carcass,

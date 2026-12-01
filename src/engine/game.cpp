@@ -3270,27 +3270,29 @@ std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover
     return route;
 }
 
+std::vector<std::array<float,2>> Game::shortObjectApproachPath(const Object &worker,const Object &target) const {
+    const LocalPathPoint start{mapSize_-worker.y,worker.x},goal{mapSize_-target.y,target.x};
+    const auto tiles=localPathTiles(start,goal,mapSize_);
+    const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target);
+    const float radius=worker.unit->collisionSize[0];
+    const auto clearLeg=[&](LocalPathPoint a,LocalPathPoint b) {
+        return segmentClear(worker,a[1],mapSize_-a[0],b[1],mapSize_-b[0],nullptr,&target,SegmentBounds::Local);
+    };
+    if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
+            return localRectSegmentClear(start,goal,box,radius*.5f);
+        }) && clearLeg(start,goal)) {
+        return {{target.x,target.y}};
+    } else if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds);
+               side && clearLeg(start,*side) && clearLeg(*side,goal)) {
+        return {{(*side)[1],mapSize_-(*side)[0]},{target.x,target.y}};
+    }
+    return {};
+}
+
 bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast) {
     const LocalPathPoint from{worker.x,worker.y},to{target.x,target.y};
     if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) return false;
-    std::vector<LocalPathPoint> route;
-    if (tryFast) {
-        const LocalPathPoint start{mapSize_-worker.y,worker.x},goal{mapSize_-target.y,target.x};
-        const auto tiles=localPathTiles(start,goal,mapSize_);
-        const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target);
-        const float radius=worker.unit->collisionSize[0];
-        const auto clearLeg=[&](LocalPathPoint a,LocalPathPoint b) {
-            return segmentClear(worker,a[1],mapSize_-a[0],b[1],mapSize_-b[0],nullptr,&target,SegmentBounds::Local);
-        };
-        if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
-                return localRectSegmentClear(start,goal,box,radius*.5f);
-            }) && clearLeg(start,goal)) {
-            route={to};
-        } else if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds);
-                   side && clearLeg(start,*side) && clearLeg(*side,goal)) {
-            route={{(*side)[1],mapSize_-(*side)[0]},to};
-        }
-    }
+    auto route=tryFast ? shortObjectApproachPath(worker,target) : std::vector<LocalPathPoint>{};
     if (route.empty()) route=localObjectContactPath(worker,from,to,target,range);
     if (route.empty()) return false;
     prepareMove(worker,target.x,target.y,&target,range);
@@ -10019,22 +10021,28 @@ void Game::clearConstructionAssignment(Object &worker) {
 
 bool Game::approachFoundation(Object &worker, const Object &building, float range) {
     using Point = std::array<float, 2>;
+    std::vector<Point> goals,route;
     if (std::hypot(worker.x-building.x,worker.y-building.y)>10.f) {
         auto region=objectRegionWaypoints(worker,building,range);
         if (region.size()>2) {
-            const Point from{worker.x,worker.y};
-            auto route=localObjectContactPath(worker,from,region[1],building,range);
+            route=localObjectContactPath(worker,{worker.x,worker.y},region[1],building,range);
             if (!route.empty() && route.back()==region[1]) {
-                prepareMove(worker,building.x,building.y,&building,range);
-                worker.retainedRegionGoals.assign(region.begin()+1,region.end());
+                goals.assign(region.begin()+1,region.end());
                 route.insert(route.end(),region.begin()+2,region.end());
-                worker.path=std::move(route);
-                worker.state=State::Walk;
-                worker.animTime=0;
-                worker.wander=false;
-                return true;
             }
         }
+    } else {
+        route=shortObjectApproachPath(worker,building);
+        if (!route.empty()) goals={{building.x,building.y}};
+    }
+    if (!goals.empty()) {
+        prepareMove(worker,building.x,building.y,&building,range);
+        worker.retainedRegionGoals=std::move(goals);
+        worker.path=std::move(route);
+        worker.state=State::Walk;
+        worker.animTime=0;
+        worker.wander=false;
+        return true;
     }
     const float radius = collisionRadius(worker);
     const auto edgeToward = [&](float x, float y) -> Point {
