@@ -18524,9 +18524,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.pathIndex++;
                     o.explorationWaypointSnap=false;
                     if (exploreLeg) {
-                        // 4a47b0 immediately completes the vertical leg to a repeated, zero-altitude waypoint.
-                        if (o.pathIndex+1==o.path.size() && o.path[o.pathIndex]==waypoint &&
-                            std::abs(elevationAt(o.x,o.y))>=1e-7f)
+                        // The same controller update tries the repeated waypoint, including a failed flat leg.
+                        if (o.pathIndex+1==o.path.size() && o.path[o.pathIndex]==waypoint)
                             ++o.pathIndex;
                         if (o.explorationContactEnd && o.pathIndex==o.explorationContactEnd) {
                             if (const auto *peer=findObject(o.waypointBypassPeer))
