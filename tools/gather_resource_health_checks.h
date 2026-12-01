@@ -153,6 +153,16 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(game.objectPosition(prey)==preyPosition && game.objectHitPoints(prey)==0.f &&
           game.objectCarriedAmount(chaser)>0.f,"Contact with the target alone permits slaughter without pushing it away");
 
+    check(game.initScenario(scenario,&error),error.c_str());
+    check(game.spawnObjectForTesting(1,109,1,13.f,25.f),"Place the Command Center between hunter and prey");
+    const auto distantHunter=game.spawnObjectForTesting(1,83,1,15.5f,27.5f);
+    const auto distantPrey=game.spawnObjectForTesting(1,833,1,9.118778f,19.5f);
+    check(game.issueGatherForTesting(distantHunter,distantPrey),"Order the hunter around the Command Center");
+    for (int step=0;step<2;++step) game.update(.075f,{});
+    const auto firstStep=game.objectPosition(distantHunter);
+    check(std::abs(firstStep[0]-15.44012f)<.0001f && std::abs(firstStep[1]-27.49618f)<.0001f,
+          "The distant hunter approaches the near corner of the original coarse route");
+
     auto scheduled=scenario;
     scheduled.playerSlotCount=8;
     for (int p=0;p<8;++p) {

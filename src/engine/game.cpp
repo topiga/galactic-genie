@@ -26,6 +26,7 @@
 #include "local_obstacle_pocket.h"
 #include "local_exterior_path.h"
 #include "local_obstacle_path.h"
+#include "local_object_approach.h"
 #include "font_atlas.h"
 #include "sight_stencils.h"
 
@@ -3199,18 +3200,24 @@ std::optional<std::array<float,2>> Game::localStaticBypass(const Object &mover,
     return std::nullopt;
 }
 
+std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover,const Object &target,float range) {
+    const auto &a=mover.unit->collisionSize,&b=target.unit->collisionSize;
+    if (a[0]!=a[1] || b[0]!=b[1]) return {};
+    const auto tiles=coarseTargetRoute(coarsePathGrid(mover),int(mapSize_-mover.y),int(mover.x),
+                                      mapSize_-target.y,target.x,a[0]+b[0]+range);
+    if (tiles.empty()) return {};
+    std::vector<std::array<float,2>> route{{mover.x,mover.y}};
+    for (auto tile:tiles) route.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+    route.back()={target.x,target.y};
+    pruneCoarsePath(mover,route);
+    return route;
+}
+
 bool Game::beginCarcassRegionApproach(Object &worker,const Object &carcass) {
     if (std::hypot(worker.x-carcass.x,worker.y-carcass.y)<=5.f) return false;
     const auto &a=worker.unit->collisionSize, &b=carcass.unit->collisionSize;
-    if (a[0]!=a[1] || b[0]!=b[1]) return false;
-    const auto tiles=coarseTargetRoute(coarsePathGrid(worker),int(mapSize_-worker.y),int(worker.x),
-                                      mapSize_-carcass.y,carcass.x,a[0]+b[0]);
-    if (tiles.empty()) return false;
+    auto route=objectRegionWaypoints(worker,carcass,0.f);
     using Point=std::array<float,2>;
-    std::vector<Point> route{{worker.x,worker.y}};
-    for (auto tile:tiles) route.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
-    route.back()={carcass.x,carcass.y};
-    pruneCoarsePath(worker,route);
     // The zero-range movement child tests the target bounds with a .01 tile tolerance.
     const Point target{carcass.x,carcass.y}, half{a[0]+b[0]+.01f,a[1]+b[1]+.01f};
     for (size_t i=1;i<route.size();++i) {
@@ -3246,9 +3253,22 @@ std::vector<std::array<float,2>> Game::localStaticChasePath(const Object &worker
 
 bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
     if (!issueMove(worker,animal.x,animal.y) || worker.state!=State::Walk) return false;
-    if (std::hypot(animal.x-worker.x,animal.y-worker.y)<=5.f) {
-        auto route=localStaticChasePath(worker,{worker.x,worker.y},{animal.x,animal.y},animal);
+    const std::array<float,2> start{worker.x,worker.y},goal{animal.x,animal.y};
+    if (std::hypot(goal[0]-start[0],goal[1]-start[1])<=5.f) {
+        auto route=localStaticChasePath(worker,start,goal,animal);
         if (!route.empty()) worker.path=std::move(route);
+    } else {
+        auto region=objectRegionWaypoints(worker,animal,range);
+        if (region.size()>=2) {
+            const auto leg=region[1];
+            auto route=localStaticChasePath(worker,start,leg,animal);
+            if (route.empty() && segmentClear(worker,start[0],start[1],leg[0],leg[1],nullptr,&animal,SegmentBounds::Local))
+                route.push_back(leg);
+            if (!route.empty()) {
+                route.insert(route.end(),region.begin()+2,region.end());
+                worker.path=std::move(route);
+            }
+        }
     }
     worker.pathGoalId=animal.spawnId;
     worker.pathGoalClearance=range;
@@ -13976,7 +13996,8 @@ std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y
 }
 
 std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
-        std::array<int,4> tiles,bool includeMobile,float margin) const {
+        std::array<int,4> tiles,bool includeMobile,float margin,
+        const Object *excluded,std::vector<LocalPathRect> *tileBlocks) const {
     std::vector<uint32_t> indices;
     const auto [left,top,right,bottom]=tiles;
     for (int row=top;row<=bottom;++row) for(int col=left;col<=right;++col) {
@@ -14000,7 +14021,14 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
         const auto &other=objects_[index];
         if (!other.active || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
         const float cx=mapSize_-other.y,cy=other.x;
-        if(int(cx)<left || int(cx)>right || int(cy)<top || int(cy)>bottom) continue;
+        if (tileBlocks && (other.unit->obstructionType==1 || other.unit->obstructionType==2) &&
+            other.unit->obstructionClass && other.unit->speed==0) {
+            const auto occupied=pathMapFootprint(cx,cy,other.unit->collisionSize[1],other.unit->collisionSize[0]);
+            const LocalPathRect clipped{float(std::max(left,occupied.left)),float(std::max(top,occupied.top)),
+                float(std::min(right+1,occupied.right)),float(std::min(bottom+1,occupied.bottom))};
+            if (clipped[0]<clipped[2] && clipped[1]<clipped[3]) tileBlocks->push_back(clipped);
+        }
+        if (&other==excluded || int(cx)<left || int(cx)>right || int(cy)<top || int(cy)>bottom) continue;
         const float rx=margin+other.unit->collisionSize[1],ry=margin+other.unit->collisionSize[0];
         rects.push_back({cx-rx,cy-ry,cx+rx,cy+ry});
     }
@@ -14010,6 +14038,28 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
                std::pair{int((b[1]+b[3])*.5f),int((b[0]+b[2])*.5f)};
     });
     return rects;
+}
+
+// Local movement can finish at a reachable hull node inside the target's range (4abe40).
+std::vector<std::array<float,2>> Game::localObjectContactPath(const Object &mover,
+        std::array<float,2> from,std::array<float,2> destination,const Object &target,float range) const {
+    const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-destination[1],destination[0]};
+    const auto tiles=localPathTiles(start,goal,mapSize_);
+    const auto [left,top,right,bottom]=tiles;
+    const float radius=mover.unit->collisionSize[0];
+    const auto &half=target.unit->collisionSize;
+    const float x=mapSize_-target.y,y=target.x;
+    const LocalPathRect targetBounds{x-half[1],y-half[0],x+half[1],y+half[0]};
+    std::vector<LocalPathRect> tileBlocks;
+    const auto objects=localObstacleBounds(mover,tiles,true,0.f,&target,&tileBlocks);
+    for (int row=top;row<=bottom;++row) for (int col=left;col<=right;++col) {
+        if (!terrainPassable(mover,row+.5f,mapSize_-col-.5f))
+            tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
+    }
+    auto result=localObjectApproachPath(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},
+                                        radius,objects,targetBounds,range,tileBlocks);
+    for (auto &point:result.path) point={point[1],mapSize_-point[0]};
+    return result.path;
 }
 
 LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach) const {

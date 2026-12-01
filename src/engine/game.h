@@ -1392,6 +1392,7 @@ private:
     std::vector<std::array<float,2>> localStaticChasePath(const Object &worker,
         std::array<float,2> from, std::array<float,2> to, const Object &target) const;
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
+    std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     std::optional<std::array<float,2>> localStaticBypass(const Object &mover,
@@ -1406,7 +1407,10 @@ private:
     void clipOccupiedExploreWaypoint(Object &scout);
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
-        std::array<int,4> tiles, bool includeMobile, float margin=0.f) const;
+        std::array<int,4> tiles, bool includeMobile, float margin=0.f,
+        const Object *excluded=nullptr, std::vector<std::array<float,4>> *tileBlocks=nullptr) const;
+    std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
+        std::array<float,2> from, std::array<float,2> goal, const Object &target, float range) const;
     std::vector<std::array<float,2>> herdTileTurns(const Object &animal,const Object &home,
         std::array<float,2> start,std::array<int,2> terminal);
     void yieldMovingPeer(Object &peer,uint32_t mover);
