@@ -99,6 +99,34 @@ static void localObjectApproachChecks() {
            {{45,11,49,15},actor(49.34555f,13.46911f,.35f),actor(47.2321205f,16.1467152f,.35f),
             actor(47.4794083f,15.3970394f,.35f)},
            {{48.0294075f,15.94704f},{47.7821198f,15.94704f}});
+    // A clear tile at the forest edge is inside the surrounding convex hull.
+    // The original chooses different entry nodes when tile registration order changes.
+    for (unsigned orientation=0;orientation<8;++orientation) {
+        const auto place=[&](float x,float y) -> LocalPathPoint {
+            if (orientation&1) x=30-x;
+            if (orientation&2) y=30-y;
+            if (orientation&4) std::swap(x,y);
+            return {x,y};
+        };
+        std::vector<LocalPathRect> trees;
+        constexpr const char *rows[]{"###","###","###","###","###","##.","...","##."};
+        for (int y=0;y<8;++y) for (int x=0;x<3;++x) if (rows[y][x]=='#') {
+            auto center=place(11.5f+x,10.5f+y);
+            trees.push_back(actor(center[0],center[1],.5f));
+        }
+        std::sort(trees.begin(),trees.end(),[](auto a,auto b) {
+            return std::pair{a[1],a[0]}<std::pair{b[1],b[0]};
+        });
+        const auto goal=place(13.5f,15.5f);
+        const auto route=localObjectApproachPath(place(14.5f,12.5f),goal,{0,0,30,30},.25f,
+            trees,{goal[0],goal[1],goal[0],goal[1]});
+        std::vector<LocalPathPoint> expected;
+        if (orientation==0 || orientation==1 || orientation==5)
+            expected.push_back(place(14.25f,14.25f));
+        expected.push_back(place(14.25f,15.25f));
+        expected.push_back(goal);
+        check(!route.exhausted && route.path==expected,"Scout joins the original exit route into the forest edge");
+    }
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");

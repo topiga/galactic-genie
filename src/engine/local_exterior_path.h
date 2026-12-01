@@ -73,7 +73,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         float moverRadius, const std::vector<LocalPathRect> &bounds,
         const std::vector<local_exterior::Polygon> &polygons,
         const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr,
-        bool allowPartial=false) {
+        bool allowPartial=false, const std::vector<std::vector<LocalPathPoint>> &goalExits={}) {
     using namespace local_exterior;
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
     struct Candidate {
@@ -138,6 +138,15 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             if (current.walked > cost) continue;
             // A* has finalized this vertex. Subsequent contacts cannot improve its cost.
             cost = -1;
+        }
+        // 4abc84 appends the stored interior route after smoothing the exterior route.
+        if (current.vertex>=0) {
+            for (const auto &exit:goalExits) {
+                if (exit.back()!=current.pos) continue;
+                auto path=makePath(index,false);
+                path.insert(path.end(),exit.rbegin()+1,exit.rend());
+                return path;
+            }
         }
         considerPartial(index);
         const Contact hit = firstContact(current.pos, goal, polygons);

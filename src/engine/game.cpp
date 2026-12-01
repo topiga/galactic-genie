@@ -2986,6 +2986,18 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
                     from=to;
                     continue;
                 }
+                const LocalPathPoint a{mapSize_-from[1],from[0]},b{mapSize_-to[1],to[0]};
+                const auto tiles=localPathTiles(a,b,mapSize_);
+                const LocalPathRect limit{float(tiles[0]),float(tiles[1]),float(tiles[2]+1),float(tiles[3]+1)};
+                const auto bounds=localObstacleBounds(scout,tiles,false);
+                // The exterior search enters a reachable waypoint through one of the goal's saved exits.
+                const auto approach=localObjectApproachPath(a,b,limit,scout.unit->collisionSize[0],bounds,
+                    {b[0],b[1],b[0],b[1]},0.f,{},LocalApproachStart::Exterior);
+                if (approach.path.size()>1 && approach.path.back()==b) {
+                    for (auto point:approach.path) result.push_back({point[1],mapSize_-point[0]});
+                    from=to;
+                    continue;
+                }
             }
             Object probe=scout;
             probe.x=from[0];
