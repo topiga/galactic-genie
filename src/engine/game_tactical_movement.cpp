@@ -55,7 +55,7 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
         const bool terminalPointPath=!object.pathGoalId && !object.path.empty() &&
             object.pathIndex+1>=object.path.size() &&
             object.path.back()[0]==action.destinationX && object.path.back()[1]==action.destinationY;
-        if(geniePointPathSpacingArrival(false,terminalPointPath,0,0,action.range,distance))return 2;
+        if(geniePointPathSpacingArrival(false,terminalPointPath || action.rangePath,0,0,action.range,distance))return 2;
         if(object.pointMovement.status==GenieMovementStatus::Completed ||
            (object.state==State::Idle && object.pathIndex>=object.path.size()))
             return distance<=action.range?2:1;

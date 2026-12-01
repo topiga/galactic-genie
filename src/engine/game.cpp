@@ -3029,6 +3029,32 @@ void Game::yieldMovingPeer(Object &peer,uint32_t mover) {
     peer.waypointResumeAt=gameTime_+.5;
 }
 
+// A covered region waypoint can terminate on the blocking actor's reachable face.
+bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const Object &peer) {
+    if (mover.pathIndex>=mover.path.size()) return false;
+    const auto to=mover.path[mover.pathIndex];
+    if (std::hypot(from[0]-to[0],from[1]-to[1])>10.f) return false;
+    const auto &half=peer.unit->collisionSize;
+    const bool covered=localRectContains({peer.x-half[0],peer.y-half[1],peer.x+half[0],peer.y+half[1]},to);
+    auto &action=mover.tacticalMovement;
+    if (!action.present && !mover.explorationContactEnd &&
+        (!covered || mover.pathIndex+1==mover.path.size())) return false;
+    auto route=localContactPath(mover,from,to,covered ? &peer : nullptr,action.present ? action.range : 0.f,
+                                {uint32_t(&peer-objects_.data())},nullptr);
+    if (route.empty()) return false;
+    auto insertion=mover.path.erase(mover.path.begin()+mover.pathIndex);
+    mover.path.insert(insertion,route.begin(),route.end());
+    if (action.present) {
+        action.bypassPeer=peer.spawnId;
+        action.rangePath=true;
+    } else {
+        mover.explorationContactEnd=covered ? mover.pathIndex+route.size() : 0;
+    }
+    mover.waypointBypassPeer=peer.spawnId;
+    mover.pathCreatedAt=gameTime_;
+    return true;
+}
+
 // After integration 4a5b19 checks the next prediction against actors that moved since planning.
 bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY) {
     if (mover.retainedRegionGoals.empty()) return false;
@@ -14185,15 +14211,24 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
 std::vector<std::array<float,2>> Game::localObjectContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object &target,float range,
         const std::vector<uint32_t> &contacts) const {
+    return localContactPath(mover,from,destination,&target,range,contacts,&target);
+}
+
+std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
+        std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
+        const std::vector<uint32_t> &contacts,const Object *excluded) const {
     const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-destination[1],destination[0]};
     const auto tiles=localPathTiles(start,goal,mapSize_);
     const auto [left,top,right,bottom]=tiles;
     const float radius=mover.unit->collisionSize[0];
-    const auto &half=target.unit->collisionSize;
-    const float x=mapSize_-target.y,y=target.x;
-    const LocalPathRect targetBounds{x-half[1],y-half[0],x+half[1],y+half[0]};
+    LocalPathRect targetBounds{goal[0],goal[1],goal[0],goal[1]};
+    if (target) {
+        const auto &half=target->unit->collisionSize;
+        const float x=mapSize_-target->y,y=target->x;
+        targetBounds={x-half[1],y-half[0],x+half[1],y+half[0]};
+    }
     std::vector<LocalPathRect> tileBlocks;
-    const auto objects=localObstacleBounds(mover,tiles,true,0.f,&target,&tileBlocks,contacts);
+    const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts);
     for (int row=top;row<=bottom;++row) for (int col=left;col<=right;++col) {
         if (!terrainPassable(mover,row+.5f,mapSize_-col-.5f))
             tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
@@ -14330,8 +14365,10 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
     object.pathCreatedAt = gameTime_;
     object.explorationWaypointSnap = false;
     object.tacticalMovement.bypassPeer = 0;
+    object.tacticalMovement.rangePath = false;
     object.waypointYieldTo = 0;
     object.waypointBypassPeer = 0;
+    object.explorationContactEnd=0;
     object.explorationPeerRetry = false;
     object.retainedRegionGoals.clear();
     object.regionStepAdmitted=false;
@@ -17651,6 +17688,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
             return false;
+        const bool yieldingPrediction=o.waypointYieldTo && gameTime_!=o.waypointYieldAt &&
+            o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
         // A peer that has yet to update spends its first delay interval on
         // the issuing frame, while integrating the already-admitted step.
         if (gatherApproach && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
@@ -17661,12 +17700,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.waypointYieldStage=Object::YieldStage::HoldThroughResume;
             } else {
                 if (gameTime_<o.waypointResumeAt) return false;
+                const auto *yieldedTo=findObject(o.waypointYieldTo);
                 o.waypointYieldTo=0;
                 if (gatherApproach) {
                     const Object *goal=findObject(o.pathGoalId);
                     if (goal && beginGatherContactApproach(o,*goal,o.resourcePreparationState,o.pathGoalClearance))
                         return false;
                 }
+                if (o.tacticalMovement.present && yieldedTo && o.waypointYieldStage==Object::YieldStage::HoldThroughResume)
+                    refineMobileContactLeg(o,{o.x,o.y},*yieldedTo);
                 if (o.waypointYieldStage==Object::YieldStage::HoldThroughResume) {
                     if ((herdContact || buildingRegion) && !o.retainedRegionGoals.empty() && o.pathIndex<o.path.size()) {
                         const auto next=o.path[o.pathIndex];
@@ -17864,6 +17906,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // The local search already accounted for stationary actors on this route.
             if (gatherContact && blocker && blocker->state!=State::Walk && blocker->lastWaypointMoveAt<=o.pathCreatedAt)
                 blocker=nullptr;
+            if (blocker && ((yieldingPrediction && o.waypointYieldTo==blocker->spawnId) ||
+                (o.tacticalMovement.rangePath && o.tacticalMovement.bypassPeer==blocker->spawnId))) blocker=nullptr;
+            if (exploreLeg && blocker && blocker->state==State::Walk &&
+                (blocker->spawnId==o.waypointBypassPeer || (blocker->lastWaypointMoveAt==gameTime_ &&
+                o.lastWaypointMoveAt>o.pathCreatedAt))) blocker=nullptr;
             if (pursuingLivestock && o.pathGoalClearance==0.f && blocker && blocker->spawnId==o.pathGoalId &&
                 !footprintEntry({o.x,o.y},{nextX,nextY},{blocker->x,blocker->y},
                                 {o.unit->collisionSize[0]+blocker->unit->collisionSize[0],
@@ -18077,7 +18124,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     for (uint32_t index : mobileObjectIndices_) {
                         Object &other = objects_[index];
                         if (other.spawnId <= o.spawnId || other.state != State::Walk || !other.active ||
-                            other.hidden || other.player != o.player || isAirUnit(other) != isAirUnit(o) ||
+                            other.hidden || isAirUnit(other) != isAirUnit(o) ||
                             other.lastWaypointMoveAt <= o.pathCreatedAt || other.waypointYieldTo)
                             continue;
                         if (std::abs(aheadX - other.x) >= o.unit->collisionSize[0] + other.unit->collisionSize[0] ||
@@ -18087,7 +18134,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         peer=&other;
                         ++delayed;
                     }
-                    if (delayed==1 && peer->unit->collisionSize[0]==peer->unit->collisionSize[1] &&
+                    if (delayed==1 && refineMobileContactLeg(o,{nextX,nextY},*peer)) {
+                        const auto end=o.path[o.pathIndex];
+                        markExplorePoint=std::hypot(end[0]-nextX,end[1]-nextY)<=1.5f*step;
+                    } else if (delayed==1 && peer->unit->collisionSize[0]==peer->unit->collisionSize[1] &&
                         o.unit->collisionSize[0]==o.unit->collisionSize[1]) {
                         const auto side=localClearMobileBypass({mapSize_-nextY,nextX},
                             {mapSize_-waypoint[1],waypoint[0]},{mapSize_-peer->y,peer->x},
@@ -18213,7 +18263,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
                     o.pathIndex++;
                     o.explorationWaypointSnap=false;
-                    if (exploreLeg) clipOccupiedExploreWaypoint(o);
+                    if (exploreLeg) {
+                        if (o.explorationContactEnd && o.pathIndex==o.explorationContactEnd) {
+                            if (const auto *peer=findObject(o.waypointBypassPeer))
+                                refineMobileContactLeg(o,{o.x,o.y},*peer);
+                            o.explorationContactEnd=0;
+                        }
+                        clipOccupiedExploreWaypoint(o);
+                    }
                     if (o.pathIndex >= o.path.size()) {
                         const bool marching =
                             o.marchGroupId != 0 &&

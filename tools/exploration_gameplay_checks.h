@@ -136,6 +136,25 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(crossing.objectPosition(bantha)[0]>waiting[0],"The Bantha resumes after the half-second yield");
     }
     {
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(scenario,&error),error.c_str());
+        const auto scout=crossing.spawnObjectForTesting(1,550,1,22.635f,49.005f);
+        const auto wildlife=crossing.spawnObjectForTesting(0,1249,0,21.824f,49.959f);
+        check(crossing.issueExploreForTesting(scout,17,50) &&
+              crossing.issuePointMoveForTesting(wildlife,24.5f,45.5f),"Start scout and Gaia crossing");
+        for (int step=0;step<3;++step) crossing.update(.075f,{});
+        const auto atContact=crossing.objectPosition(wildlife);
+        crossing.update(.075f,{});
+        const auto held=crossing.objectPosition(wildlife);
+        check(held!=atContact,"An earlier owner integrates its admitted step before yielding");
+        for (int step=0;step<6;++step) {
+            crossing.update(.075f,{});
+            check(crossing.objectPosition(wildlife)==held,"Gaia holds its position through the scout's crossing");
+        }
+        crossing.update(.075f,{});
+        check(crossing.objectPosition(wildlife)!=held,"Gaia resumes on its own turn after the wait");
+    }
+    {
         auto field=scenario;
         field.map.width=field.map.height=120;
         field.map.tiles.assign(120*120,{});

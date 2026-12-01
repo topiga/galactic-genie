@@ -1029,6 +1029,7 @@ private:
         size_t pathIndex = 0;
         double pathCreatedAt = 0, lastWaypointMoveAt = 0;
         double waypointYieldAt = -1, waypointResumeAt = -1;
+        size_t explorationContactEnd=0;
         uint32_t waypointYieldTo = 0, waypointBypassPeer = 0;
         enum class YieldStage { Waiting, IntegratePrediction, HoldThroughResume };
         YieldStage waypointYieldStage=YieldStage::Waiting;
@@ -1406,12 +1407,16 @@ private:
                                            std::array<float,2> turn,std::array<float,2> to) const;
     bool findLocalExplorePath(const Object &scout,float targetX,float targetY,
                               std::vector<std::array<float,2>> &path) const;
+    bool refineMobileContactLeg(Object &mover,std::array<float,2> from,const Object &peer);
     void clipOccupiedExploreWaypoint(Object &scout);
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
         std::array<int,4> tiles, bool includeMobile, float margin=0.f,
         const Object *excluded=nullptr, std::vector<std::array<float,4>> *tileBlocks=nullptr,
         const std::vector<uint32_t> &contacts={}) const;
+    std::vector<std::array<float,2>> localContactPath(const Object &mover,
+        std::array<float,2> from,std::array<float,2> goal,const Object *target,float range,
+        const std::vector<uint32_t> &contacts,const Object *excluded) const;
     std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
         std::array<float,2> from, std::array<float,2> goal, const Object &target, float range,
         const std::vector<uint32_t> &contacts={}) const;
