@@ -18126,7 +18126,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if ((herdContact || buildingRegion) && o.regionStepAdmitted && !snapExplorePoint && dist>step) blocker=nullptr;
             o.regionStepAdmitted=false;
             // The local search already accounted for stationary actors on this route.
-            if (gatherContact && blocker && blocker->state!=State::Walk && blocker->lastWaypointMoveAt<=o.pathCreatedAt)
+            if (gatherContact && blocker && (buildingRegion || blocker->state!=State::Walk) &&
+                blocker->lastWaypointMoveAt<=o.pathCreatedAt)
                 blocker=nullptr;
             if (blocker && ((yieldingPrediction && o.waypointYieldTo==blocker->spawnId) ||
                 (o.tacticalMovement.rangePath && o.tacticalMovement.bypassPeer==blocker->spawnId))) blocker=nullptr;
