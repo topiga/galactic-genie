@@ -14105,6 +14105,12 @@ LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y
 bool Game::finishBlockedExploreApproach(Object &object) {
     using Point = std::array<float,2>;
     const float x=object.moveAnchorX, y=object.moveAnchorY;
+    // 4a557b rejects a zero-length direct leg to the repeated coarse node.
+    // Its altitude is zero. On raised ground the vertical leg completes
+    // immediately and the controller resumes its search toward the root goal.
+    const Point here{object.x,object.y};
+    if (object.path.size()>1 && object.path.back()==here && object.path[object.path.size()-2]==here &&
+        std::abs(elevationAt(object.x,object.y))<1e-7f) return false;
     if (std::hypot(object.x-x,object.y-y)>10.f || staticPassableAt(object,x,y)) return false;
     const float diameter=2.f*object.unit->collisionSize[0];
     float best=std::numeric_limits<float>::infinity();

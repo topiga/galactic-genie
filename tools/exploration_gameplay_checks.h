@@ -316,7 +316,9 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     }
     {
         swgb::Game forestEdge(assets);
-        check(forestEdge.initScenario(scenario,&error),error.c_str());
+        auto raised=scenario;
+        for (auto &tile:raised.map.tiles) tile.elevation=6;
+        check(forestEdge.initScenario(raised,&error),error.c_str());
         // This stand has the same footprint as the five trees around P2's blocked point.
         for (auto tile:std::array<std::array<int,2>,5>{{{33,26},{33,27},{32,27},{33,28},{32,28}}})
             forestEdge.spawnObjectForTesting(0,102,0,tile[1]+.5f,63.5f-tile[0]);
@@ -436,9 +438,13 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(tookBypass && forest.objectPosition(scout)==std::array<float,2>{38.5f,36.5f},
               "The short local bypass clears the second tree using half the scout radius");
     }
-    for (bool transposed : {false,true}) {
+    struct ForestApproach { bool transposed,fromCoarseStart; uint8_t elevation; };
+    for (auto [transposed,fromCoarseStart,elevation] :
+         {ForestApproach{false,false,0},{true,false,0},{false,true,0},{false,true,6}}) {
         swgb::Game forest(assets);
-        check(forest.initScenario(scenario,&error),error.c_str());
+        auto plateau=scenario;
+        for (auto &tile:plateau.map.tiles) tile.elevation=elevation;
+        check(forest.initScenario(plateau,&error),error.c_str());
         // The clipped final search from the Windows run and its transposed x86 control.
         constexpr std::string_view rows[]{"######..","######..","######..","######..",
                                           "######..","#####...","###.....","#####..."};
@@ -450,7 +456,8 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             const auto tree=position(30.5f+col,26.5f+row);
             forest.spawnObjectForTesting(0,217,0,tree[0],tree[1]);
         }
-        const auto start=position(35.5f,31.5f),goal=position(32,28);
+        const auto coarseEnd=position(35.5f,31.5f),goal=position(32,28);
+        const auto start=fromCoarseStart ? position(37,23) : coarseEnd;
         const auto scout=forest.spawnObjectForTesting(1,550,1,start[0],start[1]);
         check(forest.issueExploreForTesting(scout,goal[0],goal[1],true),"Scout accepts a goal inside a forest");
         const auto corner=position(35.25f,32.25f),terminal=position(33.25f,32.25f);
@@ -462,8 +469,13 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             if (reachedEnd) check(p==terminal,"A short failed retry keeps the closest local point");
             reachedEnd |= crossedCorner && p==terminal;
         }
-        check(reachedEnd && forest.explorationChildStatusForTesting(scout)==2,
-              "The partial forest route ends at the original corner and exhausts its retry budget");
+        if (fromCoarseStart && !elevation) {
+            check(!crossedCorner && forest.objectPosition(scout)==coarseEnd,
+                  "A repeated zero-height coarse endpoint holds the scout on flat ground");
+        } else {
+            check(reachedEnd,"The local search follows the forest corner after the coarse controller releases it");
+        }
+        check(forest.explorationChildStatusForTesting(scout)==2,"The blocked forest order exhausts its retry budget");
     }
     for (bool transposed : {false,true}) {
         swgb::Game pocket(assets);
