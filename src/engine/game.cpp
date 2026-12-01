@@ -2903,16 +2903,24 @@ static std::array<int,4> localPathTiles(LocalPathPoint start,LocalPathPoint goal
             std::min(size-1,int(std::max(start[0],goal[0]))+2),std::min(size-1,int(std::max(start[1],goal[1]))+2)};
 }
 
-void Game::clipOccupiedExploreWaypoint(Object &scout) {
-    if (scout.pathIndex+1>=scout.path.size()) return;
+void Game::refineExploreWaypoint(Object &scout) {
+    if (scout.pathIndex>=scout.path.size()) return;
     auto &to=scout.path[scout.pathIndex];
     if (std::hypot(to[0]-scout.x,to[1]-scout.y)>10.f) return;
     const auto *peer=unitBlockerAt(scout,to[0],to[1]);
-    if (!peer || peer->state!=State::Idle || to[0]!=peer->x || to[1]!=peer->y) return;
-    if (!segmentClear(scout,scout.x,scout.y,to[0],to[1])) return;
+    // A peer covering the final destination belongs to the movement child's contact/retry logic.
+    if (peer && scout.pathIndex+1==scout.path.size()) return;
+    const bool occupied=peer && peer->state==State::Idle && to[0]==peer->x && to[1]==peer->y;
+    if (occupied && !segmentClear(scout,scout.x,scout.y,to[0],to[1])) return;
     const LocalPathPoint start{mapSize_-scout.y,scout.x}, goal{mapSize_-to[1],to[0]};
     const auto bounds=localObstacleBounds(scout,localPathTiles(start,goal,mapSize_),true);
     const float radius=scout.unit->collisionSize[0];
+    if (!occupied) {
+        // The local solver reads the current actors when it starts each coarse leg.
+        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds))
+            scout.path.insert(scout.path.begin()+scout.pathIndex,{(*side)[1],mapSize_-(*side)[0]});
+        return;
+    }
     const auto hulls=local_exterior::buildHulls(bounds,radius);
     // 4ab8b8 keeps the closest intersection reached while the exterior search
     // walks around intervening actors on its way to the occupied point.
@@ -18459,7 +18467,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                 refineMobileContactLeg(o,{o.x,o.y},*peer);
                             o.explorationContactEnd=0;
                         }
-                        clipOccupiedExploreWaypoint(o);
+                        refineExploreWaypoint(o);
                     }
                     if (o.pathIndex >= o.path.size()) {
                         const bool marching =
@@ -18959,7 +18967,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // The child installs its waypoint on one update and displaces on the next.
             if (pathAttemptsLeft_[player]) {
                 --pathAttemptsLeft_[player];
-                clipOccupiedExploreWaypoint(o);
+                refineExploreWaypoint(o);
                 o.explorationPathPending = false;
             }
             return false;

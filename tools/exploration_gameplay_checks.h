@@ -303,6 +303,22 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(sampled && onRay,"Scout follows its planned tangent past the stationary animal");
         check(turned && clipped,"Scout rounds the nearer animal and reaches the original partial contact");
     }
+    for (bool mirrored : {false,true}) {
+        swgb::Game leg(assets);
+        check(leg.initScenario(scenario,&error),error.c_str());
+        const float side=mirrored ? -1.f : 1.f;
+        const auto rider=leg.spawnObjectForTesting(1,550,1,16.5f,16.5f);
+        leg.spawnObjectForTesting(0,1364,1,16.5f-side*.361214f,17.861240f);
+        check(leg.issueExploreForTesting(rider,16.5f,20.5f,true),"Send scout past a stationary animal");
+        bool bypass=false,arrived=false;
+        for (int tick=0;tick<45 && !arrived;++tick) {
+            leg.update(.075f,{});
+            const auto p=leg.objectPosition(rider);
+            bypass |= std::hypot(p[0]-(16.5f+side*.416603f),p[1]-17.861240f)<.001f;
+            arrived=p==std::array<float,2>{16.5f,20.5f};
+        }
+        check(bypass && arrived,"Scout takes the original local waypoint around a mid-leg animal");
+    }
     {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());

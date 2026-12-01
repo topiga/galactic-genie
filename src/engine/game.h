@@ -1414,7 +1414,7 @@ private:
                               std::vector<std::array<float,2>> &path) const;
     void refineWildlifePointPath(Object &object,std::array<float,2> to);
     bool refineMobileContactLeg(Object &mover,std::array<float,2> from,const Object &peer);
-    void clipOccupiedExploreWaypoint(Object &scout);
+    void refineExploreWaypoint(Object &scout);
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
         std::array<int,4> tiles, bool includeMobile, float margin=0.f,
