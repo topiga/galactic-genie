@@ -18051,6 +18051,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 blocker=nullptr;
             if (blocker && ((yieldingPrediction && o.waypointYieldTo==blocker->spawnId) ||
                 (o.tacticalMovement.rangePath && o.tacticalMovement.bypassPeer==blocker->spawnId))) blocker=nullptr;
+            // Keep the planned local tangent when a stationary peer only touches the broad radius.
+            if (exploreLeg && blocker && !blocker->movingObstruction &&
+                blocker->lastWaypointMoveAt<=o.pathCreatedAt) {
+                const auto &half=blocker->unit->collisionSize;
+                const LocalPathRect bounds{blocker->x-half[0],blocker->y-half[1],
+                                           blocker->x+half[0],blocker->y+half[1]};
+                if (localRectSegmentClear({o.x,o.y},{nextX,nextY},bounds,o.unit->collisionSize[0]*.5f))
+                    blocker=unitBlockerAt(o,nextX,nextY,blocker);
+            }
             if (exploreLeg && blocker && blocker->state==State::Walk &&
                 (blocker->spawnId==o.waypointBypassPeer || (blocker->lastWaypointMoveAt==gameTime_ &&
                 o.lastWaypointMoveAt>o.pathCreatedAt))) blocker=nullptr;

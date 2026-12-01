@@ -286,14 +286,21 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         leg.spawnObjectForTesting(0,1364,1,28.752781f,16.741718f);
         leg.spawnObjectForTesting(0,1364,1,31.033728f,15.235435f);
         check(leg.issueExploreForTesting(rider,23.f,17.f,true),"Start scout between wildlife and its occupied waypoint");
-        bool turned=false,clipped=false;
+        bool turned=false,clipped=false,sampled=false,onRay=true;
         for (int tick=0;tick<75 && !clipped;++tick) {
             leg.update(.075f,{});
             if (tick==30) check(leg.moveObjectForTesting(herd,14.5f,23.5f),"Vacate the planned partial contact");
             const auto p=leg.objectPosition(rider);
             turned |= std::hypot(p[0]-29.302780f,p[1]-16.191719f)<.015f;
+            if (turned && p[0]>28.4f && p[0]<28.95f) {
+                sampled=true;
+                const float along=(p[0]-29.302780f)/(24.1f-29.302780f);
+                const float expected=16.191719f+along*(16.460667f-16.191719f);
+                onRay &= std::abs(p[1]-expected)<.001f;
+            }
             clipped |= std::hypot(p[0]-24.1f,p[1]-16.460667f)<.015f;
         }
+        check(sampled && onRay,"Scout follows its planned tangent past the stationary animal");
         check(turned && clipped,"Scout rounds the nearer animal and reaches the original partial contact");
     }
     {
