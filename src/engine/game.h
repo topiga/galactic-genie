@@ -1030,6 +1030,8 @@ private:
         double pathCreatedAt = 0, lastWaypointMoveAt = 0;
         double waypointYieldAt = -1, waypointResumeAt = -1;
         uint32_t waypointYieldTo = 0, waypointBypassPeer = 0;
+        enum class YieldStage { Waiting, IntegratePrediction, HoldThroughResume };
+        YieldStage waypointYieldStage=YieldStage::Waiting;
         float blockedTime = 0;
         float moveRetryTime = 0;
         float moveStallTime = 0;
@@ -1087,6 +1089,7 @@ private:
         bool moveGoalActive = false;
         enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot };
         HerdMove herdMove = HerdMove::None;
+        std::optional<std::array<int,2>> herdTileGoal;
         float herdCheckRemaining = 0.f;
         bool herdActionInstalled = false;
         bool pendingHerdOwnerReset = false;
@@ -1402,6 +1405,10 @@ private:
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
         std::array<int,4> tiles, bool includeMobile, float margin=0.f) const;
+    std::vector<std::array<float,2>> herdTileTurns(const Object &animal,const Object &home,
+        std::array<float,2> start,std::array<int,2> terminal);
+    void yieldMovingPeer(Object &peer,uint32_t mover);
+    bool replanHerdTileLeg(Object &animal,float x,float y,float aheadX,float aheadY);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);

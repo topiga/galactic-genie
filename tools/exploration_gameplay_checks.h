@@ -135,6 +135,38 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         crossing.update(.075f,{});
         check(crossing.objectPosition(bantha)[0]>waiting[0],"The Bantha resumes after the half-second yield");
     }
+    {
+        auto field=scenario;
+        field.map.width=field.map.height=120;
+        field.map.tiles.assign(120*120,{});
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(field,&error) && crossing.loadAiSourceForTesting(2,"crossing","",{},&error),
+              "Start a scout and a captured herd on flat terrain");
+        const auto spawn=[&](int owner,int master,float x,float y) {
+            return crossing.spawnObjectForTesting(owner?1:0,master,owner,y,120-x);
+        };
+        spawn(2,109,47,13);
+        const auto scout=spawn(2,550,51.25f,2.65f);
+        const auto first=spawn(0,833,55.5f,1.5f), second=spawn(0,833,55.5f,.5f);
+        spawn(0,833,52.5f,1.5f); spawn(0,833,52.5f,.5f);
+        spawn(0,350,49.5f,6.5f); spawn(0,350,47.5f,9.5f); spawn(2,70,48,4);
+        std::array<float,2> held{};
+        for (int frame=0;frame<=54;++frame) {
+            if (frame==6) check(crossing.issueExploreForTesting(scout,3,63,true),"Send scout across herd");
+            crossing.update(.075f,{});
+            const auto animal=crossing.objectPosition(first), peer=crossing.objectPosition(second);
+            if (frame==33) {
+                bool newTurn=false;
+                for (const auto &m:crossing.movingObjects()) if (m.spawnId==first)
+                    newTurn=m.waypointX==2.5f && 120-m.waypointY==54.5f;
+                check(newTurn && 120-animal[1]==55.5f,"Predicting the scout collision installs the next tile leg");
+            }
+            if (frame==46) held=peer;
+            if (frame==47) { check(peer!=held,"Already-updated peer integrates its pending step"); held=peer; }
+            if (frame>=48 && frame<=53) check(peer==held,"Peer stays still through the resume prediction");
+            if (frame==54) check(peer!=held,"Both herd members continue after the timed yield");
+        }
+    }
     for (bool stopPeer : {false,true}) {
         swgb::Game crossing(assets);
         check(crossing.initScenario(scenario,&error),error.c_str());
