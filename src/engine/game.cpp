@@ -3217,15 +3217,33 @@ std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover
 }
 
 bool Game::beginHunterContactApproach(Object &worker,const Object &target,uint8_t phase) {
-    auto route=localObjectContactPath(worker,{worker.x,worker.y},{target.x,target.y},target,.1f);
-    if (route.empty() || !issueMove(worker,route.front()[0],route.front()[1]) || worker.state!=State::Walk)
-        return false;
+    const LocalPathPoint from{worker.x,worker.y},to{target.x,target.y};
+    if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) return false;
+    const LocalPathPoint start{mapSize_-worker.y,worker.x},goal{mapSize_-target.y,target.x};
+    const auto tiles=localPathTiles(start,goal,mapSize_);
+    std::vector<LocalPathRect> tileBlocks;
+    const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target,&tileBlocks);
+    const float radius=worker.unit->collisionSize[0];
+    std::vector<LocalPathPoint> route;
+    const auto clearLeg=[&](LocalPathPoint a,LocalPathPoint b) {
+        return segmentClear(worker,a[1],mapSize_-a[0],b[1],mapSize_-b[0],nullptr,&target,SegmentBounds::Local);
+    };
+    if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
+            return localRectSegmentClear(start,goal,box,radius*.5f);
+        }) && clearLeg(start,goal)) {
+        route={to};
+    } else if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds);
+               side && clearLeg(start,*side) && clearLeg(*side,goal)) {
+        route={{(*side)[1],mapSize_-(*side)[0]},to};
+    } else {
+        route=localObjectContactPath(worker,from,to,target,.1f);
+    }
+    if (route.empty()) return false;
+    prepareMove(worker,target.x,target.y,&target,.1f);
     worker.path=std::move(route);
-    worker.pathIndex=0;
-    worker.pathGoalId=target.spawnId;
-    worker.pathGoalClearance=.1f;
-    worker.targetX=target.x;
-    worker.targetY=target.y;
+    worker.state=State::Walk;
+    worker.wander=false;
+    worker.animTime=0;
     worker.resourcePreparationState=phase;
     return true;
 }
@@ -14242,7 +14260,7 @@ void Game::beginExploreMovement(Object &object, float x, float y) {
         waitForExploreRetry(object);
 }
 
-bool Game::issueMove(Object &object, float targetX, float targetY,
+void Game::prepareMove(Object &object, float targetX, float targetY,
                      const Object *goalObject, float clearance) {
     if (object.resourcePreparationState == kFellingDirectApproach ||
         object.resourcePreparationState == kFellingCornerApproach)
@@ -14269,6 +14287,12 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     // approaches that do not pass through the formation-order setup.
     object.moveBestDistance = std::sqrt(dx * dx + dy * dy);
     object.moveStallTime = 0;
+}
+
+bool Game::issueMove(Object &object, float targetX, float targetY,
+                     const Object *goalObject, float clearance) {
+    prepareMove(object,targetX,targetY,goalObject,clearance);
+    const float dx = targetX - object.x, dy = targetY - object.y;
     if (dx * dx + dy * dy < 0.01f ||
         (goalObject && withinInteractionRange(object, *goalObject, clearance))) {
         object.path.clear();
@@ -18125,8 +18149,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (correctedLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
                 const bool predictedContact=footprintContact && staticOk && !blocker &&
                     o.pathIndex+1==o.path.size() && dist<=2.f*step;
-                const auto *hunterGoal=hunterContact && o.pathIndex+1==o.path.size() ? findObject(o.pathGoalId) : nullptr;
+                const auto *hunterGoal=hunterContact ? findObject(o.pathGoalId) : nullptr;
                 const bool hunterArrived=hunterGoal && objectEdgeDistance(o,*hunterGoal)<=o.pathGoalClearance;
+                if (hunterArrived) o.pathIndex=o.path.size()-1;
                 if (hunterArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
                     (!correctedLeg && !footprintContact && !hunterContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&

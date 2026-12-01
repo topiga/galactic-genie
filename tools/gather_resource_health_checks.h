@@ -172,7 +172,8 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
           "Place the trees bordering the depot");
     check(game.spawnObjectForTesting(1,293,1,11.212f,32.f-10.856f),"Place another worker south of the entrance");
     const auto source=game.spawnObjectForTesting(1,833,1,9.000526f,32.f-11.647450f);
-    check(game.spawnObjectForTesting(1,293,1,8.39196f,32.f-11.564195f),"Spawn a second worker at the depot corner");
+    const auto neighbor=game.spawnObjectForTesting(1,293,1,8.39196f,32.f-11.564195f);
+    check(neighbor,"Spawn a second worker at the depot corner");
     check(game.damageObjectForTesting(source,100),"Slaughter the livestock beside the depot");
     game.update(.075f,{});
     check(game.issueGatherForTesting(carrier,source),"Gather beside the occupied depot entrance");
@@ -200,6 +201,18 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     for (int step=0;step<3;++step) game.update(.075f,{});
     check(std::abs(game.objectCarriedAmount(carrier)-.02475f)<.00001f &&
           game.objectGraphicForTesting(carrier)==10424,"The return child retires before harvest resumes");
+    check(game.moveObjectForTesting(neighbor,20.f,15.f) && game.setWorkerCargoForTesting(carrier,0,9.888466835f),
+          "Remove the neighboring worker before the next delivery");
+    for (int step=0;step<11;++step) game.update(.075f,{});
+    const auto secondArrival=game.objectPosition(carrier);
+    check(std::abs(secondArrival[0]-8.33718f)<.0001f && std::abs((32.f-secondArrival[1])-11.70398f)<.0001f &&
+          game.objectCarriedAmount(carrier)==10.f,"The second delivery stops in range before the bypass waypoint");
+    game.update(.075f,{});
+    check(game.objectCarriedAmount(carrier)==0.f && game.objectGraphicForTesting(carrier)==10415,
+          "The second loaded movement child deposits on the following update");
+    for (int step=0;step<5;++step) game.update(.075f,{});
+    check(std::abs(game.objectCarriedAmount(carrier)-.02475f)<.00001f,
+          "The clear return leg reaches the carcass in one movement step");
 
     auto scheduled=scenario;
     scheduled.playerSlotCount=8;

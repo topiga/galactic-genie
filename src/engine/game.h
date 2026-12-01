@@ -1425,6 +1425,7 @@ private:
     std::vector<Object *> effectTargets(const ScenarioEffect &effect);
     bool objectMatches(const Object &object, int unitId, int player, int group, int type) const;
     bool inSourceArea(const Object &object, int x1, int y1, int x2, int y2) const;
+    void prepareMove(Object &object,float x,float y,const Object *goal,float clearance);
     bool issueMove(Object &object, float targetX, float targetY,
                    const Object *goalObject = nullptr, float clearance = 0.0f);
     bool issueExplore(Object &object,float x,float y,bool force);
