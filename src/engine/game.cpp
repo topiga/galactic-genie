@@ -3169,7 +3169,11 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         if (path.empty() && !segmentClear(mover,x,y,goal[0],goal[1],nullptr,targetObject,SegmentBounds::Local)) return false;
     }
     if (path.empty()) path.push_back(goal);
-    if (path.back()==goal) path.insert(path.end(),mover.retainedRegionGoals.begin()+1,mover.retainedRegionGoals.end());
+    if (path.back()==goal || (toFoundation && mover.retainedRegionGoals.size()>1)) {
+        // A partial local route consumes its regional waypoint at the closest reachable point.
+        mover.retainedRegionGoals.front()=path.back();
+        path.insert(path.end(),mover.retainedRegionGoals.begin()+1,mover.retainedRegionGoals.end());
+    }
     if (!toFoundation || path.back()!=target) path.push_back(target);
     if (!toFoundation) {
         for (size_t i=0;i<path.size();++i) {
@@ -10080,6 +10084,24 @@ void Game::clearConstructionAssignment(Object &worker) {
         worker.state = State::Idle;
         worker.animTime = 0.0f;
     }
+}
+
+bool Game::refineFoundationRegionLeg(Object &worker) {
+    auto &goals=worker.retainedRegionGoals;
+    const auto *foundation=findObject(worker.constructionTargetId);
+    if (!foundation || goals.empty()) return false;
+    const auto goal=goals.front();
+    if (std::hypot(worker.x-goal[0],worker.y-goal[1])>10.f) return false;
+    auto route=localObjectContactPath(worker,{worker.x,worker.y},goal,*foundation,worker.pathGoalClearance);
+    if (route.empty()) return false;
+    if (goals.size()>1) goals.front()=route.back();
+    route.insert(route.end(),goals.begin()+1,goals.end());
+    worker.path=std::move(route);
+    worker.pathIndex=0;
+    worker.pathCreatedAt=gameTime_;
+    worker.regionStepAdmitted=false;
+    worker.explorationWaypointSnap=false;
+    return true;
 }
 
 bool Game::approachFoundation(Object &worker, const Object &building, float range) {
@@ -18385,6 +18407,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                      wx * wx + wy * wy <= 0.0025f)) {
                     if (!o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front()) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
+                        if (buildingRegion && refineFoundationRegionLeg(o)) return false;
                         if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {
                             const auto *carcass=findObject(o.pathGoalId);
                             if (!carcass || !installCarcassRegionLeg(o,*carcass,std::move(o.retainedRegionGoals))) {

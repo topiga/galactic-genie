@@ -1430,6 +1430,7 @@ private:
     void yieldMovingPeer(Object &peer,uint32_t mover);
     bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
     bool admitSharedDepotStep(Object &animal,float x,float y);
+    bool refineFoundationRegionLeg(Object &worker);
     bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);

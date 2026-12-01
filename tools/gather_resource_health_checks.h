@@ -328,6 +328,34 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
             }
         }
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        // Translate the original window into the 32-tile scenario using x-32.
+        const auto place=[&](int unit,float x,float y) { return game.spawnObjectForTesting(1,unit,1,y,64.f-x); };
+        const auto home=place(109,47,13), worker=place(293,49.2955284f,14.0640144f);
+        const auto carcass=place(833,49.34555f,13.46911f);
+        const auto nearAnimal=place(833,47.5f,16.46f), farAnimal=place(833,46.85f,16.45f);
+        check(home && worker && nearAnimal && farAnimal && carcass && game.damageObjectForTesting(carcass,100),
+              "Place the Command Center, carcass and herd beside the builder");
+        game.update(.075f,{});
+        check(game.spawnFoundationForTesting(1,68,1,12.f,27.f,{worker}),"Start the Food Processing Center");
+        for (int tick=0;tick<=52;++tick) {
+            if (tick==19) {
+                const auto cross=[&](uint32_t animal,float x,float y) {
+                    const float nativeY=64.f-x;
+                    return game.moveObjectForTesting(animal,y+.42f,nativeY) &&
+                           game.restoreMovementRouteForTesting(animal,y-.23f,nativeY,{{y-.23f,nativeY}});
+                };
+                check(cross(nearAnimal,47.4794083f,15.3970394f) && cross(farAnimal,47.2321205f,16.1467152f),
+                      "Move two herd animals into the retained approach");
+            }
+            game.update(.075f,{});
+            const auto pos=game.objectPosition(worker);
+            if (tick==51 || tick==52)
+                check(std::hypot(64.f-pos[1]-47.78212f,pos[0]-(tick==51?15.94704f:16.00704f))<.001f,
+                      "Builder reaches the partial endpoint and then walks around the herd toward the next region");
+        }
+    }
     auto scheduled=scenario;
     scheduled.playerSlotCount=8;
     for (int p=0;p<8;++p) {
