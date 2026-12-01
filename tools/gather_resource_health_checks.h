@@ -163,6 +163,44 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(std::abs(firstStep[0]-15.44012f)<.0001f && std::abs(firstStep[1]-27.49618f)<.0001f,
           "The distant hunter approaches the near corner of the original coarse route");
 
+    check(game.initScenario(scenario,&error),error.c_str());
+    check(game.spawnObjectForTesting(1,109,1,10.f,18.f),"Spawn the depot beside the carcass");
+    const auto carrier=game.spawnObjectForTesting(1,293,1,8.885345f,32.f-11.048071f);
+    for (const auto &pose:std::array<std::array<float,2>,3>{{{13.5f,7.6057f},{14.47927f,7.60365f},{11.62743f,9.94875f}}})
+        check(game.spawnObjectForTesting(1,833,1,pose[1],32.f-pose[0]),"Place the herd beside the depot");
+    check(game.spawnObjectForTesting(0,350,0,6.5f,17.5f) && game.spawnObjectForTesting(0,350,0,10.5f,21.5f),
+          "Place the trees bordering the depot");
+    check(game.spawnObjectForTesting(1,293,1,11.212f,32.f-10.856f),"Place another worker south of the entrance");
+    const auto source=game.spawnObjectForTesting(1,833,1,9.000526f,32.f-11.647450f);
+    check(game.spawnObjectForTesting(1,293,1,8.39196f,32.f-11.564195f),"Spawn a second worker at the depot corner");
+    check(game.damageObjectForTesting(source,100),"Slaughter the livestock beside the depot");
+    game.update(.075f,{});
+    check(game.issueGatherForTesting(carrier,source),"Gather beside the occupied depot entrance");
+    for (int step=0;step<40 && game.objectCarriedAmount(carrier)==0;++step) game.update(.075f,{});
+    check(game.objectCarriedAmount(carrier)>0,"Carrier harvests the carcass");
+    check(game.setWorkerCargoForTesting(carrier,0,9.888466835f),"Start the last food transfer");
+    const auto harvestPosition=game.objectPosition(carrier);
+    game.update(.075f,{});
+    check(game.objectCarriedAmount(carrier)==10.f && game.objectGraphicForTesting(carrier)==10424,
+          "The last harvest fills the load before changing the work sprite");
+    game.update(.075f,{});
+    check(game.objectPosition(carrier)==harvestPosition && game.objectGraphicForTesting(carrier)==10415,
+          "The delivery child installs the civilization's carrying sprite before its first step");
+    for (int step=0;step<24;++step) game.update(.075f,{});
+    const auto atDepot=game.objectPosition(carrier);
+    check(std::abs(atDepot[0]-7.99196f)<.0001f && std::abs((32.f-atDepot[1])-11.70419f)<.0001f &&
+          game.objectCarriedAmount(carrier)==10.f,"The loaded worker reaches the near depot face around its neighbor");
+    game.update(.075f,{});
+    check(game.objectCarriedAmount(carrier)==0 && game.objectGraphicForTesting(carrier)==10415,
+          "On deposit the completed child retains the carrying sprite");
+    for (int step=0;step<16;++step) game.update(.075f,{});
+    const auto returned=game.objectPosition(carrier);
+    check(std::abs(returned[0]-8.35196f)<.0001f && std::abs((32.f-returned[1])-11.16419f)<.0001f &&
+          game.objectGraphicForTesting(carrier)==7060,"The unloaded worker returns around the same neighbor");
+    for (int step=0;step<3;++step) game.update(.075f,{});
+    check(std::abs(game.objectCarriedAmount(carrier)-.02475f)<.00001f &&
+          game.objectGraphicForTesting(carrier)==10424,"The return child retires before harvest resumes");
+
     auto scheduled=scenario;
     scheduled.playerSlotCount=8;
     for (int p=0;p<8;++p) {
