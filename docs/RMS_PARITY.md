@@ -11528,6 +11528,8 @@ native AI work time independently.
 | Native 519bc5b | (27,15) at 1:32.951 | P2 at 0:14.111 | P3 at 3:26.326 | P3 | 1:11:26.946 |
 | Native 62f0c49 | (26,15) at 1:33.251 | P2 at 0:14.111 | P3 at 2:46.681 | P3 | 1:40:53.453 |
 | Native da1e3e0 | (25,19) at 1:30.251 | P2 at 0:14.111 | P2 at 8:18.345 | P3 | 1:03:46.055 |
+| Native a2968f6 | (27,15) at 1:32.951 | P2 at 0:14.111 | P2 at 29:57.647 | P2 | 1:05:20.041 |
+| Native cc28e45 | (27,15) at 1:33.251 | P2 at 0:14.111 | P2 at 32:24.276 | P3 | 1:20:44.467 |
 
 On the controlled Windows opening all four northern Banthas agree with native
 62f0c49 across 996 position and graphic samples through 32,957 ms. Maximum
@@ -11593,3 +11595,24 @@ Two further controls identify the inputs to those comparisons.
   callbacks ran at 51,737 and 52,262 ms respectively. Combining the earlier
   position samples with the later timer samples would give an artificial
   delay between construction and the first actor update.
+
+### Seed 2 wildlife and original AI work time
+
+A live Windows capture supplied 2,511 tactical AI visits over the first
+94.455 seconds. Replaying those visits at their recorded world updates
+reproduced the active owner, remaining work budget and both tactical phases
+on all 1,256 updates. The per-actor run with additional debugger probes had
+2,482 visits. Its first different world/CRT pair relative to the lighter
+capture was at 51,061 ms. Each workload has its own comparison trace.
+
+Native 1eef597 matches the lightly instrumented Windows world's RNG and CRT
+for 596 consecutive updates through 44,903 ms. In the previous build,
+wildlife 2042 asked idle huntable animal 2034 to step sideways. The Windows
+animal remained at (42.5,30.5) and polled its secondary timer on the
+40,999–41,074 ms update. Its missing draw shifted the incoming RNG for
+predator 2056 later in the same owner pass.
+
+At 43,178 ms, wildlife 2044 returned towards (41.5,29.5) past stationary
+animal 2043. Native 31fe1a4 and the original local solver both choose the
+intermediate point (41.41216,28.41927). The Windows position and heading
+agree along that leg until another moving animal crosses its path.
