@@ -186,6 +186,30 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             if (frame==54) check(peer!=held,"Both herd members continue after the timed yield");
         }
     }
+    {
+        swgb::Game herd(assets);
+        check(herd.initScenario(scenario,&error) && herd.loadAiSourceForTesting(2,"crossing","",{},&error),
+              "Start a two-animal return past a single tree");
+        herd.spawnObjectForTesting(0,833,0,23.5f,16.5f);
+        const auto follower=herd.spawnObjectForTesting(0,833,0,22.5f,17.5f);
+        herd.spawnObjectForTesting(1,109,2,13,17);
+        herd.spawnObjectForTesting(0,350,0,19.5f,17.5f);
+        herd.spawnObjectForTesting(1,550,2,24.5f,17.5f);
+        std::array<float,2> held{};
+        for (int tick=0;tick<=135;++tick) {
+            herd.update(.075f,{});
+            const auto pose=herd.objectPosition(follower);
+            if (tick==128) held=pose;
+            if (tick>128 && tick<=134) check(pose==held,"The yielding herd member holds through prediction");
+            if (tick==134) {
+                bool bypass=false;
+                for (const auto &m:herd.movingObjects()) if (m.spawnId==follower)
+                    bypass=std::abs(m.waypointX-16.2361f)<.002f && std::abs(m.waypointY-17.3594f)<.002f;
+                check(bypass,"Expiry predicts the single moving peer's tangent before integration");
+            }
+            if (tick==135) check(pose!=held,"The follower moves along its new tangent on the next turn");
+        }
+    }
     for (bool stopPeer : {false,true}) {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());
