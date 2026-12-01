@@ -11680,3 +11680,23 @@ P3’s 1.436159 food deposit at 99,188 ms. P2’s 1.114410 deposit occurs at
 occurs at 109,621 ms versus 111,948 ms. Both players’ food balances agree
 at two minutes. The original task was exercised on nine building types,
 eight cargo types and two quantities before applying the shared credit.
+
+Native 23f610c matches both original RNG states on every update from
+startup through 77,402 ms (1,029 consecutive pairs). Bantha 2030’s depot
+approach includes two stationary herd members, a partial route, ten failed
+retries, and a fresh movement child. Its 1,079 observed positions through
+94,455 ms agree within 0.0011 tile, with the same graphic at every sample.
+The next RNG difference is at 77,477 ms. Gaia animal 2053 finishes its
+walk too early at an occupied forest edge.
+
+The original P2 worker 2120 selects Bantha 2082 at 76,127 ms. Both candidate
+Banthas have score −60, so the first entry wins. Original first-sight
+notifications register 2082 at 50,160 ms and 2083 at 50,536 ms, before
+the ownership change. Native admits both at 50,836 ms in the reverse
+order. It also has a later food-distance refresh and ties them at −40.
+This changes which animal the worker hunts before the RNG discrepancy.
+
+In the original, worker 1959 is already within reach of both its food
+source and the Command Center when its load fills at 95,657 ms. The two
+movement children complete in place. Native eb93f32 preserves the work
+graphic, deposits 10 food at 95,807 ms and resumes collecting at 96,108 ms.
