@@ -688,7 +688,11 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             atOuterExit |= p==position(36.25f,30.25f);
             atInnerExit |= atOuterExit && p==position(36.25f,31.25f);
             crossedCorner |= p==corner;
-            if (reachedEnd) check(p==terminal,"A short failed retry keeps the closest local point");
+            if (reachedEnd) {
+                check(p==terminal,"A short failed retry keeps the closest local point");
+                if (fromCoarseStart) check(forest.objectGraphicForTesting(scout)==6503,
+                    "The scout retains its walking graphic while a blocked route retries");
+            }
             reachedEnd |= crossedCorner && p==terminal;
         }
         if (fromCoarseStart) check(atInnerExit,"The scout joins both original forest entry waypoints");
@@ -701,6 +705,11 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             check(reachedEnd,"The local search follows the forest corner after the coarse controller releases it");
         }
         check(forest.explorationChildStatusForTesting(scout)==2,"The blocked forest order exhausts its retry budget");
+        if (fromCoarseStart) {
+            check(forest.objectGraphicForTesting(scout)==6503,"The failed child preserves the walking graphic through its last turn");
+            forest.update(.075f,{});
+            check(forest.objectGraphicForTesting(scout)==6500,"The parent restores standing when it consumes the failed child");
+        }
     }
     for (bool transposed : {false,true}) {
         swgb::Game pocket(assets);

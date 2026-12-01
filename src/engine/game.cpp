@@ -19065,6 +19065,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (exploring && o.explorationChild.status==GenieMovementStatus::Completed && o.explorationRetriesLeft>=0) {
             waitForExploreRetry(o);
+            // A stationary retry retains the walking graphic until the parent consumes the child status.
+            if (o.explorationRetryWait>0.f && o.state==State::Idle) o.state=State::Walk;
         }
         if (exploring && o.state==State::Idle && o.explorationChild.status!=GenieMovementStatus::Active) {
             o.path.clear();
