@@ -3233,12 +3233,22 @@ bool Game::beginCarcassRegionApproach(Object &worker,const Object &carcass) {
     return false;
 }
 
+std::vector<std::array<float,2>> Game::localStaticChasePath(const Object &worker,
+        std::array<float,2> from, std::array<float,2> to, const Object &target) const {
+    if (const auto side=localStaticBypass(worker,from,to)) return {*side,to};
+    if (segmentClear(worker,from[0],from[1],to[0],to[1],nullptr,&target,SegmentBounds::Local)) return {};
+    const std::array<float,2> start{mapSize_-from[1],from[0]}, goal{mapSize_-to[1],to[0]};
+    const auto bounds=localObstacleBounds(worker,localPathTiles(start,goal,mapSize_),false);
+    auto route=localExteriorPath(start,goal,worker.unit->collisionSize[0],bounds);
+    for (auto &point:route) point={point[1],mapSize_-point[0]};
+    return route;
+}
+
 bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
     if (!issueMove(worker,animal.x,animal.y) || worker.state!=State::Walk) return false;
     if (std::hypot(animal.x-worker.x,animal.y-worker.y)<=5.f) {
-        const std::array<float,2> target{animal.x,animal.y};
-        if (const auto bend=localStaticBypass(worker,{worker.x,worker.y},target))
-            worker.path={*bend,target};
+        auto route=localStaticChasePath(worker,{worker.x,worker.y},{animal.x,animal.y},animal);
+        if (!route.empty()) worker.path=std::move(route);
     }
     worker.pathGoalId=animal.spawnId;
     worker.pathGoalClearance=range;
@@ -8489,8 +8499,8 @@ void Game::updateGathering(Object &worker, float dt) {
     if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId)
         return;
     if (followsFellingRoute) worker.resourcePreparationState = 0;
-    bool inRange=ownedLivestock && worker.resourcePreparationState!=12
-        ? objectEdgeDistance(worker,*resource)<=workRange : withinInteractionRange(worker,*resource,workRange);
+    bool inRange=completedHerdApproach || (ownedLivestock && worker.resourcePreparationState!=12
+        ? objectEdgeDistance(worker,*resource)<=workRange : withinInteractionRange(worker,*resource,workRange));
     if (!inRange && meleeSlaughter && worker.resourcePreparationState==12 && worker.pathGoalId==resource->spawnId &&
         worker.targetX==resource->x && worker.targetY==resource->y) {
         const auto &a=worker.unit->collisionSize, &b=resource->unit->collisionSize;
@@ -17633,7 +17643,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
-            const bool correctedLeg=exploreLeg || (footprintContact && o.pathIndex+1<o.path.size());
+            const bool correctedLeg=exploreLeg || ((footprintContact || pursuingLivestock) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
             if (correctedLeg && dist>step && step>0 && dist<=2.f*step) {
@@ -17664,10 +17674,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
             // The broad sweep can touch a building before the admitted local leg does.
-            if (!staticOk && (herdContact || o.resourcePreparationState==kCarcassRegionApproach))
+            if (!staticOk && (footprintContact || pursuingLivestock))
                 staticOk=segmentClear(o,o.x,o.y,nextX,nextY,nullptr,nullptr,SegmentBounds::Local);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
+            if (pursuingLivestock && o.pathGoalClearance==0.f && blocker && blocker->spawnId==o.pathGoalId &&
+                !footprintEntry({o.x,o.y},{nextX,nextY},{blocker->x,blocker->y},
+                                {o.unit->collisionSize[0]+blocker->unit->collisionSize[0],
+                                 o.unit->collisionSize[1]+blocker->unit->collisionSize[1]}))
+                blocker=unitBlockerAt(o,nextX,nextY,blocker);
             // 4a5b87 completes the final leg when the target is its sole mobile contact.
             const bool hitGoal=footprintContact && blocker && blocker->spawnId==o.pathGoalId &&
                 o.pathIndex+1==o.path.size() && dist<=2.f*step &&
@@ -17987,7 +18002,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool predictedContact=footprintContact && staticOk && !blocker &&
                     o.pathIndex+1==o.path.size() && dist<=2.f*step;
                 if (predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
-                    (!exploreLeg && !footprintContact && !o.tacticalMovement.bypassPeer &&
+                    (!exploreLeg && !footprintContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
                     o.pathIndex++;
@@ -18510,8 +18525,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
         const bool exploring = o.state == State::Walk && o.explorationChild.present;
         const bool herdWalking=o.state==State::Walk && o.herdMove==HerdMove::Following && o.pathGoalClearance==0;
+        const bool attackPursuit=o.resourcePreparationState==12 && o.workAttack.actionState==4;
         const auto *livestock=o.state==State::Walk &&
-            (o.resourcePreparationState==4 || o.resourcePreparationState==kLivestockRepathPending) &&
+            (attackPursuit || o.resourcePreparationState==4 || o.resourcePreparationState==kLivestockRepathPending) &&
             o.gatherTargetId && o.pathGoalId==o.gatherTargetId ? findObject(o.gatherTargetId) : nullptr;
         if (livestock && (livestock->unit->cls!=1 || livestock->player!=o.player || !isLiveAnimal(*livestock)))
             livestock=nullptr;
@@ -18520,11 +18536,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool finished = updateMovement(o,livestock!=nullptr);
         if (livestock) {
             if (o.resourcePreparationState==kLivestockRepathPending) {
+                if (o.pathGoalClearance==0.f) o.resourcePreparationState=12;
                 if (!beginLivestockApproach(o,*livestock,o.pathGoalClearance)) o.resourcePreparationState=0;
             } else if (std::abs(o.targetX-livestock->x)>.5f || std::abs(o.targetY-livestock->y)>.5f) {
                 // 40875b requests a new snapshot after moving; the next update still integrates the old leg.
                 o.resourcePreparationState=kLivestockRepathPending;
-            } else if (objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
+            } else if (!attackPursuit && objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
                 o.state=State::Idle;
                 o.path.clear();
                 o.moveGoalActive=false;

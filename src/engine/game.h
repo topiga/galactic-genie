@@ -1389,6 +1389,8 @@ private:
     void updateWildlifeWander(Object &animal);
     bool advanceHerdMovement(Object &animal, float dt);
     static float objectEdgeDistance(const Object &a,const Object &b);
+    std::vector<std::array<float,2>> localStaticChasePath(const Object &worker,
+        std::array<float,2> from, std::array<float,2> to, const Object &target) const;
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);

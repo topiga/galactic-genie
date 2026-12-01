@@ -138,6 +138,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(std::abs(game.objectCarriedAmount(collector)-.02475f)<.00001f,
           "The collector receives its first food after the work animation begins");
 
+    check(game.initScenario(scenario,&error),error.c_str());
+    check(game.spawnObjectForTesting(1,109,1,13.f,25.f) && game.spawnObjectForTesting(0,350,0,6.5f,22.5f),
+          "Create a livestock chase across the full width of a tree");
+    const auto chaser=game.spawnObjectForTesting(1,83,1,5.485426f,32.f-9.132229f);
+    const auto prey=game.spawnObjectForTesting(1,833,1,7.821183f,32.f-9.592033f);
+    check(game.issueGatherForTesting(chaser,prey),"Order the hunter across a blocked direct leg");
+    const auto preyPosition=game.objectPosition(prey);
+    for (int step=0;step<9;++step) game.update(.075f,{});
+    const auto corner=game.objectPosition(chaser);
+    check(std::abs(corner[0]-5.8f)<.00001f && std::abs((32.f-corner[1])-8.8f)<.00001f,
+          "The hunter reaches the expanded tree corner before beginning its attack chase");
+    for (int step=0;step<45;++step) game.update(.075f,{});
+    check(game.objectPosition(prey)==preyPosition && game.objectHitPoints(prey)==0.f &&
+          game.objectCarriedAmount(chaser)>0.f,"Contact with the target alone permits slaughter without pushing it away");
+
     auto scheduled=scenario;
     scheduled.playerSlotCount=8;
     for (int p=0;p<8;++p) {
