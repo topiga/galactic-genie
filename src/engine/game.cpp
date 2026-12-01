@@ -18168,6 +18168,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                             other.hidden || isAirUnit(other) != isAirUnit(o) ||
                             other.lastWaypointMoveAt <= o.pathCreatedAt || other.waypointYieldTo)
                             continue;
+                        // The final leg keeps the moving peer omitted by its successful local retry.
+                        if (o.explorationPeerRetry && o.waypointBypassPeer==other.spawnId) continue;
                         if (std::abs(aheadX - other.x) >= o.unit->collisionSize[0] + other.unit->collisionSize[0] ||
                             std::abs(aheadY - other.y) >= o.unit->collisionSize[1] + other.unit->collisionSize[1])
                             continue;

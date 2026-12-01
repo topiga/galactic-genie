@@ -213,6 +213,20 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
                   "The retried child reaches the exact destination when the blocking peer resumes movement");
     }
     {
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(scenario,&error),error.c_str());
+        const auto scout=crossing.spawnObjectForTesting(1,550,1,22.12f,33.73f);
+        const auto bantha=crossing.spawnObjectForTesting(1,833,1,24.3f,33.5f);
+        check(crossing.issueExploreForTesting(scout,24,34,true) &&
+              crossing.issuePointMoveForTesting(bantha,24,39),"Walk a Bantha across the scout's final step");
+        for (int tick=0;tick<19;++tick) crossing.update(.075f,{});
+        check(crossing.objectPosition(scout)==std::array<float,2>{24.f,34.f} &&
+              crossing.explorationChildStatusForTesting(scout)==1,
+              "Lookahead keeps the moving peer omitted until the retried leg completes");
+        crossing.update(.075f,{});
+        check(crossing.explorationStateForTesting(scout)==3,"The scout requests its next destination");
+    }
+    {
         swgb::Game leg(assets);
         check(leg.initScenario(scenario,&error),error.c_str());
         const auto rider=leg.spawnObjectForTesting(1,550,1,33.5f,16.5f);
