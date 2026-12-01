@@ -3123,8 +3123,19 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
     auto &action=mover.tacticalMovement;
     if (!action.present && !mover.explorationContactEnd && !leavesPeer &&
         (!covered || mover.pathIndex+1==mover.path.size())) return false;
-    auto route=localContactPath(mover,from,to,covered ? &peer : nullptr,action.present ? action.range : 0.f,
-                                {uint32_t(&peer-objects_.data())},nullptr);
+    std::vector<std::array<float,2>> route;
+    const bool clearPoint=localRectSegmentClear(to,to,bounds,mover.unit->collisionSize[0]*.5f);
+    if (!action.present || covered || clearPoint)
+        route=localContactPath(mover,from,to,covered ? &peer : nullptr,action.present ? action.range : 0.f,
+                               {uint32_t(&peer-objects_.data())},nullptr);
+    if (route.empty() && action.present) {
+        // A failed local search falls through to the tile solver on the same prediction.
+        const auto occupied=occupiedPathTiles(mover);
+        const auto &grid=coarsePathGrid(mover);
+        const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),int(mapSize_-to[1]),int(to[0]),
+            [&](int x,int y){return occupied.count(x*mapSize_+y)!=0;});
+        for (auto tile:turns) route.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+    }
     if (route.empty()) return false;
     auto current=mover.path.begin()+mover.pathIndex;
     auto insertion=mover.path.erase(current,action.present ? mover.path.end() : current+1);
@@ -18271,11 +18282,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     const float ax=nextX+nextX-o.x,ay=nextY+nextY-o.y;
                     for (auto index:mobileObjectIndices_) {
                         auto &peer=objects_[index];
-                        if (&peer==&o || !peer.active || peer.hidden || peer.state!=State::Walk ||
+                        if (&peer==&o || !peer.active || peer.hidden ||
                             peer.lastWaypointMoveAt<=o.pathCreatedAt || isAirUnit(o)!=isAirUnit(peer)) continue;
                         const auto &a=o.unit->collisionSize,&b=peer.unit->collisionSize;
                         if (std::abs(ax-peer.x)>=a[0]+b[0] || std::abs(ay-peer.y)>=a[1]+b[1]) continue;
-                        if (peer.spawnId>o.spawnId && !peer.waypointYieldTo) yieldMovingPeer(peer,o.spawnId);
+                        if (peer.spawnId>o.spawnId && peer.state==State::Walk && !peer.waypointYieldTo) yieldMovingPeer(peer,o.spawnId);
                         if (refineMobileContactLeg(o,{nextX,nextY},peer)) break;
                     }
                 }

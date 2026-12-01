@@ -138,6 +138,28 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         check(field.objectPlayer(herd)==2 && tookFirstTileTurn,
               "A captured herd refines its long first leg even when another region waypoint follows");
     }
+    {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto peer=field.spawnObjectForTesting(0,1249,0,8.8689f,21.f);
+        const auto walker=field.spawnObjectForTesting(0,1249,0,6.45f,19.63216f);
+        check(field.queueTacticalMoveForTesting(walker,9.5f,20.5f,.5f),"Start wildlife returning home");
+        for (int tick=0;tick<10 && field.tacticalMovementStateForTesting(walker)!=4;++tick)
+            field.update(.075f,{});
+        check(field.restoreMovementRouteForTesting(walker,9.5f,20.5f,{{9.01252f,19.63216f}}) &&
+              field.issuePointMoveForTesting(peer,8.8689f,20.24921f),"Move a peer into the already planned route");
+        bool tookTileTurn=false;
+        for (int tick=0;tick<40;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker)
+                tookTileTurn|=m.waypointX==9.5f && m.waypointY==19.5f;
+        }
+        check(tookTileTurn && field.objectPosition(walker)[0]>8.7f,
+              "A recently stopped peer blocks the local goal and the next prediction uses a tile turn");
+    }
     swgb::ScenarioUnit troop;troop.unitId=329;troop.player=1;troop.spawnId=1;troop.state=2;troop.x=10;troop.y=10;
     scenario.units={troop};scenario.nextUnitId=2;
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());
