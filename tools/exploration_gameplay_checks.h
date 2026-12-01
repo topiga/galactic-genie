@@ -187,6 +187,40 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
     }
     for (bool stopPeer : {false,true}) {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        field.spawnObjectForTesting(1,109,1,10,50);
+        const auto scout=field.spawnObjectForTesting(1,550,1,20.5f,39.5f);
+        const auto peer=field.spawnObjectForTesting(1,833,1,16.94f,42.9f);
+        check(field.issuePointMoveForTesting(peer,2,63),"Start a crossing before the scout plans its route");
+        for (int tick=0;tick<5;++tick) field.update(.075f,{});
+        if (stopPeer) {
+            check(field.stopUnitForTesting(peer),"Stop the crossing unit at the same position");
+            field.update(.075f,{});
+        }
+        check(field.issueExploreForTesting(scout,10.5f,47.5f,true),"Explore past the crossing unit");
+        field.update(.075f,{});
+        bool firstLeg=false;
+        for (const auto &m:field.movingObjects()) if (m.spawnId==scout)
+            firstLeg=m.waypointX==18.5f && m.waypointY==(stopPeer ? 40.5f : 39.5f);
+        check(firstLeg,"The coarse shortcut retains stationary obstructions and ignores moving ones");
+    }
+    {
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(scenario,&error),error.c_str());
+        const auto scout=crossing.spawnObjectForTesting(1,550,1,20,40);
+        const auto peer=crossing.spawnObjectForTesting(1,833,1,19.7f,40.05f);
+        check(crossing.issuePointMoveForTesting(peer,17,37) && crossing.issueExploreForTesting(scout,25,35,true),
+              "Start an exploration step inside a crossing unit's expanded footprint");
+        crossing.update(.075f,{});
+        crossing.update(.075f,{});
+        const auto p=crossing.objectPosition(scout);
+        bool hasExit=false;
+        for (const auto &m:crossing.movingObjects()) if (m.spawnId==scout)
+            hasExit=m.waypointX==p[0] && m.waypointY==p[1]-.5f;
+        check(hasExit,"The scout takes the half-tile exit from the overlapping peer");
+    }
+    for (bool stopPeer : {false,true}) {
         swgb::Game crossing(assets);
         check(crossing.initScenario(scenario,&error),error.c_str());
         const auto scout=crossing.spawnObjectForTesting(1,550,1,24.2f,stopPeer ? 32.55f : 32.25f);

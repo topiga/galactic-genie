@@ -2796,6 +2796,8 @@ void Game::pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> 
                 const auto &other=objects_[index];
                 if (&other==&mover || !other.active || other.hidden || other.garrisonedInId>=0 ||
                     isAirUnit(mover)!=isAirUnit(other) || other.unit->collisionSize[2]<=0) return false;
+                // 4a03c0's sweep excludes moving obstructions from its shortcut test.
+                if (other.movingObstruction) return false;
                 return sweptFootprint(a[0],a[1],b[0],b[1],other.x,other.y,
                     mover.unit->collisionSize[0]+other.unit->collisionSize[0],
                     mover.unit->collisionSize[1]+other.unit->collisionSize[1]);
@@ -3114,9 +3116,12 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
         std::array<float,2>{mover.tacticalMovement.destinationX,mover.tacticalMovement.destinationY}:mover.path[mover.pathIndex];
     if (std::hypot(from[0]-to[0],from[1]-to[1])>10.f) return false;
     const auto &half=peer.unit->collisionSize;
-    const bool covered=localRectContains({peer.x-half[0],peer.y-half[1],peer.x+half[0],peer.y+half[1]},to);
+    const LocalPathRect bounds{peer.x-half[0],peer.y-half[1],peer.x+half[0],peer.y+half[1]};
+    const bool covered=localRectContains(bounds,to);
+    // 4abe40 starts inside the expanded peer and searches for an exit to the open waypoint.
+    const bool leavesPeer=!covered && !localRectSegmentClear(from,from,bounds,mover.unit->collisionSize[0]*.5f);
     auto &action=mover.tacticalMovement;
-    if (!action.present && !mover.explorationContactEnd &&
+    if (!action.present && !mover.explorationContactEnd && !leavesPeer &&
         (!covered || mover.pathIndex+1==mover.path.size())) return false;
     auto route=localContactPath(mover,from,to,covered ? &peer : nullptr,action.present ? action.range : 0.f,
                                 {uint32_t(&peer-objects_.data())},nullptr);
@@ -19028,9 +19033,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         const bool finalize = updateObject(index);
-        // 56e390 runs inside the producer's turn, after its base actor timers.
-        if (!auxiliary && !finalize && !objects_[index].productionQueue.empty())
-            updateBuildingProduction(objects_[index],dt);
+        if (!auxiliary) {
+            auto &o=objects_[index];
+            // 409870 publishes the movement obstruction flag after updating the actor's action.
+            o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
+                o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;
+            // 56e390 runs inside the producer's turn, after its base actor timers.
+            if (!finalize && !o.productionQueue.empty()) updateBuildingProduction(o,dt);
+        }
         // Release all callback borrows before addObject can reallocate backing storage.
         if (pendingDead) {
             const DeadCreation creation = *pendingDead;

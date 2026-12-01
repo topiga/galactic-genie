@@ -1092,6 +1092,7 @@ private:
         HerdMove herdMove = HerdMove::None;
         std::vector<std::array<float,2>> retainedRegionGoals;
         bool regionStepAdmitted = false;
+        bool movingObstruction = false;
         float herdCheckRemaining = 0.f;
         bool herdActionInstalled = false;
         bool pendingHerdOwnerReset = false;
