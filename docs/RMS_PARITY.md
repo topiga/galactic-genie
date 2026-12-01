@@ -11575,3 +11575,21 @@ at 93,253 ms. In the finalized MG1 recording these destinations were
 when tracing the origin of an RNG difference. The recording supplies
 the observed command sequence, herd transfers and final result of its
 own match.
+
+Two further controls identify the inputs to those comparisons.
+
+- In an independently repeated live session that matched all 1,256 original
+  world and CRT checkpoints, P2 tested 49 tiles for order 18 and 56 for
+  order 19. The first eligible destination in each sequence passed the
+  visibility, passability, zone and reachability checks. Galactic Genie
+  visited the same 105 tiles in the same order with the original incoming
+  CRT states 0xaa46bc2d and 0xe6ffceb0. On MG1 playback, nine samples
+  from 300 through 60,064 ms kept the same P3 first-seen counters.
+- Two live Windows sessions with the same world-step schedule first diverged
+  at the update ending 51,061 ms. The position-sampled session first showed
+  prefabs 2115 and 2116 at the ends of 51,061 and 51,137 ms. The session
+  sampled at every random draw ran their seven-draw foundation constructors
+  in the updates starting at 51,512 and 52,262 ms. Their first actor timer
+  callbacks ran at 51,737 and 52,262 ms respectively. Combining the earlier
+  position samples with the later timer samples would give an artificial
+  delay between construction and the first actor update.
