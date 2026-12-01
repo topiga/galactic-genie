@@ -11495,3 +11495,34 @@ Earlier native 446b6e7 completed another seed-2 match with P2 order 19 to
 (27,15) at 1:33.251, the northern capture at 0:14.111, and P2 taking the
 southern pair at 4:28.806. P3 won at 2:18:51.668. These match times use
 recorded simulation intervals and independently sampled native AI work budgets.
+
+### Trained workers and the northern herd in seed 2
+
+At 25,222 ms both players' trained workers occupy the same tiles as the
+Windows reference. The Command Centers place P2's worker at (44.5,15.5)
+and P3's at (11.5,84.5). The original ownership callback registers them with
+civilian AI immediately. On the next update P2 selects Bantha 2020 and P3
+selects tree 2070.
+
+The original coarse route for P2 Bantha 2021 starts at (52.5,0.5) and
+passes through (48.5,8.5). Its local search finds both Bantha 2020 and tree
+2074 on this first leg. The search also sees the nearby prefab, its worker
+and a second tree. It groups overlapping expanded footprints and follows
+their boundary before testing which intermediate points it can remove.
+Native 519bc5b reproduces both retained bends, (51.8,0.8) and (50.35,7.35),
+and reaches the Command Center at 31,229 ms. All 249 recorded graphic IDs
+match through 32,957 ms, with a maximum position error of 0.000161 tiles.
+
+The controlled run matches 431 consecutive world and CRT checkpoint pairs
+through 32,507 ms. It uses recorded simulation intervals, replays the
+locally captured AI work-clock calls through 25,447 ms and holds that work
+clock constant afterwards. It does not inject unit positions or RNG states.
+The complete games below use the recorded simulation intervals and sample
+native AI work time independently.
+
+| Build | P2 scout order 19 | Northern herd | Banthas 2032 and 2033 | Winner | Finish |
+| --- | --- | --- | --- | --- | --- |
+| Clone Campaigns recording | (29,22) at 1:33.551 | P2 at 0:14.111 | P2 at 8:14.743 | P3 | 1:05:20.267 |
+| Native 3ee80b6 | (13,22) at 1:33.851 | P2 at 0:14.111 | P3 at 25:16.404 | P3 | 1:21:15.471 |
+| Native ef0ff21 | (27,15) at 1:32.951 | P2 at 0:14.111 | P3 at 12:28.206 | P3 | 1:27:41.329 |
+| Native 519bc5b | (27,15) at 1:32.951 | P2 at 0:14.111 | P3 at 3:26.326 | P3 | 1:11:26.946 |
