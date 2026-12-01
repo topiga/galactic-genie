@@ -173,7 +173,7 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
                                      const std::vector<LocalPathPoint> &hull, bool buried, bool reverse,
                                      SegmentClear clear, const LocalPathRect *goalObject,
                                      const LocalRangeTarget *target,
-                                     std::vector<std::vector<LocalPathPoint>> *originExits = nullptr) {
+                                     std::vector<std::vector<LocalPathPoint>> *originExits = nullptr,bool nudgeExit=true) {
     const auto distance = [](LocalPathPoint a, LocalPathPoint b) {
         return std::hypot(a[0] - b[0], a[1] - b[1]);
     };
@@ -283,7 +283,7 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
             const float cost = node.cost + length, remaining = reverse || originExits ? 0 : distance(next, goal);
             if (originExits && obstacle<0) {
                 // Step just outside the intersected hull face (4ac408).
-                next[axis]+=sign*.001f;
+                if (nudgeExit) next[axis]+=sign*.001f;
                 if (originExits->size()>=4 || std::any_of(originExits->begin(),originExits->end(),[&](const auto &path) {
                     return std::abs(path.back()[0]-next[0])<.01f && std::abs(path.back()[1]-next[1])<.01f;
                 })) continue;

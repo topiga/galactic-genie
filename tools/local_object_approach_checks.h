@@ -75,6 +75,13 @@ static void localObjectApproachChecks() {
            {actor(48.922955f,10.614812f,.35f),actor(48.853324f,10.039423f,.2f),
             {47,9,48,10},{45,11,49,15}},
            {{44.8f,10.799f},{44.8f,15.2f},{49.2f,15.2f}});
+    // A worker approaches a carcass inside the hull of the depot and its herd.
+    verify({11.5f,84.5f}, {11.6474504f,81.0005264f}, actor(11.6474504f,81.0005264f,.35f),
+           .2f,.1f,{12,80,16,84},
+           {actor(13.5f,79.605698f,.35f),actor(11.564209f,80.39196f,.2f),
+            actor(11.164207f,80.35275f,.2f),actor(11.627441f,81.948715f,.35f),
+            {10,82,11,83},{12,80,16,84},actor(10.856018f,83.212036f,.2f)},
+           {{9.8f,83.2f},{9.8f,81.8f},{11.6474504f,81.0005264f}});
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");
