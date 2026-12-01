@@ -11645,3 +11645,38 @@ a partial local path to its reachable face, and a crossing with wildlife
 0.00015 tile. The next difference is in 2044's movement around a recently
 stopped neighbor. At 50,536 ms that animal has switched to standing in
 the native run. Windows keeps its walking graphic until 50,611 ms.
+
+### Seed 2 scout orders, herd movement and builder cargo
+
+Two stock Windows runs using the same scenario, session seed and frame
+intervals first differ in their RNG at 51,061 ms when the debugger records
+different AI work timings. P2’s 19th order is (27,15) on the light capture
+and (20,15) on the per-actor capture, both at 93,253 ms. Running the original
+destination selector on the native visibility grid with each capture’s
+incoming RNG reproduces its selection. For the light capture, all 64
+quarter counters across orders 16–19 also agree. These checks isolate the
+selector. Complete native matches below produce their own RNG and orders.
+
+| Build on the light Windows work clock | P2 order 19 | First capture of 2032/2033 | Winner and game time |
+| --- | --- | --- | --- |
+| Original | (27,15) at 1:33.253 | P3 at 5:25.311 | P3 at 1:05:10.134 |
+| Native 80ff8b7 | (27,15) at 1:32.953 | P2 at 12:37.213 | P3 at 56:32.572 |
+| Native 47cd0c9 | (27,15) at 1:33.253 | P2 at 4:02.981 | P3 at 2:18:54.904 |
+
+The recorded Windows work clock ends at the original victory. Native
+47cd0c9 continued with its own clock after that point. On this revision
+both RNGs match through 64,719 ms and both Food Processing Center sites
+match. The P3 foundation appears at (4,83) on the 61,567 ms update and P2
+at (37,12) on the 61,642 ms update. The first subsequent RNG difference
+comes from P2 scout 1963 restoring its standing graphic after its
+movement child fails. Native 5158932 reproduces those two draws and matches
+both RNGs through 65,621 ms.
+
+The original builder’s task 101 credits its current load when an eligible
+economic building finishes. It credits the fractional amount to the bank
+and sends the integer part in its AI notification. Native d8efb81 reproduces
+P3’s 1.436159 food deposit at 99,188 ms. P2’s 1.114410 deposit occurs at
+110,146 ms versus 109,921 ms on Windows. The separate 10-food delivery
+occurs at 109,621 ms versus 111,948 ms. Both players’ food balances agree
+at two minutes. The original task was exercised on nine building types,
+eight cargo types and two quantities before applying the shared credit.
