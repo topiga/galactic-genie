@@ -11526,3 +11526,19 @@ native AI work time independently.
 | Native 3ee80b6 | (13,22) at 1:33.851 | P2 at 0:14.111 | P3 at 25:16.404 | P3 | 1:21:15.471 |
 | Native ef0ff21 | (27,15) at 1:32.951 | P2 at 0:14.111 | P3 at 12:28.206 | P3 | 1:27:41.329 |
 | Native 519bc5b | (27,15) at 1:32.951 | P2 at 0:14.111 | P3 at 3:26.326 | P3 | 1:11:26.946 |
+| Native 62f0c49 | (26,15) at 1:33.251 | P2 at 0:14.111 | P3 at 2:46.681 | P3 | 1:40:53.453 |
+| Native da1e3e0 | (25,19) at 1:30.251 | P2 at 0:14.111 | P2 at 8:18.345 | P3 | 1:03:46.055 |
+
+On the controlled Windows opening all four northern Banthas agree with native
+62f0c49 across 996 position and graphic samples through 32,957 ms. Maximum
+position error is 0.000313 tiles. At 33,032 ms hunter 1959 lands the original
+strike. Its standing graphic and first food arrive at 33,107 and 33,407 ms.
+The newly trained hunter 2111 retains a coarse region waypoint while chasing
+live prey around the Command Center. Native da1e3e0 reaches 459 consecutive
+matching world and CRT checkpoints through 34,608 ms on the controlled clock.
+
+The da1e3e0 full run captures the southern pair for P2 3.602 seconds after the
+recording, and P3 wins 94.212 seconds earlier. The scout's 19th order still
+differs in both timestamp and destination. Native AI work time is sampled
+independently in each full run, so a change in finish time alone cannot
+measure the effect of an individual fix.
