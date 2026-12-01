@@ -124,7 +124,12 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             const float dy=std::max({0.f,b[1]-current.pos[1],current.pos[1]-b[3]});
             reached=std::hypot(dx,dy)<=moverRadius+target->range+.0001f;
         }
-        if (reached || hit.polygon < 0) {
+        // A vertex on the destination hull can connect directly to an object
+        // inside it when the registered objects leave that final segment clear (4ab7f3).
+        const bool canEnterGoal = target && current.vertex >= 0 && current.polygon == hit.polygon &&
+            localHullContains(polygons[current.polygon],goal) &&
+            clearSegment(current.pos,goal,bounds,moverRadius*.5f);
+        if (reached || hit.polygon < 0 || canEnterGoal) {
             std::vector<Point> reverse;
             if (!reached) reverse.push_back(goal);
             for (int i = index; i >= 0; i = nodes[i].parent) reverse.push_back(nodes[i].pos);

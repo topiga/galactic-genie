@@ -82,6 +82,17 @@ static void localObjectApproachChecks() {
             actor(11.164207f,80.35275f,.2f),actor(11.627441f,81.948715f,.35f),
             {10,82,11,83},{12,80,16,84},actor(10.856018f,83.212036f,.2f)},
            {{9.8f,83.2f},{9.8f,81.8f},{11.6474504f,81.0005264f}});
+    // A carbon worker leaves the tree hull and enters the separate depot hull.
+    verify({42.843063f,13.171530f},{47,13},{45,11,49,15},.2f,0.f,{45,11,49,15},
+           {actor(43.189438f,12.744736f,.2f),{43,13,44,14}},
+           {{42.799f,14.2f},{44.2f,14.2f},{47,13}});
+    verify({51.156937f,13.171530f},{47,13},{45,11,49,15},.2f,0.f,{45,11,49,15},
+           {actor(50.810562f,12.744736f,.2f),{50,13,51,14}},
+           {{51.201f,14.2f},{49.8f,14.2f},{47,13}});
+    // From the north, the original reverse search adds the depot's near-face midpoint.
+    verify({47.171530f,8.843063f},{47,13},{45,11,49,15},.2f,0.f,{45,11,49,15},
+           {actor(46.744736f,9.189438f,.2f),{47,9,48,10}},
+           {{46.344736f,8.78844f},{46.344736f,9.589439f},{47,10.8f}});
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");

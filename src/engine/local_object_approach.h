@@ -2,6 +2,7 @@
 #pragma once
 #include "local_exterior_path.h"
 #include "local_obstacle_pocket.h"
+#include <optional>
 
 namespace swgb {
 // 4abe40 searches a connected obstacle hull containing both the mover and its
@@ -19,47 +20,66 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     // objects contribute interior faces and participate in smoothing.
     for (const auto &b : blockedTiles)
         expanded.push_back({b[0]-moverRadius,b[1]-moverRadius,b[2]+moverRadius,b[3]+moverRadius});
-    LocalPocketSearch approachGoal;
-    for (const auto &group:localObstacleComponents(expanded)) {
-        std::vector<LocalPathRect> rects;
-        std::vector<LocalPathRect> hullBounds;
-        for (size_t j : group) {
-            hullBounds.push_back(expanded[j]);
-            if (j < bounds.size()) rects.push_back(expanded[j]);
-        }
-        const auto hull = localObstacleHull(hullBounds);
-        const bool startInside=localHullContains(hull,start);
-        const bool goalInside=localHullContains(hull,goal);
-        if (!startInside && !goalInside) continue;
-        const auto clear = [&](LocalPathPoint a, LocalPathPoint b) {
-            return std::all_of(bounds.begin(), bounds.end(), [&](const LocalPathRect &r) {
-                return localRectSegmentClear(a,b,r,moverRadius*.5f);
-            });
-        };
-        const LocalRangeTarget target{targetBounds,range};
-        if (startInside && goalInside)
-            return searchLocalPocket(start,goal,limits,moverRadius,rects,hull,true,false,clear,nullptr,&target);
-        std::vector<std::vector<LocalPathPoint>> exits;
-        searchLocalPocket(startInside?start:goal,startInside?goal:start,limits,moverRadius,rects,hull,true,false,
-                          clear,nullptr,nullptr,&exits,startInside);
-        if (exits.empty()) {
-            if (startInside) return {};
-            continue;
-        }
-        auto raw=bounds;
-        raw.insert(raw.end(),blockedTiles.begin(),blockedTiles.end());
-        const auto polygons=local_exterior::buildHulls(raw,moverRadius);
-        if (startInside)
-            return {localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target),false};
-        // The destination is in a pocket. Follow its interior escape edges
-        // in reverse, retaining the exact entry corner at the hull boundary.
-        auto reverse=localExteriorSearch(goal,start,moverRadius,bounds,polygons,exits);
-        if (reverse.empty() || reverse.back()!=start) continue;
-        reverse.pop_back();
-        std::reverse(reverse.begin(),reverse.end());
-        reverse.push_back(goal);
-        approachGoal.path=std::move(reverse);
+    const auto groups=localObstacleComponents(expanded);
+    std::vector<local_exterior::Polygon> polygons;
+    std::optional<size_t> origin, destination;
+    for (const auto &group:groups) {
+        std::vector<LocalPathRect> boxes;
+        for (size_t j:group) boxes.push_back(expanded[j]);
+        auto hull=localObstacleHull(boxes);
+        if (!origin && localHullContains(hull,start)) origin=polygons.size();
+        if (!destination && localHullContains(hull,goal)) destination=polygons.size();
+        polygons.push_back(std::move(hull));
     }
-    return approachGoal;
+    if (!origin && !destination) return {};
+    const auto objectFaces=[&](size_t group) {
+        std::vector<LocalPathRect> faces;
+        for (size_t j:groups[group])
+            if (j<bounds.size()) faces.push_back(expanded[j]);
+        return faces;
+    };
+    const auto clear = [&](LocalPathPoint a, LocalPathPoint b) {
+        return local_exterior::clearSegment(a,b,bounds,moverRadius*.5f);
+    };
+    const LocalRangeTarget target{targetBounds,range};
+    if (origin && origin==destination)
+        return searchLocalPocket(start,goal,limits,moverRadius,objectFaces(*origin),polygons[*origin],
+                                 true,false,clear,nullptr,&target);
+
+    const auto escapes=[&](size_t group,LocalPathPoint from,LocalPathPoint to,bool nudge) {
+        std::vector<std::vector<LocalPathPoint>> routes;
+        searchLocalPocket(from,to,limits,moverRadius,objectFaces(group),polygons[group],
+                          true,false,clear,nullptr,nullptr,&routes,nudge);
+        return routes;
+    };
+    if (origin) {
+        auto exits=escapes(*origin,start,goal,true);
+        if (exits.empty()) return {};
+        if (destination) {
+            // 4ab330 searches out from the destination and registers its exits
+            // as additional vertices on the hull for the exterior path search.
+            auto &hull=polygons[*destination];
+            for (const auto &route:escapes(*destination,goal,start,false)) {
+                const auto p=route.back();
+                for (size_t i=0;i<hull.size();++i) {
+                    const auto a=hull[i], b=hull[(i+1)%hull.size()];
+                    const float dot=(p[0]-a[0])*(p[0]-b[0])+(p[1]-a[1])*(p[1]-b[1]);
+                    if (dot>=0.f || std::abs(local_exterior::cross(a,b,p))>.0001f) continue;
+                    hull.insert(hull.begin()+i+1,p);
+                    break;
+                }
+            }
+        }
+        return {localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target),false};
+    }
+
+    auto exits=escapes(*destination,goal,start,false);
+    if (exits.empty()) return {};
+    auto reverse=localExteriorSearch(goal,start,moverRadius,bounds,polygons,exits);
+    if (reverse.empty() || reverse.back()!=start) return {};
+    reverse.pop_back();
+    std::reverse(reverse.begin(),reverse.end());
+    reverse.push_back(goal);
+    return {std::move(reverse),false};
 }
 } // namespace swgb
