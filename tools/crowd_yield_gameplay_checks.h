@@ -5,6 +5,21 @@
     scenario.map.tiles.resize(64*64);scenario.nextUnitId=1;
     scenario.playerSlotCount=1;scenario.civilizations.fill(1);
     scenario.players[0].active=true;scenario.players[0].human=true;scenario.players[0].civilization=1;
+    {
+        std::string error;
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        const auto walker=field.spawnObjectForTesting(0,1249,0,20.f,20.f);
+        check(field.queueTacticalMoveForTesting(walker,25.f,20.f,.5f),"Start Gaia's point movement");
+        for (int tick=0;tick<6;++tick) field.update(.075f,{});
+        const auto walking=field.objectPosition(walker);
+        const auto blocker=field.spawnObjectForTesting(0,1365,0,walking[0]+.85f,walking[1]);
+        const auto held=field.objectPosition(blocker);
+        for (int tick=0;tick<20;++tick) {
+            field.update(.075f,{});
+            check(field.objectPosition(blocker)==held,"A wandering animal leaves an idle huntable animal in place");
+        }
+    }
     const auto &unit=assets.dat().civs[1].units[83];
     const float radius=std::max(.1f,std::max(unit.collisionSize[0],unit.collisionSize[1]));
     const float separation=2*radius+.05f,asideDistance=2*radius+.3f;
