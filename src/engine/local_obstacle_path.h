@@ -6,6 +6,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <vector>
 
 namespace swgb {
 
@@ -31,12 +32,12 @@ inline std::optional<std::array<std::array<float,2>,2>> localObstacleBypasses(
 
 // The short solver's map query (4aac60, 4b2385) inflates a mobile
 // blocker's stored bounds by half the mover radius.
-inline bool localMobileSegmentClear(const std::array<float, 2> &from, const std::array<float, 2> &to,
-                                    const std::array<float, 2> &center, float blockerRadius, float moverRadius) {
+inline bool localRectSegmentClear(const std::array<float, 2> &from, const std::array<float, 2> &to,
+                                  const std::array<float, 4> &bounds, float margin) {
     double entry = 0, exit = 1;
     for (int axis = 0; axis < 2; ++axis) {
-        const float low = (center[axis] - blockerRadius) - moverRadius * .5f;
-        const float high = (center[axis] + blockerRadius) + moverRadius * .5f;
+        const float low = bounds[axis] - margin;
+        const float high = bounds[axis + 2] + margin;
         const double delta = double(to[axis]) - from[axis];
         if (delta == 0) {
             if (from[axis] <= low || from[axis] >= high) return true;
@@ -50,6 +51,12 @@ inline bool localMobileSegmentClear(const std::array<float, 2> &from, const std:
     return entry >= exit;
 }
 
+inline bool localMobileSegmentClear(const std::array<float, 2> &from, const std::array<float, 2> &to,
+                                    const std::array<float, 2> &center, float blockerRadius, float moverRadius) {
+    return localRectSegmentClear(from, to, {center[0]-blockerRadius, center[1]-blockerRadius,
+                                            center[0]+blockerRadius, center[1]+blockerRadius}, moverRadius*.5f);
+}
+
 // 4aa650 accepts the first side whose two legs clear the expanded rectangle.
 inline std::optional<std::array<float, 2>> localClearMobileBypass(
         const std::array<float, 2> &start, const std::array<float, 2> &goal,
@@ -61,6 +68,30 @@ inline std::optional<std::array<float, 2>> localClearMobileBypass(
         for (const auto &point : *sides)
             if (localMobileSegmentClear(start, point, center, blockerRadius, moverRadius) &&
                 localMobileSegmentClear(point, goal, center, blockerRadius, moverRadius)) return point;
+    return std::nullopt;
+}
+
+// The fast solver handles a single hit only, and checks both new legs against every footprint.
+inline std::optional<std::array<float,2>> localSingleObstacleBypass(std::array<float,2> start,
+        std::array<float,2> goal,float radius,const std::vector<std::array<float,4>> &bounds) {
+    const std::array<float,4> *hit=nullptr;
+    for (const auto &box:bounds) {
+        if (localRectSegmentClear(start,goal,box,radius*.5f)) continue;
+        if (hit) return std::nullopt;
+        hit=&box;
+    }
+    if (!hit) return std::nullopt;
+    const auto &b=*hit;
+    const auto sides=localObstacleBypasses(start,goal,{(b[0]+b[2])*.5f,(b[1]+b[3])*.5f},
+                                          (b[2]-b[0])*.5f,radius);
+    if (sides) {
+        for (auto side:*sides) {
+            if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
+                return localRectSegmentClear(start,side,box,radius*.5f) &&
+                       localRectSegmentClear(side,goal,box,radius*.5f);
+            })) return side;
+        }
+    }
     return std::nullopt;
 }
 

@@ -21,6 +21,14 @@
         check(passing && std::abs((*passing)[0]-23.450172f)<.00001f &&
               std::abs((*passing)[1]-3.292762f)<.00001f,
               "A scout crosses the yielding herd's bounding box on a leg that clears its rectangle");
+        const auto herdSide=swgb::localSingleObstacleBypass({55.5f,.5f},{50.5f,8.5f},.35f,
+            {{55.15f,1.15f,55.85f,1.85f}});
+        check(herdSide && std::abs((*herdSide)[0]-54.66053f)<.00001f &&
+              std::abs((*herdSide)[1]-.975329f)<.00001f,
+              "A herd's retained coarse waypoint takes the clear side of its neighbor");
+        check(!swgb::localSingleObstacleBypass({52.5f,.5f},{48.5f,8.5f},.35f,
+            {{52.15f,1.15f,52.85f,1.85f},{49.f,6.f,50.f,7.f}}),
+            "An animal and tree together require the exterior obstacle search");
         const auto mineral = swgb::localBlockedGoalCorner({13.5f,67.5f}, {14,67}, {14,66,15,67}, .25f);
         check(mineral && (*mineral)[0] == Point{13.75f,67.25f} &&
               (*mineral)[1] == Point{13.808658600f,67.461936951f},
