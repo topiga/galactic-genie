@@ -20,10 +20,6 @@ inline double cross(const Point &a, const Point &b, const Point &c) {
            (double(b[1]) - a[1]) * (double(c[0]) - a[0]);
 }
 
-inline bool overlaps(const Rect &a, const Rect &b) {
-    return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-}
-
 inline std::vector<Polygon> buildHulls(const std::vector<Rect> &raw, float radius) {
     std::vector<Rect> boxes;
     for (const auto &box : raw)
@@ -33,18 +29,10 @@ inline std::vector<Polygon> buildHulls(const std::vector<Rect> &raw, float radiu
     std::vector<Polygon> result;
     for (size_t i = 0; i < boxes.size(); ++i) {
         if (used[i]) continue;
-        used[i] = true;
-        std::vector<size_t> group{i};
         std::vector<Rect> component;
-        for (size_t k = 0; k < group.size(); ++k) {
-            const Rect &b = boxes[group[k]];
-            component.push_back(b);
-            for (size_t j = i+1; j < boxes.size(); ++j) {
-                if (!used[j] && overlaps(b, boxes[j])) {
-                    used[j] = true;
-                    group.push_back(j);
-                }
-            }
+        for (size_t j : localObstacleComponent(boxes, i)) {
+            used[j] = true;
+            component.push_back(boxes[j]);
         }
         result.push_back(localObstacleHull(component));
     }
