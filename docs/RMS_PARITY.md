@@ -11616,3 +11616,32 @@ At 43,178 ms, wildlife 2044 returned towards (41.5,29.5) past stationary
 animal 2043. Native 31fe1a4 and the original local solver both choose the
 intermediate point (41.41216,28.41927). The Windows position and heading
 agree along that leg until another moving animal crosses its path.
+
+### Seed 2 with the Windows AI work clock through victory
+
+The original ran 52,068 world steps and 98,390 tactical visits. The capture
+contains 9,166,115 Windows clock readings. Native gameplay consumes those
+readings by visit and poll site while computing its own commands, movement,
+ownership and victory. If the simulated work differs at a site, the harness
+records that difference. Comparisons after the first divergent state measure
+the resulting game.
+
+| Build and clock | P2 scout order 19 | First capture of southern Banthas 2032/2033 | Winner and game time |
+| --- | --- | --- | --- |
+| Live Windows, measured work clock | (27,15) at 1:33.253 | P3 at 5:25.311 | P3 at 1:05:10.134 |
+| Native 895fd52, same Windows work clock | (28,21) at 1:34.154 | P3 at 15:48.227 | P3 at 54:51.438 |
+| Archived Windows match recording | (29,22) at 1:33.551 | P2 at 8:14.743 | P3 at 1:05:20.267 |
+
+With Windows work timings, 895fd52 matched both RNG states through 49,710 ms.
+Its first different end-of-update owner, budget or tactical phase was at
+1,088,829 ms. The two games agreed on those scheduling fields in 41,822 of
+the 43,827 updates before the native victory. Their common winner leaves
+a 10:18.696 finish-time difference.
+
+On the same opening, d6b1e2c extends the consecutive paired RNG match to
+50,461 ms. For wildlife 2042 the measured route includes an occupied goal,
+a partial local path to its reachable face, and a crossing with wildlife
+2044. All 610 sampled 2042 positions through 46 seconds agree within
+0.00015 tile. The next difference is in 2044's movement around a recently
+stopped neighbor. At 50,536 ms that animal has switched to standing in
+the native run. Windows keeps its walking graphic until 50,611 ms.
