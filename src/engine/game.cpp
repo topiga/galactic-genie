@@ -3222,14 +3222,15 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         const auto &a=path[path.size()-2], &b=path.back();
         if (!sweptFootprint(a[0],a[1],b[0],b[1],home.x,home.y,halfX,halfY)) return false;
     }
-    const float leg=std::hypot(path.back()[0]-animal.x,path.back()[1]-animal.y);
     const std::vector<Point> regionGoals(path.begin()+1,path.end());
-    const bool useTilePath=path.size()==2 && leg>10.f;
+    const auto first=regionGoals.front();
+    const bool useTilePath=std::hypot(first[0]-animal.x,first[1]-animal.y)>10.f;
     if (useTilePath) {
-        path=herdTileTurns(animal,home,{animal.x,animal.y},tiles.back());
+        const std::array<int,2> terminal{int(mapSize_-first[1]),int(first[0])};
+        path=herdTileTurns(animal,home,{animal.x,animal.y},terminal);
         if (path.empty()) return false;
+        path.insert(path.end(),regionGoals.begin()+1,regionGoals.end());
     } else {
-        // Retained coarse legs, including the straight short child, precede the final home request.
         path.erase(path.begin());
     }
     if (!shortRange && !useTilePath && !path.empty()) {

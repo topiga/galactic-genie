@@ -113,6 +113,31 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         check(tookCorner && std::hypot(stop[0]-11.36722f,stop[1]-18.68880f)<.001f,
               "Wildlife stops in range while approaching the reachable corner of an occupied point");
     }
+    {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=40;
+        clearing.map.tiles.resize(40*40);
+        clearing.nextUnitId=1;
+        auto &computer=clearing.players[1];
+        computer.aiType=0;
+        computer.aiName="idle";
+        computer.aiSource="(defrule (true) => (disable-self))";
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        field.spawnObjectForTesting(1,109,2,10,26);
+        const auto herd=field.spawnObjectForTesting(0,833,0,23.5f,9.5f);
+        field.spawnObjectForTesting(1,329,2,25.5f,8.5f);
+        field.spawnObjectForTesting(0,349,0,14.5f,17.5f);
+        bool tookFirstTileTurn=false;
+        for (int tick=0;tick<20;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==herd)
+                tookFirstTileTurn|=m.waypointX==15.5f && m.waypointY==17.5f;
+        }
+        check(field.objectPlayer(herd)==2 && tookFirstTileTurn,
+              "A captured herd refines its long first leg even when another region waypoint follows");
+    }
     swgb::ScenarioUnit troop;troop.unitId=329;troop.player=1;troop.spawnId=1;troop.state=2;troop.x=10;troop.y=10;
     scenario.units={troop};scenario.nextUnitId=2;
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());
