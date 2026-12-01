@@ -11542,3 +11542,36 @@ recording, and P3 wins 94.212 seconds earlier. The scout's 19th order still
 differs in both timestamp and destination. Native AI work time is sampled
 independently in each full run, so a change in finish time alone cannot
 measure the effect of an individual fix.
+
+### Seed 2 scout updates in a live game and in MG1 playback
+
+Clone Campaigns can run the same scout destination selector during live play
+and MG1 playback with different AI information and random state. In the
+player update, 0x5cee82 reads the replay manager at game manager offset
+0x1614. A positive replay mode at offset 4 skips the scheduled MainAI
+and InfoAI calls for that player. The scout's request for a new destination
+still reaches 0x586a70 during playback.
+
+At the western edge, the recorded P3 scout reached (1,87) at 77,025 ms.
+The playback's first-seen tile counters held 301 in map quarter (0,2)
+and zero in the other fifteen quarters when the scout requested a new
+destination at 77,325 ms. A live Windows run at the same western edge
+counted 796 in (0,2), 379 in (0,3) and 232 in (1,2). Galactic Genie
+counted 792, 378 and 231 in those three quarters on an opening that
+reached (1,87) at the recorded time.
+
+The recorded scout rejected (1,96) and issued (119,30) at 77,400 ms.
+The original selector produced the same destination with Galactic Genie's
+tile information, quarter counts and the recorded incoming CRT state
+0x5ebcb29e. With the native run's own 0x7969375d, the original selector
+and Galactic Genie both chose (119,119). This separates the incoming
+RNG difference from the waypoint decision at this position.
+
+P2 also gives different reference values depending on the run. In the
+live Windows game with the controlled clock and session seed 474, its
+18th order went to (24,19) at 90,853 ms and its 19th went to (20,15)
+at 93,253 ms. In the finalized MG1 recording these destinations were
+(25,19) and (29,22). Compare actor updates against the same live clock
+when tracing the origin of an RNG difference. The recording supplies
+the observed command sequence, herd transfers and final result of its
+own match.
