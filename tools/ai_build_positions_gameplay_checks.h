@@ -396,6 +396,20 @@
                 const auto rest=game.objectPosition(animal);
                 check(std::abs(32-rest[1]-16.39704f)<.00002f && std::abs(rest[0]-10.47941f)<.00002f,
                       "The short return stops on the last clear step before the Command Center");
+                check(game.spawnObjectForTesting(1,83,2,10.06f,32.f-16.53f),
+                      "Place a worker alongside the next depot prediction");
+                bool walking=false;
+                for (int step=0;step<40 && !walking;++step) {
+                    game.update(.075f,{});
+                    walking=game.objectGraphicForTesting(animal)==5;
+                }
+                check(walking && game.objectPosition(animal)==rest,
+                      "Contact with both the worker and depot admits the pending step");
+                game.update(.075f,{});
+                const auto inside=game.objectPosition(animal);
+                check(std::abs(32.f-inside[1]-16.345562f)<.00003f &&
+                      std::abs(inside[0]-10.469112f)<.00003f && game.objectGraphicForTesting(animal)==1,
+                      "The next update integrates one full step and restores standing");
             }
         }
         check(game.initScenario(routes,&error),error.c_str());

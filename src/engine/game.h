@@ -1087,9 +1087,10 @@ private:
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;
         bool moveGoalActive = false;
-        enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot };
+        enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot, DepotPrediction };
         HerdMove herdMove = HerdMove::None;
-        std::optional<std::array<int,2>> herdTileGoal;
+        std::vector<std::array<float,2>> herdRegionGoals;
+        bool herdStepAdmitted = false;
         float herdCheckRemaining = 0.f;
         bool herdActionInstalled = false;
         bool pendingHerdOwnerReset = false;
@@ -1409,13 +1410,16 @@ private:
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
         std::array<int,4> tiles, bool includeMobile, float margin=0.f,
-        const Object *excluded=nullptr, std::vector<std::array<float,4>> *tileBlocks=nullptr) const;
+        const Object *excluded=nullptr, std::vector<std::array<float,4>> *tileBlocks=nullptr,
+        const std::vector<uint32_t> &contacts={}) const;
     std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
-        std::array<float,2> from, std::array<float,2> goal, const Object &target, float range) const;
+        std::array<float,2> from, std::array<float,2> goal, const Object &target, float range,
+        const std::vector<uint32_t> &contacts={}) const;
     std::vector<std::array<float,2>> herdTileTurns(const Object &animal,const Object &home,
         std::array<float,2> start,std::array<int,2> terminal);
     void yieldMovingPeer(Object &peer,uint32_t mover);
-    bool replanHerdTileLeg(Object &animal,float x,float y,float aheadX,float aheadY);
+    bool admitSharedDepotStep(Object &animal,float x,float y);
+    bool replanHerdRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
