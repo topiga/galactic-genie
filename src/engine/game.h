@@ -1089,8 +1089,8 @@ private:
         bool moveGoalActive = false;
         enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot, DepotPrediction };
         HerdMove herdMove = HerdMove::None;
-        std::vector<std::array<float,2>> herdRegionGoals;
-        bool herdStepAdmitted = false;
+        std::vector<std::array<float,2>> retainedRegionGoals;
+        bool regionStepAdmitted = false;
         float herdCheckRemaining = 0.f;
         bool herdActionInstalled = false;
         bool pendingHerdOwnerReset = false;
@@ -1394,7 +1394,7 @@ private:
         std::array<float,2> from, std::array<float,2> to, const Object &target,float range) const;
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range);
-    bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range);
+    bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     std::optional<std::array<float,2>> localStaticBypass(const Object &mover,
@@ -1420,7 +1420,7 @@ private:
     void yieldMovingPeer(Object &peer,uint32_t mover);
     bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
     bool admitSharedDepotStep(Object &animal,float x,float y);
-    bool replanHerdRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY);
+    bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY);
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);

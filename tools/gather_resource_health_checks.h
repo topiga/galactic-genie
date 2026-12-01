@@ -214,6 +214,45 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(std::abs(game.objectCarriedAmount(carrier)-.02475f)<.00001f,
           "The clear return leg reaches the carcass in one movement step");
 
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto spawn=[&](int owner,int unit,float x,float y) {
+            return game.spawnObjectForTesting(owner?1:0,unit,owner,y,32.f-x);
+        };
+        check(spawn(1,109,14,10) && spawn(0,350,14.5f,6.5f) && spawn(0,350,10.5f,10.5f),
+              "Create a Command Center with trees on two sides");
+        const auto builder=spawn(1,293,11.564209f,8.39196014f);
+        check(spawn(1,293,11.164207f,8.3527451f) && spawn(1,293,10.8560181f,11.2120361f),
+              "Place two workers in gaps around the Command Center");
+        const auto carcass=spawn(1,833,11.6474504f,9.0005264f);
+        for (auto v:std::array<std::array<float,2>,3>{{{13.5f,7.6057f},{14.47927f,7.60365f},{11.62743f,9.94875f}}})
+            check(spawn(1,833,v[0],v[1]),"Place the herd at the depot");
+        check(builder && carcass,"Set the builder beside the livestock carcass");
+        const auto collector=spawn(1,83,11.5f,12.5f);
+        check(game.damageObjectForTesting(carcass,100),"Slaughter the livestock behind the Command Center");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(collector,carcass),"Route the collector into the occupied group");
+        for (int tick=0;tick<7;++tick) game.update(.075f,{});
+        const auto foundation=game.spawnFoundationForTesting(1,70,1,16,9,{builder});
+        check(foundation,"Place a foundation beyond the occupied Command Center");
+        for (int tick=0;tick<=311;++tick) {
+            game.update(.075f,{});
+            const auto pos=game.objectPosition(builder);
+            if (tick==54) {
+                const auto other=game.objectPosition(collector);
+                check(std::hypot(32.f-pos[1]-9.69276f,pos[0]-9.57071f)<.001f &&
+                      std::hypot(32.f-other[1]-9.8f,other[0]-9.93999f)<.001f,
+                      "Builder follows the new exterior corner while the incoming collector yields");
+            }
+            if (tick>=308) {
+                const std::array<int,4> graphic{7085,7066,10334,10334};
+                check(std::hypot(32.f-pos[1]-21.73003f,pos[0]-15.31617f)<.001f &&
+                      game.objectGraphicForTesting(builder)==graphic[tick-308] &&
+                      game.objectHitPoints(foundation)==(tick==311?4.f:1.f),
+                      "Builder arrives, stands, selects the construction graphic, then credits work");
+            }
+        }
+    }
     auto scheduled=scenario;
     scheduled.playerSlotCount=8;
     for (int p=0;p<8;++p) {
