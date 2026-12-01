@@ -438,6 +438,24 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(tookBypass && forest.objectPosition(scout)==std::array<float,2>{38.5f,36.5f},
               "The short local bypass clears the second tree using half the scout radius");
     }
+    for (bool transposed : {false,true}) {
+        swgb::Game edge(assets);
+        check(edge.initScenario(scenario,&error),error.c_str());
+        const auto position=[&](float x,float y) {
+            return transposed ? std::array<float,2>{x,64.f-y} : std::array<float,2>{y,64.f-x};
+        };
+        const auto tree=position(15.5f,15.5f),start=position(16.5f,15.5f),goal=position(14.5f,11.5f);
+        edge.spawnObjectForTesting(0,217,0,tree[0],tree[1]);
+        const auto scout=edge.spawnObjectForTesting(1,550,1,start[0],start[1]);
+        check(edge.issueExploreForTesting(scout,goal[0],goal[1],true),"Scout approaches an outside tree corner");
+        for (int tick=0;tick<80 && edge.explorationChildStatusForTesting(scout)==0;++tick) {
+            edge.update(.075f,{});
+            const auto p=edge.objectPosition(scout);
+            const float cross=(p[0]-start[0])*(goal[1]-start[1])-(p[1]-start[1])*(goal[0]-start[0]);
+            check(std::abs(cross)<.001f,"The direct local leg clears the tree at the original half radius");
+        }
+        check(edge.objectPosition(scout)==goal,"The scout reaches the goal without an extra corner waypoint");
+    }
     struct ForestApproach { bool transposed,fromCoarseStart; uint8_t elevation; };
     for (auto [transposed,fromCoarseStart,elevation] :
          {ForestApproach{false,false,0},{true,false,0},{false,true,0},{false,true,6}}) {

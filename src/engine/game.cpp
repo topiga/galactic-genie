@@ -2942,7 +2942,7 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
         if (std::hypot(to[0]-from[0],to[1]-from[1])<=10.f) {
             const bool blockedEnd=blockedGoal && i+1==coarse.size();
             if (!blockedEnd) {
-                if (segmentClear(scout,from[0],from[1],to[0],to[1])) {
+                if (segmentClear(scout,from[0],from[1],to[0],to[1],nullptr,nullptr,SegmentBounds::Local)) {
                     result.push_back(to);
                     from=to;
                     continue;
@@ -17794,8 +17794,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 advanceFelling();
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
-            // The broad sweep can touch a building before the admitted local leg does.
-            if (!staticOk && (footprintContact || hunterContact || pursuingLivestock))
+            // The broad footprint can touch a corner that the local solver already cleared.
+            if (!staticOk && (exploreLeg || footprintContact || hunterContact || pursuingLivestock))
                 staticOk=segmentClear(o,o.x,o.y,nextX,nextY,nullptr,nullptr,SegmentBounds::Local);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
