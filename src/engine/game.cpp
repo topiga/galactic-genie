@@ -18270,6 +18270,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (standing!=previousGraphic) resetObjectGraphicAnimation(o,standing);
             }
         }
+        // A running gather action advances its sprite and task before ActorAI polls sight (444da0).
+        const bool gatherAtStart=!tacticalAtStart && !o.hidden && (o.gatherTargetId || o.manualDropOff);
+        if (gatherAtStart) {
+            updateAnimation(o);
+            updateGathering(o,dt);
+        }
         std::optional<bool> scheduledScan;
         if (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28)
             scheduledScan = false;
@@ -18409,13 +18415,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             std::find(masterHeroes.begin(),masterHeroes.end(),o.unit->id) != masterHeroes.end();
         if (master) recover(playerAttribute(o.player,49));
         else if (o.unit->trait & 0x20) recover(playerAttribute(o.player,96));
-        if(!tacticalAtStart)updateAnimation(o);
+        if (!tacticalAtStart && !gatherAtStart) updateAnimation(o);
         // Task 101 installs the new phase after the worker's previous sprite advances.
         if (o.pendingBuildGraphic >= 0) {
             if (o.state == State::Build) resetObjectGraphicAnimation(o,o.pendingBuildGraphic);
             o.pendingBuildGraphic = -1;
         }
-        updateGathering(o, dt);
+        if (!gatherAtStart) updateGathering(o,dt);
         o.approachRetry = std::max(0.0f, o.approachRetry - dt);
         updateUnitCommandOrder(o, dt);
         updateHealing(o, dt);

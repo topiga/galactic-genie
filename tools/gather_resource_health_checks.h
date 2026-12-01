@@ -138,6 +138,39 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(std::abs(game.objectCarriedAmount(collector)-.02475f)<.00001f,
           "The collector receives its first food after the work animation begins");
 
+    auto scheduled=scenario;
+    scheduled.playerSlotCount=8;
+    for (int p=0;p<8;++p) {
+        auto &slot=scheduled.players[size_t(p)];
+        slot.active=true;
+        slot.human=p!=7;
+        slot.civilization=1;
+    }
+    auto &computer=scheduled.players[7];
+    computer.aiType=0;
+    computer.aiName="idle-worker";
+    computer.aiSource="(defrule (true) => (disable-self))";
+    swgb::ScenarioUnit herder;
+    herder.player=8; herder.unitId=293; herder.state=2; herder.spawnId=1;
+    herder.x=16.f; herder.y=21.f;
+    scheduled.units={herder}; scheduled.nextUnitId=2;
+    check(game.initScenario(scheduled,&error,2,474),error.c_str());
+    const auto livestock=game.spawnObjectForTesting(1,833,8,21.f,16.55f);
+    check(game.issueGatherForTesting(herder.spawnId,livestock),"Schedule the herder's attack before its owner's turn");
+    for (int step=0;step<8;++step) game.update(.075f,{});
+    check(game.selectedActorOwnerForTesting()==8 && game.objectHitPoints(livestock)==0.f,
+          "The herder finishes its attack when its computer owner is scheduled");
+    uint32_t expected=game.worldCheckpointForTesting().value();
+    for (int owner=1;owner<8;++owner) expected=swgb::genieRandomDraw(expected);
+    swgb::genieRandomDraw(expected); // Standing sprite frame and animation.
+    swgb::genieRandomDraw(expected);
+    swgb::GenieTroopIdleClock sight;
+    sight.updateSight(675,expected);
+    expected=finishWorldUpdate(expected);
+    game.update(.075f,{});
+    check(game.legacyRandomForTesting()==expected && game.objectGraphicForTesting(herder.spawnId)==7041,
+          "The gather action installs standing before ActorAI draws its next sight interval");
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {
