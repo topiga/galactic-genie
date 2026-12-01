@@ -75,6 +75,23 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=32;scenario.map.tiles.resize(32*32);
     scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
+    {
+        swgb::Game field(assets);
+        std::string error;
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto walker=field.spawnObjectForTesting(0,1249,0,7.786873f,22.529728f);
+        field.spawnObjectForTesting(0,1249,0,9.5f,21.5f);
+        check(field.queueTacticalMoveForTesting(walker,9.5f,20.5f,.5f),"Start wildlife returning past a peer");
+        bool tookBend=false;
+        for (int tick=0;tick<6;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker)
+                tookBend|=std::hypot(m.waypointX-8.41928f,m.waypointY-20.58784f)<.001f;
+        }
+        check(tookBend,"A wildlife path includes the original bend before reaching its stationary neighbor");
+    }
     swgb::ScenarioUnit troop;troop.unitId=329;troop.player=1;troop.spawnId=1;troop.state=2;troop.x=10;troop.y=10;
     scenario.units={troop};scenario.nextUnitId=2;
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());

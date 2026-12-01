@@ -14496,18 +14496,25 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         object.path.assign(1, {targetX, targetY});
         if (object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&
             object.moveBestDistance<=10.f) {
-            const Object *peer=unitBlockerAt(object,object.x,object.y);
-            if (peer && peer->player==0 && peer->unit->cls==60 && peer->state==State::Idle &&
-                peer->unit->collisionSize[0]==peer->unit->collisionSize[1] &&
-                object.unit->collisionSize[0]==object.unit->collisionSize[1]) {
-                const auto bend=localClearMobileBypass({mapSize_-object.y,object.x},{mapSize_-targetY,targetX},
-                    {mapSize_-peer->y,peer->x},peer->unit->collisionSize[0],object.unit->collisionSize[0]);
-                if (bend) {
-                    const std::array<float,2> waypoint{(*bend)[1],mapSize_-(*bend)[0]};
-                    if (segmentClear(object,object.x,object.y,waypoint[0],waypoint[1]) &&
-                        segmentClear(object,waypoint[0],waypoint[1],targetX,targetY)) {
+            const LocalPathPoint start{mapSize_-object.y,object.x},goal{mapSize_-targetY,targetX};
+            const float radius=object.unit->collisionSize[0];
+            const auto tiles=localPathTiles(start,goal,mapSize_);
+            const auto bounds=localObstacleBounds(object,tiles,true);
+            if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+                const std::array<float,2> waypoint{(*side)[1],mapSize_-(*side)[0]};
+                if (segmentClear(object,object.x,object.y,waypoint[0],waypoint[1]) &&
+                    segmentClear(object,waypoint[0],waypoint[1],targetX,targetY)) {
+                    for (auto index:mobileObjectIndices_) {
+                        const auto &peer=objects_[index];
+                        if (&peer==&object || !peer.active || peer.hidden || peer.state!=State::Idle ||
+                            isAirUnit(peer)!=isAirUnit(object)) continue;
+                        const float x=mapSize_-peer.y,y=peer.x;
+                        const auto &half=peer.unit->collisionSize;
+                        if (localRectSegmentClear(start,goal,{x-half[1],y-half[0],x+half[1],y+half[0]},radius*.5f))
+                            continue;
                         object.path.insert(object.path.begin(),waypoint);
-                        object.tacticalMovement.bypassPeer=peer->spawnId;
+                        object.tacticalMovement.bypassPeer=peer.spawnId;
+                        break;
                     }
                 }
             }
