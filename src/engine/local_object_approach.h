@@ -61,10 +61,12 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     const bool openPoint=targetBounds==LocalPathRect{goal[0],goal[1],goal[0],goal[1]} && range==0.f &&
         std::none_of(bounds.begin(),bounds.end(),coversGoal) &&
         std::none_of(blockedTiles.begin(),blockedTiles.end(),coversGoal);
+    const bool buriedRegion=destination && !origin && targetBounds[0]<targetBounds[2] && !coversGoal(targetBounds) &&
+        std::any_of(bounds.begin(),bounds.end(),coversGoal);
     if (allowedStart==LocalApproachStart::Exterior && !openPoint) return {};
     // 4ab330 adds reachable entry points to the destination hull.
     auto goalExits=destination ? escapes(*destination,goal,start,false) : std::vector<std::vector<LocalPathPoint>>{};
-    if (destination && (origin || openPoint)) {
+    if (destination && (origin || openPoint || buriedRegion)) {
         auto &hull=polygons[*destination];
         for (const auto &route:goalExits) {
             const auto p=route.back();
@@ -83,8 +85,14 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         return {localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target),false};
     }
     if (goalExits.empty()) return {};
-    if (openPoint)
-        return {localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},nullptr,false,goalExits),false};
+    if (openPoint || buriedRegion) {
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},nullptr,false,goalExits);
+        // 4abd88 checks the final segment appended from an occupied destination.
+        // Another object on that segment leaves the reachable ring sample as the last waypoint.
+        if (buriedRegion && route.size()>1 && route.back()==goal && !clear(route[route.size()-2],goal))
+            route.pop_back();
+        return {std::move(route),false};
+    }
     auto reverse=localExteriorSearch(goal,start,moverRadius,bounds,polygons,goalExits);
     if (reverse.empty() || reverse.back()!=start) return {};
     reverse.pop_back();
