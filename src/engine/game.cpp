@@ -3569,8 +3569,8 @@ bool Game::hasOtherMobileContact(const Object &mover,float x,float y,const Objec
         const auto &peer=objects_[index];
         if (&peer!=&mover && &peer!=target && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
             isAirUnit(peer)==isAirUnit(mover) && peer.unit->collisionSize[2]>0 &&
-            std::abs(x-peer.x)<a[0]+peer.unit->collisionSize[0] &&
-            std::abs(y-peer.y)<a[1]+peer.unit->collisionSize[1]) return true;
+            footprintEntry({mover.x,mover.y},{x,y},{peer.x,peer.y},
+                           {a[0]+peer.unit->collisionSize[0],a[1]+peer.unit->collisionSize[1]})) return true;
     }
     return false;
 }
@@ -8891,6 +8891,22 @@ void Game::updateGathering(Object &worker, float dt) {
         inRange=worker.state==State::Gather || (contact && worker.pathIndex+1==worker.path.size() &&
             *contact*distance<=modifiedUnitAttribute(worker,5,worker.unit->speed)*dt);
     }
+    // A hit on the prey alone ends its approach. Another registered shape in the
+    // same prediction admits the integration step until the footprints overlap.
+    if (inRange && meleeSlaughter && worker.resourcePreparationState==12 && worker.state==State::Walk &&
+        worker.pathGoalId==resource->spawnId && worker.pathIndex<worker.path.size() &&
+        objectEdgeDistance(worker,*resource)>0.f) {
+        const auto &waypoint=worker.path[worker.pathIndex];
+        const float dx=waypoint[0]-worker.x, dy=waypoint[1]-worker.y;
+        const float distance=std::hypot(dx,dy);
+        if (distance>0.f) {
+            const float scale=std::min(1.f,modifiedUnitAttribute(worker,5,worker.unit->speed)*dt/distance);
+            const float x=worker.x+dx*scale,y=worker.y+dy*scale;
+            const Object *obstacle=nullptr;
+            segmentClear(worker,worker.x,worker.y,x,y,&obstacle,resource,SegmentBounds::Coarse);
+            if (obstacle || hasOtherMobileContact(worker,x,y,resource)) inRange=false;
+        }
+    }
     if (!inRange) {
         const bool livestockCarcass = slaughteredLivestock || resource->carcassClass == 1;
         if (livestockCarcass && worker.resourcePreparationState == kPostFellingMovePending)
@@ -8993,7 +9009,8 @@ void Game::updateGathering(Object &worker, float dt) {
                 resetObjectGraphicAnimation(worker, role.unit.walkingGraphic);
             continueFelledTreeApproach(worker, *resource, dt);
         }
-        return;
+        // 4083d0 completes the new child immediately within .01 tile of the carcass footprint.
+        if (!slaughteredLivestock || objectEdgeDistance(worker,*resource)>.01f) return;
     }
     if (worker.resourcePreparationState != 12 && worker.resourcePreparationState != 4)
         setTaskReference(worker.gatherChildReference,0);
@@ -18184,9 +18201,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 (blocker->spawnId==o.waypointBypassPeer || (blocker->lastWaypointMoveAt==gameTime_ &&
                 o.lastWaypointMoveAt>o.pathCreatedAt))) blocker=nullptr;
             if (pursuingLivestock && o.pathGoalClearance==0.f && blocker && blocker->spawnId==o.pathGoalId &&
-                !footprintEntry({o.x,o.y},{nextX,nextY},{blocker->x,blocker->y},
+                (blocker->lastWaypointMoveAt<=o.pathCreatedAt || !footprintEntry({o.x,o.y},{nextX,nextY},{blocker->x,blocker->y},
                                 {o.unit->collisionSize[0]+blocker->unit->collisionSize[0],
-                                 o.unit->collisionSize[1]+blocker->unit->collisionSize[1]}))
+                                 o.unit->collisionSize[1]+blocker->unit->collisionSize[1]})))
                 blocker=unitBlockerAt(o,nextX,nextY,blocker);
             // 4a5b87 completes the final leg when the target is its sole mobile contact.
             const bool hitGoal=footprintContact && blocker && blocker->spawnId==o.pathGoalId &&
@@ -18802,6 +18819,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.unit->cls == 1 && o.unit->type == dat::UT_Creatable && o.resourceDeathState) {
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
             if (o.resourceDeathState == 2) {
+                // Its owner commits the admitted displacement before retiring the dying animal's action.
+                if (o.herdMove==Object::HerdMove::DepotPrediction) {
+                    o.x=o.targetX;
+                    o.y=o.targetY;
+                    o.lastWaypointMoveAt=gameTime_;
+                }
                 clearUnitCommandOrder(o);
                 o.path.clear();
                 o.moveGoalActive = false;

@@ -96,10 +96,8 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     game.update(.075f,{});
     check(game.legacyRandomForTesting()==endOfAttack,
           "Completing the herder's attack installs the randomized standing sprite");
-    for (int step=0;step<2;++step) {
-        game.update(.075f,{});
-        check(game.objectGraphicForTesting(shepherd)==7041, "Herder keeps standing art until work begins");
-    }
+    game.update(.075f,{});
+    check(game.objectGraphicForTesting(shepherd)==7041,"The herder stands while facing the carcass");
     uint32_t workStart=game.worldCheckpointForTesting().value();
     swgb::genieRandomDraw(workStart); // 423747 and 423c68 initialize the working sprite.
     swgb::genieRandomDraw(workStart);
@@ -109,7 +107,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
           "Herder installs the civilization's working sprite once on reaching gather state 7");
     check(game.objectCarriedAmount(shepherd)==0.f,"Carcass movement and facing finish before first food");
     game.update(.075f,{});
-    check(game.objectCarriedAmount(shepherd)>0.f,"Shepherd collects food on the fifth update after the strike");
+    check(game.objectCarriedAmount(shepherd)>0.f,"A herder in contact collects food on the fourth update after the strike");
 
     check(game.initScenario(scenario,&error),error.c_str());
     check(game.spawnObjectForTesting(1,109,1,13.f,25.f) && game.spawnObjectForTesting(0,350,0,6.5f,22.5f),
@@ -168,6 +166,27 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     for (int step=0;step<45;++step) game.update(.075f,{});
     check(game.objectPosition(prey)==preyPosition && game.objectHitPoints(prey)==0.f &&
           game.objectCarriedAmount(chaser)>0.f,"Contact with the target alone permits slaughter without pushing it away");
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        check(game.spawnObjectForTesting(0,350,0,10.5f,21.5f),"Place a tree touching the last pursuit step");
+        const auto stillPrey=game.spawnObjectForTesting(1,833,1,9.9487534f,32.f-11.6274328f);
+        const auto hunter=game.spawnObjectForTesting(1,83,1,9.807043f,32.f-10.640433f);
+        check(stillPrey && hunter && game.issueGatherForTesting(hunter,stillPrey),
+              "Order a hunter toward a stationary Bantha from the west");
+        for (int tick=0;tick<10;++tick) game.update(.075f,{});
+        const auto contact=game.objectPosition(hunter);
+        check(std::abs(contact[0]-9.87526f)<.0001f && std::abs(32.f-contact[1]-11.11556f)<.0001f,
+              "The hunter crosses the last partial tile before stopping at the animal's footprint");
+        for (int tick=0;tick<7;++tick) game.update(.075f,{});
+        check(game.objectHitPoints(stillPrey)==0.f && game.objectPosition(hunter)==contact,
+              "The stationary strike kills the Bantha from the contact position");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(hunter)==0.f,"Entering the carcass work state transfers no food");
+        game.update(.075f,{});
+        check(std::abs(game.objectCarriedAmount(hunter)-.02475f)<.00001f,
+              "The hunter receives food four updates after the lethal strike");
+    }
 
     check(game.initScenario(scenario,&error),error.c_str());
     check(game.spawnObjectForTesting(1,109,1,13.f,25.f),"Place the Command Center between hunter and prey");
