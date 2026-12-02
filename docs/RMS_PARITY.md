@@ -11808,7 +11808,9 @@ The original footprint routine was run separately on the same starts.
 | Zaloriis | 2 | 2 | 14,400 | 35 | 0 |
 
 All 72,000 combined decisions matched. Pathfinding after the opening still
-depends on moving obstacles, orders and RNG. On Arid seed 4, native dfa679d
-matched P2's first 24 scout orders in both time and destination. The first
-different order came at 103.466 seconds, when Windows chose (30,30) and
-native chose (100,57).
+depends on moving obstacles, orders and RNG. In an isolated A/B comparison
+on Arid seed 4, preserving the scout's retry budget extended P2's agreement
+to 24 consecutive orders. Clean builds of dfa679d and d098380 both match
+the first 12 P2 orders. On order 13 at 68.621 seconds, Clone Campaigns
+chooses (116,80) and native chooses (116,70). P3 matches the first 16 orders
+on both integrated builds.
