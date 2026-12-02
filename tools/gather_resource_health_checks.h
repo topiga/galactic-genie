@@ -138,6 +138,14 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(nearest<.0001f && game.objectGraphicForTesting(cutter)==7245 &&
               std::hypot(32.f-at[1]-13.8f,at[0]-5.8f)<.0001f,
               "The cutter takes the intermediate regional waypoint and strikes at the exposed tree corner");
+        for (int tick=0;tick<60 && !game.objectFelled(tree);++tick) game.update(.075f,{});
+        check(game.objectFelled(tree),"The cutter fells the tree at the corner");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(cutter)==7258,"A cutter already touching the stump keeps its standing sprite");
+        game.update(.075f,{});
+        game.update(.075f,{});
+        check(std::abs(game.objectCarriedAmount(cutter)-.02925f)<.00001f,
+              "Harvesting starts two updates after the immediate movement child finishes");
     }
     check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
