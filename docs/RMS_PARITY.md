@@ -11689,12 +11689,14 @@ retries, and a fresh movement child. Its 1,079 observed positions through
 The next RNG difference is at 77,477 ms. Gaia animal 2053 finishes its
 walk too early at an occupied forest edge.
 
-The original P2 worker 2120 selects Bantha 2082 at 76,127 ms. Both candidate
-Banthas have score −60, so the first entry wins. Original first-sight
-notifications register 2082 at 50,160 ms and 2083 at 50,536 ms, before
-the ownership change. Native admits both at 50,836 ms in the reverse
-order. It also has a later food-distance refresh and ties them at −40.
-This changes which animal the worker hunts before the RNG discrepancy.
+P2 worker 2120 selects Bantha 2082 at 76,127 ms. Both Banthas score −60,
+so the first record wins. Native 4d681f7 registers 2082 at the end of the
+50,160→50,235 ms update and 2083 at the end of 50,536→50,611, matching
+their original order before capture. The food-distance timer in 2000e8f
+refreshes on the same six updates through 75,226 ms as Windows. Across all
+497 measured updates from 40,023 through 77,252 ms, both records match the
+original slot order, distance and depot ID. This includes the distance change
+from three tiles per animal to two before the worker makes its choice.
 
 In the original, worker 1959 is already within reach of both its food
 source and the Command Center when its load fills at 95,657 ms. The two
