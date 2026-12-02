@@ -1504,7 +1504,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "Delivery follows on the next parent update");
     }
 
-    {
+    for (bool grazing : {false,true}) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto peer=game.spawnObjectForTesting(1,83,1,6.5f,14.f);
         const auto depot=game.spawnObjectForTesting(1,109,1,12.f,16.f);
@@ -1518,13 +1518,22 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int i=0;i<300 && (game.resource(1,1)==initial || game.objectPosition(cutter)[0]<17.5f);++i)
             game.update(.075f,{});
         const auto from=game.objectPosition(cutter);
+        const float peerX=from[0]+(grazing ? -.05f : .48f);
+        const float peerY=from[1]+(grazing ? .2f : -.3f);
         check(game.resource(1,1)>initial && from[0]>17.5f &&
-              game.moveObjectForTesting(peer,from[0]+.48f,from[1]-.3f) &&
-              game.restoreMovementRouteForTesting(peer,from[0]+.48f,from[1]+1.8f,
-                  {{from[0]+.48f,from[1]+1.8f}}),"Walk a worker across the returning cutter's path");
+              game.moveObjectForTesting(peer,peerX,peerY) &&
+              game.restoreMovementRouteForTesting(peer,peerX,from[1]+1.8f,
+                  {{peerX,from[1]+1.8f}}),"Walk a worker across the returning cutter's path");
         game.update(.075f,{});
         game.update(.075f,{});
         const auto bend=game.objectPosition(cutter);
+        if (grazing) {
+            game.update(.075f,{});
+            const auto onward=game.objectPosition(cutter);
+            check(onward[0]-bend[0]>.059f && std::abs(onward[1]-bend[1])<.001f,
+                  "The cutter refines its tangent when the next step exits the moving worker's bounds");
+            continue;
+        }
         check(bend[0]>from[0]+.09f && bend[1]>from[1]+.03f,
               "The return child turns onto the single-worker tangent on the next step");
     }

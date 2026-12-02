@@ -3417,7 +3417,9 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
         const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
         const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
-        if (!atEnd && !((scout || herd || touchingDepot) && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
+        // A collector can leave a moving peer's bounds midway through the predicted step.
+        const bool swept=scout || herd || isGatherTravelPhase(mover.resourcePreparationState);
+        if (!atEnd && !(swept && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
         overlap.push_back(index);
         // A newly placed actor invalidates a prediction even before its first step.
         if (std::max(peer.registeredAt,peer.lastWaypointMoveAt)>mover.pathCreatedAt && !(scout && peer.waypointYieldTo==mover.spawnId))
