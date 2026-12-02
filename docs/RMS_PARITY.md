@@ -12034,3 +12034,25 @@ the recorded frame intervals and AI work budgets. These bank comparisons
 do not establish exact positions or RNG states for every actor. The original
 actor and bank captures are archived locally under
 `seed2-stock-opening348actors-2026-12-02` and `seed2-p3-depot355-2026-12-02`.
+
+### Seed 2 after restoring the gatherer's standing animation
+
+In `fc4acfd` hunter 2120 keeps its walking sprite until the gather action
+consumes the completed movement. Restoring standing sprite 7041 then consumes
+the original two random draws. With the recorded Windows AI work budgets,
+the two RNG states match for 4,637 consecutive updates through 5:48.359.
+The first difference is at 5:48.434. Native builder 2142 changes its animation
+while the Windows builder is still walking toward the Carbon Processing Center.
+
+| Measurement | Clone Campaigns | Galactic Genie (`fc4acfd`) |
+| --- | --- | --- |
+| P2 scout order 19 | (27,15) at 1:33.253 | (27,15) at 1:33.253 |
+| P3 captures Banthas 2032 and 2033 | 5:25.311 | 5:25.311 |
+| Bantha 2033 returns to Gaia | 11:16.736 | 7:14.425 |
+| Winner and finish time | P3 at 1:05:10.134 | P3 at 1:07:33.395 |
+
+The native victory trigger fired 2:23.261 later. After the Windows finish
+the replay used native AI budgeting. The complete comparison and a separate
+seed 4 opening are archived locally under `seed2-lost-target-2026-12-02`.
+Seed 4 matched for 865 consecutive updates through 1:05.095. The two-minute
+seed 4 check used that scenario's own Windows work budgets.
