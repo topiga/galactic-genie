@@ -3932,7 +3932,7 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
     if (!issueMove(mover,target.x,target.y) || mover.state!=State::Walk) return false;
     const std::array<float,2> start{mover.x,mover.y},goal{target.x,target.y};
     if (std::hypot(goal[0]-start[0],goal[1]-start[1])<=5.f) {
-        auto route=localObjectMovePath(mover,start,goal,target,range);
+        auto route=localObjectMovePath(mover,start,goal,target,range,{},true);
         if (!route.empty()) mover.path=std::move(route);
     } else {
         auto region=objectRegionWaypoints(mover,target,range);
@@ -3941,7 +3941,7 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
             // 4a4d55 sends long regional legs to the tile solver with the tracked object excluded.
             auto route=std::hypot(leg[0]-start[0],leg[1]-start[1])>10.f
                 ? objectTileTurns(mover,target,start,{int(mapSize_-leg[1]),int(leg[0])})
-                : localObjectMovePath(mover,start,leg,target,range);
+                : localObjectMovePath(mover,start,leg,target,range,{},true);
             if (!route.empty()) {
                 route.insert(route.end(),region.begin()+2,region.end());
                 mover.path=std::move(route);

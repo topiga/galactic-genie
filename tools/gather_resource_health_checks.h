@@ -78,6 +78,18 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         game.update(.075f,{});
         check(game.objectPosition(hunter)!=start,"The first pursuit step follows installation");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        // The depot center is outside the short search window, but its north face clips the approach.
+        const auto place=[&](int unit,float x,float y){return game.spawnObjectForTesting(1,unit,1,y,32.f-x);};
+        const auto home=place(109,14.f,18.f), livestock=place(833,13.510732f,15.657089f);
+        const auto worker=place(293,11.718649f,15.99189f);
+        check(home && game.queueAiGatherForTesting(worker,livestock),"Order a worker around the depot's northwest face");
+        for (int tick=0;tick<4;++tick) game.update(.075f,{});
+        const auto first=game.objectPosition(worker);
+        check(std::abs(32.f-first[1]-11.769775f)<.0002f && std::abs(first[0]-15.960487f)<.0002f,
+              "The hunter follows the bypass around the registered depot edge");
+    }
     check(game.initScenario(scenario,&error),error.c_str());
     {
         const auto hunter=game.spawnObjectForTesting(1,83,1,8.5f,8.5f);
