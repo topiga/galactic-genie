@@ -3269,7 +3269,8 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
 
 // After integration 4a5b19 checks the next prediction against actors that moved since planning.
 bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry) {
-    if (mover.retainedRegionGoals.empty()) return false;
+    const bool delivery=mover.resourcePreparationState==kGatherDeliveryApproach;
+    if (!delivery && mover.retainedRegionGoals.empty()) return false;
     std::vector<uint32_t> contacts;
     for (auto index:mobileObjectIndices_) {
         auto &peer=objects_[index];
@@ -3286,6 +3287,16 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const bool toFoundation=mover.constructionTargetId && mover.constructionTargetId==mover.pathGoalId;
     const auto *targetObject=findObject(mover.pathGoalId);
     if (!targetObject) return false;
+    if (delivery) {
+        auto path=localObjectContactPath(mover,{x,y},{targetObject->x,targetObject->y},*targetObject,mover.pathGoalClearance,contacts);
+        if (path.empty()) return false;
+        mover.path=std::move(path);
+        mover.pathIndex=0;
+        mover.pathCreatedAt=gameTime_;
+        mover.explorationWaypointSnap=false;
+        mover.regionStepAdmitted=true;
+        return true;
+    }
     const std::array<float,2> target{targetObject->x,targetObject->y}, half{
         mover.unit->collisionSize[0]+targetObject->unit->collisionSize[0],
         mover.unit->collisionSize[1]+targetObject->unit->collisionSize[1]};
@@ -3539,6 +3550,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
     worker.state=State::Walk;
     worker.wander=false;
     worker.animTime=0;
+    worker.regionStepAdmitted=phase==kGatherDeliveryApproach;
     worker.resourcePreparationState=phase;
     return true;
 }
@@ -18082,7 +18094,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
-        const bool predictRegionContact=herdContact || buildingRegion ||
+        const bool predictRegionContact=herdContact || buildingRegion || o.resourcePreparationState==kGatherDeliveryApproach ||
             (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty());
         const bool gatherApproach=o.resourcePreparationState==kFellingLocalApproach ||
             o.resourcePreparationState==kGatherDeliveryApproach ||
@@ -18115,8 +18127,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         // A peer that has yet to update spends its first delay interval on
         // the issuing frame, while integrating the already-admitted step.
         if ((gatherApproach || herdContact || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
-            o.waypointYieldStage==Object::YieldStage::Waiting)
+            o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
+            if (o.resourcePreparationState==kGatherDeliveryApproach && !o.regionStepAdmitted) return false;
+        }
         if (o.waypointYieldTo && gameTime_ != o.waypointYieldAt) {
             if (o.waypointYieldStage==Object::YieldStage::IntegratePrediction) {
                 o.waypointYieldStage=Object::YieldStage::HoldThroughResume;
@@ -18744,7 +18758,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 // A sole target hit after crossing a local turn commits the corrected
                 // waypoint before the movement child reports completion (4a63f0).
-                if (nextHitsTarget && markExplorePoint && o.pathIndex+1<o.path.size())
+                if (markExplorePoint && ((nextHitsTarget && o.pathIndex+1<o.path.size()) || (gatherEndpoint && gatherArrived)))
                     commitPosition(waypoint[0],waypoint[1]);
                 if (gatherArrived) o.pathIndex=o.path.size()-1;
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||

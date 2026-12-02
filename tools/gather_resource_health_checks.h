@@ -148,6 +148,41 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "Harvesting starts two updates after the immediate movement child finishes");
     }
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,32.f-x);
+        };
+        place(1,109,14.f,10.f);
+        place(0,350,10.5f,10.5f);
+        place(1,293,11.015656f,8.791938f);
+        place(1,293,11.758646f,8.391891f);
+        const auto west=place(1,833,11.679920f,9.949890f);
+        const auto east=place(1,833,11.64745f,9.000526f);
+        game.damageObjectForTesting(west,100.f);
+        game.damageObjectForTesting(east,100.f);
+        game.update(.075f,{});
+        const auto lead=place(1,83,11.052631f,9.492203f), peer=place(1,83,11.358646f,8.372993f);
+        check(game.issueGatherForTesting(lead,west) && game.issueGatherForTesting(peer,east),
+              "Assign two collectors at a crowded depot");
+        for (int tick=0;tick<200 && (!game.objectCarriedAmount(lead) || !game.objectCarriedAmount(peer));++tick)
+            game.update(.075f,{});
+        check(game.objectCarriedAmount(lead)>0 && game.objectCarriedAmount(peer)>0,"Both collectors start gathering");
+        game.setWorkerCargoForTesting(lead,0,9.99f);
+        for (int tick=0;tick<36;++tick) game.update(.075f,{});
+        game.setWorkerCargoForTesting(peer,0,9.99f);
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        const auto moving=game.objectPosition(peer);
+        check(std::abs(moving[0]-8.312993f)<.0001f,"The second carrier takes its admitted first step");
+        for (int tick=0;tick<7;++tick) game.update(.075f,{});
+        const auto face=game.objectPosition(lead);
+        check(game.objectPosition(peer)==moving && std::abs(32.f-face[1]-11.77865f)<.0001f &&
+              std::abs(face[0]-7.97299f)<.0001f && game.objectCarriedAmount(lead)==10.f,
+              "The second carrier yields while the leader reaches its new depot endpoint");
+        game.update(.075f,{});
+        check(game.objectCarriedAmount(lead)==0.f && game.objectCarriedAmount(peer)==10.f,
+              "The leading carrier deposits on the next update");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
     const auto bantha=game.spawnObjectForTesting(1,833,1,21.f,16.f);
     check(shepherd && bantha && game.issueGatherForTesting(shepherd,bantha),"Assign shepherd at melee contact");
