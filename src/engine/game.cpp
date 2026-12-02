@@ -3879,7 +3879,6 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
 }
 
 bool Game::beginCarcassRegionApproach(Object &worker,const Object &carcass,float range) {
-    if (std::hypot(worker.x-carcass.x,worker.y-carcass.y)<=5.f) return false;
     auto route=objectRegionWaypoints(worker,carcass,0.f);
     if (route.size()<2) return false;
     route.erase(route.begin());
@@ -9518,9 +9517,11 @@ void Game::updateGathering(Object &worker, float dt) {
         if (resource->felled && resource->unit->cls==31 && task && task->actionType==110 &&
             worker.state!=State::Walk &&
             beginGatherContactApproach(worker,*resource,kGatherReturnApproach,0.f)) return;
-        if (livestockCarcass && task && task->actionType==110 && worker.state!=State::Walk &&
-            (beginCarcassRegionApproach(worker,*resource,task->workRange) ||
-             beginGatherContactApproach(worker,*resource,kGatherReturnApproach,.1f,false))) return;
+        if (livestockCarcass && task && task->actionType==110 && worker.state!=State::Walk) {
+            const bool nearby=std::hypot(worker.x-resource->x,worker.y-resource->y)<=5.f;
+            if ((!nearby && beginCarcassRegionApproach(worker,*resource,task->workRange)) ||
+                beginGatherContactApproach(worker,*resource,kGatherReturnApproach,.1f,nearby)) return;
+        }
         if ((worker.state != State::Walk || worker.pathGoalId != resource->spawnId) &&
             task && task->actionType == 110 && gatherClass(*resource) == 31 && !resource->felled &&
             gatherer->projectileUnitId == -1 && role.unit.maxRange == 0.f) {
@@ -19443,9 +19444,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.retainedRegionGoals.clear();
                     return false;
                 }
-                // A sole target hit after crossing a local turn commits the corrected
-                // waypoint before the movement child reports completion (4a63f0).
-                if (markExplorePoint && ((nextHitsTarget && o.pathIndex+1<o.path.size()) || (resolvedEndpoint && gatherArrived)))
+                // When a local turn enters work range, the movement child commits
+                // the corrected waypoint before reporting completion (4a63f0).
+                if (markExplorePoint && gatherArrived && (resolvedEndpoint || o.pathIndex+1<o.path.size()))
                     setMovementPosition(o,waypoint[0],waypoint[1]);
                 if (gatherArrived) o.pathIndex=o.path.size()-1;
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||

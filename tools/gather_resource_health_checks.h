@@ -92,6 +92,22 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto carcass=game.spawnObjectForTesting(1,833,1,10.61481f,23.07703f);
+        check(game.damageObjectForTesting(carcass,100),"Prepare a nearby livestock carcass");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        game.spawnObjectForTesting(1,293,1,10.70540f,23.68609f);
+        const auto worker=game.spawnObjectForTesting(1,83,1,10.54411f,24.84113f);
+        check(game.issueGatherForTesting(worker,carcass),"Route past a worker beside the carcass");
+        for (int tick=0;tick<21;++tick) game.update(.075f,{});
+        const auto approach=game.objectPosition(worker);
+        check(std::hypot(approach[0]-10.14016f,approach[1]-23.66346f)<.0002f &&
+              game.objectGraphicForTesting(worker)==7060,"The hunter reaches the tangent in work range");
+        game.update(.075f,{});
+        check(game.objectPosition(worker)==approach && game.objectGraphicForTesting(worker)==7041,
+              "The gather parent restores standing one update after the movement child finishes");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto peer=game.spawnObjectForTesting(1,83,1,6.5f,14.f);
         const auto collector=game.spawnObjectForTesting(1,293,1,8.5f,16.5f);
         const auto carcass=game.spawnObjectForTesting(1,833,1,16.5f,16.5f);
