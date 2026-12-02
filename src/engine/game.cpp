@@ -15255,7 +15255,21 @@ void Game::waitForOccupiedExploreGoal(Object &scout,uint32_t peer) {
 
 // 4a581b checks the remaining search attempts after a final empty leg.
 void Game::waitForExploreRetry(Object &object) {
-    if (object.explorationChild.status==GenieMovementStatus::Completed && finishBlockedExploreApproach(object)) return;
+    if (object.explorationChild.status==GenieMovementStatus::Completed) {
+        if (finishBlockedExploreApproach(object)) return;
+        // A tile search stuck on the current cell can expose a different reachable region.
+        if (object.explorationRetriesLeft>0 && object.path.size()==1 &&
+            pointTileWaypoints(object,{object.x,object.y},{object.moveAnchorX,object.moveAnchorY}).empty()) {
+            const std::array<float,2> goal{object.moveAnchorX,object.moveAnchorY};
+            const auto next=exploreMovementEndpoint(object,goal[0],goal[1]);
+            const bool newTile=int(next[0])!=int(object.x) || int(mapSize_-next[1])!=int(mapSize_-object.y);
+            if (newTile && next!=goal && issueMove(object,next[0],next[1]) && object.state==State::Walk) {
+                --object.explorationRetriesLeft;
+                object.moveGoalActive=true;
+                return;
+            }
+        }
+    }
     object.moveGoalActive=false;
     object.explorationPathPending=false;
     if (!object.explorationRetriesLeft) {
