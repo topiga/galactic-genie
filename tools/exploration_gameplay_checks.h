@@ -574,6 +574,12 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         const auto next=forest.objectPosition(scout);
         check(next[0]<12.75f && next[1]>38.25f,
               "The scout starts the newly reachable region leg on the following update");
+        for (int tick=31;tick<133;++tick) forest.update(.075f,{});
+        check(forest.explorationChildStatusForTesting(scout)==0,
+              "A successful region change preserves the final quarter-second retry");
+        forest.update(.075f,{});
+        check(forest.explorationChildStatusForTesting(scout)==2,
+              "The child fails when its last retry expires");
     }
     {
         swgb::Game forest(assets);

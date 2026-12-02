@@ -15271,7 +15271,6 @@ void Game::waitForExploreRetry(Object &object) {
             const auto next=exploreMovementEndpoint(object,goal[0],goal[1]);
             const bool newTile=int(next[0])!=int(object.x) || int(mapSize_-next[1])!=int(mapSize_-object.y);
             if (newTile && next!=goal && issueMove(object,next[0],next[1]) && object.state==State::Walk) {
-                --object.explorationRetriesLeft;
                 object.moveGoalActive=true;
                 return;
             }
