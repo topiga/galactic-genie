@@ -5,6 +5,20 @@
 
 static void localExteriorPathChecks() {
     {
+        swgb::GenieGroundMotion animal;
+        animal.position={11.627432823181152f,81.9487533569336f};
+        animal.heading=swgb::GenieGroundMotion::normalized(14.f-animal.position[0],82.f-animal.position[1]);
+        animal.moveForward(.7f*.075f);
+        check(animal.position==swgb::GenieGroundMotion::Point{11.679920196533203f,81.94989013671875f},
+              "An admitted depot step preserves the original livestock position through the strike");
+        swgb::GenieGroundMotion worker;
+        worker.position={11.5f,84.5f};
+        worker.destination=animal.position;
+        for (int tick=0;tick<19;++tick) worker.advance(.8f*(tick==18?.076f:.075f),6.29f);
+        check(worker.position==swgb::GenieGroundMotion::Point{11.580290794372559f,83.36200714111328f},
+              "The gatherer approaches the precise carcass with the retained heading on a 76 ms step");
+    }
+    {
         const auto point=[](float x,float y){return std::array<float,2>{y,120.f-x};};
         const auto nearWorker=point(11.758646f,80.39189f),nearHerd=point(13.510732f,79.65708f);
         check(swgb::registeredMobileSweepClear(point(11.720247f,79.99189f),point(11.840247f,79.99189f),

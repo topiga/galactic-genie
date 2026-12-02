@@ -4142,8 +4142,14 @@ bool Game::admitSharedDepotStep(Object &animal,std::array<float,2> direction,flo
 // The sweep admits a direction. The next update integrates it using its own time step.
 void Game::integrateSharedDepotStep(Object &animal,float dt) {
     const float step=modifiedUnitAttribute(animal,5,animal.unit->speed)*dt;
-    animal.x+=animal.herdDepotDirection[0]*step;
-    animal.y+=animal.herdDepotDirection[1]*step;
+    auto &motion=animal.herdDepotMotion;
+    if (!motion) motion.emplace();
+    if (mapSize_-motion->position[0]!=animal.y || motion->position[1]!=animal.x)
+        motion->position={mapSize_-animal.y,animal.x};
+    motion->heading={-animal.herdDepotDirection[1],animal.herdDepotDirection[0]};
+    motion->moveForward(step);
+    animal.x=motion->position[1];
+    animal.y=mapSize_-motion->position[0];
     animal.lastWaypointMoveAt=gameTime_;
 }
 
@@ -19180,8 +19186,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     groundMotion->position={mapSize_-o.y,o.x};
                 }
                 groundMotion->destination={mapSize_-waypoint[1],waypoint[0]};
-                groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
-                                                                    groundMotion->destination[1]-groundMotion->position[1]);
+                if (gatherGoal && gatherGoal->herdDepotMotion && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y}) {
+                    const auto &raw=gatherGoal->herdDepotMotion->position;
+                    if (mapSize_-raw[0]==gatherGoal->y && raw[1]==gatherGoal->x)
+                        groundMotion->destination=raw;
+                }
+                if (!rangedGatherLeg)
+                    groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
+                                                                        groundMotion->destination[1]-groundMotion->position[1]);
                 advanceGround();
             } else if (targetCorner && !snapExplorePoint) {
                 if (!groundMotion || groundMotion->destination!=*targetCorner ||

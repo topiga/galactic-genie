@@ -36,14 +36,18 @@ struct GenieGroundMotion {
                            float(double(heading[0])*s+double(heading[1])*c));
     }
 
+    void moveForward(float step) {
+        for (size_t i=0;i<2;++i)
+            position[i]=float(double(position[i])+float(double(heading[i])*step));
+    }
+
     void integrate(float step) {
         const double distance=std::hypot(double(destination[0]-position[0]),double(destination[1]-position[1]));
         if (distance==0 || step<=0) return;
         if (step>=distance) {
             position=destination;
         } else {
-            for (size_t i=0;i<2;++i)
-                position[i]=float(double(position[i])+float(double(heading[i])*step));
+            moveForward(step);
         }
     }
 
