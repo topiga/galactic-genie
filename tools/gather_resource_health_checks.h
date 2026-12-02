@@ -556,6 +556,43 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The cutter moves toward the trunk on the very next update");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,47,13);
+        place(1,70,48,4);
+        place(0,350,47.5f,9.5f);
+        const auto stump=place(0,350,49.5f,6.5f),helper=place(1,83,49.5f,7.2f);
+        check(game.issueGatherForTesting(helper,stump),"Fell the tree beside the clipped regional endpoint");
+        for (int tick=0;tick<200 && !game.objectFelled(stump);++tick) game.update(.075f,{});
+        check(game.objectFelled(stump) && game.stopUnitForTesting(helper) && game.moveObjectForTesting(helper,20,20),
+              "Leave the stump available to a second cutter");
+        const auto worker=place(1,83,49.161682f,14.504064f);
+        check(game.issueGatherForTesting(worker,stump),"Send the second cutter back to the stump");
+        const std::array<float,2> end{7.5f,70.5f};
+        for (int tick=0;tick<250 && game.objectPosition(worker)!=end;++tick) game.update(.075f,{});
+        check(game.objectPosition(worker)==end,"The regional return route reaches the neighboring tile");
+        const int walking=game.objectGraphicForTesting(worker);
+        for (int tick=0;tick<36;++tick) {
+            game.update(.075f,{});
+            check(game.objectPosition(worker)==end && game.objectGraphicForTesting(worker)==walking &&
+                  game.objectCarriedAmount(worker)==0.f,"A zero-length final leg keeps its walking graphic across ten attempts");
+        }
+        game.update(.075f,{});
+        const int standing=game.objectGraphicForTesting(worker);
+        check(game.objectPosition(worker)==end && standing!=walking,"The gather parent retires the failed movement");
+        game.update(.075f,{});
+        check(game.objectPosition(worker)==end && game.objectGraphicForTesting(worker)==standing,
+              "Releasing the gather action keeps the standing graphic");
+        for (int tick=0;tick<25 && game.objectCarriedAmount(worker)==0.f;++tick) game.update(.075f,{});
+        check(std::abs(game.objectPosition(worker)[0]-7.2f)<.0001f && game.objectCarriedAmount(worker)>0,
+              "The new gather action takes the direct final leg to the stump and starts collecting");
+    }
+    {
         auto crossing=scenario;
         crossing.map.width=crossing.map.height=120;
         crossing.map.tiles.resize(120*120);

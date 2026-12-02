@@ -84,6 +84,9 @@ constexpr uint8_t kLivestockApproachComplete = 9;
 constexpr uint8_t kLivestockAttackPending = 11;
 constexpr uint8_t kCarcassRegionApproach = 13;
 constexpr uint8_t kGatherDeliveryApproach = 14;
+constexpr uint8_t kGatherFailedMove = 20;
+constexpr uint8_t kGatherFailedOrder = 21;
+constexpr uint8_t kGatherReissuePending = 22;
 constexpr uint8_t kGatherReturnPending = 15;
 constexpr uint8_t kGatherReturnApproach = 16;
 constexpr uint8_t kFellingLocalApproach = 17;
@@ -3938,6 +3941,15 @@ std::vector<std::array<float,2>> Game::targetRegionLeg(const Object &mover,Local
 bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoint from,const std::vector<uint32_t> &contacts) {
     auto &goals=mover.retainedRegionGoals;
     if (goals.empty()) return false;
+    if (mover.resourcePreparationState==kGatherReturnApproach && goals.size()==2 && goals.front()==from &&
+        objectEdgeDistance(mover,target)>mover.pathGoalClearance) {
+        // A clipped regional endpoint can repeat before the tracked object is in range.
+        mover.path.clear();
+        mover.pathIndex=0;
+        mover.regionRetryAt=gameTime_+.25f;
+        mover.regionRetriesLeft=9;
+        return true;
+    }
     auto local=targetRegionLeg(mover,from,goals.front(),target,mover.pathGoalClearance,contacts);
     if (local.empty()) return false;
     goals.front()=local.back();
@@ -9142,6 +9154,21 @@ void Game::updateGathering(Object &worker, float dt) {
         if (actorOwnerSchedule_.selected==uint32_t(worker.player)) worker.resourcePreparationState=0;
         return;
     }
+    if (worker.resourcePreparationState==kGatherFailedMove) {
+        worker.state=State::Idle;
+        worker.resourcePreparationState=kGatherFailedOrder;
+        worker.retainedGatherGraphic=-1;
+        setTaskReference(worker.gatherChildReference,0);
+        resetObjectGraphicAnimation(worker,objectGraphic(worker,*worker.unit));
+        return;
+    }
+    if (worker.resourcePreparationState==kGatherFailedOrder) {
+        // Gather state 13 releases the action and reports 505/613 to ActorAI.
+        setTaskReference(worker.gatherPrimaryReference,0);
+        worker.resourcePreparationState=kGatherReissuePending;
+        return;
+    }
+    if (worker.resourcePreparationState==kGatherReissuePending) return;
     const int incomingGatherGraphic=worker.retainedGatherGraphic;
     if (worker.resourcePreparationState!=kGatherReturnPending &&
         !(worker.resourcePreparationState==kGatherDeliveryApproach && worker.state==State::Idle))
@@ -9331,6 +9358,10 @@ void Game::updateGathering(Object &worker, float dt) {
         return;
     }
     if (worker.resourcePreparationState==kGatherReturnPending) {
+        if (!worker.gatherPrimaryReference) {
+            setGatherTarget(worker,resource->spawnId);
+            setTaskReference(worker.gatherChildReference,resource->spawnId);
+        }
         if (task && beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange)) return;
         worker.resourcePreparationState=4;
     }
@@ -18652,6 +18683,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (gatherTravel && o.regionRetryAt>=0.f && o.path.empty()) {
             if (gameTime_>=o.regionRetryAt) {
                 const auto *goal=findObject(o.pathGoalId);
+                if (goal && o.resourcePreparationState==kGatherReturnApproach && o.retainedRegionGoals.size()==2 &&
+                    o.retainedRegionGoals.front()==LocalPathPoint{o.x,o.y} &&
+                    objectEdgeDistance(o,*goal)>o.pathGoalClearance) {
+                    if (--o.regionRetriesLeft>0) o.regionRetryAt=gameTime_+.25f;
+                    else {
+                        o.regionRetryAt=-1.f;
+                        o.retainedRegionGoals.clear();
+                        o.resourcePreparationState=kGatherFailedMove;
+                        o.moveGoalActive=false;
+                    }
+                    return false;
+                }
                 if (!goal || !beginGatherContactApproach(o,*goal,o.resourcePreparationState,o.pathGoalClearance)) {
                     o.regionRetryAt=-1.f;
                     o.state=State::Idle;
@@ -19731,6 +19774,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (!chooseLocalExploreDestination(o,o.exploration->destinationX,o.exploration->destinationY) &&
                     player && aiPlayers_[size_t(player)].loaded && !reissueAiExploreDestination(o))
                     queueAiMilitaryStop(player,int32_t(o.spawnId));
+            }
+            if (o.resourcePreparationState==kGatherReissuePending) {
+                if (player && aiPlayers_[size_t(player)].loaded)
+                    legacyRandomState_=genieRandomDraw(legacyRandomState_);
+                o.retainedGatherGraphic=objectGraphic(o,*o.unit);
+                o.resourcePreparationState=kGatherReturnPending;
             }
             if (o.volleyExit == Object::VolleyExit::NotifyOwner) {
                 o.volleyExit=Object::VolleyExit::None;
