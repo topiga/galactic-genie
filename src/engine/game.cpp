@@ -19222,7 +19222,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const auto *peer=unitBlockerAt(o,waypoint[0],waypoint[1]);
                 return o.explorationContactEnd ? scoutLocalBlocker(waypoint[0],waypoint[1],peer) : peer;
             };
-            const bool admittedHerdSnap=herdContact && o.regionStepAdmitted && (atRegionBoundary(waypoint) || o.pathIndex+1<o.path.size());
+            // The predictor also admits the reachable end of a partial local route before retrying.
+            const bool admittedHerdSnap=herdContact && o.regionStepAdmitted &&
+                (atRegionBoundary(waypoint) || o.pathIndex+1<o.path.size() || o.regionRetryAt>=0.f);
             if (herdContact && o.waypointYieldTo && (o.waypointYieldAt==gameTime_ || yieldingPrediction)) snapExplorePoint=false;
             if (snapExplorePoint && (admittedHerdSnap || gatherContact || (segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]) && !snapBlocked()))) {
                 nextX=waypoint[0];
