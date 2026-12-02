@@ -3899,11 +3899,11 @@ std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover
     return route;
 }
 
-LocalPathPoint Game::originalObjectPosition(const Object &object) const {
+LocalPathPoint Game::originalObjectPosition(const Object &object,LocalPathPoint from) const {
     const auto &motion=object.herdDepotMotion ? object.herdDepotMotion : object.fellingMotion;
-    if (motion && motion->position[1]==object.x && mapSize_-motion->position[0]==object.y)
+    if (motion && from==LocalPathPoint{motion->position[1],mapSize_-motion->position[0]})
         return motion->position;
-    return {mapSize_-object.y,object.x};
+    return {mapSize_-from[1],from[0]};
 }
 
 LocalPathPoint Game::projectPathWaypoint(LocalPathPoint original,
@@ -15558,8 +15558,8 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
         const std::vector<uint32_t> &contacts,const Object *excluded,
         std::vector<Object::SteeringWaypoint> *steering,bool blockedWaypoint) const {
-    const auto start=from==LocalPathPoint{mover.x,mover.y} ? originalObjectPosition(mover)
-                                                           : LocalPathPoint{mapSize_-from[1],from[0]};
+    // A predicted contact can start from the physical step before the object publishes its map position.
+    const auto start=originalObjectPosition(mover,from);
     const LocalPathPoint goal{mapSize_-destination[1],destination[0]};
     const float radius=mover.unit->collisionSize[0];
     LocalPathRect targetBounds{goal[0],goal[1],goal[0],goal[1]};

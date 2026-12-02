@@ -1456,7 +1456,10 @@ private:
     bool beginTargetApproach(Object &mover,const Object &target,float range);
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range,bool keepClipped=false);
-    std::array<float,2> originalObjectPosition(const Object &object) const;
+    std::array<float,2> originalObjectPosition(const Object &object,std::array<float,2> from) const;
+    std::array<float,2> originalObjectPosition(const Object &object) const {
+        return originalObjectPosition(object,{object.x,object.y});
+    }
     std::array<float,2> projectPathWaypoint(std::array<float,2> original,
                                              std::vector<Object::SteeringWaypoint> *steering) const;
     std::vector<std::array<float,2>> shortObjectApproachPath(const Object &worker,const Object &target,
