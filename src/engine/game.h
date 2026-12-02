@@ -1401,10 +1401,11 @@ private:
     bool advanceHerdMovement(Object &animal, float dt);
     static float objectEdgeDistance(const Object &a,const Object &b);
     std::vector<std::array<float,2>> localObjectMovePath(const Object &worker,
-        std::array<float,2> from, std::array<float,2> to, const Object &target,float range,const std::vector<uint32_t> &contacts={}) const;
+        std::array<float,2> from, std::array<float,2> to, const Object &target,float range,const std::vector<uint32_t> &contacts={},bool clipped=false) const;
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
-    std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range);
+    std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range,bool keepClipped=false);
     std::vector<std::array<float,2>> shortObjectApproachPath(const Object &worker,const Object &target) const;
+    bool refineFellingRegionLeg(Object &worker,const Object &tree);
     bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     bool installCarcassRegionLeg(Object &worker,const Object &carcass,

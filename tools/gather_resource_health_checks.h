@@ -117,6 +117,29 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The cutter rounds the original depot corner and strikes the near tree face");
     }
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,32.f-x);
+        };
+        place(1,109,14.f,10.f);
+        place(0,350,10.5f,10.5f);
+        const auto tree=place(0,350,14.5f,6.5f);
+        place(1,833,13.5f,7.6056976f);
+        place(1,833,14.47927f,7.60365f);
+        const auto cutter=place(1,83,11.5f,12.5f);
+        check(game.issueGatherForTesting(cutter,tree),"Order a cutter past the depot and livestock");
+        float nearest=100.f;
+        for (int tick=0;tick<160 && game.objectGraphicForTesting(cutter)!=7245;++tick) {
+            game.update(.075f,{});
+            const auto at=game.objectPosition(cutter);
+            nearest=std::min(nearest,std::hypot(32.f-at[1]-11.5f,at[0]-7.5f));
+        }
+        const auto at=game.objectPosition(cutter);
+        check(nearest<.0001f && game.objectGraphicForTesting(cutter)==7245 &&
+              std::hypot(32.f-at[1]-13.8f,at[0]-5.8f)<.0001f,
+              "The cutter takes the intermediate regional waypoint and strikes at the exposed tree corner");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
     const auto bantha=game.spawnObjectForTesting(1,833,1,21.f,16.f);
     check(shepherd && bantha && game.issueGatherForTesting(shepherd,bantha),"Assign shepherd at melee contact");

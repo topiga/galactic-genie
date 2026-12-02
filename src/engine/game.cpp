@@ -3483,7 +3483,7 @@ std::optional<std::array<float,2>> Game::localStaticBypass(const Object &mover,
     return std::nullopt;
 }
 
-std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover,const Object &target,float range) {
+std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover,const Object &target,float range,bool keepClipped) {
     const auto &a=mover.unit->collisionSize,&b=target.unit->collisionSize;
     if (a[0]!=a[1] || b[0]!=b[1]) return {};
     const auto tiles=coarseTargetRoute(coarsePathGrid(mover),int(mapSize_-mover.y),int(mover.x),
@@ -3491,7 +3491,9 @@ std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover
     if (tiles.empty()) return {};
     std::vector<std::array<float,2>> route{{mover.x,mover.y}};
     for (auto tile:tiles) route.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
-    route.back()={target.x,target.y};
+    // A blocked resource can return a neighboring regional endpoint.
+    if (!keepClipped || tiles.back()==std::array<int,2>{int(mapSize_-target.y),int(target.x)})
+        route.back()={target.x,target.y};
     pruneCoarsePath(mover,route);
     return route;
 }
@@ -3588,10 +3590,11 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
 }
 
 std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
-        std::array<float,2> from, std::array<float,2> to, const Object &target,float range,const std::vector<uint32_t> &contacts) const {
+        std::array<float,2> from, std::array<float,2> to, const Object &target,float range,const std::vector<uint32_t> &contacts,bool clipped) const {
     const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-to[1],to[0]};
     const auto tiles=localPathTiles(start,goal,mapSize_);
-    const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target,nullptr,contacts);
+    std::vector<LocalPathRect> tileBlocks;
+    const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target,clipped ? &tileBlocks : nullptr,contacts);
     const float radius=worker.unit->collisionSize[0];
     const auto clear=[&](const LocalPathRect &r) { return localRectSegmentClear(start,goal,r,radius*.5f); };
     if (std::all_of(bounds.begin(),bounds.end(),clear) &&
@@ -3602,10 +3605,32 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
     } else {
         auto contact=localObjectContactPath(worker,from,to,target,range,contacts);
         if (!contact.empty()) return contact;
-        route=localExteriorPath(start,goal,radius,bounds);
+        if (clipped) {
+            // Occupied tiles shape the hull even when the target itself is excluded from the sweep.
+            auto obstacles=bounds;
+            obstacles.insert(obstacles.end(),tileBlocks.begin(),tileBlocks.end());
+            auto hulls=local_exterior::buildHulls(obstacles,radius);
+            if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &h){return localHullContains(h,start);}))
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,true);
+        } else route=localExteriorPath(start,goal,radius,bounds);
     }
     for (auto &point:route) point={point[1],mapSize_-point[0]};
     return route;
+}
+
+bool Game::refineFellingRegionLeg(Object &worker,const Object &tree) {
+    auto &goals=worker.retainedRegionGoals;
+    if (goals.empty()) return false;
+    auto local=localObjectMovePath(worker,{worker.x,worker.y},goals.front(),tree,0.f,{},true);
+    if (local.empty()) return false;
+    goals.front()=local.back();
+    local.insert(local.end(),goals.begin()+1,goals.end());
+    worker.path=std::move(local);
+    worker.pathIndex=0;
+    worker.pathCreatedAt=gameTime_;
+    worker.explorationWaypointSnap=false;
+    worker.regionStepAdmitted=false;
+    return true;
 }
 
 bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
@@ -9055,6 +9080,19 @@ void Game::updateGathering(Object &worker, float dt) {
                         motion.position = {mapSize_-worker.y,worker.x};
                     motion.destination = {mapSize_-resource->y,resource->x};
                     return;
+                }
+                auto regional=objectRegionWaypoints(worker,*resource,0.f,true);
+                if (regional.size()>2) {
+                    prepareMove(worker,resource->x,resource->y,resource,0.f);
+                    worker.retainedRegionGoals.assign(regional.begin()+1,regional.end());
+                    if (refineFellingRegionLeg(worker,*resource)) {
+                        worker.state=State::Walk;
+                        worker.wander=false;
+                        worker.animTime=0;
+                        worker.resourcePreparationState=kFellingLocalApproach;
+                        return;
+                    }
+                    worker.retainedRegionGoals.clear();
                 }
                 if (beginGatherContactApproach(worker,*resource,kFellingLocalApproach,0.f,false)) return;
             }
@@ -18674,11 +18712,24 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
                     o.pathIndex+1==o.path.size() && dist<=2.f*step;
                 const auto *gatherGoal=gatherContact ? findObject(o.pathGoalId) : nullptr;
+                std::array<float,2> prediction{o.x,o.y}, predictedEnd=prediction;
+                if (gatherGoal && dist>step) {
+                    predictedEnd={o.x+dx/dist*step,o.y+dy/dist*step};
+                    if (markExplorePoint && o.pathIndex+1<o.path.size()) {
+                        const auto next=o.path[o.pathIndex+1];
+                        const float nx=next[0]-waypoint[0],ny=next[1]-waypoint[1];
+                        const float length=std::hypot(nx,ny);
+                        if (length>0.f) {
+                            prediction=waypoint;
+                            predictedEnd={waypoint[0]+nx/length*step,waypoint[1]+ny/length*step};
+                        }
+                    }
+                }
                 const bool nextHitsTarget=gatherGoal && o.pathGoalClearance==0.f && dist>step &&
-                    footprintEntry({o.x,o.y},{o.x+dx/dist*step,o.y+dy/dist*step},{gatherGoal->x,gatherGoal->y},
+                    footprintEntry(prediction,predictedEnd,{gatherGoal->x,gatherGoal->y},
                         {o.unit->collisionSize[0]+gatherGoal->unit->collisionSize[0],
                          o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]}) &&
-                    !hasOtherMobileContact(o,o.x+dx/dist*step,o.y+dy/dist*step,gatherGoal);
+                    !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
                 const bool gatherArrived=gatherGoal && (nextHitsTarget || objectEdgeDistance(o,*gatherGoal)<=o.pathGoalClearance);
                 if (predictedContact && herdContact && dist>step &&
                     admitSharedDepotStep(o,o.x+dx/dist*step,o.y+dy/dist*step)) return false;
@@ -18703,6 +18754,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (enteredRegion) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
                         if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
+                        if (o.resourcePreparationState==kFellingLocalApproach && !o.retainedRegionGoals.empty()) {
+                            const auto *tree=findObject(o.gatherTargetId);
+                            if (tree && refineFellingRegionLeg(o,*tree)) return false;
+                        }
                         if (buildingRegion && refineFoundationRegionLeg(o)) return false;
                         if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {
                             const auto *carcass=findObject(o.pathGoalId);
