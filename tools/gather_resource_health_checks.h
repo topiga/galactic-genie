@@ -443,6 +443,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(std::abs(moved[0]-5.290945f)<.00002f && std::abs((32.f-moved[1])-8.377865f)<.00002f,
           "The hunter follows the original local bypass around a tree on the first step");
 
+    {
+        auto huntMap=scenario;
+        huntMap.map.width=huntMap.map.height=120;
+        huntMap.map.tiles.assign(120*120,{});
+        huntMap.units.clear();
+        check(game.initScenario(huntMap,&error),error.c_str());
+        const auto scoutHunter=game.spawnObjectForTesting(1,83,1,80.5f,111.5f);
+        const auto herdTarget=game.spawnObjectForTesting(1,833,1,81.f,108.5f);
+        check(scoutHunter && herdTarget && game.issueGatherForTesting(scoutHunter,herdTarget),
+              "Start a live livestock pursuit on a straight diagonal");
+        for (int step=0;step<16;++step) game.update(.075f,{});
+        check(game.objectPosition(scoutHunter)==std::array<float,2>{80.6479721069336f,120.f-9.387761116027832f},
+              "The gatherer retains its physical heading across movement updates during a live pursuit");
+    }
+
     check(game.initScenario(scenario,&error),error.c_str());
     check(game.spawnObjectForTesting(1,109,1,10.f,18.f) && game.spawnObjectForTesting(0,350,0,6.5f,17.5f),
           "Create a carcass approach at the corner of a Command Center");

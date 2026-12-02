@@ -4135,6 +4135,9 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
 
 bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
     if (!beginTargetApproach(worker,animal,range)) return false;
+    const auto &motion=animal.herdDepotMotion;
+    if (motion && motion->position[1]==animal.x && mapSize_-motion->position[0]==animal.y)
+        worker.pathSteering.push_back({{animal.x,animal.y},motion->position});
     if (range>0.f) worker.resourcePreparationState=4;
     return true;
 }
@@ -19233,7 +19236,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 waypoint==LocalPathPoint{foundation->x,foundation->y} && !snapExplorePoint;
             const bool clippedCarcassLeg=carcassRegion && !o.pathSteering.empty() && o.pathIndex+1==o.path.size() &&
                 o.pathSteering.back().waypoint==waypoint && o.pathSteering.back().clipped;
-            if (finalGatherLeg || rangedGatherLeg || finalBuilderLeg || clippedCarcassLeg) {
+            const bool finalPursuitLeg=pursuingLivestock && o.pathIndex+1==o.path.size() && !snapExplorePoint;
+            if (finalPursuitLeg || finalGatherLeg || rangedGatherLeg || finalBuilderLeg || clippedCarcassLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};
@@ -19244,8 +19248,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (mapSize_-raw[0]==gatherGoal->y && raw[1]==gatherGoal->x)
                         groundMotion->destination=raw;
                 }
-                if (clippedCarcassLeg) groundMotion->destination=originalMotionWaypoints(o).second;
-                if (!rangedGatherLeg && !finalBuilderLeg && !clippedCarcassLeg)
+                if (finalPursuitLeg || clippedCarcassLeg) groundMotion->destination=originalMotionWaypoints(o).second;
+                if (!rangedGatherLeg && !finalBuilderLeg && !clippedCarcassLeg && !finalPursuitLeg)
                     groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
                                                                         groundMotion->destination[1]-groundMotion->position[1]);
                 advanceGround();
