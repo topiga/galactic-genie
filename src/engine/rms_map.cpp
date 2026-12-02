@@ -1255,7 +1255,7 @@ bool generateRmsMap(const RmsScript &script, const std::unordered_set<std::strin
             if(width!=120 || height!=120 || (base!=41 && !sparseCliffs) || !playerLands || playerCount!=2 ||
                 lands.size()!=2 || playerZoneOverride || !ownedObjects || !startingWorkers ||
                 !startingScouts || startingStalagmites || workerMinDistance!=6 || workerMaxDistance!=6 ||
-                playerCivilizations!=std::vector<uint16_t>{1,1} || !defines.count("FIXED_POSITIONS") ||
+                !defines.count("FIXED_POSITIONS") ||
                 connectionStage || !elevationStage || elevationRows.size()!=7 || terrainRows.size()!=(hoth?4u:5u) ||
                 cliffSettings.minCount!=(sparseCliffs?10:30) || cliffSettings.maxCount!=(sparseCliffs?15:60) || cliffSettings.minLength!=(sparseCliffs?3:5) ||
                 cliffSettings.maxLength!=(sparseCliffs?10:20) || cliffSettings.curl!=36 || cliffSettings.waterDistance!=2 ||

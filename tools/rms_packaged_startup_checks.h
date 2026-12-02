@@ -11436,6 +11436,6 @@ static void rmsPackagedStartupChecks(swgb::Assets &assets,const std::string &dat
     check(!swgb::generateRmsGroupedResourcePlacements(120,120,terrain,assets.dat(),1363,{1,1,4,1,3},rng,output,&error,{},1,starts,swgb::RmsResourceDistance::Far,&eligibility,nullptr,&range) && rng==1 && eligibility==before && output.empty(),"Resource range work limit preserves RNG and eligibility");
     check(script.load(54220,resources,&error),error.c_str());
     swgb::RmsMap rejected;rng=1;
-    check(!swgb::generateRmsMap(script,defines,120,120,assets.dat(),rng,rejected,&error,2,{1,2}) && rng==1 && rejected.terrain.empty(),"unverified Reytha civilizations remain gated");
+    check(!swgb::generateRmsMap(script,defines,120,120,assets.dat(),rng,rejected,&error,2,{1,9}) && rng==1 && rejected.terrain.empty(),"Invalid Reytha civilization preserves RNG and output");
     std::puts("PASS: full packaged Reytha/Arid/Hoth/Zaloriis/Kessel/Tatooine/mixed-land original records, grids, startup poses and native import");
 }
