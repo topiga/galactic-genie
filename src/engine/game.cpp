@@ -3147,11 +3147,14 @@ std::vector<std::array<float,2>> Game::herdTileTurns(const Object &animal,const 
 
 void Game::yieldMovingPeer(Object &peer,uint32_t mover) {
     // When the peer has already updated, it has one velocity prediction left to integrate.
-    if (!peer.waypointYieldTo)
+    if (!peer.waypointYieldTo) {
         peer.waypointYieldStage=peer.lastWaypointMoveAt==gameTime_ ? Object::YieldStage::IntegratePrediction :
                                                                    Object::YieldStage::Waiting;
-    peer.waypointYieldTo=mover;
+    } else if (peer.waypointYieldAt!=gameTime_ && peer.waypointYieldStage!=Object::YieldStage::IntegratePrediction) {
+        peer.waypointYieldStage=Object::YieldStage::Refreshed;
+    }
     peer.waypointYieldAt=gameTime_;
+    peer.waypointYieldTo=mover;
     peer.waypointResumeAt=gameTime_+.5;
 }
 
@@ -3271,19 +3274,54 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
 bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry) {
     const bool delivery=mover.resourcePreparationState==kGatherDeliveryApproach;
     if (!delivery && mover.retainedRegionGoals.empty()) return false;
-    std::vector<uint32_t> contacts;
+    const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
+    std::vector<uint32_t> contacts,overlap;
     for (auto index:mobileObjectIndices_) {
         auto &peer=objects_[index];
         if (&peer==&mover || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
             isAirUnit(peer)!=isAirUnit(mover) ||
-            peer.lastWaypointMoveAt<=mover.pathCreatedAt ||
-            std::abs(aheadX-peer.x)>=mover.unit->collisionSize[0]+peer.unit->collisionSize[0] ||
-            std::abs(aheadY-peer.y)>=mover.unit->collisionSize[1]+peer.unit->collisionSize[1]) continue;
-        contacts.push_back(index);
-        if (peer.spawnId>mover.spawnId && peer.state==State::Walk) yieldMovingPeer(peer,mover.spawnId);
+            (scout && mover.explorationPeerRetry && mover.waypointBypassPeer==peer.spawnId &&
+             peer.pathCreatedAt<=mover.pathCreatedAt)) continue;
+        const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
+        const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
+        const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
+        if (!atEnd && !(scout && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
+        overlap.push_back(index);
+        if (peer.lastWaypointMoveAt>mover.pathCreatedAt && !(scout && peer.waypointYieldTo==mover.spawnId))
+            contacts.push_back(index);
     }
     mover.regionStepAdmitted=contacts.empty();
     if (contacts.empty() && !retry) return false;
+    const auto yieldPeers=[&](const std::vector<uint32_t> &hits) {
+        for (auto index:hits) {
+            auto &peer=objects_[index];
+            if (peer.spawnId>mover.spawnId && peer.state==State::Walk) yieldMovingPeer(peer,mover.spawnId);
+        }
+    };
+    if (scout) {
+        const auto goal=mover.retainedRegionGoals.front();
+        auto boundary=std::find(mover.path.begin()+mover.pathIndex,mover.path.end(),goal);
+        if (boundary==mover.path.end() || std::hypot(goal[0]-x,goal[1]-y)>10.f) return false;
+        if (mover.pathIndex+1==mover.path.size() && std::any_of(contacts.begin(),contacts.end(),[&](uint32_t index) {
+            const auto &peer=objects_[index];
+            return std::abs(goal[0]-peer.x)<peer.unit->collisionSize[0] && std::abs(goal[1]-peer.y)<peer.unit->collisionSize[1];
+        })) return false;
+        const LocalPathPoint from{mapSize_-y,x},to{mapSize_-goal[1],goal[0]};
+        const auto bounds=localObstacleBounds(mover,localPathTiles(from,to,mapSize_),true,0.f,nullptr,nullptr,contacts);
+        std::vector<std::array<float,2>> path;
+        if (const auto side=localSingleObstacleBypass(from,to,mover.unit->collisionSize[0],bounds))
+            path={{(*side)[1],mapSize_-(*side)[0]},goal};
+        else
+            path=localContactPath(mover,{x,y},goal,nullptr,0.f,contacts,nullptr);
+        if (path.empty() || path.back()!=goal) return false;
+        yieldPeers(overlap);
+        mover.path.erase(mover.path.begin()+mover.pathIndex,boundary+1);
+        mover.path.insert(mover.path.begin()+mover.pathIndex,path.begin(),path.end());
+        mover.pathCreatedAt=gameTime_;
+        mover.regionStepAdmitted=true;
+        return true;
+    }
+    yieldPeers(contacts);
     const bool toFoundation=mover.constructionTargetId && mover.constructionTargetId==mover.pathGoalId;
     const auto *targetObject=findObject(mover.pathGoalId);
     if (!targetObject) return false;
@@ -18146,6 +18184,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
         // A peer that has yet to update spends its first delay interval on
         // the issuing frame, while integrating the already-admitted step.
+        if (o.waypointYieldTo && o.waypointYieldAt==gameTime_ && o.waypointYieldStage==Object::YieldStage::Refreshed) {
+            o.waypointResumeAt-=dt;
+            return false;
+        }
         if ((gatherApproach || herdContact || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
             o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
@@ -18381,7 +18423,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
             // The retained herd leg integrates the step admitted by its preceding prediction.
-            if (predictRegionContact && o.regionStepAdmitted && !snapExplorePoint && dist>step) blocker=nullptr;
+            if ((predictRegionContact || (explorePoint && !o.retainedRegionGoals.empty())) && o.regionStepAdmitted && !snapExplorePoint && dist>step) blocker=nullptr;
             o.regionStepAdmitted=false;
             if (pursuingLivestock && blocker && blocker->spawnId!=o.pathGoalId &&
                 blocker->lastWaypointMoveAt<=o.pathCreatedAt) blocker=nullptr;
@@ -18614,7 +18656,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if (refineMobileContactLeg(o,{nextX,nextY},peer)) break;
                     }
                 }
-                if (explorePoint && !blocker && dist > step && scale > 0) {
+                const bool predictScout=explorePoint && !blocker && dist>step && scale>0 &&
+                    (nextX!=waypoint[0] || nextY!=waypoint[1]);
+                if (predictScout &&
+                    replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y))) {
+                    const auto end=o.path[o.pathIndex];
+                    markExplorePoint=std::hypot(end[0]-nextX,end[1]-nextY)<=1.5f*step;
+                } else if (predictScout) {
                     // 4a5c47 delays newly moved, higher-ID blockers on the scout's next step.
                     const float aheadX = nextX + (nextX - o.x), aheadY = nextY + (nextY - o.y);
                     const Object *peer=nullptr;
@@ -18626,7 +18674,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                             other.lastWaypointMoveAt <= o.pathCreatedAt || other.waypointYieldTo)
                             continue;
                         // The final leg keeps the moving peer omitted by its successful local retry.
-                        if (o.explorationPeerRetry && o.waypointBypassPeer==other.spawnId) continue;
+                        if (o.explorationPeerRetry && o.waypointBypassPeer==other.spawnId && other.pathCreatedAt<=o.pathCreatedAt) continue;
                         if (std::abs(aheadX - other.x) >= o.unit->collisionSize[0] + other.unit->collisionSize[0] ||
                             std::abs(aheadY - other.y) >= o.unit->collisionSize[1] + other.unit->collisionSize[1])
                             continue;
@@ -19298,9 +19346,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const auto *peer=findObject(o.waypointBypassPeer);
                 // 4a9cc0 omits moving peers on a fresh search. A stationary one still covers the goal.
                 const std::array<float,2> goal{o.targetX,o.targetY};
-                if (peer && peer->active && !peer->hidden && peer->garrisonedInId<0 &&
-                    (peer->state!=State::Walk || peer->lastWaypointMoveAt<=o.pathCreatedAt) &&
-                    !localMobileSegmentClear(goal,goal,{peer->x,peer->y},peer->unit->collisionSize[0],o.unit->collisionSize[0])) {
+                const bool finalStep=std::hypot(goal[0]-o.x,goal[1]-o.y)<=modifiedUnitAttribute(o,5,o.unit->speed)*dt;
+                const bool blocked=peer && peer->active && !peer->hidden && peer->garrisonedInId<0 && (
+                    (finalStep && std::abs(goal[0]-peer->x)<o.unit->collisionSize[0]+peer->unit->collisionSize[0] &&
+                                  std::abs(goal[1]-peer->y)<o.unit->collisionSize[1]+peer->unit->collisionSize[1]) ||
+                    ((peer->state!=State::Walk || peer->lastWaypointMoveAt<=o.pathCreatedAt) &&
+                     !localMobileSegmentClear(goal,goal,{peer->x,peer->y},peer->unit->collisionSize[0],o.unit->collisionSize[0])));
+                if (blocked) {
                     if (o.explorationRetriesLeft>0) {
                         --o.explorationRetriesLeft;
                         o.explorationRetryWait=.25f;

@@ -1032,7 +1032,7 @@ private:
         double waypointYieldAt = -1, waypointResumeAt = -1;
         size_t explorationContactEnd=0;
         uint32_t waypointYieldTo = 0, waypointBypassPeer = 0;
-        enum class YieldStage { Waiting, IntegratePrediction, HoldThroughResume };
+        enum class YieldStage { Waiting, IntegratePrediction, HoldThroughResume, Refreshed };
         YieldStage waypointYieldStage=YieldStage::Waiting;
         float blockedTime = 0;
         float moveRetryTime = 0;
