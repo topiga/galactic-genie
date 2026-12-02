@@ -1116,6 +1116,7 @@ private:
         float regionRetryAt = -1.f;
         int regionRetriesLeft = 0;
         bool movingObstruction = false;
+        std::array<float,2> herdDepotDirection{};
         float herdCheckRemaining = 0.f;
         bool herdActionInstalled = false;
         bool pendingHerdOwnerReset = false;
@@ -1487,7 +1488,8 @@ private:
         std::array<float,2> start,std::array<int,2> terminal);
     void yieldMovingPeer(Object &peer,uint32_t mover);
     bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
-    bool admitSharedDepotStep(Object &animal,float x,float y);
+    bool admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step);
+    void integrateSharedDepotStep(Object &animal,float dt);
     bool refineFoundationRegionLeg(Object &worker);
     bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY,bool retry=false);
     bool installHerdRegionPath(Object &animal,const Object &home);

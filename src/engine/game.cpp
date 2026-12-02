@@ -4059,13 +4059,23 @@ bool Game::hasOtherMobileContact(const Object &mover,float x,float y,const Objec
 }
 
 // 4a5b87 ends the pending step only when the target is its sole contact.
-bool Game::admitSharedDepotStep(Object &animal,float x,float y) {
+bool Game::admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step) {
+    const float x=animal.x+direction[0]*step,y=animal.y+direction[1]*step;
     if (!hasOtherMobileContact(animal,x,y)) return false;
+    animal.herdDepotDirection=direction;
     animal.targetX=x;
     animal.targetY=y;
     animal.state=State::Walk;
     animal.herdMove=Object::HerdMove::DepotPrediction;
     return true;
+}
+
+// The sweep admits a direction. The next update integrates it using its own time step.
+void Game::integrateSharedDepotStep(Object &animal,float dt) {
+    const float step=modifiedUnitAttribute(animal,5,animal.unit->speed)*dt;
+    animal.x+=animal.herdDepotDirection[0]*step;
+    animal.y+=animal.herdDepotDirection[1]*step;
+    animal.lastWaypointMoveAt=gameTime_;
 }
 
 // Return true while the herd action owns this update's movement preparation.
@@ -4114,9 +4124,7 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
         animal.herdMove = Phase::Prepare; // 565342 installs child state 3.
         return true;
     case Phase::DepotPrediction: {
-        animal.x=animal.targetX;
-        animal.y=animal.targetY;
-        animal.lastWaypointMoveAt=gameTime_;
+        integrateSharedDepotStep(animal,dt);
         animal.state=State::Idle;
         animal.herdMove=Phase::AtDepot;
         animal.path.clear();
@@ -4136,9 +4144,7 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
         if (contact && distance*(*contact)<=step) {
             const int standing=objectGraphic(animal,*animal.unit), walking=animal.unit->walkingGraphic;
             if (walking>=0 && walking!=standing) resetObjectGraphicAnimation(animal,walking);
-            const float scale=distance>0.f ? std::min(distance,step)/distance : 0.f;
-            const float nextX=animal.x+dx*scale, nextY=animal.y+dy*scale;
-            if (admitSharedDepotStep(animal,nextX,nextY)) {
+            if (distance>0.f && admitSharedDepotStep(animal,{dx/distance,dy/distance},step)) {
                 animal.pathCreatedAt=gameTime_;
             } else {
                 if (walking>=0 && walking!=standing) resetObjectGraphicAnimation(animal,standing);
@@ -19481,7 +19487,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
                 const bool gatherArrived=gatherGoal && (nextHitsTarget || objectEdgeDistance(o,*gatherGoal)<=o.pathGoalClearance);
                 if (predictedContact && herdContact && dist>step &&
-                    admitSharedDepotStep(o,o.x+dx/dist*step,o.y+dy/dist*step)) return false;
+                    admitSharedDepotStep(o,{dx/dist,dy/dist},step)) return false;
                 if (buildingRegion && gatherArrived) {
                     // The movement child reports contact on this frame. Task 101
                     // restores standing on the following update before work begins.
@@ -19805,11 +19811,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
             if (o.resourceDeathState == 2) {
                 // Its owner commits the admitted displacement before retiring the dying animal's action.
-                if (o.herdMove==Object::HerdMove::DepotPrediction) {
-                    o.x=o.targetX;
-                    o.y=o.targetY;
-                    o.lastWaypointMoveAt=gameTime_;
-                }
+                if (o.herdMove==Object::HerdMove::DepotPrediction) integrateSharedDepotStep(o,dt);
                 clearUnitCommandOrder(o);
                 o.path.clear();
                 o.moveGoalActive = false;

@@ -556,11 +556,11 @@
                 }
                 check(walking && game.objectPosition(animal)==rest,
                       "Contact with both the worker and depot admits the pending step");
-                game.update(.075f,{});
+                game.update(.076f,{});
                 const auto inside=game.objectPosition(animal);
-                check(std::abs(32.f-inside[1]-16.345562f)<.00003f &&
-                      std::abs(inside[0]-10.469112f)<.00003f && game.objectGraphicForTesting(animal)==1,
-                      "The next update integrates one full step and restores standing");
+                check(std::abs(32.f-inside[1]-16.344875f)<.00003f &&
+                      std::abs(inside[0]-10.468974f)<.00003f && game.objectGraphicForTesting(animal)==1,
+                      "The next update integrates its own 76 ms of movement and restores standing");
             }
         }
         check(game.initScenario(routes,&error),error.c_str());
