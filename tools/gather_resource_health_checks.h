@@ -681,6 +681,32 @@ static void gatherResourceHealthChecks(swgb::Assets &assets) {
           recovery.aiGatherTargetForTesting(finisher)==nextTree,
           "Exhausting a tree deposits partial cargo before gathering from the next tree");
 
+    {
+        check(recovery.initScenario(blocked,&error),error.c_str());
+        recovery.spawnObjectForTesting(1,109,1,13.f,17.f);
+        const auto first=recovery.spawnObjectForTesting(1,83,1,13.89126f,32.f-12.24716f);
+        const auto second=recovery.spawnObjectForTesting(1,83,1,13.37793f,32.f-12.25915f);
+        const auto tree=recovery.spawnObjectForTesting(0,350,0,13.5f,20.5f);
+        check(recovery.issueGatherForTesting(first,tree) && recovery.issueGatherForTesting(second,tree),
+              "Assign two cutters to the same tree near a depot");
+        for (int tick=0;tick<200 && (recovery.objectCarriedAmount(first)<.02f ||
+                 recovery.objectCarriedAmount(second)<.02f);++tick) recovery.update(.075f,{});
+        check(recovery.objectCarriedAmount(first)>.02f && recovery.objectCarriedAmount(second)>.02f &&
+              recovery.setWorkerCargoForTesting(first,1,9.841285f) && recovery.setWorkerCargoForTesting(second,1,0.f),
+              "Restore both working loads before the last carbon transfer");
+        recovery.setObjectResourceForTesting(tree,.15692562f);
+        const float initial=recovery.resource(1,1);
+        for (int tick=1;tick<=13;++tick) {
+            recovery.update(.075f,{});
+            const float expected=tick<12 ? 0.f : tick==12 ? .13767563f : 10.00821f;
+            check(std::abs(recovery.resource(1,1)-initial-expected)<.00002f,
+                  "Both cutters deliver their partial loads on their original updates");
+        }
+        const auto a=recovery.objectPosition(first), b=recovery.objectPosition(second);
+        check(std::hypot(a[0]-13.72493f,32.f-a[1]-12.76091f)<.001f &&
+              std::hypot(b[0]-13.30417f,32.f-b[1]-12.79408f)<.001f,
+              "Adjacent cutters pass without yielding before they reach the depot");
+    }
     check(recovery.initScenario(blocked,&error),error.c_str());
     // A nearer depot across water or a continuous wall cannot receive this load.
     for (bool water : {true,false}) {

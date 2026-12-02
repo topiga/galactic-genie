@@ -8726,6 +8726,21 @@ void Game::updateGathering(Object &worker, float dt) {
         std::any_of(pendingCarcasses_.begin(), pendingCarcasses_.end(),
                     [&](const PendingCarcass &p) { return p.animalId == resource->spawnId; }))
         return; // its carcass appears next frame
+    const auto scheduleDelivery=[&] {
+        auto *depot=nearestDropSite(worker,*gatherer);
+        if (!depot) return false;
+        setDropOffTarget(worker,depot->spawnId);
+        setTaskReference(worker.gatherChildReference,depot->spawnId);
+        worker.resourcePreparationState=kGatherDeliveryApproach;
+        worker.manualDropOff=true;
+        return true;
+    };
+    // A worker can lose its gather target when another worker exhausts it (56b6da).
+    if (worker.resourcePreparationState==7 && !worker.manualDropOff &&
+        (!resource || !resource->active || resource->resourceAmount<=0.f) && hasCarry(worker)) {
+        const auto *task=gatherTask(worker,*gatherer);
+        if (task && task->actionType==110 && scheduleDelivery()) return;
+    }
     const float capacity = workerCapacity(role);
     if (!worker.manualDropOff &&
         (!resource ||
@@ -9281,15 +9296,9 @@ void Game::updateGathering(Object &worker, float dt) {
     worker.carriedResourceType = resource->resourceType;
     worker.carriedAmount = transfer.carried;
     resource->resourceAmount = transfer.remaining;
-    if (task && task->actionType==110 &&
-        capacity-worker.carriedAmount<.1f && hasCarry(worker)) {
-        if (const auto *depot=nearestDropSite(worker,*gatherer)) {
-            setDropOffTarget(worker,depot->spawnId);
-            setTaskReference(worker.gatherChildReference,depot->spawnId);
-            worker.resourcePreparationState=kGatherDeliveryApproach;
-            worker.manualDropOff=true;
-        }
-    }
+    if (task && task->actionType==110 && hasCarry(worker) &&
+        (capacity-worker.carriedAmount<.1f || resource->resourceAmount<=0.f))
+        scheduleDelivery();
     if (resource->resourceAmount <= 0.001f) {
         if (resource->unit->cls == 7 && resource->player > 0 &&
             reseedQueue_[(size_t)resource->player] > 0) {
@@ -13618,8 +13627,12 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                 const bool scoutCrossing = object.player == other.player &&
                     object.state == State::Walk && other.state == State::Walk &&
                     (object.explorationChild.present || other.explorationChild.present);
+                const bool gatherMovement=object.state==State::Walk &&
+                    (object.resourcePreparationState==kGatherDeliveryApproach ||
+                     object.resourcePreparationState==kGatherReturnApproach ||
+                     object.resourcePreparationState==kFellingLocalApproach);
                 // 4b32f0 tests the peer rectangle expanded by the moving actor's DAT half-widths.
-                const bool touching = scoutCrossing
+                const bool touching = scoutCrossing || gatherMovement
                     ? std::abs(dx) < object.unit->collisionSize[0] + other.unit->collisionSize[0] &&
                       std::abs(dy) < object.unit->collisionSize[1] + other.unit->collisionSize[1]
                     : dx * dx + dy * dy < separation * separation;
