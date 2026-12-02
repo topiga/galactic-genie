@@ -22,12 +22,17 @@ static void powerGameplayChecks(swgb::Assets &assets) {
     const auto outside=spawn(game,84,1,25.5f+radius,24.5f);
     const auto ally=spawn(game,84,2,24.5f+radius,24.5f);
     check(core&&edge&&outside&&ally,"Power boundary objects created");
+    const auto receiverGraphic=assets.dat().civs[1].units[84].garrisonGraphic;
+    check(receiverGraphic>=0 && game.powerOverlayForTesting(edge)<0,"A new receiver starts with its base graphic");
     check(!game.objectPoweredForTesting(edge),"New source does not mutate previous world power snapshot");
     game.updatePaused(1,{});
     check(!game.objectPoweredForTesting(edge),"Pause does not rebuild power field");
     game.update(.1f,{});
     check(game.objectPoweredForTesting(edge)&&!game.objectPoweredForTesting(outside),
           "Power reaches integer stencil edge but does not add collision footprint");
+    check(game.powerOverlayForTesting(edge)==receiverGraphic && game.powerOverlayForTesting(ally)==receiverGraphic &&
+          game.powerOverlayForTesting(outside)<0 && game.powerOverlayForTesting(core)<0,
+          "Owner updates install the DAT overlay on powered receivers inside their own or allied field");
     game.setDiplomacyForTesting(2,1,3);
     check(game.objectPoweredForTesting(ally,true) && !game.objectPoweredForTesting(ally),
           "Construction sees power from an emitter allied toward the recipient");
@@ -41,6 +46,8 @@ static void powerGameplayChecks(swgb::Assets &assets) {
     check(game.objectPoweredForTesting(edge),"Pause preserves pre-destruction power snapshot");
     game.update(.1f,{});
     check(!game.objectPoweredForTesting(edge),"Next admitted world step clears destroyed source field");
+    check(game.powerOverlayForTesting(edge)<0 && game.powerOverlayForTesting(ally)<0,
+          "Losing power removes the overlay on the building's next update");
 
     Game construction(assets);check(construction.initScenario(scenario,&error),error.c_str());
     const auto foundation=construction.spawnFoundationForTesting(1,12,1,24.5f,39.5f,{});

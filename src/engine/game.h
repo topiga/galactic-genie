@@ -586,6 +586,10 @@ public:
         worker->carriedAmount=amount;worker->carriedResourceType=type;worker->lastGatherType=type;
         return true;
     }
+    int powerOverlayForTesting(uint32_t spawnId) const {
+        const auto *object=findObject(spawnId);
+        return object ? object->powerOverlay : -1;
+    }
     bool objectPoweredForTesting(uint32_t spawnId, bool includeAllies = false) const {
         const auto *object = findObject(spawnId);
         return object && isPowered(*object, includeAllies);
@@ -1233,6 +1237,10 @@ private:
         uint32_t spawnId = 0;
         int32_t garrisonedInId = -1;
         uint64_t garrisonAdmission = 0;
+        int powerOverlay = -1;
+        float powerOverlayTime = 0;
+        float powerOverlayDelay = 0;
+        uint16_t powerOverlayFrame = 0;
         uint16_t initialFrame = 0;
     };
 
@@ -1706,6 +1714,7 @@ private:
         int player, const dat::Unit *unit) const;
     int objectGraphic(const Object &object,const dat::Unit &unit) const;
     void resetObjectGraphicAnimation(Object &object,int graphicId);
+    void resetGraphicPhase(int graphicId,float &time,float &idleDelay,uint16_t &initialFrame);
     void refreshUpgradeGraphic(Object &object,const dat::Unit &before,const dat::Unit &after);
     void applyUnitUpgrades(int player,const std::vector<int> &previousEffects);
     bool technologyRequirementsMet(int player,
@@ -2025,7 +2034,6 @@ private:
                      float sortYOverride = -1000000000.0f,
                      uint32_t ownerId = 0,
                      bool outlineCandidate = false,
-                     int powerState = -1,
                      int frameOverride = -1, float shadowDrop = 0);
     int graphicSortLayer(int graphicId, int depth = 0) const;
 

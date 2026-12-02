@@ -171,8 +171,6 @@ constexpr float kActionMenuRowHeight = 42.0f;
 constexpr size_t kActionMenuMaxRows = 10;
 constexpr int kPowerRadiusGraphic = 5025;
 constexpr int kShieldRadiusGraphic = 5034;
-constexpr int kPowerIndicatorSlpFirst = 2695;
-constexpr int kPowerIndicatorSlpLast = 2706;
 constexpr float kCheatMenuX = 170.0f;
 constexpr float kCheatMenuY = 58.0f;
 constexpr float kCheatMenuWidth = 620.0f;
@@ -6699,9 +6697,13 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
 }
 
 void Game::resetObjectGraphicAnimation(Object &object,int graphicId) {
+    resetGraphicPhase(graphicId,object.animTime,object.initialIdleDelay,object.initialFrame);
+}
+
+void Game::resetGraphicPhase(int graphicId,float &time,float &idleDelay,uint16_t &initialFrame) {
     const auto *graphic=assets_.dat().graphic(graphicId);
     if(!graphic)return;
-    object.animTime=0;object.initialIdleDelay=0;object.initialFrame=0;
+    time=0;idleDelay=0;initialFrame=0;
     int frame=0;
     if(graphic->sequenceType&4) {
         const auto first=genieRandomDraw(legacyRandomState_);
@@ -6714,13 +6716,13 @@ void Game::resetObjectGraphicAnimation(Object &object,int graphicId) {
                 frame=int(elapsed/graphic->frameDuration);
                 if(frame>=graphic->frameCount) {
                     frame=std::max(0,int(graphic->frameCount)-1);
-                    object.initialIdleDelay=std::max(0.f,float(elapsed-double(frame)*graphic->frameDuration)-graphic->frameDuration);
+                    idleDelay=std::max(0.f,float(elapsed-double(frame)*graphic->frameDuration)-graphic->frameDuration);
                 }
             } else frame=int(second*uint32_t(std::max(0,int(graphic->frameCount)))/32767u);
         }
     }
-    if((graphic->sequenceType&1) && graphic->frameDuration>0)object.animTime=frame*graphic->frameDuration;
-    else object.initialFrame=uint16_t(frame);
+    if((graphic->sequenceType&1) && graphic->frameDuration>0)time=frame*graphic->frameDuration;
+    else initialFrame=uint16_t(frame);
 }
 
 void Game::refreshUpgradeGraphic(Object &object,const dat::Unit &before,const dat::Unit &after) {
@@ -19710,6 +19712,19 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return true;
         }
         if (!o.active) return false;
+        // 55518b installs or removes a separate graphic on each completed building's owner turn.
+        if (o.unit->cls==18 && !o.underConstruction && !o.resourceDeathState &&
+            o.unit->id!=12 && o.unit->id!=82 && o.unit->id!=109 && o.unit->id!=335) {
+            const int overlay=isPowered(o,true) ? o.unit->garrisonGraphic : -1;
+            if (overlay!=o.powerOverlay) {
+                o.powerOverlay=overlay;
+                if (overlay>=0) resetGraphicPhase(overlay,o.powerOverlayTime,o.powerOverlayDelay,o.powerOverlayFrame);
+            } else if (overlay>=0) {
+                const float held=std::min(dt,o.powerOverlayDelay);
+                o.powerOverlayDelay-=held;
+                o.powerOverlayTime+=dt-held;
+            }
+        }
         if (o.unit->cls == 1 && o.unit->type == dat::UT_Creatable && o.resourceDeathState) {
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
             if (o.resourceDeathState == 2) {
@@ -21188,26 +21203,13 @@ void Game::drawGraphic(Renderer &r, int graphicId, float sx, float sy, float fac
                        int initialFrame, int depth, bool drawShadows, float viewW, float viewH,
                        int sortLayerOverride, int sortBias,
                        float sortYOverride, uint32_t ownerId,
-                       bool outlineCandidate, int powerState,
+                       bool outlineCandidate,
                        int frameOverride, float shadowDrop) {
     const dat::Graphic *g = assets_.dat().graphic(graphicId);
     if (!g) return;
     if (!drawShadows && depth > 0 && g->layer == 5) return;
     int resolvedFrame = initialFrame;
     float resolvedTime = animTime;
-    if (powerState > 0 &&
-        g->frameCount == 2 &&
-        g->slp >= kPowerIndicatorSlpFirst &&
-        g->slp + 6 <= kPowerIndicatorSlpLast) {
-        // Unpowered buildings carry EFFECT-LIGHT-OFF (grey/red, 0.4s per
-        // frame, so it blinks on its own). Powered buildings show the
-        // matching EFFECT-LIGHT-ON (green) graphic, six ids later in the dat.
-        const dat::Graphic *on = assets_.dat().graphic(graphicId + 6);
-        if (on && on->slp == g->slp + 6) {
-            g = on;
-            graphicId += 6;
-        }
-    }
     // Original54a643/54a6d8 anchors layers0..10 and19 on the ground, independently for each delta.
     const float drawY=sy+((g->layer<=10 || g->layer==19)?shadowDrop:0);
     if (!g->deltas.empty() && depth < 3) {
@@ -21256,7 +21258,7 @@ void Game::drawGraphic(Renderer &r, int graphicId, float sx, float sy, float fac
                             initialFrame, depth + 1, drawShadows, viewW, viewH,
                             sortLayerOverride, sortBias,
                             sortYOverride, ownerId,
-                            outlineCandidate, powerState, -1, shadowDrop);
+                            outlineCandidate, -1, shadowDrop);
             }
         }
         if (drewSelf || g->slp < 0)
@@ -21597,12 +21599,6 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                     construction->frameDuration;
             }
         }
-        const int powerState =
-            !remembered && !o.underConstruction &&
-                    o.unit->type == dat::UT_Building &&
-                    requiresPower(o)
-                ? (isPowered(o) ? 1 : 0)
-                : -1;
         drawGraphic(
             r, gid, sx, sy, graphicFacing, graphicTime,
             o.player, o.initialFrame, 0,
@@ -21610,10 +21606,13 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             -1, 0, -1000000000.0f, o.spawnId,
             o.player > 0 &&
                 o.unit->type != dat::UT_Building,
-            powerState, graphicFrameOverride, shadowDrop);
+            graphicFrameOverride, shadowDrop);
         // Garrison indicator (0x55ec20): the building's own garrisonGraphic
         // overlay while anything is inside (not the animal nursery, 319).
-        if (!remembered && o.unit->type == dat::UT_Building && o.unit->garrisonGraphic >= 0 &&
+        if (!remembered && o.powerOverlay>=0)
+            drawGraphic(r,o.powerOverlay,sx,sy,graphicFacing,o.powerOverlayTime,o.player,
+                        o.powerOverlayFrame,0,false,viewW,viewH,-1,90);
+        else if (!remembered && o.unit->type == dat::UT_Building && o.unit->garrisonGraphic >= 0 &&
             o.unit->id != 319 && !o.underConstruction && garrisonedCount(o, false) > 0)
             drawGraphic(r, o.unit->garrisonGraphic, sx, sy, graphicFacing, o.animTime,
                         o.player, 0, 0, false, viewW, viewH, -1, 90);
