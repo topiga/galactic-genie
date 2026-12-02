@@ -11919,3 +11919,24 @@ own movement, resources and random draws.
 The first different pair on this build is at **4:58.032**. Native wildlife
 2044 consumes two draws when it switches to standing. Complete-match results
 and capture timing are tracked separately above.
+
+### Seed 2 wildlife crossings and livestock selection
+
+On `b070e96`, wildlife 2043 and 2044 follow the recorded Windows positions
+through their crossing at 4:55–4:59 within 0.001 tile. Each animal integrates
+the step that its preceding update admitted. The test also checks both pauses
+when the other animal crosses its next predicted step. The native run with the
+recorded AI budget matches 4,109 consecutive world and CRT random states
+through **5:08.709**.
+
+Two later checks compare individual workers against the same seed. At
+5:12.916, P2 worker 2120 enters the carcass work range on its fifth westbound
+step at original x=48.1191063. Preserving that coordinate through the range
+check restores the standing and working graphics on the next two updates.
+At 5:17.198 the Windows food table gives Banthas 2018 and 2019 the same base
+score of 4. Worker 2111 is already chasing 2018. Its gather, attack and move
+actions hold three references to that Bantha. The original selector adds 200
+to its score, so P2 assigns worker 2114 to Bantha 2019. Galactic Genie now
+makes the same choice. A separate original-executable control counts three
+references during approach, two on entering the attack animation, one after
+the attack child is cancelled, and zero after the gather action is destroyed.
