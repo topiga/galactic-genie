@@ -592,6 +592,14 @@ int main(int argc, char **argv) {
         check(game.productionQueueSizeForTesting(center)==1 && game.resource(1,0)<foodBefore,"HUD trains through the paid production handler");
         hudClick(200,125);
         check(game.productionQueueSizeForTesting(center)==0 && game.resource(1,0)==foodBefore,"HUD queue click cancels and refunds");
+        const int trainingSlot=assets.dat().techs[33].buttonId-1;
+        const float novaBefore=game.resource(1,3);
+        hudClick(20+(trainingSlot%4)*42,20+(trainingSlot/4)*42);
+        check(game.productionQueueSizeForTesting(center)==1 && game.resource(1,3)==novaBefore-50,
+              "The Basic Training button pays the original nova cost at dispatch");
+        hudClick(200,125);
+        check(game.productionQueueSizeForTesting(center)==0 && game.resource(1,3)==novaBefore,
+              "Canceling Basic Training returns its nova payment");
         hudClick(440,155);
         check(game.objectSelected(center),"Empty HUD does not select world behind it");
         hudClick(770,45); check(game.takeHudMenuRequest() && !game.takeHudMenuRequest(),"HUD menu request consumed once");

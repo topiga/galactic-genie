@@ -2045,7 +2045,7 @@ private:
     std::vector<uint16_t> powerTiles_;
     std::array<float,3> commodityRates_{1.f,1.f,1.3f};
     std::array<int,3> commodityDemand_{};
-    std::array<std::unordered_map<uint32_t,std::array<float,4>>,17> pendingTraining_;
+    std::array<std::unordered_map<uint32_t,std::array<float,4>>,17> pendingProduction_;
     std::array<std::array<float,4>,17> aiEscrow_{},aiEscrowPercent_{};
     std::array<std::set<int>, 17> disabledTechs_{};
     std::array<std::set<int>, 17> disabledUnits_{};
@@ -2089,6 +2089,8 @@ private:
     void handleControlGroup(const InputState &input);
     void renderClassicHud(Renderer &renderer,int width,int height);
     bool activateActionMenuOption(size_t optionIndex);
+    void executeResearchCommand(uint32_t buildingId,int owner,int technologyId,bool computer);
+    template<class Costs> bool payProductionCosts(int owner,const Costs &costs,bool feedback);
     void executeTrainingCommand(uint32_t buildingId,int owner,int unitId,bool computer=false);
 
     bool skirmish_ = false, skirmishConquest_ = false;

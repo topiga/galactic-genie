@@ -42,6 +42,9 @@ static void aiResearchChecks(swgb::Assets &assets) {
     check(game.resource(1,0)==600 && game.aiEscrowForTesting(1,0)==600,"Future income accumulates escrow");
     check(!canResearch() && canResearch("tech-level-2",true),"Research gates distinguish escrow and retain it through script reload");
     run("(defrule (can-research-with-escrow tech-level-2) => (release-escrow food) (release-escrow nova) (research tech-level-2) (disable-self))");
+    check(game.resource(1,0)==600 && game.aiEscrowForTesting(1,0)==0 && game.productionQueueSizeForTesting(center)==0,
+          "The AI releases escrow and reserves the age upgrade before command dispatch");
+    game.update(0,{});
     check(game.resource(1,0)==100 && game.aiEscrowForTesting(1,0)==0 && game.productionQueueSizeForTesting(center)==1,
           "Original age-up rule releases savings and pays once into an idle researcher");
     game.addResourceForTesting(1,0,20);
@@ -71,6 +74,7 @@ static void aiResearchChecks(swgb::Assets &assets) {
     check(game.productionQueueSizeForTesting(second)==1 && game.cancelProductionForTesting(second),
           "First train order uses last eligible producer");
     run("(defrule (true) => (research tech-level-2) (disable-self))");
+    game.update(0,{});
     check(game.productionQueueSizeForTesting(first)==1 && game.cancelProductionForTesting(first),
           "Research selects the next eligible producer after training");
     run("(defrule (true) => (train 83) (disable-self))");

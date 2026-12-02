@@ -453,7 +453,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     powerTiles_.clear();
     commodityRates_ = {1.f,1.f,1.3f};
     commodityDemand_ = {};
-    pendingTraining_ = {};
+    pendingProduction_ = {};
     aiEscrow_ = {};
     aiEscrowPercent_ = {};
     techGeneration_++;
@@ -1211,7 +1211,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     powerTiles_.clear();
     commodityRates_ = {1.f,1.f,1.3f};
     commodityDemand_ = {};
-    pendingTraining_ = {};
+    pendingProduction_ = {};
     aiEscrow_ = {};
     aiEscrowPercent_ = {};
     techGeneration_++;
@@ -10021,61 +10021,13 @@ bool Game::activateActionMenuOption(size_t optionIndex) {
         return true;
     }
 
-    if (subject->productionQueue.size() >= 5) {
-        showCannotDo(
-            3088,
-            "PRODUCTION QUEUE FULL");
-        return true;
-    }
-
-    ProductionItem item;
-    if (actionMenuTab_ == ActionMenuTab::Research) {
-        const std::vector<int> options =
-            researchOptions(*subject);
-        if (optionIndex >= options.size()) return true;
-        const int technologyId = options[optionIndex];
-        const dat::Tech &technology =
-            assets_.dat().techs[(size_t)technologyId];
-        if (!technologyRequirementsMet(
-                localPlayer_, technology)) {
-            // Original string 3062: shown when the tech-level button is
-            // pressed before its building prerequisites exist.
-            std::string message = assets_.localizedString(3062);
-            if (message.empty())
-                message = technologyDisplayName(technologyId) +
-                          " IS LOCKED";
-            statusMessage_ = message;
-            statusTime_ = 3.0f;
-            playInterfaceFeedback(
-                kInterfaceCannotDoSound);
-            return true;
-        }
-        for (const auto &cost : researchCosts(localPlayer_,technology)) {
-            if (!cost.flag || cost.type < 0 ||
-                cost.amount <= 0)
-                continue;
-            if (resource(localPlayer_, cost.type) + 0.001f <
-                cost.amount) {
-                showResourceShortage(cost.type);
-                return true;
-            }
-        }
-        for (const auto &cost : researchCosts(localPlayer_,technology))
-            if (cost.flag && cost.type >= 0 &&
-                cost.amount > 0)
-                resources_[(size_t)localPlayer_][cost.type] -=
-                    cost.amount;
-        item.technologyId = technologyId;
-        item.duration =
-            researchDuration(localPlayer_,technology);
-        statusMessage_ = "RESEARCH QUEUED";
-    }
-    subject->productionQueue.push_back(item);
-    if (subject->productionQueue.size() == 1)
-        subject->productionRemaining = item.duration;
-    statusTime_ = 2.0f;
-    playInterfaceFeedback(
-        kInterfaceButtonSound);
+    const auto &options=researchOptions(*subject);
+    if (optionIndex>=options.size()) return true;
+    const auto buildingId=subject->spawnId;
+    const int owner=subject->player,technologyId=options[optionIndex];
+    localCommands_.enqueue([this,buildingId,owner,technologyId] {
+        executeResearchCommand(buildingId,owner,technologyId,false);
+    });
     return true;
 }
 
@@ -10095,8 +10047,55 @@ static int producerHistorySlot(int location) {
     }
 }
 
+template<class Costs>
+bool Game::payProductionCosts(int owner,const Costs &costs,bool feedback) {
+    for (const auto &cost:costs) {
+        if (!cost.flag || cost.type<0 || cost.amount<=0) continue;
+        if (resource(owner,cost.type)+0.001f<cost.amount) {
+            if (feedback) showResourceShortage(cost.type);
+            return false;
+        }
+    }
+    for (const auto &cost:costs)
+        if (cost.flag && cost.type>=0 && cost.amount>0) resources_[size_t(owner)][cost.type]-=cost.amount;
+    return true;
+}
+
+void Game::executeResearchCommand(uint32_t buildingId,int owner,int technologyId,bool computer) {
+    if (computer) pendingProduction_[size_t(owner)].erase(buildingId);
+    auto *building=findObject(buildingId);
+    if (!building || !building->active || !building->unit || building->player!=owner || building->underConstruction) return;
+    if (technologyId<0 || size_t(technologyId)>=assets_.dat().techs.size()) return;
+    const auto &technology=assets_.dat().techs[size_t(technologyId)];
+    if (computer) {
+        if (technology.locationId!=building->unit->id) return;
+    } else {
+        const auto &options=researchOptions(*building);
+        if (std::find(options.begin(),options.end(),technologyId)==options.end()) return;
+    }
+    if (building->productionQueue.size()>=5) {
+        if (!computer) showCannotDo(3088,"PRODUCTION QUEUE FULL");
+        return;
+    }
+    if (!technologyRequirementsMet(owner,technology)) {
+        if (!computer) showCannotDo(3062,technologyDisplayName(technologyId)+" IS LOCKED");
+        return;
+    }
+    if (!aiResearchAvailable(owner,technologyId) || !payProductionCosts(owner,researchCosts(owner,technology),!computer)) return;
+    ProductionItem item;
+    item.technologyId=technologyId;
+    item.duration=researchDuration(owner,technology);
+    building->productionQueue.push_back(item);
+    if (building->productionQueue.size()==1) building->productionRemaining=item.duration;
+    if (!computer) {
+        statusMessage_="RESEARCH QUEUED";
+        statusTime_=2.f;
+        playInterfaceFeedback(kInterfaceButtonSound);
+    }
+}
+
 void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId,bool computer) {
-    if (computer) pendingTraining_[size_t(owner)].erase(buildingId);
+    if (computer) pendingProduction_[size_t(owner)].erase(buildingId);
     Object *subject=findObject(buildingId);
     if (!subject || !subject->active || subject->player!=owner || subject->underConstruction) return;
     const dat::Unit *unit=nullptr;
@@ -10114,22 +10113,8 @@ void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId,boo
         if (!computer) showCannotDo(3088,"PRODUCTION QUEUE FULL");
         return;
     }
+    if (!payProductionCosts(owner,unitCosts(owner,*unit),!computer)) return;
     ProductionItem item;
-    for (const dat::ResourceCost &cost : unitCosts(owner,*unit)) {
-        if (!cost.flag || cost.type < 0 ||
-            cost.amount <= 0)
-            continue;
-        if (resource(owner, cost.type) + 0.001f <
-            cost.amount) {
-            if (!computer) showResourceShortage(cost.type);
-            return;
-        }
-    }
-    for (const dat::ResourceCost &cost : unitCosts(owner,*unit))
-        if (cost.flag && cost.type >= 0 &&
-            cost.amount > 0)
-            resources_[(size_t)owner][cost.type] -=
-                cost.amount;
     item.unit = unit;
     item.duration =
         unitTrainingTime(owner,*unit);
@@ -16348,7 +16333,7 @@ int Game::aiObjectCount(
 float Game::aiSpendableResource(int player,int type,bool withEscrow) const {
     float total=resource(player,type);
     if (type>=0 && type<4) {
-        for (const auto &pending:pendingTraining_[size_t(player)]) total-=pending.second[size_t(type)];
+        for (const auto &pending:pendingProduction_[size_t(player)]) total-=pending.second[size_t(type)];
         if (!withEscrow) total-=aiEscrow_[size_t(player)][size_t(type)];
     }
     return total;
@@ -16398,7 +16383,7 @@ Game::Object *Game::aiProducer(int player,int location) {
     for(auto &building:objects_) {
         if(!building.active || building.hidden || building.underConstruction || building.player!=player ||
            !building.unit || building.unit->type!=dat::UT_Building || building.unit->id!=location ||
-           !building.productionQueue.empty() || pendingTraining_[size_t(player)].count(building.spawnId))continue;
+           !building.productionQueue.empty() || pendingProduction_[size_t(player)].count(building.spawnId))continue;
         if(!first)first=&building;
         if(previous && previous->active && latest==previous)return &building;
         latest=&building;
@@ -16466,6 +16451,12 @@ void Game::snapBuildPositionForAi(const dat::Unit &unit,float &x,float &y) const
     snapBuildingPosition(unit,x,y);
 }
 
+template<class Costs>
+static void reserveAiProductionCosts(std::array<float,4> &reserved,const Costs &costs) {
+    for (const auto &cost:costs)
+        if (cost.flag && cost.type>=0 && cost.type<4 && cost.amount>0) reserved[size_t(cost.type)]+=cost.amount;
+}
+
 bool Game::aiTrain(
     int player, const dat::Unit &unit,const dat::Unit *queuedUnit) {
     if (!aiBaseUnitEnabled(player, unit.id) ||
@@ -16486,9 +16477,7 @@ bool Game::aiTrain(
     const auto &order=queuedUnit ? *queuedUnit : unit;
     const auto id=producer->spawnId;
     if (!localCommands_.enqueue([this,id,player,unitId=order.id] {executeTrainingCommand(id,player,unitId,true);})) return false;
-    auto &costs=pendingTraining_[size_t(player)][id];
-    for (const auto &cost:unitCosts(player,order))
-        if (cost.flag && cost.type>=0 && cost.type<4 && cost.amount>0) costs[size_t(cost.type)]+=cost.amount;
+    reserveAiProductionCosts(pendingProduction_[size_t(player)][id],unitCosts(player,order));
     return true;
 }
 
@@ -16499,23 +16488,9 @@ bool Game::aiResearch(
     if (!aiCanAfford(player,technology)) return false;
     Object *researcher=aiProducer(player,technology.locationId);
     if (!researcher) return false;
-    for (const auto &cost :
-         researchCosts(player,technology))
-        if (cost.flag && cost.type >= 0 &&
-            cost.amount > 0)
-            resources_[(size_t)player]
-                      [cost.type] -=
-                cost.amount;
-    ProductionItem item;
-    item.technologyId = technologyId;
-    item.duration =
-        researchDuration(player,technology);
-    researcher->productionQueue.push_back(
-        item);
-    if (researcher->productionQueue.size() ==
-        1)
-        researcher->productionRemaining =
-            item.duration;
+    const auto id=researcher->spawnId;
+    if (!localCommands_.enqueue([this,id,player,technologyId] {executeResearchCommand(id,player,technologyId,true);})) return false;
+    reserveAiProductionCosts(pendingProduction_[size_t(player)][id],researchCosts(player,technology));
     return true;
 }
 
@@ -20073,7 +20048,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     // shortcut: Other HUD/AI emitters remain direct until their opcode payloads are ported.
     localCommands_.drain();
     // The bounded command ring can overwrite a pending packet before the drain.
-    for (auto &pending:pendingTraining_) pending.clear();
+    for (auto &pending:pendingProduction_) pending.clear();
     refreshPowerFields();
 
     for (Object &object : objects_)
