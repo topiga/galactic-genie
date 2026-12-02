@@ -11940,3 +11940,27 @@ to its score, so P2 assigns worker 2114 to Bantha 2019. Galactic Genie now
 makes the same choice. A separate original-executable control counts three
 references during approach, two on entering the attack animation, one after
 the attack child is cancelled, and zero after the gather action is destroyed.
+
+### Depot return paths and obstruction registration
+
+Two original Windows runs exercise the same destination-hull entry search.
+On seed 2 at 4:51.487, worker 2124 returns carbon past tree 2069. The
+original local search visits the entry at (46.28537, 9.31463) after the
+corner at (46.8, 8.8). Removing that entry from the forward search sends
+the worker to (44.8, 10.8) and delays the 7.35917 carbon deposit by 750 ms.
+With the entry restored, the bank changes at 4:56.231. On seed 4, worker
+1986 uses (100.8, 79.2) and (101.56817, 79.60225) to round a tree beside
+the Command Center. P2 places its prefab at (109, 71) at 0:51.137.
+
+The seed 2 delivery at 5:33.423 provides an independent check on moving
+obstacles. Stock worker 2122 stands at (46.69951, 18.75867) when 1957
+requests its route. Substituting just that rectangle in the earlier native
+obstacle list removes an extra bend and reproduces both original waypoints.
+With newborn units registered as obstructions, 2122 reaches the position
+naturally and 1957 deposits its ten carbon on the recorded update.
+
+Local Windows logs for these checks are in
+`seed2-stock-opening335exterior-2026-12-02`,
+`arid-seed4-original-2026-12-02/seed4-607-depotqueue-69.log` and
+`seed2-stock-opening327depot-2026-12-02`. Original simulation times are
+independent of how fast the comparison runs on the host.
