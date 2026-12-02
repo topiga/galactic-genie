@@ -19669,8 +19669,29 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         o.animTime += animationDt;
     };
-    struct DeadCreation { const dat::Unit *unit; int owner; float x, y, amount; };
+    struct DeadCreation { const dat::Unit *unit; int owner; float x, y, amount, facing; };
     std::optional<DeadCreation> pendingDead;
+    const auto retireResource=[&](Object &source) {
+        const auto *dead=source.player==0 ? findUnit(0,source.unit->deadUnitId) : nullptr;
+        const auto *graphic=dead ? assets_.dat().graphic(dead->standingGraphic[0]) : nullptr;
+        const dat::ResourceStorage *lifetime=nullptr;
+        bool storageEffects=false;
+        if (dead) for (const auto &storage:dead->resourceStorages) {
+            if (storage.type<0) continue;
+            if (storage.flag==0) lifetime=&storage;
+            else storageEffects=true;
+        }
+        if (dead && !dead->hitPoints && !dead->undeadMode && dead->deadUnitId<0 && dead->dyingGraphic<0 &&
+            !storageEffects && lifetime && lifetime->type==12 && lifetime->amount>0.f && dead->resourceDecay>0.f && graphic) {
+            const bool staticDebris=dead->type==dat::UT_EyeCandy && graphic->sequenceType==6 &&
+                graphic->frameCount==1 && graphic->angleCount==1;
+            const bool decayingCorpse=dead->type==dat::UT_DeadFish && !dead->speed &&
+                graphic->sequenceType==11 && graphic->angleCount>1;
+            if (staticDebris || decayingCorpse)
+                pendingDead=DeadCreation{dead,source.player,source.x,source.y,lifetime->amount,source.facing};
+        }
+        killObject(source,false,!pendingDead);
+    };
     const auto updateObject = [&](size_t index) {
         Object &o = objects_[index];
         if (o.player!=player) return false;
@@ -19712,7 +19733,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             } else if (o.resourceDeathState == 5) {
                 if (o.resourceAmount <= 0.f) {
                     o.felled = true; // the death animation already finished
-                    killObject(o, false);
+                    retireResource(o);
                 } else if (o.unit->resourceDecay > 0.f) {
                     o.resourceAmount = std::max(0.f, float(double(o.resourceAmount) - double(dt)*o.unit->resourceDecay));
                 }
@@ -19862,35 +19883,23 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         o.pointMovement.retire();
         if (o.resourceDeathState == 2) {
             // Base constructor's zero-HP child enters3 on its first same-owner pass.
-            o.resourceDeathState = 3;
-            genieRandomDraw(legacyRandomState_); // flags4 still draws a facet with one angle
-            o.facing = 0.f;
+            // The animated controller consumes state 3 immediately if there is no dying graphic.
+            o.resourceDeathState=o.unit->type==dat::UT_DeadFish ? 5 : 3;
+            if (o.resourceDeathState==5) updateAnimation(o);
+            if (const auto *sprite=assets_.dat().graphic(o.unit->standingGraphic[0]);sprite && (sprite->sequenceType&4)) {
+                genieScenarioBaseFacetRandom(legacyRandomState_,sprite->sequenceType,sprite->angleCount);
+                o.facing=0.f;
+            }
             return false;
         }
-        if (o.resourceDeathState == 3) {
+        if (o.resourceDeathState==3 || o.resourceDeathState==5) {
+            if (o.resourceDeathState==5) updateAnimation(o);
             if (o.resourceAmount > 0.f) {
                 if (o.unit->resourceDecay > 0.f)
                     o.resourceAmount = std::max(0.f, float(double(o.resourceAmount) - double(dt)*o.unit->resourceDecay));
                 return false; // reaching zero does not advance death until the next update
             }
-            const dat::Unit *dead = o.player == 0 ? findUnit(0, o.unit->deadUnitId) : nullptr;
-            const dat::Graphic *graphic = dead ? assets_.dat().graphic(dead->standingGraphic[0]) : nullptr;
-            const dat::ResourceStorage *lifetime = nullptr;
-            bool storageEffects = false;
-            if (dead) for (const auto &storage : dead->resourceStorages) {
-                if (storage.type < 0) continue;
-                if (storage.flag == 0) lifetime = &storage; // original constructor keeps the last mode0 storage
-                else storageEffects = true;
-            }
-            // Verified base-factory family: single-facet static lifetime objects, not an ID-specific replacement.
-            const bool originalChild = dead && dead->type == dat::UT_EyeCandy && dead->hitPoints == 0 &&
-                !dead->undeadMode && dead->deadUnitId < 0 && dead->dyingGraphic < 0 &&
-                !storageEffects && lifetime && lifetime->type == 12 && lifetime->amount > 0.f &&
-                dead->resourceDecay > 0.f &&
-                graphic && graphic->sequenceType == 6 && graphic->frameCount == 1 && graphic->angleCount == 1;
-            if (originalChild) pendingDead = DeadCreation{dead,o.player,o.x,o.y,lifetime->amount};
-            // shortcut: Other dead-master families retain the native remains adapter until their factories are ported.
-            killObject(o, false, !originalChild);
+            retireResource(o);
             return false;
         }
         if (o.fellingPending && o.hitPoints < 1.f) {
@@ -20166,8 +20175,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (pendingDead) {
             const DeadCreation creation = *pendingDead;
             pendingDead.reset();
-            genieRandomDraw(legacyRandomState_);
-            Object *child = addObject(creation.unit,creation.owner,creation.x,creation.y,0.f,nextSpawnId_++);
+            const auto *sprite=assets_.dat().graphic(creation.unit->standingGraphic[0]);
+            genieScenarioBaseFacetRandom(legacyRandomState_,sprite->sequenceType,sprite->angleCount);
+            float facing=0.f;
+            if (creation.unit->type==dat::UT_DeadFish && (sprite->sequenceType&2) && sprite->angleCount>1) {
+                // 4a0940 chooses a heading before 4a1050 transfers the parent's facing.
+                genieRandomDraw(legacyRandomState_);
+                facing=creation.facing;
+            }
+            Object *child=addObject(creation.unit,creation.owner,creation.x,creation.y,facing,nextSpawnId_++);
             if (child) {
                 child->resourceType = 12;
                 child->resourceAmount = creation.amount;

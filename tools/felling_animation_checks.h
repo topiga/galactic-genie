@@ -135,6 +135,35 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
     depletion.update(1.f,{});
     check(!depletion.objectRegisteredForTesting(child),"Expired dead unit is removed by live-list finalization");
 
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=32;
+        scene.map.tiles.resize(32*32);
+        scene.nextUnitId=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.civilizations.fill(1);
+        swgb::Game field(assets);
+        check(field.initScenario(scene,&error),error.c_str());
+        const auto animal=field.spawnObjectForTesting(0,833,0,9.25f,11.75f);
+        check(animal && field.damageObjectForTesting(animal,100),"Slaughter a Gaia Bantha");
+        for (int tick=0;tick<30;++tick) field.update(.075f,{});
+        const float facing=field.objectFacing(animal);
+        field.setObjectResourceForTesting(animal,0.f);
+        field.update(.075f,{});
+        const auto bones=animal+1;
+        check(!field.objectActive(animal) && field.objectUnitId(bones)==834 &&
+              field.objectResourceAmount(bones)==300.f && field.objectFacing(bones)==facing &&
+              field.objectPosition(bones)==field.objectPosition(animal),
+              "A depleted Bantha leaves a new lifetime object at the original position and facing");
+        field.update(.075f,{});
+        check(std::abs(field.objectResourceAmount(bones)-299.925f)<.0001f,"The remains start decaying on the next update");
+        field.setObjectResourceForTesting(bones,.05f);
+        field.update(.075f,{});
+        check(field.objectActive(bones) && field.objectResourceAmount(bones)==0.f,"Remains spend their last lifetime before retirement");
+        field.update(.075f,{});
+        check(!field.objectActive(bones),"The exhausted remains retire");
+    }
+
     swgb::Game canceled(assets);
     check(canceled.init(7,96,&error,1,1),error.c_str());
     const auto interrupted=canceled.spawnObjectForTesting(1,83,1,27.f,40.5f);
