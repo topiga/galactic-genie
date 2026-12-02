@@ -12069,3 +12069,22 @@ direct approach differed by up to 1.95 tiles.
 With the recorded AI work budgets, `bae1888` matches both RNG states through
 5:48.434 (4,638 updates). The next difference is at 5:48.509. The local
 reference capture is `seed2-stock-opening348actors-2026-12-02`.
+
+### Local search expansion at the Command Center
+
+P2 woodcutter 1957’s depot trip isolates two different map-cell tests.
+At 6:04.875 the original planner searches for a route around the workers
+south of the Command Center. All 16 sampled building cells have map word
+`0x24304` and movement mask `0xf9`. The masked word is zero. The initial
+row scan (`0x4a9330`) also admits cells with bit `0x4000` set and a class
+other than `0x500` under mask `0x3f00`. The perimeter scan (`0x4a9880`,
+`0x4a9b10`) tests only the movement mask. Its wider area admits additional
+workers, but the building strip ends at the original search boundary.
+
+Commit `3648a5a` preserves that strip. The worker passes (45.808,16.050),
+heads for the west face at (44.8,12.8), and delivers ten carbon at
+6:09.611, on the same update as Clone Campaigns. The reduced gameplay
+regression reproduces both waypoints. The private recording
+`seed2-stock-night1957only-2026-12-02` matches all 4,860 canonical RNG
+checkpoints through 6:05.103. The later payment is independently recorded
+in `seed2-stock-opening371last-2026-12-02`.
