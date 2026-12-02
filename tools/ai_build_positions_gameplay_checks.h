@@ -403,16 +403,21 @@
         for (size_t i=0;i<herd.size();++i)
             herd[i]=game.spawnObjectForTesting(0,833,0,starts[i][1],32.f-starts[i][0]);
         check(game.issueExploreForTesting(scout,4,21,true),"Send the scout through the herd toward its regional goal");
-        bool tookCorner=false,scoutArrived=false;
+        bool tookCorner=false,tookTangent=false,scoutArrived=false;
         for (int step=0;step<75;++step) {
             game.update(.075f,{});
             const auto scoutPosition=game.objectPosition(scout);
             scoutArrived|=scoutPosition==std::array<float,2>{4.f,21.f};
-            for (const auto &animal:game.movingObjects()) if (animal.spawnId==herd[2])
-                tookCorner|=std::hypot(32.f-animal.waypointY-10.8f,animal.waypointX-2.799f)<.001f;
+            for (const auto &animal:game.movingObjects()) {
+                if (animal.spawnId==herd[2])
+                    tookCorner|=std::hypot(32.f-animal.waypointY-10.8f,animal.waypointX-2.799f)<.001f;
+                if (animal.spawnId==herd[6])
+                    tookTangent|=std::hypot(32.f-animal.waypointY-13.92408f,animal.waypointX-4.71390f)<.002f;
+            }
         }
         check(scoutArrived,"The scout reaches its original destination after rerouting through the moving herd");
         check(tookCorner,"A captured Bantha leaves the cluster around the nearest hull before a later blocked crossing");
+        check(tookTangent,"A herd animal leaving a moving peer's footprint replans its intermediate waypoint");
     }
     // Original flat 32x32 searches to a Command Center at (14,10), in original axes.
     {

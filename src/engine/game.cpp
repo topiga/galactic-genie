@@ -3344,6 +3344,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const bool gatherTravel=isGatherTravelPhase(mover.resourcePreparationState);
     if (!gatherTravel && mover.retainedRegionGoals.empty()) return false;
     const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
+    const bool herd=mover.herdMove==Object::HerdMove::Following;
     std::vector<uint32_t> contacts,overlap;
     for (auto index:mobileObjectIndices_) {
         auto &peer=objects_[index];
@@ -3354,7 +3355,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
         const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
         const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
-        if (!atEnd && !(scout && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
+        if (!atEnd && !((scout || herd) && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
         overlap.push_back(index);
         if (peer.lastWaypointMoveAt>mover.pathCreatedAt && !(scout && peer.waypointYieldTo==mover.spawnId))
             contacts.push_back(index);
@@ -3434,7 +3435,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         path=objectTileTurns(mover,*targetObject,previous,terminal);
         if (path.empty()) return false;
     } else {
-        if (!toFoundation && goal==target) {
+        if (!toFoundation && (goal==target || herd)) {
             const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
             const auto bounds=localObstacleBounds(mover,localPathTiles(start,end,mapSize_),true,0.f,targetObject,nullptr,contacts);
             // The local solver tries the tangent around a single obstruction before searching the hull.
