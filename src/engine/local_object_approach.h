@@ -94,7 +94,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     if (allowedStart==LocalApproachStart::Exterior && !(pointTarget && (openGoal || buriedApproach))) return {};
     // 4ab330 adds reachable entry points to the destination hull.
     auto goalExits=destination ? escapes(*destination,goal,start,false) : std::vector<std::vector<LocalPathPoint>>{};
-    if (destination && (origin || openGoal || buriedApproach)) {
+    if (destination) {
         auto &hull=polygons[*destination];
         for (const auto &route:goalExits) {
             const auto p=route.back();
@@ -136,7 +136,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     // When an actor blocks the direct approach to an occupied building tile, the forward
     // search stops at the first hull vertex within the movement child's work range.
     if (!pointTarget && coversGoal(targetBounds) && !covered && !openGoal && !clear(start,goal)) {
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},&target);
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},&target,nullptr,goalExits);
         if (!route.empty()) return {std::move(route),false};
     }
     if (goalExits.empty()) {

@@ -8,6 +8,18 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathRect depot{104,78,108,82};
+        const std::vector<LocalPathRect> crowd{{101,78,102,79},{101.77f,79,102.17f,79.4f},
+            {108.02f,81.09f,108.72f,81.79f},{103.59f,81.96f,104.29f,82.66f},
+            {106.12f,82,106.82f,82.7f},{107,81.97f,107.7f,82.67f}};
+        const auto route=localObjectApproachPath({100.74079f,78.5f},{106,80},
+            {98.2f,76.2f,108.8f,82.8f},.2f,crowd,depot,0,{depot});
+        check(route.path.size()==3 && route.path[0]==LocalPathPoint{100.8f,79.2f} &&
+              std::hypot(route.path[1][0]-101.57f,route.path[1][1]-79.6f)<.001f &&
+              route.path.back()==LocalPathPoint{106,80},
+              "A returning worker follows the destination hull entry around the blocking tree");
+    }
+    {
         // A herd crossing another animal leaves the first search window while circling the depot.
         const LocalPathPoint start{67.004814f,10.495237f},goal{67.5f,11.5f};
         const std::vector<LocalPathRect> crowd{actor(68.5f,10.5f,.5f),actor(65.5f,8.5f,.5f),
