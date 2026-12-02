@@ -22,6 +22,25 @@
         for(int type=0;type<4;++type)game.setResourceForTesting(2,type,1000);
     };
     {
+        reset();
+        const auto scout=game.spawnObjectForTesting(1,550,2,12,16);
+        const auto builder=game.spawnObjectForTesting(1,83,2,22,18);
+        const auto site=game.spawnFoundationForTesting(1,70,2,16,16,{builder});
+        check(site && !game.placementValidForTesting(1,70,16,16),
+              "An untouched prefab reserves the building site");
+        const auto canCross=[&] {
+            return game.segmentClearForTesting(scout,12,16,20,16) &&
+                   game.positionPassableForTesting(scout,16,16);
+        };
+        for (int step=0;step<220 && game.objectHitPoints(site)==1.f;++step) {
+            check(canCross(),"Scouts can cross the prefab until the builder's first work");
+            game.update(.075f,{});
+        }
+        check(game.objectHitPoints(site)>1.f && !game.segmentClearForTesting(scout,12,16,20,16) &&
+              !game.positionPassableForTesting(scout,16,16),
+              "The first construction work registers the prefab footprint for movement");
+    }
+    {
         auto field=scenario;
         field.units.clear();
         check(game.initScenario(field,&error),error.c_str());

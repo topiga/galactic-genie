@@ -1677,7 +1677,7 @@ bool Game::rmsStartPlacementValid(int owner,int id,float x,float y) const {
         obstacle.state=other.resourceDeathState?other.resourceDeathState:(other.underConstruction?0:2);
         obstacle.halfX=u.collisionSize[ax];obstacle.halfY=u.collisionSize[ay];obstacle.height=u.collisionSize[2];
         obstacle.speed=u.speed;obstacle.canBeBuiltOn=u.canBeBuiltOn!=0;
-        obstacle.pendingBuilding=other.underConstruction && other.constructionRemaining==other.constructionTotal;
+        obstacle.pendingBuilding=other.awaitingConstructionWork();
         obstacle.hasTile=other.x>=0 && other.y>=0 && other.x<mapSize_ && other.y<mapSize_;
         if(obstacle.hasTile)obstacle.terrainId=terrainAt(int(oy),mapSize_-1-int(ox));
         const bool blocks=id==109?genieStartCenterObstacle(obstacle,owner,allied(owner,other.player)&&allied(other.player,owner),0):
@@ -2521,7 +2521,7 @@ void Game::classifyObject(size_t index) {
         mobileObjectIndices_.push_back((uint32_t)index);
         return;
     }
-    if (obstructionUnit->obstructionType == 0)
+    if (obstructionUnit->obstructionType == 0 || object.awaitingConstructionWork())
         return;
     coarsePathGrids_.clear();
     staticObstructionIndices_.push_back((uint32_t)index);
@@ -4382,6 +4382,7 @@ bool Game::setConstructionProgressForTesting(
     if (!building ||
         !building->underConstruction)
         return false;
+    const bool pending=building->awaitingConstructionWork();
     progress = std::max(
         0.0f, std::min(0.999f, progress));
     building->constructionRemaining =
@@ -4390,6 +4391,7 @@ bool Game::setConstructionProgressForTesting(
     building->hitPoints = std::max(
         1.0f,
         building->maxHitPoints * progress);
+    if (pending!=building->awaitingConstructionWork()) rebuildAdjacency();
     return true;
 }
 
@@ -9289,6 +9291,7 @@ void Game::updateGathering(Object &worker, float dt) {
             resource->constructionRemaining = resource->constructionTotal;
             resource->hitPoints = 1.0f;
             resource->resourceAmount = 0.0f;
+            rebuildAdjacency();
             resource->farmStage = -1; // repaint the build terrain
             syncFarmTerrain(*resource);
             setGatherTarget(worker, 0);
@@ -10993,7 +10996,9 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
             work = std::min(building.constructionRemaining, work * share);
         }
         const float remainingBeforeWork = building.constructionRemaining;
+        const bool firstWork=building.awaitingConstructionWork();
         building.constructionRemaining -= work;
+        if (firstWork && !building.awaitingConstructionWork()) rebuildAdjacency();
         const float earnedHealth = building.maxHitPoints * work
             / std::max(0.001f, building.constructionTotal);
         building.hitPoints = std::min(building.maxHitPoints, building.hitPoints + earnedHealth);
@@ -13915,9 +13920,7 @@ bool Game::positionPassable(
                 }
     }
     if (air) return true;
-    // Placing a building: gates occupy their full closed footprint even when
-    // open (open gates drop out of the obstruction grid), so nothing can be
-    // built through them.
+    // Open gates and untouched foundations reserve their sites before they block movement.
     if (object.unit && object.unit->type == dat::UT_Building && !object.gate) {
         const float ownX =
             placingBuilding
@@ -13932,7 +13935,9 @@ bool Game::positionPassable(
                       0.05f,
                       object.unit->collisionSize[1]);
         for (const Object &other : objects_) {
-            if (!other.active || other.hidden || !other.gate || &other == &object) continue;
+            if (!other.active || other.hidden || &other==&object) continue;
+            if (!other.gate && !(placingBuilding && other.awaitingConstructionWork() &&
+                                 other.unit->obstructionType!=0)) continue;
             if (placementIgnore_ &&
                 std::find(placementIgnore_->begin(), placementIgnore_->end(), &other) !=
                     placementIgnore_->end())
@@ -13941,7 +13946,7 @@ bool Game::positionPassable(
             const float extentX = std::max(0.05f, footprint->collisionSize[0]) + ownX - 0.01f;
             const float extentY = std::max(0.05f, footprint->collisionSize[1]) + ownY - 0.01f;
             if (std::abs(x - other.x) < extentX && std::abs(y - other.y) < extentY) {
-                if (failure) *failure = 3;
+                if (failure) *failure = other.gate ? 3 : 4;
                 return false;
             }
         }

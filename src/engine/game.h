@@ -1193,6 +1193,9 @@ private:
         float productionRemaining = 0;
         bool productionPopulationBlocked = false;
         float constructionRemaining = 0;
+        bool awaitingConstructionWork() const {
+            return underConstruction && constructionRemaining==constructionTotal;
+        }
         float constructionTotal = 0;
         uint32_t constructionBuilderId = 0;
         bool builderPathPending = false;
