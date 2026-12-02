@@ -12008,8 +12008,13 @@ states on all 4,707 updates. Worker positions are in
 
 With the recorded Windows AI work budget, native commit `30ace66` matches
 4,636 consecutive original world and CRT random-state pairs through 5:48.284.
-The next update, ending at 5:48.359, differs. Builder 2142 already takes a
-different route by 5:35.149. Its largest per-axis position difference across
+On the next update, ending at 5:48.359, stock P2 worker 2120 publishes
+standing graphic 7041 and consumes two draws. The native worker reaches its
+remembered destination on the same preceding update and already shows 7041,
+but omits both draws. The actor calls are in
+`seed2-stock-opening371last-2026-12-02`.
+
+Builder 2142 already takes a different route by 5:35.149. Its largest per-axis position difference across
 179 original samples through 5:48.434 is 1.95 tiles.
 
 ### Returning to a depleted carcass
