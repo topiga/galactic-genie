@@ -76,6 +76,23 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "Tree attack installs its strike sprite on the following update");
     }
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto cutter=game.spawnObjectForTesting(1,83,1,15.5f,19.5f);
+        const auto tree=game.spawnObjectForTesting(0,350,0,9.5f,16.5f);
+        check(game.spawnObjectForTesting(1,109,1,13.f,17.f) && game.issueGatherForTesting(cutter,tree),
+              "Order a worker to cut a tree across the Command Center");
+        float nearest=100.f;
+        for (int tick=0;tick<150 && game.objectGraphicForTesting(cutter)!=7245;++tick) {
+            game.update(.075f,{});
+            const auto at=game.objectPosition(cutter);
+            nearest=std::min(nearest,std::hypot(at[0]-10.8f,at[1]-19.2f));
+        }
+        const auto contact=game.objectPosition(cutter);
+        check(nearest<.0001f && game.objectGraphicForTesting(cutter)==7245 &&
+              std::hypot(contact[0]-9.8623f,contact[1]-17.2523f)<.025f,
+              "The cutter rounds the original depot corner and strikes the near tree face");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
     const auto bantha=game.spawnObjectForTesting(1,833,1,21.f,16.f);
     check(shepherd && bantha && game.issueGatherForTesting(shepherd,bantha),"Assign shepherd at melee contact");

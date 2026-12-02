@@ -78,6 +78,7 @@ constexpr uint8_t kCarcassRegionApproach = 13;
 constexpr uint8_t kGatherDeliveryApproach = 14;
 constexpr uint8_t kGatherReturnPending = 15;
 constexpr uint8_t kGatherReturnApproach = 16;
+constexpr uint8_t kFellingLocalApproach = 17;
 constexpr uint8_t kPostFellingMovePending = 5;
 constexpr uint8_t kPostFellingStepPending = 8;
 constexpr uint8_t kSequenceAnimated = 0x1;
@@ -8887,7 +8888,8 @@ void Game::updateGathering(Object &worker, float dt) {
                    0.25f, task->workRange)
              : 0.35f;
     const bool followsFellingRoute = worker.resourcePreparationState == kFellingDirectApproach ||
-        worker.resourcePreparationState == kFellingCornerApproach;
+        worker.resourcePreparationState == kFellingCornerApproach ||
+        worker.resourcePreparationState == kFellingLocalApproach;
     if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId)
         return;
     if (followsFellingRoute) worker.resourcePreparationState = 0;
@@ -8958,6 +8960,7 @@ void Game::updateGathering(Object &worker, float dt) {
                     motion.destination = {mapSize_-resource->y,resource->x};
                     return;
                 }
+                if (beginGatherContactApproach(worker,*resource,kFellingLocalApproach,0.f,false)) return;
             }
         }
         if (ownedLivestock && worker.resourcePreparationState!=12) {
@@ -17943,7 +17946,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
-        const bool gatherApproach=o.resourcePreparationState==kGatherDeliveryApproach ||
+        const bool gatherApproach=o.resourcePreparationState==kFellingLocalApproach ||
+            o.resourcePreparationState==kGatherDeliveryApproach ||
             o.resourcePreparationState==kGatherReturnApproach;
         const bool gatherContact=buildingRegion || gatherApproach;
         const bool footprintContact=herdContact || o.resourcePreparationState==kCarcassRegionApproach;
@@ -19162,6 +19166,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.pathCreatedAt==gameTime_) return false;
         const bool gatherWalk=o.state==State::Walk &&
             (o.resourcePreparationState==kFellingDirectApproach || o.resourcePreparationState==kFellingCornerApproach ||
+             o.resourcePreparationState==kFellingLocalApproach ||
              o.resourcePreparationState==kCarcassRegionApproach || o.resourcePreparationState==kGatherReturnApproach);
         const int walkingGraphic = (approachingFoundation || herdWalking || gatherWalk) ? objectGraphic(o,*o.unit) : -1;
         const bool finished = updateMovement(o,livestock!=nullptr);
