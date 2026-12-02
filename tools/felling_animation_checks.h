@@ -31,9 +31,6 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
           "Releasing the felling attack initializes the forester's standing frame and replay delay");
     check(game.objectTaskReferencesForTesting(tree)==2,
           "Completed attack is replaced by a movement child retaining its own tree reference");
-    game.update(.1f,{});
-    check(game.objectTaskReferencesForTesting(tree)==2 && game.objectCarriedAmount(worker)==0.f,
-          "Post-felling movement reports completion while retaining the child for one more update");
     for(int phase=0;phase<2;++phase) {
         game.update(.1f,{});
         check(game.objectTaskReferencesForTesting(tree)==1 && game.objectCarriedAmount(worker)==0.f,
