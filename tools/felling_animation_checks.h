@@ -4,7 +4,14 @@
 
 static void fellingAnimationChecks(swgb::Assets &assets) {
     swgb::Game game(assets);std::string error;
-    check(game.init(7,96,&error,1,1),error.c_str());
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=96;
+    scene.map.tiles.resize(96*96);
+    scene.nextUnitId=1;
+    scene.players[0].active=scene.players[0].human=true;
+    scene.players[0].civilization=1;
+    scene.civilizations.fill(1);
+    check(game.initScenario(scene,&error),error.c_str());
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
     const auto tree=game.spawnObjectForTesting(0,349,0,27.5f,40.5f);
     check(worker && tree && game.objectHitPoints(tree)==50.f &&
@@ -21,7 +28,10 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
             check(game.objectHitPoints(tree)==50.f,"Pause freezes felling animation and damage");
         }
     }
-    game.seedLegacyRandomForTesting(20475);
+    // Stock world seed 20475 advances once before this isolated release/update.
+    uint32_t releaseSeed=20475;
+    swgb::genieRandomDraw(releaseSeed);
+    game.seedLegacyRandomForTesting(releaseSeed);
     game.update(.1f,{});
     check(game.objectFelled(tree) && game.objectActive(tree),
           "Target owner admits felling on its next update without deleting the resource");
