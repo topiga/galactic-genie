@@ -2923,6 +2923,26 @@ void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
         if (!attempts) return;
         --attempts;
     }
+    if (requestPath && !scout.retainedRegionGoals.empty()) {
+        const auto goal=scout.retainedRegionGoals.front();
+        if (goal==scout.path[scout.pathIndex] && std::hypot(goal[0]-scout.x,goal[1]-scout.y)>10.f) {
+            const auto tilePath=exploreTileLeg(scout,{scout.x,scout.y},goal);
+            if (tilePath.empty()) {
+                scout.path.clear();
+                scout.pathIndex=0;
+                scout.moveGoalActive=false;
+                scout.explorationChild.fail();
+                return;
+            }
+            if (scout.pathIndex+1==scout.path.size()) {
+                scout.targetX=tilePath.back()[0];
+                scout.targetY=tilePath.back()[1];
+            }
+            auto it=scout.path.erase(scout.path.begin()+scout.pathIndex);
+            scout.path.insert(it,tilePath.begin(),tilePath.end());
+            return;
+        }
+    }
     auto &to=scout.path[scout.pathIndex];
     if (std::hypot(to[0]-scout.x,to[1]-scout.y)>10.f) return;
     const auto *peer=unitBlockerAt(scout,to[0],to[1]);
@@ -2966,6 +2986,8 @@ void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
     }
     if (!route.empty()) {
         for (auto &point:route) point={point[1],mapSize_-point[0]};
+        if (!scout.retainedRegionGoals.empty() && scout.retainedRegionGoals.front()==to)
+            scout.retainedRegionGoals.front()=route.back();
         to=route.back();
         scout.path.insert(scout.path.begin()+scout.pathIndex,route.begin(),route.end()-1);
         return;
@@ -2987,6 +3009,21 @@ std::unordered_set<int> Game::occupiedPathTiles(const Object &mover) const {
     return occupied;
 }
 
+std::vector<std::array<float,2>> Game::exploreTileLeg(Object &scout,std::array<float,2> from,
+                                                       std::array<float,2> to) {
+    const auto occupied=occupiedPathTiles(scout);
+    const auto turns=tilePointRoute(coarsePathGrid(scout),int(mapSize_-from[1]),int(from[0]),
+        int(mapSize_-to[1]),int(to[0]),[&](int x,int y){return occupied.count(x*mapSize_+y)!=0;});
+    std::vector<std::array<float,2>> route;
+    for (const auto tile:turns) {
+        const std::array<float,2> next{tile[1]+.5f,mapSize_-tile[0]-.5f};
+        if (!segmentClear(scout,from[0],from[1],next[0],next[1])) return {};
+        route.push_back(next);
+        from=next;
+    }
+    return route;
+}
+
 bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal) {
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
@@ -3005,12 +3042,18 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
         pruneCoarsePath(scout,coarse);
     }
     std::vector<Point> result;
-    std::optional<std::unordered_set<int>> occupied;
     Point from=coarse.front();
     for (size_t i=1;i<coarse.size();++i) {
         const Point to=coarse[i];
-        // 4a4d55 dispatches each retained leg by its own length.
-        if (std::hypot(to[0]-from[0],to[1]-from[1])<=10.f) {
+        // 4a4d55 reads occupied tiles for a long leg only when its region is reached.
+        const bool longLeg=std::hypot(to[0]-from[0],to[1]-from[1])>10.f;
+        if (i>1 && longLeg) {
+            if (blockedGoal && i+1==coarse.size()) return false;
+            result.push_back(to);
+            from=to;
+            continue;
+        }
+        if (!longLeg) {
             const bool blockedEnd=blockedGoal && i+1==coarse.size();
             if (!blockedEnd) {
                 if (segmentClear(scout,from[0],from[1],to[0],to[1],nullptr,nullptr,SegmentBounds::Local)) {
@@ -3075,16 +3118,10 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
         }
         if (blockedGoal && i+1==coarse.size()) return false;
         // A failed short search falls through to the same tile solver as a long leg.
-        if (!occupied) occupied=occupiedPathTiles(scout);
-        const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),int(mapSize_-to[1]),int(to[0]),
-            [&](int x,int y){return occupied->count(x*mapSize_+y)!=0;});
+        const auto turns=exploreTileLeg(scout,from,to);
         if (turns.empty()) return false;
-        for (const auto tile:turns) {
-            const Point next{tile[1]+.5f,mapSize_-tile[0]-.5f};
-            if (!segmentClear(scout,from[0],from[1],next[0],next[1])) return false;
-            result.push_back(next);
-            from=next;
-        }
+        result.insert(result.end(),turns.begin(),turns.end());
+        from=turns.back();
     }
     if (result.empty()) return false;
     scout.retainedRegionGoals.assign(coarse.begin()+1,coarse.end());
@@ -18692,6 +18729,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                             o.explorationContactEnd=0;
                         }
                         refineExploreWaypoint(o,enteredRegion);
+                        if (!o.moveGoalActive) return false;
                     }
                     if (o.pathIndex >= o.path.size()) {
                         if (herdContact && o.regionRetryAt>=0.f) {

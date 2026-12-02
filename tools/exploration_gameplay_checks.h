@@ -440,6 +440,26 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(bypass && corner && partial,"Scout clears the ore face and approaches the blocked point along its hull");
     }
+    for (bool vacated : {false,true}) {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        field.spawnObjectForTesting(1,109,1,24,32);
+        const auto scout=field.spawnObjectForTesting(1,550,1,4,50);
+        const auto worker=field.spawnObjectForTesting(1,83,1,40.5f,19.5f);
+        check(field.issueExploreForTesting(scout,54,16,true),"Send scout past the Command Center");
+        bool detoured=false,clearTurn=false,arrived=false;
+        for (int tick=0;tick<450 && !arrived;++tick) {
+            if (vacated && tick==2)
+                check(field.moveObjectForTesting(worker,4,5),"Clear the worker from the scout's later tile search");
+            field.update(.075f,{});
+            const auto pose=field.objectPosition(scout);
+            detoured|=pose==std::array<float,2>{40.5f,20.5f};
+            clearTurn|=pose==std::array<float,2>{45.5f,15.5f};
+            arrived=pose==std::array<float,2>{54.5f,15.5f};
+        }
+        check(arrived && clearTurn==vacated && detoured!=vacated,
+              "The scout chooses the next tile route using the occupants present on entering the region");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;
