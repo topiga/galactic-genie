@@ -10052,7 +10052,14 @@ void Game::updateGathering(Object &worker, float dt) {
             if (halfX > 0.f && halfY > 0.f) {
                 const float scale = std::max({1.f, std::abs(dx) / halfX, std::abs(dy) / halfY});
                 const float x = resource->x + dx / scale, y = resource->y + dy / scale;
-                if (segmentClear(worker, worker.x, worker.y, x, y) && issueMove(worker, x, y)) {
+                const bool direct=segmentClear(worker,worker.x,worker.y,x,y);
+                std::vector<LocalPathPoint> regional;
+                if (!direct || std::hypot(dx,dy)>10.f)
+                    regional=objectRegionWaypoints(worker,*resource,0.f,true);
+                // 4a47b0 refines a distant clipped region endpoint with a tile search.
+                const bool tileApproach=regional.size()==2 && regional.back()!=LocalPathPoint{resource->x,resource->y} &&
+                    std::hypot(regional.back()[0]-worker.x,regional.back()[1]-worker.y)>10.f;
+                if (direct && !tileApproach && issueMove(worker, x, y)) {
                     worker.pathGoalId = resource->spawnId;
                     worker.pathGoalClearance = workRange;
                     worker.resourcePreparationState = kFellingDirectApproach;
@@ -10067,8 +10074,8 @@ void Game::updateGathering(Object &worker, float dt) {
                     motion.destination = {mapSize_-resource->y,resource->x};
                     return;
                 }
-                auto regional=objectRegionWaypoints(worker,*resource,0.f,true);
-                if (regional.size()>2) {
+                if (direct && regional.empty()) regional=objectRegionWaypoints(worker,*resource,0.f,true);
+                if (regional.size()>2 || tileApproach) {
                     prepareMove(worker,resource->x,resource->y,resource,0.f);
                     worker.retainedRegionGoals.assign(regional.begin()+1,regional.end());
                     if (refineTargetRegionLeg(worker,*resource,{worker.x,worker.y})) {

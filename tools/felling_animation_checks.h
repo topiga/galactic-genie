@@ -290,6 +290,16 @@ static void fellingApproachChecks(swgb::Assets &assets) {
     swgb::Game game(assets);
     std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
+    const auto forester=game.spawnObjectForTesting(1,83,1,15.5f,19.5f);
+    const auto forestEdge=game.spawnObjectForTesting(0,217,0,26.5f,28.5f);
+    for (int x=0;x<4;++x) for (int y=-3;y<=3;++y)
+        if (x || y) game.spawnObjectForTesting(0,217,0,26.5f+x,28.5f+y);
+    check(game.issueGatherForTesting(forester,forestEdge),"Order a long approach to the forest edge");
+    for (int tick=0;tick<101;++tick) game.update(.075f,{});
+    const auto forestApproach=game.objectPosition(forester);
+    check(std::abs(forestApproach[0]-19.7427f)<.002f && std::abs(forestApproach[1]-23.7427f)<.002f,
+          "The forester follows the tile route to the clipped forest waypoint");
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto westWorker=game.spawnObjectForTesting(1,83,1,20.5f,20.5f);
     const auto eastTree=game.spawnObjectForTesting(0,350,0,21.5f,20.5f);
     check(game.issueGatherForTesting(westWorker,eastTree),"Approach a standing tree from one tile west");
