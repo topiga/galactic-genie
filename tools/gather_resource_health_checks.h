@@ -11,6 +11,27 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     scenario.players[0].civilization=1;
     swgb::Game game(assets);
     std::string error;
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,32.f-x);
+        };
+        const auto prey=place(833,8.6217f,18.3677f);
+        game.damageObjectForTesting(prey,100);
+        game.update(.075f,{});
+        place(109,10.f,16.f);
+        place(833,10.f,13.6442f);
+        place(833,7.6901f,16.2310f);
+        place(833,12.4010f,16.5409f);
+        place(833,9.5304f,18.3489f);
+        const auto hunter=place(293,11.2348f,13.7482f);
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(hunter,prey),"Hunter takes the regional route back to the carcass");
+        for (int step=0;step<30;++step) game.update(.075f,{});
+        const auto position=game.objectPosition(hunter);
+        check(std::abs(32.f-position[1]-12.2f)<.001f && position[0]>14.4f,
+              "The hunter follows the depot edge when a widened regional search remains blocked");
+    }
     for (float homeX : {8.f, 17.f, 0.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");
