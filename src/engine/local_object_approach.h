@@ -9,18 +9,24 @@ enum class LocalApproachStart { Any, Exterior };
 
 // 4aaea9 queries the point with flag 0x20. A registered rectangle within
 // half the mover's radius becomes the range target of the exterior search.
+inline const LocalPathRect *localPointRangeObstacle(LocalPathPoint goal,float radius,
+                                                     const std::vector<LocalPathRect> &bounds) {
+    const float margin=radius*.5f;
+    for (const auto &box:bounds) {
+        if (goal[0]>=box[0]-margin && goal[0]<=box[2]+margin &&
+            goal[1]>=box[1]-margin && goal[1]<=box[3]+margin) return &box;
+    }
+    return nullptr;
+}
+
 inline bool localPointStartsInTargetRange(LocalPathPoint start, LocalPathPoint goal,
         float radius,float range,const std::vector<LocalPathRect> &bounds) {
-    const float margin=radius*.5f;
-    for (const auto &b:bounds) {
-        if (goal[0]<b[0]-margin || goal[0]>b[2]+margin ||
-            goal[1]<b[1]-margin || goal[1]>b[3]+margin) continue;
-        const float dx=std::max({0.f,b[0]-start[0],start[0]-b[2]});
-        const float dy=std::max({0.f,b[1]-start[1],start[1]-b[3]});
-        // Starts inside the expanded rectangle run the interior search first.
-        return (dx>radius || dy>radius) && std::hypot(dx,dy)<=radius+range+.0001f;
-    }
-    return false;
+    const auto *box=localPointRangeObstacle(goal,radius,bounds);
+    if (!box) return false;
+    const float dx=std::max({0.f,(*box)[0]-start[0],start[0]-(*box)[2]});
+    const float dy=std::max({0.f,(*box)[1]-start[1],start[1]-(*box)[3]});
+    // Starts inside the expanded rectangle run the interior search first.
+    return (dx>radius || dy>radius) && std::hypot(dx,dy)<=radius+range+.0001f;
 }
 
 // 4abe40 searches a connected obstacle hull containing both the mover and its
@@ -108,7 +114,12 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (exits.empty()) return interior;
         // 4abbef compares the closest exterior node with the interior search's partial endpoint.
         const auto *best=interior.partial ? &interior.path.back() : nullptr;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target,best,goalExits,nullptr,goalInsideObject);
+        auto exteriorTarget=target;
+        if (pointTarget && range>0.f) {
+            if (const auto *box=localPointRangeObstacle(goal,moverRadius,bounds))
+                exteriorTarget.bounds=*box;
+        }
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,nullptr,goalInsideObject);
         if (route.empty()) return interior;
         return {std::move(route),false};
     }

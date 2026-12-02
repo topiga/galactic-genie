@@ -131,6 +131,32 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
               field.tacticalMovementStateForTesting(walker)==1,
               "The animal completes its return on the same update as Clone Campaigns");
     }
+    for (bool mirror:{false,true}) {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        // Original-space positions from the two occupied hulls, reflected as a second control.
+        const auto nativeY=[&](float x){return mirror ? 12.f+x : 32.f-x;};
+        field.spawnObjectForTesting(0,1249,0,12.521606f,nativeY(11.663572f));
+        field.spawnObjectForTesting(0,1249,0,9.517654f,nativeY(10.685797f));
+        const auto walker=field.spawnObjectForTesting(0,1249,0,12.611153f,nativeY(10.765263f));
+        check(field.queueTacticalMoveForTesting(walker,9.611153f,nativeY(10.765263f),.5f),
+              "Order an animal through its origin hull toward an occupied point");
+        for (int tick=0;tick<6 && field.tacticalMovementStateForTesting(walker)!=4;++tick)
+            field.update(.075f,{});
+        bool turned=false;
+        for (int tick=0;tick<45 && field.tacticalMovementStateForTesting(walker)==4;++tick) {
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker)
+                turned|=std::hypot(m.waypointX-11.521606f,m.waypointY-nativeY(10.662572f))<.001f;
+            field.update(.075f,{});
+        }
+        const auto end=field.objectPosition(walker);
+        check(turned && field.tacticalMovementStateForTesting(walker)==1 &&
+              std::hypot(end[0]-10.517654f,end[1]-nativeY(11.685797f))<.001f,
+              "The animal reaches the occupied footprint's corner and finishes on its corrected waypoint");
+    }
     {
         swgb::Game field(assets);
         std::string error;

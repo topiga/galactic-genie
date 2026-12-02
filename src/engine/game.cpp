@@ -18856,9 +18856,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
-            const bool gatherEndpoint=gatherContact && o.pathIndex+1==o.path.size() &&
+            const bool resolvedEndpoint=(gatherContact || o.tacticalMovement.rangePath) && o.pathIndex+1==o.path.size() &&
                 waypoint!=std::array<float,2>{o.targetX,o.targetY};
-            const bool correctedLeg=exploreLeg || gatherEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
+            const bool correctedLeg=exploreLeg || resolvedEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
                 o.constructionTargetId || o.tacticalMovement.rangePath || o.tacticalMovement.bypassPeer) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
@@ -19356,7 +19356,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 // A sole target hit after crossing a local turn commits the corrected
                 // waypoint before the movement child reports completion (4a63f0).
-                if (markExplorePoint && ((nextHitsTarget && o.pathIndex+1<o.path.size()) || (gatherEndpoint && gatherArrived)))
+                if (markExplorePoint && ((nextHitsTarget && o.pathIndex+1<o.path.size()) || (resolvedEndpoint && gatherArrived)))
                     setMovementPosition(o,waypoint[0],waypoint[1]);
                 if (gatherArrived) o.pathIndex=o.path.size()-1;
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||

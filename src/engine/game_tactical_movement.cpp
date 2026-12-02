@@ -56,6 +56,10 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
             object.pathIndex+1>=object.path.size() &&
             object.path.back()[0]==action.destinationX && object.path.back()[1]==action.destinationY;
         if(geniePointPathSpacingArrival(false,terminalPointPath || action.rangePath,0,0,action.range,distance))return 2;
+        // A terminal local path has no parent record to resume (4a4460).
+        if (action.rangePath && object.state==State::Idle && object.pathIndex>=object.path.size() &&
+            !object.path.empty() && object.path.back()==std::array<float,2>{object.x,object.y})
+            return 2;
         if(object.pointMovement.status==GenieMovementStatus::Completed ||
            (object.state==State::Idle && object.pathIndex>=object.path.size()))
             return distance<=action.range?2:1;
