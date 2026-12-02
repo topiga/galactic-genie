@@ -68,6 +68,9 @@ static void unitCostChecks(swgb::Assets &assets) {
     check(game.loadAiSourceForTesting(1,"discount-purchase",
           "(defrule (true) => (train UNIT-WORKER) (disable-self))",{},&error),error.c_str());
     game.update(0,{});
+    check(game.resource(1,0)==food && game.productionQueueSizeForTesting(game.commandCenterId(1))==0,
+          "The AI reserves the discounted worker before the next local command drain");
+    game.update(0,{});
     check(game.productionQueueSizeForTesting(game.commandCenterId(1))==1 &&
           game.resource(1,0)==food-25,"AI purchase pays modified worker cost through the real queue");
     auto faster=effect(5,13,2);

@@ -72,8 +72,11 @@ static void rmsSessionStartChecks(swgb::Assets &assets) {
               game.resource(player,0)==201,"AI is loaded after initialization without evaluating during construction");
     game.update(0,{});
     for(int player=2;player<=3;++player)
+        check(game.resource(player,0)==201,"AI activation reserves training before charging either player");
+    game.update(0,{});
+    for(int player=2;player<=3;++player)
         check(game.aiGoalForTesting(player,901)==1 && game.aiGoalForTesting(player,902)==1 &&
-              game.resource(player,0)==151,"First AI evaluation observes initialized age/funds and pays for one worker");
+              game.resource(player,0)==151,"The accepted starting orders charge each player for one worker at dispatch");
     const auto objectCount=game.activeObjectCount();
     const auto valid=options;
     for(int invalid=0;invalid<5;++invalid) {
@@ -93,8 +96,10 @@ static void rmsSessionStartChecks(swgb::Assets &assets) {
     check(game.aiGoalForTesting(2,903)==0 && game.resource(2,0)==201,
           "Higher-age research completes before AI activation without charging starting food");
     game.update(0,{});
-    check(game.aiGoalForTesting(2,901)==0 && game.aiGoalForTesting(2,903)==1 && game.resource(2,0)==151,
+    check(game.aiGoalForTesting(2,901)==0 && game.aiGoalForTesting(2,903)==1 && game.resource(2,0)==201,
           "First AI pass observes the selected starting age and initialized funds");
+    game.update(0,{});
+    check(game.resource(2,0)==151,"Higher-age worker payment occurs at command dispatch");
     options=valid;options.aiScripts[1]="RandomGame.per";rng=1;
     check(game.initRmsSession(script,{},32,rng,{6,1,6},options,&error),error.c_str());
     check(game.aiRuleCountForTesting(2)>3 && game.aiRuleCountForTesting(3)==3 && game.aiGoalForTesting(3,901)==0,

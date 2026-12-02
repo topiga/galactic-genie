@@ -453,6 +453,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     powerTiles_.clear();
     commodityRates_ = {1.f,1.f,1.3f};
     commodityDemand_ = {};
+    pendingTraining_ = {};
     aiEscrow_ = {};
     aiEscrowPercent_ = {};
     techGeneration_++;
@@ -1210,6 +1211,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     powerTiles_.clear();
     commodityRates_ = {1.f,1.f,1.3f};
     commodityDemand_ = {};
+    pendingTraining_ = {};
     aiEscrow_ = {};
     aiEscrowPercent_ = {};
     techGeneration_++;
@@ -10093,15 +10095,25 @@ static int producerHistorySlot(int location) {
     }
 }
 
-void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId) {
+void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId,bool computer) {
+    if (computer) pendingTraining_[size_t(owner)].erase(buildingId);
     Object *subject=findObject(buildingId);
     if (!subject || !subject->active || subject->player!=owner || subject->underConstruction) return;
-    const auto options=productionOptions(*subject);
-    const auto found=std::find_if(options.begin(),options.end(),[unitId](const dat::Unit *unit){return unit->id==unitId;});
-    if (found==options.end()) return;
-    const dat::Unit *unit=*found;
-    if (unit->cls==7) {queueFarmReseed(*subject,*unit);return;}
-    if (subject->productionQueue.size()>=5) {showCannotDo(3088,"PRODUCTION QUEUE FULL");return;}
+    const dat::Unit *unit=nullptr;
+    if (computer) {
+        unit=effectiveUnitForPlayer(owner,findUnit(civilizationForPlayer(owner),unitId));
+        if (!unit || unit->trainLocationId!=subject->unit->id) return;
+    } else {
+        const auto options=productionOptions(*subject);
+        const auto found=std::find_if(options.begin(),options.end(),[unitId](const dat::Unit *u){return u->id==unitId;});
+        if (found==options.end()) return;
+        unit=*found;
+        if (unit->cls==7) {queueFarmReseed(*subject,*unit);return;}
+    }
+    if (subject->productionQueue.size()>=5) {
+        if (!computer) showCannotDo(3088,"PRODUCTION QUEUE FULL");
+        return;
+    }
     ProductionItem item;
     for (const dat::ResourceCost &cost : unitCosts(owner,*unit)) {
         if (!cost.flag || cost.type < 0 ||
@@ -10109,7 +10121,7 @@ void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId) {
             continue;
         if (resource(owner, cost.type) + 0.001f <
             cost.amount) {
-            showResourceShortage(cost.type);
+            if (!computer) showResourceShortage(cost.type);
             return;
         }
     }
@@ -10121,10 +10133,11 @@ void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId) {
     item.unit = unit;
     item.duration =
         unitTrainingTime(owner,*unit);
-    statusMessage_ = "UNIT QUEUED";
     subject->productionQueue.push_back(item);
     aiPlayers_[owner].lastTrainingProducer[producerHistorySlot(subject->unit->id)]=buildingId;
     if (subject->productionQueue.size()==1) subject->productionRemaining=item.duration;
+    if (computer) return;
+    statusMessage_="UNIT QUEUED";
     statusTime_=2.f;
     playInterfaceFeedback(kInterfaceButtonSound);
 }
@@ -16333,10 +16346,12 @@ int Game::aiObjectCount(
 }
 
 float Game::aiSpendableResource(int player,int type,bool withEscrow) const {
-    const float total=resource(player,type);
-    // Orders debit synchronously; original pending-command reservations have no native counterpart yet.
-    return type>=0 && type<4 && !withEscrow
-        ? total-aiEscrow_[size_t(player)][size_t(type)] : total;
+    float total=resource(player,type);
+    if (type>=0 && type<4) {
+        for (const auto &pending:pendingTraining_[size_t(player)]) total-=pending.second[size_t(type)];
+        if (!withEscrow) total-=aiEscrow_[size_t(player)][size_t(type)];
+    }
+    return total;
 }
 
 int Game::commodityPrice(int player,int type,bool buy) const {
@@ -16383,7 +16398,7 @@ Game::Object *Game::aiProducer(int player,int location) {
     for(auto &building:objects_) {
         if(!building.active || building.hidden || building.underConstruction || building.player!=player ||
            !building.unit || building.unit->type!=dat::UT_Building || building.unit->id!=location ||
-           !building.productionQueue.empty())continue;
+           !building.productionQueue.empty() || pendingTraining_[size_t(player)].count(building.spawnId))continue;
         if(!first)first=&building;
         if(previous && previous->active && latest==previous)return &building;
         latest=&building;
@@ -16466,24 +16481,14 @@ bool Game::aiTrain(
         return false;
     Object *producer = aiProducer(player,unit.trainLocationId);
     if (!producer) return false;
-    for (const dat::ResourceCost &cost :
-         unitCosts(player,unit))
-        if (cost.flag && cost.type >= 0 &&
-            cost.amount > 0)
-            resources_[(size_t)player]
-                      [cost.type] -=
-                cost.amount;
-    ProductionItem item;
-    item.unit = queuedUnit?queuedUnit:&unit;
-    item.duration =
-        unitTrainingTime(player,unit);
-    producer->productionQueue.push_back(
-        item);
-    aiPlayers_[player].lastTrainingProducer[producerHistorySlot(producer->unit->id)]=producer->spawnId;
-    if (producer->productionQueue.size() ==
-        1)
-        producer->productionRemaining =
-            item.duration;
+    // 5bd040 reserves the producer and cost when command 100 is accepted.
+    // The local command drain installs the item and debits its actual bank.
+    const auto &order=queuedUnit ? *queuedUnit : unit;
+    const auto id=producer->spawnId;
+    if (!localCommands_.enqueue([this,id,player,unitId=order.id] {executeTrainingCommand(id,player,unitId,true);})) return false;
+    auto &costs=pendingTraining_[size_t(player)][id];
+    for (const auto &cost:unitCosts(player,order))
+        if (cost.flag && cost.type>=0 && cost.type<4 && cost.amount>0) costs[size_t(cost.type)]+=cost.amount;
     return true;
 }
 
@@ -20067,6 +20072,8 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     if(worldRandomCheckpoint_)legacyRandomState_=*worldRandomCheckpoint_; // 61ee03 simulation reseed
     // shortcut: Other HUD/AI emitters remain direct until their opcode payloads are ported.
     localCommands_.drain();
+    // The bounded command ring can overwrite a pending packet before the drain.
+    for (auto &pending:pendingTraining_) pending.clear();
     refreshPowerFields();
 
     for (Object &object : objects_)
