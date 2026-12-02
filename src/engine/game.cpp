@@ -3537,6 +3537,14 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     LocalPathPoint goal;
     std::vector<LocalPathPoint> path;
     for (;;) {
+        auto &attempts=pathAttemptsLeft_[mover.player];
+        if (herd && !attempts) {
+            mover.path.clear();
+            mover.pathIndex=0;
+            mover.regionRetryAt=gameTime_;
+            return true;
+        }
+        if (herd) --attempts;
         goal=mover.retainedRegionGoals.front();
         path.clear();
         pathSteering.clear();
