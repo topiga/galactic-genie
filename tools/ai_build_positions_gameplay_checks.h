@@ -635,6 +635,20 @@
         check(game.objectPosition(detouring)==std::array<float,2>{79.60514831542969f,120.f-6.283293724060059f},
               "Rounding the visible worker bend does not turn the livestock off its original route");
 
+        check(game.initScenario(interrupted,&error),error.c_str());
+        check(game.loadAiSourceForTesting(3,"foundation-approach","",{},&error),error.c_str());
+        const auto builder=game.spawnObjectForTesting(1,83,3,76.5f,104.5f);
+        game.update(.150f,{}); game.update(.150f,{});
+        check(builder && game.spawnFoundationForTesting(1,70,3,73.f,105.f,{builder}),
+              "Assign the original direct prefab approach to a worker");
+        game.update(.076f,{});
+        for (int step=1;step<=37;++step) {
+            const bool longStep=step==4 || step==12 || step==18 || step==23;
+            game.update(longStep ? .076f : .075f,{});
+        }
+        check(game.objectPosition(builder)==std::array<float,2>{74.2992172241211f,120.f-15.185606956481934f},
+              "The builder stops at the original position before starting work on the prefab");
+
         check(game.initScenario(routes,&error),error.c_str());
         check(game.loadAiSourceForTesting(2,"herd-crossing","",{},&error),error.c_str());
         const auto returning=game.spawnObjectForTesting(0,833,0,22.5f,17.5f);

@@ -19209,7 +19209,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y};
             const bool rangedGatherLeg=gatherTravel && o.resourcePreparationState==kGatherReturnApproach &&
                 o.pathGoalClearance>0.f && o.pathIndex+1==o.path.size() && !snapExplorePoint;
-            if (finalGatherLeg || rangedGatherLeg) {
+            const auto *foundation=o.constructionTargetId ? findObject(o.constructionTargetId) : nullptr;
+            const bool finalBuilderLeg=foundation && o.pathIndex+1==o.path.size() &&
+                waypoint==LocalPathPoint{foundation->x,foundation->y} && !snapExplorePoint;
+            if (finalGatherLeg || rangedGatherLeg || finalBuilderLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};
@@ -19220,7 +19223,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (mapSize_-raw[0]==gatherGoal->y && raw[1]==gatherGoal->x)
                         groundMotion->destination=raw;
                 }
-                if (!rangedGatherLeg)
+                if (!rangedGatherLeg && !finalBuilderLeg)
                     groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
                                                                         groundMotion->destination[1]-groundMotion->position[1]);
                 advanceGround();
