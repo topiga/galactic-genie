@@ -23,6 +23,21 @@ static void localObjectApproachChecks() {
               "A clipped herd route reaches the depot around two animals after widening its local search");
     }
     {
+        const LocalPathPoint start{44.5f,15.5f},goal{46.83537f,15.31153f};
+        const std::vector<LocalPathRect> crowd{{45,11,49,15},actor(46.228142f,15.306714f,.2f),
+            actor(46.82618f,15.861531f,.2f),actor(47.46911f,15.345559f,.35f),
+            actor(48.019112f,15.292356f,.2f),actor(48.119106f,15.692356f,.2f)};
+        const auto carcass=actor(goal[0],goal[1],.35f);
+        const std::vector<LocalPathRect> tiles{{45,13,49,15}};
+        LocalSearchWindow window{{42.2f,13.2f,48.8f,17.8f},120};
+        localObjectApproachPath(start,goal,window.bounds,.2f,crowd,carcass,.1f,tiles,LocalApproachStart::Any,{},&window);
+        auto path=localObjectApproachPath(start,goal,{40.2f,11.2f,50.8f,19.8f},.2f,crowd,carcass,.1f,tiles);
+        check(window.clipped && path.partial && path.path.size()==2 &&
+              std::hypot(path.path.front()[0]-46.426178f,path.path.front()[1]-16.261532f)<.00002f &&
+              std::hypot(path.path.back()[0]-47.226181f,path.path.back()[1]-16.261532f)<.00002f,
+              "The gatherer approaches the two exterior corners when no entrance reaches the carcass");
+    }
+    {
         const LocalPathPoint start{13.38366f,78.62315f},goal{14.48f,79.60f};
         const LocalRangeTarget target{{14.13f,79.25f,14.83f,79.95f},.1f};
         const std::vector<LocalPathRect> faces{{13.38f,78.49f,14.18f,79.29f},

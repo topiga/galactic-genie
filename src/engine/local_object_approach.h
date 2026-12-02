@@ -139,7 +139,17 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},&target);
         if (!route.empty()) return {std::move(route),false};
     }
-    if (goalExits.empty()) return {};
+    if (goalExits.empty()) {
+        // The goal can be in free space inside a hull with no navigable entry.
+        if (openGoal && !pointTarget && range>0.f && coversGoal(targetBounds)) {
+            auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},&target,&start,{},window);
+            if (!route.empty()) {
+                const bool partial=!target.reached(route.back(),moverRadius);
+                return {std::move(route),false,partial};
+            }
+        }
+        return {};
+    }
     if (openGoal || buriedApproach) {
         // A hull vertex can reach an open point or the requested object before the stored entry point.
         const auto *reachableTarget=openGoal && (pointTarget || coversGoal(targetBounds)) ? &exteriorTarget : nullptr;
