@@ -9454,8 +9454,15 @@ void Game::updateGathering(Object &worker, float dt) {
         const auto *role=worker.jobUnit;
         worker.resourcePreparationState=0;
         if (!role) return;
+        // A nearby-object search saves one random draw and restores it on return (419ee0).
+        legacyRandomState_=genieRandomDraw(legacyRandomState_);
         auto *next=nextResourceLike(worker,*role);
-        if (!next || !executeGatherOrder(worker,*next)) return;
+        if (next && executeGatherOrder(worker,*next)) {
+            setGatherChildTarget(worker,next->spawnId);
+            worker.retainedGatherGraphic=objectGraphic(worker,*worker.unit);
+            worker.resourcePreparationState=kGatherReturnPending;
+        }
+        return;
     }
     const int incomingGatherGraphic=worker.retainedGatherGraphic;
     if (worker.resourcePreparationState!=kGatherReturnPending &&

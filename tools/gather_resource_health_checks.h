@@ -67,7 +67,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto center=game.spawnObjectForTesting(1,109,1,6,12);
         const auto source=game.spawnObjectForTesting(1,833,1,14,12);
-        const auto nearby=game.spawnObjectForTesting(1,833,1,14,14);
+        const auto nearby=game.spawnObjectForTesting(1,833,1,14,12.65f);
         const auto worker=game.spawnObjectForTesting(1,293,1,13.4f,12);
         check(center && worker && game.damageObjectForTesting(source,100) && game.damageObjectForTesting(nearby,100),
               "Prepare two carcasses within the worker's search radius");
@@ -93,6 +93,17 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto arrival=game.objectPosition(worker);
         check(game.aiGatherTargetForTesting(worker)==nearby && std::hypot(arrival[0]-14.f,arrival[1]-12.f)<.001f,
               "The gatherer searches for food from the last position of the depleted source");
+        const int standing=game.objectGraphicForTesting(worker);
+        check(game.objectTaskReferencesForTesting(nearby)==2,"The new gather action and its move child both hold the target");
+        game.update(.075f,{});
+        check(game.objectTaskReferencesForTesting(nearby)==2 && game.objectGraphicForTesting(worker)==standing,
+              "The in-range move child completes on its first turn");
+        game.update(.075f,{});
+        check(game.objectTaskReferencesForTesting(nearby)==1 && game.objectGraphicForTesting(worker)==standing,
+              "The gather action releases its completed child before starting work");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(worker)!=standing && game.objectCarriedAmount(worker)==0.f,
+              "The hunter installs the harvest graphic before its first food transfer");
         for (int i=0;i<80 && !game.objectCarriedAmount(worker);++i) game.update(.075f,{});
         check(game.objectCarriedAmount(worker)>0,"The replacement gather action harvests the nearby carcass");
     }
