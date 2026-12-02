@@ -63,7 +63,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     };
     const bool pointTarget=targetBounds==LocalPathRect{goal[0],goal[1],goal[0],goal[1]};
     const bool covered=std::any_of(bounds.begin(),bounds.end(),coversGoal);
-    const bool openGoal=(pointTarget || coversGoal(targetBounds)) && !covered &&
+    const bool openGoal=!covered &&
         std::none_of(blockedTiles.begin(),blockedTiles.end(),coversGoal);
     const bool buriedApproach=destination && !origin && covered &&
         (pointTarget ? (range>0.f || allowedStart==LocalApproachStart::Exterior) : !coversGoal(targetBounds));
@@ -99,10 +99,10 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     if (goalExits.empty()) return {};
     if (openGoal || buriedApproach) {
         // A vertex on the goal hull can reach the requested object before the stored entry point.
-        const auto *objectTarget=openGoal && !pointTarget ? &target : nullptr;
+        const auto *objectTarget=openGoal && !pointTarget && coversGoal(targetBounds) ? &target : nullptr;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},objectTarget,false,goalExits);
         // A hull vertex can also reach the live object directly (4ab7f3).
-        if (openGoal && !pointTarget && route.size()>2 && route.back()==goal &&
+        if (objectTarget && route.size()>2 && route.back()==goal &&
             clear(route[route.size()-3],goal))
             route.erase(route.end()-2);
         // 4abd88 checks the final segment appended from an occupied destination.

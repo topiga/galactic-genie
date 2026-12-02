@@ -47,6 +47,13 @@ static void localObjectApproachChecks() {
            {actor(49.391197f,11.937990f,.35f),actor(49.330715f,12.751275f,.35f),
             actor(49.345562f,13.469112f,.35f),actor(46.835369f,15.311531f,.35f),
             actor(47.469112f,15.345559f,.35f)},{{49.895561f,14.019113f},{49.2f,15.2f}});
+    // A carcass is outside the regional waypoint. The entrance at that waypoint keeps each hull turn.
+    verify({40.5f,13.5f},{48.5f,15.5f},actor(49.345562f,13.469112f,.35f),.2f,0.f,{45,11,49,15},
+           {actor(49.391197f,11.937990f,.35f),actor(49.330715f,12.751275f,.35f),{45,11,49,15},
+            actor(49.959156f,13.351378f,.2f),actor(46.835369f,15.311531f,.35f),
+            actor(47.469112f,15.345559f,.35f)},
+           {{44.8f,15.2f},{46.28537f,15.861531f},{46.919113f,15.895559f},
+            {48.019112f,15.895559f},{48.5f,15.5f}});
     // The next step uses an axial escape with the same building and waypoint.
     verify({49.6989250f, 12.7512751f}, {49.5000000f, 13.5000000f}, {45,11,49,15},
            .35f, 0.f, {47,11,49,15}, {
