@@ -11702,3 +11702,36 @@ In the original, worker 1959 is already within reach of both its food
 source and the Command Center when its load fills at 95,657 ms. The two
 movement children complete in place. Native eb93f32 preserves the work
 graphic, deposits 10 food at 95,807 ms and resumes collecting at 96,108 ms.
+
+### Seed 2 scout sight, destination checks and production payments
+
+At 52,487 ms P2 scout 1963 crosses into (47,22) and snaps to (47,23).
+Its transient sight reveals (51,21). Both games then reserve (52,27) at
+52,637 ms. Gaia animal 2034 affects an earlier decision. On the update
+ending at 47,833 ms the original rejects (43,30) and (43,31), then
+reserves (43,35). Original 4a1b30 excludes the querying actor and tests
+the candidate point against closed, expanded obstruction bounds.
+Native 38530bb and 78ca75b reproduce both events. All 14,400 bytes of
+P2’s exploration information match the live original at 81,384 ms.
+
+On fresh Tiny Arid, Reytha, Hoth, Kessel and Zaloriis maps with seed 2,
+the original scout queried all 14,400 integer destinations per map.
+The native admission results agree on all 72,000 queries. Each original
+map was generated through 4df9b0 and its terrain path grid was rebuilt
+before querying. Path reachability is a subsequent check.
+
+Training and research reserve resources when selected and debit the bank
+at local command dispatch. With the livestock strike and return fixes,
+both players’ food, carbon, ore and nova balances match bit-for-bit on
+1,525 consecutive seed 2 updates through 114,652 ms. The next difference
+on the measured opening is P3’s 10-food delivery at 114,727 ms.
+
+| Seed 2, session 474 | P2 order 19 | P3 captures 2032/2033 | Winner and game time |
+| --- | --- | --- | --- |
+| Clone Campaigns | (27,15) at 1:33.253 | 5:25.311 | P3 at 1:05:10.134 |
+| Native 2000e8f | (27,15) at 1:33.253 | 10:56.915 | P3 at 1:05:59.990 |
+| Native c445e50 | (34,18) at 1:33.253 | 12:56.432 | P3 at 1:10:56.541 |
+
+These runs use the reference’s controlled opening and recorded AI work
+budget. The recording ends at the original victory. Native simulations
+that run longer use the Mac clock for the remaining work budget.
