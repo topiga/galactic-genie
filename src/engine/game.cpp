@@ -3673,8 +3673,9 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             path=objectTileTurns(mover,*targetObject,previous,terminal);
             if (path.empty()) return false;
         } else {
-            if (herd && goal!=target)
-                path=localContactPath(mover,previous,goal,targetObject,0.f,contacts,targetObject,&pathSteering,true).path;
+            // The moving child still aims at its regional waypoint when a peer crosses a carcass approach.
+            if (goal!=target && (herd || mover.resourcePreparationState==kCarcassRegionApproach))
+                path=localContactPath(mover,previous,goal,targetObject,0.f,contacts,targetObject,&pathSteering,herd).path;
             if (goal==target && (mover.resourcePreparationState==kCarcassRegionApproach ||
                 mover.herdMove==Object::HerdMove::RetryDepot))
                 path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true);

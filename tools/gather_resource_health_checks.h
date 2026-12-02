@@ -1322,6 +1322,31 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
             }
         }
     }
+    {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner?1:0,master,owner,y,size-x);
+        };
+        place(1,109,69,14);
+        place(0,350,65.5f,16.5f);
+        place(0,350,68.5f,10.5f);
+        const auto carcass=place(1,833,67.581024f,11.6350546f);
+        check(game.damageObjectForTesting(carcass,100),"Prepare the carcass beyond the regional waypoint");
+        place(1,83,66.200012f,16.5f);
+        const auto hunter=place(1,83,69.39380f,22.70045f);
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(hunter,carcass),"Route the hunter past the next timber site");
+        for (int tick=0;tick<105;++tick) game.update(.075f,{});
+        check(place(1,83,66.5f,16),"Occupy the regional approach after the hunter starts walking");
+        for (int tick=105;tick<=114;++tick) game.update(.075f,{});
+        const auto pos=game.objectPosition(hunter);
+        check(std::hypot(size-pos[1]-66.83699f,pos[0]-16.462313f)<.0001f,
+              "The hunter turns around the worker and tree before resuming the same regional waypoint");
+    }
     for (float cargo : {0.f,.5f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto home=game.spawnObjectForTesting(1,109,1,13.f,17.f);
