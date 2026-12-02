@@ -15512,11 +15512,14 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
                                   std::min(mapSize_-1,initial[2]+2),std::min(mapSize_-1,initial[3]+2)};
     // 4a9880 adds two rows and columns around the search if its enlarged area fits the local budget.
     const bool mayExpand=wider!=initial && (wider[2]-wider[0])*(wider[3]-wider[1])<=100;
+    std::vector<LocalPathRect> initialFootprints;
     for (const auto &tiles:{initial,wider}) {
         const auto [left,top,right,bottom]=tiles;
         const bool first=tiles==initial;
         std::vector<LocalPathRect> tileBlocks,expanded;
         const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
+        // Only the initial row scan (4a9330) includes structure-only map flags.
+        if (!first) tileBlocks=std::move(initialFootprints);
         const size_t firstTerrain=tileBlocks.size();
         for (int row=top;row<=bottom;++row) for (int col=left;col<=right;++col) {
             if (!terrainPassable(mover,row+.5f,mapSize_-col-.5f))
@@ -15534,7 +15537,10 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         auto result=localObjectApproachPath(start,goal,window.bounds,radius,objects,targetBounds,range,
                                             tileBlocks,LocalApproachStart::Any,std::move(expanded),
                                             first && mayExpand ? &window : nullptr);
-        if (window.clipped) continue;
+        if (window.clipped) {
+            initialFootprints.assign(tileBlocks.begin(),tileBlocks.begin()+firstTerrain);
+            continue;
+        }
         for (auto &point:result.path) point=projectPathWaypoint(point,steering);
         return result;
     }

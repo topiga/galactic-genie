@@ -54,5 +54,18 @@
     check(path.size()==2 && std::hypot(path[0][0]-16.26153f,120.f-path[0][1]-46.42538f)<.001f &&
           std::hypot(path[1][0]-12.8f,120.f-path[1][1]-44.8f)<.001f,
           "The clipped delivery leg rounds the workers and reaches the Command Center's west face");
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto crowdedDepot=place(1,109,47,13);
+    const auto returningCutter=place(1,83,46.5f,18.8f);
+    place(0,350,46.5f,19.5f);
+    place(1,833,49.342575f,11.959585f);
+    for (const auto &p:std::array<std::array<float,2>,6>{{
+            {49.880714f,12.58127f},{49.243046f,13.317745f},{46.20797f,15.649806f},
+            {47.469116f,15.345559f},{47.443935f,15.817829f},{47.199997f,18.799999f}}})
+        place(1,83,p[0],p[1]);
+    const auto expanded=game.objectRegionLegForTesting(returningCutter,crowdedDepot,15.5f,72.5f,0.f);
+    check(expanded.size()==2 && std::hypot(expanded.front()[0]-16.04981f,120.f-expanded.front()[1]-45.80797f)<.001f &&
+          std::hypot(expanded.back()[0]-12.8f,120.f-expanded.back()[1]-44.8f)<.001f,
+          "The expanded search admits nearby workers and retains the original west depot entrance");
     std::puts("PASS: congested object-goal delivery preserves cargo and reaches alternate perimeter entrances");
 }
