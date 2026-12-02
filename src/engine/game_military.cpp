@@ -224,12 +224,18 @@ bool Game::formAiMilitaryGroups(int player) {
 
 bool Game::aiMilitaryCanUseNativePolicy(int player,uint32_t id) const {
     if(player<=0 || size_t(player)>=aiPlayers_.size())return false;
-    const auto &groups=aiPlayers_[size_t(player)].militaryGroups;
+    const auto &state=aiPlayers_[size_t(player)];
+    if (state.scripted) return false;
+    const auto &groups=state.militaryGroups;
     for(const auto &group:groups)if(std::find(group.members.begin(),group.members.end(),int32_t(id))!=group.members.end())
         return false; // Original group planning/search now owns grouped actors, including suspended searches.
     const auto *object=findObject(id);
     const bool unsupported=object && (!aiMilitarySoldierClass(object->unit->cls) || object->unit->cls==51);
-    return !aiPlayers_[size_t(player)].scripted && (groups.empty() || unsupported);
+    // Slow recruits can help the short-match AI search while its explorer slot awaits an eligible unit.
+    const bool vacantScout=skirmish_ && std::any_of(groups.begin(),groups.end(),[](const auto &group) {
+        return group.type==101 && group.desiredCount>0 && group.members.empty();
+    });
+    return groups.empty() || unsupported || vacantScout;
 }
 
 void Game::queueAiMilitaryAttack(int player,const AiMilitaryGatherGroup &group,const Object &target) {

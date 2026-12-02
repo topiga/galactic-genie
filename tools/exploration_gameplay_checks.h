@@ -1093,6 +1093,33 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
           "Native planner can explicitly replace a retained failed child with a destination request");
 
     check(game.initSkirmish(0x5A17,&error),error.c_str());
+    {
+        game.update(.05f,{});
+        const auto &opening=game.militaryGroupsForTesting(2);
+        const auto explorer=std::find_if(opening.begin(),opening.end(),[](const auto &g){return g.type==101;});
+        check(explorer!=opening.end() && explorer->members.size()==1,"The short-match AI has one explorer");
+        const auto scout=uint32_t(explorer->members.front());
+        const auto home=game.objectPosition(game.commandCenterId(2));
+        for (int i=0;i<5;++i) game.spawnObjectForTesting(3,282,2,home[0]+i*.5f,home[1]+6);
+        check(game.formAiMilitaryGroupsForTesting(2),"Admit an attack group before the explorer is lost");
+        game.update(.05f,{});
+        game.update(.05f,{});
+        check(game.damageObjectForTesting(scout,1000000),"Remove the short-match explorer");
+        const auto vacant=[&] {
+            const auto &groups=game.militaryGroupsForTesting(2);
+            return std::any_of(groups.begin(),groups.end(),[](const auto &g){return g.type==101 && g.members.empty();});
+        };
+        for (int tick=0;tick<200 && !vacant();++tick) game.update(.05f,{});
+        check(vacant(),"Slow recruits cannot fill the original explorer slot");
+        const auto enemy=game.commandCenterId(1);
+        const auto enemyHome=game.objectPosition(enemy);
+        const auto reserve=game.spawnObjectForTesting(3,282,2,enemyHome[0]+3,enemyHome[1]+2);
+        game.updateSkirmishArmyForTesting(2);
+        game.update(0,{});game.update(0,{});
+        check(game.attackTargetForTesting(reserve)==enemy && vacant(),
+              "An unassigned recruit can attack in sight while the fallback AI is missing its explorer");
+        check(game.initSkirmish(0x5A17,&error),error.c_str());
+    }
     const int troop=game.objectUnitId(11);const auto home=game.objectPosition(game.commandCenterId(2));
     std::vector<uint32_t> wave;
     for(int i=0;i<6;++i)wave.push_back(game.spawnObjectForTesting(1,troop,2,home[0]+i*.3f,home[1]+6));
