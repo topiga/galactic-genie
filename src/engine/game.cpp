@@ -19390,9 +19390,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 groundMotion->destination=destination;
                 if (gatherGoal && !clippedCarcassLeg && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y})
                     groundMotion->destination=originalObjectPosition(*gatherGoal);
-                if (finalGatherLeg)
-                    groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
-                                                                        groundMotion->destination[1]-groundMotion->position[1]);
                 advanceGround();
                 // A corrected corner consumes this update with the incoming physical heading.
                 if (rangedGatherPath && (snapExplorePoint || (o.pathIndex+1<o.path.size() && dist<=step))) {
@@ -19887,8 +19884,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 // When a local turn enters work range, the movement child commits
                 // the corrected waypoint before reporting completion (4a63f0).
-                if (markExplorePoint && gatherArrived && (resolvedEndpoint || o.pathIndex+1<o.path.size()))
+                if (markExplorePoint && gatherArrived && (resolvedEndpoint || o.pathIndex+1<o.path.size())) {
+                    if (groundMotion) groundMotion->position=originalMotionWaypoints(o).first;
                     setMovementPosition(o,waypoint[0],waypoint[1]);
+                }
                 if (gatherArrived) o.pathIndex=o.path.size()-1;
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&

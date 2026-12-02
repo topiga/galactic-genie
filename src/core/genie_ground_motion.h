@@ -30,7 +30,8 @@ struct GenieGroundMotion {
         if (wanted==Point{}) return;
         const float dot=float(double(heading[0])*wanted[0]+double(heading[1])*wanted[1]);
         float angle=std::min(maxTurn,float(std::acos(std::clamp(double(dot),-1.,1.))));
-        if (double(heading[0])*wanted[1] < double(heading[1])*wanted[0]) angle=-angle;
+        // The original positive rotation around the up axis is clockwise in map coordinates.
+        if (double(heading[0])*wanted[1] <= double(heading[1])*wanted[0]) angle=-angle;
         const float c=float(std::cos(double(angle))), s=float(std::sin(double(angle)));
         heading=normalized(float(double(heading[0])*c-double(heading[1])*s),
                            float(double(heading[0])*s+double(heading[1])*c));

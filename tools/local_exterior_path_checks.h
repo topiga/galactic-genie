@@ -5,6 +5,18 @@
 
 static void localExteriorPathChecks() {
     {
+        swgb::GenieGroundMotion worker;
+        worker.destination={-1.f,0.f};
+        worker.turnTowardDestination(6.29f);
+        check(worker.heading==swgb::GenieGroundMotion::Point{-1.f,8.742277657347586e-8f},
+              "An exact half-turn uses the original clockwise rotation");
+        worker.position={9.23839282989502f,76.5f};
+        worker.destination={14.f,82.f};
+        worker.advance(.8f*.075f,6.29f);
+        check(worker.position==swgb::GenieGroundMotion::Point{9.277665138244629f,76.54536437988281f},
+              "The return to the depot turns from the cutter's tree-facing heading");
+    }
+    {
         swgb::GenieGroundMotion animal;
         animal.position={11.627432823181152f,81.9487533569336f};
         animal.heading=swgb::GenieGroundMotion::normalized(14.f-animal.position[0],82.f-animal.position[1]);
