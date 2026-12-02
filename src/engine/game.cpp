@@ -15745,9 +15745,11 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
             }
         }
         LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
+        // A final object approach stops at the loaded window even when 4a9880 cannot enlarge it.
+        const bool bounded=(first && mayExpand) || blockedWaypoint || (target && localRectContains(targetBounds,goal));
         auto result=localObjectApproachPath(start,goal,window.bounds,radius,objects,targetBounds,range,
                                             tileBlocks,LocalApproachStart::Any,std::move(expanded),
-                                            (first && mayExpand) || blockedWaypoint ? &window : nullptr,blockedWaypoint);
+                                            bounded ? &window : nullptr,blockedWaypoint);
         if (window.clipped && first && mayExpand) {
             initialFootprints.assign(tileBlocks.begin(),tileBlocks.begin()+firstTerrain);
             continue;

@@ -61,6 +61,22 @@ static void localObjectApproachChecks() {
               "The depot search widens when its first exterior turn leaves the local window");
     }
     {
+        const LocalPathPoint start{102.956924f,77.773727f}, goal{106,80};
+        const LocalPathRect depot{104,78,108,82};
+        const std::vector<LocalPathRect> crowd{
+            actor(103.083130f,77.067474f,.35f), {101,78,102,79}, actor(102.213631f,78.122307f,.2f),
+            actor(103.666595f,78.195488f,.35f), actor(103.644409f,78.882660f,.35f),
+            actor(103.655136f,79.531036f,.35f), actor(102.990112f,80.265839f,.35f),
+            actor(103.685440f,80.986610f,.35f), actor(103.935966f,82.308937f,.35f)};
+        // Adding two tiles on each side exceeds the 100-cell enlargement budget.
+        LocalSearchWindow window{{100.35f,75.35f,108.65f,82.65f},120};
+        const auto route=localObjectApproachPath(start,goal,window.bounds,.35f,crowd,depot,0.f,
+                                                 {depot},LocalApproachStart::Any,{},&window);
+        check(window.clipped && route.partial && route.path.size()==1 &&
+              std::hypot(route.path[0][0]-102.944412f,route.path[0][1]-79.565842f)<.00003f,
+              "A herd returning to a crowded depot follows the closest visited point inside its final search window");
+    }
+    {
         const auto herdApproach=[&](float startY) {
             return localObjectApproachPath({69.5f,startY},{69.5f,16.5f},{67.35f,14.35f,71.65f,19.65f},
                 .35f,{actor(69.4792633f,16.3963528f,.35f)},{67,12,71,16});
