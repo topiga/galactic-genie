@@ -2994,10 +2994,22 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
                 const LocalPathRect limit{float(tiles[0]),float(tiles[1]),float(tiles[2]+1),float(tiles[3]+1)};
                 const auto bounds=localObstacleBounds(scout,tiles,false);
                 // The exterior search enters a reachable waypoint through one of the goal's saved exits.
-                const auto approach=localObjectApproachPath(a,b,limit,scout.unit->collisionSize[0],bounds,
-                    {b[0],b[1],b[0],b[1]},0.f,{},LocalApproachStart::Exterior);
-                if (approach.path.size()>1 && approach.path.back()==b) {
-                    for (auto point:approach.path) result.push_back({point[1],mapSize_-point[0]});
+                auto path=localObjectApproachPath(a,b,limit,scout.unit->collisionSize[0],bounds,
+                    {b[0],b[1],b[0],b[1]},0.f,{},LocalApproachStart::Exterior).path;
+                if (path.empty()) {
+                    path=localExteriorPath(a,b,scout.unit->collisionSize[0],bounds);
+                    Point previous=from;
+                    for (auto point:path) {
+                        const Point next{point[1],mapSize_-point[0]};
+                        if (!segmentClear(scout,previous[0],previous[1],next[0],next[1],nullptr,nullptr,SegmentBounds::Local)) {
+                            path.clear();
+                            break;
+                        }
+                        previous=next;
+                    }
+                }
+                if (path.size()>1 && path.back()==b) {
+                    for (auto point:path) result.push_back({point[1],mapSize_-point[0]});
                     from=to;
                     continue;
                 }

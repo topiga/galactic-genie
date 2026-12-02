@@ -424,6 +424,17 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             arrived=p==std::array<float,2>{24.f,63.f};
         }
         check(onRay && arrived,"Scout follows the final local ray to the exact point beyond the Nova Crystal deposit");
+        check(field.issueExploreForTesting(scout,22.5f,55.5f,true),"Explore back around the deposit");
+        bool entered=false,followedFace=false;
+        arrived=false;
+        for (int tick=0;tick<100 && !arrived;++tick) {
+            field.update(.075f,{});
+            const auto p=field.objectPosition(scout);
+            if (p==std::array<float,2>{21.75f,62.25f}) entered=true;
+            if (entered && p==std::array<float,2>{21.75f,59.75f}) followedFace=true;
+            arrived=p==std::array<float,2>{22.5f,55.5f};
+        }
+        check(followedFace && arrived,"The returning scout follows both exterior corners of the Nova Crystal deposit");
     }
     {
         swgb::Game aroundPrefab(assets);
