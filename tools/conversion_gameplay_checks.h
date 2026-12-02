@@ -8,6 +8,31 @@
         auto &player=scenario.players[index];player.active=index<2;player.human=true;player.civilization=1;
         player.diplomacy.fill(3);if(index<2)player.diplomacy[index+1]=0;
     }
+    for(bool human:{false,true}) {
+        auto empty=scenario;
+        empty.playerSlotCount=1;
+        empty.players[0].human=human;
+        empty.players[1].active=false;
+        swgb::Game match(assets);std::string reason;
+        check(match.initScenario(empty,&reason),reason.c_str());
+        const auto knight=match.spawnObjectForTesting(1,115,1,16,16);
+        bool fired=false;
+        for(int tick=0;tick<80 && !fired;++tick) {
+            uint32_t expected=match.worldCheckpointForTesting().value_or(match.legacyRandomForTesting());
+            const auto before=match.idleClockForTesting(knight);
+            match.update(.075f,{});
+            fired=before[0]>0 && match.idleClockForTesting(knight)[0]==0;
+            if(!fired)continue;
+            // Each query, the owner callback, and the world auxiliary pass
+            // restore a saved draw. The world then draws its next checkpoint.
+            const int queries=human?2:3;
+            for(int index=0;index<queries+2;++index)expected=swgb::genieRandomDraw(expected);
+            const auto checkpoint=swgb::genieRandomDraw(expected);
+            check(match.legacyRandomForTesting()==expected && match.worldCheckpointForTesting()==checkpoint,
+                  "An empty Jedi scan restores each original visibility draw before the world checkpoint");
+        }
+        check(fired,"The Jedi owner admitted an idle scan on the empty map");
+    }
     for(bool computer:{false,true}) {
         scenario.players[1].human=!computer;
         swgb::Game match(assets);std::string reason;

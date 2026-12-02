@@ -13429,11 +13429,6 @@ void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
             (size_t)mobileObjectGridWidth_ * mobileObjectGridWidth_)
         return;
 
-    if(source.unit->cls==50 && source.player>0 && !players_[size_t(source.player-1)].human) {
-        // 5b53a0 asks for a conversion before falling back to ordinary combat.
-        auto *convert=chooseConversionTarget(source);
-        if(convert && issueConversionCommand(source,*convert))return;
-    }
     Object *best=nullptr;
     if (predatorSearch) {
         // 5b2a10 looks for class 58 first. Each 419ee0 query restores its saved draw.
@@ -20839,7 +20834,19 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                 } else if (scheduledScan.has_value()) {
                     const bool canScan = actorIdle && !o.attackGroundActive;
-                    scheduledScan = o.idleAcquisition.advance(delta, canScan);
+                    scheduledScan = o.idleAcquisition.advance(delta, canScan && !o.conversionTargetId);
+                    if (*scheduledScan && player>0 && o.unit->cls==50) {
+                        // 5b53a0 first queries sight for either owner. Each 419ee0
+                        // query restores its first CRT draw as the new seed.
+                        legacyRandomState_=genieRandomDraw(legacyRandomState_);
+                        if (!players_[size_t(player-1)].human) {
+                            legacyRandomState_=genieRandomDraw(legacyRandomState_);
+                            auto *target=chooseConversionTarget(o);
+                            if (target && issueConversionCommand(o,*target)) scheduledScan=false;
+                        }
+                        // Both human combat acquisition and the computer's combat fallback query again.
+                        if (*scheduledScan) legacyRandomState_=genieRandomDraw(legacyRandomState_);
+                    }
                     // 419ad8 dispatches the Command Center lookup before 419ae6 polls sight.
                     if (*scheduledScan && o.unit->type == dat::UT_Building && o.unit->cls == 18)
                         legacyRandomState_ = genieRandomDraw(legacyRandomState_);
