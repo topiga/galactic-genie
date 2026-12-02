@@ -331,7 +331,11 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.issueGatherForTesting(worker,carcass),"Route worker to the carcass");
         if (cargo>0.f) check(game.setWorkerCargoForTesting(worker,0,cargo),"Retain food when resuming the hunt");
         for (int tick=0;tick<=101;++tick) {
+            const auto prior=game.worldCheckpointForTesting().value_or(0);
             game.update(.075f,{});
+            if (tick==100 && cargo>0.f)
+                check(game.legacyRandomForTesting()==finishWorldUpdate(prior),
+                      "A loaded hunter keeps the carrying animation when its movement child finishes");
             const auto pos=game.objectPosition(worker);
             if (tick==67)
                 check(std::hypot(32.f-pos[1]-16.5f,pos[0]-15.5f)<.001f,

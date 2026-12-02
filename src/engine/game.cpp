@@ -8670,6 +8670,7 @@ void Game::continueFelledTreeApproach(Object &worker, const Object &tree, float 
 }
 
 void Game::updateGathering(Object &worker, float dt) {
+    const int incomingGatherGraphic=worker.retainedGatherGraphic;
     if (worker.resourcePreparationState!=kGatherReturnPending &&
         !(worker.resourcePreparationState==kGatherDeliveryApproach && worker.state==State::Idle))
         worker.retainedGatherGraphic=-1;
@@ -9139,8 +9140,11 @@ void Game::updateGathering(Object &worker, float dt) {
             (completedResourceApproach && resource->resourceDeathState == 3)) {
             setTaskReference(worker.gatherChildReference,0);
             worker.resourcePreparationState = 6;
-            if (followingResource || (resource->felled && resource->unit->cls == 31))
-                resetObjectGraphicAnimation(worker, role.unit.standingGraphic[0]);
+            if (followingResource) {
+                const int travel=objectGraphic(worker,*worker.unit);
+                if (incomingGatherGraphic!=travel) resetObjectGraphicAnimation(worker,travel);
+            } else if (resource->felled && resource->unit->cls==31)
+                resetObjectGraphicAnimation(worker,role.unit.standingGraphic[0]);
             return;
         }
         if (worker.resourcePreparationState == 6) {
