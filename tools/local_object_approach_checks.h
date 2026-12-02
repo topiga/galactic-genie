@@ -169,6 +169,28 @@ static void localObjectApproachChecks() {
             check(approach.path.size()==2 && near(approach.path[0],firstTurn[orientation]) && near(approach.path[1],ring),
                   "The wildlife path joins the original forest entrance and ends on the last reachable ring sample");
         }
+
+        // The wander target is clear, but the movers' expanded rectangles enclose it.
+        const auto herd=[&](double x,double y,float radius){
+            const auto center=place(x,y);
+            return actor(center[0],center[1],radius);
+        };
+        std::vector<LocalPathRect> animals{herd(8.519226,7.564091,.5f),herd(10.442223,7.767284,.5f),
+            herd(10.5,9.5,.3f),herd(9.5,11.5,.3f),herd(9.5,12.5,.3f),herd(12.5,12.5,.3f)};
+        std::sort(animals.begin(),animals.end(),[](auto a,auto b){return std::pair{a[1],a[0]}<std::pair{b[1],b[0]};});
+        const auto wander=place(10.5375671,8.8394241);
+        const auto herdRoute=localObjectApproachPath(place(10.5375671,10.8394241),wander,{0,0,20,20},.5f,
+            animals,{wander[0],wander[1],wander[0],wander[1]},.5f);
+        constexpr LocalPathPoint entry[]{
+            {9.61369f,10.23129f},{9.7f,11.3f},{10.3f,9.7f},{10.09481f,10.55778f},
+            {10.38631f,10.23129f},{9.90519f,10.55778f},{9.7f,9.7f},{10.3f,11.3f}};
+        constexpr LocalPathPoint sample[]{
+            {9.61369f,9.22211f},{10.77789f,11.46145f},{10.38631f,10.77789f},{8.83942f,10.46243f},
+            {10.38631f,9.22211f},{11.16058f,10.46243f},{9.61369f,10.77789f},{9.22211f,11.46145f}};
+        const bool reached=orientation==3 || orientation==5;
+        check(herdRoute.path.size()==(reached ? 3u : 2u) && near(herdRoute.path[0],entry[orientation]) &&
+              near(herdRoute.path[1],sample[orientation]) && (!reached || near(herdRoute.path.back(),wander)),
+              "A ranged wildlife child reaches the clear point only when its final segment clears the herd");
     }
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},

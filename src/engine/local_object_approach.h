@@ -60,7 +60,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     };
     const bool pointTarget=targetBounds==LocalPathRect{goal[0],goal[1],goal[0],goal[1]};
     const bool covered=std::any_of(bounds.begin(),bounds.end(),coversGoal);
-    const bool openPoint=pointTarget && range==0.f && !covered &&
+    const bool openPoint=pointTarget && !covered &&
         std::none_of(blockedTiles.begin(),blockedTiles.end(),coversGoal);
     const bool buriedApproach=destination && !origin && covered &&
         (pointTarget ? range>0.f : !coversGoal(targetBounds));
@@ -90,7 +90,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},nullptr,false,goalExits);
         // 4abd88 checks the final segment appended from an occupied destination.
         // Another object on that segment leaves the reachable ring sample as the last waypoint.
-        if (buriedApproach && route.size()>1 && route.back()==goal && !clear(route[route.size()-2],goal))
+        if (route.size()>1 && route.back()==goal && !clear(route[route.size()-2],goal))
             route.pop_back();
         return {std::move(route),false};
     }
