@@ -53,6 +53,23 @@ static void combatModifierChecks(swgb::Assets &assets) {
         check(duel.attackTargetForTesting(center)==scout &&
               duel.projectilesLaunchedForTesting()==0 && duel.objectHitPoints(scout)==health,
               "An empty Command Center tracks a visible scout within range of its footprint");
+        check(duel.moveObjectForTesting(scout,84.f,84.f),
+              "Move the scout beyond the Command Center's shared sight");
+        bool heldHiddenTarget=false, failedMovement=false;
+        for (int tick=0; tick<30; ++tick) {
+            duel.update(.075f,{});
+            heldHiddenTarget |= duel.attackTargetForTesting(center)==scout;
+            if (duel.tacticalMovementStateForTesting(center)==13) {
+                failedMovement=true;
+                check(duel.attackTargetForTesting(center)==0,
+                      "The failed pursuit replaces the building's attack action");
+                duel.update(.075f,{});
+                break;
+            }
+        }
+        check(heldHiddenTarget && failedMovement && duel.tacticalMovementStateForTesting(center)==-1 &&
+              duel.projectilesLaunchedForTesting()==0,
+              "The garrison retains its hidden target to the sprite boundary and retires the failed move");
     }
     const int infantryDamage=game.objectAttackDamage(infantry,troop);
     check(game.researchTechnologyForTesting(1,174),"Research Ion Accu-Accelerator");

@@ -60,9 +60,10 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
            (object.state==State::Idle && object.pathIndex>=object.path.size()))
             return distance<=action.range?2:1;
         return 0;
-    },[&](int) {
-        // shortcut: Native AI observes retained610/retired movement through its actor snapshot;
-        // original virtual1e0(505/506,610) notification side effects are not yet represented.
+    },[&](int notification) {
+        // A fixed building's failed pursuit posts 505/610 for its next ActorAI turn.
+        if (notification==505 && object.unit->type==dat::UT_Building && object.unit->speed<=0)
+            object.volleyExit=Object::VolleyExit::NotifyOwner;
     });
     if(action.state!=4) {
         object.path.clear();object.pathIndex=0;object.moveGoalActive=false;

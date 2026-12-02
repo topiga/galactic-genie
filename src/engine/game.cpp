@@ -52,6 +52,10 @@ bool usesBuildingVolley(const dat::Unit &unit) {
     return unit.type == dat::UT_Building && unit.maxTotalProjectiles > 0;
 }
 
+bool usesStandingVolleySprite(const dat::Unit &unit) {
+    return usesBuildingVolley(unit) && unit.attackGraphic < 0;
+}
+
 int16_t truncateShort(double value) {
     if (!std::isfinite(value)) return 0;
     value=std::fmod(std::trunc(value),65536.);
@@ -7078,6 +7082,7 @@ std::string Game::unitCommandHelp(
 
 void Game::clearUnitCommandOrder(
     Object &unit, bool preserveGather) {
+    unit.volleyExit=Object::VolleyExit::None;
     unit.herdMove = Object::HerdMove::None;
     unit.herdActionInstalled = false;
     unit.herdWaitPosition.reset();
@@ -13696,7 +13701,7 @@ bool Game::attackReleaseReady(
     Object &source) {
     if (!source.attackShotPending) {
         source.attackShotPending = true;
-        source.animTime = 0.0f;
+        if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.0f;
     }
     float releaseTime = 0.0f;
     if (source.unit->frameDelay > 0) {
@@ -13834,6 +13839,19 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         updateAttackGround(source, dt);
         return;
     }
+    if (source.volleyExit == Object::VolleyExit::AttackFailed) {
+        setAttackTarget(source,0);
+        source.attackAutomatic=false;
+        source.attackShotPending=false;
+        source.state=State::Idle;
+        source.volleyExit=Object::VolleyExit::None;
+        auto &move = source.tacticalMovement;
+        move.present=true;
+        move.state=13;
+        move.destinationX=source.attackLastSeenX;
+        move.destinationY=source.attackLastSeenY;
+        return;
+    }
     if (!source.attackTargetId) {
         if (scheduledScan.value_or(source.autoAcquireTime <= 0)) {
             if (!scheduledScan.has_value()) source.autoAcquireTime =
@@ -13858,6 +13876,14 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
     if(target && !combatTargetVisible(source,*target)) {
+        if (source.attackAutomatic && usesStandingVolleySprite(*source.unit)) {
+            // State 7 waits for the standing sprite's cycle before retrying the hidden target.
+            const auto *graphic=assets_.dat().graphic(source.unit->standingGraphic[0]);
+            const float period=graphic ? graphic->frameDuration*graphic->frameCount : 0.f;
+            if (period<=0.f || std::floor(source.animTime/period)!=std::floor((source.animTime-dt)/period))
+                source.volleyExit=Object::VolleyExit::AttackFailed;
+            return;
+        }
         const float x=source.attackLastSeenX,y=source.attackLastSeenY;
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,returnToPost);
@@ -13877,7 +13903,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
 
-    source.attackLastSeenX=target->x;source.attackLastSeenY=target->y;
+    if (!usesStandingVolleySprite(*source.unit)) {
+        source.attackLastSeenX=target->x;
+        source.attackLastSeenY=target->y;
+    }
 
     float dx = target->x - source.x, dy = target->y - source.y;
     const float distance = std::sqrt(dx * dx + dy * dy);
@@ -19633,6 +19662,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     player && aiPlayers_[size_t(player)].loaded && !reissueAiExploreDestination(o))
                     queueAiMilitaryStop(player,int32_t(o.spawnId));
             }
+            if (o.volleyExit == Object::VolleyExit::NotifyOwner) {
+                o.volleyExit=Object::VolleyExit::None;
+                if (player && aiPlayers_[size_t(player)].loaded)
+                    legacyRandomState_=genieRandomDraw(legacyRandomState_); // ActorAI forwards 505/610.
+            }
             const bool idle = o.state == State::Idle;
             const bool livestock = o.unit->cls == 1;
             const bool wildlife = !player && o.unit->cls == 60;
@@ -19640,7 +19674,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // The capture return-home child walks while its actor command and task remain unset.
             const bool herdApproach = livestock && o.state == State::Walk &&
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
-            const bool actorIdle = herdApproach || (idle && !o.moveGoalActive && !o.tacticalMovement.present &&
+            const bool actorIdle = herdApproach || o.volleyExit == Object::VolleyExit::AttackFailed || (idle && !o.moveGoalActive && !o.tacticalMovement.present &&
                 !o.pointMovement.present && !o.attackTargetId && !o.exploration);
             const bool holocron = o.unit->type == dat::UT_Creatable && o.unit->cls == 28;
             const bool holocronReacted = holocron && pollHolocron(o);
