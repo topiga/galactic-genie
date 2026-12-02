@@ -19165,6 +19165,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return;
             }
             o.regionRetryAt=-1.f;
+            if (pursuit) o.resourcePreparationState=kGatherFailedMove;
             o.retainedRegionGoals.clear();
             o.path.clear();
             o.pathIndex=0;
@@ -20786,7 +20787,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             } else if (std::abs(o.targetX-livestock->x)>.5f || std::abs(o.targetY-livestock->y)>.5f) {
                 // 40875b requests a new snapshot after moving; the next update still integrates the old leg.
                 o.resourcePreparationState=kLivestockRepathPending;
-            } else if (!attackPursuit && o.regionRetryAt<0.f && objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
+            } else if (!attackPursuit && o.resourcePreparationState!=kGatherFailedMove &&
+                       o.regionRetryAt<0.f && objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
                 o.state=State::Idle;
                 o.path.clear();
                 o.moveGoalActive=false;

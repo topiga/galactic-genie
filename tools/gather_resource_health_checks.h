@@ -688,9 +688,16 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int tick=16;tick<=40;++tick) game.update(.075f,{});
         if (movingPrey)
             check(game.objectPosition(hunter)[0]>held[0]+1.f,"The hunter follows the updated prey position");
-        else
+        else {
             check(game.objectPosition(hunter)==held && game.objectHitPoints(prey)==7.f,
                   "A blocked pursuit keeps its child while the in-range searches return no nodes");
+            check(game.loadAiSourceForTesting(1,"hunt-retry","(defrule (true) => (disable-self))",{},&error),
+                  error.c_str());
+            for (int tick=0;tick<16 && game.aiGatherTargetForTesting(hunter)==prey;++tick)
+                game.update(.075f,{});
+            check(game.aiGatherTargetForTesting(hunter)!=prey && game.objectHitPoints(prey)==7.f,
+                  "After exhausting the pursuit the computer releases its claimed livestock");
+        }
     }
 
     {
