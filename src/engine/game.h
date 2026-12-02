@@ -1853,6 +1853,7 @@ private:
         Phase phase;
     };
     using FoundationCompletions = std::vector<FoundationCompletion>;
+    bool firstWorkOverlapsOtherUnit(const Object &building,const Object &builder) const;
     void finishFoundationAppearance(Object &building);
     void finishComputerBuilderTask(Object &worker);
     FoundationCompletions updateConstruction(float dt,int player);

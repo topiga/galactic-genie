@@ -11921,6 +11921,27 @@ void Game::finishFoundationAppearance(Object &building) {
     legacyRandomState_ = saved;
 }
 
+// 566297 validates the foundation again when a builder enters work state 7.
+// The final argument enables 5c92e0's unit collision check even for allies
+// which 5c7b50 allowed when the site was first placed.
+bool Game::firstWorkOverlapsOtherUnit(const Object &building,const Object &builder) const {
+    if (building.unit->collisionSize[2]<=0.f) return false;
+    const auto &site=building.unit->collisionSize;
+    const auto center=originalObjectPosition(building);
+    for (const Object &other:objects_) {
+        if (&other==&builder || !other.active || other.hidden || other.garrisonedInId>=0 || !other.unit) continue;
+        const auto &unit=*other.unit;
+        if (unit.speed<=0.f || unit.type<dat::UT_DeadFish || unit.canBeBuiltOn==1 ||
+            other.awaitingResourceRemoval() || unit.collisionSize[0]<=0.f || unit.collisionSize[1]<=0.f ||
+            (unit.collisionSize[2]<=0.f && unit.cls!=27)) continue;
+        const auto position=originalObjectPosition(other);
+        if (genieStartRectanglesOverlap(center[0],center[1],site[1],site[0],
+                                        position[0],position[1],unit.collisionSize[1],unit.collisionSize[0]))
+            return true;
+    }
+    return false;
+}
+
 Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
     FoundationCompletions callbacks;
     const bool computer = player>0 && size_t(player)<=players_.size() && !players_[size_t(player-1)].human;
@@ -11970,6 +11991,10 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
                 approachFoundation(builder, building, builder.pathGoalClearance);
             if (working) {
                 if (builder.state != State::Build) {
+                    if (building.awaitingConstructionWork() && firstWorkOverlapsOtherUnit(building,builder)) {
+                        clearConstructionAssignment(builder);
+                        continue;
+                    }
                     const int oldGraphic = objectGraphic(builder,*builder.unit);
                     builder.state = State::Build;
                     const int workGraphic = objectGraphic(builder,*builder.unit);
