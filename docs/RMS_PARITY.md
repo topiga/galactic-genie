@@ -9011,19 +9011,29 @@ landed through the last sample at 10,180 s. From the beginning of the
 scenario, P2 won at 6,893.603 s with 7,794 landed attacks. The full fresh
 match log was byte-identical to the preceding run.
 
-The original path-selection pass (0x593938) also selected 3048. This
-separate reconstruction used the captured 120×120 terrain raster, the
-four member footprints, and 228 candidate or player-building objects at
-their recorded positions. After releasing the Fortress, the original
-selector consumed the original ranked order. The direct path failed;
-virtual 0x238's blocker fallback succeeded, returning the Medic. The
-fixture substitutes footprint-matched object masters and omits unrelated
-scenery. Neither this result nor the ranking replay is a claim that a
-separate Windows match reaches the same world state.
+The Medic ranked first. A correction to the original path-selection fixture
+changes the result of the subsequent reachability check. The first fixture
+skipped the start of the tile engine initializer (0x4bccb0), leaving five
+terrain override slots at zero. The complete initializer sets each to −1,
+as confirmed in Clone Campaigns on Windows at 977 ms. With this correction
+the original selector (0x593938) tried 3048, failed both path checks and
+returned without a new target in the observed pass. The reconstruction
+uses the captured 120×120 raster and footprint-matched object prototypes.
 
-Local evidence: seed2-fort-rescue-probe-rank-geo.log,
-seed2-rank-world.log, seed2-replan-original-rank.json,
-seed2-original-rank-result.log, seed2-rank-select.log and seed2-rank-duel.log.
+A separate native seed-2 match exposed an indefinitely pending target search.
+The first member of P3 group 90 stood inside its own Research Center,
+beside its Airbase and Troop Center. A reconstruction of this position
+with 1,985 registered object centers reproduced the original path failure
+against the next enemy. At attack ranges 0, 6, 10 and 14 the original tile
+solver rejected that target. At 16 and 30 it accepted the target from the
+starting tile. Galactic Genie now rejects enclosed departures and tests
+the next ranked candidate. On the local comparison run, group 90 had
+acquired a target by 65 minutes. This reconstrues the native position in
+the original solver. The Windows match can develop a different late layout.
+
+Local research files include seed2-replan-original-rank.json,
+seed2-rank-select.log, medic-fixed.log, scene-final.log and the
+TILE_OVERRIDES record in seed2-stock-nightArmy474-2026-12-02.
 
 ### Seed 2 opening on a fresh Windows recording
 
