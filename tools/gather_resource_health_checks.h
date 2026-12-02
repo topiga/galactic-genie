@@ -788,6 +788,26 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
 
     {
+        auto match=scenario;
+        match.players[1].active=true;
+        match.players[1].human=false;
+        match.players[1].civilization=1;
+        check(game.initScenario(match,&error),error.c_str());
+        const auto spawn=[&](int unit,float x,float y){return game.spawnObjectForTesting(1,unit,2,y,32.f-x);};
+        const auto depot=spawn(109,14.f,10.f), animal=spawn(833,11.64745f,9.000526f);
+        const auto other=spawn(833,15.f,12.f), herder=spawn(293,11.358646f,8.35348f);
+        check(depot && other && game.damageObjectForTesting(animal,100),"Set up a computer herder beside two livestock");
+        for (int tick=0;tick<25;++tick) game.update(.075f,{});
+        game.setObjectResourceForTesting(animal,.25f);
+        check(game.issueGatherForTesting(herder,animal),"Assign the computer herder to the last load");
+        const auto before=game.resource(2,0);
+        for (int tick=0;tick<40 && game.resource(2,0)==before;++tick) game.update(.075f,{});
+        check(game.resource(2,0)>before && game.aiGatherTargetForTesting(herder)==0 &&
+              game.objectGraphicForTesting(herder)==7041,
+              "The exhausted livestock action finishes standing before the computer assigns another target");
+    }
+
+    {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto depot=game.spawnObjectForTesting(1,109,1,16.f,16.f);
         const auto animal=game.spawnObjectForTesting(1,833,1,6.5f,16.5f);

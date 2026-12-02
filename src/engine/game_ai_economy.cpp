@@ -27,7 +27,7 @@ bool Game::aiEconomicWorkerIdle(const Object &o) const {
     // shortcut: Native action slots supply the original controller/task/group callbacks.
     const int task=o.tacticalMovement.present || o.pointMovement.present?610:
         o.exploration?605:o.attackTargetId?600:o.constructionTargetId?602:
-        o.repairTargetId?618:o.gatherTargetId || o.dropOffTargetId?609:
+        o.repairTargetId?618:o.hasEconomicGatherTask()?609:
         o.state==State::Idle?-1:0;
     const int action=o.tacticalMovement.present?o.tacticalMovement.state:
         o.pointMovement.present?(o.pointMovement.status==GenieMovementStatus::Active?4:1):2;
@@ -257,7 +257,7 @@ void Game::updateAiGatherAllocation(AiPlayerState &state) {
     for(const auto &record:economy.economicWorkers) {
         if(record.resource<0 || record.resource>=4)continue;
         const auto *worker=findObject(uint32_t(record.id));if(!worker)continue;++valid;
-        if(worker->gatherTargetId || worker->dropOffTargetId || includesId(economy.pendingCivilianAssignments,record.id))++economy.assigned[size_t(record.resource)];
+        if(worker->hasEconomicGatherTask() || includesId(economy.pendingCivilianAssignments,record.id))++economy.assigned[size_t(record.resource)];
     }
     const auto allocation=allocateAiGatherers(valid,economy.gathererQuota,percentages,adjustments);
     economy.desired=allocation.desired;
@@ -313,7 +313,7 @@ bool Game::updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint
         // itself is shared with the original-derived controller, not duplicated here.
         const int task=worker->constructionTargetId?602:worker->repairTargetId?618:
             worker->attackTargetId?600:worker->exploration?605:
-            worker->gatherTargetId || worker->dropOffTargetId?609:
+            worker->hasEconomicGatherTask()?609:
             worker->tacticalMovement.present || worker->pointMovement.present?610:
             worker->state==State::Idle?-1:0;
         const int command=worker->tacticalMovement.present || worker->pointMovement.present?710:-1;

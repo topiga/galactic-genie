@@ -1156,6 +1156,10 @@ private:
         uint32_t resourceWorkTargetId = 0;
         float resourceWorkTime = 0.0f;
         uint8_t resourcePreparationState = 0;
+        static constexpr uint8_t gatherOrderReleasePending=19;
+        bool hasEconomicGatherTask() const {
+            return gatherTargetId || dropOffTargetId || resourcePreparationState==gatherOrderReleasePending;
+        }
         int16_t retainedGatherGraphic = -1;
         std::optional<GenieGroundMotion> fellingMotion;
         GenieWorkAttackState workAttack;

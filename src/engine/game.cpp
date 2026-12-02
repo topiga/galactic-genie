@@ -9108,6 +9108,11 @@ void Game::continueFelledTreeApproach(Object &worker, const Object &tree, float 
 }
 
 void Game::updateGathering(Object &worker, float dt) {
+    if (worker.resourcePreparationState==Object::gatherOrderReleasePending) {
+        // The root has finished. ActorAI releases the order on its owner's turn.
+        if (actorOwnerSchedule_.selected==uint32_t(worker.player)) worker.resourcePreparationState=0;
+        return;
+    }
     const int incomingGatherGraphic=worker.retainedGatherGraphic;
     if (worker.resourcePreparationState!=kGatherReturnPending &&
         !(worker.resourcePreparationState==kGatherDeliveryApproach && worker.state==State::Idle))
@@ -9253,6 +9258,14 @@ void Game::updateGathering(Object &worker, float dt) {
                 setTaskReference(worker.gatherChildReference,next->spawnId);
                 worker.resourcePreparationState=0;
                 worker.retainedGatherGraphic=deliveryGraphic;
+                return;
+            }
+            // 56b1e0 ends a computer worker's non-wood action when its primary
+            // object is gone and the player's auto-gather search found no target.
+            if ((!resource || !resource->active) && worker.player>0 && !players_[size_t(worker.player-1)].human &&
+                GenieAutoGather::groupForClass(worker.lastGatherClass)!=0) {
+                setGatherTarget(worker,0);
+                worker.resourcePreparationState=Object::gatherOrderReleasePending;
                 return;
             }
         }
