@@ -243,6 +243,28 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int tick=0;tick<180 && field.objectCarriedAmount(cutter)==10.f;++tick) field.update(.075f,{});
         check(field.objectCarriedAmount(cutter)==0.f,"The retried approach delivers after the lane clears");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto carcass=game.spawnObjectForTesting(1,833,1,16.5f,18.5f);
+        const auto hunter=game.spawnObjectForTesting(1,83,1,13.3f,15.1f);
+        check(game.damageObjectForTesting(carcass,100.f),"Prepare a carcass beyond a walking corner");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(hunter,carcass),"Send the hunter to the carcass");
+        game.update(.075f,{});
+        check(game.moveObjectForTesting(hunter,14.f,15.802f) &&
+              game.restoreMovementRouteForTesting(hunter,16.5f,18.5f,{{14,16},{16.5f,16},{16.5f,18.5f}},carcass,.1f),
+              "Restore the hunter's turn at the crossing");
+        const auto peer=game.spawnObjectForTesting(1,83,1,14.28f,16.5f);
+        check(game.restoreMovementRouteForTesting(peer,14.28f,15.f,{{14.28f,15.f}}),
+              "Walk a second worker across the turn");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        check(game.objectPosition(hunter)==std::array<float,2>{14,16},
+              "The hunter reaches the previously admitted corner as the crossing worker enters it");
+        const auto held=game.objectPosition(peer);
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)[0]>14.05f && game.objectPosition(peer)==held,
+              "The hunter takes the outgoing leg while the crossing worker yields");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);

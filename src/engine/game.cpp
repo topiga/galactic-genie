@@ -19443,6 +19443,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
             // The retained herd leg integrates the step admitted by its preceding prediction.
             if ((predictRegionContact || (explorePoint && !o.retainedRegionGoals.empty())) && o.regionStepAdmitted && (regionalFeller || ((!snapExplorePoint && dist>step) || admittedHerdSnap))) blocker=nullptr;
+            // The predictor admitted this turn before the peer moved. Commit the
+            // corrected corner, then sweep for contacts along the outgoing leg.
+            if (gatherTravel && snapExplorePoint && o.pathIndex+1<o.path.size() && o.regionStepAdmitted)
+                blocker=nullptr;
             if (o.tacticalMovement.present && o.regionStepAdmitted && blocker && blocker->movingObstruction)
                 blocker=nullptr;
             if (pursuingLivestock && o.regionStepAdmitted && blocker && blocker->spawnId!=o.pathGoalId) blocker=nullptr;
