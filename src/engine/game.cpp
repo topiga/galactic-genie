@@ -4206,7 +4206,7 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
         if (const auto entry=footprintEntry(turn,goal,target,half))
             next={turn[0]+*entry*(goal[0]-turn[0]),turn[1]+*entry*(goal[1]-turn[1])};
     }
-    if (!reachesWaypoint && !segmentClear(worker,from[0],from[1],next[0],next[1],nullptr,&carcass,SegmentBounds::Local)) {
+    if ((local.empty() || (contact && !reachesWaypoint)) && !segmentClear(worker,from[0],from[1],next[0],next[1],nullptr,&carcass,SegmentBounds::Local)) {
         if (goals.size()==1)
             return beginGatherContactApproach(worker,carcass,kGatherReturnApproach,.1f);
         return false;
@@ -4223,7 +4223,9 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
         worker.pathSteering={{next,{mapSize_-goal[1],goal[0]},true}};
     } else {
         worker.retainedRegionGoals=goals;
-        if (reachesWaypoint) {
+        if (!local.empty()) {
+            // A partial local route consumes its regional leg at the last reachable point.
+            worker.retainedRegionGoals.front()=local.back();
             local.insert(local.end(),goals.begin()+1,goals.end());
             worker.path=std::move(local);
         } else worker.path=std::move(goals);

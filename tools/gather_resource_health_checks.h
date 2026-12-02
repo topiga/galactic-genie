@@ -1275,6 +1275,42 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         clearing.map.width=clearing.map.height=size;
         clearing.map.tiles.resize(size*size);
         check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,size-x);
+        };
+        place(109,47.f,13.f);
+        const auto carcass=place(833,49.342575f,11.959584f);
+        place(83,49.243053f,13.317758f);
+        place(83,49.932602f,13.079092f);
+        const auto otherCarcass=place(833,46.835369f,15.311531f);
+        place(83,46.247181f,15.249815f);
+        place(83,46.220596f,15.736082f);
+        place(83,47.433342f,15.686724f);
+        const auto peer=place(83,48.5f,15.5f);
+        const auto hunter=place(83,41.5f,25.703941f);
+        check(game.damageObjectForTesting(otherCarcass,100) && game.damageObjectForTesting(carcass,100),
+              "Prepare two carcasses beside the Command Center");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(hunter,carcass),"Send the hunter across the occupied regional waypoint");
+        for (int tick=0;tick<=211;++tick) {
+            game.update(.075f,{});
+            if (tick==1)
+                check(game.moveObjectForTesting(peer,15.286724f,size-47.457344f),"Occupy the next leg after regional planning");
+            if (tick==200 || tick==211) {
+                const auto pos=game.objectPosition(hunter);
+                const std::array<float,2> goal=tick==200 ? std::array<float,2>{47.869553f,15.653073f} :
+                                                          std::array<float,2>{48.5f,15.5f};
+                check(std::hypot(size-pos[1]-goal[0],pos[0]-goal[1])<.0001f,
+                      "The hunter reaches the partial local endpoint and continues to the next regional waypoint");
+            }
+        }
+    }
+    {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        check(game.initScenario(clearing,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,13.f,size-47.f);
         const auto builder=game.spawnObjectForTesting(1,293,1,15.6547136f,size-44.8913040f);
         const auto depot=game.spawnFoundationForTesting(1,562,1,27.f,size-41.f,{builder});
