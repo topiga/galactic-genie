@@ -654,9 +654,20 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         cliffs.spawnObjectForTesting(0,217,0,26.5f,37.5f);
         const auto scout=cliffs.spawnObjectForTesting(1,550,1,26.5f,38.5f);
         check(cliffs.issueExploreForTesting(scout,23.f,43.f,true),"Scout accepts a route past a cliff corner");
+        std::array<uint32_t,6> riders{};
+        for (size_t i=0;i<riders.size();++i)
+            riders[i]=cliffs.spawnObjectForTesting(1,550,1,10,float(4+3*i));
         bool visitedTurn=false;
         for (int step=0;step<90 && cliffs.explorationChildStatusForTesting(scout)==0;++step) {
+            if (step==23 && clearance==0.f)
+                for (size_t i=0;i<riders.size();++i)
+                    check(cliffs.issueExploreForTesting(riders[i],14,float(4+3*i),true),"Queue six more scout paths");
             cliffs.update(.075f,{});
+            if (step==24 && clearance==0.f)
+                check(cliffs.objectPosition(riders[4])[0]>10.f && cliffs.objectPosition(riders.back())[0]==10.f,
+                      "The regional turn shares the owner's six path searches with five other scouts");
+            if (step==25 && clearance==0.f)
+                check(cliffs.objectPosition(riders.back())[0]>10.f,"The deferred scout moves one update later");
             if (cliffs.objectPosition(scout)==std::array<float,2>{23.5f,41.5f}) visitedTurn=true;
         }
         check(visitedTurn==(clearance==0.f) && cliffs.objectPosition(scout)==std::array<float,2>{23.f,43.f},

@@ -2911,8 +2911,17 @@ static std::array<int,4> localPathTiles(LocalPathPoint start,LocalPathPoint goal
             std::min(size-1,int(std::max(start[0],goal[0]))+2),std::min(size-1,int(std::max(start[1],goal[1]))+2)};
 }
 
-void Game::refineExploreWaypoint(Object &scout) {
-    if (scout.pathIndex>=scout.path.size()) return;
+void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
+    if (scout.pathIndex>=scout.path.size()) {
+        scout.explorationPathPending=false;
+        return;
+    }
+    if (requestPath) {
+        auto &attempts=pathAttemptsLeft_[scout.player];
+        scout.explorationPathPending=attempts==0;
+        if (!attempts) return;
+        --attempts;
+    }
     auto &to=scout.path[scout.pathIndex];
     if (std::hypot(to[0]-scout.x,to[1]-scout.y)>10.f) return;
     const auto *peer=unitBlockerAt(scout,to[0],to[1]);
@@ -3077,6 +3086,7 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
         }
     }
     if (result.empty()) return false;
+    scout.retainedRegionGoals.assign(coarse.begin()+1,coarse.end());
     scout.targetX=result.back()[0];
     scout.targetY=result.back()[1];
     scout.path=std::move(result);
@@ -18630,7 +18640,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
-                    if (!o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front()) {
+                    const bool enteredRegion=!o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front();
+                    if (enteredRegion) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
                         if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
                         if (buildingRegion && refineFoundationRegionLeg(o)) return false;
@@ -18658,7 +18669,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                 refineMobileContactLeg(o,{o.x,o.y},*peer);
                             o.explorationContactEnd=0;
                         }
-                        refineExploreWaypoint(o);
+                        refineExploreWaypoint(o,enteredRegion);
                     }
                     if (o.pathIndex >= o.path.size()) {
                         if (herdContact && o.regionRetryAt>=0.f) {
@@ -19166,11 +19177,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (o.explorationChild.present && o.explorationPathPending && o.state == State::Walk) {
             // The child installs its waypoint on one update and displaces on the next.
-            if (pathAttemptsLeft_[player]) {
-                --pathAttemptsLeft_[player];
-                refineExploreWaypoint(o);
-                o.explorationPathPending = false;
-            }
+            refineExploreWaypoint(o,true);
             return false;
         }
         if (o.builderPathPending) {
