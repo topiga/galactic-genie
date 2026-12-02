@@ -593,6 +593,33 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The new gather action takes the direct final leg to the stump and starts collecting");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,14,82);
+        const auto stump=place(0,350,14.5f,78.5f),helper=place(1,83,13.8f,78.6f);
+        check(game.issueGatherForTesting(helper,stump),"Fell the tree beside the Command Center");
+        for (int tick=0;tick<200 && !game.objectFelled(stump);++tick) game.update(.075f,{});
+        check(game.objectFelled(stump) && game.stopUnitForTesting(helper) &&
+              game.moveObjectForTesting(helper,88.f,107.f),"Clear the approach to the stump");
+        place(1,833,14.47927f,79.60365f);
+        const auto cutter=place(1,83,11.3526f,82.59347f),crossing=place(1,83,13.35f,79.017f);
+        check(game.issueGatherForTesting(cutter,stump),"Approach the stump around the depot");
+        for (int tick=0;tick<66;++tick) game.update(.075f,{});
+        const auto from=game.objectPosition(cutter);
+        check(game.moveObjectForTesting(crossing,from[0]-.15f,from[1]-.49f) &&
+              game.restoreMovementRouteForTesting(crossing,from[0],from[1]+1.f,{{from[0],from[1]+1.f}}),
+              "Send a worker across the locally refined leg");
+        for (int tick=66;tick<=92;++tick) game.update(.075f,{});
+        const auto turn=game.objectPosition(cutter);
+        check(std::hypot(120.f-turn[1]-13.54694f,turn[0]-78.94494f)<.001f,
+              "The cutter replans toward the original regional tile after a moving obstruction crosses its detour");
+    }
+    {
         auto crossing=scenario;
         crossing.map.width=crossing.map.height=120;
         crossing.map.tiles.resize(120*120);

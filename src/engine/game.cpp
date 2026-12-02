@@ -3471,7 +3471,6 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             return false;
         }
         if (mover.retainedRegionGoals.size()>1) {
-            mover.retainedRegionGoals.front()=path.back();
             path.insert(path.end(),mover.retainedRegionGoals.begin()+1,mover.retainedRegionGoals.end());
         }
         mover.path=std::move(path);
@@ -3826,7 +3825,6 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             goals.erase(goals.begin());
             route=targetRegionLeg(worker,from,goals.front(),target,range);
             if (!route.empty()) {
-                goals.front()=route.back();
                 if (goals.back()!=to) goals.push_back(to);
                 route.insert(route.end(),goals.begin()+1,goals.end());
             }
@@ -3960,7 +3958,7 @@ bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoi
     }
     auto local=targetRegionLeg(mover,from,goals.front(),target,mover.pathGoalClearance,contacts);
     if (local.empty()) return false;
-    goals.front()=local.back();
+    if (!isGatherTravelPhase(mover.resourcePreparationState)) goals.front()=local.back();
     local.insert(local.end(),goals.begin()+1,goals.end());
     mover.path=std::move(local);
     mover.pathIndex=0;
@@ -19422,7 +19420,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
-                    const bool enteredRegion=!gatherArrived && !o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front();
+                    const bool enteredRegion=!gatherArrived && !o.retainedRegionGoals.empty() &&
+                        (gatherTravel ? o.pathIndex+o.retainedRegionGoals.size()==o.path.size() :
+                         waypoint==o.retainedRegionGoals.front());
                     if (enteredRegion) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
                         if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
