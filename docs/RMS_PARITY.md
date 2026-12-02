@@ -12005,3 +12005,9 @@ after 5:16.443. The lighter capture `seed2-stock-opening354final-2026-12-02`
 independently confirms the same site and matches the canonical world and CRT
 states on all 4,707 updates. Worker positions are in
 `seed2-stock-opening348actors-2026-12-02`.
+
+With the recorded Windows AI work budget, native commit `30ace66` matches
+4,636 consecutive original world and CRT random-state pairs through 5:48.284.
+The next update, ending at 5:48.359, differs. Builder 2142 already takes a
+different route by 5:35.149. Its largest per-axis position difference across
+179 original samples through 5:48.434 is 1.95 tiles.
