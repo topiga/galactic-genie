@@ -105,6 +105,44 @@
         start(2,0,0);battle.setResourceForTesting(2,14,1);evaluate(601);
         check(battle.aiGoalForTesting(2,1)==-1,"Holding the hill protects an otherwise eligible player");
     }
+    {
+        swgb::Game economy(assets);std::string reason;
+        auto trade=scenario;trade.players[1].diplomacy[1]=0;
+        check(economy.initScenario(trade,&reason),reason.c_str());
+        for(int i=0;i<11;++i)economy.spawnObjectForTesting(1,83,1,6+i*2,36);
+        const auto fund=[&] {
+            for(int owner:{1,2})for(int type:{0,1,53,102,157,171,175})
+                economy.setResourceForTesting(owner,type,0);
+            economy.setResourceForTesting(2,0,100);economy.setResourceForTesting(2,1,300);
+        };
+        const std::string source=R"(
+            (defrule (players-population any-ally > 10) =>
+                (tribute-to-player this-any-ally food 10000) (disable-self))
+            (defrule (true) => (tribute-to-player this-any-ally carbon 100) (disable-self)))";
+        fund();check(economy.loadAiSourceForTesting(2,"no-spaceport",source,{},&reason),reason.c_str());
+        economy.update(0,{});economy.update(0,{});
+        check(economy.resource(2,0)==100 && economy.resource(1,0)==0,
+              "Having an ally cannot waive the original Spaceport requirement for tribute");
+        economy.spawnObjectForTesting(1,84,2,35,20);
+        check(economy.loadAiSourceForTesting(2,"spaceport",source,{},&reason),reason.c_str());
+        economy.update(0,{});
+        check(economy.resource(2,0)==100,"A tribute packet retains its resource until command dispatch");
+        economy.update(0,{});
+        const float receipt=economy.resource(1,0);
+        const float expected=100.f-100.f*assets.dat().civs[1].resources[46];
+        check(std::fabs(receipt-expected)<.001f && economy.resource(2,0)==0 &&
+              economy.resource(2,53)==receipt && economy.resource(2,175)==100 &&
+              economy.resource(2,102)==receipt && economy.resource(1,171)==receipt &&
+              economy.resource(1,157)==receipt,
+              "Capped ally tribute debits the whole bank and records net and gross tribute statistics");
+        check(economy.resource(2,1)==300 && economy.resource(1,1)==0,
+              "A separate rule cannot reuse the previous rule's matched ally");
+        check(economy.loadAiSourceForTesting(2,"localized-chat",
+              "(defrule (true) => (chat-to-all-using-range 22322 1) (disable-self))",{},&reason),reason.c_str());
+        economy.update(0,{});
+        check(!assets.localizedString(22322).empty() && economy.currentInstruction()==assets.localizedString(22322) &&
+              economy.currentInstructionPlayerForTesting()==2,"Original AI surrender taunt uses localized game text and speaker");
+    }
     swgb::Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
     const auto observer=game.spawnObjectForTesting(1,83,2,4,4);

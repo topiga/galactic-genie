@@ -492,6 +492,10 @@ static std::unordered_map<std::string,int> defaultAiConstants() {
         {"any-computer-enemy",-104}, {"any-computer-neutral",-105}, {"any-enemy",-106},
         {"any-human",-107}, {"any-human-ally",-108}, {"any-human-enemy",-109},
         {"any-human-neutral",-110}, {"any-neutral",-111},
+        {"this-any-ally",101},{"this-any-computer",102},{"this-any-computer-ally",103},
+        {"this-any-computer-enemy",104},{"this-any-computer-neutral",105},{"this-any-enemy",106},
+        {"this-any-human",107},{"this-any-human-ally",108},{"this-any-human-enemy",109},
+        {"this-any-human-neutral",110},{"this-any-neutral",111},
         {"every-ally",-201}, {"every-computer",-202}, {"every-enemy",-203},
         {"every-human",-204}, {"every-neutral",-205},
         // Original 57f95e..57fbe9 registers these map-type operands.

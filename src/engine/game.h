@@ -51,6 +51,7 @@
 #include <vector>
 
 namespace swgb {
+struct AiPlayerFactPlayer;
 struct LocalPocketSearch;
 
 class RmsScript;
@@ -470,7 +471,7 @@ public:
     std::optional<int> aiMatchedPlayerForTesting(int player,int selector) const {
         const auto &cache=aiPlayers_.at(size_t(player)).matchedPlayers;
         const auto found=cache.find(selector);
-        return found==cache.end()?std::nullopt:std::optional<int>(found->second);
+        return found==cache.end()?std::nullopt:std::optional<int>(found->second.owner);
     }
     AiMilitaryPhase militaryPhaseForTesting(int player) const {return aiPlayers_.at(size_t(player)).militaryCycle.phase;}
     AiAttackMemoryQuarter attackMemoryQuarterForTesting(int player,size_t quarter) const {return aiPlayers_.at(player).explorationQuarters.at(quarter);}
@@ -1285,7 +1286,9 @@ private:
         size_t wallSurveyIndex=0;
         std::array<std::optional<uint32_t>,10> lastTrainingProducer{};
         AiBuildPositions buildPositions;
-        std::unordered_map<int,int> matchedPlayers;
+        struct MatchedPlayer {int owner,rule;};
+        int evaluatingRule=-1;
+        std::unordered_map<int,MatchedPlayer> matchedPlayers;
         std::vector<KnownMilitaryObject> militaryKnownObjects;
         std::vector<uint8_t> explorationInformation, explorationObserved;
         std::optional<uint32_t> explorationRevisitTime;
@@ -2198,6 +2201,8 @@ private:
     bool activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,bool conquest,bool fallbackAi,std::string *err);
     void updateSkirmishArmy(int player);
     void finishMatch(int result);
+    std::vector<AiPlayerFactPlayer> aiPlayerSlots() const;
+    bool queueAiTribute(int from,int to,int type,int amount);
     bool aiDeleteObject(int player,const std::string &symbol,bool genericWorker);
     void applyPlayerResignation(int player);
     std::set<int> warnedEffects_;
