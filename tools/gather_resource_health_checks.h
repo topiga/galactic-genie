@@ -106,6 +106,22 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectPosition(worker)==approach && game.objectGraphicForTesting(worker)==7041,
               "The gather parent restores standing one update after the movement child finishes");
     }
+    for (float gap : {.005f,.06f}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        game.spawnObjectForTesting(1,109,1,14.f,14.f);
+        const auto carcass=game.spawnObjectForTesting(1,833,1,16.80f+gap,14.5f);
+        check(game.damageObjectForTesting(carcass,100),"Prepare a carcass next to the depot");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        const auto worker=game.spawnObjectForTesting(1,83,1,16.25f,14.5f);
+        check(game.issueGatherForTesting(worker,carcass),"Work between the depot and the carcass");
+        for (int tick=0;tick<60 && game.objectCarriedAmount(worker)==0.f;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)>0.f && game.setWorkerCargoForTesting(worker,0,9.99f),
+              "Prepare the last transfer before delivery");
+        const float initial=game.resource(1,0);
+        for (int tick=0;tick<30 && game.resource(1,0)==initial;++tick) game.update(.075f,{});
+        check(game.resource(1,0)>initial && game.objectGraphicForTesting(worker)==(gap<.01f ? 7041 : 10424),
+              "The return child enters standing on delivery only within the constructor's contact tolerance");
+    }
     {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto peer=game.spawnObjectForTesting(1,83,1,6.5f,14.f);

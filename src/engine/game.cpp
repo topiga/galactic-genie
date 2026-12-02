@@ -9367,6 +9367,13 @@ void Game::updateGathering(Object &worker, float dt) {
             resource->garrisonedInId < 0 && returnTask && returnTask->actionType == 110 && !transportZoneGate) {
             setTaskReference(worker.gatherChildReference, resource->spawnId);
             worker.resourcePreparationState = gatherDelivery ? kGatherReturnPending : 4;
+            // 4083d0 completes an object move during construction at contact.
+            if (gatherDelivery && objectEdgeDistance(worker,*resource)<=.01f) {
+                beginGatherContactApproach(worker,*resource,kGatherReturnApproach,returnTask->workRange);
+                worker.retainedGatherGraphic=role.unit.standingGraphic[0];
+                if (deliveryGraphic!=worker.retainedGatherGraphic)
+                    resetObjectGraphicAnimation(worker,worker.retainedGatherGraphic);
+            }
         }
 
         if (gatherDelivery && (!resource || !isGatherable(*resource))) {
