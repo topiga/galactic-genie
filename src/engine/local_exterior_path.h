@@ -143,15 +143,6 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             // A* has finalized this vertex. Subsequent contacts cannot improve its cost.
             cost = -1;
         }
-        // 4abc84 appends the stored interior route after smoothing the exterior route.
-        if (current.vertex>=0) {
-            for (const auto &exit:goalExits) {
-                if (exit.back()!=current.pos) continue;
-                auto path=makePath(index,false);
-                path.insert(path.end(),exit.rbegin()+1,exit.rend());
-                return path;
-            }
-        }
         considerPartial(index);
         const Contact hit = firstContact(current.pos, goal, polygons);
         bool reached=false;
@@ -168,6 +159,15 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             clearSegment(current.pos,goal,bounds,moverRadius*.5f);
         if (reached || hit.polygon < 0 || canEnterGoal) {
             return makePath(index,!reached);
+        }
+        // 4abc84 appends the stored interior route after smoothing the exterior route.
+        if (current.vertex>=0) {
+            for (const auto &exit:goalExits) {
+                if (exit.back()!=current.pos) continue;
+                auto path=makePath(index,false);
+                path.insert(path.end(),exit.rbegin()+1,exit.rend());
+                return path;
+            }
         }
         if (hit.edge >= 0 && hit.polygon != current.polygon) {
             const Point impact{

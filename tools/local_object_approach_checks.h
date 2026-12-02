@@ -10,8 +10,9 @@ static void localObjectApproachChecks() {
     const auto verify = [](LocalPathPoint start, LocalPathPoint goal, LocalPathRect building,
                            float radius, float range, LocalPathRect tiles,
                            const std::vector<LocalPathRect> &actors,
-                           const std::vector<LocalPathPoint> &expected) {
-        const auto actual = localObjectApproachPath(start, goal, {0,0,120,120}, radius,
+                           const std::vector<LocalPathPoint> &expected,
+                           LocalPathRect limits={0,0,120,120}) {
+        const auto actual = localObjectApproachPath(start, goal, limits, radius,
                                                     actors, building, range, {tiles});
         check(!actual.exhausted && actual.path.size() == expected.size() &&
               std::equal(actual.path.begin(), actual.path.end(), expected.begin(),
@@ -103,6 +104,14 @@ static void localObjectApproachChecks() {
         actor(carcass[0],carcass[1],.35f),.1f,{{10,82,11,83},{12,80,14,84}});
     check(foodRoute.path==std::vector<LocalPathPoint>{{9.8f,83.2f},{9.8f,81.8f},carcass},
           "The hunter approaches the carcass from the original near corner");
+    // The carcass shares a hull with the depot. A partial inside route leaves the
+    // worker out of range, but the exterior search can reach the western entrance.
+    verify({15.5f,84.5f},carcass,actor(carcass[0],carcass[1],.35f),.2f,.1f,{12,80,16,84},
+           {actor(14.479271f,79.603653f,.35f),actor(11.698881f,80.397202f,.2f),
+            actor(11.627433f,81.948753f,.35f),actor(11.013628f,81.274826f,.2f),
+            {10,82,11,83},{12,80,16,84},actor(16.351507f,84.351517f,.35f)},
+           {{11.8f,84.200996f},{9.8f,83.2f},{9.8f,81.8f},{10.613628f,80.821396f},carcass},
+           {9.2f,79.2f,17.8f,86.8f});
     // A carbon worker leaves the tree hull and enters the separate depot hull.
     verify({42.843063f,13.171530f},{47,13},{45,11,49,15},.2f,0.f,{45,11,49,15},
            {actor(43.189438f,12.744736f,.2f),{43,13,44,14}},

@@ -45,10 +45,13 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         return local_exterior::clearSegment(a,b,bounds,moverRadius*.5f);
     };
     const LocalRangeTarget target{targetBounds,range};
-    if (origin && origin==destination)
-        return searchLocalPocket(start,goal,limits,moverRadius,objectFaces(*origin),polygons[*origin],
-                                 true,false,clear,nullptr,&target);
-
+    // A partial interior route competes with a path that leaves and reenters the hull (4ab0b3).
+    LocalPocketSearch interior;
+    if (origin && origin==destination) {
+        interior=searchLocalPocket(start,goal,limits,moverRadius,objectFaces(*origin),polygons[*origin],
+                                   true,false,clear,nullptr,&target);
+        if (!interior.partial) return interior;
+    }
     const auto escapes=[&](size_t group,LocalPathPoint from,LocalPathPoint to,bool nudge) {
         std::vector<std::vector<LocalPathPoint>> routes;
         searchLocalPocket(from,to,limits,moverRadius,objectFaces(group),polygons[group],
@@ -82,8 +85,10 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     }
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
-        if (exits.empty()) return {};
-        return {localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target),false};
+        if (exits.empty()) return interior;
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target,false,goalExits);
+        if (route.empty()) return interior;
+        return {std::move(route),false};
     }
     // When an actor blocks the direct approach to an occupied building tile, the forward
     // search stops at the first hull vertex within the movement child's work range.

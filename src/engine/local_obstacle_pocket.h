@@ -49,6 +49,7 @@ inline std::vector<LocalPathPoint> localObstacleHull(const std::vector<LocalPath
 struct LocalPocketSearch {
     std::vector<LocalPathPoint> path;
     bool exhausted = false;
+    bool partial = false;
 };
 
 struct LocalHullExit {
@@ -308,6 +309,8 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
                 node={next,node.cost+distance(p,next),0,index,-1,-1,-1};
                 index=int(nodes.size());
                 nodes.push_back(node);
+                // 4aa130 puts the exit on the closed list before exploring the other directions.
+                closed.push_back(index);
                 p=next;
                 continue;
             }
@@ -352,7 +355,7 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
         n = parent;
     }
     std::reverse(route.begin(), route.end());
-    return {std::move(route), false};
+    return {std::move(route), false, target && !reached};
 }
 // 4abe40 retains the visited point nearest the requested goal. Rays may
 // land on a rectangle face or on the hull. 4ac650 then removes clear bends
