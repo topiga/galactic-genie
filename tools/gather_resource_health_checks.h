@@ -491,6 +491,39 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The cutter moves toward the trunk on the very next update");
     }
     {
+        auto crossing=scenario;
+        crossing.map.width=crossing.map.height=120;
+        crossing.map.tiles.resize(120*120);
+        check(game.initScenario(crossing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,14,82);
+        const auto stump=place(0,350,14.5f,78.5f),helper=place(1,83,13.786f,78.733f);
+        check(game.issueGatherForTesting(helper,stump),"Prepare a felled tree near the depot");
+        for (int i=0;i<200 && !game.objectFelled(stump);++i) game.update(.075f,{});
+        check(game.objectFelled(stump) && game.stopUnitForTesting(helper),"Leave the felled tree available");
+        const auto tree=place(0,350,20.5f,85.5f),cutter=place(1,83,11.780248f,79.99189f);
+        place(1,83,11.758646f,80.39189f);
+        const auto returning=place(1,83,11.80437f,82.957176f);
+        place(1,83,11.04223f,81.59855f);
+        place(1,83,11.00303f,81.19855f);
+        place(1,83,11.635267f,82.582336f);
+        check(game.issueGatherForTesting(returning,stump),"Route a returning worker around the depot");
+        for (int i=0;i<20;++i) game.update(.075f,{});
+        check(game.issueGatherForTesting(cutter,tree),"Send the earlier cutter across the returning worker's route");
+        for (int i=20;i<=46;++i) game.update(.075f,{});
+        const auto turn=game.objectPosition(cutter),held=game.objectPosition(returning);
+        check(std::hypot(120.f-turn[1]-10.60303f,turn[0]-80.79855f)<.005f &&
+              std::hypot(120.f-held[1]-10.55482f,held[0]-81.16103f)<.007f,
+              "Both workers commit the pending step while the cutter turns onto the revised path");
+        for (int i=0;i<6;++i) game.update(.075f,{});
+        check(game.objectPosition(returning)==held && 120.f-game.objectPosition(cutter)[1]<10.3f,
+              "The cutter advances while the returning worker waits at the crossing");
+        game.update(.075f,{});
+        check(game.objectPosition(returning)!=held,"The returning worker resumes its regional approach");
+    }
+    {
         auto stockMap=scenario;
         stockMap.map.width=stockMap.map.height=120;
         stockMap.map.tiles.resize(120*120);
