@@ -3276,7 +3276,9 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
         // 4abda4 discards the origin-only local result; 4bd6a0 runs on this update.
         object.path=pointTileWaypoints(object,{object.x,object.y},to);
         action.rangePath=!object.path.empty();
-        return action.rangePath;
+        // The first failed search consumes one of the ten requests.
+        if (!action.rangePath) action.localRetryAt=gameTime_+.25f;
+        return true;
     }
     std::vector<LocalPathPoint> route;
     if (occupied) {
@@ -15594,6 +15596,10 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         }
     }
     if (object.path.empty()) {
+        if (wildlifePath && object.tacticalMovement.localRetryAt>=0.f) {
+            object.state=State::Walk;
+            return true;
+        }
         object.state = State::Idle;
         object.pointMovement.fail();
         object.explorationChild.fail();
@@ -19886,7 +19892,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         bool predatorAcquired = false;
         const auto advanceTactical = [&] {
             const int previousGraphic=objectGraphic(o,*o.unit);
-            updateMovement(o);
+            if (o.tacticalMovement.localRetryAt<0.f) updateMovement(o);
             updateAnimation(o);
             return updateTacticalMovement(o,previousGraphic);
         };

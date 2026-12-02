@@ -385,6 +385,36 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         check(game.tacticalMovementStateForTesting(wildlife.spawnId)==-1 && after[0]==(gaiaTurn ? 0u : before[0]),
               "Action retirement clears task 610 before Gaia polls its expired primary timer");
     }
+    for (bool clearDuringRetry : {false,true}) {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto walker=field.spawnObjectForTesting(0,1249,0,11.552582f,21.22847f);
+        const auto peer=field.spawnObjectForTesting(0,1249,1,12.706108f,20.074425f);
+        const auto start=field.objectPosition(walker);
+        check(field.queueTacticalMoveForTesting(walker,start[0]+1.f,start[1]-1.f,.5f),
+              "Request a point covered by a stopped animal");
+        for (int tick=0;tick<6 && field.tacticalMovementStateForTesting(walker)!=4;++tick)
+            field.update(.075f,{});
+        for (int tick=1;tick<=36;++tick) {
+            if (tick==9 && clearDuringRetry)
+                check(field.moveObjectForTesting(peer,17.f,17.f),"Free the requested point between retries");
+            field.update(.075f,{});
+            if (!clearDuringRetry || tick<12)
+                check(field.objectPosition(walker)==start,"A failed local solve holds the original position");
+            if (!clearDuringRetry && tick<36)
+                check(field.tacticalMovementStateForTesting(walker)==4 && field.objectGraphicForTesting(walker)==21,
+                      "The waiting point action retains its walking graphic between searches");
+            if (clearDuringRetry && field.objectPosition(walker)!=start) break;
+        }
+        if (clearDuringRetry)
+            check(field.objectPosition(walker)!=start,"The next search resumes movement after the obstruction clears");
+        else
+            check(field.tacticalMovementStateForTesting(walker)==13 && field.objectGraphicForTesting(walker)==17,
+                  "The tenth unsuccessful search fails the action and restores the standing graphic");
+    }
     for (bool blockerFirst : {true,false}) {
         auto blocker = troop;
         blocker.unitId = 1249;

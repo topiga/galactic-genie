@@ -49,6 +49,14 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     },[&] {
         // shortcut: Native solving is synchronous; expose its result after request acceptance until original path-service retries are ported.
         if(prepared)return 0;
+        if (action.localRetryAt>=0.f) {
+            if (gameTime_<action.localRetryAt) return 0;
+            action.localRetryAt=-1.f;
+            --action.localRetriesLeft;
+            issueMove(object,action.destinationX,action.destinationY,nullptr,action.range);
+            if (action.localRetryAt>=0.f && !action.localRetriesLeft) return 1;
+            return 0;
+        }
         if(object.pointMovement.status==GenieMovementStatus::Failed)return 1;
         // shortcut: Native terminal point paths stand in for original pathdata/flags.
         // Replace this qualification when4bbf30/4bc1c0 path state is represented.
@@ -80,6 +88,6 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     if(outcome==1 || outcome==3) {
         action.cancel();object.pointMovement.cancel();return true;
     }
-    return action.state!=4;
+    return action.state!=4 || action.localRetryAt>=0.f;
 }
 } // namespace swgb
