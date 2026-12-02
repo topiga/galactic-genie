@@ -161,13 +161,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         }
         considerPartial(index);
         const Contact hit = firstContact(current.pos, goal, polygons);
-        bool reached=false;
-        if (target) {
-            const auto &b=target->bounds;
-            const float dx=std::max({0.f,b[0]-current.pos[0],current.pos[0]-b[2]});
-            const float dy=std::max({0.f,b[1]-current.pos[1],current.pos[1]-b[3]});
-            reached=std::hypot(dx,dy)<=moverRadius+target->range+.0001f;
-        }
+        const bool reached=target && target->reached(current.pos,moverRadius);
         // A vertex on the destination hull can connect directly to an object
         // inside it when the registered objects leave that final segment clear (4ab7f3).
         const bool canEnterGoal = target && current.vertex >= 0 && current.polygon == hit.polygon &&

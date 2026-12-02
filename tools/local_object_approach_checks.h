@@ -8,6 +8,21 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint goal{11.5f,79.5f};
+        const auto carcass=actor(14.47927f,79.60365f,.35f);
+        const auto route=[&](LocalPathPoint start,LocalPathPoint neighbor) {
+            const std::vector<LocalPathRect> crowd{actor(neighbor[0],neighbor[1],.2f),
+                actor(12.8975f,79.7008f,.2f),actor(11.67993f,81.94985f,.35f)};
+            return localObjectApproachPath(start,goal,{9.2f,77.2f,13.8f,81.8f},.2f,crowd,carcass,.1f,{{12,80,14,82}});
+        };
+        const auto first=route({11.4078f,79.9536f},{11.771736f,79.76831f});
+        check(first.partial && first.path.size()==2 && std::abs(first.path.back()[1]-79.1f)<.001f,
+              "The hunter keeps two detour nodes that take it closer to the regional waypoint");
+        const auto second=route({11.40041f,79.83383f},{11.630638f,79.39006f});
+        check(second.exhausted && second.path.empty(),
+              "A partial path ending farther from the same waypoint leaves the movement child with no local nodes");
+    }
+    {
         const LocalPathPoint start{9.35775f,12.54426f};
         const auto peer=actor(8.042572f,12.020103f,.5f);
         const std::vector<LocalPathRect> bounds{peer};

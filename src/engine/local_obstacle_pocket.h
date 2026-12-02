@@ -166,6 +166,12 @@ inline bool localHullContains(const std::vector<LocalPathPoint> &hull, const Loc
 struct LocalRangeTarget {
     LocalPathRect bounds;
     float range;
+
+    bool reached(LocalPathPoint point,float radius) const {
+        const float dx=std::max({0.f,bounds[0]-point[0],point[0]-bounds[2]});
+        const float dy=std::max({0.f,bounds[1]-point[1],point[1]-bounds[3]});
+        return std::hypot(dx,dy)<=radius+range+.0001f;
+    }
 };
 
 template <class SegmentClear>
@@ -220,10 +226,7 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
             break;
         }
         if (target) {
-            const auto &r = target->bounds;
-            const float dx = std::max({0.f, r[0]-p[0], p[0]-r[2]});
-            const float dy = std::max({0.f, r[1]-p[1], p[1]-r[3]});
-            if (std::hypot(dx, dy) <= radius + target->range + .0001f) {
+            if (target->reached(p,radius)) {
                 reached = true;
                 best = index;
                 break;

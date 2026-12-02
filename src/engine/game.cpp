@@ -3492,7 +3492,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         mover.unit->collisionSize[0]+targetObject->unit->collisionSize[0],
         mover.unit->collisionSize[1]+targetObject->unit->collisionSize[1]};
     std::array<float,2> previous{x,y};
-    const auto goal=mover.retainedRegionGoals.front();
+    auto goal=mover.retainedRegionGoals.front();
     std::vector<std::array<float,2>> path;
     if (std::hypot(goal[0]-x,goal[1]-y)>10.f) {
         const std::array<int,2> terminal{int(mapSize_-goal[1]),int(goal[0])};
@@ -3512,6 +3512,16 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             for (auto &point:path) point={point[1],mapSize_-point[0]};
         }
         if (path.empty()) path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
+        // A tile search that consists only of the occupied start tile consumes this regional waypoint.
+        if (path.empty() && mover.retainedRegionGoals.size()>1 && mover.resourcePreparationState==kCarcassRegionApproach &&
+            int(mapSize_-y)==int(mapSize_-goal[1]) && int(x)==int(goal[0])) {
+            const auto next=mover.retainedRegionGoals[1];
+            path=targetRegionLeg(mover,previous,next,*targetObject,mover.pathGoalClearance,contacts);
+            if (!path.empty()) {
+                mover.retainedRegionGoals.erase(mover.retainedRegionGoals.begin());
+                goal=next;
+            }
+        }
         if (path.empty() && !segmentClear(mover,x,y,goal[0],goal[1],nullptr,targetObject,SegmentBounds::Local)) return false;
     }
     if (retry && (path.empty() || std::hypot(path.back()[0]-x,path.back()[1]-y)<.001f)) return false;

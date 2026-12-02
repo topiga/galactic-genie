@@ -121,6 +121,16 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         }
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,nullptr,goalInsideObject);
         if (route.empty()) return interior;
+        const auto end=route.back();
+        if (end!=goal && !exteriorTarget.reached(end,moverRadius)) {
+            // 4abded drops a partial chain that made no progress toward the requested waypoint.
+            const auto distanceSquared=[&](LocalPathPoint p) {
+                const float dx=p[0]-goal[0],dy=p[1]-goal[1];
+                return dx*dx+dy*dy;
+            };
+            if (distanceSquared(end)>=distanceSquared(start)) return {{},true};
+            return {std::move(route),false,true};
+        }
         return {std::move(route),false};
     }
     // When an actor blocks the direct approach to an occupied building tile, the forward
