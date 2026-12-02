@@ -3499,7 +3499,10 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
     auto next=goal;
     const auto contact=footprintEntry(from,goal,target,half);
     if (contact) next={from[0]+*contact*(goal[0]-from[0]),from[1]+*contact*(goal[1]-from[1])};
-    if (!segmentClear(worker,from[0],from[1],next[0],next[1],nullptr,&carcass,SegmentBounds::Local)) {
+    std::vector<Point> local;
+    if (!contact && goals.size()>1) local=localObjectMovePath(worker,from,goal,carcass,0.f);
+    const bool reachesWaypoint=!local.empty() && local.back()==goal;
+    if (!reachesWaypoint && !segmentClear(worker,from[0],from[1],next[0],next[1],nullptr,&carcass,SegmentBounds::Local)) {
         if (goals.size()==1)
             return beginGatherContactApproach(worker,carcass,kGatherReturnApproach,.1f);
         return false;
@@ -3508,8 +3511,11 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
     if (contact) {
         worker.path={next};
     } else {
-        worker.path=goals;
-        worker.retainedRegionGoals=std::move(goals);
+        worker.retainedRegionGoals=goals;
+        if (reachesWaypoint) {
+            local.insert(local.end(),goals.begin()+1,goals.end());
+            worker.path=std::move(local);
+        } else worker.path=std::move(goals);
     }
     worker.pathGoalId=carcass.spawnId;
     worker.pathGoalClearance=0.f;
@@ -18198,7 +18204,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (pursuingLivestock && blocker && blocker->spawnId!=o.pathGoalId &&
                 blocker->lastWaypointMoveAt<=o.pathCreatedAt) blocker=nullptr;
             // The local search already accounted for stationary actors on this route.
-            if (gatherContact && blocker && (buildingRegion || blocker->state!=State::Walk) &&
+            const bool carcassRegionPeer=o.resourcePreparationState==kCarcassRegionApproach &&
+                blocker && blocker->spawnId!=o.pathGoalId;
+            if ((gatherContact || carcassRegionPeer) && blocker && (buildingRegion || blocker->state!=State::Walk) &&
                 blocker->lastWaypointMoveAt<=o.pathCreatedAt)
                 blocker=nullptr;
             if (blocker && ((yieldingPrediction && o.waypointYieldTo==blocker->spawnId) ||

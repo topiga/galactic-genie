@@ -251,6 +251,28 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto spawn=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner?1:0,master,owner,y,32.f-x);
+        };
+        check(spawn(1,109,14,10),"Place the Command Center along the regional route");
+        const auto carcass=spawn(1,833,11.64745f,9.00053f);
+        check(game.damageObjectForTesting(carcass,100) && spawn(1,833,16.351507f,12.351517f) &&
+              spawn(1,833,16.350506f,11.47213f),"Place a carcass beyond two settled herd members");
+        const auto worker=spawn(1,83,21.73207f,9.68306f);
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(worker,carcass),"Route a collector through the occupied region");
+        for (int tick=0;tick<98;++tick) game.update(.075f,{});
+        const auto near=game.objectPosition(worker);
+        check(std::hypot(near[0]-12.901517f,32.f-near[1]-16.901507f)<.0001f,
+              "The collector reaches the near corner of the herd before the regional waypoint");
+        for (int tick=0;tick<18;++tick) game.update(.075f,{});
+        const auto far=game.objectPosition(worker);
+        check(std::hypot(far[0]-12.901517f,32.f-far[1]-15.801507f)<.0001f,
+              "The collector follows the registered herd face to its far corner");
+    }
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto tree=game.spawnObjectForTesting(0,350,0,10.5f,21.5f);
         const auto forester=game.spawnObjectForTesting(1,83,1,10.5f,32.f-11.21f);
         check(game.issueGatherForTesting(forester,tree),"Assign the first worker to fell the tree");
