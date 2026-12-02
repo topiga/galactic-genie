@@ -18728,7 +18728,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     snapExplorePoint=true;
             }
             const auto scoutLocalBlocker=[&](float x,float y,const Object *peer) {
-                if (!exploreLeg || !peer || peer->movingObstruction || peer->lastWaypointMoveAt>o.pathCreatedAt)
+                if (!exploreLeg || !peer) return peer;
+                // A peer yielding to this scout can be passed if the local segment clears its footprint.
+                if (peer->waypointYieldTo!=o.spawnId &&
+                    (peer->movingObstruction || peer->lastWaypointMoveAt>o.pathCreatedAt))
                     return peer;
                 const auto &half=peer->unit->collisionSize;
                 const LocalPathRect box{peer->x-half[0],peer->y-half[1],peer->x+half[0],peer->y+half[1]};

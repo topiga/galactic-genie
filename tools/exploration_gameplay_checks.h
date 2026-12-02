@@ -120,6 +120,21 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     swgb::Game game(assets);std::string error;check(game.initScenario(scenario,&error),error.c_str());
     game.setDiplomacyForTesting(1,2,3);game.setDiplomacyForTesting(2,1,3);
     {
+        swgb::Game passing(assets);
+        check(passing.initScenario(scenario,&error),error.c_str());
+        const auto scout=passing.spawnObjectForTesting(1,550,1,34,35);
+        const auto bantha=passing.spawnObjectForTesting(1,833,1,33.08f,34.5f);
+        check(passing.issuePointMoveForTesting(bantha,16.5f,34.5f),"Start the Bantha along its lane");
+        passing.update(.075f,{});
+        check(passing.issueExploreForTesting(scout,24,35),"Send the scout past the moving Bantha");
+        for (int tick=0;tick<3;++tick) passing.update(.075f,{});
+        const auto held=passing.objectPosition(bantha);
+        for (int tick=0;tick<6;++tick) passing.update(.075f,{});
+        const auto position=passing.objectPosition(scout);
+        check(passing.objectPosition(bantha)==held && std::abs(position[0]-32.548f)<.0001f && position[1]==35,
+              "The scout continues straight while the yielding Bantha clears its local path");
+    }
+    {
         swgb::Game crossing(assets);
         check(crossing.initScenario(scenario,&error),error.c_str());
         const auto scout=crossing.spawnObjectForTesting(1,550,1,22.635f,49.005f);
