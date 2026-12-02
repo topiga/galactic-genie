@@ -2606,7 +2606,7 @@ bool Game::pollHolocron(Object &relic) {
         const auto record = visibleTargetRecord(candidate);
         if (!record) continue;
         const int distance = genieQueryDistance(x,y,radius,*record);
-        if (distance < 0) continue;
+        if (distance < 0 || !playerSeesTarget(relic.player,candidate)) continue;
         // 41bc70 counts distinct non-Gaia owners before checking the candidate's death state.
         if (candidate.player) {
             if (presentOwner && presentOwner != candidate.player) return false;
@@ -11908,12 +11908,14 @@ bool Game::worldSoundVisible(float x,float y) const {
 }
 
 bool Game::playerSees(int viewer,float x,float y) const {
-    if(!std::isfinite(x) || !std::isfinite(y) || x<0 || y<=0 || x>=mapSize_ || y>mapSize_) return false;
+    if(viewer<0 || viewer>16 || !std::isfinite(x) || !std::isfinite(y) || x<0 || y<=0 || x>=mapSize_ || y>mapSize_) return false;
     if(forceSightCheat_ && viewer==localPlayer_) return true;
     const uint16_t mask=sharedSightMask(viewer);
     for(const auto &source:objects_) {
-        if(!source.active || source.hidden || source.garrisonedInId>=0 || !source.unit || source.hitPoints<=0 ||
-           source.player<=0 || source.player>16 || !(mask&(1u<<(source.player-1)))) continue;
+        if(!source.active || source.hidden || source.garrisonedInId>=0 || !source.unit || source.hitPoints<=0)
+            continue;
+        if (source.player!=viewer && (source.player<=0 || source.player>16 || !(mask&(1u<<(source.player-1)))))
+            continue;
         const int radius=std::clamp(int(modifiedUnitAttribute(source,1,source.unit->lineOfSight)),0,20);
         if(sourceSeesTile(source,int(mapSize_-y),int(x),radius)) return true;
     }

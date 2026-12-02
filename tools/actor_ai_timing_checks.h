@@ -600,6 +600,19 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
                   "and keeps time when contested or when a neutral scout is closer");
         }
 
+        nearbyScout.x=relic.x+8;
+        auto lookout=relic;
+        lookout.spawnId=5;
+        lookout.x=relic.x+11;
+        for (bool extraSight : {false,true}) {
+            opening.units={relic,nearbyScout};
+            if (extraSight) opening.units.push_back(lookout);
+            check(game.initScenario(opening,&error),error.c_str());
+            game.update(.075f,{});
+            check(game.idleClockForTesting(relic.spawnId)[0]==(extraSight?0u:75u),
+                  "The eighth tile is within capture range only while a Gaia sight source reveals the scout");
+        }
+
         auto center = troop;
         center.unitId = 109;
         opening.units = {center};
