@@ -11979,8 +11979,27 @@ admits a point just behind the ray's origin. Computing travel costs from the
 stored coordinates also matters for an independent wildlife path at 0:44.228.
 The original x86 search and the native search now agree on all four exit
 chains for the worker. Its route follows the same five waypoints and reaches
-(49.65307, 13.86955) at 5:33.273. The following update is the first measured
-position difference on that delivery leg.
+(49.65307, 13.86955) at 5:33.273. The worker keeps its clipped destination
+active for the next local search and deposits 10 carbon at 5:33.873, on the
+same update as Clone Campaigns.
 
 The local reference captures are in `seed2-stock-opening346exits-2026-12-02`
 and `seed2-stock-opening44exits-2026-12-02`.
+
+
+### Carbon Processing Center site at 5:35
+
+In the seed 2 recording, P2 evaluates the half-tile center (41.5, 27.5) on
+the update beginning at 5:34.849. Its placement command submits (41, 27) on
+the following update. Both call the original building master’s placement
+routine (`0x5c7b50`). Gaia animal 2044 overlaps this site. Fifteen isolated
+tests of the loaded master 562 against animal master 1249 varied the owner
+and position. A live mobile Gaia or owned animal could vacate the footprint.
+A hostile animal blocked it when both axes overlapped, including at a corner.
+Exact face contact left the site available. The native match now chooses
+(41, 27) from the placement candidates. It previously chose (41, 25).
+
+The original call stacks and positions are in the local reference captures
+`seed2-stock-opening335valid-2026-12-02` and
+`seed2-stock-opening348actors-2026-12-02`. Movement to the foundation is a
+separate comparison.
