@@ -18808,10 +18808,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         }
         if (herdContact && o.regionRetryAt>=0.f && o.pathIndex>=o.path.size()) {
-            if (gameTime_<o.regionRetryAt) return false;
-            const bool failedShortSearch=o.path.empty();
-            retryRegion();
-            if (!failedShortSearch || o.pathIndex>=o.path.size()) return false;
+            // The child can install its next prediction here. The object first
+            // publishes that displacement on the following simulation update.
+            if (gameTime_>=o.regionRetryAt) retryRegion();
+            return false;
         }
         const bool yieldingPrediction=o.waypointYieldTo && gameTime_!=o.waypointYieldAt &&
             o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
