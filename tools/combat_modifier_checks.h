@@ -40,6 +40,20 @@ static void combatModifierChecks(swgb::Assets &assets) {
     check(firstRoll>16383 && firstRoll<32767 && firstBurst &&
           game.projectilesLaunchedForTesting()==shots+2 && game.legacyRandomForTesting()==expected,
           "The first and remaining garrison bursts each release a secondary bolt immediately");
+    {
+        swgb::Game duel(assets);
+        check(duel.init(27,96,&error,1,1),error.c_str());
+        const auto center = duel.spawnObjectForTesting(1,109,1,16,16);
+        const auto scout = duel.spawnObjectForTesting(1,550,2,23.5f,19.f);
+        duel.spawnObjectForTesting(1,70,1,23.5f,20.f);
+        duel.setDiplomacyForTesting(1,2,3);
+        duel.setAttackModeForTesting(scout,3);
+        const auto health = duel.objectHitPoints(scout);
+        for (int tick=0; tick<80; ++tick) duel.update(.075f,{});
+        check(duel.attackTargetForTesting(center)==scout &&
+              duel.projectilesLaunchedForTesting()==0 && duel.objectHitPoints(scout)==health,
+              "An empty Command Center tracks a visible scout within range of its footprint");
+    }
     const int infantryDamage=game.objectAttackDamage(infantry,troop);
     check(game.researchTechnologyForTesting(1,174),"Research Ion Accu-Accelerator");
     // Original FUN_00489d20: class-specific unsigned percentage, rounded after each command.

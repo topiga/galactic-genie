@@ -48,6 +48,10 @@ namespace swgb {
 
 namespace {
 
+bool usesBuildingVolley(const dat::Unit &unit) {
+    return unit.type == dat::UT_Building && unit.maxTotalProjectiles > 0;
+}
+
 int16_t truncateShort(double value) {
     if (!std::isfinite(value)) return 0;
     value=std::fmod(std::trunc(value),65536.);
@@ -2580,9 +2584,11 @@ void Game::rebuildMobileOccupancy() {
             0, std::min(mobileObjectGridWidth_ - 1, (int)std::floor(object.y / cellSize)));
         mobileObjectCells_[(size_t)y * mobileObjectGridWidth_ + x].push_back(index);
     }
+    maxCombatCollisionRadius_ = 0;
     for (uint32_t index : combatObjectIndices_) {
         const Object &object = objects_[(size_t)index];
         if (!object.active || object.hidden || !object.draw || !object.spawnId) continue;
+        maxCombatCollisionRadius_ = std::max(maxCombatCollisionRadius_, collisionRadius(object));
         const int x = std::max(
             0, std::min(mobileObjectGridWidth_ - 1, (int)std::floor(object.x / cellSize)));
         const int y = std::max(
@@ -5039,11 +5045,10 @@ bool Game::isEnemy(const Object &source, const Object &target) const {
 bool Game::canAttack(const Object &object) const {
     if (!object.active || object.unit->type < dat::UT_Combatant || object.unit->attacks.empty() || healingTask(object))
         return false;
-    // Garrison-fire buildings (Command Center: no primary projectile) only
-    // shoot while their garrison adds bolts.
-    if (object.unit->type == dat::UT_Building && object.unit->maxTotalProjectiles > 0 &&
-        !object.underConstruction)
-        return object.unit->projectileUnitId >= 0 || garrisonVolleySize(object) >= 2;
+    // 0x55be20 runs the attack action even when its reserved primary slot is empty.
+    if (usesBuildingVolley(*object.unit) && !object.underConstruction)
+        return object.unit->projectileUnitId >= 0 ||
+               findUnit(civilizationForPlayer(object.player),object.unit->secondaryProjectileUnit);
     return object.unit->attackGraphic >= 0;
 }
 
@@ -12806,7 +12811,10 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
     if (radius <= 0) return nullptr;
     const int centerX = (int)std::floor(source.x / cellSize);
     const int centerY = (int)std::floor(source.y / cellSize);
-    const int cellRadius = std::max(1, (int)std::ceil(radius / cellSize));
+    const bool buildingVolley = usesBuildingVolley(*source.unit);
+    const float queryRadius = buildingVolley
+        ? radius + collisionRadius(source) + maxCombatCollisionRadius_ : radius;
+    const int cellRadius = std::max(1, (int)std::ceil(queryRadius / cellSize));
     const int minX = std::max(0, centerX - cellRadius);
     const int maxX = std::min(mobileObjectGridWidth_ - 1, centerX + cellRadius);
     const int minY = std::max(0, centerY - cellRadius);
@@ -12878,7 +12886,11 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
             continue;
         const float dx = candidate.x - source.x;
         const float dy = candidate.y - source.y;
-        const float distanceSquared = dx * dx + dy * dy;
+        float distanceSquared = dx * dx + dy * dy;
+        if (buildingVolley) {
+            const float edge = objectEdgeDistance(source,candidate);
+            distanceSquared = edge * edge;
+        }
         if (!scored && distanceSquared > bestDistanceSquared) continue;
         if (scored) {
             if (!currentRow && !explicitRow && (source.player<=0 ||
@@ -13797,6 +13809,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             if (!scheduledScan.has_value()) source.autoAcquireTime =
                 0.45f + (source.spawnId % 5) * 0.04f;
             acquireAutomaticTarget(source);
+            // The new attack first enters its firing state on the next object update.
+            if (source.attackTargetId && usesBuildingVolley(*source.unit)) return;
         }
         if (!source.attackTargetId) return;
     }
@@ -13841,7 +13855,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     const float range = attackRange(source, *target);
     // Original range test: gap between the attacker's circle and the
     // target's footprint rectangle, compared with the unit's max range.
-    const float edgeGap = std::max(
+    const bool buildingVolley = usesBuildingVolley(*source.unit);
+    const float edgeGap = buildingVolley ? objectEdgeDistance(source,*target) : std::max(
         0.0f,
         std::sqrt(std::pow(std::max(0.0f, std::abs(target->x - source.x) -
                                               std::max(0.1f, target->unit->collisionSize[0])), 2.0f) +
@@ -13854,7 +13869,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const bool fixed = source.unit->type == dat::UT_Building || source.unit->speed <= 0;
         const float targetHomeDx = target->x - (fixed ? source.x : source.homeX);
         const float targetHomeDy = target->y - (fixed ? source.y : source.homeY);
-        if ((leash <= 0 && distance > range + 0.05f) ||
+        const float leashDistance = buildingVolley ? edgeGap : distance;
+        if ((leash <= 0 && leashDistance > range + 0.05f) ||
             (leash > 0 && leash < std::numeric_limits<float>::max() &&
              targetHomeDx * targetHomeDx + targetHomeDy * targetHomeDy >
                  leash * leash)) {
@@ -13896,8 +13912,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if (source.attackCooldown <= 0 &&
             attackReleaseReady(source)) {
             const int damage = attackDamage(source, *target);
-            if (source.unit->type == dat::UT_Building &&
-                source.unit->maxTotalProjectiles > 0) {
+            if (buildingVolley) {
                 releaseBuildingVolley(source, *target);
             } else if (source.unit->projectileUnitId >= 0) {
                 launchProjectile(source, *target, damage);

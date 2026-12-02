@@ -2039,6 +2039,7 @@ private:
     std::vector<std::vector<uint32_t>> combatObjectCells_;
     int mobileObjectGridWidth_ = 0;
     float maxMobileCollisionRadius_ = 0;
+    float maxCombatCollisionRadius_ = 0;
     std::vector<uint32_t> staticObstructionIndices_;
     std::vector<std::vector<uint32_t>> staticObstructionCells_;
     mutable std::vector<PathGridCache> pathGridCache_;
