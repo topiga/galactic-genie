@@ -12088,3 +12088,21 @@ regression reproduces both waypoints. The private recording
 `seed2-stock-night1957only-2026-12-02` matches all 4,860 canonical RNG
 checkpoints through 6:05.103. The later payment is independently recorded
 in `seed2-stock-opening371last-2026-12-02`.
+
+### Seed 2 powered-building placement
+
+At 6:01.797 P3 evaluates 271 candidates for a category 16 building (master 87).
+A registered Power Core changes the initial placement grid from 60 to 0.
+Construction sites already count as registered Power Cores. The placement
+controller then scores nearby owned buildings and resources and uses distance
+from its anchor to break equal scores. Both (14,89) and (15,92) score 3,000.
+The native scan on `0bf63eb` agrees with Windows on all 271 scores,
+candidate coordinates and current best sites. The foundation appears at
+(14.5,89.5) on 6:01.947. Worker 1960 takes the original route around the
+foundation and delivers carbon at 6:12.991.
+
+On the recorded Windows AI work schedule, both simulation RNG words match
+for 4,871 consecutive updates through 6:05.930. The first difference is at
+6:06.005. The local original captures are
+`seed2-stock-nightBuilding87-2026-12-02` (site scan) and
+`seed2-stock-night1957only-2026-12-02` (foundation creation).
