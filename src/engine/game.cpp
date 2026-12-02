@@ -18911,6 +18911,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (gameTime_>=o.regionRetryAt) retryRegion();
             return false;
         }
+        // A callback may start the next prediction on the same update as a corner or a yield expiry.
+        const auto predictHerdOrPursuitStep=[&](float step,bool pursuit) {
+            if (o.pathIndex>=o.path.size()) return false;
+            const auto next=o.path[o.pathIndex];
+            const float dx=next[0]-o.x,dy=next[1]-o.y,length=std::hypot(dx,dy);
+            return length>0.f && replanRegionLeg(o,o.x,o.y,o.x+step*dx/length,o.y+step*dy/length,false,pursuit);
+        };
         const bool yieldingPrediction=o.waypointYieldTo && gameTime_!=o.waypointYieldAt &&
             o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
         // A peer that has yet to update spends its first delay interval on
@@ -18932,6 +18939,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const auto *yieldedTo=findObject(o.waypointYieldTo);
                 o.waypointYieldTo=0;
                 if (gatherApproach && resumeGatherMovement(o,yieldedTo,dt)) return false;
+                if (pursuingLivestock && o.pathIndex<o.path.size()) {
+                    predictHerdOrPursuitStep(dt*modifiedUnitAttribute(o,5,o.unit->speed),true);
+                    return false;
+                }
                 if (o.tacticalMovement.present && yieldedTo && o.pathIndex<o.path.size()) {
                     const auto end=o.path[o.pathIndex];
                     const float dx=end[0]-o.x,dy=end[1]-o.y,length=std::hypot(dx,dy);
@@ -19151,7 +19162,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const auto *peer=unitBlockerAt(o,waypoint[0],waypoint[1]);
                 return o.explorationContactEnd ? scoutLocalBlocker(waypoint[0],waypoint[1],peer) : peer;
             };
-            const bool admittedHerdSnap=herdContact && o.regionStepAdmitted && atRegionBoundary(waypoint);
+            const bool admittedHerdSnap=herdContact && o.regionStepAdmitted && (atRegionBoundary(waypoint) || o.pathIndex+1<o.path.size());
             if (herdContact && o.waypointYieldTo && (o.waypointYieldAt==gameTime_ || yieldingPrediction)) snapExplorePoint=false;
             if (snapExplorePoint && (admittedHerdSnap || gatherContact || (segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]) && !snapBlocked()))) {
                 nextX=waypoint[0];
@@ -19238,7 +19249,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
             // The retained herd leg integrates the step admitted by its preceding prediction.
-            if ((predictRegionContact || (explorePoint && !o.retainedRegionGoals.empty())) && o.regionStepAdmitted && (regionalFeller || ((!snapExplorePoint || admittedHerdSnap) && dist>step))) blocker=nullptr;
+            if ((predictRegionContact || (explorePoint && !o.retainedRegionGoals.empty())) && o.regionStepAdmitted && (regionalFeller || ((!snapExplorePoint && dist>step) || admittedHerdSnap))) blocker=nullptr;
             if (o.tacticalMovement.present && o.regionStepAdmitted && blocker && blocker->movingObstruction)
                 blocker=nullptr;
             if (pursuingLivestock && o.regionStepAdmitted && blocker && blocker->spawnId!=o.pathGoalId) blocker=nullptr;
@@ -19723,6 +19734,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                     o.pathIndex++;
                     o.explorationWaypointSnap=false;
+                    if (herdContact && snapExplorePoint && predictHerdOrPursuitStep(step,false)) return false;
                     if (exploreLeg) {
                         // The same controller update tries the repeated waypoint, including a failed flat leg.
                         if (o.pathIndex+1==o.path.size() && o.path[o.pathIndex]==waypoint)
