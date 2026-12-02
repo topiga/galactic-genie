@@ -17974,6 +17974,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
+        const bool predictRegionContact=herdContact || buildingRegion ||
+            (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty());
         const bool gatherApproach=o.resourcePreparationState==kFellingLocalApproach ||
             o.resourcePreparationState==kGatherDeliveryApproach ||
             o.resourcePreparationState==kGatherReturnApproach;
@@ -18237,7 +18239,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
             // The retained herd leg integrates the step admitted by its preceding prediction.
-            if ((herdContact || buildingRegion) && o.regionStepAdmitted && !snapExplorePoint && dist>step) blocker=nullptr;
+            if (predictRegionContact && o.regionStepAdmitted && !snapExplorePoint && dist>step) blocker=nullptr;
             o.regionStepAdmitted=false;
             if (pursuingLivestock && blocker && blocker->spawnId!=o.pathGoalId &&
                 blocker->lastWaypointMoveAt<=o.pathCreatedAt) blocker=nullptr;
@@ -18535,7 +18537,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
                     }
                 }
-                const bool newRegionPath=(herdContact || buildingRegion) && !(herdContact && o.waypointYieldTo) && !blocker && !snapExplorePoint && dist>step &&
+                const bool newRegionPath=predictRegionContact && !(herdContact && o.waypointYieldTo) && !blocker && !snapExplorePoint && dist>step &&
                     replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y));
                 const auto commitPosition=[&](float x,float y) {
                     const bool newSightTile=o.player>0 && !observedTiles_.empty() &&
