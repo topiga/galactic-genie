@@ -3602,10 +3602,12 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             path=objectTileTurns(mover,*targetObject,previous,terminal);
             if (path.empty()) return false;
         } else {
+            if (herd && goal!=target)
+                path=localContactPath(mover,previous,goal,targetObject,0.f,contacts,targetObject,&pathSteering,true).path;
             if (goal==target && (mover.resourcePreparationState==kCarcassRegionApproach ||
                 mover.herdMove==Object::HerdMove::RetryDepot))
                 path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true);
-            else if (!toFoundation && (goal==target || herd)) {
+            else if (path.empty() && !toFoundation && (goal==target || herd)) {
                 const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
                 const auto bounds=localObstacleBounds(mover,localPathTiles(start,end,mapSize_),true,0.f,targetObject,nullptr,contacts);
                 // The local solver tries the tangent around a single obstruction before searching the hull.
@@ -15549,7 +15551,7 @@ std::vector<std::array<float,2>> Game::localObjectContactPath(const Object &move
 LocalPocketSearch Game::localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
         const std::vector<uint32_t> &contacts,const Object *excluded,
-        std::vector<Object::SteeringWaypoint> *steering) const {
+        std::vector<Object::SteeringWaypoint> *steering,bool blockedWaypoint) const {
     const auto start=from==LocalPathPoint{mover.x,mover.y} ? originalObjectPosition(mover)
                                                            : LocalPathPoint{mapSize_-from[1],from[0]};
     const LocalPathPoint goal{mapSize_-destination[1],destination[0]};
@@ -15571,6 +15573,8 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         const bool first=tiles==initial;
         std::vector<LocalPathRect> tileBlocks,expanded;
         const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
+        if (blockedWaypoint && first && std::none_of(objects.begin(),objects.end(),
+            [&](const auto &box){return localRectContains(box,goal);})) return {};
         // Only the initial row scan (4a9330) includes structure-only map flags.
         if (!first) tileBlocks=std::move(initialFootprints);
         const size_t firstTerrain=tileBlocks.size();
@@ -15589,8 +15593,8 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
         auto result=localObjectApproachPath(start,goal,window.bounds,radius,objects,targetBounds,range,
                                             tileBlocks,LocalApproachStart::Any,std::move(expanded),
-                                            first && mayExpand ? &window : nullptr);
-        if (window.clipped) {
+                                            (first && mayExpand) || blockedWaypoint ? &window : nullptr,blockedWaypoint);
+        if (window.clipped && first && mayExpand) {
             initialFootprints.assign(tileBlocks.begin(),tileBlocks.begin()+firstTerrain);
             continue;
         }

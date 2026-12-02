@@ -8,6 +8,29 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint goal{16.5f,82.5f};
+        const LocalPathRect depot{12,80,16,84};
+        std::vector<LocalPathRect> crowd{
+            actor(16.310120f,81.835457f,.35f),actor(16.860119f,81.826233f,.2f),
+            actor(16.344872f,82.468964f,.35f),actor(16.900505f,82.922127f,.2f),
+            actor(16.350506f,83.472130f,.35f),actor(16.351507f,84.351517f,.35f)
+        };
+        const std::vector<LocalPathRect> tiles{{14,80,16,84}};
+        LocalSearchWindow window{{14.35f,80.35f,21.65f,89.65f},120};
+        auto route=localObjectApproachPath({19.5f,87.5f},goal,window.bounds,.35f,crowd,depot,0.f,
+                                           tiles,LocalApproachStart::Any,{},&window,true);
+        const auto close=[](LocalPathPoint a,LocalPathPoint b){return std::hypot(a[0]-b[0],a[1]-b[1])<.00003f;};
+        check(route.partial && route.path.size()==1 && close(route.path[0],{17.450504f,82.372124f}),
+              "A herd child keeps the closest reachable corner beside an occupied regional waypoint");
+        crowd.push_back(actor(18.601582f,85.5f,.2f));
+        window={{14.35f,80.35f,20.65f,88.65f},120};
+        route=localObjectApproachPath({18.941881f,86.033546f},goal,window.bounds,.35f,crowd,depot,0.f,
+                                      tiles,LocalApproachStart::Any,{},&window,true);
+        check(route.partial && route.path.size()==3 && close(route.path[0],{19.152582f,86.050003f}) &&
+              close(route.path[1],{19.151583f,84.949997f}) && close(route.path[2],{17.450504f,82.372124f}),
+              "A moving worker covering the herd child leaves it a partial route through the near exit");
+    }
+    {
         const LocalPathPoint start{47.2f,18.8f},goal{47.5f,15.5f};
         const LocalPathRect depot{45,11,49,15};
         const std::vector<LocalPathRect> crowd{{47.27f,15.15f,47.67f,15.55f},{47.24f,15.62f,47.64f,16.02f}};
