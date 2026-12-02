@@ -18484,11 +18484,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 const bool newRegionPath=(herdContact || buildingRegion) && !(herdContact && o.waypointYieldTo) && !blocker && !snapExplorePoint && dist>step &&
                     replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y));
-                const bool newSightTile=o.player>0 && !observedTiles_.empty() &&
-                    (int(o.x)!=int(nextX) || int(mapSize_-o.y)!=int(mapSize_-nextY));
-                o.x = nextX;
-                o.y = nextY;
-                if (newSightTile) observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
+                const auto commitPosition=[&](float x,float y) {
+                    const bool newSightTile=o.player>0 && !observedTiles_.empty() &&
+                        (int(o.x)!=int(x) || int(mapSize_-o.y)!=int(mapSize_-y));
+                    o.x=x;
+                    o.y=y;
+                    if (newSightTile) observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
+                };
+                commitPosition(nextX,nextY);
                 o.facing = std::atan2(dy, dx);
                 if (newRegionPath) return false;
                 o.blockedTime = std::max(0.0f, o.blockedTime - dt);
@@ -18563,6 +18566,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.retainedRegionGoals.clear();
                     return false;
                 }
+                // A sole target hit after crossing a local turn commits the corrected
+                // waypoint before the movement child reports completion (4a63f0).
+                if (nextHitsTarget && markExplorePoint && o.pathIndex+1<o.path.size())
+                    commitPosition(waypoint[0],waypoint[1]);
                 if (gatherArrived) o.pathIndex=o.path.size()-1;
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&

@@ -251,6 +251,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto spawn=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner?1:0,master,owner,y,32.f-x);
+        };
+        check(spawn(1,109,14,10),"Place the depot at the end of the carbon delivery");
+        const auto obstacle=spawn(1,833,11.679920f,9.94989f);
+        const auto tree=spawn(0,350,10.5f,10.5f);
+        const auto worker=spawn(1,83,11.219660f,10.545349f);
+        check(game.damageObjectForTesting(obstacle,100),"Leave the livestock carcass along the route");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(worker,tree),"Gather carbon west of the depot");
+        for (int tick=0;tick<1500 && game.objectCarriedAmount(worker)==0.f;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)>0.f && game.setWorkerCargoForTesting(worker,1,9.9f),
+              "Bring the worker to its last carbon collection before delivery");
+        for (int tick=0;tick<12;++tick) game.update(.075f,{});
+        const auto arrived=game.objectPosition(worker);
+        check(std::abs(arrived[0]-10.713165f)<.0001f && std::abs(32.f-arrived[1]-11.829633f)<.0001f &&
+              game.objectCarriedAmount(worker)==10.f,"The terminal prediction lands on the carcass tangent");
+        game.update(.075f,{});
+        check(game.objectPosition(worker)==arrived && game.objectCarriedAmount(worker)==0.f,
+              "The worker deposits from that tangent on the following update");
+    }
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto spawn=[&](int owner,int unit,float x,float y) {
             return game.spawnObjectForTesting(owner?1:0,unit,owner,y,32.f-x);
         };
