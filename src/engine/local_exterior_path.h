@@ -83,7 +83,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         float moverRadius, const std::vector<LocalPathRect> &bounds,
         const std::vector<local_exterior::Polygon> &polygons,
         const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr,
-        bool allowPartial=false, const std::vector<std::vector<LocalPathPoint>> &goalExits={},
+        const LocalPathPoint *bestPartial=nullptr, const std::vector<std::vector<LocalPathPoint>> &goalExits={},
         LocalSearchWindow *window=nullptr, bool validateGoalExit=false) {
     using namespace local_exterior;
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
@@ -130,10 +130,10 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         }
         return std::vector<Point>(reverse.rbegin()+1,reverse.rend());
     };
-    float closestDistance=distance(start,goal);
+    float closestDistance=bestPartial ? distance(*bestPartial,goal) : 0.f;
     int closest=0;
     const auto considerPartial=[&](int index) {
-        if (!allowPartial) return;
+        if (!bestPartial) return;
         const float remaining=distance(nodes[index].pos,goal);
         if (remaining<closestDistance) {
             closestDistance=remaining;

@@ -106,7 +106,9 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
         if (exits.empty()) return interior;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target,false,goalExits,nullptr,goalInsideObject);
+        // 4abbef compares the closest exterior node with the interior search's partial endpoint.
+        const auto *best=interior.partial ? &interior.path.back() : nullptr;
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target,best,goalExits,nullptr,goalInsideObject);
         if (route.empty()) return interior;
         return {std::move(route),false};
     }
@@ -120,7 +122,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     if (openGoal || buriedApproach) {
         // A hull vertex can reach an open point or the requested object before the stored entry point.
         const auto *reachableTarget=openGoal && (pointTarget || coversGoal(targetBounds)) ? &target : nullptr;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},reachableTarget,false,goalExits,nullptr,goalInsideObject);
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},reachableTarget,nullptr,goalExits,nullptr,goalInsideObject);
         // 4ab7f3 also tests the direct segment from the last exterior vertex.
         if (reachableTarget && route.size()>2 && route.back()==goal &&
             clear(route[route.size()-3],goal))

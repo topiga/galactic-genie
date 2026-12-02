@@ -50,6 +50,15 @@ static void localObjectApproachChecks() {
     verify({11.780248f,79.99189f},{11.5f,80.5f},{20,85,21,86},.2f,0.f,{12,80,14,83},
            {actor(11.758646f,80.39189f,.2f)},{{11.358646f,79.99189f},{11.346927f,80.13045f}},
            {9.2f,77.2f,13.8f,82.8f});
+    // A worker and its regional destination are both inside the linked depot/herd hull.
+    // The path outside it gets closer to the goal than the search along its interior faces.
+    verify({11.346927f,80.130447f},{16.5f,84.5f},{20,85,21,86},.2f,0.f,{12,80,16,84},
+           {actor(11.758646f,80.39189f,.2f),actor(11.64745f,81.000526f,.35f),
+            actor(11.003031f,81.19855f,.2f),actor(16.31012f,81.83546f,.35f),
+            actor(11.635266f,82.582336f,.2f),{12,80,16,84},
+            actor(16.350506f,83.47213f,.35f),actor(16.351507f,84.35152f,.35f)},
+           {{10.603031f,80.798546f},{10.603031f,81.59855f},{11.8f,84.2f},
+            {15.801507f,84.90152f},{16.901506f,84.90152f}}, {9.2f,78.2f,18.8f,86.8f});
     // Herd approaches the occupied Command Center from a clear origin.
     verify({49.9049225f, 12.7701588f}, {49.5000000f, 13.5000000f}, {45,11,49,15},
            .35f, 0.f, {47,11,49,15}, {
@@ -219,7 +228,7 @@ static void localObjectApproachChecks() {
             const auto hit=std::find_if(trees.begin(),trees.end(),[&](const auto &box){return localRectContains(box,goal);});
             check(hit!=trees.end(),"The wildlife destination lies inside a tree");
             const LocalRangeTarget target{*hit,.5f};
-            const auto route=localExteriorSearch(start,goal,.3f,trees,local_exterior::buildHulls(trees,.3f),{},&target,true);
+            const auto route=localExteriorSearch(start,goal,.3f,trees,local_exterior::buildHulls(trees,.3f),{},&target,&start);
             check(route.size()==1 && near(route.front(),firstTurn[orientation]),"The wildlife child stops at the original forest face");
         } else {
             check(approach.path.size()==2 && near(approach.path[0],firstTurn[orientation]) && near(approach.path[1],ring),

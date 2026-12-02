@@ -3043,7 +3043,7 @@ void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
         } else {
             const auto hulls=local_exterior::buildHulls(bounds,radius);
             if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull){return localHullContains(hull,start);}))
-                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,true);
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,&start);
         }
     }
     if (!route.empty()) {
@@ -3257,7 +3257,7 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
         if (localRectContains(target.bounds,goal)) {
             const auto hulls=local_exterior::buildHulls(bounds,radius);
             if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull){return localHullContains(hull,start);}))
-                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},&target,true);
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},&target,&start);
             if (!route.empty()) action.bypassPeer=occupied->spawnId;
         }
     }
@@ -3864,7 +3864,7 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
             obstacles.insert(obstacles.end(),tileBlocks.begin(),tileBlocks.end());
             auto hulls=local_exterior::buildHulls(obstacles,radius);
             if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &h){return localHullContains(h,start);}))
-                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,true);
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,&start);
         } else route=localExteriorPath(start,goal,radius,bounds);
     }
     for (auto &point:route) point={point[1],mapSize_-point[0]};
@@ -15071,7 +15071,7 @@ std::vector<std::array<float,2>> Game::expandedExplorePocket(const Object &objec
     };
     auto bounds=localObstacleBounds(object,tiles,false);
     LocalSearchWindow window{limits(),mapSize_};
-    localExteriorSearch(start,goal,radius,bounds,local_exterior::buildHulls(bounds,radius),{},nullptr,true,{},&window);
+    localExteriorSearch(start,goal,radius,bounds,local_exterior::buildHulls(bounds,radius),{},nullptr,&start,{},&window);
     if (!window.clipped) return {};
     tiles={std::max(0,tiles[0]-2),std::max(0,tiles[1]-2),
            std::min(mapSize_-1,tiles[2]+2),std::min(mapSize_-1,tiles[3]+2)};
