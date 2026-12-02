@@ -494,6 +494,8 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     automaticTargetsAcquired_ = retaliationOrders_ = armedBuildingsEngaged_ = 0;
     attackModeChanges_ = 0;
     objects_.clear();
+    militaryWallScratch_={};
+    scenarioZeroAlias_=0;
     visibleTargets_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
@@ -1177,7 +1179,9 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, int difficul
                 if (!selected) selected = id;
         }
     }
-    return initialize(imported);
+    if (!initialize(imported)) return false;
+    scenarioZeroAlias_=id;
+    return true;
 }
 
 bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsCompletionOrder,
@@ -1353,6 +1357,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     }
 
     objects_.clear();
+    militaryWallScratch_={};
+    scenarioZeroAlias_=0;
     visibleTargets_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
@@ -1603,6 +1609,7 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
         placeResource(placement.unitId,placement.x,placement.y,placement.facet,nextId++,placement.owner);
     scenario.nextUnitId=nextId;
     if (!initScenario(scenario,err,true,&rng)) return false;
+    scenarioZeroAlias_=1; // RMS IDs include the native offset for the reserved zero value.
     if(!generated.elevation.empty()) {
         for(int y=0;y<mapSize;++y) for(int x=0;x<mapSize;++x) {
             const size_t source=size_t(x)*mapSize+mapSize-1-y,destination=size_t(y)*mapSize+x;

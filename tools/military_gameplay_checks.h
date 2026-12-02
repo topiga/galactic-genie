@@ -312,6 +312,37 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
         check(game.militaryGroupsForTesting(2).front().targetId==(opening?int32_t(enemy):-1),
               "A melee group acquires the worker through a wall opening and rejects an approach ending six tiles short");
     }
+    for (bool rockAtZero:{false,true}) {
+        auto imported=scenario;
+        if (rockAtZero) {
+            ScenarioUnit rock{};
+            rock.unitId=264;rock.state=2;rock.player=0;rock.x=4.5f;rock.y=4.5f;
+            imported.units.push_back(rock);
+        }
+        check(game.initScenario(imported,&error,2,474),error.c_str());
+        for (int x=0;x<64;++x) for (int y=0;y<64;++y)
+            game.setTerrainForTesting(y,63-x,x>=35 && x<=55 && y>=37 && y<=43?0:1);
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,owner,y,64.f-x);
+        };
+        const auto first=place(2,329,40.5f,40.5f);
+        const auto target=place(1,83,50.5f,40.5f);
+        std::array<uint32_t,7> walls;
+        for (int y=37;y<=43;++y) walls[y-37]=place(1,72,45.5f,y+.5f);
+        std::vector<int32_t> expected;
+        if (rockAtZero) expected.push_back(1);
+        for (int y:{41,40,39}) expected.push_back(int32_t(walls[y-37]));
+        expected.push_back(int32_t(target));
+        place(2,83,50.5f,41.5f);
+        const auto second=place(2,329,39.5f,40.5f);
+        game.setAttackModeForTesting(first,3);
+        game.setAttackModeForTesting(second,3);
+        check(game.formAiMilitaryGroupsForTesting(2),"Create a melee group behind the enemy wall");
+        game.updateAiMilitaryForTesting(2,UINT32_MAX);
+        const auto &group=game.militaryGroupsForTesting(2).front();
+        check(group.targetId==(rockAtZero?-1:int32_t(walls[4])) && group.fallbackTargets==expected,
+              "The group selects the first destructible obstruction or follows a targetless plan if slot zero has no military record");
+    }
     enum class Route { Open, Water, Enclosed, Opening };
     for(Route route:{Route::Open, Route::Water, Route::Enclosed, Route::Opening}) {
         const bool disconnected=route==Route::Water || route==Route::Enclosed;
@@ -350,12 +381,12 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
             check(game.militaryGroupsForTesting(2).front().targetId==int32_t(building) &&
                   game.attackTargetForTesting(attacker)==building,
                   "Fresh planning can select the same enemy building after releasing the retained order");
-            check(game.militaryGroupsForTesting(2).front().targetFromTileFallback,
+            check(!game.militaryGroupsForTesting(2).front().fallbackTargets.empty(),
                   "The original tile route crosses the seam between friendly Command Center footprints");
             check(game.damageObjectForTesting(building,100000),"Destroy the reacquired fallback target");
             game.updateAiMilitaryForTesting(2,UINT32_MAX);
             const auto &reset=game.militaryGroupsForTesting(2).front();
-            check(reset.targetId==-1 && reset.state==2 && !reset.targetFromTileFallback,
+            check(reset.targetId==-1 && reset.state==2 && reset.fallbackTargets.empty(),
                   "A lost fallback target clears the list and resumes fresh target selection");
         }
     }
