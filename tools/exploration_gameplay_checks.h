@@ -501,6 +501,25 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(field.explorePathAvailableForTesting(scout,10,12),
               "A scout can reach an unoccupied corner of the worker’s tile around a tree");
     }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // A forest edge surrounds the starting point and the short goal in one hull.
+        constexpr int widths[]={1,1,2,5,3,3,4,4};
+        for (int row=0;row<8;++row)
+            for (int col=0;col<widths[row];++col)
+                field.spawnObjectForTesting(0,350,0,18.5f+row,5.5f-col);
+        const auto scout=field.spawnObjectForTesting(1,550,1,19,4);
+        check(field.issueExploreForTesting(scout,23,2,true),"Start scout beside the forest edge");
+        for (int tick=0;tick<=28;++tick) {
+            field.update(.075f,{});
+            if (tick==20 || tick==28) {
+                const float y=tick==20 ? 20.75f : 22.25f;
+                check(field.objectPosition(scout)==std::array<float,2>{y,.75f},
+                      "A short exploration order follows both turns on the outside of the forest");
+            }
+        }
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;

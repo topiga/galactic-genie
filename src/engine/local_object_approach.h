@@ -5,7 +5,7 @@
 #include <optional>
 
 namespace swgb {
-enum class LocalApproachStart { Any, Exterior };
+enum class LocalApproachStart { Any, Exterior, ExteriorOrSharedHull };
 
 // 4aaea9 queries the point with flag 0x20. A registered rectangle within
 // half the mover's radius becomes the range target of the exterior search.
@@ -56,6 +56,8 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (!destination && localHullContains(hull,goal)) destination=polygons.size();
         polygons.push_back(std::move(hull));
     }
+    if (allowedStart==LocalApproachStart::ExteriorOrSharedHull)
+        allowedStart=origin && origin==destination ? LocalApproachStart::Any : LocalApproachStart::Exterior;
     if ((!origin && !destination) || (origin && allowedStart==LocalApproachStart::Exterior)) return {};
     const auto objectFaces=[&](size_t group) {
         std::vector<LocalPathRect> faces;
