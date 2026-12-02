@@ -1659,6 +1659,7 @@ private:
     const dat::Task *conversionTask(const Object &source) const;
     bool conversionEligible(const Object &source,const Object &target,bool ignoreCharge) const;
     bool canConvert(const Object &source,const Object &target,bool ignoreCharge=false) const;
+    Object *chooseConversionTarget(const Object &source);
     bool issueConversionCommand(Object &source,Object &target);
     void updateConversion(Object &source,float dt);
     void queueConversionThreat(Object &target,const Object &source);

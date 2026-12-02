@@ -13420,6 +13420,11 @@ void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
             (size_t)mobileObjectGridWidth_ * mobileObjectGridWidth_)
         return;
 
+    if(source.unit->cls==50 && source.player>0 && !players_[size_t(source.player-1)].human) {
+        // 5b53a0 asks for a conversion before falling back to ordinary combat.
+        auto *convert=chooseConversionTarget(source);
+        if(convert && issueConversionCommand(source,*convert))return;
+    }
     Object *best=nullptr;
     if (predatorSearch) {
         // 5b2a10 looks for class 58 first. Each 419ee0 query restores its saved draw.

@@ -56,6 +56,35 @@ bool Game::canConvert(const Object &source,const Object &target,bool ignoreCharg
         conversionEligible(source,target,ignoreCharge);
 }
 
+Game::Object *Game::chooseConversionTarget(const Object &source) {
+    // Jedi/Sith controller 5b45b0 requests these 45 classes in this order.
+    static constexpr int classes[]={5,6,7,8,9,10,11,12,13,14,15,16,17,18,28,32,33,34,35,36,37,38,
+        39,40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,63,64,62,61};
+    const auto &player=players_[size_t(source.player-1)];
+    std::array<uint8_t,17> partitions{};
+    for(size_t id=0;id<partitions.size();++id)
+        partitions[id]=genieDiplomacyPartition(source.player,int(id),id<player.diplomacy.size()?player.diplomacy[id]:3);
+    const int radius=genieTargetQueryRadius(unitSearchRadius(source),
+        modifiedUnitAttribute(source,1,source.unit->lineOfSight));
+    const auto groups=visibleTargets_.query(size_t(source.player-1),int(mapSize_-source.y),int(source.x),radius,classes,partitions);
+    // 5b4e80 considers the enemy partition. It compares the division before
+    // rounding, then stores the winning score as a float.
+    Object *best=nullptr;
+    float bestScore=0.f;
+    for(const auto &record:groups[4]) {
+        auto *target=findObject(record.id);
+        if(!target || !target->active || target->resourceDeathState>2 || !isEnemy(source,*target) ||
+           !conversionEligible(source,*target,false))continue;
+        const int distance=std::max(1,int(record.distance))+(target->unit->cls==47?4:0);
+        const double score=double(target->maxHitPoints)/distance;
+        if(!best || score>bestScore) {
+            best=target;
+            bestScore=float(score);
+        }
+    }
+    return best;
+}
+
 void Game::clearConversion(Object &source) {
     setTaskReference(source.conversionTargetId,0);
     source.conversionPhase=Object::ConversionPhase::None;

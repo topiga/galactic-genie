@@ -8,6 +8,27 @@
         auto &player=scenario.players[index];player.active=index<2;player.human=true;player.civilization=1;
         player.diplomacy.fill(3);if(index<2)player.diplomacy[index+1]=0;
     }
+    for(bool computer:{false,true}) {
+        scenario.players[1].human=!computer;
+        swgb::Game match(assets);std::string reason;
+        check(match.initScenario(scenario,&reason),reason.c_str());
+        const auto scout=match.spawnObjectForTesting(1,550,1,23,20);
+        const auto worker=match.spawnObjectForTesting(1,83,1,23,21);
+        const auto knight=match.spawnObjectForTesting(1,115,2,20,20);
+        for(auto id:{worker,scout})match.setAttackModeForTesting(id,3);
+        for(int tick=0;tick<100 && !match.conversionTargetForTesting(knight) &&
+            !match.attackTargetForTesting(knight);++tick)match.update(.075f,{});
+        if(computer) {
+            check(match.conversionTargetForTesting(knight)==worker,
+                  "A computer Jedi selects the worker over a scout at the same query distance");
+            for(int tick=0;tick<800 && match.objectPlayer(worker)==1;++tick)match.update(.075f,{});
+            check(match.objectPlayer(worker)==2,"An automatic Jedi conversion transfers the worker");
+        } else {
+            check(!match.conversionTargetForTesting(knight) && match.attackTargetForTesting(knight),
+                  "A human-owned Jedi waits for an explicit conversion command");
+        }
+    }
+    scenario.players[1].human=true;
     auto game=std::make_unique<swgb::Game>(assets);auto &g=*game;std::string error;
     check(g.initScenario(scenario,&error),error.c_str());
     g.setClassicHud(true);
