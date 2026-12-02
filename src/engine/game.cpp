@@ -17417,6 +17417,7 @@ void Game::updateAi(int player,float dt) {
             militaryTick=true;
         }
         updateAiExplorationInformation(player);
+        if (state.scripted) updateAiFoodMetrics(player);
         updateAiExplorationRevisit(player);
         state.economyTime-=dt;
         if(state.economyTime<=0.f) {

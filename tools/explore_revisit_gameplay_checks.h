@@ -20,6 +20,12 @@ static void exploreRevisitGameplayChecks(swgb::Assets &assets) {
     for(int n=0;n<20;++n)game.update(.1f,{});
     check(game.explorationRevisitTimeForTesting(2) && *game.explorationRevisitTimeForTesting(2)<2000,
           "Admitted InfoAI callback normalizes future constructor timer through unsigned elapsed check");
+    const auto foodEpoch=game.economyForTesting(2).foodRefreshTime;
+    check(foodEpoch && *foodEpoch==100,"First InfoAI turn consumes the future food timestamp");
+    for(int n=0;n<131;++n)game.update(.1f,{});
+    check(game.economyForTesting(2).foodRefreshTime==foodEpoch,"A full fifteen seconds keeps the prior food metrics");
+    game.update(.1f,{});
+    check(game.economyForTesting(2).foodRefreshTime==15200,"The next InfoAI update recalculates food distance");
     check(game.initAridSkirmish(1,&error),error.c_str());
     check(game.explorationRevisitTimeForTesting(2)==5612 && game.economyForTesting(2).foodRefreshTime==4995 &&
           game.aiKnownRefreshTimeForTesting(2)==4294943043u,

@@ -1876,6 +1876,8 @@ private:
         const AiEconomyState &economy,std::map<int,std::vector<uint8_t>> &regions) const;
     void registerAiResource(const Object &resource,AiEconomyState &economy,const AiResourceDepotMetric &metric);
     void refreshAiEconomyKnowledge(int player);
+    bool refreshAiEconomyMetrics(AiEconomyState &economy,int bucket,std::map<int,std::vector<uint8_t>> &regions);
+    void updateAiFoodMetrics(int player);
     void updateAiKnownObjects(int player);
     void removeAiEconomicWorker(int player,int32_t id);
     bool aiEconomicWorkerIdle(const Object &object) const;

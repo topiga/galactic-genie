@@ -126,25 +126,32 @@ void Game::observeMovementSight(const Object &source,int radius) {
     }
 }
 
+bool Game::refreshAiEconomyMetrics(AiEconomyState &economy,int bucket,std::map<int,std::vector<uint8_t>> &regions) {
+    // Preflight unsupported native region mappings, separately from original missing IDs.
+    std::unordered_map<int32_t,AiResourceDepotMetric> values;
+    for(const auto &record:economy.resources[size_t(bucket)].records)if(record.invalid!=1) {
+        const auto *object=findObject(uint32_t(record.id));
+        if(!object || !object->active || !object->unit)continue;
+        const auto value=aiResourceObservationMetric(*object,economy,regions);if(!value)return false;
+        values.emplace(record.id,*value);
+    }
+    refreshAiResourceBucket(economy.resources[size_t(bucket)],[&](int32_t id)->std::optional<AiResourceDepotMetric> {
+        auto i=values.find(id);return i==values.end()?std::nullopt:std::optional<AiResourceDepotMetric>(i->second);
+    });
+    return true;
+}
+void Game::updateAiFoodMetrics(int player) {
+    auto &economy=aiPlayers_[size_t(player)].economy;
+    const auto now=uint32_t(std::llround(gameTime_*1000.0));
+    if (!economy.foodRefreshTime || !aiFoodMetricRefreshDue(now,*economy.foodRefreshTime)) return;
+    std::map<int,std::vector<uint8_t>> regions;
+    if (refreshAiEconomyMetrics(economy,0,regions)) economy.foodRefreshTime=now;
+}
 void Game::refreshAiEconomyKnowledge(int player) {
     auto &economy=aiPlayers_[size_t(player)].economy;
     pruneAiCivilianRoster(player,economy);
     std::map<int,std::vector<uint8_t>> regions;
-    const auto metric=[&](const Object &object) {return aiResourceObservationMetric(object,economy,regions);};
-    const auto refresh=[&](int bucket) {
-        // Preflight unsupported native region mappings, separately from original missing IDs.
-        std::unordered_map<int32_t,AiResourceDepotMetric> values;
-        for(const auto &record:economy.resources[size_t(bucket)].records)if(record.invalid!=1) {
-            const auto *object=findObject(uint32_t(record.id));
-            if(!object || !object->active || !object->unit)continue;
-            const auto value=metric(*object);if(!value)return false;
-            values.emplace(record.id,*value);
-        }
-        refreshAiResourceBucket(economy.resources[size_t(bucket)],[&](int32_t id)->std::optional<AiResourceDepotMetric> {
-            auto i=values.find(id);return i==values.end()?std::nullopt:std::optional<AiResourceDepotMetric>(i->second);
-        });
-        return true;
-    };
+
     // shortcut: Poll native registry changes at admitted economy ticks instead of
     // original MainAI5960d0/InfoAI58a660 notifications. Mutation precedes refresh.
     for(size_t i=0;i<economy.depotIds.size();) {
@@ -155,7 +162,7 @@ void Game::refreshAiEconomyKnowledge(int player) {
         const auto old=prior==economy.depotPrototypes.end()?std::make_pair(-1,-1):prior->second;
         economy.depotIds.erase(economy.depotIds.begin()+i);economy.depotPrototypes.erase(id);
         for(int bucket:aiDepotRefreshBuckets(old.first,old.second,true))
-            economy.pendingDepotRefresh[size_t(bucket)]=!refresh(bucket);
+            economy.pendingDepotRefresh[size_t(bucket)]=!refreshAiEconomyMetrics(economy,bucket,regions);
     }
     for(const auto &o:objects_)if(o.active && o.player==player && o.unit && o.hitPoints>0) {
         if(o.unit->cls==58 && !includesId(economy.civilianIds,int32_t(o.spawnId)))economy.civilianIds.push_back(int32_t(o.spawnId));
@@ -163,11 +170,11 @@ void Game::refreshAiEconomyKnowledge(int player) {
         if(((cls>=6 && cls<=10) || cls==18) && !includesId(economy.depotIds,int32_t(o.spawnId))) {
             economy.depotIds.push_back(int32_t(o.spawnId));economy.depotPrototypes[int32_t(o.spawnId)]={o.unit->id,cls};
             for(int bucket:aiDepotRefreshBuckets(o.unit->id,cls,false))
-                economy.pendingDepotRefresh[size_t(bucket)]=!refresh(bucket);
+                economy.pendingDepotRefresh[size_t(bucket)]=!refreshAiEconomyMetrics(economy,bucket,regions);
         }
     }
     for(size_t bucket=0;bucket<4;++bucket)if(economy.pendingDepotRefresh[bucket])
-        economy.pendingDepotRefresh[bucket]=!refresh(int(bucket));
+        economy.pendingDepotRefresh[bucket]=!refreshAiEconomyMetrics(economy,int(bucket),regions);
     // 615771 queues first-sight tiles by row and column; 585570 visits their occupants in order.
     struct Observation { const Object *object; size_t source; int row, column; };
     std::vector<Observation> observations;
@@ -200,15 +207,11 @@ void Game::refreshAiEconomyKnowledge(int player) {
     }
     for (const auto &entry:observations) {
         const Object &o=*entry.object;
-        const auto value=metric(o);if(!value) {currentlyVisible.erase(o.spawnId);continue;}
+        const auto value=aiResourceObservationMetric(o,economy,regions);if(!value) {currentlyVisible.erase(o.spawnId);continue;}
         registerAiResource(o,economy,*value);
     }
     economy.firstSightResources.clear();
     economy.visibleResources=std::move(currentlyVisible);
-    // shortcut: This original InfoAI timer is sampled at native economy cadence.
-    const uint32_t now=uint32_t(gameTime_*1000.0);
-    if(economy.foodRefreshTime && aiFoodMetricRefreshDue(now,*economy.foodRefreshTime) && refresh(0))
-        economy.foodRefreshTime=now;
 }
 void Game::updateAiGatherQuota(int player,AiPlayerState &state) {
     const auto sn=[&](int n,int initial) {auto i=state.strategicNumbers.find(n);return i==state.strategicNumbers.end()?initial:i->second;};
