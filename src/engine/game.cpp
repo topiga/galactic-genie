@@ -9310,29 +9310,30 @@ void Game::updateGathering(Object &worker, float dt) {
     if (followsFellingRoute) worker.resourcePreparationState = 0;
     bool inRange=completedHerdApproach || (ownedLivestock && worker.resourcePreparationState!=12
         ? objectEdgeDistance(worker,*resource)<=workRange : withinInteractionRange(worker,*resource,workRange));
-    if (!inRange && meleeSlaughter && worker.resourcePreparationState==12 && worker.pathGoalId==resource->spawnId &&
-        worker.targetX==resource->x && worker.targetY==resource->y) {
-        const auto &a=worker.unit->collisionSize, &b=resource->unit->collisionSize;
-        const auto contact=footprintEntry({worker.x,worker.y},{resource->x,resource->y},
-            {resource->x,resource->y},{a[0]+b[0],a[1]+b[1]});
-        const float distance=std::hypot(resource->x-worker.x,resource->y-worker.y);
-        inRange=worker.state==State::Gather || (contact && worker.pathIndex+1==worker.path.size() &&
-            *contact*distance<=modifiedUnitAttribute(worker,5,worker.unit->speed)*dt);
-    }
-    // A hit on the prey alone ends its approach. Another registered shape in the
-    // same prediction admits the integration step until the footprints overlap.
-    if (inRange && meleeSlaughter && worker.resourcePreparationState==12 && worker.state==State::Walk &&
-        worker.pathGoalId==resource->spawnId && worker.pathIndex<worker.path.size() &&
-        objectEdgeDistance(worker,*resource)>0.f) {
-        const auto &waypoint=worker.path[worker.pathIndex];
-        const float dx=waypoint[0]-worker.x, dy=waypoint[1]-worker.y;
-        const float distance=std::hypot(dx,dy);
-        if (distance>0.f) {
-            const float scale=std::min(1.f,modifiedUnitAttribute(worker,5,worker.unit->speed)*dt/distance);
-            const float x=worker.x+dx*scale,y=worker.y+dy*scale;
-            const Object *obstacle=nullptr;
-            segmentClear(worker,worker.x,worker.y,x,y,&obstacle,resource,SegmentBounds::Coarse);
-            if (obstacle || hasOtherMobileContact(worker,x,y,resource)) inRange=false;
+    if (meleeSlaughter && worker.resourcePreparationState==12 && worker.pathGoalId==resource->spawnId) {
+        if (worker.state==State::Gather && worker.targetX==resource->x && worker.targetY==resource->y)
+            inRange=true;
+        if (worker.state==State::Walk && worker.pathIndex<worker.path.size() && objectEdgeDistance(worker,*resource)>0.f) {
+            const auto &waypoint=worker.path[worker.pathIndex];
+            const float dx=waypoint[0]-worker.x, dy=waypoint[1]-worker.y;
+            const float distance=std::hypot(dx,dy);
+            if (distance>0.f) {
+                const float scale=std::min(1.f,modifiedUnitAttribute(worker,5,worker.unit->speed)*dt/distance);
+                const float x=worker.x+dx*scale, y=worker.y+dy*scale;
+                const auto &a=worker.unit->collisionSize, &b=resource->unit->collisionSize;
+                // The movement child tests its next step against the prey's current footprint.
+                if (worker.pathIndex+1==worker.path.size() && footprintEntry({worker.x,worker.y},{x,y},
+                        {resource->x,resource->y},{a[0]+b[0],a[1]+b[1]})) inRange=true;
+                if (inRange) {
+                    const Object *obstacle=nullptr;
+                    segmentClear(worker,worker.x,worker.y,x,y,&obstacle,resource,SegmentBounds::Coarse);
+                    if (obstacle || hasOtherMobileContact(worker,x,y,resource)) inRange=false;
+                    else {
+                        worker.targetX=resource->x;
+                        worker.targetY=resource->y;
+                    }
+                }
+            }
         }
     }
     if (!inRange) {

@@ -214,6 +214,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The hunter follows the first tile turn toward the occupied destination");
     }
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto hunter=game.spawnObjectForTesting(1,293,1,16.f,17.f);
+        const auto prey=game.spawnObjectForTesting(1,833,1,16.f,16.f);
+        check(hunter && prey && game.issueGatherForTesting(hunter,prey),"Approach a Bantha that shifts during the chase");
+        game.update(.075f,{});
+        game.update(.075f,{});
+        check(game.moveObjectForTesting(prey,16.1f,16.1f),"Move the Bantha across the saved approach");
+        for (int step=0;step<6;++step) game.update(.075f,{});
+        check(game.objectGraphicForTesting(hunter)==7035 && std::abs(game.objectPosition(hunter)[1]-16.7f)<.0001f,
+              "The hunter stops on the sole predicted contact with the moving prey");
+        for (int step=0;step<6;++step) game.update(.075f,{});
+        check(game.objectHitPoints(prey)==0.f && std::abs(game.objectPosition(hunter)[1]-16.7f)<.0001f,
+              "The contact keeps the hunter in its attack until the strike lands");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
     const auto bantha=game.spawnObjectForTesting(1,833,1,21.f,16.f);
     check(shepherd && bantha && game.issueGatherForTesting(shepherd,bantha),"Assign shepherd at melee contact");
