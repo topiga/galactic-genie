@@ -9,6 +9,37 @@
         scenario.players[i].civilization=1;scenario.players[i].diplomacy.fill(3);
         scenario.players[i].diplomacy[size_t(i+1)]=0;
     }
+    {
+        auto objective=scenario;
+        objective.players[1].diplomacy[1]=0;
+        objective.players[0].diplomacy[2]=0;
+        objective.players[1].diplomacy[3]=0; // one-way alliance
+        swgb::ScenarioUnit relic;relic.unitId=285;relic.state=2;relic.x=20;relic.y=20;relic.spawnId=5;
+        const std::string rules=
+            "(defrule (hold-holocrons) => (set-goal 1 1))"
+            "(defrule (hold-koh-ruin) => (set-goal 2 1))"
+            "(defrule (nor (hold-holocrons) (hold-koh-ruin)) => (set-goal 3 1))";
+        swgb::Game match(assets);std::string reason;
+        const auto run=[&](int expectedHolocrons,int expectedRuin,int unprotected) {
+            check(match.loadAiSourceForTesting(2,"victory-objectives",rules,{},&reason),reason.c_str());
+            match.update(0,{});
+            check(match.aiGoalForTesting(2,1)==expectedHolocrons &&
+                  match.aiGoalForTesting(2,2)==expectedRuin && match.aiGoalForTesting(2,3)==unprotected,
+                  "Surrender facts use the original team's objective counters and initial holocron total");
+        };
+        check(match.initScenario(objective,&reason),reason.c_str());
+        run(-1,-1,1);
+        objective.units.push_back(relic);relic.spawnId++;relic.x+=2;objective.units.push_back(relic);
+        objective.nextUnitId=7;
+        check(match.initScenario(objective,&reason),reason.c_str());
+        match.setResourceForTesting(1,7,.9f);match.setResourceForTesting(2,7,1.9f);
+        match.setResourceForTesting(3,7,1);match.setResourceForTesting(3,14,1);
+        run(-1,-1,1);
+        match.setResourceForTesting(1,7,1);match.setResourceForTesting(1,14,.5f);
+        run(1,1,-1);
+        match.setResourceForTesting(2,7,2);match.setResourceForTesting(1,14,0);
+        run(-1,-1,1);
+    }
     swgb::Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
     const auto observer=game.spawnObjectForTesting(1,83,2,4,4);

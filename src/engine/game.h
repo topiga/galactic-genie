@@ -2164,6 +2164,7 @@ private:
     LocalCommandQueue localCommands_;
     TacticalCommandQueue tacticalCommands_;
     int victoryState_ = -1;
+    int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
     bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false;
     uint32_t classicGarrisonPressed_=0;

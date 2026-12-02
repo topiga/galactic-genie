@@ -452,6 +452,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     localCommands_.reset();
     tacticalCommands_.reset();
     players_ = {};
+    startingHolocrons_ = 0;
     worldPlayerCount_=2;
     resources_ = {};
     researchedTechs_ = {};
@@ -1510,6 +1511,10 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     } else {
         lookAt(mapSize_ * 0.5f, mapSize_ * 0.5f);
     }
+    // 601f1b counts physical master 285 at world startup, across owners.
+    startingHolocrons_=int(std::count_if(objects_.begin(),objects_.end(),[](const Object &object) {
+        return object.active && object.updateList==0 && object.unit && object.unit->id==285;
+    }));
     initializeAiWallPlans(scenario);
     refreshPowerFields();
     return true;
@@ -18048,6 +18053,19 @@ Game::AiTruth Game::evaluateAiCondition(
         const int civilization=resolveAiValue(player,state,condition.children[1].value,known);
         if (!known) return AiTruth::Unknown;
         return civilizationForPlayer(player)==civilization ? AiTruth::True : AiTruth::False;
+    }
+    if(fact=="hold-holocrons" || fact=="hold-koh-ruin") {
+        if(condition.children.size()!=1)return AiTruth::Unknown;
+        int captured=0;
+        for(int owner=1;owner<=int(worldPlayerCount_);++owner) {
+            if(!isFriendlyPlayer(player,owner) || !isFriendlyPlayer(owner,player))continue;
+            // 5a4540/5a45e0 consult owner resources even when its AI is inactive.
+            if(fact=="hold-koh-ruin") {
+                if(resource(owner,14)>0.f)return AiTruth::True;
+            } else captured+=int(resource(owner,7));
+        }
+        return fact=="hold-holocrons" && startingHolocrons_>0 && captured==startingHolocrons_
+            ? AiTruth::True : AiTruth::False;
     }
     if(fact=="can-buy-commodity" || fact=="can-sell-commodity") {
         if(condition.children.size()!=2)return AiTruth::Unknown;
