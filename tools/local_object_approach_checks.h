@@ -8,6 +8,19 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint start{47.2f,18.8f},goal{47.5f,15.5f};
+        const LocalPathRect depot{45,11,49,15};
+        const std::vector<LocalPathRect> crowd{{47.27f,15.15f,47.67f,15.55f},{47.24f,15.62f,47.64f,16.02f}};
+        const std::vector<LocalPathRect> tiles{{45,13,49,15}};
+        LocalSearchWindow window{{45.2f,13.2f,49.8f,20.8f},120};
+        const auto narrow=localObjectApproachPath(start,goal,window.bounds,.2f,crowd,depot,0,tiles,
+                                                  LocalApproachStart::Any,{},&window);
+        check(window.clipped && narrow.path.empty(),"An occupied regional waypoint requires a wider depot search");
+        const auto wide=localObjectApproachPath(start,goal,{43.2f,11.2f,51.8f,22.8f},.2f,crowd,depot,0,tiles);
+        check(wide.path.size()==2 && std::hypot(wide.path.back()[0]-49.2f,wide.path.back()[1]-12.8f)<.001f,
+              "The expanded route stops at the depot perimeter");
+    }
+    {
         const LocalPathPoint start{106.232124f,83.146713f},goal{106,80};
         const LocalPathRect depot{104,78,108,82};
         std::vector<LocalPathRect> crowd{actor(108.372246f,81.392166f,.35f),actor(104.621674f,82.367676f,.35f),
