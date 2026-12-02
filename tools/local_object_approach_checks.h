@@ -22,6 +22,11 @@ static void localObjectApproachChecks() {
     // A herd member covers the regional waypoint outside the actual depot.
     verify({46.826305f,16.143637f},{47.5f,15.5f},{45,11,49,15},.35f,0.f,{45,13,49,15},
            {actor(47.47941f,15.39704f,.35f)},{{46.77941f,16.09704f},{47.23212f,16.146715f}});
+    // A hunter reaches its prey by passing the near corner of a stationary herd member.
+    verify({45.440922f,15.690516f},{47.469112f,15.345559f},
+           actor(47.469112f,15.345559f,.35f),.2f,1.5f,{45,13,49,15},
+           {{45,11,49,15},actor(49.34556f,13.46911f,.35f),actor(46.835369f,15.311531f,.35f)},
+           {{46.28537f,15.861531f},{47.469112f,15.831002f},{47.469112f,15.345559f}});
     // Herd approaches the occupied Command Center from a clear origin.
     verify({49.9049225f, 12.7701588f}, {49.5000000f, 13.5000000f}, {45,11,49,15},
            .35f, 0.f, {47,11,49,15}, {

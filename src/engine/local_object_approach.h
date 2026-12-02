@@ -60,14 +60,14 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     };
     const bool pointTarget=targetBounds==LocalPathRect{goal[0],goal[1],goal[0],goal[1]};
     const bool covered=std::any_of(bounds.begin(),bounds.end(),coversGoal);
-    const bool openPoint=pointTarget && !covered &&
+    const bool openGoal=(pointTarget || coversGoal(targetBounds)) && !covered &&
         std::none_of(blockedTiles.begin(),blockedTiles.end(),coversGoal);
     const bool buriedApproach=destination && !origin && covered &&
         (pointTarget ? range>0.f : !coversGoal(targetBounds));
-    if (allowedStart==LocalApproachStart::Exterior && !openPoint) return {};
+    if (allowedStart==LocalApproachStart::Exterior && !(openGoal && pointTarget)) return {};
     // 4ab330 adds reachable entry points to the destination hull.
     auto goalExits=destination ? escapes(*destination,goal,start,false) : std::vector<std::vector<LocalPathPoint>>{};
-    if (destination && (origin || openPoint || buriedApproach)) {
+    if (destination && (origin || openGoal || buriedApproach)) {
         auto &hull=polygons[*destination];
         for (const auto &route:goalExits) {
             const auto p=route.back();
@@ -86,8 +86,12 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         return {localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target),false};
     }
     if (goalExits.empty()) return {};
-    if (openPoint || buriedApproach) {
+    if (openGoal || buriedApproach) {
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},nullptr,false,goalExits);
+        // A hull vertex can also reach the live object directly (4ab7f3).
+        if (openGoal && !pointTarget && route.size()>2 && route.back()==goal &&
+            clear(route[route.size()-3],goal))
+            route.erase(route.end()-2);
         // 4abd88 checks the final segment appended from an occupied destination.
         // Another object on that segment leaves the reachable ring sample as the last waypoint.
         if (route.size()>1 && route.back()==goal && !clear(route[route.size()-2],goal))

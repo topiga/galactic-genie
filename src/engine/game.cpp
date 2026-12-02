@@ -18140,6 +18140,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // The retained herd leg integrates the step admitted by its preceding prediction.
             if ((herdContact || buildingRegion) && o.regionStepAdmitted && !snapExplorePoint && dist>step) blocker=nullptr;
             o.regionStepAdmitted=false;
+            if (pursuingLivestock && blocker && blocker->spawnId!=o.pathGoalId &&
+                blocker->lastWaypointMoveAt<=o.pathCreatedAt) blocker=nullptr;
             // The local search already accounted for stationary actors on this route.
             if (gatherContact && blocker && (buildingRegion || blocker->state!=State::Walk) &&
                 blocker->lastWaypointMoveAt<=o.pathCreatedAt)
