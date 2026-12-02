@@ -15266,8 +15266,6 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
         const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted) const {
     const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-destination[1],destination[0]};
-    const auto tiles=localPathTiles(start,goal,mapSize_);
-    const auto [left,top,right,bottom]=tiles;
     const float radius=mover.unit->collisionSize[0];
     LocalPathRect targetBounds{goal[0],goal[1],goal[0],goal[1]};
     if (target) {
@@ -15275,27 +15273,40 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
         const float x=mapSize_-target->y,y=target->x;
         targetBounds={x-half[1],y-half[0],x+half[1],y+half[0]};
     }
-    std::vector<LocalPathRect> tileBlocks,expanded;
-    const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
-    const size_t firstTerrain=tileBlocks.size();
-    for (int row=top;row<=bottom;++row) for (int col=left;col<=right;++col) {
-        if (!terrainPassable(mover,row+.5f,mapSize_-col-.5f))
-            tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
-    }
-    // 4aa650 tries the tangent around a single admitted obstruction before searching the hull.
-    if (target && excluded==target && !contacts.empty()) {
-        auto bounds=objects;
-        bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
-        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
-            if (exhausted) *exhausted=false;
-            return {{(*side)[1],mapSize_-(*side)[0]},destination};
+    const auto initial=localPathTiles(start,goal,mapSize_);
+    const std::array<int,4> wider{std::max(0,initial[0]-2),std::max(0,initial[1]-2),
+                                  std::min(mapSize_-1,initial[2]+2),std::min(mapSize_-1,initial[3]+2)};
+    // 4a9880 adds two rows and columns around the search if its enlarged area fits the local budget.
+    const bool mayExpand=wider!=initial && (wider[2]-wider[0])*(wider[3]-wider[1])<=100;
+    for (const auto &tiles:{initial,wider}) {
+        const auto [left,top,right,bottom]=tiles;
+        const bool first=tiles==initial;
+        std::vector<LocalPathRect> tileBlocks,expanded;
+        const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
+        const size_t firstTerrain=tileBlocks.size();
+        for (int row=top;row<=bottom;++row) for (int col=left;col<=right;++col) {
+            if (!terrainPassable(mover,row+.5f,mapSize_-col-.5f))
+                tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
         }
+        // 4aa650 tries the tangent around a single admitted obstruction before searching the hull.
+        if (first && target && excluded==target && !contacts.empty()) {
+            auto bounds=objects;
+            bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
+            if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+                if (exhausted) *exhausted=false;
+                return {{(*side)[1],mapSize_-(*side)[0]},destination};
+            }
+        }
+        LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
+        auto result=localObjectApproachPath(start,goal,window.bounds,radius,objects,targetBounds,range,
+                                            tileBlocks,LocalApproachStart::Any,std::move(expanded),
+                                            first && mayExpand ? &window : nullptr);
+        if (window.clipped) continue;
+        if (exhausted) *exhausted=result.exhausted;
+        for (auto &point:result.path) point={point[1],mapSize_-point[0]};
+        return result.path;
     }
-    auto result=localObjectApproachPath(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},
-                                        radius,objects,targetBounds,range,tileBlocks,LocalApproachStart::Any,std::move(expanded));
-    if (exhausted) *exhausted=result.exhausted;
-    for (auto &point:result.path) point={point[1],mapSize_-point[0]};
-    return result.path;
+    return {};
 }
 
 const Game::Object *Game::staticObjectAtPoint(const Object &object,float x,float y) const {

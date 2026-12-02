@@ -37,7 +37,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         const LocalPathRect &targetBounds, float range = 0.f,
         const std::vector<LocalPathRect> &blockedTiles = {},
         LocalApproachStart allowedStart=LocalApproachStart::Any,
-        std::vector<LocalPathRect> expanded={}) {
+        std::vector<LocalPathRect> expanded={},LocalSearchWindow *window=nullptr) {
     expanded.reserve(bounds.size() + blockedTiles.size());
     if (expanded.empty()) for (const auto &b : bounds)
         expanded.push_back({b[0]-moverRadius,b[1]-moverRadius,b[2]+moverRadius,b[3]+moverRadius});
@@ -119,7 +119,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (exits.empty()) return interior;
         // 4abbef compares the closest exterior node with the interior search's partial endpoint.
         const auto *best=interior.partial ? &interior.path.back() : nullptr;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,nullptr,goalInsideObject);
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,window,goalInsideObject);
         if (route.empty()) return interior;
         const auto end=route.back();
         if (end!=goal && !exteriorTarget.reached(end,moverRadius)) {

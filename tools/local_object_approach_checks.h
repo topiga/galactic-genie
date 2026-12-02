@@ -8,6 +8,21 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        // A herd crossing another animal leaves the first search window while circling the depot.
+        const LocalPathPoint start{67.004814f,10.495237f},goal{67.5f,11.5f};
+        const std::vector<LocalPathRect> crowd{actor(68.5f,10.5f,.5f),actor(65.5f,8.5f,.5f),
+            actor(66.5889f,9.7531f,.35f),actor(67.581024f,11.635054f,.35f),
+            actor(66.65f,12.335054f,.35f)};
+        const LocalPathRect depot{67,12,71,16};
+        LocalSearchWindow window{{65.35f,8.35f,69.65f,13.65f},120};
+        localObjectApproachPath(start,goal,window.bounds,.35f,crowd,depot,0.f,{},LocalApproachStart::Any,{},&window);
+        auto route=localObjectApproachPath(start,goal,{63.35f,6.35f,71.65f,15.65f},.35f,crowd,depot);
+        check(window.clipped && route.path.size()==3 &&
+              std::hypot(route.path[0][0]-65.95f,route.path[0][1]-11.635054f)<.001f &&
+              std::hypot(route.path[2][0]-67.35f,route.path[2][1]-13.035054f)<.001f,
+              "A clipped herd route reaches the depot around two animals after widening its local search");
+    }
+    {
         const LocalPathPoint start{13.38366f,78.62315f},goal{14.48f,79.60f};
         const LocalRangeTarget target{{14.13f,79.25f,14.83f,79.95f},.1f};
         const std::vector<LocalPathRect> faces{{13.38f,78.49f,14.18f,79.29f},
