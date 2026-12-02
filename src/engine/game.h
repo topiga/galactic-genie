@@ -257,6 +257,11 @@ public:
         const Object *b = findObject(buildingId);
         return b ? garrisonVolleySize(*b) : 0;
     }
+    void releaseBuildingVolleyForTesting(uint32_t sourceId, uint32_t targetId) {
+        auto *source = findObject(sourceId);
+        auto *target = findObject(targetId);
+        if (source && target) releaseBuildingVolley(*source, *target);
+    }
     size_t projectilesLaunchedForTesting() const { return projectilesLaunched_; }
     // Mean distance of marching members from their moving slots (-1 if no
     // group is marching).
@@ -1178,8 +1183,8 @@ private:
         bool rallyActive = false;
         float rallyX = 0, rallyY = 0;
         uint32_t rallyTargetId = 0;
-        // Remaining garrison bolts of the current volley (0x55be20).
-        int volleyRemaining = 0;
+        // Slots already discharged in the current garrison volley (0x55be20).
+        int volleyFired = 0;
         float volleyTimer = 0;
         uint32_t volleyTargetId = 0;
         // Marching formation (group update 0x47e780): the group this unit
@@ -1571,6 +1576,7 @@ private:
     float garrisonFirePower(const dat::Unit &unit) const;
     float buildingProjectileTotal(const Object &building) const;
     int garrisonVolleySize(const Object &building) const;
+    void releaseBuildingVolley(Object &source, const Object &target);
     void launchVolleyBolt(Object &source, const Object &target);
     enum class BuildingCommand : uint8_t { Eject, ToggleGate, SetGatherPoint, RemoveGatherPoint, Alarm, ReturnToWork };
     std::vector<BuildingCommand> buildingCommands(const Object &building) const;

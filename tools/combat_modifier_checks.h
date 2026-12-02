@@ -13,6 +13,33 @@ static void combatModifierChecks(swgb::Assets &assets) {
     check(game.objectAttackDamage(turret,troop)==10 &&
           game.objectAttackDamage(turret,house)==1 &&
           game.objectAttackDamage(turret,ship)==1,"Original unmodified Light Turret damage");
+    const auto commandCenter = game.spawnObjectForTesting(1,109,1,7,8);
+    const auto shots = game.projectilesLaunchedForTesting();
+    uint32_t expected = 0x3ba2;
+    game.setAmbientRandomForTesting(expected);
+    swgb::genieRandomDraw(expected);
+    game.releaseBuildingVolleyForTesting(commandCenter,troop);
+    check(game.garrisonVolleyForTesting(commandCenter)==1 &&
+          game.projectilesLaunchedForTesting()==shots && game.legacyRandomForTesting()==expected,
+          "The empty Command Center spends its spread draw and releases no projectile");
+    auto &centerMaster = const_cast<swgb::dat::Unit &>(*game.unitPrototypeForTesting(1,109));
+    const float previousVolley = centerMaster.totalProjectiles;
+    centerMaster.totalProjectiles = 3;
+    // The first draw for this seed chooses two slots. Slot zero is reserved.
+    expected = 6000;
+    game.setAmbientRandomForTesting(expected);
+    const auto firstRoll = swgb::genieRandomDraw(expected);
+    swgb::genieRandomDraw(expected);
+    swgb::genieRandomDraw(expected);
+    game.releaseBuildingVolleyForTesting(commandCenter,troop);
+    const bool firstBurst = game.projectilesLaunchedForTesting()==shots+1 &&
+                            game.legacyRandomForTesting()==expected;
+    for (int draw=0; draw<3; ++draw) swgb::genieRandomDraw(expected);
+    game.releaseBuildingVolleyForTesting(commandCenter,troop);
+    centerMaster.totalProjectiles = previousVolley;
+    check(firstRoll>16383 && firstRoll<32767 && firstBurst &&
+          game.projectilesLaunchedForTesting()==shots+2 && game.legacyRandomForTesting()==expected,
+          "The first and remaining garrison bursts each release a secondary bolt immediately");
     const int infantryDamage=game.objectAttackDamage(infantry,troop);
     check(game.researchTechnologyForTesting(1,174),"Research Ion Accu-Accelerator");
     // Original FUN_00489d20: class-specific unsigned percentage, rounded after each command.

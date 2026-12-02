@@ -13426,19 +13426,38 @@ int Game::garrisonVolleySize(const Object &building) const {
                     (int)building.unit->maxTotalProjectiles);
 }
 
+// 0x55be20 reserves the first slot even when the building lacks a primary shot.
+void Game::releaseBuildingVolley(Object &source, const Object &target) {
+    const bool first = source.volleyFired == 0;
+    const int available = std::max(0, garrisonVolleySize(source) - source.volleyFired);
+    int burst = available;
+    if (source.unit->cls != 32 && source.unit->cls != 49) {
+        const auto &area = source.unit->projectileSpawningArea;
+        const int slots = area[0] > 0 || area[1] > 0
+            ? 1 + static_cast<int>(genieRandomDraw(legacyRandomState_) * 2 / 32767)
+            : 1;
+        burst = std::min(slots, available);
+    }
+    source.volleyFired = burst < available ? source.volleyFired + burst : 0;
+    if (source.volleyFired) source.volleyTimer = 0.05f;
+    source.volleyTargetId = target.spawnId;
+    for (int slot = first ? 1 : 0; slot < burst; ++slot)
+        launchVolleyBolt(source, target);
+    if (first && source.unit->projectileUnitId >= 0)
+        launchProjectile(source, target, attackDamage(source, target));
+}
+
 // One extra bolt (0x55c0c0): the secondary projectile, fired from a random
 // point of the spawning area and aimed at a scattered point around the target.
 void Game::launchVolleyBolt(Object &source, const Object &target) {
+    const auto &area = source.unit->projectileSpawningArea;
+    const float ox = (genieRandomDraw(legacyRandomState_) / 32767.f - 0.5f) * area[0];
+    const float oy = (genieRandomDraw(legacyRandomState_) / 32767.f - 0.5f) * area[1];
     const int civilization = civilizationForPlayer(source.player);
     const dat::Unit *projectileUnit =
         findUnit(civilization, source.unit->secondaryProjectileUnit);
     if (!projectileUnit) projectileUnit = findUnit(civilization, source.unit->projectileUnitId);
     if (!projectileUnit || projectileUnit->standingGraphic[0] < 0) return;
-    std::uniform_real_distribution<float> r01(0, 1);
-    const float areaX = source.unit->projectileSpawningArea[0];
-    const float areaY = source.unit->projectileSpawningArea[1];
-    const float spread = std::max(0.01f, source.unit->projectileSpawningArea[2]);
-    const float ox = (r01(rng_) - 0.5f) * areaX, oy = (r01(rng_) - 0.5f) * areaY;
     int damage = 0;
     for (const dat::AttackOrArmor &attack : projectileUnit->attacks) {
         bool armourPresent = false;
@@ -13449,8 +13468,8 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
     projectile.unit = projectileUnit;
     projectile.player = source.player;
     const float facing = std::atan2(target.y - source.y, target.x - source.x);
-    const float sx = ox / spread + source.unit->graphicDisplacement[1];
-    const float sy = oy / spread + source.unit->graphicDisplacement[0];
+    const float sx = (area[2] > 0 ? oy / area[2] : 0) + source.unit->graphicDisplacement[1];
+    const float sy = (area[2] > 0 ? ox / area[2] : 0) + source.unit->graphicDisplacement[0];
     projectile.x = source.x + std::cos(facing) * sx - std::sin(facing) * sy;
     projectile.y = source.y + std::sin(facing) * sx + std::cos(facing) * sy;
     projectile.z = std::max(0.0f, source.unit->graphicDisplacement[2]);
@@ -13460,8 +13479,8 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
     projectile.sourceId = source.spawnId;
     projectile.damage = std::max(1, damage);
     projectile.groundAimed = true;
-    projectile.aimX = target.x + ox;
-    projectile.aimY = target.y + oy;
+    projectile.aimX = target.x + std::cos(facing) * oy - std::sin(facing) * ox;
+    projectile.aimY = target.y + std::sin(facing) * oy + std::cos(facing) * ox;
     projectile.blastWidth =
         std::max(
             source.unit->blastWidth,
@@ -13757,23 +13776,13 @@ void Game::updateAttackGround(
 
 void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledScan) {
     source.attackCooldown = std::max(0.0f, source.attackCooldown - dt);
-    if (source.volleyRemaining > 0) {
-        std::uniform_real_distribution<float> r01(0, 1);
+    if (source.volleyFired > 0) {
         source.volleyTimer -= dt;
         const Object *volleyTarget = findObject(source.volleyTargetId);
-        if (!volleyTarget || !volleyTarget->active || !combatTargetVisible(source,*volleyTarget)) {
-            source.volleyRemaining = 0;
-        } else if (source.volleyTimer <= 0.0f) {
-            const bool allAtOnce = source.unit->cls == 32 || source.unit->cls == 49;
-            const bool spread = source.unit->projectileSpawningArea[0] > 0 ||
-                                source.unit->projectileSpawningArea[1] > 0;
-            int burst = allAtOnce ? source.volleyRemaining
-                                  : spread ? 1 + (int)(r01(rng_) * 2.0f) : 1;
-            burst = std::min(burst, source.volleyRemaining);
-            for (int bolt = 0; bolt < burst; bolt++) launchVolleyBolt(source, *volleyTarget);
-            source.volleyRemaining -= burst;
-            source.volleyTimer = 0.05f;
-        }
+        if (!volleyTarget || !volleyTarget->active || !combatTargetVisible(source, *volleyTarget))
+            source.volleyFired = 0;
+        else if (source.volleyTimer <= 0)
+            releaseBuildingVolley(source, *volleyTarget);
     }
     source.attackRepathTime -= dt;
     if (!scheduledScan.has_value()) source.autoAcquireTime -= dt;
@@ -13796,7 +13805,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,false);
         source.moveGoalActive=false;
-        source.volleyRemaining=0;
+        source.volleyFired=0;
         // Original dead registered target event reselects; missing IDs follow the stop path below.
         acquireAutomaticTarget(source);
         if(!source.attackTargetId && returnToPost)finishAttack(source,true);
@@ -13806,7 +13815,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const float x=source.attackLastSeenX,y=source.attackLastSeenY;
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,returnToPost);
-        source.volleyRemaining=0;
+        source.volleyFired=0;
         if(!returnToPost && source.unit->speed>0 && source.attackMode!=AttackMode::StandGround) {
             source.moveAnchorX=x;source.moveAnchorY=y;
             source.moveGoalActive=issueMove(source,x,y);
@@ -13887,14 +13896,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             const int damage = attackDamage(source, *target);
             if (source.unit->type == dat::UT_Building &&
                 source.unit->maxTotalProjectiles > 0) {
-                // Volley: slot 0 is the primary shot (if any), the rest are
-                // garrison bolts released 1-2 at a time every 0.05 s.
-                const int volley = garrisonVolleySize(source);
-                if (source.unit->projectileUnitId >= 0)
-                    launchProjectile(source, *target, damage);
-                source.volleyRemaining = std::max(0, volley - 1);
-                source.volleyTimer = 0.0f;
-                source.volleyTargetId = target->spawnId;
+                releaseBuildingVolley(source, *target);
             } else if (source.unit->projectileUnitId >= 0) {
                 launchProjectile(source, *target, damage);
                 const int projectileCount =
@@ -16702,7 +16704,7 @@ std::string Game::describeObjectForTesting(uint32_t spawnId) const {
     snprintf(buffer, sizeof buffer, " gather=%u carry=%.1f goalObj=%u build=%u detour=%.2f wait=%.2f farm=%.2f/%d atk=%u cd=%.2f volley=%d garrison=%zu",
              o->gatherTargetId, o->carriedAmount, o->pathGoalId, o->constructionTargetId, o->detourTime, o->approachRetry,
              o->farmMoveTime, (int)o->farmMoveActive, o->attackTargetId, o->attackCooldown,
-             o->volleyRemaining, garrisonedCount(*o, false));
+             o->volleyFired, garrisonedCount(*o, false));
     text += buffer;
     for (uint32_t index : staticObstructionIndices_) {
         const Object &other = objects_[(size_t)index];
