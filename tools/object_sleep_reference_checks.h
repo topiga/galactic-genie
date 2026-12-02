@@ -71,15 +71,14 @@ static void objectSleepReferenceChecks(swgb::Assets &assets) {
     check(postAttack.objectFelled(timber) && postAttack.objectTaskReferencesForTesting(timber)==2,
           "State4 retains parent and newly created movement child even in range");
     postAttack.update(.1f,{});
-    check(postAttack.objectTaskReferencesForTesting(timber)==2 && postAttack.objectCarriedAmount(finisher)==0.f,
-          "Completed movement child retains its reference until the parent runs again");
+    check(postAttack.objectTaskReferencesForTesting(timber)==1 && postAttack.objectCarriedAmount(finisher)==0.f,
+          "The next parent update retires the in-range child and enters state 6");
     postAttack.update(.1f,{});
     check(postAttack.objectTaskReferencesForTesting(timber)==1 && postAttack.objectCarriedAmount(finisher)==0.f,
-          "Movement completion releases child before entering state6, without gathering");
+          "State 6 enters state 7 before the first transfer");
     postAttack.update(.1f,{});
-    check(postAttack.objectTaskReferencesForTesting(timber)==1 && postAttack.objectCarriedAmount(finisher)==0.f,
-          "State6 to7 retains only parent and still performs no resource transfer");
-
+    check(postAttack.objectTaskReferencesForTesting(timber)==1 && std::abs(postAttack.objectCarriedAmount(finisher)-.039f)<.00001f,
+          "The first state 7 update transfers carbon with only the parent reference");
 
     // Rejected drop-off must not destroy a valid gather controller.
     for(int tick=0;tick<12;++tick)lethal.update(.1f,{});
