@@ -352,6 +352,25 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     check(game.initScenario(scenario,&error),error.c_str());
     {
+        const auto animal=game.spawnObjectForTesting(1,833,1,15.65709f,18.48927f);
+        game.damageObjectForTesting(animal,100.f);
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        const auto hunter=game.spawnObjectForTesting(1,83,1,15.01884f,18.62667f);
+        check(game.queueAiGatherForTesting(hunter,animal),"Assign an in-range carcass");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(hunter)==7041 && game.objectTaskReferencesForTesting(animal)==2,
+              "The gather parent and completed move child both hold the target");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(hunter)==7041 && game.objectTaskReferencesForTesting(animal)==1,
+              "The parent consumes its move child before publishing the work graphic");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(hunter)==10424 && game.objectCarriedAmount(hunter)==0.f,
+              "The hunter starts the carcass work graphic on the third owner turn");
+        game.update(.075f,{});
+        check(game.objectCarriedAmount(hunter)>0.f,"Food transfer follows admission to harvesting");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
+    {
         const auto hunter=game.spawnObjectForTesting(1,83,1,16.5f,15.5f);
         const auto livestock=game.spawnObjectForTesting(1,833,1,25.46558f,9.53419f);
         check(hunter && livestock && game.issueGatherForTesting(hunter,livestock),"Chase livestock over a long regional leg");

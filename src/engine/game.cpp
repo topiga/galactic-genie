@@ -9729,6 +9729,12 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         return;
     }
+    if ((slaughteredLivestock || resource->carcassClass==1) && task && task->actionType==110 &&
+        !worker.resourcePreparationState && worker.gatherOrderIssuedAt==gameTime_) {
+        // The freshly constructed move child reports arrival before the parent starts harvesting.
+        setGatherChildTarget(worker,resource->spawnId);
+        if (beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange)) return;
+    }
     if (ownedLivestock && worker.resourcePreparationState != 12) {
         worker.state = State::Idle;
         worker.path.clear();
