@@ -404,8 +404,14 @@
             herd[i]=game.spawnObjectForTesting(0,833,0,starts[i][1],32.f-starts[i][0]);
         check(game.issueExploreForTesting(scout,4,21,true),"Send the scout through the herd toward its regional goal");
         bool tookCorner=false,tookTangent=false,scoutArrived=false;
-        for (int step=0;step<75;++step) {
+        bool atPartial=false,continuedFromPartial=false;
+        for (int step=0;step<185;++step) {
             game.update(.075f,{});
+            const auto lead=game.objectPosition(herd.front());
+            // The first animal meets a blocked region waypoint at (16.5,6.5).
+            // Its reachable point is (15.8,6.5); the next region leads diagonally home.
+            if (atPartial) continuedFromPartial|=lead[0]>6.51f && 32.f-lead[1]>15.81f;
+            atPartial=std::abs(lead[0]-6.5f)<.00001f && std::abs(32.f-lead[1]-15.8f)<.00001f;
             const auto scoutPosition=game.objectPosition(scout);
             scoutArrived|=scoutPosition==std::array<float,2>{4.f,21.f};
             for (const auto &animal:game.movingObjects()) {
@@ -418,6 +424,7 @@
         check(scoutArrived,"The scout reaches its original destination after rerouting through the moving herd");
         check(tookCorner,"A captured Bantha leaves the cluster around the nearest hull before a later blocked crossing");
         check(tookTangent,"A herd animal leaving a moving peer's footprint replans its intermediate waypoint");
+        check(continuedFromPartial,"A herd member continues toward the next region after reaching a partial waypoint");
     }
     {
         auto flat=scenario;
