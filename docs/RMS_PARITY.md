@@ -12106,3 +12106,21 @@ for 4,871 consecutive updates through 6:05.930. The first difference is at
 6:06.005. The local original captures are
 `seed2-stock-nightBuilding87-2026-12-02` (site scan) and
 `seed2-stock-night1957only-2026-12-02` (foundation creation).
+
+### Seed 2 gatherer retry at a crowded carcass
+
+P3 worker 2141 deposits ten food on 6:05.328, then tries to return to
+carcass 2025. The local search reaches (15.490680,79.681763) at 6:05.629.
+That point is outside harvesting range. Worker 2137 blocks the next leg.
+The local solver reports failure and the movement action retries the same
+destination at 300 ms intervals. It restores the standing sprite on 6:08.408.
+The worker sets off for a different Bantha on 6:08.783 and starts harvesting
+at (16.860119,81.826233). The closer partial waypoint for another gatherer,
+2127, allows that worker to resume work immediately.
+
+On `d727120`, all 331 sampled positions and carried food amounts for 2141
+agree with the original from 6:05.253 through 6:30.050, within 0.000045
+tiles and 0.000002 food. The reference capture,
+`seed2-stock-nightWorkers380-2026-12-02`, reproduces all 5,192 original
+world/CRT RNG pairs through its final sample. On the same AI work schedule
+the native opening matches 4,940 consecutive pairs through 6:11.115.
