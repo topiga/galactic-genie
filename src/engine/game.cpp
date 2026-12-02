@@ -15008,6 +15008,15 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
         float ex = std::max(0.05f, other.unit->collisionSize[0]) + margin;
         float ey = std::max(0.05f, other.unit->collisionSize[1]) + margin;
         const float startDx = std::abs(ax - other.x), startDy = std::abs(ay - other.y);
+        if (bounds==SegmentBounds::Local && (startDx>=ex || startDy>=ey)) {
+            // 4aa650 tests the unsplit local ray in original map coordinates. Rounding
+            // each subsegment separately can turn a clear corner tangent into a hit.
+            const auto center=originalObjectPosition(other);
+            const auto &half=other.unit->collisionSize;
+            const LocalPathRect rect{center[0]-half[1],center[1]-half[0],
+                                     center[0]+half[1],center[1]+half[0]};
+            return !localRectSegmentClear({mapSize_-ay,ax},{mapSize_-by,bx},rect,margin);
+        }
         if (startDx < ex && startDy < ey) {
             // The inset rectangle contains exactly the positions that penetrate
             // farther than the start (with positionPassable's rounding tolerance).

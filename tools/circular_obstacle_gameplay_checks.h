@@ -71,6 +71,22 @@
               std::abs((*upper)[1]-83.17941f) < 1e-5f,
               "Bantha skips the projected midpoint and takes the upper corner");
     }
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=120;
+        scene.map.tiles.resize(120*120);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(1);
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(scene,&error),error.c_str());
+        const auto worker=field.spawnObjectForTesting(1,293,2,76.5f,15.5f);
+        const auto prefab=field.spawnObjectForTesting(1,70,2,71.f,13.f);
+        check(worker && prefab && field.segmentClearForTesting(worker,76.5f,15.5f,71.f,11.f,true) &&
+              !field.segmentClearForTesting(worker,76.5f,15.5f,71.f,11.02f,true),
+              "A builder may graze the prefab corner but cannot cut across its footprint");
+    }
     for (int direction : {1, -1}) for (int type : {307, 993, 713})
         for (bool convoy : {false, true}) {
         if (convoy && type != 713) continue;

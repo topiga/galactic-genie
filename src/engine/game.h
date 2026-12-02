@@ -560,9 +560,9 @@ public:
     size_t pathGridCountForTesting() const {return pathGridCache_.size();}
     bool positionPassableForTesting(
         uint32_t spawnId, float x, float y) const;
-    bool segmentClearForTesting(uint32_t id,float ax,float ay,float bx,float by) const {
+    bool segmentClearForTesting(uint32_t id,float ax,float ay,float bx,float by,bool local=false) const {
         const auto *object=findObject(id);
-        return object && segmentClear(*object,ax,ay,bx,by);
+        return object && segmentClear(*object,ax,ay,bx,by,nullptr,nullptr,local ? SegmentBounds::Local : SegmentBounds::Movement);
     }
     bool issueHealForTesting(uint32_t source, uint32_t target) {
         auto *a=findObject(source), *b=findObject(target);
