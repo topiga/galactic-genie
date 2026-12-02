@@ -3629,7 +3629,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                 mover.path.clear();
                 mover.pathIndex=0;
                 mover.regionRetryAt=gameTime_+.25f;
-                mover.regionRetriesLeft=9;
+                // This search used the first attempt. The ninth retry releases the child.
+                mover.regionRetriesLeft=8;
                 return true;
             }
             if (path.empty() && !segmentClear(mover,x,y,goal[0],goal[1],nullptr,targetObject,SegmentBounds::Local)) return false;

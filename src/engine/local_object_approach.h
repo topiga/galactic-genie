@@ -158,6 +158,14 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (reachableTarget && route.size()>2 && route.back()==goal &&
             clear(route[route.size()-3],goal))
             route.erase(route.end()-2);
+        // A clipped entry must advance toward the blocked waypoint unless it reached the target.
+        if (buriedApproach && !route.empty() && route.back()!=goal && !target.reached(route.back(),moverRadius)) {
+            const auto distanceToGoal=[&](LocalPathPoint p) {
+                const float dx=p[0]-goal[0],dy=p[1]-goal[1];
+                return dx*dx+dy*dy;
+            };
+            if (distanceToGoal(route.back())>=distanceToGoal(start)) return {{},true};
+        }
         return {std::move(route),false};
     }
     auto reverse=localExteriorSearch(goal,start,moverRadius,bounds,polygons,goalExits);

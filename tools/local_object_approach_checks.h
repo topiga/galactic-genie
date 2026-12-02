@@ -8,6 +8,17 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const auto herdApproach=[&](float startY) {
+            return localObjectApproachPath({69.5f,startY},{69.5f,16.5f},{67.35f,14.35f,71.65f,19.65f},
+                .35f,{actor(69.4792633f,16.3963528f,.35f)},{67,12,71,16});
+        };
+        const auto stalled=herdApproach(17.1015015f);
+        const auto advancing=herdApproach(17.21f);
+        check(stalled.path.empty() && advancing.path.size()==2 &&
+              std::hypot(advancing.path.back()[0]-69.76788f,advancing.path.back()[1]-17.146715f)<.00002f,
+              "A clipped herd approach retains its detour only when its endpoint advances");
+    }
+    {
         const LocalPathRect depot{104,78,108,82};
         const std::vector<LocalPathRect> crowd{{101,78,102,79},{101.77f,79,102.17f,79.4f},
             {108.02f,81.09f,108.72f,81.79f},{103.59f,81.96f,104.29f,82.66f},
