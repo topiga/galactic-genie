@@ -77,5 +77,19 @@
     const auto clearGoal=std::array<float,2>{87.5f,120.f-10.4999f};
     check(game.objectRegionLegForTesting(carrier,home,clearGoal[0],clearGoal[1],0.f)==
           std::vector<std::array<float,2>>{clearGoal},"The neighboring clear ray stays direct");
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto timber=place(0,350,18.5f,76.5f);
+    const auto cutter=place(1,83,10.611189f,87.454865f);
+    place(1,83,10.909884f,87.689170f);
+    place(1,833,16.351507f,84.351517f);
+    place(1,12,11.5f,88.5f);
+    place(1,87,14.5f,89.5f);
+    const auto partial=game.objectRegionLegForTesting(cutter,timber,84.5f,120.f-16.5f,0.f);
+    const std::array<std::array<float,2>,5> expected{{
+        {10.458116f,87.824417f},{10.8f,89.2f},{12.2f,89.2f},{12.8f,87.8f},{16.463499f,84.901520f}}};
+    check(partial.size()==expected.size(),"A worker and livestock covering different parts of the route leave a partial path");
+    for (size_t i=0;i<expected.size();++i)
+        check(std::hypot(120.f-partial[i][1]-expected[i][0],partial[i][0]-expected[i][1])<.00003f,
+              "The cutter leaves its pocket and approaches the occupied waypoint within the local search bounds");
     std::puts("PASS: congested object-goal delivery preserves cargo and reaches alternate perimeter entrances");
 }

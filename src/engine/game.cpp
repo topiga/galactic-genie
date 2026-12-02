@@ -3595,6 +3595,10 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         const auto terminal=mover.retainedRegionGoals.empty() ? target : mover.retainedRegionGoals.front();
         std::vector<Object::SteeringWaypoint> steering;
         auto local=localContactPath(mover,{x,y},terminal,targetObject,mover.pathGoalClearance,contacts,targetObject,&steering);
+        if (local.path.empty() && mover.retainedRegionGoals.size()>1) {
+            auto partial=localContactPath(mover,{x,y},terminal,targetObject,mover.pathGoalClearance,contacts,targetObject,&steering,true);
+            if (!partial.path.empty()) local=std::move(partial);
+        }
         auto &path=local.path;
         // A partial approach to the depot itself falls back to passable tiles.
         // An intermediate region leg keeps the following region waypoints.
@@ -4300,6 +4304,9 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
             }
         } else route=localExteriorPath(start,goal,radius,bounds);
     }
+    // An occupied intermediate waypoint may still have a reachable corner inside the search window.
+    if (route.empty() && clipped && to!=LocalPathPoint{target.x,target.y})
+        return localContactPath(worker,from,to,&target,range,contacts,&target,steering,true).path;
     for (auto &point:route) point=projectPathWaypoint(point,steering);
     return route;
 }
