@@ -24,7 +24,7 @@ stamp = build/'desktop-source.sha256'
 if not (build/'swgb-desktop').exists() or not stamp.exists() or stamp.read_text() != hash_value.hexdigest():
     (build/'desktop-build-command.json').write_text(json.dumps(command, indent=2))
     with (build/'desktop-build.log').open('w') as log:
-        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=180, check=True)
+        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
     (build/'swgb-desktop.next').replace(build/'swgb-desktop')
     stamp.write_text(hash_value.hexdigest())
 print(build/'swgb-desktop')
