@@ -12145,3 +12145,21 @@ Both native RNG words match the Windows game on 5,045 consecutive updates
 through 6:19.000 using the recorded AI work schedule. The first different
 pair occurs at 6:19.075. The original actor poses, local route and graphic
 callbacks are in the private `seed2-stock-nightWorkers395-2026-12-02` capture.
+
+### Seed 2 carbon delivery at the Command Center
+
+At 6:18.324, worker 2136 heads back to the carcass while woodcutter 2122 passes
+with ten carbon. Clone Campaigns starts its five-point local path exactly on
+the edge of the neighboring worker’s collision box. Projecting the physical
+step onto the native map and back shifts the start one float inside that box.
+The two routes leave the crowd on opposite sides.
+
+On `719634f`, all 395 recorded positions of worker 2136 from 5:51.060
+through 6:20.650 agree within 0.000048 tile. The woodcutter delivers ten
+carbon at 6:19.675 in both engines. Across its last 72 updates the maximum
+position difference is 0.000239 tile and every carried amount agrees.
+With the recorded AI work schedule, seed 2 matches 5,184 consecutive
+world and CRT RNG pairs through 6:29.449. The first difference is at
+6:29.524. The original actor trace and replay check are in the private
+`seed2-stock-nightCutter2136-2026-12-02` and `seed2-2122-depot-2026-12-02`
+research directories.
