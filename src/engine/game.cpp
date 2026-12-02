@@ -3752,20 +3752,38 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         if (worker.pathGoalId==target.spawnId && worker.state==State::Walk && !worker.retainedRegionGoals.empty())
             terminal=worker.retainedRegionGoals.back();
     }
-    if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) return false;
     bool exhausted=false;
-    auto route=tryFast && !admittedPeer ? shortObjectApproachPath(worker,target) : std::vector<LocalPathPoint>{};
+    std::vector<LocalPathPoint> route,goals;
+    const float distance=std::hypot(to[0]-from[0],to[1]-from[1]);
+    if (phase==kGatherDeliveryApproach && tryFast && !admittedPeer && worker.state!=State::Walk && distance>5.f) {
+        goals=objectRegionWaypoints(worker,target,range,true);
+        if (goals.size()>2) {
+            goals.erase(goals.begin());
+            route=gatherRegionLeg(worker,from,goals.front(),target,range);
+            if (!route.empty()) {
+                goals.front()=route.back();
+                if (goals.back()!=to) goals.push_back(to);
+                route.insert(route.end(),goals.begin()+1,goals.end());
+            }
+        }
+        if (route.empty()) goals.clear();
+    }
     if (route.empty()) {
-        std::vector<uint32_t> contacts;
-        if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
-        route=localContactPath(worker,from,terminal,&target,range,contacts,&target,&exhausted);
+        if (distance>10.f) return false;
+        if (tryFast && !admittedPeer) route=shortObjectApproachPath(worker,target);
+        if (route.empty()) {
+            std::vector<uint32_t> contacts;
+            if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
+            route=localContactPath(worker,from,terminal,&target,range,contacts,&target,&exhausted);
+        }
     }
     const bool waiting=route.empty() && exhausted && isGatherTravelPhase(phase);
     if (route.empty() && !waiting) return false;
     const int retries=worker.regionRetryAt<0.f ? 9 : worker.regionRetriesLeft-1;
     if (waiting && retries<0) return false;
     prepareMove(worker,target.x,target.y,&target,range);
-    if (terminal!=to) worker.retainedRegionGoals={terminal};
+    if (!goals.empty()) worker.retainedRegionGoals=std::move(goals);
+    else if (terminal!=to) worker.retainedRegionGoals={terminal};
     worker.path=std::move(route);
     if (waiting) {
         worker.regionRetryAt=gameTime_+.25f;
@@ -3853,10 +3871,17 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
     return route;
 }
 
-bool Game::refineFellingRegionLeg(Object &worker,const Object &tree) {
+std::vector<std::array<float,2>> Game::gatherRegionLeg(const Object &worker,LocalPathPoint from,
+        LocalPathPoint goal,const Object &target,float range) {
+    if (std::hypot(goal[0]-from[0],goal[1]-from[1])>10.f)
+        return objectTileTurns(worker,target,from,{int(mapSize_-goal[1]),int(goal[0])});
+    return localObjectMovePath(worker,from,goal,target,range,{},true);
+}
+
+bool Game::refineGatherRegionLeg(Object &worker,const Object &target) {
     auto &goals=worker.retainedRegionGoals;
     if (goals.empty()) return false;
-    auto local=localObjectMovePath(worker,{worker.x,worker.y},goals.front(),tree,0.f,{},true);
+    auto local=gatherRegionLeg(worker,{worker.x,worker.y},goals.front(),target,worker.pathGoalClearance);
     if (local.empty()) return false;
     goals.front()=local.back();
     local.insert(local.end(),goals.begin()+1,goals.end());
@@ -9380,7 +9405,7 @@ void Game::updateGathering(Object &worker, float dt) {
                 if (regional.size()>2) {
                     prepareMove(worker,resource->x,resource->y,resource,0.f);
                     worker.retainedRegionGoals.assign(regional.begin()+1,regional.end());
-                    if (refineFellingRegionLeg(worker,*resource)) {
+                    if (refineGatherRegionLeg(worker,*resource)) {
                         worker.state=State::Walk;
                         worker.wander=false;
                         worker.animTime=0;
@@ -19137,13 +19162,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
                      wx * wx + wy * wy <= 0.0025f)) {
-                    const bool enteredRegion=!o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front();
+                    const bool enteredRegion=!gatherArrived && !o.retainedRegionGoals.empty() && waypoint==o.retainedRegionGoals.front();
                     if (enteredRegion) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
                         if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
-                        if (o.resourcePreparationState==kFellingLocalApproach && !o.retainedRegionGoals.empty()) {
-                            const auto *tree=findObject(o.gatherTargetId);
-                            if (tree && refineFellingRegionLeg(o,*tree)) return false;
+                        if ((o.resourcePreparationState==kFellingLocalApproach || o.resourcePreparationState==kGatherDeliveryApproach) &&
+                            !o.retainedRegionGoals.empty()) {
+                            const auto *target=findObject(o.pathGoalId);
+                            if (target && refineGatherRegionLeg(o,*target)) return false;
                         }
                         if (buildingRegion && refineFoundationRegionLeg(o)) return false;
                         if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {

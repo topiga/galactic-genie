@@ -1412,7 +1412,9 @@ private:
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range,bool keepClipped=false);
     std::vector<std::array<float,2>> shortObjectApproachPath(const Object &worker,const Object &target) const;
-    bool refineFellingRegionLeg(Object &worker,const Object &tree);
+    std::vector<std::array<float,2>> gatherRegionLeg(const Object &worker,std::array<float,2> from,
+        std::array<float,2> goal,const Object &target,float range);
+    bool refineGatherRegionLeg(Object &worker,const Object &target);
     void setMovementPosition(Object &mover,float x,float y);
     bool integrateYieldedGatherStep(Object &worker,float dt);
     bool resumeGatherMovement(Object &worker,const Object *peer,float dt);

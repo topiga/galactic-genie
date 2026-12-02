@@ -445,6 +445,31 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
 
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=64;
+        clearing.map.tiles.resize(64*64);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner?1:0,master,owner,y,64.f-x);
+        };
+        place(1,109,47,13);
+        const auto tree=place(0,350,46.5f,19.5f),worker=place(1,83,47.03199f,18.79775f);
+        place(1,303,47.46911f,15.34556f);
+        place(1,303,46.83536f,15.31153f);
+        place(1,83,46.82613f,15.86153f);
+        check(game.issueGatherForTesting(worker,tree),"Gather north of an occupied depot entrance");
+        for (int tick=0;tick<400 && !game.objectCarriedAmount(worker);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)>0 && game.setWorkerCargoForTesting(worker,1,9.85f),
+              "Complete the last transfer before returning to the depot");
+        for (int tick=0;tick<73;++tick) game.update(.075f,{});
+        const auto arrival=game.objectPosition(worker);
+        check(game.objectCarriedAmount(worker)==10.f && std::abs(arrival[0]-15.17556f)<.001f &&
+              std::abs((64.f-arrival[1])-48.01911f)<.001f,"The carrier reaches the near face via the regional waypoint");
+        game.update(.075f,{});
+        check(game.objectPosition(worker)==arrival && game.objectCarriedAmount(worker)==0.f,
+              "Contact with the depot finishes the regional approach and credits the load on the next update");
+    }
+    {
         auto stockMap=scenario;
         stockMap.map.width=stockMap.map.height=120;
         stockMap.map.tiles.resize(120*120);
