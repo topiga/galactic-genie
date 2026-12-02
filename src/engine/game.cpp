@@ -20272,8 +20272,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (*scheduledScan && o.unit->type == dat::UT_Building && o.unit->cls == 18)
                         legacyRandomState_ = genieRandomDraw(legacyRandomState_);
                 }
-                if (player && aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human)
-                    o.idleAcquisition.updateSight(delta,legacyRandomState_);
+                if (player && aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human &&
+                    o.idleAcquisition.updateSight(delta,legacyRandomState_))
+                    reportSightedAiResources(o);
             }
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);

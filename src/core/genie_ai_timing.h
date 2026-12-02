@@ -38,14 +38,15 @@ struct GenieTroopIdleClock {
         initialOffset = worldMilliseconds;
         secondaryThreshold = 750 + genieRandomDraw(randomState) % 500;
     }
-    void updateSight(uint32_t ownerMilliseconds, uint32_t &randomState) {
+    bool updateSight(uint32_t ownerMilliseconds, uint32_t &randomState) {
         sightElapsed += ownerMilliseconds;
-        if (sightElapsed <= sightInterval) return;
+        if (sightElapsed <= sightInterval) return false;
         // 41e4b0 restores a saved draw after the spatial lookup and another after the sight notifications.
         randomState = genieRandomDraw(randomState);
         randomState = genieRandomDraw(randomState);
         sightElapsed = 0;
         sightInterval = 4000 + genieRandomDraw(randomState) % 1000;
+        return true;
     }
     bool advance(uint32_t ownerMilliseconds, bool idle) {
         elapsed += ownerMilliseconds;

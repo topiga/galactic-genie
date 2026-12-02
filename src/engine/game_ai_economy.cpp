@@ -88,6 +88,34 @@ void Game::registerAiResource(const Object &o,AiEconomyState &economy,const AiRe
     }
 }
 
+// ActorAI 41e4b0 reports Gaia objects except trees, then neutral and hostile live objects.
+void Game::reportSightedAiResources(const Object &source) {
+    constexpr int classes[] = {1,3,4,7,23,24,25,27,29,30,60};
+    constexpr int militaryClasses[] = {7};
+    const auto &player=players_[size_t(source.player-1)];
+    std::array<uint8_t,17> partitions{};
+    for (size_t owner=0;owner<partitions.size();++owner)
+        partitions[owner]=genieDiplomacyPartition(source.player,int(owner),
+            owner<player.diplomacy.size()?player.diplomacy[owner]:3);
+    const int radius=genieTargetQueryRadius(unitSearchRadius(source),modifiedUnitAttribute(source,1,source.unit->lineOfSight));
+    const auto query=[&](const auto &mask) {
+        return visibleTargets_.query(size_t(source.player-1),int(mapSize_-source.y),int(source.x),radius,mask,partitions);
+    };
+    // Only workers include raw resources in their ActorAI search list.
+    const auto groups=isWorker(source)?query(classes):query(militaryClasses);
+    auto &economy=aiPlayers_[size_t(source.player)].economy;
+    std::map<int,std::vector<uint8_t>> regions;
+    for (int group : {0,4,3}) {
+        for (const auto &hit:groups[size_t(group)]) {
+            const auto *resource=findObject(hit.id);
+            if (!resource || !resource->active || (group && resource->resourceDeathState>=3) ||
+                !economy.resourceSlots.count(hit.id)) continue;
+            const auto metric=aiResourceObservationMetric(*resource,economy,regions);
+            if (metric) registerAiResource(*resource,economy,*metric);
+        }
+    }
+}
+
 // 614e50 visits the registered occupants of each first-seen tile.
 void Game::observeAutoGatherTile(size_t tile,uint16_t viewers) {
     const auto observe=[&](uint32_t index) {

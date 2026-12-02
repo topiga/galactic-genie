@@ -1957,6 +1957,7 @@ private:
                                       AiBuildSearch *search=nullptr,uint32_t start=0,uint32_t budget=0);
     std::optional<AiResourceDepotMetric> aiResourceObservationMetric(const Object &resource,
         const AiEconomyState &economy,std::map<int,std::vector<uint8_t>> &regions) const;
+    void reportSightedAiResources(const Object &source);
     void registerAiResource(const Object &resource,AiEconomyState &economy,const AiResourceDepotMetric &metric);
     void refreshAiEconomyKnowledge(int player);
     bool refreshAiEconomyMetrics(AiEconomyState &economy,int bucket,std::map<int,std::vector<uint8_t>> &regions);

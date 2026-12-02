@@ -123,5 +123,23 @@ static void aiResourceKnowledgeGameplayChecks(swgb::Assets &assets) {
     check(herd.size()==4 && herd[2].id==int32_t(western) && herd[3].id==int32_t(far) &&
           game.objectPlayer(western)==2 && game.objectPlayer(far)==2,
           "The same capture update appends the two newly owned animals in recursive transfer order");
+    auto sightScenario=scenario;
+    swgb::ScenarioUnit spotter;
+    spotter.player=2;spotter.unitId=293;spotter.spawnId=1;spotter.state=2;spotter.x=20.5f;spotter.y=20.5f;
+    sightScenario.units={spotter};sightScenario.nextUnitId=2;
+    check(game.initScenario(sightScenario,&error),error.c_str());
+    load("");
+    const auto depot=place(2,109,24.f,20.f);
+    const auto food=place(0,berry,17.5f,20.5f);
+    check(depot && food,"Place a visible food source near the observer and depot");
+    game.update(.15f,{});
+    const auto &economy=game.economyForTesting(2);
+    const auto slot=economy.resourceSlots.at(food);
+    const auto initial=economy.resources[slot.first].records[slot.second];
+    check(game.moveObjectForTesting(food,20.5f,64.f-19.5f),"Keep the moved food source continuously visible");
+    advance(55);
+    const auto reported=economy.resources[slot.first].records[slot.second];
+    check(reported.depotDistance<initial.depotDistance && reported.x==initial.x && reported.y==initial.y &&
+          economy.resourceSlots.at(food)==slot,"Repeated actor sight updates the depot distance in the original slot");
     std::puts("PASS: production resource-found discovery, animal exclusion, unknown fog, persistence and SN reevaluation");
 }
