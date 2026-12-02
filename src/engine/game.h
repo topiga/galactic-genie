@@ -1456,9 +1456,14 @@ private:
     bool beginTargetApproach(Object &mover,const Object &target,float range);
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range,bool keepClipped=false);
-    std::vector<std::array<float,2>> shortObjectApproachPath(const Object &worker,const Object &target) const;
+    std::array<float,2> originalObjectPosition(const Object &object) const;
+    std::array<float,2> projectPathWaypoint(std::array<float,2> original,
+                                             std::vector<Object::SteeringWaypoint> *steering) const;
+    std::vector<std::array<float,2>> shortObjectApproachPath(const Object &worker,const Object &target,
+        std::vector<Object::SteeringWaypoint> *steering=nullptr) const;
     std::vector<std::array<float,2>> targetRegionLeg(const Object &mover,std::array<float,2> from,
-        std::array<float,2> goal,const Object &target,float range,const std::vector<uint32_t> &contacts={});
+        std::array<float,2> goal,const Object &target,float range,const std::vector<uint32_t> &contacts={},
+        std::vector<Object::SteeringWaypoint> *steering=nullptr);
     bool refineTargetRegionLeg(Object &mover,const Object &target,std::array<float,2> from,const std::vector<uint32_t> &contacts={},bool requireProgress=false);
     void setMovementPosition(Object &mover,float x,float y);
     bool integrateYieldedGatherStep(Object &worker,float dt);
@@ -1490,10 +1495,12 @@ private:
         const std::vector<uint32_t> &contacts={},std::vector<std::array<float,4>> *expanded=nullptr) const;
     std::vector<std::array<float,2>> localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> goal,const Object *target,float range,
-        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted=nullptr) const;
+        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted=nullptr,
+        std::vector<Object::SteeringWaypoint> *steering=nullptr) const;
     std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
         std::array<float,2> from, std::array<float,2> goal, const Object &target, float range,
-        const std::vector<uint32_t> &contacts={}) const;
+        const std::vector<uint32_t> &contacts={},
+        std::vector<Object::SteeringWaypoint> *steering=nullptr) const;
     std::vector<std::array<float,2>> objectTileTurns(const Object &mover,const Object &target,
         std::array<float,2> start,std::array<int,2> terminal);
     void yieldMovingPeer(Object &peer,uint32_t mover);

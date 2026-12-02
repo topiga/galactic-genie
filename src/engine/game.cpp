@@ -3495,7 +3495,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     if (gatherTravel) {
         auto terminal=LocalPathPoint{targetObject->x,targetObject->y};
         if (!mover.retainedRegionGoals.empty()) terminal=mover.retainedRegionGoals.front();
-        auto path=localObjectContactPath(mover,{x,y},terminal,*targetObject,mover.pathGoalClearance,contacts);
+        std::vector<Object::SteeringWaypoint> steering;
+        auto path=localObjectContactPath(mover,{x,y},terminal,*targetObject,mover.pathGoalClearance,contacts,&steering);
         if (path.empty()) {
             // A failed local search can select a reachable regional tile outside the depot.
             if (mover.resourcePreparationState==kGatherDeliveryApproach && mover.retainedRegionGoals.empty()) {
@@ -3518,6 +3519,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             path.insert(path.end(),mover.retainedRegionGoals.begin()+1,mover.retainedRegionGoals.end());
         }
         mover.path=std::move(path);
+        mover.pathSteering=std::move(steering);
         mover.pathIndex=0;
         mover.pathCreatedAt=gameTime_;
         mover.explorationWaypointSnap=false;
@@ -3844,8 +3846,23 @@ std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover
     return route;
 }
 
-std::vector<std::array<float,2>> Game::shortObjectApproachPath(const Object &worker,const Object &target) const {
-    const LocalPathPoint start{mapSize_-worker.y,worker.x},goal{mapSize_-target.y,target.x};
+LocalPathPoint Game::originalObjectPosition(const Object &object) const {
+    const auto &motion=object.herdDepotMotion ? object.herdDepotMotion : object.fellingMotion;
+    if (motion && motion->position[1]==object.x && mapSize_-motion->position[0]==object.y)
+        return motion->position;
+    return {mapSize_-object.y,object.x};
+}
+
+LocalPathPoint Game::projectPathWaypoint(LocalPathPoint original,
+        std::vector<Object::SteeringWaypoint> *steering) const {
+    const LocalPathPoint projected{original[1],mapSize_-original[0]};
+    if (steering && mapSize_-projected[1]!=original[0]) steering->push_back({projected,original});
+    return projected;
+}
+
+std::vector<std::array<float,2>> Game::shortObjectApproachPath(const Object &worker,const Object &target,
+        std::vector<Object::SteeringWaypoint> *steering) const {
+    const auto start=originalObjectPosition(worker),goal=originalObjectPosition(target);
     const auto tiles=localPathTiles(start,goal,mapSize_);
     const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target);
     const float radius=worker.unit->collisionSize[0];
@@ -3858,7 +3875,7 @@ std::vector<std::array<float,2>> Game::shortObjectApproachPath(const Object &wor
         return {{target.x,target.y}};
     } else if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds);
                side && clearLeg(start,*side) && clearLeg(*side,goal)) {
-        return {{(*side)[1],mapSize_-(*side)[0]},{target.x,target.y}};
+        return {projectPathWaypoint(*side,steering),{target.x,target.y}};
     }
     return {};
 }
@@ -3943,6 +3960,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         if (worker.pathGoalId==target.spawnId && worker.state==State::Walk && !worker.retainedRegionGoals.empty())
             terminal=worker.retainedRegionGoals.back();
     }
+    std::vector<Object::SteeringWaypoint> steering;
     bool exhausted=false;
     std::vector<LocalPathPoint> route,goals;
     const float distance=std::hypot(to[0]-from[0],to[1]-from[1]);
@@ -3950,7 +3968,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         goals=objectRegionWaypoints(worker,target,range,true);
         if (goals.size()>2) {
             goals.erase(goals.begin());
-            route=targetRegionLeg(worker,from,goals.front(),target,range);
+            route=targetRegionLeg(worker,from,goals.front(),target,range,{},&steering);
             if (!route.empty()) {
                 if (goals.back()!=to) goals.push_back(to);
                 route.insert(route.end(),goals.begin()+1,goals.end());
@@ -3960,11 +3978,11 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
     }
     if (route.empty()) {
         if (distance>10.f) return false;
-        if (tryFast && !admittedPeer) route=shortObjectApproachPath(worker,target);
+        if (tryFast && !admittedPeer) route=shortObjectApproachPath(worker,target,&steering);
         if (route.empty()) {
             std::vector<uint32_t> contacts;
             if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
-            route=localContactPath(worker,from,terminal,&target,range,contacts,&target,&exhausted);
+            route=localContactPath(worker,from,terminal,&target,range,contacts,&target,&exhausted,&steering);
         }
     }
     const bool waiting=route.empty() && exhausted && isGatherTravelPhase(phase);
@@ -3975,6 +3993,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
     if (!goals.empty()) worker.retainedRegionGoals=std::move(goals);
     else if (terminal!=to) worker.retainedRegionGoals={terminal};
     worker.path=std::move(route);
+    worker.pathSteering=std::move(steering);
     if (waiting) {
         worker.regionRetryAt=gameTime_+.25f;
         worker.regionRetriesLeft=retries;
@@ -4038,7 +4057,9 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
 std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
         std::array<float,2> from, std::array<float,2> to, const Object &target,float range,const std::vector<uint32_t> &contacts,bool clipped,
         std::vector<Object::SteeringWaypoint> *steering) const {
-    const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-to[1],to[0]};
+    const auto start=from==LocalPathPoint{worker.x,worker.y} ? originalObjectPosition(worker)
+                                                             : LocalPathPoint{mapSize_-from[1],from[0]};
+    const LocalPathPoint goal{mapSize_-to[1],to[0]};
     const auto tiles=localPathTiles(start,goal,mapSize_);
     std::vector<LocalPathRect> tileBlocks;
     const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target,clipped ? &tileBlocks : nullptr,contacts);
@@ -4050,7 +4071,7 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
     if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
         route={*side,goal};
     } else {
-        auto contact=localObjectContactPath(worker,from,to,target,range,contacts);
+        auto contact=localObjectContactPath(worker,from,to,target,range,contacts,steering);
         if (!contact.empty()) return contact;
         if (clipped) {
             // Occupied tiles shape the hull even when the target itself is excluded from the sweep.
@@ -4068,19 +4089,16 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
             }
         } else route=localExteriorPath(start,goal,radius,bounds);
     }
-    for (auto &point:route) {
-        const LocalPathPoint projected{point[1],mapSize_-point[0]};
-        if (steering && mapSize_-projected[1]!=point[0]) steering->push_back({projected,point});
-        point=projected;
-    }
+    for (auto &point:route) point=projectPathWaypoint(point,steering);
     return route;
 }
 
 std::vector<std::array<float,2>> Game::targetRegionLeg(const Object &mover,LocalPathPoint from,
-        LocalPathPoint goal,const Object &target,float range,const std::vector<uint32_t> &contacts) {
+        LocalPathPoint goal,const Object &target,float range,const std::vector<uint32_t> &contacts,
+        std::vector<Object::SteeringWaypoint> *steering) {
     if (std::hypot(goal[0]-from[0],goal[1]-from[1])>10.f)
         return objectTileTurns(mover,target,from,{int(mapSize_-goal[1]),int(goal[0])});
-    return localObjectMovePath(mover,from,goal,target,range,contacts,true);
+    return localObjectMovePath(mover,from,goal,target,range,contacts,true,steering);
 }
 
 bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoint from,const std::vector<uint32_t> &contacts,bool requireProgress) {
@@ -4135,9 +4153,7 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
 
 bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
     if (!beginTargetApproach(worker,animal,range)) return false;
-    const auto &motion=animal.herdDepotMotion;
-    if (motion && motion->position[1]==animal.x && mapSize_-motion->position[0]==animal.y)
-        worker.pathSteering.push_back({{animal.x,animal.y},motion->position});
+    projectPathWaypoint(originalObjectPosition(animal),&worker.pathSteering);
     if (range>0.f) worker.resourcePreparationState=4;
     return true;
 }
@@ -15330,7 +15346,7 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
     for (auto index:indices) {
         const auto &other=objects_[index];
         if ((!other.active && !other.awaitingResourceRemoval()) || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
-        const float cx=mapSize_-other.y,cy=other.x;
+        const auto [cx,cy]=originalObjectPosition(other);
         if (tileBlocks && (other.unit->obstructionType==1 || other.unit->obstructionType==2) &&
             other.unit->obstructionClass && other.unit->speed==0) {
             const auto occupied=pathMapFootprint(cx,cy,other.unit->collisionSize[1],other.unit->collisionSize[0]);
@@ -15358,14 +15374,18 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
 // Local movement can finish at a reachable hull node inside the target's range (4abe40).
 std::vector<std::array<float,2>> Game::localObjectContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object &target,float range,
-        const std::vector<uint32_t> &contacts) const {
-    return localContactPath(mover,from,destination,&target,range,contacts,&target);
+        const std::vector<uint32_t> &contacts,
+        std::vector<Object::SteeringWaypoint> *steering) const {
+    return localContactPath(mover,from,destination,&target,range,contacts,&target,nullptr,steering);
 }
 
 std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
-        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted) const {
-    const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-destination[1],destination[0]};
+        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted,
+        std::vector<Object::SteeringWaypoint> *steering) const {
+    const auto start=from==LocalPathPoint{mover.x,mover.y} ? originalObjectPosition(mover)
+                                                           : LocalPathPoint{mapSize_-from[1],from[0]};
+    const LocalPathPoint goal{mapSize_-destination[1],destination[0]};
     const float radius=mover.unit->collisionSize[0];
     LocalPathRect targetBounds{goal[0],goal[1],goal[0],goal[1]};
     if (target) {
@@ -15394,7 +15414,7 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
             bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
             if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
                 if (exhausted) *exhausted=false;
-                return {{(*side)[1],mapSize_-(*side)[0]},destination};
+                return {projectPathWaypoint(*side,steering),destination};
             }
         }
         LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
@@ -15403,7 +15423,7 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
                                             first && mayExpand ? &window : nullptr);
         if (window.clipped) continue;
         if (exhausted) *exhausted=result.exhausted;
-        for (auto &point:result.path) point={point[1],mapSize_-point[0]};
+        for (auto &point:result.path) point=projectPathWaypoint(point,steering);
         return result.path;
     }
     return {};
@@ -19237,22 +19257,27 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool clippedCarcassLeg=carcassRegion && !o.pathSteering.empty() && o.pathIndex+1==o.path.size() &&
                 o.pathSteering.back().waypoint==waypoint && o.pathSteering.back().clipped;
             const bool finalPursuitLeg=pursuingLivestock && o.pathIndex+1==o.path.size() && !snapExplorePoint;
-            if (finalPursuitLeg || finalGatherLeg || rangedGatherLeg || finalBuilderLeg || clippedCarcassLeg) {
+            const bool rangedGatherPath=gatherTravel && o.pathGoalClearance>0.f;
+            if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};
                 }
-                groundMotion->destination={mapSize_-waypoint[1],waypoint[0]};
-                if (gatherGoal && gatherGoal->herdDepotMotion && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y}) {
-                    const auto &raw=gatherGoal->herdDepotMotion->position;
-                    if (mapSize_-raw[0]==gatherGoal->y && raw[1]==gatherGoal->x)
-                        groundMotion->destination=raw;
-                }
-                if (finalPursuitLeg || clippedCarcassLeg) groundMotion->destination=originalMotionWaypoints(o).second;
-                if (!rangedGatherLeg && !finalBuilderLeg && !clippedCarcassLeg && !finalPursuitLeg)
+                const auto [physicalWaypoint,destination]=originalMotionWaypoints(o);
+                groundMotion->destination=destination;
+                if (gatherGoal && !clippedCarcassLeg && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y})
+                    groundMotion->destination=originalObjectPosition(*gatherGoal);
+                if (finalGatherLeg)
                     groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
                                                                         groundMotion->destination[1]-groundMotion->position[1]);
                 advanceGround();
+                // A corrected corner consumes this update with the incoming physical heading.
+                if (rangedGatherPath && (snapExplorePoint || (o.pathIndex+1<o.path.size() && dist<=step))) {
+                    nextX=waypoint[0];
+                    nextY=waypoint[1];
+                    groundStep->position=physicalWaypoint;
+                    groundStep->heading=groundMotion->heading;
+                }
             } else if (targetCorner && !snapExplorePoint) {
                 if (!groundMotion || groundMotion->destination!=*targetCorner ||
                     mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {

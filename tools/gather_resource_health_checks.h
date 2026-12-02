@@ -484,6 +484,10 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int step=0;step<16;++step) game.update(.075f,{});
         check(game.objectPosition(scoutHunter)==std::array<float,2>{80.6479721069336f,120.f-9.387761116027832f},
               "The gatherer retains its physical heading across movement updates during a live pursuit");
+        const auto depot=game.spawnObjectForTesting(1,109,1,83.f,103.f);
+        const auto detour=game.objectRegionLegForTesting(scoutHunter,depot,83.f,103.f,.1f);
+        check(detour.size()==2 && detour.front()==std::array<float,2>{80.256843567f,108.270378113f},
+              "The gatherer's next route uses its physical position for the tangent around the herd");
     }
 
     check(game.initScenario(scenario,&error),error.c_str());
