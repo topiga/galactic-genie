@@ -1894,7 +1894,7 @@ private:
     void updateAttackGround(
         Object &source, float dt);
     bool attackReleaseReady(
-        Object &source);
+        Object &source, float dt);
     bool attackAnimationPlaying(
         const Object &source) const;
     const dat::Unit *projectileUnitForTarget(

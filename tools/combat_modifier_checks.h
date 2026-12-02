@@ -4,6 +4,27 @@
 static void combatModifierChecks(swgb::Assets &assets) {
     swgb::Game game(assets); std::string error;
     check(game.init(0x5A17,64,&error,1,1),error.c_str());
+    {
+        swgb::Game duel(assets);
+        swgb::Scenario scenario;
+        scenario.map.width=scenario.map.height=32;
+        scenario.map.tiles.resize(32*32);
+        scenario.nextUnitId=1;
+        scenario.playerSlotCount=2;
+        scenario.civilizations.fill(1);
+        check(duel.initScenario(scenario,&error),error.c_str());
+        const auto center=duel.spawnObjectForTesting(1,109,1,16.f,16.f);
+        const auto enemy=duel.spawnObjectForTesting(1,550,2,20.f,16.f);
+        duel.setDiplomacyForTesting(1,2,3);
+        duel.setAttackModeForTesting(enemy,3);
+        check(duel.issueAttackForTesting(center,enemy),"Order the Command Center to attack the scout");
+        duel.update(.075f,{});
+        check(duel.attackShotPendingForTesting(center),"The Command Center waits for its standing animation");
+        for (int tick=1;tick<10;++tick) duel.update(.075f,{});
+        check(duel.attackShotPendingForTesting(center),"The building keeps its shot pending before the midpoint");
+        duel.update(.075f,{});
+        check(!duel.attackShotPendingForTesting(center),"The building releases its volley at the standing sprite midpoint");
+    }
     const auto turret=game.spawnObjectForTesting(1,79,1,10.5f,10.5f);
     const auto infantry=game.spawnObjectForTesting(1,307,1,12.5f,10.5f);
     const auto troop=game.spawnObjectForTesting(1,307,2,16.5f,10.5f);

@@ -14381,10 +14381,22 @@ void Game::updateRemains(float dt) {
 }
 
 bool Game::attackReleaseReady(
-    Object &source) {
+    Object &source, float dt) {
     if (!source.attackShotPending) {
         source.attackShotPending = true;
         if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.0f;
+    }
+    // 402167 uses half of the standing sprite's frames when the weapon has no attack sprite.
+    // 4242c0 accepts either a crossing of that frame or the start of the next cycle.
+    if (usesStandingVolleySprite(*source.unit) && source.unit->id!=1239) {
+        const auto *graphic=assets_.dat().graphic(source.unit->standingGraphic[0]);
+        if (graphic && graphic->frameCount>1 && graphic->frameDuration>0) {
+            const int count=graphic->frameCount;
+            const int previous=int(std::max(0.f,source.animTime-dt)/graphic->frameDuration);
+            const int current=int(source.animTime/graphic->frameDuration);
+            if (previous/count==current/count &&
+                (previous%count>=count/2 || current%count<count/2)) return false;
+        }
     }
     float releaseTime = 0.0f;
     if (source.unit->frameDelay > 0) {
@@ -14457,7 +14469,7 @@ void Game::updateAttackGround(
                 ? State::Attack
                 : State::Idle;
         if (source.attackCooldown <= 0 &&
-            attackReleaseReady(source)) {
+            attackReleaseReady(source,dt)) {
             launchGroundProjectile(
                 source,
                 source.attackGroundX,
@@ -14652,7 +14664,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             return;
         }
         if (source.attackCooldown <= 0 &&
-            attackReleaseReady(source)) {
+            attackReleaseReady(source,dt)) {
             const int damage = attackDamage(source, *target);
             if (buildingVolley) {
                 releaseBuildingVolley(source, *target);
