@@ -1023,6 +1023,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The return child turns onto the single-worker tangent on the next step");
     }
 
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int unit,float x,float y){return game.spawnObjectForTesting(1,unit,1,x,y);};
+        const auto depot=place(109,16,16),source=place(833,8.5f,16.5f),other=place(833,11.f,11.5f);
+        const auto carrier=place(293,8.5f,15.95f),crossing=place(293,11.f,18.5f);
+        check(depot && game.damageObjectForTesting(source,100) && game.damageObjectForTesting(other,100),
+              "Place two carcasses on opposite approaches to the depot");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(carrier,source),"Assign the carrier to the nearby carcass");
+        for (int tick=0;tick<50 && !game.objectCarriedAmount(carrier);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(carrier)>0 && game.setWorkerCargoForTesting(carrier,0,9.89f),
+              "Send the next full food load toward the crossing");
+        for (int tick=0;tick<6;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(crossing,other),"Start the other worker across the loaded carrier's path");
+        for (int tick=6;tick<=44;++tick) game.update(.075f,{});
+        const auto waiting=game.objectPosition(crossing);
+        for (int tick=45;tick<=51;++tick) game.update(.075f,{});
+        check(game.objectPosition(crossing)==waiting,"The carcass approach holds through the yield interval");
+        game.update(.075f,{});
+        const auto resumed=game.objectPosition(crossing);
+        check(resumed[0]>waiting[0]+.05f && std::abs(resumed[1]-waiting[1])<.01f,
+              "The carcass approach resumes along its updated local path when the carrier clears it");
+    }
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {

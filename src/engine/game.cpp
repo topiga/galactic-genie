@@ -18658,8 +18658,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
         const bool gatherTravel=isGatherTravelPhase(o.resourcePreparationState);
         const bool regionalFeller=o.resourcePreparationState==kFellingLocalApproach && !o.retainedRegionGoals.empty();
-        const bool predictRegionContact=regionalFeller || herdContact || buildingRegion || gatherTravel ||
-            (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty());
+        const bool carcassRegion=o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty();
+        const bool predictRegionContact=regionalFeller || herdContact || buildingRegion || gatherTravel || carcassRegion;
         const bool gatherApproach=gatherTravel || o.resourcePreparationState==kFellingLocalApproach;
         const bool gatherContact=buildingRegion || gatherApproach;
         const bool footprintContact=herdContact || o.resourcePreparationState==kCarcassRegionApproach;
@@ -18714,7 +18714,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.waypointResumeAt-=dt;
             return false;
         }
-        if ((gatherApproach || herdContact || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
+        if ((gatherApproach || herdContact || carcassRegion || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
             o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
             if (gatherTravel && integrateYieldedGatherStep(o,dt)) return false;
@@ -18739,8 +18739,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                     return false;
                 }
-                if (herdContact || o.waypointYieldStage==Object::YieldStage::HoldThroughResume) {
-                    if ((herdContact || buildingRegion) && !o.retainedRegionGoals.empty() && o.pathIndex<o.path.size()) {
+                if (herdContact || carcassRegion || o.waypointYieldStage==Object::YieldStage::HoldThroughResume) {
+                    if ((herdContact || buildingRegion || carcassRegion) && !o.retainedRegionGoals.empty() && o.pathIndex<o.path.size()) {
                         const auto next=o.path[o.pathIndex];
                         const float dx=next[0]-o.x, dy=next[1]-o.y, length=std::hypot(dx,dy);
                         if (length>0.f) {
@@ -19294,7 +19294,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
                     }
                 }
-                if (regionalFeller && o.pathIndex+1<o.path.size() && (snapExplorePoint || dist<=step)) {
+                if ((regionalFeller || gatherTravel) && o.pathIndex+1<o.path.size() && (snapExplorePoint || dist<=step)) {
                     const auto next=o.path[o.pathIndex+1];
                     const float tx=next[0]-waypoint[0],ty=next[1]-waypoint[1],length=std::hypot(tx,ty);
                     if (length>0 && replanRegionLeg(o,waypoint[0],waypoint[1],waypoint[0]+step*tx/length,waypoint[1]+step*ty/length)) {
