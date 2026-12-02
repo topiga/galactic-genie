@@ -842,7 +842,12 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
     return true;
 }
 
-bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplored,int populationLimit,bool conquest) {
+bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplored,int populationLimit,bool conquest,
+                          int humanCiv,int aiCiv) {
+    if(humanCiv<1 || humanCiv>8 || aiCiv<1 || aiCiv>8) {
+        if(err)*err="Clone Campaigns civilizations must be between 1 and 8";
+        return false;
+    }
     if(populationLimit<25 || populationLimit>200 || populationLimit%25) {
         if(err)*err="Population limit must be25 to200 in steps of25";
         return false;
@@ -862,7 +867,7 @@ bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplore
     options.mapSizeIndex=0;options.populationLimit=uint32_t(populationLimit);
     if(conquest) {options.victory=1;options.aiScripts={"","RandomGame.per"};}
     uint32_t randomState=seed;
-    if(!initRmsSession(script,defines,120,randomState,{1,1},options,err))return false;
+    if(!initRmsSession(script,defines,120,randomState,{uint16_t(humanCiv),uint16_t(aiCiv)},options,err))return false;
     difficulty_=2;
     return activateTwoPlayerMatch(initiallyExplored,populationLimit,conquest,!conquest,err);
 }

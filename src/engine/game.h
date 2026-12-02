@@ -154,7 +154,8 @@ public:
     bool init(uint32_t seed, int mapSize, std::string *err, int humanCiv = 1, int aiCiv = 3);
     bool initSkirmish(uint32_t seed, std::string *err, bool initiallyExplored = true, int humanCiv = 1, int aiCiv = 3, int populationLimit = 200, bool conquest = false);
     // Packaged Arid, Tiny120, two Empire players; native computer policy, original opening.
-    bool initAridSkirmish(uint32_t seed, std::string *err, bool initiallyExplored = false, int populationLimit = 75, bool conquest = true);
+    bool initAridSkirmish(uint32_t seed, std::string *err, bool initiallyExplored = false, int populationLimit = 75, bool conquest = true,
+                         int humanCiv = 1, int aiCiv = 1);
     void setKeyboardMouseControls(bool enabled) { keyboardMouseControls_ = enabled; }
     void setClassicHud(bool enabled) { classicHud_=enabled; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }

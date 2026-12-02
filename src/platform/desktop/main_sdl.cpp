@@ -355,7 +355,7 @@ int run(const std::string &root, bool smoke) {
     }
     const auto startMatch=[&]() {
         const bool started=menu.aridMap()
-            ?game.initAridSkirmish(1,&error,menu.initiallyExplored(),menu.populationLimit(),menu.conquest())
+            ?game.initAridSkirmish(1,&error,menu.initiallyExplored(),menu.populationLimit(),menu.conquest(),menu.humanCiv(),menu.aiCiv())
             :game.initSkirmish(0x5A17,&error,menu.initiallyExplored(),menu.humanCiv(),menu.aiCiv(),menu.populationLimit(),menu.conquest());
         if(!started) {
             std::fprintf(stderr,"Could not start game: %s\n",error.c_str());
@@ -455,7 +455,10 @@ int run(const std::string &root, bool smoke) {
         click.button.x=700;click.button.y=130;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);
         key(SDLK_DOWN);key(SDLK_RETURN);
-        require(menu.aridMap() && menu.humanCiv()==1 && menu.aiCiv()==1 && !menu.buttons(false)[3].enabled && !menu.buttons(false)[4].enabled);
+        require(menu.aridMap() && menu.humanCiv()==1 && menu.aiCiv()==3 && menu.buttons(false)[3].enabled && menu.buttons(false)[4].enabled);
+        click.button.x=330;click.button.y=165;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
+        click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);key(SDLK_DOWN);key(SDLK_RETURN);
+        require(menu.aiCiv()==4);
         menu.render(false);require(renderer.savePng("setup-arid-smoke.png"));
         menu.startFailed("The selected map could not be loaded. Your setup choices have been kept.");
         menu.render(false);require(renderer.savePng("setup-error-smoke.png"));
@@ -463,6 +466,7 @@ int run(const std::string &root, bool smoke) {
         require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
         const auto aridCount=game.activeObjectCount();const auto aridCheckpoint=game.worldCheckpointForTesting();
         require(aridCount>1000 && game.skirmishActive() && game.resource(1,0)==200 && game.aiRuleCountForTesting(2)>0);
+        require(game.objectCountForTesting(1,550)==1 && game.objectCountForTesting(2,554)==1);
         for(int frame=0;frame<3;++frame) {game.update(1.f/30,{});game.render(renderer,960,544);}
         require(renderer.savePng("arid-gameplay-smoke.png"));
         menu.pause();key(SDLK_DOWN);key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
@@ -471,7 +475,10 @@ int run(const std::string &root, bool smoke) {
         click.button.x=700;click.button.y=130;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);
         key(SDLK_UP);key(SDLK_RETURN);
-        require(!menu.aridMap() && menu.humanCiv()==1 && menu.aiCiv()==3);
+        require(!menu.aridMap() && menu.humanCiv()==1 && menu.aiCiv()==4);
+        click.button.x=330;click.button.y=165;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
+        click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);key(SDLK_UP);key(SDLK_RETURN);
+        require(menu.aiCiv()==3);
         // Restore the Command Center objective used by the existing Custom fixture.
         click.button.x=700;click.button.y=360;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);key(SDLK_DOWN);key(SDLK_RETURN);

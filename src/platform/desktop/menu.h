@@ -186,8 +186,8 @@ public:
     Preferences preferences() const {return {music_,effects_,humanCiv_,aiCiv_,populationLimit_,initiallyExplored_,conquest_};}
     bool conquest() const {return conquest_;}
     int populationLimit() const {return populationLimit_;}
-    int humanCiv() const {return aridMap_?1:humanCiv_;}
-    int aiCiv() const {return aridMap_?1:aiCiv_;}
+    int humanCiv() const {return humanCiv_;}
+    int aiCiv() const {return aiCiv_;}
     bool aridMap() const {return aridMap_;}
     void startFailed(const std::string &error) {startError_=error;set(Screen::SetupError);}
     bool initiallyExplored() const { return initiallyExplored_; }
@@ -214,8 +214,8 @@ public:
         case Screen::Setup: {
             std::vector<Button> controls={{{35,554,165,35},original(9710),Play},{{205,554,165,35},original(9275),Back},
                 {{650,289,135,28},original(initiallyExplored_?9756:9755),RevealMap},
-                {{260,80,160,28},original(10230+humanCiv()),HumanCiv,!aridMap_},
-                {{260,152,160,28},original(10230+aiCiv()),AiCiv,!aridMap_},
+                {{260,80,160,28},original(10230+humanCiv()),HumanCiv},
+                {{260,152,160,28},original(10230+aiCiv()),AiCiv},
                 {{650,260,135,28},std::to_string(populationLimit_),Population},
                 {{640,347,150,28},original(conquest_?4321:13016),Victory},
                 {{650,115,135,28},aridMap_?original(10875):"Test map",Location}};
@@ -403,7 +403,7 @@ public:
                 text(original(labels[i]),512,65+i*29,false);
                 if(i!=8 && i!=7 && i!=10 && i!=2) text(values[i],650,65+i*29);
             }
-            text(aridMap_?"Arid: original opening, two Galactic Empires.":"Choose factions, population, visibility and victory.",395,510);
+            text("Choose factions, population, visibility and victory.",395,510);
             text(aridMap_?(conquest_?"Original AI personality. Same map on restart.":"Same map on restart. Custom computer opponent."):"Other settings describe this test skirmish.",395,532);
         } else {
             image(background_,0,0); image(logo_,3,5); image(zone_,75,91);

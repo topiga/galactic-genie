@@ -40,6 +40,9 @@ static void rmsMatchChecks(swgb::Assets &assets) {
     check(game.tileVisibilityForTesting(0,0)==0,"Standard RMS reveal leaves distant terrain unexplored");
     check(!game.initAridSkirmish(1,&error,false,74,true) && game.worldCheckpointForTesting()==checkpoint &&
           game.objectPosition(game.commandCenterId(1))==center,"Invalid match settings fail before replacing the running world");
+    check(!game.initAridSkirmish(1,&error,false,75,true,65537,1) &&
+          !game.initAridSkirmish(1,&error,false,75,true,1,0) && game.worldCheckpointForTesting()==checkpoint,
+          "Invalid civilization selections preserve the current match");
     game.resignSkirmish();check(game.matchResult()==0,"RMS match resignation uses the shared defeat lifecycle");
     check(game.initAridSkirmish(1,&error,true,100,false),error.c_str());
     check(game.matchResult()==-1 && game.matchTime()==0 && game.objectPosition(game.commandCenterId(1))==center &&
