@@ -12181,3 +12181,38 @@ world and CRT RNG pairs through 6:29.449. The first difference is at
 6:29.524. The original actor trace and replay check are in the private
 `seed2-stock-nightCutter2136-2026-12-02` and `seed2-2122-depot-2026-12-02`
 research directories.
+
+### Seed 2 military defeat and scripted resignation
+
+The packaged Moderate personality can concede while the losing player still
+owns units. Its `resign.per` rules check elapsed time, workers, admitted
+soldiers and objectives before setting goal 1 to 19. They queue deletions,
+then a resignation. Commit `1fccedf` routes these actions through the normal
+command queue. The player leaves the game when the resignation executes.
+Other units can survive and other active players continue playing.
+
+On a seed 2 native run built from `46b69d4` with that command change, P2
+still had 21 workers and 20 admitted soldiers at 65 minutes. At 1:11:40.017
+it had zero workers and two soldiers and set goal 1 to 19. At 1:11:40.092
+the scenario awarded P3 victory. The run started from the scenario with
+normal unit and RNG state. It used the recorded Windows AI work clock through
+the canonical P3 finish at 1:05:10.134, followed by the host clock. The
+6:29.958 difference is a measured full-game gap on this run.
+
+An independent Windows run also gave P3 victory, at 1:04:11.109. On that
+frame P2 had lost its Command Center, still had five workers and 24 completed
+class-18 buildings, and still had goal 1 set to zero. A third Windows match
+previously captured goal 1 reaching 19 before P2's buildings disappeared.
+These outcomes distinguish an ordinary scenario victory from a scripted
+concession. The independent game departs from the canonical RNG trajectory
+at 6:38.008 and resumes host timing after a break in observation.
+
+Commit `46b69d4` supplies the allied holocron and hill predicates that
+protect players with victory objectives. The two original predicates were
+executed across 1,152 fixture evaluations. Commit `c334bda` supplies tribute,
+population comparisons and localized taunts used by the same personality.
+For 140 tribute packets, the original handler produced all 980 expected
+resource and statistic updates, including capped payments and tax.
+`seed2-scripted-resignation-2026-12-02` contains the private recordings
+and controls. The independent Windows army census is in
+`seed2-stock-nightArmy474-2026-12-02`.
