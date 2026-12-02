@@ -417,6 +417,16 @@
         routes.map.tiles.assign(32*32,{});
         routes.units.clear();
         routes.nextUnitId=1;
+        check(game.initScenario(routes,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"clear-herd-return","",{},&error),error.c_str());
+        const auto shortHerd=game.spawnObjectForTesting(0,833,0,23.5f,16.5f);
+        check(shortHerd && game.spawnObjectForTesting(1,109,2,16,14) &&
+              game.spawnObjectForTesting(1,550,2,25.5f,17.5f),"Capture livestock across a clear diagonal");
+        const auto origin=game.objectPosition(shortHerd);
+        for (int tick=0;tick<30 && game.objectPosition(shortHerd)==origin;++tick) game.update(.075f,{});
+        const auto firstStep=game.objectPosition(shortHerd);
+        check(std::abs(firstStep[0]-23.450195f)<.00002f && std::abs(firstStep[1]-16.483398f)<.00002f,
+              "A clear short herd return heads for the depot center on its first step");
         for (const auto start:std::array<std::array<float,2>,2>{{{27.5f,25.5f},{21.5f,17.5f}}}) {
             check(game.initScenario(routes,&error),error.c_str());
             check(game.loadAiSourceForTesting(2,"herd-legs","",{},&error),error.c_str());

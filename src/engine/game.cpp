@@ -3324,7 +3324,13 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     if (shortRange && path.size()>2 && path.back()==path[path.size()-2])
         path.back()={home.x,home.y};
     // A short, collapsed coarse route requests the exact target through the local solver.
-    if (shortRange && path.size() == 2) return false;
+    bool directLocal=false;
+    if (shortRange && path.size()==2) {
+        const auto local=shortObjectApproachPath(animal,home);
+        if (local.size()!=1 || local.front()!=Point{home.x,home.y}) return false;
+        path.back()=local.front();
+        directLocal=true;
+    }
     if (shortRange) {
         const auto &a=path[path.size()-2], &b=path.back();
         if (!sweptFootprint(a[0],a[1],b[0],b[1],home.x,home.y,halfX,halfY)) return false;
@@ -3366,7 +3372,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (contact) next={previous[0]+*contact*(intended[0]-previous[0]),previous[1]+*contact*(intended[1]-previous[1])};
         const Object *blocker=nullptr;
         // Only the current regional leg has been planned. Later legs use the obstacles at arrival.
-        if (shortRange && !segmentClear(animal,previous[0],previous[1],next[0],next[1],&blocker,nullptr,SegmentBounds::Local)) {
+        if (shortRange && !segmentClear(animal,previous[0],previous[1],next[0],next[1],&blocker,directLocal ? &home : nullptr,SegmentBounds::Local)) {
             if (!blocker || blocker->unit->cls!=31 ||
                 blocker->unit->collisionSize[0]!=blocker->unit->collisionSize[1]) return false;
             const auto sides=localObstacleBypasses({mapSize_-previous[1],previous[0]},
@@ -3385,7 +3391,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         }
         if (contact) {
             // Clear short routes and mobile detours belong to the local solver.
-            if (shortRange && !treeBypass) return false;
+            if (shortRange && !treeBypass && !directLocal) return false;
             auto &attempts=pathAttemptsLeft_[animal.player];
             if (!attempts) {
                 animal.herdMove=Object::HerdMove::RegionPath;
