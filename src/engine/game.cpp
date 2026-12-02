@@ -3464,12 +3464,42 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         path.back()=local.front();
         directLocal=true;
     }
+    const std::vector<Point> regionGoals(path.begin()+1,path.end());
+    // A clear two-node search spends the local slot already charged by the child.
+    const bool prepaid=directLocal && animal.herdMove==Object::HerdMove::LocalPath;
+    auto install=[&](std::vector<Point> route,bool partial) {
+        auto &attempts=pathAttemptsLeft_[animal.player];
+        if (!attempts && !prepaid) {
+            animal.herdMove=Object::HerdMove::RegionPath;
+            return true;
+        }
+        if (!issueMove(animal,route.front()[0],route.front()[1]) || animal.state!=State::Walk) return false;
+        if (!prepaid) --attempts;
+        animal.retainedRegionGoals=regionGoals;
+        animal.path=std::move(route);
+        animal.targetX=animal.path.back()[0];
+        animal.targetY=animal.path.back()[1];
+        animal.moveBestDistance=std::hypot(animal.targetX-animal.x,animal.targetY-animal.y);
+        animal.pathGoalId=home.spawnId;
+        animal.pathGoalClearance=0;
+        animal.herdMove=Object::HerdMove::Following;
+        if (partial) {
+            // A covered coarse waypoint finishes at the closest local point before the next request.
+            animal.retainedRegionGoals.front()=animal.path.back();
+            animal.regionRetryAt=0.f;
+            animal.regionRetriesLeft=9;
+        }
+        return true;
+    };
+    const auto first=regionGoals.front();
+    if (shortRange && regionGoals.size()>1) {
+        auto leg=localObjectMovePath(animal,{animal.x,animal.y},first,home,0.f);
+        if (!leg.empty() && leg.back()!=first) return install(std::move(leg),true);
+    }
     if (shortRange) {
         const auto &a=path[path.size()-2], &b=path.back();
         if (!sweptFootprint(a[0],a[1],b[0],b[1],home.x,home.y,halfX,halfY)) return false;
     }
-    const std::vector<Point> regionGoals(path.begin()+1,path.end());
-    const auto first=regionGoals.front();
     const bool useTilePath=std::hypot(first[0]-animal.x,first[1]-animal.y)>10.f;
     if (useTilePath) {
         const std::array<int,2> terminal{int(mapSize_-first[1]),int(first[0])};
@@ -3528,24 +3558,9 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (contact) {
             // Clear short routes and mobile detours belong to the local solver.
             if (shortRange && !treeBypass && !directLocal) return false;
-            auto &attempts=pathAttemptsLeft_[animal.player];
-            if (!attempts) {
-                animal.herdMove=Object::HerdMove::RegionPath;
-                return true;
-            }
             path[i]=next;
             path.resize(i+1);
-            if (!issueMove(animal,path.front()[0],path.front()[1]) || animal.state!=State::Walk) return false;
-            --attempts;
-            animal.retainedRegionGoals=regionGoals;
-            animal.path=std::move(path);
-            animal.targetX=next[0];
-            animal.targetY=next[1];
-            animal.moveBestDistance=std::hypot(next[0]-animal.x,next[1]-animal.y);
-            animal.pathGoalId=home.spawnId;
-            animal.pathGoalClearance=0;
-            animal.herdMove=Object::HerdMove::Following;
-            return true;
+            return install(std::move(path),false);
         }
         previous=next;
     }

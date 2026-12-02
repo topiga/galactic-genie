@@ -444,6 +444,25 @@
                 tookTangent=std::hypot(32.f-animal.waypointY-16.02417f,animal.waypointX-16.87029f)<.002f;
         }
         check(tookTangent,"A returning Bantha takes the single-obstacle tangent around a moving herdmate");
+        check(game.initScenario(routes,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"herd-budget","",{},&error),error.c_str());
+        game.spawnObjectForTesting(1,109,2,12,14);
+        const std::array<std::array<float,2>,7> pen{{
+            {19.5f,19.5f},{16.5f,19.5f},{18.5f,20.5f},{15.5f,19.5f},
+            {17.5f,19.5f},{18.5f,19.5f},{20.5f,19.5f}}};
+        std::array<uint32_t,7> animals{};
+        for (size_t i=0;i<pen.size();++i)
+            animals[i]=game.spawnObjectForTesting(0,833,0,pen[i][1],32-pen[i][0]);
+        game.spawnObjectForTesting(1,550,2,18.5f,15.5f);
+        int departed=0;
+        for (int step=0;step<30 && !departed;++step) {
+            game.update(.075f,{});
+            for (size_t i=0;i<animals.size();++i) {
+                const auto p=game.objectPosition(animals[i]);
+                departed+=std::hypot(32-p[1]-pen[i][0],p[0]-pen[i][1])>.001f;
+            }
+        }
+        check(departed==5,"Five livestock start moving before the owner's path budget defers the others");
         for (const auto start:std::array<std::array<float,2>,2>{{{27.5f,25.5f},{21.5f,17.5f}}}) {
             check(game.initScenario(routes,&error),error.c_str());
             check(game.loadAiSourceForTesting(2,"herd-legs","",{},&error),error.c_str());
