@@ -3482,10 +3482,12 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     }
     if (!partialHerd && (!toFoundation || path.back()!=target)) path.push_back(target);
     if (!toFoundation) {
+        if (herd) mover.herdDepotEntry.reset();
         for (size_t i=0;i<path.size();++i) {
             const auto next=path[i];
             if (auto t=footprintEntry(previous,next,target,half)) {
                 path[i]={previous[0]+*t*(next[0]-previous[0]),previous[1]+*t*(next[1]-previous[1])};
+                if (herd && next==target) mover.herdDepotEntry=path[i];
                 path.resize(i+1);
                 break;
             }
@@ -3532,6 +3534,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     const std::vector<Point> regionGoals(path.begin()+1,path.end());
     // A clear two-node search spends the local slot already charged by the child.
     const bool prepaid=directLocal && animal.herdMove==Object::HerdMove::LocalPath;
+    std::optional<Point> depotEntry;
     auto install=[&](std::vector<Point> route,bool partial) {
         auto &attempts=pathAttemptsLeft_[animal.player];
         if (!attempts && !prepaid) {
@@ -3540,6 +3543,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         }
         if (!issueMove(animal,route.front()[0],route.front()[1]) || animal.state!=State::Walk) return false;
         if (!prepaid) --attempts;
+        animal.herdDepotEntry=depotEntry;
         animal.retainedRegionGoals=regionGoals;
         animal.path=std::move(route);
         animal.targetX=animal.path.back()[0];
@@ -3623,6 +3627,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (contact) {
             // Clear short routes and mobile detours belong to the local solver.
             if (shortRange && !treeBypass && !directLocal) return false;
+            if (intended==Point{home.x,home.y}) depotEntry=next;
             path[i]=next;
             path.resize(i+1);
             return install(std::move(path),false);
@@ -18785,16 +18790,39 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             } else {
                 snapExplorePoint=false;
             }
-            std::optional<GenieGroundMotion> fellingStep;
-            const auto advanceFelling = [&]() {
-                fellingStep = o.fellingMotion;
-                fellingStep->advance(step,dt*o.unit->maxMovingYawPerSecond);
-                nextX = fellingStep->position[1];
-                nextY = mapSize_-fellingStep->position[0];
+            const auto *home = herdContact && o.herdDepotEntry==waypoint && o.pathIndex+1==o.path.size()
+                                 ? findObject(o.pathGoalId) : nullptr;
+            if (herdContact && !home) o.herdDepotMotion.reset();
+            auto &groundMotion=herdContact ? o.herdDepotMotion : o.fellingMotion;
+            std::optional<GenieGroundMotion> groundStep;
+            const auto advanceGround = [&]() {
+                groundStep=groundMotion;
+                groundStep->advance(step,dt*o.unit->maxMovingYawPerSecond);
+                nextX=groundStep->position[1];
+                nextY=mapSize_-groundStep->position[0];
             };
-            if (o.fellingMotion && (o.resourcePreparationState == kFellingDirectApproach ||
-                                    o.resourcePreparationState == kFellingCornerApproach))
-                advanceFelling();
+            if (home && !snapExplorePoint) {
+                // 4a63f0 steers toward the depot center in the original axes. The
+                // footprint crossing terminates this leg after the prediction.
+                const bool newLeg=!groundMotion;
+                if (newLeg) {
+                    groundMotion.emplace();
+                    if (o.lastWaypointMoveAt>0)
+                        groundMotion->heading={-std::sin(o.facing),std::cos(o.facing)};
+                }
+                if (newLeg || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x)
+                    groundMotion->position={mapSize_-o.y,o.x};
+                groundMotion->destination={mapSize_-home->y,home->x};
+                advanceGround();
+                if (dist<=step) {
+                    nextX=waypoint[0];
+                    nextY=waypoint[1];
+                    groundStep->position={mapSize_-nextY,nextX};
+                }
+            } else if (o.fellingMotion && (o.resourcePreparationState==kFellingDirectApproach ||
+                                         o.resourcePreparationState==kFellingCornerApproach)) {
+                advanceGround();
+            }
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
             // The broad footprint can touch a corner that the local solver already cleared.
@@ -18880,7 +18908,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         dist = std::hypot(dx, dy);
                         const float cornerScale = dist > step ? step / dist : 1.f;
                         nextX = o.x + dx * cornerScale; nextY = o.y + dy * cornerScale;
-                        if (o.fellingMotion) advanceFelling();
+                        if (o.fellingMotion) advanceGround();
                         staticOk = positionPassable(o, nextX, nextY, false);
                         blocker = staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
                     }
@@ -19083,11 +19111,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         }
                     }
                 }
-                if (fellingStep && nextX==fellingStep->position[1] && nextY==mapSize_-fellingStep->position[0]) {
-                    o.fellingMotion=fellingStep;
-                } else if (o.fellingMotion && (nextX!=o.x || nextY!=o.y)) {
-                    o.fellingMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
-                    o.fellingMotion->position={mapSize_-nextY,nextX};
+                if (groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0]) {
+                    groundMotion=groundStep;
+                } else if (groundMotion && (nextX!=o.x || nextY!=o.y)) {
+                    groundMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
+                    groundMotion->position={mapSize_-nextY,nextX};
                 }
                 const bool landedExploreLeg=exploreLeg && o.explorationWaypointSnap && dist<=step &&
                     nextX==waypoint[0] && nextY==waypoint[1];

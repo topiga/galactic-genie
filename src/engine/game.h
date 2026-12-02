@@ -1097,6 +1097,8 @@ private:
         bool moveGoalActive = false;
         enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot, DepotPrediction };
         HerdMove herdMove = HerdMove::None;
+        std::optional<std::array<float,2>> herdDepotEntry;
+        std::optional<GenieGroundMotion> herdDepotMotion;
         std::optional<std::array<float,2>> resumedGatherHeading;
         std::vector<std::array<float,2>> retainedRegionGoals;
         bool regionStepAdmitted = false;

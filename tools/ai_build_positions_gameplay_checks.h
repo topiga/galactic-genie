@@ -419,6 +419,28 @@
         check(tookCorner,"A captured Bantha leaves the cluster around the nearest hull before a later blocked crossing");
         check(tookTangent,"A herd animal leaving a moving peer's footprint replans its intermediate waypoint");
     }
+    {
+        auto flat=scenario;
+        flat.map.width=flat.map.height=120;
+        flat.map.tiles.assign(120*120,{});
+        flat.units.clear();
+        check(game.initScenario(flat,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"depot-heading","",{},&error),error.c_str());
+        game.spawnObjectForTesting(1,109,2,80,14);
+        game.spawnObjectForTesting(1,550,2,90.5f,12.5f);
+        const auto animal=game.spawnObjectForTesting(0,833,0,87.5f,12.5f);
+        auto position=game.objectPosition(animal);
+        int steps=0;
+        for (int tick=0;tick<200 && steps<60;++tick) {
+            game.update(.075f,{});
+            const auto next=game.objectPosition(animal);
+            if (next!=position) ++steps;
+            position=next;
+        }
+        check(steps==60 && std::abs((120.f-position[1])-106.882019f)<.00001f &&
+              std::abs(position[0]-84.411011f)<.00001f,
+              "A direct depot approach preserves the original heading and physical position across sixty steps");
+    }
     // Original flat 32x32 searches to a Command Center at (14,10), in original axes.
     {
         auto routes=scenario;
