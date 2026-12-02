@@ -3393,7 +3393,8 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
 }
 
 // After integration 4a5b19 checks the next prediction against actors that moved since planning.
-bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry,bool pursuingLivestock) {
+bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,RegionReplan reason,bool pursuingLivestock) {
+    bool retry=reason==RegionReplan::Retry;
     const bool gatherTravel=isGatherTravelPhase(mover.resourcePreparationState) || mover.resourcePreparationState==Object::LostTargetMove;
     const bool directFeller=mover.resourcePreparationState==kFellingDirectApproach;
     if (!gatherTravel && !pursuingLivestock && !directFeller && mover.retainedRegionGoals.empty()) return false;
@@ -3538,8 +3539,10 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                 mover.regionRetriesLeft=9;
                 return true;
             }
-            // A failed local search can select a reachable regional tile outside the depot.
-            if (mover.resourcePreparationState==kGatherDeliveryApproach && mover.retainedRegionGoals.empty()) {
+            // An interrupted delivery retries its existing goal on resume. A new contact
+            // during movement can choose a reachable tile outside the depot.
+            if (reason!=RegionReplan::ResumeGather && mover.resourcePreparationState==kGatherDeliveryApproach &&
+                mover.retainedRegionGoals.empty()) {
                 auto region=objectRegionWaypoints(mover,*targetObject,mover.pathGoalClearance,true);
                 if (region.size()==2) mover.retainedRegionGoals={region.back()};
             }
@@ -3961,7 +3964,7 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
         if (worker.resumedGatherHeading) {
             worker.explorationWaypointSnap=false;
             const auto heading=*worker.resumedGatherHeading;
-            replanRegionLeg(worker,worker.x,worker.y,worker.x+step*heading[0],worker.y+step*heading[1]);
+            replanRegionLeg(worker,worker.x,worker.y,worker.x+step*heading[0],worker.y+step*heading[1],RegionReplan::ResumeGather);
             return true;
         }
         if (worker.regionStepAdmitted || worker.resourcePreparationState==kGatherReturnApproach) {
@@ -3974,7 +3977,7 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
             }
             const float dx=point[0]-origin[0],dy=point[1]-origin[1],length=std::hypot(dx,dy);
             if (length>0.f) {
-                if (replanRegionLeg(worker,worker.x,worker.y,origin[0]+step*dx/length,origin[1]+step*dy/length)) return true;
+                if (replanRegionLeg(worker,worker.x,worker.y,origin[0]+step*dx/length,origin[1]+step*dy/length,RegionReplan::ResumeGather)) return true;
                 if (worker.regionStepAdmitted) return true;
             }
         }
@@ -4342,7 +4345,7 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
                 animal.pathGoalId=home->spawnId;
                 animal.pathGoalClearance=0.f;
                 animal.retainedRegionGoals={{home->x,home->y}};
-                replanRegionLeg(animal,animal.x,animal.y,animal.x,animal.y,true);
+                replanRegionLeg(animal,animal.x,animal.y,animal.x,animal.y,RegionReplan::Retry);
                 animal.herdMove=Phase::Following;
                 return true;
             }
@@ -19040,7 +19043,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         const auto retryRegion=[&] {
             o.regionRetryAt=gameTime_+.25f;
-            if (replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return;
+            if (replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry)) return;
             if (o.regionRetriesLeft>0) {
                 --o.regionRetriesLeft;
                 return;
@@ -19105,7 +19108,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (o.pathIndex>=o.path.size()) return false;
             const auto next=o.path[o.pathIndex];
             const float dx=next[0]-o.x,dy=next[1]-o.y,length=std::hypot(dx,dy);
-            return length>0.f && replanRegionLeg(o,o.x,o.y,o.x+step*dx/length,o.y+step*dy/length,false,pursuit);
+            return length>0.f && replanRegionLeg(o,o.x,o.y,o.x+step*dx/length,o.y+step*dy/length,RegionReplan::Contact,pursuit);
         };
         const bool yieldingPrediction=o.waypointYieldTo && gameTime_!=o.waypointYieldAt &&
             o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
@@ -19767,7 +19770,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                 }
                 const bool newRegionPath=(predictRegionContact || pursuingLivestock || o.resourcePreparationState==kFellingDirectApproach) && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
-                    replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y),false,pursuingLivestock);
+                    replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y),RegionReplan::Contact,pursuingLivestock);
                 setMovementPosition(o,nextX,nextY);
                 o.facing = std::atan2(dy, dx);
                 if (newRegionPath) return false;
@@ -19915,7 +19918,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                             waypoint!=o.retainedRegionGoals.front() && gatherGoal &&
                             refineTargetRegionLeg(o,*gatherGoal,{o.x,o.y},{},true)) return false;
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
-                        if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
+                        if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry)) return false;
                         if (o.resourcePreparationState==kFellingLocalApproach && o.retainedRegionGoals.empty()) {
                             const auto *resource=findObject(o.gatherTargetId);
                             if (resource && objectEdgeDistance(o,*resource)>o.pathGoalClearance &&
