@@ -1073,6 +1073,14 @@ void Game::updateSkirmish(float dt) {
     if (matchTime_ >= 45) updateSkirmishArmy(player);
 }
 
+static float facingForGraphicFacet(uint8_t facet,int angleCount=12) {
+    // Invert the renderer's isometric facing projection at the facet center.
+    if (angleCount==5) return facet*(2*kPi/angleCount);
+    const float theta = kPi*.5f + facet*(2*kPi/angleCount);
+    const float sx = std::cos(theta)*.5f, sy = std::sin(theta);
+    return std::atan2(sy-sx,sy+sx);
+}
+
 bool Game::initScenario(const Scenario &scenario, std::string *err, int difficulty, uint32_t initialRandomState, uint8_t lobbyMapId) {
     if (difficulty < 0 || difficulty > 4) {
         if (err) *err = "scenario difficulty must be between hardest (0) and easiest (4)";
@@ -1415,9 +1423,13 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         auto addScenarioObject = [&](const dat::Unit *part, float partX, float partY,
                                      uint16_t initialFrame, uint32_t spawnId, bool hidden) {
             const dat::Graphic *graphic = assets_.dat().graphic(part->standingGraphic[0]);
-            const float facing = part->adjacentMode && graphic && graphic->angleCount == 5
-                                     ? source.rotation
-                                     : source.rotation - kPi * 0.5f;
+            float facing=source.rotation-kPi*.5f;
+            // 5ce509 writes the truncated rotation into the facet byte for
+            // scenery through type 30. Movable objects receive an angle.
+            if (source.state<=2 && part->type<=dat::UT_DeadFish && graphic && graphic->angleCount>1) {
+                const auto facet=uint8_t(int(std::fmod(std::trunc(double(source.rotation)),256.0)));
+                facing=facingForGraphicFacet(facet,graphic->angleCount);
+            } else if (part->adjacentMode && graphic && graphic->angleCount==5) facing=source.rotation;
             const auto *effective=effectiveUnitForPlayer(source.player,part);
             const auto *standing=assets_.dat().graphic(effective->standingGraphic[0]);
             GenieTroopIdleClock actionClock;
@@ -1531,12 +1543,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     return true;
 }
 
-static float rmsTimberFacing(uint8_t facet,int angleCount=12) {
-    // Invert the renderer's isometric facing projection at the facet center.
-    const float theta = kPi*.5f + facet*(2*kPi/angleCount);
-    const float sx = std::cos(theta)*.5f, sy = std::sin(theta);
-    return std::atan2(sy-sx,sy+sx);
-}
+
 
 bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string> &defines,
                    int mapSize, uint32_t &randomState, std::string *err, uint32_t playerCount,
@@ -1579,7 +1586,8 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
         unit.x=x; unit.y=y;
         const auto &prototype=assets_.dat().civs[owner?playerCivilizations[owner-1]:0].units[unitId];
         const auto *graphic=assets_.dat().graphic(prototype.standingGraphic[0]);
-        unit.rotation=rmsTimberFacing(facet,graphic->angleCount)+kPi*.5f;
+        unit.rotation=prototype.type<=dat::UT_DeadFish?float(facet):
+            facingForGraphicFacet(facet,graphic->angleCount)+kPi*.5f;
         scenario.units.push_back(unit);
     };
     // Native ID0 is reserved; retain original creation order and deleted gaps at offset1.
@@ -1601,7 +1609,7 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
         unit.unitId=placement.unitId;unit.player=uint8_t(placement.owner);
         unit.spawnId=nextId++;unit.state=2;
         unit.x=placement.x;unit.y=placement.y;
-        unit.rotation=(placement.unitId==109?0.f:rmsTimberFacing(placement.facet,8))+kPi*.5f;
+        unit.rotation=(placement.unitId==109?0.f:facingForGraphicFacet(placement.facet,8))+kPi*.5f;
         scenario.units.push_back(unit);
     }
     const uint32_t resourceIdBase=nextId;
@@ -1772,7 +1780,7 @@ bool Game::startEmptyRmsOwner(int owner,std::string *err) {
                     }
                     if(id!=109 && draw==3)facet=uint8_t((value*8u/32767u+7)%8);
                 }
-                auto *object=addObject(unit,owner,point.y,mapSize_-point.x,id==109?0:rmsTimberFacing(facet,8),nextSpawnId_++);
+                auto *object=addObject(unit,owner,point.y,mapSize_-point.x,id==109?0:facingForGraphicFacet(facet,8),nextSpawnId_++);
                 if(!object)throw std::runtime_error("RMS starting object creation failed");
                 const auto *graphic=assets_.dat().graphic(unit->standingGraphic[0]);
                 object->animTime=frame*(graphic?graphic->frameDuration:0.f);object->initialIdleDelay=delay;
@@ -1931,7 +1939,7 @@ bool Game::populateRmsTimber(uint32_t count, uint32_t &randomState, std::string 
     const auto *unit = findUnit(0, 348);
     objects_.reserve(placements.size());
     for (const auto &placement : placements) {
-        addObject(unit,0,placement.x,placement.y,rmsTimberFacing(placement.facet),nextSpawnId_++);
+        addObject(unit,0,placement.x,placement.y,facingForGraphicFacet(placement.facet),nextSpawnId_++);
     }
     rebuildAdjacency();
     randomState = rng;
@@ -19225,7 +19233,7 @@ void Game::updateBuildingProduction(Object &building, float dt) {
             resetObjectGraphicAnimation(*created,standing);
             if ((graphic->sequenceType&2) && angles>1) {
                 const unsigned heading=genieRandomDraw(legacyRandomState_)*unsigned(angles)/32767u;
-                created->facing=rmsTimberFacing((heading+angles-1)%angles,angles);
+                created->facing=facingForGraphicFacet((heading+angles-1)%angles,angles);
             }
         }
         created->idleAcquisition.initializeBase(legacyRandomState_);

@@ -46,5 +46,22 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.units.pop_back();scenario.units[1].spawnId=uint32_t(std::numeric_limits<int32_t>::max());
     check(!game.initScenario(scenario,&error)&&game.matchResult()==1,
           "Unrepresentable signed-reference replacement rejects before resetting the match");
+    swgb::Scenario cliffs=scenario;
+    cliffs.units.clear();cliffs.triggers.clear();cliffs.nextUnitId=26;
+    for (int face=0;face<25;++face) {
+        swgb::ScenarioUnit cliff{};
+        cliff.spawnId=uint32_t(face+1);cliff.unitId=264;cliff.state=2;
+        cliff.x=2.f+float(face%5);cliff.y=2.f+float(face/5);cliff.rotation=float(face)+.25f;
+        cliffs.units.push_back(cliff);
+    }
+    check(game.initScenario(cliffs,&error),error.c_str());
+    for (int face=0;face<25;++face) {
+        const float facing=game.objectFacing(uint32_t(face+1));
+        const double screenX=2*(std::cos(facing)-std::sin(facing));
+        const double screenY=std::cos(facing)+std::sin(facing);
+        const double pi=std::acos(-1.);
+        const auto angle=std::lround((std::atan2(screenY,screenX)-pi*.5)/(2*pi/25));
+        check((angle%25+25)%25==face,"Scenario cliff renders the original packed face after truncating rotation");
+    }
     std::puts("PASS: scenario ID0 registration, garrison and trigger references, future IDs and source immutability");
 }
