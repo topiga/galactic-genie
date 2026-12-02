@@ -19166,6 +19166,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (enteredRegion) {
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
                         if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
+                        if (o.resourcePreparationState==kFellingLocalApproach && o.retainedRegionGoals.empty()) {
+                            const auto *resource=findObject(o.gatherTargetId);
+                            if (resource && objectEdgeDistance(o,*resource)>o.pathGoalClearance &&
+                                waypoint!=LocalPathPoint{resource->x,resource->y})
+                                o.retainedRegionGoals.push_back({resource->x,resource->y});
+                        }
                         if ((o.resourcePreparationState==kFellingLocalApproach || o.resourcePreparationState==kGatherDeliveryApproach) &&
                             !o.retainedRegionGoals.empty()) {
                             const auto *target=findObject(o.pathGoalId);

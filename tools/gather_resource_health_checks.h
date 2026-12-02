@@ -470,6 +470,27 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "Contact with the depot finishes the regional approach and credits the load on the next update");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=64;
+        clearing.map.tiles.resize(64*64);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner?1:0,master,owner,y,64.f-x);
+        };
+        place(1,109,47,13);
+        place(1,70,48,4);
+        place(0,350,47.5f,9.5f);
+        const auto tree=place(0,350,49.5f,6.5f),worker=place(1,83,44.5f,15.5f);
+        check(game.issueGatherForTesting(worker,tree),"Send a cutter around the Command Center");
+        const std::array<float,2> end{7.5f,14.5f};
+        for (int tick=0;tick<250 && game.objectPosition(worker)!=end;++tick) game.update(.075f,{});
+        check(game.objectPosition(worker)==end,"The regional path ends in the tile beside the tree");
+        game.update(.075f,{});
+        const auto step=game.objectPosition(worker);
+        check(std::abs(step[0]-7.44f)<.0001f && step[1]==end[1],
+              "The cutter moves toward the trunk on the very next update");
+    }
+    {
         auto stockMap=scenario;
         stockMap.map.width=stockMap.map.height=120;
         stockMap.map.tiles.resize(120*120);
