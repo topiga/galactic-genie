@@ -385,6 +385,38 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         check(game.tacticalMovementStateForTesting(wildlife.spawnId)==-1 && after[0]==(gaiaTurn ? 0u : before[0]),
               "Action retirement clears task 610 before Gaia polls its expired primary timer");
     }
+    {
+        auto clearing=scenario;
+        clearing.units.clear();
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),"Initialize the crossing wildlife fixture");
+        using Point=std::array<float,2>;
+        const auto place=[](float x,float y){return Point{y-20.f,64.f-x};};
+        const auto start=place(40.8655243f,29.7254276f),waiting=place(39.7292709f,29.7350998f);
+        const auto walker=field.spawnObjectForTesting(0,1249,0,start[0],start[1]);
+        const auto crossing=field.spawnObjectForTesting(0,1249,0,waiting[0],waiting[1]);
+        const auto turn=place(40.51370f,30.91168f),end=place(38.2120476f,30.5571365f);
+        const auto goal=place(41.7292709f,28.7350998f);
+        field.queueTacticalMoveForTesting(walker,end[0],end[1],.5f);
+        for(int tick=0;tick<6 && field.tacticalMovementStateForTesting(walker)!=4;++tick)
+            field.update(.075f,{});
+        field.restoreMovementRouteForTesting(walker,end[0],end[1],{turn,end});
+        field.queueTacticalMoveForTesting(crossing,goal[0],goal[1],.5f);
+        const auto near=[&](uint32_t actor,Point reference){
+            auto pos=field.objectPosition(actor);
+            return std::hypot(pos[0]-reference[0],pos[1]-reference[1])<.001f;
+        };
+        for(int tick=0;tick<=17;++tick) {
+            field.update(.075f,{});
+            if(tick==2) check(near(crossing,place(39.7896461f,29.7049122f)),"A clear first step passes the moving peer");
+            if(tick==3) check(near(walker,place(40.7887497f,29.9842815f)),"The first walker integrates its previously admitted step");
+            if(tick>=3 && tick<=9) check(near(crossing,place(39.8129234f,29.6415520f)),"Wildlife yields for the original crossing interval");
+            if(tick==10) check(near(crossing,place(39.873943f,29.612690f)),"A clear direct sweep resumes movement after yielding");
+            if(tick>=11) check(near(crossing,place(39.9349518f,29.5838070f)),"The next predicted crossing yields again");
+        }
+    }
     for (bool clearDuringRetry : {false,true}) {
         auto clearing=scenario;
         clearing.nextUnitId=1;

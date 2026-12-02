@@ -3361,7 +3361,9 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
         const LocalPathPoint start{mapSize_-from[1],from[0]},goal{mapSize_-to[1],to[0]};
         const auto obstacles=localObstacleBounds(mover,localPathTiles(start,goal,mapSize_),true,0.f,
                                                 nullptr,nullptr,{uint32_t(&peer-objects_.data())});
-        if (const auto side=localSingleObstacleBypass(start,goal,mover.unit->collisionSize[0],obstacles))
+        if (local_exterior::clearSegment(start,goal,obstacles,mover.unit->collisionSize[0]*.5f))
+            route={to};
+        else if (const auto side=localSingleObstacleBypass(start,goal,mover.unit->collisionSize[0],obstacles))
             route={{(*side)[1],mapSize_-(*side)[0]},to};
     }
     if (route.empty() && (!action.present || covered || clearPoint))
@@ -14366,6 +14368,10 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                     ? std::abs(dx) < object.unit->collisionSize[0] + other.unit->collisionSize[0] &&
                       std::abs(dy) < object.unit->collisionSize[1] + other.unit->collisionSize[1]
                     : dx * dx + dy * dy < separation * separation;
+                if (touching && object.tacticalMovement.rangePath && other.movingObstruction &&
+                    object.lastWaypointMoveAt<=object.pathCreatedAt &&
+                    (std::abs(dx)>=object.unit->collisionSize[0]+other.unit->collisionSize[0] ||
+                     std::abs(dy)>=object.unit->collisionSize[1]+other.unit->collisionSize[1])) continue;
                 if (touching && dx * dx + dy * dy <= oldDx * oldDx + oldDy * oldDy)
                     return &other;
             }
@@ -19155,6 +19161,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
             // The retained herd leg integrates the step admitted by its preceding prediction.
             if ((predictRegionContact || (explorePoint && !o.retainedRegionGoals.empty())) && o.regionStepAdmitted && (regionalFeller || ((!snapExplorePoint || admittedHerdSnap) && dist>step))) blocker=nullptr;
+            if (o.tacticalMovement.present && o.regionStepAdmitted && blocker && blocker->movingObstruction)
+                blocker=nullptr;
             o.regionStepAdmitted=false;
             if (pursuingLivestock && blocker && blocker->spawnId!=o.pathGoalId &&
                 blocker->lastWaypointMoveAt<=o.pathCreatedAt) blocker=nullptr;
@@ -19377,12 +19385,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (nextX != o.x || nextY != o.y) o.lastWaypointMoveAt = gameTime_;
                 if (o.player==0 && o.tacticalMovement.present && o.unit->cls==60 && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step) {
                     const float ax=nextX+nextX-o.x,ay=nextY+nextY-o.y;
+                    o.regionStepAdmitted=true;
                     for (auto index:mobileObjectIndices_) {
                         auto &peer=objects_[index];
                         if (&peer==&o || !peer.active || peer.hidden ||
                             peer.lastWaypointMoveAt<=o.pathCreatedAt || isAirUnit(o)!=isAirUnit(peer)) continue;
                         const auto &a=o.unit->collisionSize,&b=peer.unit->collisionSize;
                         if (std::abs(ax-peer.x)>=a[0]+b[0] || std::abs(ay-peer.y)>=a[1]+b[1]) continue;
+                        o.regionStepAdmitted=false;
                         if (peer.spawnId>o.spawnId && peer.state==State::Walk && !peer.waypointYieldTo) yieldMovingPeer(peer,o.spawnId);
                         if (refineMobileContactLeg(o,{nextX,nextY},peer)) break;
                     }
