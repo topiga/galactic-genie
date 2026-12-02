@@ -110,6 +110,41 @@
         check(game.aiPendingBuildsForTesting(1,70)==0,"Successive completion releases pending count");
     }
     // Translate the seed-2 short approach onto clear ground, then put a tree across it.
+    {
+        swgb::Scenario clearing;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        clearing.nextUnitId=1;
+        clearing.players[0].active=clearing.players[0].human=true;
+        clearing.civilizations.fill(1);
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,47,13);
+        place(1,70,48,4);
+        place(0,350,47.5f,9.5f);
+        place(0,350,49.5f,6.5f);
+        place(1,293,49.5f,7.2f);
+        place(1,83,46.74695f,9.8626f);
+        const auto builder=place(1,293,47.369778f,10.213366f);
+        check(field.spawnFoundationForTesting(1,70,1,4,70,{builder}),"Place a prefab across two region boundaries");
+        for (int tick=0;tick<=120;++tick) {
+            field.update(.075f,{});
+            const auto position=field.objectPosition(builder);
+            if (tick==62 || tick==79) {
+                const float originalX=tick==62 ? 47.5f : 48.5f;
+                check(position==std::array<float,2>{7.5f,120.f-originalX},
+                      "The builder reaches the retained region waypoint before refining its next leg");
+            } else if (tick==120) {
+                check(std::hypot(120.f-position[1]-49.15677f,position[0]-5.26195f)<.001f &&
+                      field.objectGraphicForTesting(builder)==7066,
+                      "The builder finishes the final bypass and enters construction at the foundation face");
+            }
+        }
+    }
     for (bool tree : {false, true}) {
         reset();
         if (tree) check(game.spawnObjectForTesting(0,350,0,42.5f,16.5f), "Place builder route obstruction");
