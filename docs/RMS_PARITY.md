@@ -11791,3 +11791,24 @@ of a forest. The larger search found turns at (85.75,76.75) and
 (85.75,77.75). Native 80fb8ad follows both and matches P2’s position to
 within 0.001 tile through 27.172 seconds, including the next order to
 (91,80). The first position difference on that order occurs at 27.247 seconds.
+
+### Exhaustive startup scout queries across five maps
+
+Each row compares the selected scout's native short-path result against the
+original x86 routine at every tile of one 120 × 120 map. The final column
+counts differences that survived the game's preceding footprint check.
+The original footprint routine was run separately on the same starts.
+
+| Map | Seed | Scout owner | Tiles | Raw differences | Differences after footprint check |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Arid | 2 | 1 | 14,400 | 0 | 0 |
+| Hoth | 2 | 1 | 14,400 | 0 | 0 |
+| Kessel | 2 | 2 | 14,400 | 1 | 0 |
+| Reytha | 7 | 2 | 14,400 | 1 | 0 |
+| Zaloriis | 2 | 2 | 14,400 | 35 | 0 |
+
+All 72,000 combined decisions matched. Pathfinding after the opening still
+depends on moving obstacles, orders and RNG. On Arid seed 4, native dfa679d
+matched P2's first 24 scout orders in both time and destination. The first
+different order came at 103.466 seconds, when Windows chose (30,30) and
+native chose (100,57).
