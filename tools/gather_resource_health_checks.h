@@ -774,6 +774,20 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto depot=game.spawnObjectForTesting(1,109,1,16.f,16.f);
+        const auto animal=game.spawnObjectForTesting(1,833,1,6.5f,16.5f);
+        const auto herder=game.spawnObjectForTesting(1,293,1,6.5f,15.95f);
+        check(depot && game.damageObjectForTesting(animal,100),"Place the last livestock load away from the depot");
+        game.update(.075f,{});
+        game.setObjectResourceForTesting(animal,.25f);
+        check(game.issueGatherForTesting(herder,animal),"Assign the last livestock load");
+        for (int tick=0;tick<32;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(herder)>0 && game.objectGraphicForTesting(herder)==10415,
+              "The herder keeps the livestock carrying graphic after the carcass is removed");
+    }
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto center=game.spawnObjectForTesting(1,109,1,13.f,17.f);
         const auto collector=game.spawnObjectForTesting(1,83,1,10.70539f,15.68611f);
         const auto animal=game.spawnObjectForTesting(1,833,1,10.61481f,15.07705f);

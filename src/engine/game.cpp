@@ -8373,6 +8373,9 @@ const dat::Unit *Game::gathererUnit(
     int variant = -1;
     const Object *target =
         findObject(worker.gatherTargetId);
+    if (!target && worker.gatherTargetId && worker.jobUnit &&
+        worker.resourcePreparationState==kGatherDeliveryApproach)
+        return worker.jobUnit;
     if (target && target->unit) {
         switch (gatherClass(*target)) {
         case 1: variant = 11; break;
