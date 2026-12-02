@@ -8892,8 +8892,18 @@ void Game::updateGathering(Object &worker, float dt) {
     const bool followsFellingRoute = worker.resourcePreparationState == kFellingDirectApproach ||
         worker.resourcePreparationState == kFellingCornerApproach ||
         worker.resourcePreparationState == kFellingLocalApproach;
-    if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId)
-        return;
+    if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId) {
+        if (worker.resourcePreparationState != kFellingDirectApproach || !worker.fellingMotion) return;
+        // The melee child enters its attack animation on a sole predicted hit,
+        // before integrating the step that would enter the tree's footprint.
+        auto motion = *worker.fellingMotion;
+        motion.advance(modifiedUnitAttribute(worker,5,worker.unit->speed)*dt,dt*worker.unit->maxMovingYawPerSecond);
+        const float x=motion.position[1], y=mapSize_-motion.position[0];
+        const auto &a=worker.unit->collisionSize, &b=resource->unit->collisionSize;
+        if (!footprintEntry({worker.x,worker.y},{x,y},{resource->x,resource->y},{a[0]+b[0],a[1]+b[1]}) ||
+            !segmentClear(worker,worker.x,worker.y,x,y,nullptr,resource,SegmentBounds::Coarse) ||
+            hasOtherMobileContact(worker,x,y,resource)) return;
+    }
     if (followsFellingRoute) worker.resourcePreparationState = 0;
     bool inRange=completedHerdApproach || (ownedLivestock && worker.resourcePreparationState!=12
         ? objectEdgeDistance(worker,*resource)<=workRange : withinInteractionRange(worker,*resource,workRange));

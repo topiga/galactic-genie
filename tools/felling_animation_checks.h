@@ -194,6 +194,21 @@ static void fellingApproachChecks(swgb::Assets &assets) {
     swgb::Game game(assets);
     std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
+    const auto westWorker=game.spawnObjectForTesting(1,83,1,20.5f,20.5f);
+    const auto eastTree=game.spawnObjectForTesting(0,350,0,21.5f,20.5f);
+    check(game.issueGatherForTesting(westWorker,eastTree),"Approach a standing tree from one tile west");
+    game.update(.075f,{});
+    for (float dt : {.075f,.075f,.076f,.075f}) game.update(dt,{});
+    const auto beforeContact=game.objectPosition(westWorker);
+    game.update(.075f,{});
+    check(std::abs(beforeContact[0]-20.7408f)<.0001f &&
+          game.objectPosition(westWorker)==beforeContact,
+          "The first predicted tree contact starts the attack at the last clear position");
+    for (int tick=0;tick<5;++tick) game.update(.075f,{});
+    check(game.objectHitPoints(eastTree)==50.f,"The west-side felling animation has not reached its strike");
+    game.update(.075f,{});
+    check(game.objectHitPoints(eastTree)==25.f,"The first felling strike lands six updates after contact");
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto first=game.spawnObjectForTesting(1,83,1,12.5f,22.5f);
     const auto second=game.spawnObjectForTesting(1,83,1,11.5f,22.5f);
     const auto tree=game.spawnObjectForTesting(0,350,0,13.5f,20.5f);
