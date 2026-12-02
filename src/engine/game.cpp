@@ -4203,7 +4203,11 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
     const std::array<float,2> start{mover.x,mover.y},goal{target.x,target.y};
     if (std::hypot(goal[0]-start[0],goal[1]-start[1])<=5.f) {
         auto route=localObjectMovePath(mover,start,goal,target,range,{},true);
-        if (!route.empty()) mover.path=std::move(route);
+        if (!route.empty()) {
+            mover.path=std::move(route);
+            // The local pursuit predicts its first step before a peer's next movement update.
+            if (target.unit->cls==1 && target.hitPoints>0.f) mover.regionStepAdmitted=true;
+        }
     } else {
         auto region=objectRegionWaypoints(mover,target,range);
         if (region.size()>=2) {

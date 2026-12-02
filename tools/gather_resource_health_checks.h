@@ -641,6 +641,32 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
           "The hunter follows the original local bypass around a tree on the first step");
 
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.assign(120*120,{});
+        clearing.units.clear();
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,120.f-x);
+        };
+        place(109,14.f,82.f);
+        const auto prey=place(833,16.308882f,81.190125f);
+        place(83,14.66730f,78.98211f);
+        place(83,15.09068f,79.72469f);
+        const auto peer=place(83,12.86853f,79.30078f);
+        const auto hunter=place(83,12.89751f,79.70078f);
+        check(game.issuePointMoveForTesting(peer,79.30078f,120.f-11.5f) &&
+              game.issueGatherForTesting(hunter,prey),"Start a pursuit beside a departing worker");
+        const auto start=game.objectPosition(hunter);
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)==start,"The hunter installs the route before moving");
+        game.update(.075f,{});
+        const auto moved=game.objectPosition(hunter);
+        check(std::hypot(moved[0]-79.66281f,120.f-moved[1]-12.94396f)<.00003f,
+              "The hunter takes its predicted first step as the other worker crosses the route");
+    }
+
+    {
         auto huntMap=scenario;
         huntMap.map.width=huntMap.map.height=120;
         huntMap.map.tiles.assign(120*120,{});
