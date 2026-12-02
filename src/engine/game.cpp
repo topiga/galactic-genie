@@ -3447,7 +3447,10 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         const LocalPathPoint from{mapSize_-y,x},to{mapSize_-goal[1],goal[0]};
         const auto bounds=localObstacleBounds(mover,localPathTiles(from,to,mapSize_),true,0.f,nullptr,nullptr,contacts);
         std::vector<std::array<float,2>> path;
-        if (const auto side=localSingleObstacleBypass(from,to,mover.unit->collisionSize[0],bounds))
+        // The local planner tests the segment against registered faces before searching the hull.
+        if (local_exterior::clearSegment(from,to,bounds,mover.unit->collisionSize[0]*.5f))
+            path={goal};
+        else if (const auto side=localSingleObstacleBypass(from,to,mover.unit->collisionSize[0],bounds))
             path={{(*side)[1],mapSize_-(*side)[0]},goal};
         else
             path=localContactPath(mover,{x,y},goal,nullptr,0.f,contacts,nullptr).path;
