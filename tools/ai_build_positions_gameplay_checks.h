@@ -328,6 +328,38 @@
               std::abs((120.f-position[1])-31.34719849f)<.000003f,
               "A herded animal keeps its incoming heading on a previously predicted corner correction");
     }
+    {
+        swgb::Scenario clearing;
+        clearing.map.width=clearing.map.height=32;
+        clearing.map.tiles.resize(32*32);
+        clearing.nextUnitId=1;
+        clearing.playerSlotCount=2;
+        clearing.civilizations.fill(1);
+        for (int i=0;i<2;++i) {
+            clearing.players[i].active=true;
+            clearing.players[i].civilization=1;
+            clearing.players[i].diplomacy.fill(3);
+            clearing.players[i].diplomacy[i+1]=0;
+        }
+        clearing.players[0].human=true;
+        check(game.initScenario(clearing,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"depot-contact","",{},&error),error.c_str());
+        game.spawnObjectForTesting(1,109,2,14,11);
+        const auto scout=game.spawnObjectForTesting(1,550,2,5.5f,11.5f);
+        game.spawnObjectForTesting(0,350,0,8.5f,14.5f);
+        game.spawnObjectForTesting(0,350,0,10.5f,11.5f);
+        std::array<uint32_t,12> herd;
+        for (size_t i=0;i<herd.size();++i)
+            herd[i]=game.spawnObjectForTesting(0,833,0,2.5f+float(i/4),17.5f-float(i%4));
+        game.issueExploreForTesting(scout,4,21,true);
+        for (int tick=0;tick<187;++tick) game.update(.075f,{});
+        const auto arrival=game.objectPosition(herd[7]);
+        check(game.objectGraphicForTesting(herd[7])==5,
+              "A herded animal keeps its walking graphic while a peer blocks its depot arrival");
+        for (int tick=0;tick<5;++tick) game.update(.075f,{});
+        check(game.objectGraphicForTesting(herd[7])==1 && game.objectPosition(herd[7])==arrival,
+              "The animal confirms its depot arrival on the next clear path check");
+    }
     // Original 565410 permits square-corner captures and retains an occupied herd.
     {
         auto captureScenario=scenario;

@@ -3771,6 +3771,22 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             previous=next;
         }
     }
+    // A clipped depot leg can end at the current position. Wait for a moving peer to clear it.
+    if (herd && goal==target && path.size()==1 && path.front()==LocalPathPoint{x,y}) {
+        mover.path.clear();
+        mover.pathIndex=0;
+        if (!overlap.empty()) {
+            if (retry) return false;
+            mover.regionRetriesLeft=9;
+            mover.regionRetryAt=gameTime_+.25f;
+        } else {
+            mover.retainedRegionGoals.clear();
+            mover.regionRetryAt=-1.f;
+            mover.moveGoalActive=false;
+            mover.state=State::Idle;
+        }
+        return true;
+    }
     if (herd) mover.pathSteering=std::move(pathSteering);
     mover.path=std::move(path);
     mover.pathIndex=0;
@@ -4476,6 +4492,13 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
         return true;
     case Phase::DepotPrediction: {
         integrateSharedDepotStep(animal,dt);
+        const float distance=modifiedUnitAttribute(animal,5,animal.unit->speed)*dt;
+        const float aheadX=animal.x+animal.herdDepotDirection[0]*distance;
+        const float aheadY=animal.y+animal.herdDepotDirection[1]*distance;
+        animal.herdMove=Phase::Following;
+        animal.retainedRegionGoals={{home->x,home->y}};
+        if (replanRegionLeg(animal,animal.x,animal.y,aheadX,aheadY,RegionReplan::Contact)) return true;
+        animal.retainedRegionGoals.clear();
         animal.state=State::Idle;
         animal.herdMove=Phase::AtDepot;
         animal.path.clear();
