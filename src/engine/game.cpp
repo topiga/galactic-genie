@@ -4083,7 +4083,7 @@ std::vector<std::array<float,2>> Game::targetRegionLeg(const Object &mover,Local
     return localObjectMovePath(mover,from,goal,target,range,contacts,true);
 }
 
-bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoint from,const std::vector<uint32_t> &contacts) {
+bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoint from,const std::vector<uint32_t> &contacts,bool requireProgress) {
     auto &goals=mover.retainedRegionGoals;
     if (goals.empty()) return false;
     if (mover.resourcePreparationState==kGatherReturnApproach && goals.size()==2 && goals.front()==from &&
@@ -4096,7 +4096,7 @@ bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoi
         return true;
     }
     auto local=targetRegionLeg(mover,from,goals.front(),target,mover.pathGoalClearance,contacts);
-    if (local.empty()) return false;
+    if (local.empty() || (requireProgress && local.back()==from)) return false;
     if (!isGatherTravelPhase(mover.resourcePreparationState)) goals.front()=local.back();
     local.insert(local.end(),goals.begin()+1,goals.end());
     mover.path=std::move(local);
@@ -19751,6 +19751,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                          atRegionBoundary(waypoint));
                     if (enteredRegion) {
                         o.herdRegionEndpoint.reset();
+                        // A partial depot leg can reach a new hull exit while its original regional goal remains active.
+                        if (o.resourcePreparationState==kGatherDeliveryApproach && o.retainedRegionGoals.size()>1 &&
+                            waypoint!=o.retainedRegionGoals.front() && gatherGoal &&
+                            refineTargetRegionLeg(o,*gatherGoal,{o.x,o.y},{},true)) return false;
                         o.retainedRegionGoals.erase(o.retainedRegionGoals.begin());
                         if (herdContact && replanRegionLeg(o,o.x,o.y,o.x,o.y,true)) return false;
                         if (o.resourcePreparationState==kFellingLocalApproach && o.retainedRegionGoals.empty()) {

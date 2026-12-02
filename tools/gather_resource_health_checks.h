@@ -146,6 +146,34 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(field.objectPosition(worker)==arrival && field.objectGraphicForTesting(worker)==7041,
               "The gather parent restores standing without an extra step");
     }
+    {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,size-x);
+        };
+        place(1,109,47,13);
+        const auto tree=place(0,350,49.5f,6.5f),worker=place(1,83,49.1024f,7.20845f);
+        check(field.issueGatherForTesting(worker,tree),"Cut the tree north of the depot");
+        for (int tick=0;tick<2000 && field.objectCarriedAmount(worker)==0.f;++tick) field.update(.075f,{});
+        place(1,833,48.922955f,10.614812f);
+        place(1,83,49.880714f,12.458071f);
+        place(1,83,49.302460f,13.326174f);
+        check(field.objectCarriedAmount(worker)>0.f && field.setWorkerCargoForTesting(worker,1,9.99f),
+              "Prepare the last carbon transfer with an obstructed return route");
+        for (int tick=0;tick<144;++tick) field.update(.075f,{});
+        const auto at=field.objectPosition(worker);
+        check(field.objectCarriedAmount(worker)==10.f &&
+              std::hypot(size-at[1]-49.24054f,at[0]-13.79075f)<.0001f,
+              "The cutter refines the clipped depot tile again and reaches its western tangent");
+        field.update(.075f,{});
+        check(field.objectCarriedAmount(worker)==0.f && field.objectPosition(worker)==at,
+              "The cutter deposits from the tangent on the following update");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);
