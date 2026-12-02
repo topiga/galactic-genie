@@ -286,6 +286,18 @@ static void localObjectApproachChecks() {
               near(herdRoute.path[1],sample[orientation]) && (!reached || near(herdRoute.path.back(),wander)),
               "A ranged wildlife child reaches the clear point only when its final segment clears the herd");
     }
+    for (float x:{9.26f,9.27f}) {
+        const LocalPathPoint start{7.252068f,11.743462f},goal{x,11.743462f};
+        const auto peer=actor(8.810783f,11.982513f,.3f);
+        const auto route=localObjectApproachPath(start,goal,{5,9,13,15},.3f,{peer},
+                                                  {goal[0],goal[1],goal[0],goal[1]},.5f);
+        const auto near=[](LocalPathPoint a,LocalPathPoint b){return std::hypot(a[0]-b[0],a[1]-b[1])<.0001f;};
+        check(route.path.size()==(x==9.26f ? 1u : 2u) && near(route.path[0],{8.210783f,11.382513f}),
+              "A point within half a mover radius of a peer uses the peer's face as its range target");
+        if (x==9.27f)
+            check(near(route.path.back(),{8.8457365f,11.3191986f}),
+                  "Moving the goal beyond the face margin retains the original point-range waypoint");
+    }
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");

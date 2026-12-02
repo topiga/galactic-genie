@@ -109,16 +109,16 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     }
     const bool goalInsideObject=destination && std::any_of(groups[*destination].begin(),groups[*destination].end(),
         [&](size_t i) {return i<bounds.size() && localRectContains(expanded[i],goal);});
+    auto exteriorTarget=target;
+    if (pointTarget && range>0.f) {
+        if (const auto *box=localPointRangeObstacle(goal,moverRadius,bounds))
+            exteriorTarget.bounds=*box;
+    }
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
         if (exits.empty()) return interior;
         // 4abbef compares the closest exterior node with the interior search's partial endpoint.
         const auto *best=interior.partial ? &interior.path.back() : nullptr;
-        auto exteriorTarget=target;
-        if (pointTarget && range>0.f) {
-            if (const auto *box=localPointRangeObstacle(goal,moverRadius,bounds))
-                exteriorTarget.bounds=*box;
-        }
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,nullptr,goalInsideObject);
         if (route.empty()) return interior;
         const auto end=route.back();
@@ -142,7 +142,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     if (goalExits.empty()) return {};
     if (openGoal || buriedApproach) {
         // A hull vertex can reach an open point or the requested object before the stored entry point.
-        const auto *reachableTarget=openGoal && (pointTarget || coversGoal(targetBounds)) ? &target : nullptr;
+        const auto *reachableTarget=openGoal && (pointTarget || coversGoal(targetBounds)) ? &exteriorTarget : nullptr;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},reachableTarget,nullptr,goalExits,nullptr,goalInsideObject);
         // 4ab7f3 also tests the direct segment from the last exterior vertex.
         if (reachableTarget && route.size()>2 && route.back()==goal &&
