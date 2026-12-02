@@ -88,5 +88,23 @@ static void aiResourceKnowledgeGameplayChecks(swgb::Assets &assets) {
     check(game.objectPosition(scout)==std::array<float,2>{13.f,32.f} &&
           !game.targetVisibleForTesting(2,inside) && slots.count(inside) && !slots.count(outside),
           "Only the deposit revealed by the scout's intermediate step enters the economy");
+    reset();
+    load("");
+    game.setInitiallyExploredForTesting(false);
+    const auto movingScout=game.spawnObjectForTesting(1,550,2,29.2f,16.3f);
+    const auto farAnimal=game.spawnObjectForTesting(0,833,0,22.5f,17.5f);
+    const auto nearAnimal=game.spawnObjectForTesting(0,833,0,23.5f,16.5f);
+    game.updateAiGatherersForTesting(2);
+    check(movingScout && farAnimal && nearAnimal && game.issuePointMoveForTesting(movingScout,20.5f,16.8f),
+          "Send the scout past two unseen herd animals in reverse spawn order");
+    for (int tick=0;tick<=12;++tick) {
+        game.update(.075f,{});
+        const auto &known=game.economyForTesting(2).resourceSlots;
+        if (tick==6) check(known.count(nearAnimal) && !known.count(farAnimal),
+                           "The first newly visible animal enters the registry on this crossing");
+        if (tick==12) check(known.count(nearAnimal) && known.count(farAnimal) &&
+                           known.at(nearAnimal).second<known.at(farAnimal).second,
+                           "A later first sight appends to the food list after the earlier crossing");
+    }
     std::puts("PASS: production resource-found discovery, animal exclusion, unknown fog, persistence and SN reevaluation");
 }

@@ -49,6 +49,45 @@ void Game::pruneAiCivilianRoster(int player,AiEconomyState &economy) {
     for(auto &record:economy.economicWorkers)if(record.id>=0 && !aiOwnedObjectAlive(player,record.id))record=AiEconomicWorker{};
 }
 
+std::optional<AiResourceDepotMetric> Game::aiResourceObservationMetric(const Object &o,
+        const AiEconomyState &economy,std::map<int,std::vector<uint8_t>> &regions) const {
+    const auto zone=[&](int restriction,float x,float y)->std::optional<uint8_t> {
+        auto i=regions.find(restriction);
+        if(i==regions.end()) {std::vector<uint8_t> tiles;if(!buildAiMilitaryRegions(restriction,tiles))return std::nullopt;
+            i=regions.emplace(restriction,std::move(tiles)).first;}
+        const int ox=int(float(mapSize_)-y),oy=int(x);
+        if(ox<0 || oy<0 || ox>=mapSize_ || oy>=mapSize_)return std::nullopt;
+        return i->second[size_t(oy)*mapSize_+ox];
+    };
+    std::vector<AiResourceDepot> depots;
+    const auto ownZone=zone(o.unit->terrainRestriction,o.x,o.y);
+    if(o.unit->cls!=25 && !ownZone)return std::nullopt;
+    for(int32_t id:economy.depotIds) {
+        const auto *depot=findObject(uint32_t(id));if(!depot || !depot->unit)continue;
+        const auto at=zone(o.unit->terrainRestriction,depot->x,depot->y);
+        if(o.unit->cls!=25 && !at)return std::nullopt;
+        depots.push_back({id,depot->unit->id,float(mapSize_)-depot->y,depot->x,true,
+            ownZone && at && *ownZone==*at});
+    }
+    return aiResourceDepotMetric(gatherClass(o),float(mapSize_)-o.y,o.x,true,depots);
+}
+
+void Game::registerAiResource(const Object &o,AiEconomyState &economy,const AiResourceDepotMetric &value) {
+    const int bucket=originalResourceBucket(gatherClass(o));
+    const auto known=economy.resourceSlots.find(o.spawnId);
+    auto &resources=economy.resources[size_t(bucket)];
+    if(known==economy.resourceSlots.end()) {
+        economy.resourceSlots.emplace(o.spawnId,std::make_pair(bucket,resources.records.size()));
+        resources.records.push_back(makeAiResourceRecord(int32_t(o.spawnId),float(mapSize_)-o.y,o.x,uint8_t(bucket),value));
+        observeAiResourceMetric(resources,resources.records.back(),value);
+    } else {
+        // shortcut: Re-entry into native sight supplies the original duplicate
+        // observation callback. It never rewrites original remembered byteXY.
+        auto &oldBucket=economy.resources[size_t(known->second.first)];
+        observeAiResourceMetric(oldBucket,oldBucket.records[known->second.second],value);
+    }
+}
+
 void Game::observeMovementSight(const Object &source,int radius) {
     std::vector<size_t> revealed;
     stampSight(source,radius,observedTiles_,&revealed);
@@ -57,18 +96,28 @@ void Game::observeMovementSight(const Object &source,int radius) {
     // exposed by an integrated step before the movement child snaps to its waypoint.
     const auto sourceIndex=size_t(&source-objects_.data());
     const uint16_t bit=uint16_t(1u<<(source.player-1));
+    // The visibility callback visits tiles in original map row/column order.
+    std::sort(revealed.begin(),revealed.end(),[&](size_t a,size_t b) {
+        const auto ax=a%mapSize_, bx=b%mapSize_;
+        return ax==bx ? a>b : ax<bx;
+    });
+    std::map<int,std::vector<uint8_t>> regions;
     for (size_t tile:revealed) {
         const auto remember=[&](uint32_t index) {
             const auto &resource=objects_[index];
-            if (!resource.active || !resource.unit || resource.hidden || resource.garrisonedInId>=0 ||
-                originalResourceBucket(gatherClass(resource))<0) return;
+            if (!resource.active || !resource.unit || resource.hidden || resource.garrisonedInId>=0) return;
             const int x=int(resource.x),y=int(std::ceil(resource.y))-1;
-            if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_ || size_t(y)*mapSize_+x!=tile) return;
+            if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_ || size_t(y)*mapSize_+x!=tile ||
+                originalResourceBucket(gatherClass(resource))<0) return;
             for (size_t player=1;player<aiPlayers_.size();++player) {
                 if (!(sharedSightMask(int(player))&bit)) continue;
                 auto &state=aiPlayers_[player];
-                if (!state.economy.resourceSlots.count(resource.spawnId))
-                    state.economy.firstSightResources.emplace(resource.spawnId,sourceIndex);
+                if (!state.economy.resourceSlots.count(resource.spawnId)) {
+                    const auto metric=aiResourceObservationMetric(resource,state.economy,regions);
+                    if (metric)
+                        registerAiResource(resource,state.economy,*metric);
+                    else state.economy.firstSightResources.emplace(resource.spawnId,sourceIndex);
+                }
                 if (resource.unit->cls==31) state.resourceKnowledge.forestTile(terrain_[tile],true);
             }
         };
@@ -81,27 +130,7 @@ void Game::refreshAiEconomyKnowledge(int player) {
     auto &economy=aiPlayers_[size_t(player)].economy;
     pruneAiCivilianRoster(player,economy);
     std::map<int,std::vector<uint8_t>> regions;
-    const auto zone=[&](int restriction,float x,float y)->std::optional<uint8_t> {
-        auto i=regions.find(restriction);
-        if(i==regions.end()) {std::vector<uint8_t> tiles;if(!buildAiMilitaryRegions(restriction,tiles))return std::nullopt;
-            i=regions.emplace(restriction,std::move(tiles)).first;}
-        const int ox=int(float(mapSize_)-y),oy=int(x);
-        if(ox<0 || oy<0 || ox>=mapSize_ || oy>=mapSize_)return std::nullopt;
-        return i->second[size_t(oy)*mapSize_+ox];
-    };
-    const auto metric=[&](const Object &o)->std::optional<AiResourceDepotMetric> {
-        std::vector<AiResourceDepot> depots;
-        const auto ownZone=zone(o.unit->terrainRestriction,o.x,o.y);
-        if(o.unit->cls!=25 && !ownZone)return std::nullopt;
-        for(int32_t id:economy.depotIds) {
-            const auto *depot=findObject(uint32_t(id));if(!depot || !depot->unit)continue;
-            const auto at=zone(o.unit->terrainRestriction,depot->x,depot->y);
-            if(o.unit->cls!=25 && !at)return std::nullopt;
-            depots.push_back({id,depot->unit->id,float(mapSize_)-depot->y,depot->x,true,
-                ownZone && at && *ownZone==*at});
-        }
-        return aiResourceDepotMetric(gatherClass(o),float(mapSize_)-o.y,o.x,true,depots);
-    };
+    const auto metric=[&](const Object &object) {return aiResourceObservationMetric(object,economy,regions);};
     const auto refresh=[&](int bucket) {
         // Preflight unsupported native region mappings, separately from original missing IDs.
         std::unordered_map<int32_t,AiResourceDepotMetric> values;
@@ -171,20 +200,8 @@ void Game::refreshAiEconomyKnowledge(int player) {
     }
     for (const auto &entry:observations) {
         const Object &o=*entry.object;
-        const int bucket=originalResourceBucket(gatherClass(o));
-        const auto known=economy.resourceSlots.find(o.spawnId);
         const auto value=metric(o);if(!value) {currentlyVisible.erase(o.spawnId);continue;}
-        auto &resources=economy.resources[size_t(bucket)];
-        if(known==economy.resourceSlots.end()) {
-            economy.resourceSlots.emplace(o.spawnId,std::make_pair(bucket,resources.records.size()));
-            resources.records.push_back(makeAiResourceRecord(int32_t(o.spawnId),float(mapSize_)-o.y,o.x,uint8_t(bucket),*value));
-            observeAiResourceMetric(resources,resources.records.back(),*value);
-        } else {
-            // shortcut: Re-entry into native sight supplies the original duplicate
-            // observation callback. It never rewrites original remembered byteXY.
-            auto &oldBucket=economy.resources[size_t(known->second.first)];
-            observeAiResourceMetric(oldBucket,oldBucket.records[known->second.second],*value);
-        }
+        registerAiResource(o,economy,*value);
     }
     economy.firstSightResources.clear();
     economy.visibleResources=std::move(currentlyVisible);

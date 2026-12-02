@@ -1872,6 +1872,9 @@ private:
     int prepareAiBuildSearch(AiBuildSearch&,int player,const dat::Unit&,float &x,float &y,std::string *reason);
     int chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &x,float &y,std::string *reason=nullptr,
                                       AiBuildSearch *search=nullptr,uint32_t start=0,uint32_t budget=0);
+    std::optional<AiResourceDepotMetric> aiResourceObservationMetric(const Object &resource,
+        const AiEconomyState &economy,std::map<int,std::vector<uint8_t>> &regions) const;
+    void registerAiResource(const Object &resource,AiEconomyState &economy,const AiResourceDepotMetric &metric);
     void refreshAiEconomyKnowledge(int player);
     void updateAiKnownObjects(int player);
     void removeAiEconomicWorker(int player,int32_t id);
