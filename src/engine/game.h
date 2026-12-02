@@ -1147,6 +1147,7 @@ private:
         uint32_t gatherPrimaryReference = 0;
         uint32_t gatherSecondaryReference = 0;
         uint32_t gatherChildReference = 0;
+        uint32_t gatherPursuitReference = 0;
         uint8_t taskReferences = 0;
         uint8_t updateList = 0; // actual membership: primary, sleep, auxiliary
         bool buildingFrozen = false;
@@ -1397,6 +1398,7 @@ private:
     void setBuildingFrozen(Object &object, bool frozen);
     void setTaskReference(uint32_t &slot, uint32_t target);
     void setAttackTarget(Object &source, uint32_t target);
+    void setGatherChildTarget(Object &worker, uint32_t target);
     void setGatherTarget(Object &worker, uint32_t target);
     void setDropOffTarget(Object &worker, uint32_t target);
     Object *addObject(const dat::Unit *unit, int player, float x, float y, float facing,

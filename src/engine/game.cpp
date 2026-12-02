@@ -2239,9 +2239,14 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
     setTaskReference(source.attackTargetId,target);
 }
 
+void Game::setGatherChildTarget(Object &worker, uint32_t target) {
+    if (worker.gatherChildReference!=target || !target) setTaskReference(worker.gatherPursuitReference,0);
+    setTaskReference(worker.gatherChildReference,target);
+}
+
 void Game::setGatherTarget(Object &worker, uint32_t target) {
     if (worker.gatherPrimaryReference != target) {
-        setTaskReference(worker.gatherChildReference,0);
+        setGatherChildTarget(worker,0);
         worker.retainedGatherGraphic=-1;
     }
     setTaskReference(worker.gatherPrimaryReference,target);
@@ -2249,7 +2254,7 @@ void Game::setGatherTarget(Object &worker, uint32_t target) {
 }
 
 void Game::setDropOffTarget(Object &worker, uint32_t target) {
-    if (worker.gatherSecondaryReference != target) setTaskReference(worker.gatherChildReference,0);
+    if (worker.gatherSecondaryReference != target) setGatherChildTarget(worker,0);
     setTaskReference(worker.gatherSecondaryReference,target);
     worker.dropOffTargetId = target;
 }
@@ -7260,7 +7265,7 @@ void Game::clearUnitCommandOrder(
     unit.tacticalMovement.cancel();
     unit.exploration.reset();
     unit.explorationChild.cancel();
-    setTaskReference(unit.gatherChildReference,0);
+    setGatherChildTarget(unit,0);
     if (!preserveGather) {
         setGatherTarget(unit,0);
         setDropOffTarget(unit,0);
@@ -9292,7 +9297,7 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.state=State::Idle;
         worker.resourcePreparationState=kGatherFailedOrder;
         worker.retainedGatherGraphic=-1;
-        setTaskReference(worker.gatherChildReference,0);
+        setGatherChildTarget(worker,0);
         resetObjectGraphicAnimation(worker,objectGraphic(worker,*worker.unit));
         return;
     }
@@ -9322,6 +9327,7 @@ void Game::updateGathering(Object &worker, float dt) {
     const auto &role = workerRolePrototype(worker, *gatherer);
     const auto finishAttackChild = [&] {
         // The completed attack restores its saved standing sprite (40191c).
+        setTaskReference(worker.gatherPursuitReference,0);
         worker.resourcePreparationState = kPostFellingMovePending;
         if (role.unit.attackGraphic != role.unit.standingGraphic[0])
             resetObjectGraphicAnimation(worker, role.unit.standingGraphic[0]);
@@ -9336,7 +9342,7 @@ void Game::updateGathering(Object &worker, float dt) {
             setGatherTarget(worker, carcass->spawnId);
             if (slaughtered) {
                 worker.resourceWorkTargetId = carcass->spawnId;
-                setTaskReference(worker.gatherChildReference,carcass->spawnId);
+                setGatherChildTarget(worker,carcass->spawnId);
                 finishAttackChild();
                 return;
             }
@@ -9350,7 +9356,7 @@ void Game::updateGathering(Object &worker, float dt) {
         auto *depot=nearestDropSite(worker,*gatherer);
         if (!depot) return false;
         setDropOffTarget(worker,depot->spawnId);
-        setTaskReference(worker.gatherChildReference,depot->spawnId);
+        setGatherChildTarget(worker,depot->spawnId);
         worker.resourcePreparationState=kGatherDeliveryApproach;
         worker.manualDropOff=true;
         return true;
@@ -9415,12 +9421,12 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         if (!withinInteractionRange(
                 worker, *dropSite, 0.35f)) {
-            setTaskReference(worker.gatherChildReference,dropSite->spawnId);
+            setGatherChildTarget(worker,dropSite->spawnId);
             approach(worker, *dropSite, 0.25f);
             return;
         }
         const int deliveryGraphic=objectGraphic(worker,*worker.unit);
-        setTaskReference(worker.gatherChildReference,0);
+        setGatherChildTarget(worker,0);
         depositAt(worker, *dropSite);
         if (const dat::Task *task =
                 gatherTask(worker, *gatherer))
@@ -9438,7 +9444,7 @@ void Game::updateGathering(Object &worker, float dt) {
             });
         if (resource && isGatherable(*resource) && (gatherDelivery || resource->resourceDeathState == 3) &&
             resource->garrisonedInId < 0 && returnTask && returnTask->actionType == 110 && !transportZoneGate) {
-            setTaskReference(worker.gatherChildReference, resource->spawnId);
+            setGatherChildTarget(worker, resource->spawnId);
             worker.resourcePreparationState = gatherDelivery ? kGatherReturnPending : 4;
             // 4083d0 completes an object move during construction at contact.
             if (gatherDelivery && objectEdgeDistance(worker,*resource)<=.01f) {
@@ -9452,7 +9458,7 @@ void Game::updateGathering(Object &worker, float dt) {
         if (gatherDelivery && (!resource || !isGatherable(*resource))) {
             if (auto *next=replacementGatherTarget(worker,*dropSite)) {
                 setGatherTarget(worker,next->spawnId);
-                setTaskReference(worker.gatherChildReference,next->spawnId);
+                setGatherChildTarget(worker,next->spawnId);
                 worker.resourcePreparationState=0;
                 worker.retainedGatherGraphic=deliveryGraphic;
                 return;
@@ -9504,7 +9510,7 @@ void Game::updateGathering(Object &worker, float dt) {
         if (!worker.gatherPrimaryReference) {
             setGatherTarget(worker,resource->spawnId);
             worker.retainedGatherGraphic=incomingGatherGraphic;
-            setTaskReference(worker.gatherChildReference,resource->spawnId);
+            setGatherChildTarget(worker,resource->spawnId);
         }
         if (task && beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange)) return;
         worker.resourcePreparationState=4;
@@ -9526,7 +9532,7 @@ void Game::updateGathering(Object &worker, float dt) {
         gatherer->projectileUnitId==-1 && role.unit.maxRange==0.f &&
         !withinInteractionRange(worker,*resource,std::max(.25f,task->workRange)) &&
         beginLivestockApproach(worker,*resource,0.f)) {
-        setTaskReference(worker.gatherChildReference,resource->spawnId);
+        setGatherChildTarget(worker,resource->spawnId);
         worker.resourcePreparationState=kNeutralLivestockPursuit;
         return;
     }
@@ -9545,7 +9551,7 @@ void Game::updateGathering(Object &worker, float dt) {
         if (!moving || worker.herdWaitPosition == position) {
             worker.resourcePreparationState = 12;
             worker.workAttack.actionState = 4;
-            setTaskReference(worker.gatherChildReference,resource->spawnId);
+            setGatherChildTarget(worker,resource->spawnId);
         } else {
             if (objectEdgeDistance(worker,*resource)>livestockContact) {
                 // The pursuit child installs its walking sprite on its own update.
@@ -9626,7 +9632,7 @@ void Game::updateGathering(Object &worker, float dt) {
         else if (!ownedLivestock && !(livestockCarcass && worker.resourcePreparationState == 4))
             worker.resourcePreparationState = 0;
         worker.initialFrame = 0;
-        setTaskReference(worker.gatherChildReference,resource->spawnId);
+        setGatherChildTarget(worker,resource->spawnId);
         if (worker.approachRetry > 0.0f) return;
         if (resource->felled && resource->unit->cls==31 && task && task->actionType==110 &&
             worker.state!=State::Walk &&
@@ -9640,6 +9646,7 @@ void Game::updateGathering(Object &worker, float dt) {
             task && task->actionType == 110 && gatherClass(*resource) == 31 && !resource->felled &&
             gatherer->projectileUnitId == -1 && role.unit.maxRange == 0.f) {
             // A standing tree is approached by the melee attack child, along the ray to its footprint.
+            setTaskReference(worker.gatherPursuitReference,resource->spawnId);
             const float dx = worker.x - resource->x, dy = worker.y - resource->y;
             const float halfX = worker.unit->collisionSize[0] + resource->unit->collisionSize[0];
             const float halfY = worker.unit->collisionSize[1] + resource->unit->collisionSize[1];
@@ -9683,7 +9690,10 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         if (meleeSlaughter && worker.resourcePreparationState==12 && worker.workAttack.actionState==4 &&
             (worker.state!=State::Walk || worker.pathGoalId!=resource->spawnId)) {
-            if (beginLivestockApproach(worker,*resource,0.f)) return;
+            if (beginLivestockApproach(worker,*resource,0.f)) {
+                setTaskReference(worker.gatherPursuitReference,resource->spawnId);
+                return;
+            }
         }
         if (!approach(worker, *resource, workRange) && task && task->actionType == 110 &&
             gatherClass(*resource) == 31 && resource->resourceDeathState < 3) {
@@ -9705,7 +9715,7 @@ void Game::updateGathering(Object &worker, float dt) {
         // consumes that completion on the following update before issuing the attack.
         if (worker.resourcePreparationState==0 && worker.gatherOrderIssuedAt==gameTime_) {
             worker.resourcePreparationState=4;
-            setTaskReference(worker.gatherChildReference,resource->spawnId);
+            setGatherChildTarget(worker,resource->spawnId);
             return;
         }
         // Original 56ab42 skips the upper distance limit once this action has entered the herd wait.
@@ -9713,7 +9723,7 @@ void Game::updateGathering(Object &worker, float dt) {
             // The movement child reports arrival before the parent enters its herd wait (56b4e9).
             if (worker.resourcePreparationState != 4) {
                 worker.resourcePreparationState = 4;
-                setTaskReference(worker.gatherChildReference,resource->spawnId);
+                setGatherChildTarget(worker,resource->spawnId);
                 return;
             }
             if (!worker.herdWaitPosition && !livestockMoving()) {
@@ -9727,7 +9737,7 @@ void Game::updateGathering(Object &worker, float dt) {
             worker.resourcePreparationState = completedHerdApproach ? kLivestockAttackPending : 12;
             worker.workAttack.actionState = 4;
         }
-        setTaskReference(worker.gatherChildReference,worker.resourcePreparationState == 10 ? 0 : resource->spawnId);
+        setGatherChildTarget(worker,worker.resourcePreparationState == 10 ? 0 : resource->spawnId);
         return;
     }
     const bool completedResourceApproach = worker.resourcePreparationState == 0 &&
@@ -9753,7 +9763,7 @@ void Game::updateGathering(Object &worker, float dt) {
         if (!immediateChild) return;
     }
     if (worker.resourcePreparationState != 12 && worker.resourcePreparationState != 4)
-        setTaskReference(worker.gatherChildReference,0);
+        setGatherChildTarget(worker,0);
     const bool farming =
         resource->unit->cls == 7;
     if (!farming) {
@@ -9878,7 +9888,7 @@ void Game::updateGathering(Object &worker, float dt) {
         if (worker.resourcePreparationState == 4 ||
             (completedResourceApproach && resource->resourceDeathState == 3)) {
             const int previous=followingResource ? incomingGatherGraphic : objectGraphic(worker,*worker.unit);
-            setTaskReference(worker.gatherChildReference,0);
+            setGatherChildTarget(worker,0);
             worker.resourcePreparationState = 6;
             if (followingResource || (!startingPostFellingMove && resource->felled && resource->unit->cls==31)) {
                 const int travel=objectGraphic(worker,*worker.unit);
@@ -9916,8 +9926,9 @@ void Game::updateGathering(Object &worker, float dt) {
                 }
                 if (worker.resourcePreparationState != 12 || (meleeSlaughter && worker.workAttack.actionState == 4)) {
                     // shortcut: In-range task entry uses the verified state7 boundary; initial action setup remains native.
+                    setTaskReference(worker.gatherPursuitReference,0);
                     initializeGenieWorkAttackAtState7(config, worker.workAttack);
-                    setTaskReference(worker.gatherChildReference,resource->spawnId);
+                    setGatherChildTarget(worker,resource->spawnId);
                     worker.resourcePreparationState = 12;
                     worker.animTime = 0.f;
                     worker.initialFrame = 0;
@@ -9947,9 +9958,9 @@ void Game::updateGathering(Object &worker, float dt) {
             }
             // Completed attack -> movement -> facing -> gather; entering7 does no work.
             if (worker.resourcePreparationState == 12) {
-                setTaskReference(worker.gatherChildReference,0);
+                setGatherChildTarget(worker,0);
                 // Original state4 constructs a movement child even when already beside the tree.
-                setTaskReference(worker.gatherChildReference,resource->spawnId);
+                setGatherChildTarget(worker,resource->spawnId);
                 finishAttackChild();
                 return;
             }

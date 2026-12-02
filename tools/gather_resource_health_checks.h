@@ -77,6 +77,17 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The attack child installs its walking graphic before moving");
         game.update(.075f,{});
         check(game.objectPosition(hunter)!=start,"The first pursuit step follows installation");
+        check(game.objectTaskReferencesForTesting(animal)==3,
+              "The gather, attack and pursuit actions each hold the living animal");
+        for (int tick=0;tick<60 && game.objectGraphicForTesting(hunter)!=7035;++tick) game.update(.075f,{});
+        check(game.objectGraphicForTesting(hunter)==7035 && game.objectTaskReferencesForTesting(animal)==2,
+              "The attack releases its pursuit reference before the first strike");
+        const auto tree=game.spawnObjectForTesting(0,350,0,20.f,24.f);
+        const auto cutter=game.spawnObjectForTesting(1,293,1,18.f,24.f);
+        check(game.queueAiGatherForTesting(cutter,tree),"Assign a living tree outside contact range");
+        for(int tick=0;tick<8 && game.objectTaskReferencesForTesting(tree)!=3;++tick) game.update(.075f,{});
+        check(game.objectTaskReferencesForTesting(tree)==3 && game.stopUnitForTesting(cutter) &&
+              game.objectTaskReferencesForTesting(tree)==0,"Stopping a felling approach releases all three actions");
     }
     {
         check(game.initScenario(scenario,&error),error.c_str());
