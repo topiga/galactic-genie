@@ -73,11 +73,18 @@ inline bool clearSegment(const Point &a, const Point &b, const std::vector<Rect>
 
 namespace swgb {
 
+struct LocalSearchWindow {
+    LocalPathRect bounds;
+    int mapSize;
+    bool clipped=false;
+};
+
 inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, LocalPathPoint goal,
         float moverRadius, const std::vector<LocalPathRect> &bounds,
         const std::vector<local_exterior::Polygon> &polygons,
         const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr,
-        bool allowPartial=false, const std::vector<std::vector<LocalPathPoint>> &goalExits={}) {
+        bool allowPartial=false, const std::vector<std::vector<LocalPathPoint>> &goalExits={},
+        LocalSearchWindow *window=nullptr) {
     using namespace local_exterior;
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
     struct Candidate {
@@ -142,6 +149,15 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             if (current.walked > cost) continue;
             // A* has finalized this vertex. Subsequent contacts cannot improve its cost.
             cost = -1;
+        }
+        if (window) {
+            const auto [x,y]=current.pos;
+            if (x<moverRadius || y<moverRadius || x>window->mapSize-moverRadius || y>window->mapSize-moverRadius) continue;
+            const auto &b=window->bounds;
+            if (x<b[0] || y<b[1] || x>b[2] || y>b[3]) {
+                window->clipped=true;
+                return {};
+            }
         }
         considerPartial(index);
         const Contact hit = firstContact(current.pos, goal, polygons);

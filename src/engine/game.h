@@ -1469,6 +1469,7 @@ private:
     bool issueExplore(Object &object,float x,float y,bool force);
     void beginExploreMovement(Object &object, float x, float y);
     std::array<float,2> exploreMovementEndpoint(Object &object,float x,float y);
+    std::vector<std::array<float,2>> expandedExplorePocket(const Object &object,float x,float y) const;
     LocalPocketSearch searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach = false) const;
     std::unordered_set<int> occupiedPathTiles(const Object &mover, const Object *target=nullptr) const;
     bool finishBlockedExploreApproach(Object &object);

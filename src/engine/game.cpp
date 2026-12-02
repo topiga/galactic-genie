@@ -15034,6 +15034,28 @@ LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y
     return result;
 }
 
+// 4aaa20 retries the local search when an exterior node falls outside the first tile window.
+std::vector<std::array<float,2>> Game::expandedExplorePocket(const Object &object,float x,float y) const {
+    const LocalPathPoint start{mapSize_-object.y,object.x},goal{mapSize_-y,x};
+    auto tiles=localPathTiles(start,goal,mapSize_);
+    const float radius=object.unit->collisionSize[0];
+    const auto limits=[&]() -> LocalPathRect {
+        return {tiles[0]+radius,tiles[1]+radius,tiles[2]+1-radius,tiles[3]+1-radius};
+    };
+    auto bounds=localObstacleBounds(object,tiles,false);
+    LocalSearchWindow window{limits(),mapSize_};
+    localExteriorSearch(start,goal,radius,bounds,local_exterior::buildHulls(bounds,radius),{},nullptr,true,{},&window);
+    if (!window.clipped) return {};
+    tiles={std::max(0,tiles[0]-2),std::max(0,tiles[1]-2),
+           std::min(mapSize_-1,tiles[2]+2),std::min(mapSize_-1,tiles[3]+2)};
+    if ((tiles[2]-tiles[0])*(tiles[3]-tiles[1])>100) return {};
+    bounds=localObstacleBounds(object,tiles,false);
+    auto result=localObjectApproachPath(start,goal,limits(),radius,bounds,{goal[0],goal[1],goal[0],goal[1]});
+    if (!result.partial) return {};
+    for (auto &point:result.path) point={point[1],mapSize_-point[0]};
+    return result.path;
+}
+
 // At a clipped coarse endpoint, 4abe40 starts a local search around the requested
 // point before the movement controller spends another timed retry.
 bool Game::finishBlockedExploreApproach(Object &object) {
@@ -15087,6 +15109,7 @@ bool Game::finishBlockedExploreApproach(Object &object) {
         if (contact) bestPath.push_back(*contact);
         else if (ringBlocked) {
             bestPath=searchExplorePocket(object,x,y).path;
+            if (bestPath.empty()) bestPath=expandedExplorePocket(object,x,y);
             partial=true;
         }
         if (bestPath.empty()) return false;

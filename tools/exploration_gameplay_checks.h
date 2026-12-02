@@ -794,6 +794,26 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(edge.objectPosition(scout)==goal,"The scout reaches the goal without an extra corner waypoint");
     }
+    {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
+        // The narrow edge of this grove lies outside the first search window.
+        constexpr std::string_view grove[]{"......#..","......#..","......##.",".......#.","........#",
+            "....#####","#########","#########","#########","#########","#########","#########",
+            "#####..#.","#########","#########","#########"};
+        for (size_t y=0;y<std::size(grove);++y) for (size_t x=0;x<grove[y].size();++x)
+            if (grove[y][x]=='#') forest.spawnObjectForTesting(0,217,0,16.5f+y,64.f-(18.5f+x));
+        const auto scout=forest.spawnObjectForTesting(1,550,1,20.5f,41.5f);
+        check(forest.issueExploreForTesting(scout,24,42,true),"Start exploration into the grove");
+        bool corner=false,arrived=false;
+        for (int tick=0;tick<150 && !arrived && forest.explorationChildStatusForTesting(scout)==0;++tick) {
+            forest.update(.075f,{});
+            const auto p=forest.objectPosition(scout);
+            corner|=p==std::array<float,2>{20.75f,42.25f};
+            arrived=corner && p==std::array<float,2>{21.75f,42.25f};
+        }
+        check(arrived,"The expanded search follows both forest corners before waiting");
+    }
     struct ForestApproach { bool transposed,fromCoarseStart; uint8_t elevation; };
     for (auto [transposed,fromCoarseStart,elevation] :
          {ForestApproach{false,false,0},{true,false,0},{false,true,0},{false,true,6}}) {
