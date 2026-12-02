@@ -3336,7 +3336,14 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
         (!covered || mover.pathIndex+1==mover.path.size())) return false;
     std::vector<std::array<float,2>> route;
     const bool clearPoint=localRectSegmentClear(to,to,bounds,mover.unit->collisionSize[0]*.5f);
-    if (!action.present || covered || clearPoint)
+    if (action.present && clearPoint) {
+        const LocalPathPoint start{mapSize_-from[1],from[0]},goal{mapSize_-to[1],to[0]};
+        const auto obstacles=localObstacleBounds(mover,localPathTiles(start,goal,mapSize_),true,0.f,
+                                                nullptr,nullptr,{uint32_t(&peer-objects_.data())});
+        if (const auto side=localSingleObstacleBypass(start,goal,mover.unit->collisionSize[0],obstacles))
+            route={{(*side)[1],mapSize_-(*side)[0]},to};
+    }
+    if (route.empty() && (!action.present || covered || clearPoint))
         route=localContactPath(mover,from,to,covered ? &peer : nullptr,action.present ? action.range : 0.f,
                                {uint32_t(&peer-objects_.data())},nullptr);
     if (route.empty() && action.present) {

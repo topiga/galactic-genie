@@ -183,6 +183,29 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         swgb::Game field(assets);
         std::string error;
         check(field.initScenario(clearing,&error),error.c_str());
+        const auto walker=field.spawnObjectForTesting(0,1249,0,10.5f,20.5f);
+        const auto peer=field.spawnObjectForTesting(0,1249,0,11.69f,19.65f);
+        check(field.queueTacticalMoveForTesting(walker,12.5f,18.5f,.5f),"Start a diagonal wildlife route");
+        for (int tick=0;tick<6 && field.tacticalMovementStateForTesting(walker)!=4;++tick)
+            field.update(.075f,{});
+        check(field.restoreMovementRouteForTesting(walker,12.5f,18.5f,{{12.5f,18.5f}}) &&
+              field.issuePointMoveForTesting(peer,10.1f,19.65f),"Move a peer across the wildlife route");
+        bool firstTurn=false,secondTurn=false;
+        for (int tick=0;tick<23;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker) {
+                if (tick==1) firstTurn=std::hypot(m.waypointX-10.6225f,m.waypointY-18.65f)<.001f;
+                if (tick==22) secondTurn=std::hypot(m.waypointX-11.13319f,m.waypointY-18.28089f)<.001f;
+            }
+        }
+        check(firstTurn && secondTurn,"A single moving blocker changes the bypass with the approach angle");
+    }
+    {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
         const auto peer=field.spawnObjectForTesting(0,1249,0,8.8689f,21.f);
         const auto walker=field.spawnObjectForTesting(0,1249,0,6.45f,19.63216f);
         check(field.queueTacticalMoveForTesting(walker,9.5f,20.5f,.5f),"Start wildlife returning home");
