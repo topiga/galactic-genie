@@ -11851,3 +11851,16 @@ and accepts (100,57). In a controlled replay, changing only the selector’s
 incoming CRT to the Windows value reproduces the rejection at (99,50),
 the fallback to (30,30), and the order at 103.466 seconds. The production
 simulation still needs to generate that incoming state naturally.
+
+| Arid match | Clone Campaigns | Native 1c40b09 |
+| --- | --- | --- |
+| Seed 2 | P3 at 1:05:10.134 | P2 at 1:35:44.879 |
+| Seed 4 | P3 at 1:02:23.103 | P3 at 1:55:46.087 |
+
+On seed 2, native P3 now captures both Banthas at 6:35.604, the same owner
+as the original and 70.293 seconds later. The first different RNG pair is
+at 264.829 seconds. The 19th P2 scout order still matches. Seed 4 retains
+the first 24 P2 scout orders and the first 21 P3 orders. P2’s 25th native
+order arrives at 1:58.704 and targets (101,57). The selector control above
+covers 18b8894. These longer match runs reuse the final Windows AI budget
+after each original victory.
