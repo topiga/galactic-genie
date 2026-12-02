@@ -662,6 +662,15 @@
     std::sort(firstMove.begin(), firstMove.end());
     check(firstMove[0] > 1 && firstMove[0] == firstMove[2] && firstMove[3] == firstMove[0] + 1,
           "Three long herd paths start together and the fourth resumes on the next owner update");
+    const auto movingAnimal=1u;
+    const auto lastStep=game.objectPosition(movingAnimal);
+    check(game.damageObjectForTesting(movingAnimal,100),"Slaughter an animal while its herd is walking home");
+    game.update(.075f,{});
+    const auto restingPosition=game.objectPosition(movingAnimal);
+    check(std::abs(std::hypot(restingPosition[0]-lastStep[0],restingPosition[1]-lastStep[1])-.0525f)<.0001f,
+          "The dying herd animal finishes its admitted step on Gaia's next update");
+    game.update(.075f,{});
+    check(game.objectPosition(movingAnimal)==restingPosition,"The herd carcass stays at the end of the last step");
     scenario.units.clear();
     check(game.initScenario(scenario, &error), error.c_str());
     check(game.loadAiSourceForTesting(2,"herd-bend","",{},&error),error.c_str());

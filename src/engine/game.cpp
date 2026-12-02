@@ -19983,6 +19983,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (o.resourceDeathState == 2) {
                 // Its owner commits the admitted displacement before retiring the dying animal's action.
                 if (o.herdMove==Object::HerdMove::DepotPrediction) integrateSharedDepotStep(o,dt);
+                else if (o.herdMove==Object::HerdMove::Following && o.state==State::Walk &&
+                         o.herdDepotMotion && o.movingObstruction &&
+                         !o.waypointYieldTo && o.pathIndex<o.path.size()) {
+                    auto &motion=*o.herdDepotMotion;
+                    motion.advance(modifiedUnitAttribute(o,5,o.unit->speed)*dt,dt*o.unit->maxMovingYawPerSecond);
+                    setMovementPosition(o,motion.position[1],mapSize_-motion.position[0]);
+                }
                 clearUnitCommandOrder(o);
                 o.path.clear();
                 o.moveGoalActive = false;
