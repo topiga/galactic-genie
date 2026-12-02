@@ -441,6 +441,33 @@
               std::abs(position[0]-84.411011f)<.00001f,
               "A direct depot approach preserves the original heading and physical position across sixty steps");
     }
+    {
+        swgb::Scenario flat;
+        flat.map.width=flat.map.height=120;
+        flat.map.tiles.resize(120*120);
+        flat.playerSlotCount=2;
+        flat.civilizations.fill(1);
+        flat.players[0].active=flat.players[0].human=true;
+        flat.players[1].active=true;
+        flat.players[0].civilization=flat.players[1].civilization=1;
+        swgb::ScenarioUnit animal{};
+        animal.unitId=833;
+        animal.spawnId=1;
+        animal.state=2;
+        animal.x=107.5f;
+        animal.y=88.9f;
+        flat.units={animal};
+        flat.nextUnitId=2;
+        swgb::Game herd(assets);
+        check(herd.initScenario(flat,&error),error.c_str());
+        check(herd.loadAiSourceForTesting(2,"depot-clock","",{},&error),error.c_str());
+        herd.spawnObjectForTesting(1,109,2,80,14);
+        herd.spawnObjectForTesting(1,550,2,90.5f,12.5f);
+        for (int tick=0;tick<136;++tick) herd.update(.075f,{});
+        const auto clock=herd.idleRandomFieldsForTesting(animal.spawnId);
+        check(clock[0]==9900 && clock[1]==1127,
+              "The return-home child draws its standing animation before the coincident ActorAI timer");
+    }
     // Original flat 32x32 searches to a Command Center at (14,10), in original axes.
     {
         auto routes=scenario;

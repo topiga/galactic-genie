@@ -19655,6 +19655,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.herdMove = HerdMove::Install;
             }
         }
+        // 444da0 advances the herd's movement child and standing sprite before its ActorAI timers.
+        const bool followingHerd=!preparingHerd && !tacticalAtStart && o.herdMove==HerdMove::Following;
+        if (followingHerd) {
+            const bool walking=o.state==State::Walk && o.pathGoalClearance==0;
+            const int previous=walking ? objectGraphic(o,*o.unit) : -1;
+            updateMovement(o);
+            if (o.herdMove==HerdMove::Following && o.state!=State::Walk) {
+                o.herdMove=walking ? HerdMove::AtDepot : HerdMove::None;
+                const int standing=objectGraphic(o,*o.unit);
+                if (walking && standing!=previous) resetObjectGraphicAnimation(o,standing);
+            }
+        }
         if (o.exploration && o.explorationChild.present &&
             o.explorationChild.status != GenieMovementStatus::Active) {
             const bool wasWalking = o.state == State::Walk;
@@ -19852,7 +19864,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             updateAttack(o, dt, scheduledScan);
         }
         if (!o.active) return false;
-        if (preparingHerd || tacticalAtStart) return false;
+        if (preparingHerd || followingHerd || tacticalAtStart) return false;
         if (o.explorationChild.present && o.explorationRetryWait>0.f) {
             // 4a4818 retries on the frame the timer crosses zero; overshoot is discarded.
             o.explorationRetryWait=std::max(0.f,o.explorationRetryWait-dt);
@@ -19918,7 +19930,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
         const bool exploring = o.state == State::Walk && o.explorationChild.present;
-        const bool herdWalking=o.state==State::Walk && o.herdMove==HerdMove::Following && o.pathGoalClearance==0;
         const bool attackPursuit=o.resourcePreparationState==12 && o.workAttack.actionState==4;
         const auto *livestock=o.state==State::Walk &&
             (attackPursuit || o.resourcePreparationState==4 || o.resourcePreparationState==kLivestockRepathPending) &&
@@ -19932,7 +19943,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             (o.resourcePreparationState==kFellingDirectApproach || o.resourcePreparationState==kFellingCornerApproach ||
              o.resourcePreparationState==kFellingLocalApproach ||
              o.resourcePreparationState==kCarcassRegionApproach || o.resourcePreparationState==kGatherReturnApproach);
-        const int walkingGraphic = (approachingFoundation || herdWalking || gatherWalk) ? objectGraphic(o,*o.unit) : -1;
+        const int walkingGraphic = (approachingFoundation || gatherWalk) ? objectGraphic(o,*o.unit) : -1;
         const bool neutralPursuit=o.resourcePreparationState==kNeutralLivestockPursuit;
         const bool predatorPursuit=o.player==0 && o.unit->cls==5 && o.attackAutomatic &&
             o.attackChildReference && o.state==State::Walk;
@@ -20001,11 +20012,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool arrived = foundation && withinInteractionRange(o,*foundation,o.pathGoalClearance,0.f);
             const int standingGraphic = objectGraphic(o,*o.unit);
             if (arrived && standingGraphic != walkingGraphic) resetObjectGraphicAnimation(o,standingGraphic);
-        }
-        if (o.herdMove == HerdMove::Following && o.state != State::Walk) {
-            o.herdMove = herdWalking ? HerdMove::AtDepot : HerdMove::None;
-            const int standing=objectGraphic(o,*o.unit);
-            if (herdWalking && walkingGraphic!=standing) resetObjectGraphicAnimation(o,standing);
         }
         return finished;
     };
