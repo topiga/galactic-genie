@@ -1123,6 +1123,8 @@ private:
         float flashTime = 0;
         float gateOpenAmount = 0;
         float gateCloseTimer = 0;
+        enum class PredatorSnapshot : uint8_t { Current, Refresh, AwaitOwner };
+        PredatorSnapshot predatorSnapshot = PredatorSnapshot::Current;
         uint32_t attackChildReference = 0;
         uint32_t gatherPrimaryReference = 0;
         uint32_t gatherSecondaryReference = 0;

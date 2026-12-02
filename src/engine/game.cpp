@@ -2231,7 +2231,10 @@ void Game::setTaskReference(uint32_t &slot, uint32_t target) {
 }
 
 void Game::setAttackTarget(Object &source, uint32_t target) {
-    if (source.attackTargetId != target) setTaskReference(source.attackChildReference,0);
+    if (source.attackTargetId != target) {
+        setTaskReference(source.attackChildReference,0);
+        source.predatorSnapshot=Object::PredatorSnapshot::Current;
+    }
     setTaskReference(source.attackTargetId,target);
 }
 
@@ -19730,7 +19733,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (o.idleAcquisition.secondaryThreshold) {
                 // Workers override the base callback. Explore (705/605) polls while its child walks.
                 const bool secondary = player ? (idle || herdApproach || o.exploration) && !isWorker(o) :
-                    (idle || (wildlife && o.tacticalMovement.present)) &&
+                    (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
                 if (secondary)
@@ -19958,19 +19961,27 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool finished = updateMovement(o,livestock!=nullptr || neutralPursuit);
         if (predatorPursuit) {
             const Object *target=findObject(o.attackChildReference);
-            // 40875b sends event 508 when the target leaves its half-tile
-            // snapshot. 5b2920 drops class 47 and targets outside sight.
-            if (target && (std::abs(o.targetX-target->x)>.5f || std::abs(o.targetY-target->y)>.5f)) {
-                const bool stop=target->unit->cls==47 || objectEdgeDistance(o,*target)>o.unit->lineOfSight;
-                if (stop) {
-                    finishAttack(o,false);
-                    o.pathGoalId=0;
-                    resetObjectGraphicAnimation(o,objectGraphic(o,*o.unit));
-                    // The owner forwards event 508 through the 5d2fda RNG wrapper.
-                    legacyRandomState_=genieRandomDraw(legacyRandomState_);
-                } else {
-                    o.state=State::Idle;
-                    o.path.clear();
+            if (target) {
+                using Snapshot=Object::PredatorSnapshot;
+                if (o.predatorSnapshot==Snapshot::Refresh) {
+                    // Child state 3 installs the updated route after integrating the previous heading.
+                    beginTargetApproach(o,*target,0.f);
+                    o.predatorSnapshot=Snapshot::AwaitOwner;
+                } else if (std::abs(o.targetX-target->x)>.5f || std::abs(o.targetY-target->y)>.5f) {
+                    o.predatorSnapshot=Snapshot::Refresh;
+                }
+                // 40875b queues 508. ActorAI drains it on its owner's turn (419806/5b2920).
+                if (o.predatorSnapshot!=Snapshot::Current && actorOwnerSchedule_.selected==uint32_t(o.player)) {
+                    o.predatorSnapshot=Snapshot::Current;
+                    if (target->unit->cls==47 || objectEdgeDistance(o,*target)>o.unit->lineOfSight) {
+                        finishAttack(o,false);
+                        o.pathGoalId=0;
+                        resetObjectGraphicAnimation(o,objectGraphic(o,*o.unit));
+                        legacyRandomState_=genieRandomDraw(legacyRandomState_);
+                    } else {
+                        o.state=State::Idle;
+                        o.path.clear();
+                    }
                 }
             }
         }

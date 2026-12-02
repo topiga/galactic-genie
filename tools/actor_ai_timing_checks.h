@@ -448,7 +448,7 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     }
     // 40875b sends the predator a moving-target notification on the first
     // update where either target coordinate differs by more than half a tile.
-    for (int prey : {550,83}) {
+    for (int prey : {550,83}) for (int offset:{0,1}) {
         auto predator=troop; predator.unitId=1251; predator.spawnId=2; predator.player=0;
         predator.x=10.5f; predator.y=10.5f;
         auto target=predator; target.unitId=prey; target.spawnId=1; target.player=1; target.x+=2.f;
@@ -462,21 +462,38 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         game.update(.075f,{});
         check(game.objectPosition(2)==start && game.objectGraphicForTesting(2)==93,
               "Predator movement child installs its route to the prey on the next update");
+        for (int i=0;i<offset;++i) game.update(.075f,{});
         const auto origin=game.objectPosition(1);
         game.groupMoveForTesting({1},origin[0]+5.f,origin[1]+3.f);
         for (int step=0;step<16 && game.objectPosition(1)[0]-origin[0]<=.5f;++step)
             game.update(.075f,{});
         check(game.objectPosition(1)[0]-origin[0]>.5f && game.attackTargetForTesting(2)==1,
               "Pursuit keeps its target through the last update below the movement threshold");
-        const auto before=game.objectPosition(2);
-        game.update(.075f,{});
-        check(before!=game.objectPosition(2) && game.attackTargetForTesting(2)==(prey==550?0u:1u),
-              "Predator finishes the admitted step, releases a moving scout, and pursues a moving worker");
+        // A non-selected owner can refresh the route before the queued 508 is delivered.
+        for (int step=0;step<3;++step) {
+            const bool gaiaTurn=game.selectedActorOwnerForTesting()==0;
+            const auto before=game.objectPosition(2);
+            game.update(.075f,{});
+            const bool released=game.attackTargetForTesting(2)==0;
+            check(before!=game.objectPosition(2) && released==(gaiaTurn && prey==550),
+                  "The predator follows its child until Gaia processes the moving-prey notification");
+            if (gaiaTurn) break;
+        }
         if (prey==550) {
             const auto stopped=game.objectPosition(2);
             game.update(.075f,{});
             check(game.objectPosition(2)==stopped && game.objectTaskReferencesForTesting(1)==0 &&
                   game.objectGraphicForTesting(2)==89,"Abandoned prey releases both references and restores standing art");
+        } else {
+            bool polledWhileMoving=false;
+            for (int step=0;step<60 && !polledWhileMoving;++step) {
+                const auto before=game.idleRandomFieldsForTesting(2)[0];
+                const bool pursuing=game.objectGraphicForTesting(2)==93 && game.attackTargetForTesting(2)==1;
+                game.update(.075f,{});
+                polledWhileMoving=pursuing && game.objectGraphicForTesting(2)==93 &&
+                    game.idleRandomFieldsForTesting(2)[0]!=before;
+            }
+            check(polledWhileMoving,"The predator's actor timer renews while its pursuit child is walking");
         }
     }
     for(int prototype:{349,217,66,102,285,833,1365,1129,1249,83,293,550,109}) {
