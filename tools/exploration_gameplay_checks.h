@@ -460,6 +460,16 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(arrived && clearTurn==vacated && detoured!=vacated,
               "The scout chooses the next tile route using the occupants present on entering the region");
     }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        const auto scout=field.spawnObjectForTesting(1,550,2,4.5f,59.5f);
+        const auto animal=field.spawnObjectForTesting(0,833,0,22.5f,41.5f);
+        check(!field.explorePathAvailableForTesting(scout,22,22) &&
+              field.moveObjectForTesting(animal,25.5f,41.5f) &&
+              field.explorePathAvailableForTesting(scout,22,22),
+              "A distant scout destination becomes reachable when its occupant leaves the tile");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;

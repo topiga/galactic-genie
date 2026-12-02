@@ -3000,10 +3000,9 @@ void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
 // 4be8f0 checks occupants registered on each candidate tile of the mover's layer.
 std::unordered_set<int> Game::occupiedPathTiles(const Object &mover) const {
     std::unordered_set<int> occupied;
-    for (auto index:mobileObjectIndices_) {
-        const auto &peer=objects_[index];
-        if (peer.spawnId!=mover.spawnId && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
-            peer.unit->collisionSize[2]>0 && isAirUnit(peer)==isAirUnit(mover))
+    for (const auto &peer:objects_) {
+        if (peer.unit && peer.spawnId!=mover.spawnId && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
+            peer.unit->collisionSize[2]>0 && peer.unit->flyMode==mover.unit->flyMode)
             occupied.insert(int(mapSize_-peer.y)*mapSize_+int(peer.x));
     }
     return occupied;
@@ -9154,14 +9153,16 @@ void Game::updateGathering(Object &worker, float dt) {
     if (worker.resourcePreparationState == kPostFellingMovePending) {
         // The child reports completion before the parent retires it in state 4.
         worker.resourcePreparationState = 4;
-        if (resource->felled && resource->unit->cls == 31) {
+        const bool immediateChild=objectEdgeDistance(worker,*resource)<=.01f &&
+            (startingPostFellingMove || slaughteredLivestock);
+        if (!immediateChild && resource->felled && resource->unit->cls == 31) {
             if (startingPostFellingMove && role.unit.walkingGraphic >= 0 &&
                 role.unit.walkingGraphic != role.unit.standingGraphic[0])
                 resetObjectGraphicAnimation(worker, role.unit.walkingGraphic);
             continueFelledTreeApproach(worker, *resource, dt);
         }
-        // 4083d0 completes the new child immediately within .01 tile of the carcass footprint.
-        if (!slaughteredLivestock || objectEdgeDistance(worker,*resource)>.01f) return;
+        // Only a newly created child can complete during admission (4083d0).
+        if (!immediateChild) return;
     }
     if (worker.resourcePreparationState != 12 && worker.resourcePreparationState != 4)
         setTaskReference(worker.gatherChildReference,0);

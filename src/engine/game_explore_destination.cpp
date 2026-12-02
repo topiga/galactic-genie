@@ -38,7 +38,10 @@ bool Game::explorePathAvailable(const Object &object,int x,int y) {
     if (tolerance>1.f && distance<tolerance) return true;
     // 4bdb40 gives computer players 25 expansions per tile, stopping once that count is exceeded.
     const int maxExpansions=1+std::min(20000,25*int(distance));
-    return !tilePointRoute(coarsePathGrid(object),sx,sy,x,y,maxExpansions).empty();
+    const auto occupied=occupiedPathTiles(object);
+    return !tilePointRoute(coarsePathGrid(object),sx,sy,x,y,[&](int col,int row) {
+        return occupied.count(col*mapSize_+row)!=0;
+    },maxExpansions).empty();
 }
 
 void Game::updateAiExplorationInformation(int player) {
