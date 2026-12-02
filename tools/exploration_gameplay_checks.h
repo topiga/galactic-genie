@@ -470,6 +470,16 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               field.explorePathAvailableForTesting(scout,22,22),
               "A distant scout destination becomes reachable when its occupant leaves the tile");
     }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // Original Arid seed 2 translated by 64 rows. A worker occupies the target tile’s center.
+        const auto scout=field.spawnObjectForTesting(1,550,2,16.5f,58.5f);
+        field.spawnObjectForTesting(1,293,2,12.5f,53.5f);
+        field.spawnObjectForTesting(0,350,0,12.5f,55.5f);
+        check(field.explorePathAvailableForTesting(scout,10,12),
+              "A scout can reach an unoccupied corner of the worker’s tile around a tree");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;

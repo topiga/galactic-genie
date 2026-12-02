@@ -32,8 +32,7 @@ bool Game::explorePathAvailable(const Object &object,int x,int y) {
         std::vector<std::array<float,2>> path;
         return findPath(object,float(y),float(mapSize_-x),path,nullptr,tolerance);
     }
-    if (std::hypot(x-ox,y-oy)<=10 &&
-        segmentClear(object,object.x,object.y,float(y),float(mapSize_-x))) return true;
+    if (std::hypot(x-ox,y-oy)<=10 && exploreLocalPathAvailable(object,x,y)) return true;
     const double distance=std::hypot(double(x-sx),double(y-sy));
     if (tolerance>1.f && distance<tolerance) return true;
     // 4bdb40 gives computer players 25 expansions per tile, stopping once that count is exceeded.

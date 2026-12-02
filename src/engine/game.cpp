@@ -2912,6 +2912,27 @@ static std::array<int,4> localPathTiles(LocalPathPoint start,LocalPathPoint goal
             std::min(size-1,int(std::max(start[0],goal[0]))+2),std::min(size-1,int(std::max(start[1],goal[1]))+2)};
 }
 
+bool Game::exploreLocalPathAvailable(const Object &object,int x,int y) const {
+    if (segmentClear(object,object.x,object.y,float(y),float(mapSize_-x))) return true;
+    const LocalPathPoint start{mapSize_-object.y,object.x},goal{float(x),float(y)};
+    const auto bounds=localObstacleBounds(object,localPathTiles(start,goal,mapSize_),true);
+    if (std::any_of(bounds.begin(),bounds.end(),[&](const auto &box){return localRectContains(box,goal);}))
+        return false;
+    const float radius=object.unit->collisionSize[0];
+    const auto clear=[&](LocalPathPoint a,LocalPathPoint b) {
+        return segmentClear(object,a[1],mapSize_-a[0],b[1],mapSize_-b[0],nullptr,nullptr,SegmentBounds::Local);
+    };
+    if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds))
+        if (clear(start,*side) && clear(*side,goal)) return true;
+    const auto turns=localExteriorPath(start,goal,radius,bounds);
+    auto previous=start;
+    for (const auto &turn:turns) {
+        if (!clear(previous,turn)) return false;
+        previous=turn;
+    }
+    return previous==goal;
+}
+
 void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
     if (scout.pathIndex>=scout.path.size()) {
         scout.explorationPathPending=false;
