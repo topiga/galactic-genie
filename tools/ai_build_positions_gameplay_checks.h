@@ -577,6 +577,27 @@
                       "The next update integrates its own 76 ms of movement and restores standing");
             }
         }
+        {
+            check(game.initScenario(routes,&error),error.c_str());
+            check(game.loadAiSourceForTesting(2,"herd-depot-tangent","",{},&error),error.c_str());
+            check(game.spawnObjectForTesting(1,109,2,14,23),"Place a Command Center for the herd return");
+            const auto neighbor=game.spawnObjectForTesting(0,833,0,20,22);
+            const auto returning=game.spawnObjectForTesting(0,833,0,21,21);
+            check(neighbor && returning && game.spawnObjectForTesting(1,550,2,22,22),"Capture both livestock");
+            for (int tick=0;tick<200;++tick) game.update(.075f,{});
+            check(game.objectPlayer(neighbor)==2 && game.objectPlayer(returning)==2,"Both livestock belong to the depot owner");
+            game.moveObjectForTesting(neighbor,16.396353f,32.f-9.479263f);
+            game.moveObjectForTesting(returning,16.397419f,32.f-10.205399f);
+            const auto start=game.objectPosition(returning);
+            for (int tick=0;tick<35 && game.objectPosition(returning)==start;++tick) game.update(.075f,{});
+            auto after=game.objectPosition(returning);
+            check(std::hypot(32.f-after[1]-10.181816f,after[0]-16.350513f)<.00003f &&
+                  game.objectGraphicForTesting(returning)==5,"The herd child skips the blocked tangent and walks toward the depot");
+            game.update(.075f,{});
+            after=game.objectPosition(returning);
+            check(std::hypot(32.f-after[1]-10.158218f,after[0]-16.303617f)<.00004f &&
+                  game.objectGraphicForTesting(returning)==1,"The shared contact admits the second displacement before standing");
+        }
         auto treeRoute=routes;
         treeRoute.map.width=treeRoute.map.height=120;
         treeRoute.map.tiles.assign(120*120,{});

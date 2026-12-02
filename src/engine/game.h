@@ -1510,6 +1510,7 @@ private:
         std::array<float,2> start,std::array<int,2> terminal);
     void yieldMovingPeer(Object &peer,uint32_t mover);
     bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
+    bool skipContactedHerdWaypoints(Object &animal,const Object &depot,float step);
     bool admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step);
     void integrateSharedDepotStep(Object &animal,float dt);
     bool refineFoundationRegionLeg(Object &worker);

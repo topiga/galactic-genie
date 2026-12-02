@@ -4226,6 +4226,37 @@ bool Game::hasOtherMobileContact(const Object &mover,float x,float y,const Objec
     return false;
 }
 
+// 4a5b87 consumes a local waypoint immediately when the pending sweep hits only the depot.
+// Continue predicting from the same position until a waypoint admits a physical step.
+bool Game::skipContactedHerdWaypoints(Object &animal,const Object &depot,float step) {
+    const LocalPathPoint from{animal.x,animal.y},goal{depot.x,depot.y};
+    const auto &a=animal.unit->collisionSize,&b=depot.unit->collisionSize;
+    const LocalPathPoint half{a[0]+b[0],a[1]+b[1]};
+    auto route=localObjectMovePath(animal,from,goal,depot,0.f);
+    auto next=route.begin();
+    for (;next!=route.end();++next) {
+        const float dx=(*next)[0]-from[0],dy=(*next)[1]-from[1],length=std::hypot(dx,dy);
+        if (!length) continue;
+        const LocalPathPoint prediction{from[0]+step*dx/length,from[1]+step*dy/length};
+        if (!footprintEntry(from,prediction,goal,half) ||
+            hasOtherMobileContact(animal,prediction[0],prediction[1])) break;
+    }
+    if (next==route.begin() || next==route.end()) return false;
+    route.erase(route.begin(),next);
+    animal.path=std::move(route);
+    animal.pathIndex=0;
+    animal.retainedRegionGoals.clear();
+    animal.herdRegionEndpoint.reset();
+    animal.state=State::Walk;
+    animal.targetX=animal.path.back()[0];
+    animal.targetY=animal.path.back()[1];
+    animal.pathCreatedAt=gameTime_;
+    animal.regionRetryAt=-1.f;
+    animal.regionStepAdmitted=true;
+    animal.herdMove=Object::HerdMove::Following;
+    return true;
+}
+
 // 4a5b87 ends the pending step only when the target is its sole contact.
 bool Game::admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step) {
     const float x=animal.x+direction[0]*step,y=animal.y+direction[1]*step;
@@ -4337,6 +4368,8 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
             return true;
         }
         if (contact && distance<=10.f) {
+            // A tangent can touch the building one step before the direct route would.
+            if (objectEdgeDistance(animal,*home)<=step && skipContactedHerdWaypoints(animal,*home,step)) return true;
             const float x=animal.x+dx*(*contact), y=animal.y+dy*(*contact);
             if (segmentClear(animal,animal.x,animal.y,x,y,nullptr,home,SegmentBounds::Local) && issueMove(animal,x,y)) {
                 // A short herd leg can still need displacement below the point-move arrival tolerance.
@@ -19855,6 +19888,17 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         o.regionRetryAt=-1.f;
                         partialDepotArrival=true;
                         setMovementPosition(o,waypoint[0],waypoint[1]);
+                    }
+                }
+                // After consuming a tangent, the remaining leg still points at the depot center.
+                // A sweep that also hits a peer admits one last step into the building footprint.
+                if (herdContact && o.retainedRegionGoals.empty() && dist>step && !blocker && staticOk) {
+                    const auto *depot=findObject(o.pathGoalId);
+                    if (depot && waypoint==LocalPathPoint{depot->x,depot->y}) {
+                        const LocalPathPoint next{o.x+dx/dist*step,o.y+dy/dist*step};
+                        const auto &a=o.unit->collisionSize,&b=depot->unit->collisionSize;
+                        if (footprintEntry({o.x,o.y},next,waypoint,{a[0]+b[0],a[1]+b[1]}) &&
+                            admitSharedDepotStep(o,{dx/dist,dy/dist},step)) return false;
                     }
                 }
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
