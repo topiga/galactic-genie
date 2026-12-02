@@ -2912,28 +2912,43 @@ void Game::refineExploreWaypoint(Object &scout) {
     const auto *peer=unitBlockerAt(scout,to[0],to[1]);
     // A peer covering the final destination belongs to the movement child's contact/retry logic.
     if (peer && scout.pathIndex+1==scout.path.size()) return;
-    const bool occupied=peer && peer->state==State::Idle && to[0]==peer->x && to[1]==peer->y;
+    const bool occupied=peer && peer->state==State::Idle &&
+        std::abs(to[0]-peer->x)<peer->unit->collisionSize[0] &&
+        std::abs(to[1]-peer->y)<peer->unit->collisionSize[1];
     if (occupied && !segmentClear(scout,scout.x,scout.y,to[0],to[1])) return;
     const LocalPathPoint start{mapSize_-scout.y,scout.x}, goal{mapSize_-to[1],to[0]};
-    const auto bounds=localObstacleBounds(scout,localPathTiles(start,goal,mapSize_),true);
+    const auto tiles=localPathTiles(start,goal,mapSize_);
+    const auto bounds=localObstacleBounds(scout,tiles,true);
     const float radius=scout.unit->collisionSize[0];
+    std::vector<LocalPathPoint> route;
     if (!occupied) {
-        // The local solver reads the current actors when it starts each coarse leg.
-        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds))
+        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
             scout.path.insert(scout.path.begin()+scout.pathIndex,{(*side)[1],mapSize_-(*side)[0]});
-        return;
-    }
-    const auto hulls=local_exterior::buildHulls(bounds,radius);
-    // 4ab8b8 keeps the closest intersection reached while the exterior search
-    // walks around intervening actors on its way to the occupied point.
-    if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull) { return localHullContains(hull,start); })) {
-        auto route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,true);
-        if (!route.empty()) {
-            for (auto &point:route) point={point[1],mapSize_-point[0]};
-            to=route.back();
-            scout.path.insert(scout.path.begin()+scout.pathIndex,route.begin(),route.end()-1);
             return;
         }
+        // A new regional leg sees all the obstructions registered on this update.
+        if (local_exterior::clearSegment(start,goal,bounds,radius*.5f)) return;
+        route=localExteriorPath(start,goal,radius,bounds);
+        if (route.size()<2 || route.back()!=goal) return;
+    } else {
+        const LocalPathRect limit{tiles[0]+radius,tiles[1]+radius,tiles[2]+1-radius,tiles[3]+1-radius};
+        route=localObjectApproachPath(start,goal,limit,radius,bounds,
+            {goal[0],goal[1],goal[0],goal[1]},0.f,{},LocalApproachStart::Exterior).path;
+        if (!route.empty()) {
+            scout.explorationContactEnd=scout.pathIndex+route.size();
+            scout.waypointBypassPeer=peer->spawnId;
+            scout.pathCreatedAt=gameTime_;
+        } else {
+            const auto hulls=local_exterior::buildHulls(bounds,radius);
+            if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull){return localHullContains(hull,start);}))
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,true);
+        }
+    }
+    if (!route.empty()) {
+        for (auto &point:route) point={point[1],mapSize_-point[0]};
+        to=route.back();
+        scout.path.insert(scout.path.begin()+scout.pathIndex,route.begin(),route.end()-1);
+        return;
     }
     const auto &a=scout.unit->collisionSize, &b=peer->unit->collisionSize;
     const auto t=footprintEntry({scout.x,scout.y},to,{peer->x,peer->y},{a[0]+b[0],a[1]+b[1]});
@@ -18113,8 +18128,19 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 else
                     snapExplorePoint=true;
             }
-            if (snapExplorePoint && (gatherContact || (segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]) &&
-                !unitBlockerAt(o,waypoint[0],waypoint[1])))) {
+            const auto scoutLocalBlocker=[&](float x,float y,const Object *peer) {
+                if (!exploreLeg || !peer || peer->movingObstruction || peer->lastWaypointMoveAt>o.pathCreatedAt)
+                    return peer;
+                const auto &half=peer->unit->collisionSize;
+                const LocalPathRect box{peer->x-half[0],peer->y-half[1],peer->x+half[0],peer->y+half[1]};
+                return localRectSegmentClear({o.x,o.y},{x,y},box,o.unit->collisionSize[0]*.5f)
+                    ? unitBlockerAt(o,x,y,peer) : peer;
+            };
+            const auto snapBlocked=[&]() {
+                const auto *peer=unitBlockerAt(o,waypoint[0],waypoint[1]);
+                return o.explorationContactEnd ? scoutLocalBlocker(waypoint[0],waypoint[1],peer) : peer;
+            };
+            if (snapExplorePoint && (gatherContact || (segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]) && !snapBlocked()))) {
                 nextX=waypoint[0];
                 nextY=waypoint[1];
             } else {
@@ -18148,15 +18174,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 blocker=nullptr;
             if (blocker && ((yieldingPrediction && o.waypointYieldTo==blocker->spawnId) ||
                 (o.tacticalMovement.rangePath && o.tacticalMovement.bypassPeer==blocker->spawnId))) blocker=nullptr;
-            // Keep the planned local tangent when a stationary peer only touches the broad radius.
-            if (exploreLeg && blocker && !blocker->movingObstruction &&
-                blocker->lastWaypointMoveAt<=o.pathCreatedAt) {
-                const auto &half=blocker->unit->collisionSize;
-                const LocalPathRect bounds{blocker->x-half[0],blocker->y-half[1],
-                                           blocker->x+half[0],blocker->y+half[1]};
-                if (localRectSegmentClear({o.x,o.y},{nextX,nextY},bounds,o.unit->collisionSize[0]*.5f))
-                    blocker=unitBlockerAt(o,nextX,nextY,blocker);
-            }
+            blocker=scoutLocalBlocker(nextX,nextY,blocker);
             if (exploreLeg && blocker && blocker->state==State::Walk &&
                 (blocker->spawnId==o.waypointBypassPeer || (blocker->lastWaypointMoveAt==gameTime_ &&
                 o.lastWaypointMoveAt>o.pathCreatedAt))) blocker=nullptr;

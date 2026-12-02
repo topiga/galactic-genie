@@ -63,8 +63,8 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     const bool openGoal=(pointTarget || coversGoal(targetBounds)) && !covered &&
         std::none_of(blockedTiles.begin(),blockedTiles.end(),coversGoal);
     const bool buriedApproach=destination && !origin && covered &&
-        (pointTarget ? range>0.f : !coversGoal(targetBounds));
-    if (allowedStart==LocalApproachStart::Exterior && !(openGoal && pointTarget)) return {};
+        (pointTarget ? (range>0.f || allowedStart==LocalApproachStart::Exterior) : !coversGoal(targetBounds));
+    if (allowedStart==LocalApproachStart::Exterior && !(pointTarget && (openGoal || buriedApproach))) return {};
     // 4ab330 adds reachable entry points to the destination hull.
     auto goalExits=destination ? escapes(*destination,goal,start,false) : std::vector<std::vector<LocalPathPoint>>{};
     if (destination && (origin || openGoal || buriedApproach)) {

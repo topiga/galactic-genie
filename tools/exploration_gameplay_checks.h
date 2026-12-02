@@ -314,6 +314,26 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(crossing.explorationStateForTesting(scout)==3,"The scout requests its next destination");
     }
     {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // Original-space positions around the Command Center, translated onto the test map.
+        const auto place=[&](int unit,float x,float y){return field.spawnObjectForTesting(1,unit,1,y-64,64-x);};
+        place(109,14,82);
+        place(833,16.34487f,82.46896f);
+        place(833,16.350506f,83.47213f);
+        place(833,16.351507f,84.351517f);
+        const auto scout=place(550,8.5f,86.5f);
+        check(field.issueExploreForTesting(scout,16,46,true),"Explore past a herd covering a regional waypoint");
+        for (int tick=0;tick<=48;++tick) {
+            field.update(.075f,{});
+            const auto p=field.objectPosition(scout);
+            const auto at=[&](float x,float y){return std::hypot(64-p[1]-x,64+p[0]-y)<.0001f;};
+            if (tick==41) check(at(15.751507f,84.951515f),"Scout enters the path along the herd footprint");
+            if (tick==44) check(at(16.308659f,84.961937f),"Scout reaches the off-center ring waypoint on the original update");
+            if (tick==48) check(at(16.951507f,84.951515f),"The next regional leg follows the other corner of the herd");
+        }
+    }
+    {
         swgb::Game leg(assets);
         check(leg.initScenario(scenario,&error),error.c_str());
         const auto rider=leg.spawnObjectForTesting(1,550,1,33.5f,16.5f);
