@@ -3471,7 +3471,9 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         path=objectTileTurns(mover,*targetObject,previous,terminal);
         if (path.empty()) return false;
     } else {
-        if (!toFoundation && (goal==target || herd)) {
+        if (mover.resourcePreparationState==kCarcassRegionApproach && goal==target)
+            path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true);
+        else if (!toFoundation && (goal==target || herd)) {
             const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
             const auto bounds=localObstacleBounds(mover,localPathTiles(start,end,mapSize_),true,0.f,targetObject,nullptr,contacts);
             // The local solver tries the tangent around a single obstruction before searching the hull.
@@ -3839,16 +3841,16 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
     return true;
 }
 
-bool Game::beginCarcassRegionApproach(Object &worker,const Object &carcass) {
+bool Game::beginCarcassRegionApproach(Object &worker,const Object &carcass,float range) {
     if (std::hypot(worker.x-carcass.x,worker.y-carcass.y)<=5.f) return false;
     auto route=objectRegionWaypoints(worker,carcass,0.f);
     if (route.size()<2) return false;
     route.erase(route.begin());
-    return installCarcassRegionLeg(worker,carcass,std::move(route));
+    return installCarcassRegionLeg(worker,carcass,std::move(route),range);
 }
 
 bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
-                                   std::vector<std::array<float,2>> goals) {
+                                   std::vector<std::array<float,2>> goals,float range) {
     using Point=std::array<float,2>;
     const auto &a=worker.unit->collisionSize, &b=carcass.unit->collisionSize;
     const Point from{worker.x,worker.y}, target{carcass.x,carcass.y};
@@ -3868,6 +3870,9 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
     }
     if (!issueMove(worker,next[0],next[1]) || worker.state!=State::Walk) return false;
     if (contact) {
+        // The clipped waypoint ends walking. Keep the actual target for a replan
+        // when another mover crosses the last segment after its installation.
+        worker.retainedRegionGoals=goals;
         worker.path={next};
     } else {
         worker.retainedRegionGoals=goals;
@@ -3877,7 +3882,7 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
         } else worker.path=std::move(goals);
     }
     worker.pathGoalId=carcass.spawnId;
-    worker.pathGoalClearance=0.f;
+    worker.pathGoalClearance=range;
     worker.targetX=carcass.x;
     worker.targetY=carcass.y;
     worker.resourcePreparationState=kCarcassRegionApproach;
@@ -9322,6 +9327,7 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourcePreparationState==kGatherReturnApproach;
     if (followingResource) {
         if (worker.state==State::Walk && worker.pathGoalId==resource->spawnId) return;
+        worker.retainedRegionGoals.clear();
         worker.resourcePreparationState=4;
     }
     const bool ownedLivestock = task && task->actionType == 110 && resource->unit->cls == 1 &&
@@ -9434,7 +9440,7 @@ void Game::updateGathering(Object &worker, float dt) {
             worker.state!=State::Walk &&
             beginGatherContactApproach(worker,*resource,kGatherReturnApproach,0.f)) return;
         if (livestockCarcass && task && task->actionType==110 && worker.state!=State::Walk &&
-            (beginCarcassRegionApproach(worker,*resource) ||
+            (beginCarcassRegionApproach(worker,*resource,task->workRange) ||
              beginGatherContactApproach(worker,*resource,kGatherReturnApproach,.1f,false))) return;
         if ((worker.state != State::Walk || worker.pathGoalId != resource->spawnId) &&
             task && task->actionType == 110 && gatherClass(*resource) == 31 && !resource->felled &&
@@ -19290,8 +19296,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // Reached (or passed) the waypoint.
                 const float wx = waypoint[0] - o.x, wy = waypoint[1] - o.y;
                 if (correctedLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
+                const auto *carcass=o.resourcePreparationState==kCarcassRegionApproach ? findObject(o.pathGoalId) : nullptr;
+                const bool inWorkRange=carcass && objectEdgeDistance(o,*carcass)<=o.pathGoalClearance;
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
-                    o.pathIndex+1==o.path.size() && dist<=2.f*step;
+                    o.pathIndex+1==o.path.size() && (dist<=2.f*step || inWorkRange);
                 std::array<float,2> prediction{o.x,o.y}, predictedEnd=prediction;
                 if (gatherGoal && dist>step) {
                     predictedEnd={o.x+dx/dist*step,o.y+dy/dist*step};
@@ -19353,7 +19361,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if (buildingRegion && refineFoundationRegionLeg(o)) return false;
                         if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {
                             const auto *carcass=findObject(o.pathGoalId);
-                            if (!carcass || !installCarcassRegionLeg(o,*carcass,std::move(o.retainedRegionGoals))) {
+                            if (!carcass || !installCarcassRegionLeg(o,*carcass,std::move(o.retainedRegionGoals),o.pathGoalClearance)) {
                                 // Let the gather action request a new approach on its next update.
                                 o.path.clear();
                                 o.pathIndex=0;

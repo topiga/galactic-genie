@@ -90,6 +90,29 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::abs(32.f-first[1]-11.769775f)<.0002f && std::abs(first[0]-15.960487f)<.0002f,
               "The hunter follows the bypass around the registered depot edge");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto peer=game.spawnObjectForTesting(1,83,1,6.5f,14.f);
+        const auto collector=game.spawnObjectForTesting(1,293,1,8.5f,16.5f);
+        const auto carcass=game.spawnObjectForTesting(1,833,1,16.5f,16.5f);
+        check(peer && game.damageObjectForTesting(carcass,100),"Set up a collector with a distant livestock carcass");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(collector,carcass),"Send the collector along a regional approach");
+        for (int tick=0;tick<106;++tick) game.update(.075f,{});
+        const auto before=game.objectPosition(collector);
+        const float crossX=before[0]+.47f, crossY=before[1]+1.8f;
+        check(game.moveObjectForTesting(peer,crossX,before[1]-.37f) &&
+              game.restoreMovementRouteForTesting(peer,crossX,crossY,{{crossX,crossY}}),
+              "Move a worker across the last carcass approach after it was planned");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        const auto bend=game.objectPosition(collector);
+        check(bend[0]>before[0]+.16f && bend[1]>before[1]+.02f,
+              "The collector integrates its accepted step and steers around the crossing worker");
+        for (int tick=0;tick<40 && game.objectCarriedAmount(collector)==0.f;++tick) game.update(.075f,{});
+        const float gap=16.5f-game.objectPosition(collector)[0]-.55f;
+        check(game.objectCarriedAmount(collector)>0.f && gap>0.f && gap<=.1f,
+              "The collector gathers from its task range outside the carcass footprint");
+    }
     check(game.initScenario(scenario,&error),error.c_str());
     {
         const auto hunter=game.spawnObjectForTesting(1,83,1,8.5f,8.5f);
@@ -318,7 +341,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     const auto first=game.objectPosition(collector);
     check(std::abs(first[0]-2.350793f)<.00002f && std::abs((32.f-first[1])-15.154951f)<.00002f,
           "The collector walks toward the last coarse tile before the carcass");
-    for (int step=2;step<=119;++step) game.update(.075f,{});
+    for (int step=2;step<=118;++step) game.update(.075f,{});
     const auto arrived=game.objectPosition(collector);
     check(std::abs(arrived[0]-8.385318f)<.0002f && std::abs((32.f-arrived[1])-11.568165f)<.0002f &&
           game.objectGraphicForTesting(collector)==7060,"The movement child retains walking art on arrival");

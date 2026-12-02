@@ -1436,9 +1436,9 @@ private:
     bool integrateYieldedGatherStep(Object &worker,float dt);
     bool resumeGatherMovement(Object &worker,const Object *peer,float dt);
     bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true,const Object *admittedPeer=nullptr);
-    bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
+    bool beginCarcassRegionApproach(Object &worker,const Object &carcass,float range);
     bool installCarcassRegionLeg(Object &worker,const Object &carcass,
-                                std::vector<std::array<float,2>> goals);
+                                std::vector<std::array<float,2>> goals,float range);
     const CoarsePathGrid &coarsePathGrid(const Object &mover);
     std::optional<std::array<float,2>> localStaticBypass(const Object &mover,
         std::array<float,2> from, std::array<float,2> to) const;
