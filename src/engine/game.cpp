@@ -19433,7 +19433,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.pathSteering.back().waypoint==waypoint && o.pathSteering.back().clipped;
             const bool finalPursuitLeg=pursuingLivestock && o.pathIndex+1==o.path.size() && !snapExplorePoint;
             const bool rangedGatherPath=gatherTravel && o.pathGoalClearance>0.f;
-            if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg) {
+            // Preserve the physical position between updates on open intermediate legs.
+            const bool walkingGatherLeg=gatherTravel && !targetCorner && o.pathIndex+1<o.path.size() &&
+                                        !snapExplorePoint && dist>step;
+            if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingGatherLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};

@@ -228,6 +228,34 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto place=[&](int owner,int master,float x,float y) {
             return field.spawnObjectForTesting(owner,master,owner,y,size-x);
         };
+        const auto home=place(1,109,14,82),tree=place(0,350,20.5f,85.5f);
+        const auto cutter=place(1,83,20.5f,84.75f);
+        check(field.issueGatherForTesting(cutter,tree),"Assign a cutter before its depot return");
+        for (int tick=0;tick<2000 && !field.objectCarriedAmount(cutter);++tick) field.update(.075f,{});
+        check(field.objectCarriedAmount(cutter)>0 && field.setWorkerCargoForTesting(cutter,1,9.99f),
+              "Prepare the last transfer before the carrier's westbound leg");
+        field.update(.075f,{}); field.update(.075f,{});
+        check(field.moveObjectForTesting(cutter,60.5f,size-25.5f) &&
+              field.restoreMovementRouteForTesting(cutter,82.f,size-14.f,{{60.5f,size-19.5f},{82.f,size-14.f}},home,0.f),
+              "Restore the carrier's westbound intermediate leg");
+        float x=25.5f;
+        for (int tick=0;tick<5;++tick) {
+            x-=.075f*.8f;
+            field.update(.075f,{});
+            check(field.objectPosition(cutter)==std::array<float,2>{60.5f,size-x},
+                  "The carrier integrates each open step in the original map coordinates");
+        }
+    }
+    {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,size-x);
+        };
         const auto home=place(1,109,14,82),tree=place(0,350,14.5f,78.5f);
         const auto cutter=place(1,83,13.77555f,78.705864f);
         check(field.issueGatherForTesting(cutter,tree),"Start cutting near the crowded depot");
