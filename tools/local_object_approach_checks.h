@@ -24,7 +24,7 @@ static void localObjectApproachChecks() {
            {actor(47.47941f,15.39704f,.35f)},{{46.77941f,16.09704f},{47.23212f,16.146715f}});
     // A hunter reaches its prey by passing the near corner of a stationary herd member.
     verify({45.440922f,15.690516f},{47.469112f,15.345559f},
-           actor(47.469112f,15.345559f,.35f),.2f,1.5f,{45,13,49,15},
+           actor(47.469112f,15.345559f,.35f),.2f,0.f,{45,13,49,15},
            {{45,11,49,15},actor(49.34556f,13.46911f,.35f),actor(46.835369f,15.311531f,.35f)},
            {{46.28537f,15.861531f},{47.469112f,15.831002f},{47.469112f,15.345559f}});
     // Herd approaches the occupied Command Center from a clear origin.
@@ -90,6 +90,14 @@ static void localObjectApproachChecks() {
             actor(11.164207f,80.35275f,.2f),actor(11.627441f,81.948715f,.35f),
             {10,82,11,83},{12,80,16,84},actor(10.856018f,83.212036f,.2f)},
            {{9.8f,83.2f},{9.8f,81.8f},{11.6474504f,81.0005264f}});
+    // With six registered objects, the hunter reaches the carcass directly from the tree corner.
+    const LocalPathPoint carcass{11.6474504f,81.0005264f};
+    const auto foodRoute=localObjectApproachPath({11.5f,84.5f},carcass,{9.2f,79.2f,13.8f,86.8f},.2f,
+        {actor(13.5f,79.605698f,.35f),{12,80,16,84},actor(11.1641951f,80.352745f,.2f),
+         actor(11.6274328f,81.9487534f,.35f),{10,82,11,83},actor(11.234221f,82.714798f,.2f)},
+        actor(carcass[0],carcass[1],.35f),.1f,{{10,82,11,83},{12,80,14,84}});
+    check(foodRoute.path==std::vector<LocalPathPoint>{{9.8f,83.2f},{9.8f,81.8f},carcass},
+          "The hunter approaches the carcass from the original near corner");
     // A carbon worker leaves the tree hull and enters the separate depot hull.
     verify({42.843063f,13.171530f},{47,13},{45,11,49,15},.2f,0.f,{45,11,49,15},
            {actor(43.189438f,12.744736f,.2f),{43,13,44,14}},

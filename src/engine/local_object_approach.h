@@ -87,7 +87,9 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     }
     if (goalExits.empty()) return {};
     if (openGoal || buriedApproach) {
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},nullptr,false,goalExits);
+        // A vertex on the goal hull can reach the requested object before the stored entry point.
+        const auto *objectTarget=openGoal && !pointTarget ? &target : nullptr;
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},objectTarget,false,goalExits);
         // A hull vertex can also reach the live object directly (4ab7f3).
         if (openGoal && !pointTarget && route.size()>2 && route.back()==goal &&
             clear(route[route.size()-3],goal))
