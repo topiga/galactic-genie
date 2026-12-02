@@ -45,6 +45,11 @@ static void localObjectApproachChecks() {
            actor(47.469112f,15.345559f,.35f),.2f,0.f,{45,13,49,15},
            {{45,11,49,15},actor(49.34556f,13.46911f,.35f),actor(46.835369f,15.311531f,.35f)},
            {{46.28537f,15.861531f},{47.469112f,15.831002f},{47.469112f,15.345559f}});
+    // A worker leaving the depot can reach the last exit sample, but another worker
+    // blocks the segment back to the stored regional waypoint (4abd88).
+    verify({11.780248f,79.99189f},{11.5f,80.5f},{20,85,21,86},.2f,0.f,{12,80,14,83},
+           {actor(11.758646f,80.39189f,.2f)},{{11.358646f,79.99189f},{11.346927f,80.13045f}},
+           {9.2f,77.2f,13.8f,82.8f});
     // Herd approaches the occupied Command Center from a clear origin.
     verify({49.9049225f, 12.7701588f}, {49.5000000f, 13.5000000f}, {45,11,49,15},
            .35f, 0.f, {47,11,49,15}, {

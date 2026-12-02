@@ -101,10 +101,12 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
             }
         }
     }
+    const bool goalInsideObject=destination && std::any_of(groups[*destination].begin(),groups[*destination].end(),
+        [&](size_t i) {return i<bounds.size() && localRectContains(expanded[i],goal);});
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
         if (exits.empty()) return interior;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target,false,goalExits);
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&target,false,goalExits,nullptr,goalInsideObject);
         if (route.empty()) return interior;
         return {std::move(route),false};
     }
@@ -118,15 +120,11 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     if (openGoal || buriedApproach) {
         // A hull vertex can reach an open point or the requested object before the stored entry point.
         const auto *reachableTarget=openGoal && (pointTarget || coversGoal(targetBounds)) ? &target : nullptr;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},reachableTarget,false,goalExits);
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},reachableTarget,false,goalExits,nullptr,goalInsideObject);
         // 4ab7f3 also tests the direct segment from the last exterior vertex.
         if (reachableTarget && route.size()>2 && route.back()==goal &&
             clear(route[route.size()-3],goal))
             route.erase(route.end()-2);
-        // 4abd88 checks the final segment appended from an occupied destination.
-        // Another object on that segment leaves the reachable ring sample as the last waypoint.
-        if (route.size()>1 && route.back()==goal && !clear(route[route.size()-2],goal))
-            route.pop_back();
         return {std::move(route),false};
     }
     auto reverse=localExteriorSearch(goal,start,moverRadius,bounds,polygons,goalExits);

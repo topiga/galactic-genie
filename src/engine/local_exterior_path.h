@@ -84,7 +84,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         const std::vector<local_exterior::Polygon> &polygons,
         const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr,
         bool allowPartial=false, const std::vector<std::vector<LocalPathPoint>> &goalExits={},
-        LocalSearchWindow *window=nullptr) {
+        LocalSearchWindow *window=nullptr, bool validateGoalExit=false) {
     using namespace local_exterior;
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
     struct Candidate {
@@ -182,6 +182,10 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
                 if (exit.back()!=current.pos) continue;
                 auto path=makePath(index,false);
                 path.insert(path.end(),exit.rbegin()+1,exit.rend());
+                // 4abd88 checks the appended leg when the exit search started inside an object.
+                if (validateGoalExit && path.size()>1 && path.back()==goal &&
+                    !clearSegment(path[path.size()-2],goal,bounds,moverRadius*.5f))
+                    path.pop_back();
                 return path;
             }
         }
