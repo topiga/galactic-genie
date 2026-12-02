@@ -28,8 +28,9 @@ struct AiPlacementRect {int left,top,right,bottom;};
 // inferred from an unexplored native object list.
 class AiBuildPlacementGrid {
 public:
-    explicit AiBuildPlacementGrid(int size,int requestedCategory=10):size_(std::max(0,size)),
-        requestedCategory_(requestedCategory),cells_(size_t(size_)*size_,60) {}
+    explicit AiBuildPlacementGrid(int size,int requestedCategory=10,bool hasPowerCore=false)
+        :size_(std::max(0,size)),requestedCategory_(requestedCategory),
+         cells_(size_t(size_)*size_,(requestedCategory==14 || requestedCategory==16) && hasPowerCore?0:60) {}
     int size() const{return size_;}
     int at(int x,int y) const{return cells_[size_t(y)*size_+x];}
     const std::vector<uint8_t> &cells() const{return cells_;}
@@ -152,6 +153,14 @@ public:
         }
         const float powerExpansion=float(double(resource18)-2.);
         const float cappedSight=lineOfSight<6.f?lineOfSight:6.f;
+        if (requestedCategory_==16 && category!=9) {
+            if (category==14) add(expand(bounds,float(double(resource24)-2.)),10);
+            if (category==15 || category==16)
+                add(expand(bounds,powerExpansion),category==15?120:10);
+            else
+                subtract(expand(bounds,powerExpansion),120);
+            return;
+        }
         if(category==10) {add(expand(bounds,powerExpansion),60);return;}
         if(category==14) {
             //58d225 deliberately falls through the prefab bonus at58d22a.

@@ -48,6 +48,19 @@ uint32_t fingerprint(const swgb::AiBuildPlacementGrid &grid) {
  uint32_t hash=2166136261u;for(auto value:grid.cells())hash=(hash^value)*16777619u;return hash;
 }
 // 58e2d0 and 58970b executed against isolated 32x32 placement grids.
+void poweredBuildingChecks() {
+ // 58af10 zeros the scoring grid after registering the first Power Core.
+ // 58cf50 then rewards the power field and nearby powered buildings.
+ const struct {int prototype; uint32_t hash;} rows[]={
+  {12,1225150645u},{87,2961319157u},{70,536633461u},{109,463919817u},{335,536633461u}
+ };
+ for(const auto &row:rows) {
+  swgb::AiBuildPlacementGrid grid(32,16,row.prototype==12);
+  grid.ownedBuilding(row.prototype,16,16,2,6,10,10);
+  assert(fingerprint(grid)==row.hash);
+ }
+ assert(swgb::aiBuildingPlacementScanSupported(16));
+}
 void powerCoreChecks() {
  struct Owned {int prototype;float center,radius;bool powered;uint32_t hash;};
  const Owned cases[]={
@@ -420,6 +433,7 @@ void foodNovaChecks() {
 
 int main() {
  powerCoreChecks();
+ poweredBuildingChecks();
  // Original prefab validator at (10.5,10.5), with one tile in either owner sight mask.
  swgb::GenieStartFootprint sightArea;
  assert(swgb::genieStartFootprint(10.5f,10.5f,1,1,32,32,sightArea));

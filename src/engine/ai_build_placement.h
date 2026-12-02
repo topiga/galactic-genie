@@ -21,7 +21,11 @@ struct AiBuildSearch {
     size_t bucket=0,record=0;
     int terrainColumn=-1;
 };
-// Original588b30 exhaustive scans for farm8, prefab10, power core15 and resource depots1/2/11/13.
+inline bool aiBuildingPlacementScanSupported(int category) {
+    return category==1 || category==2 || category==8 || category==10 ||
+           category==11 || category==13 || category==15 || category==16;
+}
+// Original 588b30 exhaustive site scan.
 // The caller supplies the prepared score grid, search bounds and master placement validator.
 // Validator receives half-tile coordinates even for an even-sized footprint;
 // final result allocation converts even-sized footprints to integer positions.
@@ -32,9 +36,9 @@ AiBuildPlacementResult aiScanBuildingPlacement(int category,int mapWidth,int map
     AiBuildScan &scan,Expired expired) {
     auto &best=scan.best;
     if(footprint<=0 || mapWidth<=0 || mapHeight<=0 ||
-       (category!=1 && category!=2 && category!=8 && category!=10 && category!=11 && category!=13 && category!=15))return best;
+       !aiBuildingPlacementScanSupported(category))return best;
     const bool resourceDepot=category==1 || category==2 || category==11 || category==13;
-    const int margin=(resourceDepot || category==15)?1:0;
+    const int margin=(resourceDepot || category==15 || category==16)?1:0;
     const int half=footprint/2;
     const int first=scan.nextX<0?minX:scan.nextX;
     for(int x=first;x<=maxX;++x) {
@@ -50,7 +54,7 @@ AiBuildPlacementResult aiScanBuildingPlacement(int category,int mapWidth,int map
                 score+=value;
             }
             if(blocked)continue;
-            if(category==15 && plannedNearby(x,y,footprint))score/=10;
+            if((category==15 || category==16) && plannedNearby(x,y,footprint))score/=10;
             if(resourceDepot) {
                 //589b5c/58f190: same-prototype status1 planned-position records
                 // within an inclusive10-tile square reduce preference. Registration

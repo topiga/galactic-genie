@@ -51,9 +51,9 @@ int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit 
     };
     const int category=originalBuildingPlacementCategory(unit.id);
     const bool depot=category==1 || category==2 || category==11 || category==13;
-    if((category!=8 && category!=10 && category!=15 && !depot) || unit.type!=dat::UT_Building || player<=0 ||
+    if(!aiBuildingPlacementScanSupported(category) || unit.type!=dat::UT_Building || player<=0 ||
        size_t(player)>=aiPlayers_.size() || mapSize_<=0 || mapSize_>255)
-        return unsupported("normal Clone Campaigns prefab, farm, power core or resource depot profile required");
+        return unsupported("unsupported Clone Campaigns building placement category or map");
     auto &state=aiPlayers_[size_t(player)];
     const auto radius=state.strategicNumbers.find(category==2?87:depot?86:74),randomness=state.strategicNumbers.find(168);
     // Actual596d10/597300 defaults: SN74=20, SN86=25, SN87=100, SN168=50.
@@ -73,8 +73,11 @@ int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit 
         return unsupported("pending wall placement is not represented");
     refreshAiEconomyKnowledge(player);
     auto &economy=state.economy;
+    bool hasPowerCore=false;
     for(int32_t id:economy.depotIds) {
         const auto *building=findObject(uint32_t(id));
+        // The base grid counts registered Power Cores, including foundations (58afe7).
+        if(building && building->active && building->unit && building->unit->id==12)hasPowerCore=true;
         if(aiWallPlans_[0].empty() && aiWallPlans_[1].empty() && building && building->unit && (building->unit->cls==6 || building->unit->cls==8))
             return unsupported("wall-plan placement stage is not represented");
     }
@@ -100,7 +103,7 @@ int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit 
     if(placementRandomness>0)(void)genieRandomDraw(legacyRandomState_); // 5893b8, before grid preparation.
     search.originX=originX;search.originY=originY;search.extent=std::min(searchRadius,mapSize_);
     if(category==15)search.extent=std::min(2*search.extent,mapSize_); // 5890bb
-    search.grid.emplace(mapSize_,category);
+    search.grid.emplace(mapSize_,category,hasPowerCore);
     return 2;
 }
 
