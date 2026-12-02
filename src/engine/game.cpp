@@ -3394,7 +3394,8 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
 // After integration 4a5b19 checks the next prediction against actors that moved since planning.
 bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry,bool pursuingLivestock) {
     const bool gatherTravel=isGatherTravelPhase(mover.resourcePreparationState);
-    if (!gatherTravel && !pursuingLivestock && mover.retainedRegionGoals.empty()) return false;
+    const bool directFeller=mover.resourcePreparationState==kFellingDirectApproach;
+    if (!gatherTravel && !pursuingLivestock && !directFeller && mover.retainedRegionGoals.empty()) return false;
     const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
     const bool herd=mover.herdMove==Object::HerdMove::Following;
     std::vector<uint32_t> contacts,overlap;
@@ -3405,6 +3406,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             (scout && mover.explorationPeerRetry && mover.waypointBypassPeer==peer.spawnId &&
              peer.pathCreatedAt<=mover.pathCreatedAt)) continue;
         if (pursuingLivestock && peer.spawnId==mover.pathGoalId) continue;
+        if (directFeller && (peer.lastWaypointMoveAt<=mover.pathCreatedAt || (peer.player==mover.player && workingOn(peer,mover.pathGoalId)))) continue;
         const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
         const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
         const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
@@ -3466,6 +3468,20 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         mover.path=std::move(path);
         mover.pathIndex=0;
         mover.pathCreatedAt=gameTime_;
+        mover.regionStepAdmitted=true;
+        return true;
+    }
+    if (directFeller) {
+        const LocalPathPoint goal{targetObject->x,targetObject->y};
+        auto path=targetRegionLeg(mover,{x,y},goal,*targetObject,0.f,contacts);
+        if (path.empty()) return false;
+        mover.path=std::move(path);
+        mover.pathIndex=0;
+        mover.retainedRegionGoals={mover.path.back()};
+        mover.resourcePreparationState=kFellingLocalApproach;
+        mover.pathGoalClearance=0.f;
+        mover.pathCreatedAt=gameTime_;
+        mover.explorationWaypointSnap=false;
         mover.regionStepAdmitted=true;
         return true;
     }
@@ -19562,7 +19578,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         return false;
                     }
                 }
-                const bool newRegionPath=(predictRegionContact || pursuingLivestock) && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
+                const bool newRegionPath=(predictRegionContact || pursuingLivestock || o.resourcePreparationState==kFellingDirectApproach) && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
                     replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y),false,pursuingLivestock);
                 setMovementPosition(o,nextX,nextY);
                 o.facing = std::atan2(dy, dx);
@@ -20013,6 +20029,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     auto &motion=*o.herdDepotMotion;
                     motion.advance(modifiedUnitAttribute(o,5,o.unit->speed)*dt,dt*o.unit->maxMovingYawPerSecond);
                     setMovementPosition(o,motion.position[1],mapSize_-motion.position[0]);
+                    o.lastWaypointMoveAt=gameTime_;
                 }
                 clearUnitCommandOrder(o);
                 o.path.clear();
