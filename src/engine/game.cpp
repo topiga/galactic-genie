@@ -15882,6 +15882,15 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         object.moveBestDistance<=10.f) {
         const auto *occupied=openPoint ? nullptr : staticObjectAtPoint(object,targetX,targetY);
         if (clearPoint || occupied) wildlifePath=refineWildlifePointPath(object,{targetX,targetY},occupied);
+        else if (object.tacticalMovement.range>0.f) {
+            auto path=localContactPath(object,{object.x,object.y},{targetX,targetY},nullptr,
+                                       object.tacticalMovement.range,{},nullptr).path;
+            if (!path.empty()) {
+                object.path=std::move(path);
+                object.tacticalMovement.rangePath=true;
+                wildlifePath=true;
+            }
+        }
     }
     if (!explorePath && !wildlifePath) {
         if (clearPoint) object.path.assign(1,{targetX,targetY});
@@ -19505,7 +19514,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
             // The broad footprint can touch a corner that the local solver already cleared.
-            if (!staticOk && (exploreLeg || footprintContact || gatherContact || pursuingLivestock))
+            if (!staticOk && (exploreLeg || footprintContact || gatherContact || pursuingLivestock || o.tacticalMovement.rangePath))
                 staticOk=segmentClear(o,o.x,o.y,nextX,nextY,nullptr,nullptr,SegmentBounds::Local);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;

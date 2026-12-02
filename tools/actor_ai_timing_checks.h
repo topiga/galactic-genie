@@ -176,6 +176,33 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
               std::hypot(end[0]-10.517654f,end[1]-nativeY(11.685797f))<.001f,
               "The animal reaches the occupied footprint's corner and finishes on its corrected waypoint");
     }
+    for (bool mirror : {false,true}) {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto nativeY=[&](float x){return 32.f-(mirror ? 22.f-x : x);};
+        check(field.spawnObjectForTesting(1,562,1,9.f,nativeY(11.f)),"Place a Carbon Processing Center");
+        const auto walker=field.spawnObjectForTesting(0,1249,0,10.982526779f,nativeY(10.747261047f));
+        const std::array<float,2> goal{7.982526779f,nativeY(9.747261047f)};
+        check(walker && field.queueTacticalMoveForTesting(walker,goal[0],goal[1],.5f),
+              "Send wildlife past the corner of the processing center");
+        bool corner=false,finalLeg=false;
+        for (int tick=0;tick<60 && !finalLeg;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker) {
+                corner|=m.waypointX==10.5f && m.waypointY==nativeY(9.5f);
+                finalLeg|=corner && m.waypointX==goal[0] && m.waypointY==goal[1];
+            }
+        }
+        check(finalLeg,"The local route rounds the building corner and retains the fractional point goal");
+        for (int tick=0;tick<23;++tick)
+            field.update(.075f,{});
+        const auto end=field.objectPosition(walker);
+        check(std::abs(end[0]-8.955f)<.002f && std::abs(end[1]-nativeY(9.652f))<.002f,
+              "The animal follows the local clearance diagonally until in range");
+    }
     {
         swgb::Game field(assets);
         std::string error;
