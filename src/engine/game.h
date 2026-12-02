@@ -487,6 +487,12 @@ public:
     bool reissueExploreForTesting(uint32_t id) {
         auto *o=findObject(id);return o && reissueAiExploreDestination(*o);
     }
+    std::vector<std::array<float,2>> objectRegionLegForTesting(uint32_t moverId,uint32_t targetId,
+                                                               float x,float y,float range) {
+        auto *mover=findObject(moverId), *target=findObject(targetId);
+        if (!mover || !target) return {};
+        return targetRegionLeg(*mover,{mover->x,mover->y},{x,y},*target,range);
+    }
     std::vector<std::array<float,2>> localDetourForTesting(uint32_t id,float x,float y) {
         auto *object=findObject(id);
         return object && detourAround(*object,x,y)?object->path:std::vector<std::array<float,2>>{};

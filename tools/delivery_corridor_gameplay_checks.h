@@ -36,5 +36,23 @@
     const auto reached=game.objectPosition(walker);
     check(std::hypot(reached[0]-84.35f,reached[1]-106)<0.25f,
           "An unobstructed final segment completes a partial point route without crowd recovery");
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto place=[&](int owner,int master,float x,float y) {
+        return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+    };
+    const auto depot=place(1,109,47,13);
+    place(1,83,46.825382f,15.861531f);
+    place(1,83,47.302517f,15.971616f);
+    place(1,833,46.835366f,15.311531f);
+    place(1,833,47.469109f,15.345559f);
+    place(0,350,46.5f,19.5f);
+    place(1,833,49.345558f,13.469113f);
+    place(1,83,49.263931f,14.10923f);
+    place(1,83,49.703995f,14.49523f);
+    const auto woodcutter=place(1,83,46.828556f,18.748173f);
+    const auto path=game.objectRegionLegForTesting(woodcutter,depot,15.5f,72.5f,0.f);
+    check(path.size()==2 && std::hypot(path[0][0]-16.26153f,120.f-path[0][1]-46.42538f)<.001f &&
+          std::hypot(path[1][0]-12.8f,120.f-path[1][1]-44.8f)<.001f,
+          "The clipped delivery leg rounds the workers and reaches the Command Center's west face");
     std::puts("PASS: congested object-goal delivery preserves cargo and reaches alternate perimeter entrances");
 }

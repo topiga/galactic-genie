@@ -3937,8 +3937,14 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
             auto obstacles=bounds;
             obstacles.insert(obstacles.end(),tileBlocks.begin(),tileBlocks.end());
             auto hulls=local_exterior::buildHulls(obstacles,radius);
-            if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &h){return localHullContains(h,start);}))
-                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},nullptr,&start);
+            if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &h){return localHullContains(h,start);})) {
+                const auto &half=target.unit->collisionSize;
+                const float x=mapSize_-target.y,y=target.x;
+                const LocalRangeTarget destination{{x-half[1],y-half[0],x+half[1],y+half[0]},range};
+                // A depot's occupied tiles remain in this hull after its own rectangle is excluded.
+                const bool depotApproach=target.unit->type==dat::UT_Building;
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},depotApproach ? &destination : nullptr,&start);
+            }
         } else route=localExteriorPath(start,goal,radius,bounds);
     }
     for (auto &point:route) point={point[1],mapSize_-point[0]};
