@@ -8669,7 +8669,7 @@ const dat::Unit *Game::gathererUnit(
     const Object *target =
         findObject(worker.gatherTargetId);
     if (!target && worker.gatherTargetId && worker.jobUnit &&
-        worker.resourcePreparationState==kGatherDeliveryApproach)
+        isGatherTravelPhase(worker.resourcePreparationState))
         return worker.jobUnit;
     if (target && target->unit) {
         switch (gatherClass(*target)) {
@@ -9511,11 +9511,13 @@ void Game::updateGathering(Object &worker, float dt) {
         if (task && task->actionType==110 && scheduleDelivery()) return;
     }
     // Action 110 state 4 loses its target during travel and enters state 11 at the last known point.
-    if (!canWork && resource && task && task->actionType==110 &&
+    if (!canWork && task && task->actionType==110 &&
         worker.resourcePreparationState==kGatherReturnApproach && worker.state==State::Walk) {
         setGatherTarget(worker,0);
-        worker.targetX=resource->x;
-        worker.targetY=resource->y;
+        if (resource) {
+            worker.targetX=resource->x;
+            worker.targetY=resource->y;
+        }
         worker.pathGoalClearance=task->workRange;
         worker.resourcePreparationState=Object::LostTargetPending;
         return;
