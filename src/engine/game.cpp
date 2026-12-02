@@ -3401,7 +3401,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         mover.regionStepAdmitted=true;
         return true;
     }
-    yieldPeers(contacts);
+    // Once a herd member requests a replan, 4a5bd5 yields every lower-priority peer in the sweep.
+    yieldPeers(herd ? overlap : contacts);
     const bool toFoundation=mover.constructionTargetId && mover.constructionTargetId==mover.pathGoalId;
     const auto *targetObject=findObject(mover.pathGoalId);
     if (!targetObject) return false;
