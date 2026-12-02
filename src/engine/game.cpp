@@ -4034,7 +4034,9 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             std::vector<uint32_t> contacts;
             if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
             auto local=localContactPath(worker,from,terminal,&target,range,contacts,&target,&steering);
-            exhausted=local.exhausted || local.noCloserNode;
+            // On a partial route's last waypoint, the gather action can start work.
+            // A movement child already waiting for a route keeps its retry timer.
+            exhausted=local.exhausted || (local.noCloserNode && worker.regionRetryAt>=0.f);
             route=std::move(local.path);
         }
     }
