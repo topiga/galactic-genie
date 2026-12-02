@@ -11874,3 +11874,13 @@ constructor with both coordinates intact. With cae70ae the native scout
 receives the edge order at 103.466 seconds and takes its first step at
 103.541. An isolated control that supplies the original incoming RNG picks
 (30,30) at 103.466 on either build.
+
+Final opening replays on fc6a6f2 extend to 8:34.937 on seed 2 and
+1:58.930 on seed 4 (nominal limits 515 and 119 seconds). Seed 2 matches
+the first 3,557 consecutive RNG pairs through 4:27.231. The first
+difference is at 4:27.306. All 6,855 sampled AI work records match.
+P2’s 19th order still matches. Native P3 captures Banthas 2032 and 2033
+at 7:24.275, 1:58.964 later than the Windows capture. Seed 4 retains
+24 matching P2 orders and 21 matching P3 orders. P2’s 25th now arrives
+at the original time of 1:43.466 and targets (0,29). The original target
+is (30,30). The latest complete matches in this table are on 1c40b09.
