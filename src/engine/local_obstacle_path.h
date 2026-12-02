@@ -54,13 +54,27 @@ inline bool localRectSegmentClear(const std::array<float, 2> &from, const std::a
 
 // The movement sweep (4b2b30) includes contact with an edge. It expands the
 // already stored footprint in the original axes before testing the movement segment.
+inline std::array<float,4> originalSweepBounds(const std::array<float,2> &peer,
+        const std::array<float,2> &peerHalf, const std::array<float,2> &moverHalf, float mapSize) {
+    const float x=mapSize-peer[1], y=peer[0];
+    return {x-peerHalf[1]-moverHalf[1],y-peerHalf[0]-moverHalf[0],
+            x+peerHalf[1]+moverHalf[1],y+peerHalf[0]+moverHalf[0]};
+}
+
+inline std::optional<std::array<float,2>> originalSweepCorner(const std::array<float,2> &waypoint,
+        const std::array<float,4> &bounds, float mapSize) {
+    for (int x : {0,2})
+        for (int y : {1,3})
+            if (waypoint[0]==bounds[y] && waypoint[1]==mapSize-bounds[x])
+                return std::array<float,2>{bounds[x],bounds[y]};
+    return std::nullopt;
+}
+
 inline bool registeredMobileSweepClear(const std::array<float,2> &from, const std::array<float,2> &to,
         const std::array<float,2> &peer, const std::array<float,2> &peerHalf,
         const std::array<float,2> &moverHalf, float mapSize) {
-    const float x=mapSize-peer[1], y=peer[0];
-    const float left=x-peerHalf[1], right=x+peerHalf[1], top=y-peerHalf[0], bottom=y+peerHalf[0];
-    const std::array<float,4> bounds{
-        top-moverHalf[0],mapSize-(right+moverHalf[1]),bottom+moverHalf[0],mapSize-(left-moverHalf[1])};
+    const auto original=originalSweepBounds(peer,peerHalf,moverHalf,mapSize);
+    const std::array<float,4> bounds{original[1],mapSize-original[2],original[3],mapSize-original[0]};
     return localRectSegmentClear(from,to,bounds,0.f,false);
 }
 

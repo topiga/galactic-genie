@@ -18,6 +18,11 @@ struct GenieGroundMotion {
         return length ? Point{float(x/length),float(y/length)} : Point{};
     }
 
+    Point predictTowardDestination(float step) const {
+        const auto direction=normalized(destination[0]-position[0],destination[1]-position[1]);
+        return {position[0]+direction[0]*step,position[1]+direction[1]*step};
+    }
+
     // 4a6350 turns the previous heading by acos of a rounded dot product;
     // 4a3c40 rounds the rotation matrix and normalizes the rotated heading.
     void advance(float step, float maxTurn) {

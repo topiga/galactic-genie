@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../src/engine/local_exterior_path.h"
+#include "../src/core/genie_ground_motion.h"
 
 static void localExteriorPathChecks() {
     {
@@ -12,6 +13,29 @@ static void localExteriorPathChecks() {
         check(!swgb::registeredMobileSweepClear(point(12.9607315f,79.76706f),point(12.9607315f,79.82706f),
                   nearHerd,{.35f,.35f},{.2f,.2f},120.f),
               "The return step along a herd member's registered west face remains a contact");
+    }
+    {
+        const auto bounds=swgb::originalSweepBounds({78.5f,105.5f},{.5f,.5f},{.2f,.2f},120.f);
+        const auto corner=swgb::originalSweepCorner({77.8f,120.f-13.8f},bounds,120.f);
+        check(corner && *corner==swgb::GenieGroundMotion::Point{13.8f,77.8f},
+              "Corner steering recovers the original coordinate from the projected waypoint");
+        // Two stock workers traverse the same leg with different simulation intervals.
+        for (bool grazing : {false,true}) {
+            swgb::GenieGroundMotion motion;
+            motion.position={11.5f,79.5f};
+            motion.destination=*corner;
+            motion.heading=swgb::GenieGroundMotion::normalized(13.8f-11.5f,77.8f-79.5f);
+            for (int tick=1;tick<=47;++tick) {
+                int ms=75;
+                if (grazing && (tick==26 || tick==27 || tick==34 || tick==36 || tick==43 || tick==45)) ms=76;
+                if (!grazing && tick==3) ms=76;
+                if (!grazing && tick==28) ms=78;
+                motion.advance(.8f*(ms*.001f),6.29f);
+            }
+            const auto end=motion.predictTowardDestination(.8f*(75*.001f));
+            const bool clear=swgb::localRectSegmentClear(motion.position,end,bounds,0.f,false);
+            check(clear!=grazing,"Sub-tile rounding preserves the two distinct original corner contacts");
+        }
     }
     using swgb::LocalPathPoint;
     using swgb::LocalPathRect;

@@ -18819,7 +18819,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 nextX=groundStep->position[1];
                 nextY=mapSize_-groundStep->position[0];
             };
-            if (home && !snapExplorePoint) {
+            const auto *gatherGoal=gatherContact ? findObject(o.pathGoalId) : nullptr;
+            LocalPathRect targetBounds{};
+            std::optional<LocalPathPoint> targetCorner;
+            if (gatherGoal && o.pathGoalClearance==0.f && o.pathIndex+1<o.path.size()) {
+                const auto &h=gatherGoal->unit->collisionSize, &m=o.unit->collisionSize;
+                targetBounds=originalSweepBounds({gatherGoal->x,gatherGoal->y},{h[0],h[1]},{m[0],m[1]},mapSize_);
+                targetCorner=originalSweepCorner(waypoint,targetBounds,mapSize_);
+            }
+            if (targetCorner && !snapExplorePoint) {
+                if (!groundMotion || groundMotion->destination!=*targetCorner ||
+                    mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
+                    groundMotion.emplace();
+                    groundMotion->position={mapSize_-o.y,o.x};
+                    groundMotion->destination=*targetCorner;
+                    groundMotion->heading=GenieGroundMotion::normalized((*targetCorner)[0]-groundMotion->position[0],
+                                                                         (*targetCorner)[1]-o.x);
+                }
+                advanceGround();
+            } else if (home && !snapExplorePoint) {
                 // 4a63f0 steers toward the depot center in the original axes. The
                 // footprint crossing terminates this leg after the prediction.
                 const bool newLeg=!groundMotion;
@@ -19217,7 +19235,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (correctedLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
                     o.pathIndex+1==o.path.size() && dist<=2.f*step;
-                const auto *gatherGoal=gatherContact ? findObject(o.pathGoalId) : nullptr;
                 std::array<float,2> prediction{o.x,o.y}, predictedEnd=prediction;
                 if (gatherGoal && dist>step) {
                     predictedEnd={o.x+dx/dist*step,o.y+dy/dist*step};
@@ -19231,7 +19248,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         }
                     }
                 }
-                const bool nextHitsTarget=gatherGoal && o.pathGoalClearance==0.f && dist>step &&
+                // On a target corner, 4a63f0 tests the incoming ray before it can
+                // complete the child on the outgoing leg. Rounding can clear the corner.
+                const bool incomingCornerClear=targetCorner && groundStep && markExplorePoint &&
+                    localRectSegmentClear(groundStep->position,groundStep->predictTowardDestination(step),
+                                          targetBounds,0.f,false);
+                const bool nextHitsTarget=!incomingCornerClear && gatherGoal && o.pathGoalClearance==0.f && dist>step &&
                     footprintEntry(prediction,predictedEnd,{gatherGoal->x,gatherGoal->y},
                         {o.unit->collisionSize[0]+gatherGoal->unit->collisionSize[0],
                          o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]}) &&
