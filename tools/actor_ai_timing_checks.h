@@ -98,6 +98,26 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         auto clearing=scenario;
         clearing.nextUnitId=1;
         check(field.initScenario(clearing,&error),error.c_str());
+        const auto walker=field.spawnObjectForTesting(0,1249,0,7.5f,32.f-9.44590f);
+        const auto peer=field.spawnObjectForTesting(0,1249,0,8.5f,32.f-8.513401f);
+        check(peer && field.queueTacticalMoveForTesting(walker,10.5f,24.5f,.5f),
+              "Order wildlife past a stationary herd member");
+        for (int tick=0;tick<28;++tick) field.update(.075f,{});
+        const auto turn=field.objectPosition(walker);
+        check(std::hypot(turn[0]-9.269592f,32.f-turn[1]-9.699879f)<.0001f,
+              "The animal turns at the tangent on the original movement update");
+        for (int tick=0;tick<21;++tick) field.update(.075f,{});
+        const auto stopped=field.objectPosition(walker);
+        check(std::hypot(stopped[0]-9.961510f,32.f-stopped[1]-8.462738f)<.0001f &&
+              field.tacticalMovementStateForTesting(walker)==1,
+              "The animal completes its return on the same update as Clone Campaigns");
+    }
+    {
+        swgb::Game field(assets);
+        std::string error;
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        check(field.initScenario(clearing,&error),error.c_str());
         const auto walker=field.spawnObjectForTesting(0,1249,0,12.5f,18.5f);
         const std::array<std::array<float,2>,4> animals{{{12.5f,10.5f},{14.5f,13.5f},{11.5f,12.5f},{11.5f,13.5f}}};
         for (auto point:animals) field.spawnObjectForTesting(0,1365,0,point[1],32.f-point[0]);

@@ -18143,7 +18143,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
             const bool correctedLeg=exploreLeg || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
-                o.constructionTargetId || o.tacticalMovement.rangePath) && o.pathIndex+1<o.path.size());
+                o.constructionTargetId || o.tacticalMovement.rangePath || o.tacticalMovement.bypassPeer) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
             if (correctedLeg && dist>step && step>0 && dist<=2.f*step) {
