@@ -3349,10 +3349,9 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         } else if (std::any_of(bounds.begin(),bounds.end(),[&](const auto &box) {
             return !localRectSegmentClear(start,goal,box,radius*.5f);
         })) {
-            auto bends=localExteriorPath(start,goal,radius,bounds);
-            if (bends.empty()) return false;
+            auto bends=localContactPath(animal,{animal.x,animal.y},path.front(),nullptr,0.f,{},nullptr);
+            if (bends.empty() || bends.back()!=path.front()) return false;
             bends.pop_back(); // The retained coarse endpoint is already in the route.
-            for (auto &point:bends) point={point[1],mapSize_-point[0]};
             path.insert(path.begin(),bends.begin(),bends.end());
         }
     }
@@ -3366,8 +3365,9 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         const auto contact=footprintEntry(previous,intended,{home.x,home.y},{halfX,halfY});
         if (contact) next={previous[0]+*contact*(intended[0]-previous[0]),previous[1]+*contact*(intended[1]-previous[1])};
         const Object *blocker=nullptr;
-        if (!segmentClear(animal,previous[0],previous[1],next[0],next[1],&blocker,nullptr,shortRange ? SegmentBounds::Local : SegmentBounds::Movement)) {
-            if (!shortRange || !blocker || blocker->unit->cls!=31 ||
+        // Only the current regional leg has been planned. Later legs use the obstacles at arrival.
+        if (shortRange && !segmentClear(animal,previous[0],previous[1],next[0],next[1],&blocker,nullptr,SegmentBounds::Local)) {
+            if (!blocker || blocker->unit->cls!=31 ||
                 blocker->unit->collisionSize[0]!=blocker->unit->collisionSize[1]) return false;
             const auto sides=localObstacleBypasses({mapSize_-previous[1],previous[0]},
                 {mapSize_-intended[1],intended[0]}, {mapSize_-blocker->y,blocker->x},

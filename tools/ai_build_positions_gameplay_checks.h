@@ -385,6 +385,31 @@
     check(remoteAnimal && game.objectPlayer(remoteAnimal) == 2 &&
           std::hypot(nearHome[0] - 8.f, nearHome[1] - 32.f) < 5.f,
           "A computer brings distant captured livestock all the way back to its Command Center");
+    {
+        auto cluster=scenario;
+        cluster.map.width=cluster.map.height=32;
+        cluster.map.tiles.assign(32*32,{});
+        cluster.units.clear();
+        cluster.nextUnitId=1;
+        check(game.initScenario(cluster,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"clustered-herd","",{},&error),error.c_str());
+        game.spawnObjectForTesting(1,109,2,14,11);
+        game.spawnObjectForTesting(0,350,0,8.5f,14.5f);
+        const std::array<std::array<float,2>,8> starts{{
+            {12.5f,2.5f},{12.5f,4.5f},{11.5f,2.5f},{13.5f,2.5f},
+            {14.5f,2.5f},{11.5f,3.5f},{12.5f,3.5f},{13.5f,3.5f}}};
+        std::array<uint32_t,8> herd{};
+        for (size_t i=0;i<herd.size();++i)
+            herd[i]=game.spawnObjectForTesting(0,833,0,starts[i][1],32.f-starts[i][0]);
+        game.spawnObjectForTesting(1,550,2,2.5f,16.5f);
+        bool tookCorner=false;
+        for (int step=0;step<24;++step) {
+            game.update(.075f,{});
+            for (const auto &animal:game.movingObjects()) if (animal.spawnId==herd[2])
+                tookCorner|=std::hypot(32.f-animal.waypointY-10.8f,animal.waypointX-2.799f)<.001f;
+        }
+        check(tookCorner,"A captured Bantha leaves the cluster around the nearest hull before a later blocked crossing");
+    }
     // Original flat 32x32 searches to a Command Center at (14,10), in original axes.
     {
         auto routes=scenario;
