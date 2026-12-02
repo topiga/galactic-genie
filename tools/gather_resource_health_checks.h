@@ -401,6 +401,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     check(std::abs(firstStep[0]-15.44012f)<.0001f && std::abs(firstStep[1]-27.49618f)<.0001f,
           "The distant hunter approaches the near corner of the original coarse route");
 
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int unit,float x,float y){return game.spawnObjectForTesting(1,unit,1,y,32.f-x);};
+        const auto center=place(109,14,18),hunter=place(83,11.5f,20.5f),animal=place(833,14.47927f,15.60365f);
+        check(center && place(83,16.5f,16.9f) && place(833,16.35150f,20.35150f) &&
+              game.issueGatherForTesting(hunter,animal),"Pursue livestock around two occupied corners of the depot");
+        for (int tick=0;tick<91;++tick) game.update(.075f,{});
+        const auto corner=game.objectPosition(hunter);
+        check(std::hypot(32.f-corner[1]-16.9015f,corner[0]-20.9015f)<.001f,
+              "The hunter reaches the partial regional waypoint beside the herd");
+        game.update(.075f,{});
+        const auto next=game.objectPosition(hunter);
+        check(std::abs(next[1]-corner[1])<.001f && std::abs(next[0]-corner[0]+.06f)<.001f,
+              "The first step from the corner follows the next locally refined leg past the worker");
+    }
     check(game.initScenario(scenario,&error),error.c_str());
     check(game.spawnObjectForTesting(1,109,1,10.f,18.f),"Spawn the depot beside the carcass");
     const auto carrier=game.spawnObjectForTesting(1,293,1,8.885345f,32.f-11.048071f);

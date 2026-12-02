@@ -3443,7 +3443,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const auto *targetObject=findObject(mover.pathGoalId);
     if (!targetObject) return false;
     if (mover.resourcePreparationState==kFellingLocalApproach) {
-        const bool installed=refineGatherRegionLeg(mover,*targetObject,{x,y},contacts);
+        const bool installed=refineTargetRegionLeg(mover,*targetObject,{x,y},contacts);
         if (installed) mover.regionStepAdmitted=true;
         return installed;
     }
@@ -3813,7 +3813,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         goals=objectRegionWaypoints(worker,target,range,true);
         if (goals.size()>2) {
             goals.erase(goals.begin());
-            route=gatherRegionLeg(worker,from,goals.front(),target,range);
+            route=targetRegionLeg(worker,from,goals.front(),target,range);
             if (!route.empty()) {
                 goals.front()=route.back();
                 if (goals.back()!=to) goals.push_back(to);
@@ -3928,25 +3928,25 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
     return route;
 }
 
-std::vector<std::array<float,2>> Game::gatherRegionLeg(const Object &worker,LocalPathPoint from,
+std::vector<std::array<float,2>> Game::targetRegionLeg(const Object &mover,LocalPathPoint from,
         LocalPathPoint goal,const Object &target,float range,const std::vector<uint32_t> &contacts) {
     if (std::hypot(goal[0]-from[0],goal[1]-from[1])>10.f)
-        return objectTileTurns(worker,target,from,{int(mapSize_-goal[1]),int(goal[0])});
-    return localObjectMovePath(worker,from,goal,target,range,contacts,true);
+        return objectTileTurns(mover,target,from,{int(mapSize_-goal[1]),int(goal[0])});
+    return localObjectMovePath(mover,from,goal,target,range,contacts,true);
 }
 
-bool Game::refineGatherRegionLeg(Object &worker,const Object &target,LocalPathPoint from,const std::vector<uint32_t> &contacts) {
-    auto &goals=worker.retainedRegionGoals;
+bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoint from,const std::vector<uint32_t> &contacts) {
+    auto &goals=mover.retainedRegionGoals;
     if (goals.empty()) return false;
-    auto local=gatherRegionLeg(worker,from,goals.front(),target,worker.pathGoalClearance,contacts);
+    auto local=targetRegionLeg(mover,from,goals.front(),target,mover.pathGoalClearance,contacts);
     if (local.empty()) return false;
     goals.front()=local.back();
     local.insert(local.end(),goals.begin()+1,goals.end());
-    worker.path=std::move(local);
-    worker.pathIndex=0;
-    worker.pathCreatedAt=gameTime_;
-    worker.explorationWaypointSnap=false;
-    worker.regionStepAdmitted=false;
+    mover.path=std::move(local);
+    mover.pathIndex=0;
+    mover.pathCreatedAt=gameTime_;
+    mover.explorationWaypointSnap=false;
+    mover.regionStepAdmitted=false;
     return true;
 }
 
@@ -3959,12 +3959,13 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
     } else {
         auto region=objectRegionWaypoints(mover,target,range);
         if (region.size()>=2) {
-            const auto leg=region[1];
-            // 4a4d55 sends long regional legs to the tile solver with the tracked object excluded.
-            auto route=std::hypot(leg[0]-start[0],leg[1]-start[1])>10.f
-                ? objectTileTurns(mover,target,start,{int(mapSize_-leg[1]),int(leg[0])})
-                : localObjectMovePath(mover,start,leg,target,range,{},true);
+            auto route=targetRegionLeg(mover,start,region[1],target,range);
             if (!route.empty()) {
+                if (region.size()>2) {
+                    // The local path can finish at a reachable corner beside the coarse waypoint.
+                    mover.retainedRegionGoals.assign(region.begin()+1,region.end());
+                    mover.retainedRegionGoals.front()=route.back();
+                }
                 route.insert(route.end(),region.begin()+2,region.end());
                 mover.path=std::move(route);
             }
@@ -9481,7 +9482,7 @@ void Game::updateGathering(Object &worker, float dt) {
                 if (regional.size()>2) {
                     prepareMove(worker,resource->x,resource->y,resource,0.f);
                     worker.retainedRegionGoals.assign(regional.begin()+1,regional.end());
-                    if (refineGatherRegionLeg(worker,*resource,{worker.x,worker.y})) {
+                    if (refineTargetRegionLeg(worker,*resource,{worker.x,worker.y})) {
                         worker.state=State::Walk;
                         worker.wander=false;
                         worker.animTime=0;
@@ -19373,10 +19374,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                 waypoint!=LocalPathPoint{resource->x,resource->y})
                                 o.retainedRegionGoals.push_back({resource->x,resource->y});
                         }
-                        if ((o.resourcePreparationState==kFellingLocalApproach || gatherTravel) &&
+                        const bool pursuit=pursuingLivestock || (o.attackAutomatic && o.attackChildReference==o.pathGoalId);
+                        if ((o.resourcePreparationState==kFellingLocalApproach || gatherTravel || pursuit) &&
                             !o.retainedRegionGoals.empty()) {
                             const auto *target=findObject(o.pathGoalId);
-                            if (target && refineGatherRegionLeg(o,*target,{o.x,o.y})) return false;
+                            if (target && refineTargetRegionLeg(o,*target,{o.x,o.y})) return false;
                         }
                         if (buildingRegion && refineFoundationRegionLeg(o)) return false;
                         if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {
