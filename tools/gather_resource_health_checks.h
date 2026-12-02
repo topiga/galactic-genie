@@ -106,6 +106,35 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectPosition(worker)==approach && game.objectGraphicForTesting(worker)==7041,
               "The gather parent restores standing one update after the movement child finishes");
     }
+    {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int unit,float x,float y){return field.spawnObjectForTesting(1,unit,1,y,size-x);};
+        place(109,47.f,13.f);
+        const auto carcass=place(833,47.4691086f,15.34556f);
+        check(field.damageObjectForTesting(carcass,100),"Prepare the carcass by the depot");
+        for (int tick=0;tick<24;++tick) field.update(.075f,{});
+        place(293,48.0191116f,15.2923565f);
+        const auto worker=place(83,47.90f,15.69f);
+        check(field.issueGatherForTesting(worker,carcass),"Gather beside the stationary worker");
+        for(int tick=0;tick<180 && field.objectCarriedAmount(worker)==0.f;++tick) field.update(.075f,{});
+        check(field.objectCarriedAmount(worker)>0.f && field.setWorkerCargoForTesting(worker,0,9.99f),
+              "Prepare the last transfer of a full load");
+        field.update(.075f,{});
+        check(field.objectCarriedAmount(worker)==10.f &&
+              field.moveObjectForTesting(worker,15.2723532f,size-48.4191132f),"Resume from the original deposit position");
+        for(int tick=0;tick<14;++tick) field.update(.075f,{});
+        const auto arrival=field.objectPosition(worker);
+        check(arrival==std::array<float,2>{15.6923561f,size-48.1191063f} &&
+              field.objectGraphicForTesting(worker)==7060,"The fifth westbound step enters the carcass work range");
+        field.update(.075f,{});
+        check(field.objectPosition(worker)==arrival && field.objectGraphicForTesting(worker)==7041,
+              "The gather parent restores standing without an extra step");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);

@@ -19116,7 +19116,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             const bool finalGatherLeg=gatherGoal && o.pathGoalClearance==0.f &&
                 o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y};
-            if (finalGatherLeg) {
+            const bool rangedGatherLeg=gatherTravel && o.resourcePreparationState==kGatherReturnApproach &&
+                o.pathGoalClearance>0.f && o.pathIndex+1==o.path.size() && !snapExplorePoint;
+            if (finalGatherLeg || rangedGatherLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};
@@ -19594,7 +19596,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool nextHitsTarget=!incomingCornerClear && gatherGoal && o.pathGoalClearance==0.f && dist>step &&
                     hitsGatherTarget() &&
                     !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
-                const bool gatherArrived=gatherGoal && (nextHitsTarget || objectEdgeDistance(o,*gatherGoal)<=o.pathGoalClearance);
+                const auto gatherDistance=[&] {
+                    if (rangedGatherLeg && groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0])
+                        return resourceEdgeDistance(groundStep->position[0]-(mapSize_-gatherGoal->y),groundStep->position[1]-gatherGoal->x,
+                            o.unit->collisionSize[1],o.unit->collisionSize[0],gatherGoal->unit->collisionSize[1],gatherGoal->unit->collisionSize[0]);
+                    return objectEdgeDistance(o,*gatherGoal);
+                };
+                const bool gatherArrived=gatherGoal && (nextHitsTarget || gatherDistance()<=o.pathGoalClearance);
                 if (predictedContact && herdContact && !partialDepotArrival && dist>step &&
                     admitSharedDepotStep(o,{dx/dist,dy/dist},step)) return false;
                 if (buildingRegion && gatherArrived) {
