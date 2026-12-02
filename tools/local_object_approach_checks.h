@@ -41,6 +41,11 @@ static void localObjectApproachChecks() {
                actor(48.8533249f, 10.0394230f, 0.20f),
                actor(49.3455620f, 13.4691124f, 0.35f),
            }, {{49.1007118f, 12.5034876f}});
+    // A carcass blocks the direct approach to the depot. The worker reaches its near corner in range.
+    verify({49.959156f,13.351378f},{47,13},{45,11,49,15},.2f,.1f,{45,11,49,15},
+           {actor(49.391197f,11.937990f,.35f),actor(49.330715f,12.751275f,.35f),
+            actor(49.345562f,13.469112f,.35f),actor(46.835369f,15.311531f,.35f),
+            actor(47.469112f,15.345559f,.35f)},{{49.895561f,14.019113f},{49.2f,15.2f}});
     // The next step uses an axial escape with the same building and waypoint.
     verify({49.6989250f, 12.7512751f}, {49.5000000f, 13.5000000f}, {45,11,49,15},
            .35f, 0.f, {47,11,49,15}, {
