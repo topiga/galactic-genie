@@ -3355,7 +3355,10 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         } else if (std::any_of(bounds.begin(),bounds.end(),[&](const auto &box) {
             return !localRectSegmentClear(start,goal,box,radius*.5f);
         })) {
-            auto bends=localContactPath(animal,{animal.x,animal.y},path.front(),nullptr,0.f,{},nullptr);
+            auto bends=localExteriorPath(start,goal,radius,bounds);
+            for (auto &point:bends) point={point[1],mapSize_-point[0]};
+            if (bends.empty())
+                bends=localContactPath(animal,{animal.x,animal.y},path.front(),nullptr,0.f,{},nullptr);
             if (bends.empty() || bends.back()!=path.front()) return false;
             bends.pop_back(); // The retained coarse endpoint is already in the route.
             path.insert(path.begin(),bends.begin(),bends.end());
