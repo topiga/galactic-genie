@@ -4,6 +4,24 @@
 #include "../core/genie_explore_revisit.h"
 
 namespace swgb {
+// 4a1b30 queries the terrain tile and every registered footprint touching the expanded point.
+bool Game::explorePointAdmitted(const Object &object,int x,int y) const {
+    const float radius=object.unit->collisionSize[0];
+    if (x-radius<0 || y-radius<0 || x+radius>mapSize_ || y+radius>mapSize_ ||
+        !terrainPassable(object,y+.5f,mapSize_-x-.5f)) return false;
+    const auto touches=[&](uint32_t index) {
+        const auto &peer=objects_[index];
+        if (&peer==&object || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
+            !peer.unit->obstructionType || (peer.unit->flyMode==1)!=(object.unit->flyMode==1)) return false;
+        const float cx=mapSize_-peer.y,cy=peer.x;
+        const auto &half=peer.unit->collisionSize;
+        return x>=cx-half[1]-radius && x<=cx+half[1]+radius &&
+               y>=cy-half[0]-radius && y<=cy+half[0]+radius;
+    };
+    return std::none_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),touches) &&
+           std::none_of(staticObstructionIndices_.begin(),staticObstructionIndices_.end(),touches);
+}
+
 // Original 4a1d50 tests a proposed destination before the AI reserves it.
 bool Game::explorePathAvailable(const Object &object,int x,int y) {
     if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return false;
@@ -89,8 +107,7 @@ bool Game::reissueAiExploreDestination(Object &object) {
                 const size_t native=size_t(mapSize_-1-a)*mapSize_+b;
                 return native<visibleTiles_.size() && (visibleTiles_[native]&mask)!=0;
             },
-            // shortcut: Native footprint/collision provider stands in for actor virtual1a0.
-            [&](int a,int b){return positionPassable(object,float(b),float(mapSize_-a),true);},
+            [&](int a,int b){return explorePointAdmitted(object,a,b);},
             [&](int a,int b){return zones[size_t(b)*mapSize_+a]==zone;},
             [&](int a,int b){return explorePathAvailable(object,a,b);},
             [&](int a,int b,uint8_t value){state.explorationInformation[size_t(b)*mapSize_+a]=value;},

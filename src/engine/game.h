@@ -1860,6 +1860,7 @@ private:
     void updateAiExplorationRevisit(int player);
     void notifyAiAttackMemory(Object &victim,const Object *attacker);
     bool reissueAiExploreDestination(Object &object);
+    bool explorePointAdmitted(const Object &object,int originalX,int originalY) const;
     bool explorePathAvailable(const Object &object,int x,int y);
     std::optional<AiMilitaryGroups> availableAiMilitaryGroups(int player,std::optional<int> requested,bool exploring=false,bool air=false);
     bool aiMilitaryCanUseNativePolicy(int player,uint32_t id) const;

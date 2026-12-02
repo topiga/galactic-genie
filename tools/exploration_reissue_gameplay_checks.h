@@ -8,6 +8,18 @@ static void explorationReissueGameplayChecks(swgb::Assets &assets) {
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
     swgb::Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
+    for (bool touching : {false,true}) {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        const auto rider=field.spawnObjectForTesting(1,550,2,33.5f,16.5f);
+        field.spawnObjectForTesting(0,1365,0,touching?37.5f:38.5f,20.5f);
+        (void)field.observedForTesting(2,33,16);
+        field.setAmbientRandomForTesting(177);
+        check(field.reissueExploreForTesting(rider),"Search near a Gaia animal");
+        for (int tick=0;tick<3;++tick) field.update(0,{});
+        check(field.explorationDestinationForTesting(rider)==std::array<float,2>{37.f,touching?19.f:20.f},
+              "The exploration spiral skips a destination touching the corner of a registered animal");
+    }
     const auto home=game.spawnObjectForTesting(1,109,2,30,30);
     const auto scout=game.spawnObjectForTesting(1,550,2,31,31);
     check(home && scout,"Exploration notification fixtures");
