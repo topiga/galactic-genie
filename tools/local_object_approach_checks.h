@@ -8,6 +8,20 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint start{13.38366f,78.62315f},goal{14.48f,79.60f};
+        const LocalRangeTarget target{{14.13f,79.25f,14.83f,79.95f},.1f};
+        const std::vector<LocalPathRect> faces{{13.38f,78.49f,14.18f,79.29f},
+            {13.8f,77.8f,15.2f,79.2f},{12.96f,79.11f,14.06f,80.21f}};
+        int visits=0;
+        const auto blocked=[&](LocalPathPoint,LocalPathPoint end) {
+            if (end==goal) ++visits;
+            return false;
+        };
+        searchLocalPocket(start,goal,{11.2f,76.2f,16.8f,81.8f},.2f,faces,localObstacleHull(faces),
+                          true,false,blocked,nullptr,&target);
+        check(visits==64,"A blocked local search expands all 64 nodes after seeding the occupied origin");
+    }
+    {
         const LocalPathPoint goal{11.5f,79.5f};
         const auto carcass=actor(14.47927f,79.60365f,.35f);
         const auto route=[&](LocalPathPoint start,LocalPathPoint neighbor) {

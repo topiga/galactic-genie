@@ -215,7 +215,9 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
     std::array<float,4> exitCosts{};
     bool reached = false;
     int best = 0;
-    while (!open.empty() && closed.size() < 64 && exits.size() < 4 && (!originExits || originExits->size()<4)) {
+    // 4abe40 counts popped nodes. Seeding the origin and recording an exit do not use a visit.
+    for (int visit=0; visit<64 && !open.empty() && exits.size()<4 &&
+                    (!originExits || originExits->size()<4); ++visit) {
         int index = open.front();
         open.erase(open.begin());
         closed.push_back(index);
