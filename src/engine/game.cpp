@@ -3027,10 +3027,10 @@ void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
 }
 
 // 4be8f0 checks occupants registered on each candidate tile of the mover's layer.
-std::unordered_set<int> Game::occupiedPathTiles(const Object &mover) const {
+std::unordered_set<int> Game::occupiedPathTiles(const Object &mover, const Object *target) const {
     std::unordered_set<int> occupied;
     for (const auto &peer:objects_) {
-        if (peer.unit && peer.spawnId!=mover.spawnId && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
+        if (&peer!=target && peer.unit && peer.spawnId!=mover.spawnId && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
             peer.unit->collisionSize[2]>0 && peer.unit->flyMode==mover.unit->flyMode)
             occupied.insert(int(mapSize_-peer.y)*mapSize_+int(peer.x));
     }
@@ -3164,15 +3164,15 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
     return true;
 }
 
-std::vector<std::array<float,2>> Game::herdTileTurns(const Object &animal,const Object &home,
+std::vector<std::array<float,2>> Game::objectTileTurns(const Object &mover,const Object &target,
         std::array<float,2> start,std::array<int,2> terminal) {
-    const auto &grid=coarsePathGrid(animal);
-    const auto occupied=occupiedPathTiles(animal);
+    const auto &grid=coarsePathGrid(mover);
+    const auto occupied=occupiedPathTiles(mover,&target);
     const auto turns=tileTargetRoute(mapSize_,int(mapSize_-start[1]),int(start[0]),terminal[0],terminal[1],
-        mapSize_-home.y,home.x,home.unit->collisionSize[1],home.unit->collisionSize[0],[&](int x,int y) {
+        mapSize_-target.y,target.x,target.unit->collisionSize[1],target.unit->collisionSize[0],[&](int x,int y) {
             return grid.at(x,y,0).edges && !occupied.count(x*mapSize_+y);
         },[&](int x,int y) {
-            return !occupied.count(x*mapSize_+y) && staticPassableAt(animal,y+.5f,mapSize_-x-.5f,&home);
+            return !occupied.count(x*mapSize_+y) && staticPassableAt(mover,y+.5f,mapSize_-x-.5f,&target);
         });
     std::vector<std::array<float,2>> path;
     for (auto tile:turns) path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
@@ -3398,7 +3398,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     std::vector<std::array<float,2>> path;
     if (std::hypot(goal[0]-x,goal[1]-y)>10.f) {
         const std::array<int,2> terminal{int(mapSize_-goal[1]),int(goal[0])};
-        path=herdTileTurns(mover,*targetObject,previous,terminal);
+        path=objectTileTurns(mover,*targetObject,previous,terminal);
         if (path.empty()) return false;
     } else {
         if (!toFoundation && goal==target) {
@@ -3514,7 +3514,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     const bool useTilePath=std::hypot(first[0]-animal.x,first[1]-animal.y)>10.f;
     if (useTilePath) {
         const std::array<int,2> terminal{int(mapSize_-first[1]),int(first[0])};
-        path=herdTileTurns(animal,home,{animal.x,animal.y},terminal);
+        path=objectTileTurns(animal,home,{animal.x,animal.y},terminal);
         if (path.empty()) return false;
         path.insert(path.end(),regionGoals.begin()+1,regionGoals.end());
     } else {
@@ -3845,7 +3845,10 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
         auto region=objectRegionWaypoints(mover,target,range);
         if (region.size()>=2) {
             const auto leg=region[1];
-            auto route=localObjectMovePath(mover,start,leg,target,range);
+            // 4a4d55 sends long regional legs to the tile solver with the tracked object excluded.
+            auto route=std::hypot(leg[0]-start[0],leg[1]-start[1])>10.f
+                ? objectTileTurns(mover,target,start,{int(mapSize_-leg[1]),int(leg[0])})
+                : localObjectMovePath(mover,start,leg,target,range);
             if (!route.empty()) {
                 route.insert(route.end(),region.begin()+2,region.end());
                 mover.path=std::move(route);

@@ -1446,7 +1446,7 @@ private:
     std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
         std::array<float,2> from, std::array<float,2> goal, const Object &target, float range,
         const std::vector<uint32_t> &contacts={}) const;
-    std::vector<std::array<float,2>> herdTileTurns(const Object &animal,const Object &home,
+    std::vector<std::array<float,2>> objectTileTurns(const Object &mover,const Object &target,
         std::array<float,2> start,std::array<int,2> terminal);
     void yieldMovingPeer(Object &peer,uint32_t mover);
     bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
@@ -1469,7 +1469,7 @@ private:
     void beginExploreMovement(Object &object, float x, float y);
     std::array<float,2> exploreMovementEndpoint(Object &object,float x,float y);
     LocalPocketSearch searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach = false) const;
-    std::unordered_set<int> occupiedPathTiles(const Object &mover) const;
+    std::unordered_set<int> occupiedPathTiles(const Object &mover, const Object *target=nullptr) const;
     bool finishBlockedExploreApproach(Object &object);
     void waitForOccupiedExploreGoal(Object &scout,uint32_t peer);
     void waitForExploreRetry(Object &object);

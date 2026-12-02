@@ -203,6 +203,17 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "After yielding, the second collector takes the west route and delivers at the south face");
     }
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto hunter=game.spawnObjectForTesting(1,83,1,16.5f,15.5f);
+        const auto livestock=game.spawnObjectForTesting(1,833,1,25.46558f,9.53419f);
+        check(hunter && livestock && game.issueGatherForTesting(hunter,livestock),"Chase livestock over a long regional leg");
+        game.update(.075f,{});
+        game.update(.075f,{});
+        const auto step=game.objectPosition(hunter);
+        check(std::abs(step[0]-16.56f)<.0001f && std::abs(step[1]-15.5f)<.0001f,
+              "The hunter follows the first tile turn toward the occupied destination");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
     const auto bantha=game.spawnObjectForTesting(1,833,1,21.f,16.f);
     check(shepherd && bantha && game.issueGatherForTesting(shepherd,bantha),"Assign shepherd at melee contact");
