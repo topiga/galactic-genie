@@ -19482,7 +19482,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         }
         // A callback may start the next prediction on the same update as a corner or a yield expiry.
-        const auto predictHerdOrPursuitStep=[&](float step,bool pursuit) {
+        const auto predictNextRegionStep=[&](float step,bool pursuit) {
             if (o.pathIndex>=o.path.size()) return false;
             const auto next=o.path[o.pathIndex];
             const float dx=next[0]-o.x,dy=next[1]-o.y,length=std::hypot(dx,dy);
@@ -19526,7 +19526,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.waypointYieldTo=0;
                 if (gatherApproach && resumeGatherMovement(o,yieldedTo,dt)) return false;
                 if (pursuingLivestock && o.pathIndex<o.path.size()) {
-                    predictHerdOrPursuitStep(dt*modifiedUnitAttribute(o,5,o.unit->speed),true);
+                    predictNextRegionStep(dt*modifiedUnitAttribute(o,5,o.unit->speed),true);
                     return false;
                 }
                 if (o.tacticalMovement.present && yieldedTo && o.pathIndex<o.path.size()) {
@@ -20161,7 +20161,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
                     }
                 }
-                if ((regionalFeller || gatherTravel) && o.pathIndex+1<o.path.size() && (snapExplorePoint || dist<=step)) {
+                const bool reachedGatherRegion=gatherTravel && o.retainedRegionGoals.size()>1 &&
+                    waypoint==o.retainedRegionGoals.front() && (snapExplorePoint || dist<=step);
+                if (!reachedGatherRegion && (regionalFeller || gatherTravel) && o.pathIndex+1<o.path.size() && (snapExplorePoint || dist<=step)) {
                     const auto next=o.path[o.pathIndex+1];
                     const float tx=next[0]-waypoint[0],ty=next[1]-waypoint[1],length=std::hypot(tx,ty);
                     if (length>0 && replanRegionLeg(o,waypoint[0],waypoint[1],waypoint[0]+step*tx/length,waypoint[1]+step*ty/length)) {
@@ -20349,7 +20351,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if ((o.resourcePreparationState==kFellingLocalApproach || gatherTravel || pursuit) &&
                             !o.retainedRegionGoals.empty()) {
                             const auto *target=findObject(o.pathGoalId);
-                            if (target && refineTargetRegionLeg(o,*target,{o.x,o.y})) return false;
+                            if (target && refineTargetRegionLeg(o,*target,{o.x,o.y})) {
+                                // The movement child tests the first step of its next region before it can yield.
+                                if (reachedGatherRegion) predictNextRegionStep(step,false);
+                                return false;
+                            }
                         }
                         if (buildingRegion && refineFoundationRegionLeg(o)) return false;
                         if (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty()) {
@@ -20367,7 +20373,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                     o.pathIndex++;
                     o.explorationWaypointSnap=false;
-                    if (herdContact && snapExplorePoint && predictHerdOrPursuitStep(step,false)) return false;
+                    if (herdContact && snapExplorePoint && predictNextRegionStep(step,false)) return false;
                     if (exploreLeg) {
                         // The same controller update tries the repeated waypoint, including a failed flat leg.
                         if (o.pathIndex+1==o.path.size() && o.path[o.pathIndex]==waypoint)

@@ -1130,6 +1130,41 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectPosition(returning)!=held,"The returning worker resumes its regional approach");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        const auto depot=place(1,109,14,82),southTree=place(0,350,11.5f,93.5f);
+        const auto east=place(1,83,19.75f,85.5f),south=place(1,83,11.5f,92.8f);
+        place(1,12,11.5f,88.5f);
+        place(1,87,14.5f,89.5f);
+        const auto eastTree=place(0,350,20.5f,85.5f);
+        check(game.issueGatherForTesting(south,southTree) && game.issueGatherForTesting(east,eastTree),
+              "Assign cutters on two sides of the depot");
+        for (int i=0;i<800 && (!game.objectCarriedAmount(south) || !game.objectCarriedAmount(east));++i)
+            game.update(.075f,{});
+        check(game.objectCarriedAmount(south)>0 && game.objectCarriedAmount(east)>0 &&
+              game.setWorkerCargoForTesting(south,1,9.98f),"Start the southern delivery");
+        for (int tick=0;tick<=163;++tick) {
+            if (tick==135) check(game.setWorkerCargoForTesting(east,1,9.99f),"Start the eastern delivery");
+            if (tick==150) {
+                check(game.moveObjectForTesting(east,84.41495f,120.f-14.92865f) &&
+                      game.restoreMovementRouteForTesting(east,82,106,{{82,106}},depot,.05f),
+                      "Restore the eastern carrier heading into the shared entrance");
+            }
+            game.update(.075f,{});
+            const auto pose=game.objectPosition(south);
+            if (tick==151) check(pose==std::array<float,2>{84.5f,105.5f},"The southern carrier reaches its regional waypoint");
+            if (tick>=152 && tick<=157)
+                check(std::hypot(120.f-pose[1]-14.488235f,pose[0]-84.441162f)<.0001f,
+                      "The waiting carrier integrates the first step toward the depot");
+            if (tick==163) check(game.objectCarriedAmount(south)==0.f,"The carrier delivers after the crossing clears");
+        }
+    }
+    {
         auto stockMap=scenario;
         stockMap.map.width=stockMap.map.height=120;
         stockMap.map.tiles.resize(120*120);
