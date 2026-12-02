@@ -11864,3 +11864,13 @@ the first 24 P2 scout orders and the first 21 P3 orders. P2’s 25th native
 order arrives at 1:58.704 and targets (101,57). The selector control above
 covers 18b8894. These longer match runs reuse the final Windows AI budget
 after each original victory.
+
+On 1c40b09, P2 reaches (103,53) at the same time and rejects the same local
+candidate (99,50) as Windows. Its different incoming RNG picks the west-edge
+fallback (0,29). A coordinate conversion bug then discards that order,
+leaving the scout standing until 118.704 seconds. The original executable’s
+705 dispatch accepts (0,29), stores it under task 605 and calls the movement
+constructor with both coordinates intact. With cae70ae the native scout
+receives the edge order at 103.466 seconds and takes its first step at
+103.541. An isolated control that supplies the original incoming RNG picks
+(30,30) at 103.466 on either build.
