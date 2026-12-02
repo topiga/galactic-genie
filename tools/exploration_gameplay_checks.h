@@ -556,6 +556,21 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     {
         swgb::Game forest(assets);
         check(forest.initScenario(scenario,&error),error.c_str());
+        constexpr std::string_view grove[]{".............##.","...........####.",".......########.",
+            "...############.",".#############..","##############..",".#############..","..#############.",
+            "...###########..","...#####..#.....","..######........","..######........","..#...#........."};
+        for (size_t y=0;y<std::size(grove);++y) for (size_t x=0;x<grove[y].size();++x)
+            if (grove[y][x]=='#') forest.spawnObjectForTesting(0,217,0,11.5f+y,64.f-(15.5f+x));
+        const auto scout=forest.spawnObjectForTesting(1,550,1,13.75f,42.25f);
+        check(forest.issueExploreForTesting(scout,14,41,true),"Explore toward a blocked forest tile");
+        for (int tick=0;tick<7;++tick) forest.update(.075f,{});
+        const auto bend=forest.objectPosition(scout);
+        check(std::abs(bend[0]-12.75f)<.001f && std::abs(bend[1]-42.251f)<.001f,
+              "The clipped order follows the original forest exit before the next region turn");
+    }
+    {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
         // Original forest fragment translated by multiples of the eight-tile path blocks.
         constexpr std::string_view rows[]{"...######",".########","#########","#########",
                                           "####..###",".########","...#....#"};

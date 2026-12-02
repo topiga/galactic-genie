@@ -3100,14 +3100,18 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
     std::vector<Point> coarse{{scout.x,scout.y}};
+    // A clipped endpoint retains the region turns from the original exploration order.
+    const bool clipped=scout.explorationRetriesLeft>=0 &&
+        (targetX!=scout.moveAnchorX || targetY!=scout.moveAnchorY);
     const float distance=std::hypot(targetX-scout.x,targetY-scout.y);
     // 4a47b0 requests the coarse route above five tiles before dispatching individual legs.
-    if (distance<=5.f) {
+    if (distance<=5.f && !clipped) {
         coarse.push_back({targetX,targetY});
     } else {
         // 4a47b0 includes the mover's radius in the coarse target even for a point command.
+        const Point goal=clipped ? Point{scout.moveAnchorX,scout.moveAnchorY} : Point{targetX,targetY};
         const auto tiles=coarseTargetRoute(grid,int(mapSize_-scout.y),int(scout.x),
-                                           mapSize_-targetY,targetX,scout.unit->collisionSize[0]);
+                                           mapSize_-goal[1],goal[0],scout.unit->collisionSize[0],clipped);
         if (tiles.empty()) return false;
         for (const auto tile:tiles) coarse.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
         coarse.back()={targetX,targetY};
@@ -3145,7 +3149,7 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
                 const auto bounds=localObstacleBounds(scout,tiles,false);
                 // The exterior search enters a reachable waypoint through one of the goal's saved exits.
                 auto path=localObjectApproachPath(a,b,limit,scout.unit->collisionSize[0],bounds,
-                    {b[0],b[1],b[0],b[1]},0.f,{},LocalApproachStart::Exterior).path;
+                    {b[0],b[1],b[0],b[1]},0.f,{},clipped ? LocalApproachStart::Any : LocalApproachStart::Exterior).path;
                 if (path.empty()) {
                     path=localExteriorPath(a,b,scout.unit->collisionSize[0],bounds);
                     Point previous=from;
