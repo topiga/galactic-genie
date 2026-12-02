@@ -1498,9 +1498,9 @@ private:
         std::array<int,4> tiles, bool includeMobile, float margin=0.f,
         const Object *excluded=nullptr, std::vector<std::array<float,4>> *tileBlocks=nullptr,
         const std::vector<uint32_t> &contacts={},std::vector<std::array<float,4>> *expanded=nullptr) const;
-    std::vector<std::array<float,2>> localContactPath(const Object &mover,
+    LocalPocketSearch localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> goal,const Object *target,float range,
-        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted=nullptr,
+        const std::vector<uint32_t> &contacts,const Object *excluded,
         std::vector<Object::SteeringWaypoint> *steering=nullptr) const;
     std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
         std::array<float,2> from, std::array<float,2> goal, const Object &target, float range,

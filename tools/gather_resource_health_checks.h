@@ -202,6 +202,42 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(field.objectCarriedAmount(worker)==0.f && field.objectPosition(worker)==at,
               "The cutter deposits from the tangent on the following update");
     }
+    {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,size-x);
+        };
+        const auto home=place(1,109,14,82),tree=place(0,350,14.5f,78.5f);
+        const auto cutter=place(1,83,13.77555f,78.705864f);
+        check(field.issueGatherForTesting(cutter,tree),"Start cutting near the crowded depot");
+        for (int tick=0;tick<2000 && !field.objectCarriedAmount(cutter);++tick) field.update(.075f,{});
+        check(field.objectCarriedAmount(cutter)>0 && field.setWorkerCargoForTesting(cutter,1,9.99f),
+              "Prepare the last transfer for the depot");
+        place(1,83,13.373333f,79.018837f);
+        check(field.damageObjectForTesting(place(1,833,13.510732f,79.657089f),100.f),
+              "Place the carcass at the south end of the lane");
+        field.update(.075f,{}); field.update(.075f,{});
+        check(field.moveObjectForTesting(cutter,78.885864f,size-13.77555f) &&
+              field.restoreMovementRouteForTesting(cutter,82,size-14,{{78.611f,size-13.77555f},{82,size-14}},home,0.f),
+              "Restore the carrier's approach before a worker enters the lane");
+        field.update(.075f,{});
+        const auto peer=place(1,83,13.577039f,78.500717f);
+        field.update(.075f,{});
+        const auto stopped=field.objectPosition(cutter);
+        for (int tick=0;tick<3;++tick) {
+            field.update(.075f,{});
+            check(field.objectPosition(cutter)==stopped && field.objectCarriedAmount(cutter)==10.f,
+                  "An exhausted carrier waits for the next local path attempt");
+        }
+        check(field.moveObjectForTesting(peer,74.f,size-9.f),"Clear the carrier's route");
+        for (int tick=0;tick<180 && field.objectCarriedAmount(cutter)==10.f;++tick) field.update(.075f,{});
+        check(field.objectCarriedAmount(cutter)==0.f,"The retried approach delivers after the lane clears");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);

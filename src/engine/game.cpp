@@ -3286,7 +3286,7 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
     }
     std::vector<LocalPathPoint> route;
     if (occupied) {
-        auto path=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr);
+        auto path=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr).path;
         if (!path.empty()) {
             object.path=std::move(path);
             action.rangePath=true;
@@ -3325,7 +3325,7 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
             }
         }
         // A waypoint in the merged hull is reached by searching back out of it.
-        auto approach=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr);
+        auto approach=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr).path;
         if (!approach.empty()) {
             object.path=std::move(approach);
             action.rangePath=true;
@@ -3372,7 +3372,7 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
     }
     if (route.empty() && (!action.present || covered || clearPoint))
         route=localContactPath(mover,from,to,covered ? &peer : nullptr,action.present ? action.range : 0.f,
-                               {uint32_t(&peer-objects_.data())},nullptr);
+                               {uint32_t(&peer-objects_.data())},nullptr).path;
     if (route.empty() && action.present) {
         // A failed local search falls through to the tile solver on the same prediction.
         route=pointTileWaypoints(mover,from,to);
@@ -3399,6 +3399,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     if (!gatherTravel && !pursuingLivestock && !directFeller && mover.retainedRegionGoals.empty()) return false;
     const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
     const bool herd=mover.herdMove==Object::HerdMove::Following;
+    const bool touchingDepot=mover.resourcePreparationState==kGatherDeliveryApproach && mover.pathGoalClearance==0.f;
     std::vector<uint32_t> contacts,overlap;
     for (auto index:mobileObjectIndices_) {
         auto &peer=objects_[index];
@@ -3411,7 +3412,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
         const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
         const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
-        if (!atEnd && !((scout || herd) && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
+        if (!atEnd && !((scout || herd || touchingDepot) && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
         overlap.push_back(index);
         // A newly placed actor invalidates a prediction even before its first step.
         if (std::max(peer.registeredAt,peer.lastWaypointMoveAt)>mover.pathCreatedAt && !(scout && peer.waypointYieldTo==mover.spawnId))
@@ -3449,7 +3450,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         if (const auto side=localSingleObstacleBypass(from,to,mover.unit->collisionSize[0],bounds))
             path={{(*side)[1],mapSize_-(*side)[0]},goal};
         else
-            path=localContactPath(mover,{x,y},goal,nullptr,0.f,contacts,nullptr);
+            path=localContactPath(mover,{x,y},goal,nullptr,0.f,contacts,nullptr).path;
         if (path.empty() || path.back()!=goal) return false;
         yieldPeers(overlap);
         mover.path.erase(mover.path.begin()+mover.pathIndex,boundary+1);
@@ -3511,11 +3512,29 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         return installed;
     }
     if (gatherTravel) {
-        auto terminal=LocalPathPoint{targetObject->x,targetObject->y};
-        if (!mover.retainedRegionGoals.empty()) terminal=mover.retainedRegionGoals.front();
+        const LocalPathPoint target{targetObject->x,targetObject->y};
+        const auto terminal=mover.retainedRegionGoals.empty() ? target : mover.retainedRegionGoals.front();
         std::vector<Object::SteeringWaypoint> steering;
-        auto path=localObjectContactPath(mover,{x,y},terminal,*targetObject,mover.pathGoalClearance,contacts,&steering);
+        auto local=localContactPath(mover,{x,y},terminal,targetObject,mover.pathGoalClearance,contacts,targetObject,&steering);
+        auto &path=local.path;
+        // A partial approach to the depot itself falls back to passable tiles.
+        // An intermediate region leg keeps the following region waypoints.
+        if (touchingDepot && terminal==target && local.partial) {
+            auto tiles=objectTileTurns(mover,*targetObject,{x,y},{int(mapSize_-target[1]),int(target[0])});
+            if (!tiles.empty()) {
+                path=std::move(tiles);
+                steering.clear();
+            }
+        }
         if (path.empty()) {
+            if (touchingDepot && local.exhausted) {
+                mover.path.clear();
+                mover.pathSteering.clear();
+                mover.pathIndex=0;
+                mover.regionRetryAt=gameTime_+.25f;
+                mover.regionRetriesLeft=9;
+                return true;
+            }
             // A failed local search can select a reachable regional tile outside the depot.
             if (mover.resourcePreparationState==kGatherDeliveryApproach && mover.retainedRegionGoals.empty()) {
                 auto region=objectRegionWaypoints(mover,*targetObject,mover.pathGoalClearance,true);
@@ -3768,7 +3787,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
                 point=projected;
             }
             if (bends.empty())
-                bends=localContactPath(animal,{animal.x,animal.y},path.front(),nullptr,0.f,{},nullptr);
+                bends=localContactPath(animal,{animal.x,animal.y},path.front(),nullptr,0.f,{},nullptr).path;
             if (bends.empty() || bends.back()!=path.front()) return false;
             bends.pop_back(); // The retained coarse endpoint is already in the route.
             path.insert(path.begin(),bends.begin(),bends.end());
@@ -3941,7 +3960,7 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
             replanRegionLeg(worker,worker.x,worker.y,worker.x+step*heading[0],worker.y+step*heading[1]);
             return true;
         }
-        if (worker.regionStepAdmitted) {
+        if (worker.regionStepAdmitted || worker.resourcePreparationState==kGatherReturnApproach) {
             // Validate the pending step. A clear path retains its creation time and
             // cursor, so a peer moving later in this update is visible to the next sweep.
             LocalPathPoint origin{worker.x,worker.y};
@@ -4007,7 +4026,9 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         if (route.empty()) {
             std::vector<uint32_t> contacts;
             if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
-            route=localContactPath(worker,from,terminal,&target,range,contacts,&target,&exhausted,&steering);
+            auto local=localContactPath(worker,from,terminal,&target,range,contacts,&target,&steering);
+            exhausted=local.exhausted;
+            route=std::move(local.path);
         }
     }
     const bool waiting=route.empty() && exhausted && isGatherTravelPhase(phase);
@@ -15448,12 +15469,12 @@ std::vector<std::array<float,2>> Game::localObjectContactPath(const Object &move
         std::array<float,2> from,std::array<float,2> destination,const Object &target,float range,
         const std::vector<uint32_t> &contacts,
         std::vector<Object::SteeringWaypoint> *steering) const {
-    return localContactPath(mover,from,destination,&target,range,contacts,&target,nullptr,steering);
+    return localContactPath(mover,from,destination,&target,range,contacts,&target,steering).path;
 }
 
-std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
+LocalPocketSearch Game::localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
-        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted,
+        const std::vector<uint32_t> &contacts,const Object *excluded,
         std::vector<Object::SteeringWaypoint> *steering) const {
     const auto start=from==LocalPathPoint{mover.x,mover.y} ? originalObjectPosition(mover)
                                                            : LocalPathPoint{mapSize_-from[1],from[0]};
@@ -15485,8 +15506,7 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
             auto bounds=objects;
             bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
             if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
-                if (exhausted) *exhausted=false;
-                return {projectPathWaypoint(*side,steering),destination};
+                return {{projectPathWaypoint(*side,steering),destination}};
             }
         }
         LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
@@ -15494,9 +15514,8 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
                                             tileBlocks,LocalApproachStart::Any,std::move(expanded),
                                             first && mayExpand ? &window : nullptr);
         if (window.clipped) continue;
-        if (exhausted) *exhausted=result.exhausted;
         for (auto &point:result.path) point=projectPathWaypoint(point,steering);
-        return result.path;
+        return result;
     }
     return {};
 }
@@ -15585,7 +15604,7 @@ bool Game::finishBlockedExploreApproach(Object &object) {
     bool ringBlocked=true;
     // 4ab330 searches out from the occupied goal. The blocked last segment
     // leaves the scout at the reachable entry point on the obstacle group.
-    auto bestPath=localContactPath(object,here,{x,y},nullptr,0.f,{},nullptr);
+    auto bestPath=localContactPath(object,here,{x,y},nullptr,0.f,{},nullptr).path;
     if (bestPath.size()>1 && bestPath.back()==Point{x,y}) {
         const Point last=bestPath[bestPath.size()-2];
         if (!segmentClear(object,last[0],last[1],x,y,nullptr,nullptr,SegmentBounds::Local))
