@@ -1444,7 +1444,7 @@ private:
     void rebuildMobileOccupancy();
     bool pollHolocron(Object &relic);
     int livestockCaptor(const Object &livestock) const;
-    std::optional<std::array<float,2>> localApproachBend(const Object &source, const Object &goal,
+    std::optional<std::array<float,2>> originalHerdApproachBend(const Object &source, const Object &goal,
                                                          float &endX, float &endY) const;
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);

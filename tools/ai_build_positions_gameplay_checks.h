@@ -623,6 +623,18 @@
         check(game.objectPosition(stopped)==std::array<float,2>{80.51273345947266f,120.f-4.55093240737915f},
               "The next owner update integrates the predicted herd heading");
 
+        check(game.initScenario(interrupted,&error),error.c_str());
+        check(game.loadAiSourceForTesting(3,"worker-bend","",{},&error),error.c_str());
+        const auto detouring=game.spawnObjectForTesting(0,833,0,79.5f,115.5f);
+        check(detouring && game.spawnObjectForTesting(1,109,3,82,106) &&
+              game.spawnObjectForTesting(1,83,3,80.5f,111.5f) &&
+              game.spawnObjectForTesting(1,550,3,78.f,115.5f),"Place a stationary worker across the home route");
+        for (int ms:{150,150,76,75,75,75,76}) game.update(ms*.001f,{});
+        // Recorded movement intervals up to 3680 ms, omitting the stationary interval.
+        for (int step=1;step<=34;++step) game.update((step==8 || step==13) ? .076f : .075f,{});
+        check(game.objectPosition(detouring)==std::array<float,2>{79.60514831542969f,120.f-6.283293724060059f},
+              "Rounding the visible worker bend does not turn the livestock off its original route");
+
         check(game.initScenario(routes,&error),error.c_str());
         check(game.loadAiSourceForTesting(2,"herd-crossing","",{},&error),error.c_str());
         const auto returning=game.spawnObjectForTesting(0,833,0,22.5f,17.5f);

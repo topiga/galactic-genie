@@ -2762,7 +2762,7 @@ static std::optional<float> footprintEntry(const std::array<float,2> &from, cons
     return enter;
 }
 
-std::optional<std::array<float,2>> Game::localApproachBend(const Object &source, const Object &goal,
+std::optional<std::array<float,2>> Game::originalHerdApproachBend(const Object &source, const Object &goal,
                                                           float &endX, float &endY) const {
     const float radius = collisionRadius(source);
     const auto intersects = [&](float x, float y, float tx, float ty, const Object &other) {
@@ -2785,13 +2785,11 @@ std::optional<std::array<float,2>> Game::localApproachBend(const Object &source,
         obstacle = &other;
     }
     if (!obstacle) return std::nullopt;
-    const float dx = goal.x-source.x, dy = goal.y-source.y;
-    const float length = std::hypot(dx,dy);
-    if (!length) return std::nullopt;
-    const float offset = (radius + obstacle->unit->collisionSize[0]) * std::sqrt(2.f);
-    for (float side : {1.f,-1.f}) {
-        const float x = obstacle->x + side*dy/length*offset;
-        const float y = obstacle->y - side*dx/length*offset;
+    const auto sides=localObstacleBypasses({mapSize_-source.y,source.x},{mapSize_-goal.y,goal.x},
+        {mapSize_-obstacle->y,obstacle->x},obstacle->unit->collisionSize[0],radius);
+    if (!sides) return std::nullopt;
+    for (const auto &side:*sides) {
+        const float x=side[1],y=mapSize_-side[0];
         const auto &a=source.unit->collisionSize, &b=goal.unit->collisionSize;
         const auto contact=footprintEntry({x,y},{goal.x,goal.y},{goal.x,goal.y},{a[0]+b[0],a[1]+b[1]});
         if (!contact || *contact<=0.f) continue;
@@ -2805,7 +2803,7 @@ std::optional<std::array<float,2>> Game::localApproachBend(const Object &source,
         if (!blocked) {
             endX=contactX;
             endY=contactY;
-            return std::array<float,2>{x,y};
+            return side;
         }
     }
     return std::nullopt;
@@ -4276,13 +4274,15 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
         if (direct && issueMove(animal, x, y)) {
             animal.pathGoalClearance = clearance;
             if (animal.path.size() == 1) {
-                if (auto bend = localApproachBend(animal,*home,x,y)) {
+                if (auto bend = originalHerdApproachBend(animal,*home,x,y)) {
                     animal.path.back()={x,y};
                     animal.targetX=x;
                     animal.targetY=y;
                     animal.moveBestDistance=std::hypot(x-animal.x,y-animal.y);
                     animal.pathGoalClearance=0.f;
-                    animal.path.insert(animal.path.begin(),*bend);
+                    const LocalPathPoint point{(*bend)[1],mapSize_-(*bend)[0]};
+                    animal.herdSteering={{point,*bend},{animal.path.back(),{mapSize_-home->y,home->x},true}};
+                    animal.path.insert(animal.path.begin(),point);
                 }
             }
             animal.pathGoalId = home->spawnId;
