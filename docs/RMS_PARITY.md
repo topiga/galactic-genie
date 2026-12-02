@@ -11999,7 +11999,9 @@ A hostile animal blocked it when both axes overlapped, including at a corner.
 Exact face contact left the site available. The native match now chooses
 (41, 27) from the placement candidates. It previously chose (41, 25).
 
-The original call stacks and positions are in the local reference captures
-`seed2-stock-opening335valid-2026-12-02` and
-`seed2-stock-opening348actors-2026-12-02`. Movement to the foundation is a
-separate comparison.
+The local capture `seed2-stock-opening335valid-2026-12-02` records the two
+original calls. Its debugger instrumentation changed the AI work budget
+after 5:16.443. The lighter capture `seed2-stock-opening354final-2026-12-02`
+independently confirms the same site and matches the canonical world and CRT
+states on all 4,707 updates. Worker positions are in
+`seed2-stock-opening348actors-2026-12-02`.
