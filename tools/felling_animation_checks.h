@@ -102,20 +102,21 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
         depletion.update(.1f,{});
     check(depletion.objectResourceAmount(smallTree)==0.f && depletion.objectActive(smallTree) &&
           depletion.objectSelected(smallTree),"Gather exhaustion retains dying resource until its owner update");
+    const auto pathOpen=[&] {return depletion.segmentClearForTesting(cutter,26.5f,40.5f,28.5f,40.5f);};
     const auto child=smallTree+1;
     const auto treePosition=depletion.objectPosition(smallTree);
     depletion.update(.1f,{});
     check(!depletion.objectActive(smallTree) && depletion.objectRegisteredForTesting(smallTree) &&
-          !depletion.objectSelected(smallTree),"State7 removes actionability and selection but preserves registration");
+          !depletion.objectSelected(smallTree) && !pathOpen(),"State7 removes actionability and selection but preserves registration");
     check(depletion.objectUnitId(child)==415 && depletion.objectPlayer(child)==0 &&
           depletion.objectResourceAmount(child)==180.f && depletion.objectPosition(child)==treePosition &&
           depletion.objectFacing(child)==0.f,"Original dead master creates a separate lifetime object at its parent's position");
     depletion.update(.1f,{});
-    check(depletion.objectRegisteredForTesting(smallTree),"State8 remains registered for one further owner update");
+    check(depletion.objectRegisteredForTesting(smallTree) && !pathOpen(),"State8 remains registered for one further owner update");
     check(depletion.objectResourceAmount(child)==float(180.0-double(.1f)),
           "New child was admitted in the creation pass and decays on the following update");
     depletion.update(.1f,{});
-    check(!depletion.objectRegisteredForTesting(smallTree),"Final owner update deregisters the dead resource");
+    check(!depletion.objectRegisteredForTesting(smallTree) && pathOpen(),"Final owner update releases the dead resource and its obstruction");
     const float lifetime=depletion.objectResourceAmount(child);
     for(int tick=1;tick<=180;++tick) {
         depletion.update(1.f,{});

@@ -1195,6 +1195,9 @@ private:
         float productionRemaining = 0;
         bool productionPopulationBlocked = false;
         float constructionRemaining = 0;
+        bool retainsStaticObstruction() const {
+            return (resourceDeathState==7 || resourceDeathState==8) && unit->speed==0.f && unit->obstructionType!=0;
+        }
         bool awaitingConstructionWork() const {
             return underConstruction && constructionRemaining==constructionTotal;
         }
@@ -1436,10 +1439,10 @@ private:
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,
         std::array<int,4> tiles, bool includeMobile, float margin=0.f,
         const Object *excluded=nullptr, std::vector<std::array<float,4>> *tileBlocks=nullptr,
-        const std::vector<uint32_t> &contacts={}) const;
+        const std::vector<uint32_t> &contacts={},std::vector<std::array<float,4>> *expanded=nullptr) const;
     std::vector<std::array<float,2>> localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> goal,const Object *target,float range,
-        const std::vector<uint32_t> &contacts,const Object *excluded) const;
+        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted=nullptr) const;
     std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
         std::array<float,2> from, std::array<float,2> goal, const Object &target, float range,
         const std::vector<uint32_t> &contacts={}) const;

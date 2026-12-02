@@ -419,6 +419,44 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
 
     {
+        auto stockMap=scenario;
+        stockMap.map.width=stockMap.map.height=120;
+        stockMap.map.tiles.resize(120*120);
+        check(game.initScenario(stockMap,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        check(place(1,109,14.f,82.f),"Place the depot east of the stump");
+        const auto first=place(1,83,10.54496002f,81.75773621f);
+        const auto second=place(1,83,11.14587402f,82.48542023f);
+        const auto tree=place(0,350,10.5f,82.5f);
+        check(game.issueGatherForTesting(first,tree) && game.issueGatherForTesting(second,tree),
+              "Assign cutters on opposite sides of the stump");
+        for (int tick=0;tick<300 && (game.objectCarriedAmount(first)<.02f ||
+                 game.objectCarriedAmount(second)<.02f);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(first)>.02f && game.objectCarriedAmount(second)>.02f &&
+              game.setWorkerCargoForTesting(first,1,1.f) && game.setWorkerCargoForTesting(second,1,3.f),
+              "Start both working transfers before the stump is exhausted");
+        check(place(1,83,11.75869f,80.39201355f) && place(1,83,11.04229f,81.59867f) &&
+              place(1,83,11.00307f,81.19868f) && place(1,83,11.63531f,82.58233f) &&
+              place(1,303,11.67993f,81.94985f) && place(1,303,11.64750f,81.00070f),
+              "Place stationary worker and livestock-sized obstructions along the depot entrance");
+        game.setObjectResourceForTesting(tree,.025f);
+        const float initial=game.resource(1,1);
+        const auto waiting=game.objectPosition(second);
+        for (int tick=1;tick<=45;++tick) {
+            game.update(.075f,{});
+            if (tick<=6) check(game.objectPosition(second)==waiting,"Blocked cutter waits for its local search retry");
+            if (tick==7) check(game.objectPosition(second)[0]>waiting[0]+.05f,"The retry opens the south route");
+            const float expected=tick<25 ? 0.f : tick<45 ? 3.01f : 4.045f;
+            check(std::abs(game.resource(1,1)-initial-expected)<.00002f,
+                  "Both cutters reach the depot on the original contact updates");
+        }
+        check(game.objectPosition(first)[0]==79.992012024f,
+              "The north route reaches the stored obstacle face beside the stationary worker");
+    }
+
+    {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto spawn=[&](int owner,int master,float x,float y) {
             return game.spawnObjectForTesting(owner?1:0,master,owner,y,32.f-x);

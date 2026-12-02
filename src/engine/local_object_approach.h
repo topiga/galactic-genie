@@ -30,10 +30,10 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         const LocalPathRect &limits, float moverRadius, const std::vector<LocalPathRect> &bounds,
         const LocalPathRect &targetBounds, float range = 0.f,
         const std::vector<LocalPathRect> &blockedTiles = {},
-        LocalApproachStart allowedStart=LocalApproachStart::Any) {
-    std::vector<LocalPathRect> expanded;
+        LocalApproachStart allowedStart=LocalApproachStart::Any,
+        std::vector<LocalPathRect> expanded={}) {
     expanded.reserve(bounds.size() + blockedTiles.size());
-    for (const auto &b : bounds)
+    if (expanded.empty()) for (const auto &b : bounds)
         expanded.push_back({b[0]-moverRadius,b[1]-moverRadius,b[2]+moverRadius,b[3]+moverRadius});
     // The map contributes row strips to the merged hull. Only registered
     // objects contribute interior faces and participate in smoothing.

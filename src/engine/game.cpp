@@ -2517,10 +2517,10 @@ void Game::rebuildObjectClassification() {
 void Game::classifyObject(size_t index) {
     if (index >= objects_.size()) return;
     const Object &object = objects_[index];
-    if (!object.active || object.hidden)
+    if ((!object.active && !object.retainsStaticObstruction()) || object.hidden)
         return;
     const dat::Unit *obstructionUnit = object.unit;
-    if (object.draw && object.spawnId &&
+    if (object.active && object.draw && object.spawnId &&
         object.unit->type >= dat::UT_Combatant)
         combatObjectIndices_.push_back((uint32_t)index);
     const bool mobile =
@@ -3720,16 +3720,24 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             terminal=worker.retainedRegionGoals.back();
     }
     if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) return false;
+    bool exhausted=false;
     auto route=tryFast && !admittedPeer ? shortObjectApproachPath(worker,target) : std::vector<LocalPathPoint>{};
     if (route.empty()) {
         std::vector<uint32_t> contacts;
         if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
-        route=localObjectContactPath(worker,from,terminal,target,range,contacts);
+        route=localContactPath(worker,from,terminal,&target,range,contacts,&target,&exhausted);
     }
-    if (route.empty()) return false;
+    const bool waiting=route.empty() && exhausted && isGatherTravelPhase(phase);
+    if (route.empty() && !waiting) return false;
+    const int retries=worker.regionRetryAt<0.f ? 9 : worker.regionRetriesLeft-1;
+    if (waiting && retries<0) return false;
     prepareMove(worker,target.x,target.y,&target,range);
     if (terminal!=to) worker.retainedRegionGoals={terminal};
     worker.path=std::move(route);
+    if (waiting) {
+        worker.regionRetryAt=gameTime_+.25f;
+        worker.regionRetriesLeft=retries;
+    }
     worker.state=State::Walk;
     worker.wander=false;
     worker.animTime=0;
@@ -13007,7 +13015,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     if (!object.dyingSoundPlayed) playWorldUnitSound(object, soundId);
     object.dyingSoundPlayed = true;
     if (countKill) unitsKilled_++;
-    if (wasStatic) rebuildAdjacency();
+    if (wasStatic && !object.retainsStaticObstruction()) rebuildAdjacency();
 }
 
 void Game::damageObject(Object &object, int damage, uint32_t attackerId) {
@@ -14507,7 +14515,7 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
                     for (uint32_t index :
                          staticObstructionCells_[(size_t)cellY * mapSize_ + cellX]) {
                         const Object &other = objects_[(size_t)index];
-                        if (!other.active || other.hidden || &other == &object || &other == ignore) continue;
+                        if ((!other.active && !other.retainsStaticObstruction()) || other.hidden || &other == &object || &other == ignore) continue;
                         if (other.gate && !gateBlocks(other, object)) continue;
                         if (hitsBox(prevX, prevY, x, y, other)) {
                             if (blocker) *blocker = &other;
@@ -14538,7 +14546,7 @@ bool Game::staticPassableAt(const Object &object, float x, float y, const Object
             for (uint32_t index :
                  staticObstructionCells_[(size_t)cellY * mapSize_ + cellX]) {
                 const Object &other = objects_[(size_t)index];
-                if (!other.active || other.hidden || &other == &object || &other == ignore) continue;
+                if ((!other.active && !other.retainsStaticObstruction()) || other.hidden || &other == &object || &other == ignore) continue;
                 if (other.gate && !gateBlocks(other, object)) continue;
                 const float halfX = std::max(0.05f, other.unit->collisionSize[0]);
                 const float halfY = std::max(0.05f, other.unit->collisionSize[1]);
@@ -14852,7 +14860,8 @@ std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y
 
 std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
         std::array<int,4> tiles,bool includeMobile,float margin,
-        const Object *excluded,std::vector<LocalPathRect> *tileBlocks,const std::vector<uint32_t> &contacts) const {
+        const Object *excluded,std::vector<LocalPathRect> *tileBlocks,const std::vector<uint32_t> &contacts,
+        std::vector<LocalPathRect> *expanded) const {
     std::vector<uint32_t> indices;
     const auto [left,top,right,bottom]=tiles;
     for (int row=top;row<=bottom;++row) for(int col=left;col<=right;++col) {
@@ -14872,10 +14881,13 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
     }
     std::sort(indices.begin(),indices.end());
     indices.erase(std::unique(indices.begin(),indices.end()),indices.end());
+    // Tile enumeration is row-major in original map coordinates. Within a tile keep registration order.
+    const auto tile=[&](uint32_t i) {return std::pair{int(objects_[i].x),int(mapSize_-objects_[i].y)};};
+    std::stable_sort(indices.begin(),indices.end(),[&](uint32_t a,uint32_t b) {return tile(a)<tile(b);});
     std::vector<LocalPathRect> rects;
     for (auto index:indices) {
         const auto &other=objects_[index];
-        if (!other.active || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
+        if ((!other.active && !other.retainsStaticObstruction()) || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
         const float cx=mapSize_-other.y,cy=other.x;
         if (tileBlocks && (other.unit->obstructionType==1 || other.unit->obstructionType==2) &&
             other.unit->obstructionClass && other.unit->speed==0) {
@@ -14891,12 +14903,13 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
             if (!tileBlocks || cx+rx<=left || cx-rx>=right+1 || cy+ry<=top || cy-ry>=bottom+1) continue;
         }
         rects.push_back({cx-rx,cy-ry,cx+rx,cy+ry});
+        if (expanded) {
+            // 4a9cc0 stores each face once, after applying both the actor extent and mover radius.
+            const double ex=double(other.unit->collisionSize[1])+object.unit->collisionSize[0];
+            const double ey=double(other.unit->collisionSize[0])+object.unit->collisionSize[0];
+            expanded->push_back({float(cx-ex),float(cy-ey),float(cx+ex),float(cy+ey)});
+        }
     }
-    // Original tile enumeration is row-major in original map coordinates.
-    std::stable_sort(rects.begin(),rects.end(),[](auto a,auto b) {
-        return std::pair{int((a[1]+a[3])*.5f),int((a[0]+a[2])*.5f)}<
-               std::pair{int((b[1]+b[3])*.5f),int((b[0]+b[2])*.5f)};
-    });
     return rects;
 }
 
@@ -14909,7 +14922,7 @@ std::vector<std::array<float,2>> Game::localObjectContactPath(const Object &move
 
 std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
-        const std::vector<uint32_t> &contacts,const Object *excluded) const {
+        const std::vector<uint32_t> &contacts,const Object *excluded,bool *exhausted) const {
     const LocalPathPoint start{mapSize_-from[1],from[0]}, goal{mapSize_-destination[1],destination[0]};
     const auto tiles=localPathTiles(start,goal,mapSize_);
     const auto [left,top,right,bottom]=tiles;
@@ -14920,14 +14933,15 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
         const float x=mapSize_-target->y,y=target->x;
         targetBounds={x-half[1],y-half[0],x+half[1],y+half[0]};
     }
-    std::vector<LocalPathRect> tileBlocks;
-    const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts);
+    std::vector<LocalPathRect> tileBlocks,expanded;
+    const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
     for (int row=top;row<=bottom;++row) for (int col=left;col<=right;++col) {
         if (!terrainPassable(mover,row+.5f,mapSize_-col-.5f))
             tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
     }
     auto result=localObjectApproachPath(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},
-                                        radius,objects,targetBounds,range,tileBlocks);
+                                        radius,objects,targetBounds,range,tileBlocks,LocalApproachStart::Any,std::move(expanded));
+    if (exhausted) *exhausted=result.exhausted;
     for (auto &point:result.path) point={point[1],mapSize_-point[0]};
     return result.path;
 }
@@ -18393,6 +18407,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.moveGoalActive=false;
             o.state=State::Idle;
         };
+        if (gatherTravel && o.regionRetryAt>=0.f && o.path.empty()) {
+            if (gameTime_>=o.regionRetryAt) {
+                const auto *goal=findObject(o.pathGoalId);
+                if (!goal || !beginGatherContactApproach(o,*goal,o.resourcePreparationState,o.pathGoalClearance)) {
+                    o.regionRetryAt=-1.f;
+                    o.state=State::Idle;
+                }
+            }
+            return false;
+        }
         if (herdContact && o.regionRetryAt>=0.f && o.pathIndex>=o.path.size()) {
             if (gameTime_>=o.regionRetryAt) retryRegion();
             return false;
@@ -19761,8 +19785,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         return finalize;
     }, [&](size_t index) {
         Object &object = objects_[index];
+        const bool removeObstruction=object.retainsStaticObstruction();
         objectIndices_.erase(object.spawnId);
         object.resourceDeathState = 9;
+        if (removeObstruction) rebuildAdjacency();
         unregisterObjectUpdate(object);
     });
     // The primary list can skip a swapped-in worker when a preceding object falls asleep.
