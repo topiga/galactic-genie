@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "game.h"
 #include "ai_military.h"
+#include "../core/genie_target_selection.h"
 #include "ai_military_admission.h"
 #include "ai_conversion_eligibility.h"
 #include "rms_zones.h"
@@ -282,6 +283,49 @@ void Game::updateAiKnownObjects(int player) {
         });
 }
 
+// 4a1ff0 tries a tile path after the direct military route fails. If the origin
+// is enclosed, 4bd6a0 runs out of neighbours on its first expansion.
+AiGroupTargetAdmission Game::militaryTileStart(const Object &mover,const Object &target,float range) const {
+    if (isAirUnit(mover)) return AiGroupTargetAdmission::Unsupported;
+    const auto start=originalObjectPosition(mover);
+    const auto goal=originalObjectPosition(target);
+    const int x=int(start[0]),y=int(start[1]);
+    if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return AiGroupTargetAdmission::Unsupported;
+    const auto &sourceHalf=mover.unit->collisionSize;
+    const auto &targetHalf=target.unit->collisionSize;
+    if (double(genieTargetDistance(start[0],start[1],sourceHalf[1],sourceHalf[0],
+                                   goal[0],goal[1],targetHalf[1],targetHalf[0]))-range < 1e-7f)
+        return AiGroupTargetAdmission::Accepted;
+    // 4bd781 accepts the target's occupied footprint. Leave adjacent targets
+    // to that check before concluding that the origin has no departures.
+    const int left=int(double(goal[0])-targetHalf[1]),top=int(double(goal[1])-targetHalf[0]);
+    const int right=std::max(int(goal[0]),int(double(goal[0])+targetHalf[1]-.01f));
+    const int bottom=std::max(int(goal[1]),int(double(goal[1])+targetHalf[0]-.01f));
+    if (x>=left && x<=right && y>=top && y<=bottom) return AiGroupTargetAdmission::Accepted;
+    if (x+1>=left && x-1<=right && y+1>=top && y-1<=bottom) return AiGroupTargetAdmission::Unsupported;
+    // On each blocked neighbour 4be478 scans its 3x3 neighbourhood. The mover's
+    // own registration prevents the wall-only exception unless the target owner's
+    // wall is also registered on that very tile (623c70).
+    const auto &origin=staticObstructionCells_[size_t(mapSize_-1-x)*mapSize_+y];
+    for (uint32_t index:origin) {
+        const auto &wall=objects_[index];
+        if (wall.active && !wall.hidden && wall.player==target.player && wall.unit->cls==6 &&
+            int(mapSize_-wall.y)==x && int(wall.x)==y) return AiGroupTargetAdmission::Unsupported;
+    }
+    std::vector<std::array<float,4>> footprints;
+    localObstacleBounds(mover,{std::max(0,x-1),std::max(0,y-1),std::min(mapSize_-1,x+1),std::min(mapSize_-1,y+1)},
+                        false,0.f,nullptr,&footprints);
+    // Diagonal departures also require both orthogonal flanks at 4be251.
+    for (const auto offset:std::array<std::array<int,2>,4>{{{-1,0},{1,0},{0,-1},{0,1}}}) {
+        const float col=x+offset[0]+.5f,row=y+offset[1]+.5f;
+        if (terrainPassable(mover,row,mapSize_-col) &&
+            std::none_of(footprints.begin(),footprints.end(),[&](const auto &box) {
+                return col>=box[0] && col<box[2] && row>=box[1] && row<box[3];
+            })) return AiGroupTargetAdmission::Unsupported;
+    }
+    return AiGroupTargetAdmission::Rejected;
+}
+
 void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
     updateAiKnownObjects(player);
     auto &state=aiPlayers_[size_t(player)];
@@ -448,7 +492,9 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
             // shortcut: Native direct target-path solver replaces4bd560; blocker/transport fallback remains unsupported.
             if(findPath(*first,target->x,target->y,path,target,group.targetRange))return AiGroupTargetAdmission::Accepted;
             const auto own=region(*first,*first),other=region(*first,*target);
-            return own && other && *own!=*other?AiGroupTargetAdmission::Rejected:AiGroupTargetAdmission::Unsupported;
+            if (!own || !other) return AiGroupTargetAdmission::Unsupported;
+            if (*own!=*other) return AiGroupTargetAdmission::Rejected;
+            return militaryTileStart(*first,*target,group.targetRange);
         });
         if(group.targetContinuation.active)group.flags|=64u;else group.flags&=~64u;
         if(selected.status==AiGroupTargetSelectionStatus::Selected) {

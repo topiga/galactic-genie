@@ -233,6 +233,30 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
             check(!game.attackTargetForTesting(one) && !game.attackTargetForTesting(two),"Deferred group Stop clears both attacks");
         }
     }
+    for (bool enclosed:{false,true}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        // Original tile-solver fixture. The leader stands in the corner of the
+        // Research Center with the neighbouring buildings against both exits.
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,owner,y,64.f-x);
+        };
+        const auto leader=place(2,469,19.0754f,23.7212f);
+        const auto escort=place(2,329,21,24);
+        if (enclosed) {
+            place(2,209,18,22);
+            place(2,317,18,26);
+            place(2,101,22,25);
+        }
+        const auto enemy=place(1,485,33.6946f,30.2435f);
+        place(2,83,34,32); // Keep the enemy visible in both layouts.
+        game.setAttackModeForTesting(leader,3);
+        game.setAttackModeForTesting(escort,3);
+        check(game.formAiMilitaryGroupsForTesting(2),"Form the two-member group before ranking");
+        game.updateAiMilitaryForTesting(2,UINT32_MAX);
+        const auto &group=game.militaryGroupsForTesting(2).front();
+        check(!group.targetContinuation.active && group.targetId==(enclosed?-1:int32_t(enemy)),
+              "A boxed-in leader exhausts the target search while an open leader acquires the same enemy");
+    }
     enum class Route { Open, Water, Enclosed, Opening };
     for(Route route:{Route::Open, Route::Water, Route::Enclosed, Route::Opening}) {
         const bool disconnected=route==Route::Water || route==Route::Enclosed;
