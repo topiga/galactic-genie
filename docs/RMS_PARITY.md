@@ -9027,9 +9027,10 @@ with 1,985 registered object centers reproduced the original path failure
 against the next enemy. At attack ranges 0, 6, 10 and 14 the original tile
 solver rejected that target. At 16 and 30 it accepted the target from the
 starting tile. Galactic Genie now rejects enclosed departures and tests
-the next ranked candidate. On the local comparison run, group 90 had
-acquired a target by 65 minutes. This reconstrues the native position in
-the original solver. The Windows match can develop a different late layout.
+the next ranked candidate. Group 90 exhausted its search and returned to
+the gathering state by 67 minutes. The units remained physically enclosed.
+At 75 minutes P3 also had a second attack group with a target. The layout
+comes from the native match and was replayed in the original pathfinder.
 
 Local research files include seed2-replan-original-rank.json,
 seed2-rank-select.log, medic-fixed.log, scene-final.log and the
