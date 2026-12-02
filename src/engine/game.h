@@ -1156,6 +1156,7 @@ private:
         uint32_t resourceWorkTargetId = 0;
         float resourceWorkTime = 0.0f;
         uint8_t resourcePreparationState = 0;
+        double gatherOrderIssuedAt = -1;
         static constexpr uint8_t gatherOrderReleasePending=19;
         bool hasEconomicGatherTask() const {
             return gatherTargetId || dropOffTargetId || resourcePreparationState==gatherOrderReleasePending;

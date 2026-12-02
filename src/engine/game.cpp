@@ -8686,6 +8686,7 @@ bool Game::issueGatherCommand(
     setGatherTarget(worker, resource.spawnId);
     worker.resourceWorkTargetId =
         resource.spawnId;
+    worker.gatherOrderIssuedAt=gameTime_;
     worker.resourceWorkTime = 0.0f;
     worker.resourcePreparationState = 0;
     worker.huntTimer = 0.0f;
@@ -9493,6 +9494,13 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.moveGoalActive = false;
         worker.huntTimer = 0.f;
         const auto [home,gap] = livestockHome(*resource);
+        // A newly admitted move child can already be in herd range. The parent
+        // consumes that completion on the following update before issuing the attack.
+        if (worker.resourcePreparationState==0 && worker.gatherOrderIssuedAt==gameTime_) {
+            worker.resourcePreparationState=4;
+            setTaskReference(worker.gatherChildReference,resource->spawnId);
+            return;
+        }
         // Original 56ab42 skips the upper distance limit once this action has entered the herd wait.
         if (home && gap > 3.f && (gap < 30.f || worker.herdWaitPosition)) {
             // The movement child reports arrival before the parent enters its herd wait (56b4e9).

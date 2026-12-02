@@ -63,6 +63,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectCarriedAmount(worker)>0,"Worker finishes the livestock action and gathers food");
         if (homeX!=8.f) check(game.objectPosition(livestock)==animalStart,"Nearby or absent home leaves livestock in place");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,293,1,16.f,16.f);
+        const auto animal=game.spawnObjectForTesting(1,833,1,17.8f,16.f);
+        check(game.queueAiGatherForTesting(hunter,animal),"Assign livestock within the initial herd range");
+        const auto start=game.objectPosition(hunter);
+        for (int tick=0;tick<2;++tick) game.update(.075f,{});
+        check(game.objectPosition(hunter)==start && game.objectGraphicForTesting(hunter)==7041,
+              "The gather parent consumes an already completed approach before installing pursuit");
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)==start && game.objectGraphicForTesting(hunter)==7060,
+              "The attack child installs its walking graphic before moving");
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)!=start,"The first pursuit step follows installation");
+    }
     check(game.initScenario(scenario,&error),error.c_str());
     {
         const auto hunter=game.spawnObjectForTesting(1,83,1,8.5f,8.5f);
