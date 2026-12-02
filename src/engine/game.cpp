@@ -19085,7 +19085,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 targetBounds=originalSweepBounds({gatherGoal->x,gatherGoal->y},{h[0],h[1]},{m[0],m[1]},mapSize_);
                 targetCorner=originalSweepCorner(waypoint,targetBounds,mapSize_);
             }
-            if (targetCorner && !snapExplorePoint) {
+            const bool finalGatherLeg=gatherGoal && o.pathGoalClearance==0.f &&
+                o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y};
+            if (finalGatherLeg) {
+                if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
+                    groundMotion.emplace();
+                    groundMotion->position={mapSize_-o.y,o.x};
+                }
+                groundMotion->destination={mapSize_-waypoint[1],waypoint[0]};
+                groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
+                                                                    groundMotion->destination[1]-groundMotion->position[1]);
+                advanceGround();
+            } else if (targetCorner && !snapExplorePoint) {
                 if (!groundMotion || groundMotion->destination!=*targetCorner ||
                     mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
@@ -19531,10 +19542,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool incomingCornerClear=targetCorner && groundStep && markExplorePoint &&
                     localRectSegmentClear(groundStep->position,groundStep->predictTowardDestination(step),
                                           targetBounds,0.f,false);
+                const auto hitsGatherTarget=[&] {
+                    const LocalPathPoint half{o.unit->collisionSize[0]+gatherGoal->unit->collisionSize[0],
+                                              o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]};
+                    if (finalGatherLeg && groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0])
+                        return footprintEntry(groundStep->position,groundStep->predictTowardDestination(step),
+                                              {mapSize_-gatherGoal->y,gatherGoal->x},{half[1],half[0]});
+                    return footprintEntry(prediction,predictedEnd,{gatherGoal->x,gatherGoal->y},half);
+                };
                 const bool nextHitsTarget=!incomingCornerClear && gatherGoal && o.pathGoalClearance==0.f && dist>step &&
-                    footprintEntry(prediction,predictedEnd,{gatherGoal->x,gatherGoal->y},
-                        {o.unit->collisionSize[0]+gatherGoal->unit->collisionSize[0],
-                         o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]}) &&
+                    hitsGatherTarget() &&
                     !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
                 const bool gatherArrived=gatherGoal && (nextHitsTarget || objectEdgeDistance(o,*gatherGoal)<=o.pathGoalClearance);
                 if (predictedContact && herdContact && !partialDepotArrival && dist>step &&

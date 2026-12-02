@@ -116,6 +116,37 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
               std::abs(field.objectAnimationForTesting(cutter)[0]-carryTime-.075f)<.0001f,
               "The same carrying animation advances as the movement child retires");
     }
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=120;
+        scene.map.tiles.resize(120*120);
+        scene.nextUnitId=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        scene.civilizations.fill(1);
+        swgb::Game field(assets);
+        check(field.initScenario(scene,&error),error.c_str());
+        const auto tree=field.spawnObjectForTesting(0,350,0,19.5f,120.f-46.5f);
+        const auto cutter=field.spawnObjectForTesting(1,293,1,19.5f,120.f-45.9f);
+        check(field.issueGatherForTesting(cutter,tree),"Prepare a stump west of the final approach");
+        for (int tick=0;tick<100 && !field.objectFelled(tree);++tick) field.update(.075f,{});
+        check(field.objectFelled(tree) && field.stopUnitForTesting(cutter) && field.moveObjectForTesting(cutter,30.f,40.f),
+              "Clear the felled tree for the approaching worker");
+        const auto worker=field.spawnObjectForTesting(1,293,1,19.5f,120.f-47.5f);
+        check(field.issueGatherForTesting(worker,tree) && field.setWorkerCargoForTesting(worker,1,5.89f),
+              "Start the loaded gatherer one original tile from the stump");
+        bool gathered=false;
+        for (int tick=0;tick<30;++tick) {
+            field.update(.075f,{});
+            if (field.objectCarriedAmount(worker)<=5.89f) continue;
+            const auto pose=field.objectPosition(worker);
+            check(pose[0]==19.5f && pose[1]==120.f-47.25999450683594f,
+                  "The original-axis sweep contacts the stump from the fourth walking step");
+            gathered=true;
+            break;
+        }
+        check(gathered,"The final approach reaches the stump and resumes carbon gathering");
+    }
     auto &raw=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(349);
     struct Restore { swgb::dat::Unit &unit, original; ~Restore(){unit=std::move(original);} } restore{raw,raw};
     for(auto &storage:raw.resourceStorages)
