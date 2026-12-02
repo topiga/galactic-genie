@@ -2163,6 +2163,7 @@ private:
     AiTacticalTurns tacticalTurns_;
     LocalCommandQueue localCommands_;
     TacticalCommandQueue tacticalCommands_;
+    std::array<bool,17> resignedPlayers_{};
     int victoryState_ = -1;
     int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
@@ -2197,6 +2198,8 @@ private:
     bool activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,bool conquest,bool fallbackAi,std::string *err);
     void updateSkirmishArmy(int player);
     void finishMatch(int result);
+    bool aiDeleteObject(int player,const std::string &symbol,bool genericWorker);
+    void applyPlayerResignation(int player);
     std::set<int> warnedEffects_;
     std::set<int> warnedConditions_;
     int localPlayer_ = 0;

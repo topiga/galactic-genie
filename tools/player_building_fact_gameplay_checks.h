@@ -40,6 +40,71 @@
         match.setResourceForTesting(2,7,2);match.setResourceForTesting(1,14,0);
         run(-1,-1,1);
     }
+    {
+        swgb::Game duel(assets);std::string reason;
+        check(duel.initScenario(scenario,&reason),reason.c_str());
+        for(int i=0;i<2;++i) {
+            check(duel.spawnObjectForTesting(1,83,2,20+i*4,20)!=0,"Create working competitors");
+            check(duel.spawnObjectForTesting(1,109,2,20+i*8,30)!=0,"Create production centers");
+        }
+        check(duel.spawnObjectForTesting(1,83,3,44,44)!=0,"Create surviving third player");
+        check(duel.loadAiSourceForTesting(2,"concede",R"(
+            (defrule (game-time >= 2) => (delete-unit UNIT-WORKER) (delete-unit UNIT-WORKER)
+                (delete-building BLDG-MAIN) (delete-building BLDG-MAIN) (resign) (disable-self))
+            (defrule (game-time >= 4) => (delete-building BLDG-MAIN)))",{},&reason),reason.c_str());
+        check(duel.loadAiSourceForTesting(3,"still-playing",R"(
+            (defrule (player-in-game 2) => (set-goal 1 11))
+            (defrule (not (player-in-game 2)) => (set-goal 1 12)))",{},&reason),reason.c_str());
+        duel.update(0,{});
+        check(duel.aiGoalForTesting(3,1)==11,"Opponent is in game before the surrender rule fires");
+        for(int i=0;i<85;++i)duel.update(.1f,{});
+        check(duel.aiObjectCountForTesting(2,"109",false)==1 && duel.aiObjectCountForTesting(2,"83",false)==1,
+              "Deferred duplicate deletions choose the same original actor; resignation preserves remaining actors");
+        check(duel.aiGoalForTesting(3,1)==12 && duel.matchResult()<0,
+              "A surviving third player continues its AI after the other computer resigns");
+        check(duel.initSkirmish(14,&reason,false,1,1,75,true),reason.c_str());
+        check(duel.loadAiSourceForTesting(2,"concede-skirmish","(defrule (true) => (resign) (disable-self))",{},&reason),reason.c_str());
+        duel.update(0,{});
+        check(duel.matchResult()<0,"A PER surrender is queued");
+        for(int i=0;i<3;++i)duel.update(.1f,{});
+        check(duel.matchResult()==1 && duel.aiObjectCountForTesting(2,"109",false)==1,
+              "A two-player skirmish accepts an explicit concession with the enemy center still standing");
+    }
+    {
+        std::string population,rules,reason;
+        check(assets.readAiSource("population.per",population,&reason) &&
+              assets.readAiSource("resign.per",rules,&reason),reason.c_str());
+        // The original Moderate/75 script uses two workers and fewer than three soldiers.
+        swgb::Game battle(assets);
+        auto test=scenario;
+        test.players[1].populationLimit=75;
+        const auto start=[&](int workers,int soldiers,int monument) {
+            check(battle.initScenario(test,&reason),reason.c_str());
+            for(int i=0;i<workers;++i)battle.spawnObjectForTesting(1,83,2,12+i*2,16);
+            for(int i=0;i<soldiers;++i)battle.spawnObjectForTesting(1,180,2,12+i*2,26);
+            if(monument)battle.spawnObjectForTesting(1,276,2,30,30);
+            check(battle.loadAiSourceForTesting(2,"packaged-concession",population+"\n"+rules,
+                                                {"POPULATION-CAP-75"},&reason),reason.c_str());
+            for(int i=0;i<120;++i)battle.update(0,{}); // run ordinary roster admission before advancing the clock
+        };
+        const auto evaluate=[&](float dt) {
+            battle.update(dt,{});
+            for(int i=0;i<20;++i)battle.update(0,{});
+        };
+        start(2,0,0);evaluate(600);
+        check(battle.aiGoalForTesting(2,1)!=19 && battle.aiGoalForTesting(2,1)!=9,
+              "The packaged original AI cannot concede at exactly 600 seconds");
+        evaluate(1);
+        check(battle.aiGoalForTesting(2,1)==9,"The packaged original AI concedes below its soldier and worker thresholds");
+        start(3,0,0);evaluate(601);
+        check(battle.aiGoalForTesting(2,1)==-1,"A third remaining worker protects the Moderate player");
+        start(2,3,0);evaluate(601);
+        check(battle.aiGoalForTesting(2,1)==-1,"Three admitted soldiers keep the Moderate player in the game");
+        start(2,0,1);evaluate(601);
+        check(battle.aiGoalForTesting(2,1)==-1,"A surviving monument protects the Moderate player");
+        start(2,0,0);battle.setResourceForTesting(2,14,1);evaluate(601);
+        check(battle.aiGoalForTesting(2,1)==-1,"Holding the hill protects an otherwise eligible player");
+    }
     swgb::Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
     const auto observer=game.spawnObjectForTesting(1,83,2,4,4);

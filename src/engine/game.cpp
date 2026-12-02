@@ -453,6 +453,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     tacticalTurns_ = {};
     localCommands_.reset();
     tacticalCommands_.reset();
+    resignedPlayers_ = {};
     players_ = {};
     startingHolocrons_ = 0;
     worldPlayerCount_=2;
@@ -1025,6 +1026,7 @@ void Game::updateSkirmish(float dt) {
         const Object *center = findObject(skirmishCenters_[(size_t)player]);
         alive[player] = center && center->active && center->hitPoints > 0;
     }
+    for(int id=1;id<=2;++id)if(resignedPlayers_[id])alive[id]=false;
     if (!alive[1] || !alive[2]) {
         finishMatch(alive[1] ? 1 : alive[2] ? 0 : 2);
         return;
@@ -1213,6 +1215,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     tacticalTurns_ = {};
     localCommands_.reset();
     tacticalCommands_.reset();
+    resignedPlayers_ = {};
     players_ = scenario.players;
     worldPlayerCount_=scenario.playerSlotCount;
     if(!worldPlayerCount_) {
@@ -17078,6 +17081,8 @@ bool Game::conditionMet(const ScenarioCondition &condition, float triggerElapsed
                 selected++;
         return selected >= std::max(1, amount);
     }
+    case 13: // Player Defeated
+        return player>0 && size_t(player)<resignedPlayers_.size() && resignedPlayers_[player];
     case 15: {
         const Object *object = findObject((uint32_t)unitObject);
         if (!object || !object->active || object->hidden || !object->draw) return false;
@@ -18117,8 +18122,7 @@ Game::AiTruth Game::evaluateAiCondition(
         for(size_t id=1;id<slots.size();++id) {
             const auto &source=players_[id-1];auto &slot=slots[id];
             slot.computer=!source.human;
-            // shortcut: Native active slots supply player+a6 until individual defeat/resignation states are represented.
-            slot.gameState=source.active?0:1;
+            slot.gameState=resignedPlayers_[id]?2:source.active?0:1;
             slot.diplomacy.assign(source.diplomacy.begin(),source.diplomacy.end());
         }
         const auto kind=fact=="player-human"?AiPlayerFact::Human:fact=="player-in-game"?AiPlayerFact::InGame:
@@ -18163,7 +18167,7 @@ Game::AiTruth Game::evaluateAiCondition(
         std::vector<AiPlayerFactPlayer> slots(size_t(worldPlayerCount_)+1);
         for(size_t id=1;id<slots.size();++id) {
             const auto &source=players_[id-1];auto &slot=slots[id];
-            slot.computer=!source.human;slot.gameState=source.active?0:1;
+            slot.computer=!source.human;slot.gameState=resignedPlayers_[id]?2:source.active?0:1;
             slot.diplomacy.assign(source.diplomacy.begin(),source.diplomacy.end());
         }
         const bool unrestricted=fact!="players-building-type-count";
@@ -18194,7 +18198,7 @@ Game::AiTruth Game::evaluateAiCondition(
         std::vector<AiPlayerFactPlayer> slots(size_t(worldPlayerCount_)+1);
         for(size_t id=1;id<slots.size();++id) {
             const auto &source=players_[id-1];auto &slot=slots[id];
-            slot.computer=!source.human;slot.gameState=source.active?0:1;
+            slot.computer=!source.human;slot.gameState=resignedPlayers_[id]?2:source.active?0:1;
             slot.diplomacy.assign(source.diplomacy.begin(),source.diplomacy.end());
         }
         const auto result=evaluateAiPlayerSelection(selector,player,slots,[&](int id) {
@@ -18458,6 +18462,56 @@ Game::AiTruth Game::evaluateAiCondition(
     return AiTruth::Unknown;
 }
 
+void Game::applyPlayerResignation(int player) {
+    if(player<=0 || size_t(player)>worldPlayerCount_ || resignedPlayers_[player])return;
+    // 44bcb0 -> 4c03d0: concede this player's slot. Scenario objectives
+    // evaluate afterwards; a surviving ally or third competitor remains in play.
+    resignedPlayers_[player]=true;
+    if(player==localPlayer_)finishMatch(0);
+}
+
+bool Game::aiDeleteObject(int player,const std::string &symbol,bool unitAction) {
+    const auto *requested=aiUnit(player,symbol);
+    if(!requested)return false;
+    const bool worker=unitAction && requested->id==83;
+    if(aiPrototypeCount(player,requested->id,false,worker,false)<=0)return false;
+    const auto *base=findUnit(0,requested->id);
+    int alternate=-1;
+    if(base && base->unitLine>1 && size_t(base->unitLine)<assets_.dat().unitLines.size()) {
+        const auto &line=assets_.dat().unitLines[size_t(base->unitLine)].unitIds;
+        if(!line.empty())alternate=line.front();
+    }
+    const auto &slots=ownerUpdateLists_[player];
+    const Object *chosen=nullptr;
+    for(size_t slot=0;slot<slots.size();++slot) {
+        const Object &candidate=objects_[slots[slot]];
+        if(!candidate.active || !candidate.unit)continue;
+        const auto &role=candidate.jobUnit?*candidate.jobUnit:*candidate.unit;
+        if(worker) {
+            if(role.cls!=58)continue;
+            chosen=&candidate;
+            // 4099b0 prefers an idle action; if everyone is busy, the
+            // original selects the final worker in the primary list.
+            if(candidate.state==State::Idle && !candidate.hasEconomicGatherTask() &&
+               !candidate.constructionTargetId && !candidate.attackTargetId && !candidate.moveGoalActive)break;
+        } else if(role.id==requested->id) {
+            chosen=&candidate;
+            break;
+        } else if(!chosen && role.id==alternate)chosen=&candidate;
+    }
+    if(!chosen || (chosen->unit->type!=dat::UT_Creatable && chosen->unit->type!=dat::UT_Building))return false;
+    // Command 106 carries an actor ID and its submitting owner. A repeated
+    // request before dispatch selects the same live actor again.
+    return localCommands_.enqueue([this,player,id=chosen->spawnId] {
+        auto *object=findObject(id);
+        if(!object || !object->active || object->player!=player || !object->unit)return;
+        const int cls=object->unit->cls;
+        if(cls==1 || cls==21 || cls==28)return; // 55b210 protects livestock and holocrons
+        killObject(*object,false);
+        rebuildMobileOccupancy();
+    });
+}
+
 bool Game::executeAiAction(
     int player, AiPlayerState &state,
     AiRule &rule, const AiNode &action) {
@@ -18480,6 +18534,10 @@ bool Game::executeAiAction(
         else rate=std::clamp(rate+(buy?0.02f:-0.02f),0.2f,99.99f);
         return true;
     }
+    if(name=="resign" && action.children.size()==1)
+        return localCommands_.enqueue([this,player]{applyPlayerResignation(player);});
+    if((name=="delete-unit" || name=="delete-building") && action.children.size()==2)
+        return aiDeleteObject(player,action.children[1].value,name=="delete-unit");
     if(name=="attack-now" && action.children.size()==1)return formAiMilitaryGroups(player);
     if (name == "disable-self") {
         rule.enabled = false;
@@ -18768,6 +18826,10 @@ void Game::updateAiGatherersFallback(
 void Game::updateAi(int player,float dt) {
     // Original normal-player callback wraps even humans and inactive records; Gaia does not.
     const uint32_t saved=genieRandomDraw(legacyRandomState_);
+    if(resignedPlayers_[player]) {
+        legacyRandomState_=saved;
+        return;
+    }
     AiPlayerState &state=aiPlayers_[player];
     bool militaryTick=false;
     if(!state.militaryGroups.empty())refreshAiMilitaryMembers(player);
@@ -18804,7 +18866,7 @@ void Game::updateAi(int player,float dt) {
     if(militaryTick)state.militaryUpdateDue=true;
     const auto eligible=[&](int owner) {
         const auto &ai=aiPlayers_[owner];
-        return ai.loaded || ai.buildRequests.total()>0 || !ai.militaryGroups.empty();
+        return !resignedPlayers_[owner] && (ai.loaded || ai.buildRequests.total()>0 || !ai.militaryGroups.empty());
     };
     tacticalTurns_.visit(player,int(worldPlayerCount_),state.tacticalPhase,eligible,aiHostMilliseconds,
         [&](int phase,uint32_t start,uint32_t budget) {
