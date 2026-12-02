@@ -1499,7 +1499,7 @@ private:
     bool admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step);
     void integrateSharedDepotStep(Object &animal,float dt);
     bool refineFoundationRegionLeg(Object &worker);
-    bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY,bool retry=false);
+    bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY,bool retry=false,bool pursuingLivestock=false);
     std::pair<std::array<float,2>,std::array<float,2>> herdMotionWaypoints(const Object &animal) const;
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);

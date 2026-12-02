@@ -3389,9 +3389,9 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
 }
 
 // After integration 4a5b19 checks the next prediction against actors that moved since planning.
-bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry) {
+bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry,bool pursuingLivestock) {
     const bool gatherTravel=isGatherTravelPhase(mover.resourcePreparationState);
-    if (!gatherTravel && mover.retainedRegionGoals.empty()) return false;
+    if (!gatherTravel && !pursuingLivestock && mover.retainedRegionGoals.empty()) return false;
     const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
     const bool herd=mover.herdMove==Object::HerdMove::Following;
     std::vector<uint32_t> contacts,overlap;
@@ -3401,6 +3401,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             isAirUnit(peer)!=isAirUnit(mover) ||
             (scout && mover.explorationPeerRetry && mover.waypointBypassPeer==peer.spawnId &&
              peer.pathCreatedAt<=mover.pathCreatedAt)) continue;
+        if (pursuingLivestock && peer.spawnId==mover.pathGoalId) continue;
         const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
         const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
         const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
@@ -3455,6 +3456,16 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const bool toFoundation=mover.constructionTargetId && mover.constructionTargetId==mover.pathGoalId;
     const auto *targetObject=findObject(mover.pathGoalId);
     if (!targetObject) return false;
+    if (pursuingLivestock && mover.retainedRegionGoals.empty()) {
+        const auto goal=LocalPathPoint{mover.targetX,mover.targetY};
+        auto path=localObjectMovePath(mover,{x,y},goal,*targetObject,mover.pathGoalClearance,contacts,true);
+        if (path.empty()) return false;
+        mover.path=std::move(path);
+        mover.pathIndex=0;
+        mover.pathCreatedAt=gameTime_;
+        mover.regionStepAdmitted=true;
+        return true;
+    }
     if (mover.resourcePreparationState==kFellingLocalApproach) {
         const bool installed=refineTargetRegionLeg(mover,*targetObject,{x,y},contacts);
         if (installed) mover.regionStepAdmitted=true;
@@ -4020,9 +4031,10 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
                 const auto &half=target.unit->collisionSize;
                 const float x=mapSize_-target.y,y=target.x;
                 const LocalRangeTarget destination{{x-half[1],y-half[0],x+half[1],y+half[0]},range};
-                // A depot's occupied tiles remain in this hull after its own rectangle is excluded.
-                const bool depotApproach=target.unit->type==dat::UT_Building;
-                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},depotApproach ? &destination : nullptr,&start);
+                // The goal rectangle admits a reachable vertex on a depot or the pursued animal.
+                const bool useTargetRange=target.unit->type==dat::UT_Building ||
+                    (!contacts.empty() && target.unit->cls==1 && target.hitPoints>0.f);
+                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},useTargetRange ? &destination : nullptr,&start);
             }
         } else route=localExteriorPath(start,goal,radius,bounds);
     }
@@ -9576,6 +9588,12 @@ void Game::updateGathering(Object &worker, float dt) {
     bool inRange=completedHerdApproach || (ownedLivestock && worker.resourcePreparationState!=12
         ? objectEdgeDistance(worker,*resource)<=workRange : withinInteractionRange(worker,*resource,workRange));
     if (meleeSlaughter && worker.resourcePreparationState==12 && worker.pathGoalId==resource->spawnId) {
+        const auto snapshot=LocalPathPoint{worker.targetX,worker.targetY};
+        const auto &self=worker.unit->collisionSize, &prey=resource->unit->collisionSize;
+        const bool reachedHuntLeg=!worker.path.empty() && worker.pathIndex==worker.path.size() &&
+            worker.path.back()!=snapshot && worker.path.back()==LocalPathPoint{worker.x,worker.y} &&
+            std::abs(worker.x-snapshot[0])<=self[0]+prey[0] && std::abs(worker.y-snapshot[1])<=self[1]+prey[1];
+        if (reachedHuntLeg || (worker.state==State::Gather && worker.workAttack.actionState==7)) inRange=true;
         if (worker.state==State::Gather && worker.targetX==resource->x && worker.targetY==resource->y)
             inRange=true;
         if (worker.state==State::Walk && worker.pathIndex<worker.path.size() && objectEdgeDistance(worker,*resource)>0.f) {
@@ -19087,7 +19105,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
-            const bool resolvedEndpoint=(gatherContact || o.tacticalMovement.rangePath) && o.pathIndex+1==o.path.size() &&
+            const bool resolvedEndpoint=(gatherContact || pursuingLivestock || o.tacticalMovement.rangePath) && o.pathIndex+1==o.path.size() &&
                 waypoint!=std::array<float,2>{o.targetX,o.targetY};
             const bool correctedLeg=exploreLeg || resolvedEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
                 o.constructionTargetId || o.tacticalMovement.rangePath || o.tacticalMovement.bypassPeer) && o.pathIndex+1<o.path.size());
@@ -19200,6 +19218,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if ((predictRegionContact || (explorePoint && !o.retainedRegionGoals.empty())) && o.regionStepAdmitted && (regionalFeller || ((!snapExplorePoint || admittedHerdSnap) && dist>step))) blocker=nullptr;
             if (o.tacticalMovement.present && o.regionStepAdmitted && blocker && blocker->movingObstruction)
                 blocker=nullptr;
+            if (pursuingLivestock && o.regionStepAdmitted && blocker && blocker->spawnId!=o.pathGoalId) blocker=nullptr;
             o.regionStepAdmitted=false;
             if (pursuingLivestock && blocker && blocker->spawnId!=o.pathGoalId &&
                 blocker->lastWaypointMoveAt<=o.pathCreatedAt) blocker=nullptr;
@@ -19509,8 +19528,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         return false;
                     }
                 }
-                const bool newRegionPath=predictRegionContact && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
-                    replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y));
+                const bool newRegionPath=(predictRegionContact || pursuingLivestock) && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
+                    replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y),false,pursuingLivestock);
                 setMovementPosition(o,nextX,nextY);
                 o.facing = std::atan2(dy, dx);
                 if (newRegionPath) return false;
