@@ -4154,7 +4154,13 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
         if (contact && distance*(*contact)<=step) {
             const int standing=objectGraphic(animal,*animal.unit), walking=animal.unit->walkingGraphic;
             if (walking>=0 && walking!=standing) resetObjectGraphicAnimation(animal,walking);
-            if (distance>0.f && admitSharedDepotStep(animal,{dx/distance,dy/distance},step)) {
+            // The first step follows the short path even when it already enters
+            // the depot footprint. A nearby herd member can change that heading.
+            const auto leg=localObjectMovePath(animal,{animal.x,animal.y},{home->x,home->y},*home,0.f);
+            const LocalPathPoint waypoint=leg.empty() ? LocalPathPoint{animal.x,animal.y} : leg.front();
+            const float legX=waypoint[0]-animal.x,legY=waypoint[1]-animal.y;
+            const float length=std::hypot(legX,legY);
+            if (length>0.f && admitSharedDepotStep(animal,{legX/length,legY/length},step)) {
                 animal.pathCreatedAt=gameTime_;
             } else {
                 if (walking>=0 && walking!=standing) resetObjectGraphicAnimation(animal,standing);
