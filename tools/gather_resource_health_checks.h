@@ -68,12 +68,12 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto worker=game.spawnObjectForTesting(1,83,1,13.f,14.f);
         const auto tree=game.spawnObjectForTesting(0,349,0,17.f,14.f);
         check(worker && tree && game.issueGatherForTesting(worker,tree),"Approach a tree for the first strike");
-        for (int tick=0;tick<56;++tick) game.update(.075f,{});
-        const auto contact=game.objectPosition(worker);
-        check(game.objectGraphicForTesting(worker)==7277,"Worker retains its walk on the tree contact update");
+        for (int tick=0;tick<55;++tick) game.update(.075f,{});
+        const auto lastClear=game.objectPosition(worker);
+        check(game.objectGraphicForTesting(worker)==7277,"Worker approaches the tree with its walk sprite");
         game.update(.075f,{});
-        check(game.objectPosition(worker)==contact && game.objectGraphicForTesting(worker)==7245,
-              "Tree attack installs its strike sprite on the following update");
+        check(game.objectPosition(worker)==lastClear && game.objectGraphicForTesting(worker)==7245,
+              "Predicted tree contact installs the strike sprite before advancing into the footprint");
     }
     check(game.initScenario(scenario,&error),error.c_str());
     {
