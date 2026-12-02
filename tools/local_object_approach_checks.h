@@ -8,6 +8,20 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint goal{52.5f,17.5f},exit{52.2171555f,17.2171574f};
+        const LocalPathRect stump{53,17,54,18};
+        const std::vector<LocalPathRect> neighbor{{52.5400047f,17.2999992f,52.9400063f,17.7000008f}};
+        const std::vector<LocalPathRect> expanded{{52.340004f,17.1000004f,53.140007f,17.8999996f}};
+        const auto approach=[&](float x) {
+            LocalSearchWindow window{{50.2f,15.2f,54.8f,19.8f},120};
+            return localObjectApproachPath({x,exit[1]},goal,window.bounds,.2f,neighbor,stump,0.f,
+                                           {stump},LocalApproachStart::Any,expanded,&window);
+        };
+        const auto advancing=approach(exit[0]-.05f),loop=approach(exit[0]);
+        check(advancing.path.size()==2 && advancing.path.back()==exit && loop.noCloserNode && loop.path.empty(),
+              "A clipped approach can reach a nearby exit but cannot return the mover to its starting point");
+    }
+    {
         const LocalPathPoint goal{16.5f,82.5f};
         const LocalPathRect depot{12,80,16,84};
         std::vector<LocalPathRect> crowd{

@@ -116,12 +116,14 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (const auto *box=localPointRangeObstacle(goal,moverRadius,bounds))
             exteriorTarget.bounds=*box;
     }
+    bool returnedToStart=false;
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
         if (exits.empty()) return interior;
         // 4abbef compares the closest exterior node with the interior search's partial endpoint.
         const auto *best=interior.partial ? &interior.path.back() : blockedWaypoint ? &start : nullptr;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,window,goalInsideObject);
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,window,goalInsideObject,&returnedToStart);
+        if (returnedToStart) return {{},false,false,true};
         if (route.empty()) return interior;
         const auto end=route.back();
         if (end!=goal && !exteriorTarget.reached(end,moverRadius)) {
@@ -159,8 +161,9 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         // A blocked regional waypoint still belongs to the tracked object's movement child.
         const bool blockedObjectWaypoint=buriedApproach && !pointTarget;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},blockedObjectWaypoint ? &target : reachableTarget,
-                                       nullptr,goalExits,blockedObjectWaypoint ? window : nullptr,goalInsideObject);
+                                       nullptr,goalExits,blockedObjectWaypoint ? window : nullptr,goalInsideObject,&returnedToStart);
         if (window && window->clipped) return {};
+        if (returnedToStart) return {{},false,false,true};
         // 4ab7f3 also tests the direct segment from the last exterior vertex.
         if (reachableTarget && route.size()>2 && route.back()==goal &&
             clear(route[route.size()-3],goal))

@@ -3657,6 +3657,15 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const auto intermediateHerdGoal=[&] {
         return herd && mover.retainedRegionGoals.size()>1 && mover.retainedRegionGoals[1]!=target;
     };
+    const auto waitForHerdPath=[&] {
+        if (retry) return false;
+        mover.path.clear();
+        mover.pathSteering.clear();
+        mover.pathIndex=0;
+        mover.regionRetryAt=gameTime_+.25f;
+        mover.regionRetriesLeft=8; // This search used the first attempt.
+        return true;
+    };
     std::vector<Object::SteeringWaypoint> pathSteering;
     LocalPathPoint goal;
     std::vector<LocalPathPoint> path;
@@ -3678,8 +3687,11 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             if (path.empty()) return false;
         } else {
             // The moving child still aims at its regional waypoint when a peer crosses a carcass approach.
-            if (goal!=target && (herd || mover.resourcePreparationState==kCarcassRegionApproach))
-                path=localContactPath(mover,previous,goal,targetObject,0.f,contacts,targetObject,&pathSteering,herd).path;
+            if (goal!=target && (herd || mover.resourcePreparationState==kCarcassRegionApproach)) {
+                auto local=localContactPath(mover,previous,goal,targetObject,0.f,contacts,targetObject,&pathSteering,herd);
+                if (herd && local.noCloserNode) return waitForHerdPath();
+                path=std::move(local.path);
+            }
             if (goal==target && (mover.resourcePreparationState==kCarcassRegionApproach ||
                 mover.herdMove==Object::HerdMove::RetryDepot))
                 path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true);
@@ -3725,17 +3737,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                 for (const auto &tile:turns)
                     path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
             }
-            // The child retries a failed local search after a quarter second.
-            // Reaching this branch requires either a new mobile contact or a pending retry.
-            if (herd && path.empty()) {
-                if (retry) return false;
-                mover.path.clear();
-                mover.pathIndex=0;
-                mover.regionRetryAt=gameTime_+.25f;
-                // This search used the first attempt. The ninth retry releases the child.
-                mover.regionRetriesLeft=8;
-                return true;
-            }
+            if (herd && path.empty()) return waitForHerdPath();
             if (path.empty() && !segmentClear(mover,x,y,goal[0],goal[1],nullptr,targetObject,SegmentBounds::Local)) return false;
         }
         // The short planner rejects an endpoint which gets no closer. A tile
