@@ -6847,7 +6847,8 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         if (workingGraphic >= 0)
             gid = workingGraphic;
     }
-    if (o.state==State::Idle && (o.resourcePreparationState==kCarcassRegionApproach ||
+    if (o.state==State::Idle && (o.resourcePreparationState==Object::LostTargetMove ||
+        o.resourcePreparationState==kCarcassRegionApproach ||
         o.resourcePreparationState==kLivestockApproachComplete ||
         o.resourcePreparationState==kLivestockAttackPending) && visualUnit->walkingGraphic>=0)
         gid=visualUnit->walkingGraphic;
@@ -9433,7 +9434,12 @@ void Game::updateGathering(Object &worker, float dt) {
         return;
     }
     if (worker.resourcePreparationState==Object::LostTargetMove) {
-        if (worker.state!=State::Walk) worker.resourcePreparationState=Object::LostTargetArrived;
+        if (worker.state!=State::Walk) {
+            const int walking=objectGraphic(worker,*worker.unit);
+            worker.resourcePreparationState=Object::LostTargetArrived;
+            const int standing=objectGraphic(worker,*worker.unit);
+            if (standing!=walking) resetObjectGraphicAnimation(worker,standing);
+        }
         return;
     }
     if (worker.resourcePreparationState==Object::LostTargetArrived) {

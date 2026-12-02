@@ -84,6 +84,11 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         game.update(.075f,{});
         check(!game.aiGatherTargetForTesting(worker) && game.objectTaskReferencesForTesting(nearby)==0,
               "Losing the source releases its reference before reserving another carcass");
+        for (int i=0;i<150 && game.objectPosition(worker)[0]<13.999f;++i) game.update(.075f,{});
+        const int arrivalGraphic=game.objectGraphicForTesting(worker);
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(worker)!=arrivalGraphic && !game.aiGatherTargetForTesting(worker),
+              "The parent restores standing one update after the lost-target movement ends");
         for (int i=0;i<150 && !game.aiGatherTargetForTesting(worker);++i) game.update(.075f,{});
         const auto arrival=game.objectPosition(worker);
         check(game.aiGatherTargetForTesting(worker)==nearby && std::hypot(arrival[0]-14.f,arrival[1]-12.f)<.001f,
