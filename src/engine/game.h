@@ -1510,7 +1510,8 @@ private:
     void yieldMovingPeer(Object &peer,uint32_t mover);
     bool hasOtherMobileContact(const Object &mover,float x,float y,const Object *target=nullptr) const;
     bool skipContactedHerdWaypoints(Object &animal,const Object &depot,float step);
-    bool admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step);
+    bool admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step,
+                              const GenieGroundMotion *prediction=nullptr);
     void integrateSharedDepotStep(Object &animal,float dt);
     bool refineFoundationRegionLeg(Object &worker);
     enum class RegionReplan { Contact, Retry, ResumeGather };

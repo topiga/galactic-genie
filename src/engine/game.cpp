@@ -4317,9 +4317,12 @@ bool Game::skipContactedHerdWaypoints(Object &animal,const Object &depot,float s
 }
 
 // 4a5b87 ends the pending step only when the target is its sole contact.
-bool Game::admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step) {
+bool Game::admitSharedDepotStep(Object &animal,std::array<float,2> direction,float step,
+                                const GenieGroundMotion *prediction) {
     const float x=animal.x+direction[0]*step,y=animal.y+direction[1]*step;
     if (!hasOtherMobileContact(animal,x,y)) return false;
+    // The following displacement uses the heading admitted by the movement predictor.
+    if (prediction) direction={prediction->heading[1],-prediction->heading[0]};
     animal.herdDepotDirection=direction;
     animal.targetX=x;
     animal.targetY=y;
@@ -19210,12 +19213,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             return false;
         }
-        if (herdContact && o.regionRetryAt>=0.f && o.pathIndex>=o.path.size()) {
-            // The child can install its next prediction here. The object first
-            // publishes that displacement on the following simulation update.
-            if (gameTime_>=o.regionRetryAt) retryRegion();
-            return false;
-        }
         // A callback may start the next prediction on the same update as a corner or a yield expiry.
         const auto predictHerdOrPursuitStep=[&](float step,bool pursuit) {
             if (o.pathIndex>=o.path.size()) return false;
@@ -19235,6 +19232,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
             if (gatherTravel && integrateYieldedGatherStep(o,dt)) return false;
+        }
+        if (herdContact && o.regionRetryAt>=0.f && o.pathIndex>=o.path.size()) {
+            // The child can install its next prediction here. The object first
+            // publishes that displacement on the following simulation update.
+            if (o.waypointYieldTo && gameTime_<o.waypointResumeAt) return false;
+            o.waypointYieldTo=0;
+            if (gameTime_>=o.regionRetryAt) retryRegion();
+            return false;
         }
         if (pursuingLivestock && o.regionRetryAt>=0.f && o.path.empty()) {
             if (o.waypointYieldTo && gameTime_<o.waypointResumeAt) return false;
@@ -19514,9 +19519,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool finalPursuitLeg=pursuingLivestock && o.pathIndex+1==o.path.size() && !snapExplorePoint;
             const bool rangedGatherPath=gatherTravel && o.pathGoalClearance>0.f;
             // Preserve the physical position between updates on open intermediate legs.
-            const bool walkingGatherLeg=gatherTravel && !targetCorner && o.pathIndex+1<o.path.size() &&
+            const bool walkingWorkLeg=(gatherTravel || foundation) && !targetCorner && o.pathIndex+1<o.path.size() &&
                                         !snapExplorePoint && dist>step;
-            if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingGatherLeg) {
+            if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingWorkLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};
@@ -19987,7 +19992,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         const LocalPathPoint next{o.x+dx/dist*step,o.y+dy/dist*step};
                         const auto &a=o.unit->collisionSize,&b=depot->unit->collisionSize;
                         if (footprintEntry({o.x,o.y},next,waypoint,{a[0]+b[0],a[1]+b[1]}) &&
-                            admitSharedDepotStep(o,{dx/dist,dy/dist},step)) return false;
+                            admitSharedDepotStep(o,{dx/dist,dy/dist},step,groundStep ? &*groundStep : nullptr)) return false;
                     }
                 }
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
@@ -20029,7 +20034,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 };
                 const bool gatherArrived=gatherGoal && (nextHitsTarget || gatherDistance()<=o.pathGoalClearance);
                 if (predictedContact && herdContact && !partialDepotArrival && dist>step &&
-                    admitSharedDepotStep(o,{dx/dist,dy/dist},step)) return false;
+                    admitSharedDepotStep(o,{dx/dist,dy/dist},step,groundStep ? &*groundStep : nullptr)) return false;
                 if (buildingRegion && gatherArrived) {
                     // The movement child reports contact on this frame. Task 101
                     // restores standing on the following update before work begins.
