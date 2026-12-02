@@ -556,6 +556,23 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     {
         swgb::Game forest(assets);
         check(forest.initScenario(scenario,&error),error.c_str());
+        constexpr std::string_view grove[]{"...########..",".############","#############",".############",
+            "############.",".##.########.","..###########","......#####..",".......####..","......####...",
+            "........#....","........#...."};
+        for (size_t y=0;y<std::size(grove);++y) for (size_t x=0;x<grove[y].size();++x)
+            if (grove[y][x]=='#') forest.spawnObjectForTesting(0,217,0,.5f+y,64.f-(9.5f+x));
+        const auto scout=forest.spawnObjectForTesting(1,550,1,14,49);
+        check(forest.issueExploreForTesting(scout,4,49,true),"Scout approaches an enclosed forest destination");
+        for (int tick=0;tick<22;++tick) forest.update(.075f,{});
+        check(forest.objectPosition(scout)==std::array<float,2>{10.25f,49.25f},
+              "The size-limited search keeps the reachable forest corner");
+        for (int tick=22;tick<45;++tick) forest.update(.075f,{});
+        check(forest.objectPosition(scout)==std::array<float,2>{7.5f,49.5f},
+              "The scout waits at the repeated region tile after the partial approach");
+    }
+    {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
         constexpr std::string_view grove[]{".............##.","...........####.",".......########.",
             "...############.",".#############..","##############..",".#############..","..#############.",
             "...###########..","...#####..#.....","..######........","..######........","..#...#........."};

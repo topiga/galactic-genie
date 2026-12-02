@@ -156,7 +156,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             const auto &b=window->bounds;
             if (x<b[0] || y<b[1] || x>b[2] || y>b[3]) {
                 window->clipped=true;
-                return {};
+                return closest ? makePath(closest,false) : std::vector<Point>{};
             }
         }
         considerPartial(index);

@@ -3133,6 +3133,14 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
         for (const auto tile:tiles) coarse.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
         coarse.back()={targetX,targetY};
         pruneCoarsePath(scout,coarse);
+        if (clipped && coarse.size()==2 && distance<=10.f && tiles.size()>1 && tiles.front()==tiles.back()) {
+            const auto approach=expandedExplorePocket(scout,goal[0],goal[1],true);
+            if (!approach.empty() && approach.back()!=coarse.back() &&
+                segmentClear(scout,approach.back()[0],approach.back()[1],targetX,targetY,nullptr,nullptr,SegmentBounds::Local)) {
+                coarse.insert(coarse.end()-1,approach.begin(),approach.end());
+                coarse.push_back(coarse.back());
+            }
+        }
     }
     std::vector<Point> result;
     Point from=coarse.front();
@@ -15225,7 +15233,7 @@ LocalPocketSearch Game::searchExplorePocket(const Object &object,float x,float y
 }
 
 // 4aaa20 retries the local search when an exterior node falls outside the first tile window.
-std::vector<std::array<float,2>> Game::expandedExplorePocket(const Object &object,float x,float y) const {
+std::vector<std::array<float,2>> Game::expandedExplorePocket(const Object &object,float x,float y,bool cappedOnly) const {
     const LocalPathPoint start{mapSize_-object.y,object.x},goal{mapSize_-y,x};
     auto tiles=localPathTiles(start,goal,mapSize_);
     const float radius=object.unit->collisionSize[0];
@@ -15234,11 +15242,16 @@ std::vector<std::array<float,2>> Game::expandedExplorePocket(const Object &objec
     };
     auto bounds=localObstacleBounds(object,tiles,false);
     LocalSearchWindow window{limits(),mapSize_};
-    localExteriorSearch(start,goal,radius,bounds,local_exterior::buildHulls(bounds,radius),{},nullptr,&start,{},&window);
+    auto partial=localExteriorSearch(start,goal,radius,bounds,local_exterior::buildHulls(bounds,radius),{},nullptr,&start,{},&window);
     if (!window.clipped) return {};
     tiles={std::max(0,tiles[0]-2),std::max(0,tiles[1]-2),
            std::min(mapSize_-1,tiles[2]+2),std::min(mapSize_-1,tiles[3]+2)};
-    if ((tiles[2]-tiles[0])*(tiles[3]-tiles[1])>100) return {};
+    if ((tiles[2]-tiles[0])*(tiles[3]-tiles[1])>100) {
+        if (!cappedOnly) return {};
+        for (auto &point:partial) point={point[1],mapSize_-point[0]};
+        return partial;
+    }
+    if (cappedOnly) return {};
     bounds=localObstacleBounds(object,tiles,false);
     auto result=localObjectApproachPath(start,goal,limits(),radius,bounds,{goal[0],goal[1],goal[0],goal[1]});
     if (!result.partial) return {};
