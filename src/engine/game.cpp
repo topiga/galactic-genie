@@ -4248,11 +4248,12 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
     std::vector<LocalPathRect> tileBlocks;
     const auto bounds=localObstacleBounds(worker,tiles,true,0.f,&target,clipped ? &tileBlocks : nullptr,contacts);
     const float radius=worker.unit->collisionSize[0];
-    const auto clear=[&](const LocalPathRect &r) { return localRectSegmentClear(start,goal,r,radius*.5f); };
+    // The local ray tests the closed edges of registered objects (4b2b30/4b2800).
+    const auto clear=[&](const LocalPathRect &r) { return localRectSegmentClear(start,goal,r,radius*.5f,false); };
     if (std::all_of(bounds.begin(),bounds.end(),clear) &&
         segmentClear(worker,from[0],from[1],to[0],to[1],nullptr,&target,SegmentBounds::Local)) return {to};
     std::vector<LocalPathPoint> route;
-    if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+    if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds,false)) {
         route={*side,goal};
     } else {
         auto contact=localObjectContactPath(worker,from,to,target,range,contacts,steering);

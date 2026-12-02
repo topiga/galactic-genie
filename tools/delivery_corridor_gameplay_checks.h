@@ -67,5 +67,15 @@
     check(expanded.size()==2 && std::hypot(expanded.front()[0]-16.04981f,120.f-expanded.front()[1]-45.80797f)<.001f &&
           std::hypot(expanded.back()[0]-12.8f,120.f-expanded.back()[1]-44.8f)<.001f,
           "The expanded search admits nearby workers and retains the original west depot entrance");
+    check(game.initScenario(scenario,&error),error.c_str());
+    const auto home=place(1,109,14.f,82.f);
+    const auto carrier=place(1,83,11.5f,91.5f);
+    check(place(1,12,11.5f,88.5f),"Place a prefab beside the depot approach");
+    const auto tangent=game.objectRegionLegForTesting(carrier,home,87.5f,120.f-10.5f,0.f);
+    check(tangent.size()==2 && std::hypot(120.f-tangent.front()[1]-10.539608f,tangent.front()[0]-88.740097f)<.00001f,
+          "The collector turns around a prefab when its local ray touches the corner");
+    const auto clearGoal=std::array<float,2>{87.5f,120.f-10.4999f};
+    check(game.objectRegionLegForTesting(carrier,home,clearGoal[0],clearGoal[1],0.f)==
+          std::vector<std::array<float,2>>{clearGoal},"The neighboring clear ray stays direct");
     std::puts("PASS: congested object-goal delivery preserves cargo and reaches alternate perimeter entrances");
 }

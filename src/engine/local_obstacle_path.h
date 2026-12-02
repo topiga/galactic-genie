@@ -100,10 +100,11 @@ inline std::optional<std::array<float, 2>> localClearMobileBypass(
 
 // The fast solver handles a single hit only, and checks both new legs against every footprint.
 inline std::optional<std::array<float,2>> localSingleObstacleBypass(std::array<float,2> start,
-        std::array<float,2> goal,float radius,const std::vector<std::array<float,4>> &bounds) {
+        std::array<float,2> goal,float radius,const std::vector<std::array<float,4>> &bounds,
+        bool tangencyClear=true) {
     const std::array<float,4> *hit=nullptr;
     for (const auto &box:bounds) {
-        if (localRectSegmentClear(start,goal,box,radius*.5f)) continue;
+        if (localRectSegmentClear(start,goal,box,radius*.5f,tangencyClear)) continue;
         if (hit) return std::nullopt;
         hit=&box;
     }
@@ -114,8 +115,8 @@ inline std::optional<std::array<float,2>> localSingleObstacleBypass(std::array<f
     if (sides) {
         for (auto side:*sides) {
             if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
-                return localRectSegmentClear(start,side,box,radius*.5f) &&
-                       localRectSegmentClear(side,goal,box,radius*.5f);
+                return localRectSegmentClear(start,side,box,radius*.5f,tangencyClear) &&
+                       localRectSegmentClear(side,goal,box,radius*.5f,tangencyClear);
             })) return side;
         }
     }
