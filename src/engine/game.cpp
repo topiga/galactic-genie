@@ -79,6 +79,7 @@ constexpr uint8_t kGatherDeliveryApproach = 14;
 constexpr uint8_t kGatherReturnPending = 15;
 constexpr uint8_t kGatherReturnApproach = 16;
 constexpr uint8_t kFellingLocalApproach = 17;
+constexpr uint8_t kNeutralLivestockPursuit = 18;
 constexpr uint8_t kPostFellingMovePending = 5;
 constexpr uint8_t kPostFellingStepPending = 8;
 constexpr uint8_t kSequenceAnimated = 0x1;
@@ -8875,6 +8876,18 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     const bool ownedLivestock = task && task->actionType == 110 && resource->unit->cls == 1 &&
         worker.player == resource->player && isLiveAnimal(*resource);
+    if (worker.resourcePreparationState==kNeutralLivestockPursuit &&
+        worker.state==State::Walk && worker.pathGoalId==resource->spawnId) return;
+    // Neutral livestock starts as a melee target. On capture the old child moves
+    // once more before the gather action installs its owned-animal approach.
+    if (task && task->actionType==110 && resource->unit->cls==1 && !resource->player && isLiveAnimal(*resource) &&
+        gatherer->projectileUnitId==-1 && role.unit.maxRange==0.f &&
+        !withinInteractionRange(worker,*resource,std::max(.25f,task->workRange)) &&
+        beginLivestockApproach(worker,*resource,0.f)) {
+        setTaskReference(worker.gatherChildReference,resource->spawnId);
+        worker.resourcePreparationState=kNeutralLivestockPursuit;
+        return;
+    }
     const auto livestockMoving = [&] {
         return resource->state == State::Walk ||
             (resource->herdMove != Object::HerdMove::None && resource->herdMove != Object::HerdMove::AtDepot &&
@@ -19188,7 +19201,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.state == State::Walk && o.pathCreatedAt == gameTime_ &&
             o.gatherTargetId && o.pathGoalId == o.gatherTargetId) {
             const Object *resource = findObject(o.gatherTargetId);
-            if (resource && (gatherClass(*resource)==31 ||
+            if (resource && (gatherClass(*resource)==31 || o.resourcePreparationState==kNeutralLivestockPursuit ||
                 (resource->unit->cls==1 && resource->player==o.player && o.resourcePreparationState==12))) return false;
         }
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
@@ -19208,7 +19221,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
              o.resourcePreparationState==kFellingLocalApproach ||
              o.resourcePreparationState==kCarcassRegionApproach || o.resourcePreparationState==kGatherReturnApproach);
         const int walkingGraphic = (approachingFoundation || herdWalking || gatherWalk) ? objectGraphic(o,*o.unit) : -1;
-        const bool finished = updateMovement(o,livestock!=nullptr);
+        const bool neutralPursuit=o.resourcePreparationState==kNeutralLivestockPursuit;
+        const bool finished = updateMovement(o,livestock!=nullptr || neutralPursuit);
+        if (neutralPursuit) {
+            const auto *animal=findObject(o.gatherTargetId);
+            if (animal && animal->player==o.player) {
+                const int walking=objectGraphic(o,*o.unit);
+                o.state=State::Idle;
+                o.path.clear();
+                o.moveGoalActive=false;
+                o.resourcePreparationState=4;
+                const int standing=objectGraphic(o,*o.unit);
+                if (standing!=walking) resetObjectGraphicAnimation(o,standing);
+            }
+        }
         if (gatherWalk && o.state==State::Idle && !o.path.empty() && o.pathIndex==o.path.size())
             o.retainedGatherGraphic=walkingGraphic;
         if (livestock) {

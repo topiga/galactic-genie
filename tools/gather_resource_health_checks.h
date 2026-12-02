@@ -65,6 +65,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     check(game.initScenario(scenario,&error),error.c_str());
     {
+        const auto hunter=game.spawnObjectForTesting(1,83,1,8.5f,8.5f);
+        const auto bantha=game.spawnObjectForTesting(0,833,0,13.5f,11.5f);
+        check(game.issueGatherForTesting(hunter,bantha),"Gather a neutral Bantha");
+        const auto start=game.objectPosition(hunter);
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)==start,"A neutral-livestock pursuit installs before it moves");
+        game.update(.075f,{});
+        const auto moved=game.objectPosition(hunter);
+        check(std::abs(moved[0]-8.55145f)<.0001f && std::abs(moved[1]-8.53087f)<.0001f,
+              "The melee child heads for the neutral animal's center");
+        auto last=moved;
+        for (int tick=0;tick<64 && !game.objectPlayer(bantha);++tick) {
+            last=game.objectPosition(hunter);
+            game.update(.075f,{});
+        }
+        const auto captured=game.objectPosition(hunter);
+        check(game.objectPlayer(bantha)==1 && captured!=last && game.objectGraphicForTesting(hunter)==7041,
+              "Capture completes the neutral attack after the hunter's last movement step");
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)==captured && game.objectGraphicForTesting(hunter)==7060,
+              "The owned-animal movement child installs its walking sprite before displacing the hunter");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
+    {
         const auto worker=game.spawnObjectForTesting(1,83,1,13.f,14.f);
         const auto tree=game.spawnObjectForTesting(0,349,0,17.f,14.f);
         check(worker && tree && game.issueGatherForTesting(worker,tree),"Approach a tree for the first strike");
