@@ -19893,8 +19893,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // Even a partial short route can end against the depot. The movement
                 // child tests its next sweep before scheduling another regional search.
                 bool partialDepotArrival=false;
-                if (herdContact && o.regionRetryAt>=0.f && o.pathIndex+1==o.path.size() &&
-                    dist>step && dist<=2.f*step) {
+                // A local search may return the footprint entry itself as its final waypoint.
+                // That entry snaps on contact even if the child has no pending retry.
+                if (herdContact && o.pathIndex+1==o.path.size() && dist>step && dist<=2.f*step &&
+                    (o.regionRetryAt>=0.f || std::any_of(o.pathSteering.begin(),o.pathSteering.end(),
+                        [&](const auto &steering) { return steering.endsOnFootprint(waypoint,mapSize_); }))) {
                     const auto *depot=findObject(o.pathGoalId);
                     const LocalPathPoint next{o.x+dx/dist*step,o.y+dy/dist*step};
                     if (depot && footprintEntry({mapSize_-o.y,o.x},{mapSize_-next[1],next[0]},

@@ -7,6 +7,17 @@
 
 namespace swgb {
 
+struct GenieSteeringWaypoint {
+    std::array<float,2> waypoint;
+    std::array<float,2> originalDestination;
+    bool clipped = false;
+
+    bool endsOnFootprint(const std::array<float,2> &lastWaypoint, float mapSize) const {
+        return clipped && waypoint==lastWaypoint &&
+            waypoint==std::array<float,2>{originalDestination[1],mapSize-originalDestination[0]};
+    }
+};
+
 // Physical heading and position in the original map axes. A rotated float
 // position loses precision if it is projected into native space and back.
 struct GenieGroundMotion {

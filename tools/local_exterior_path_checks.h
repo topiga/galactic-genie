@@ -5,6 +5,15 @@
 
 static void localExteriorPathChecks() {
     {
+        const swgb::GenieGroundMotion::Point entry{12.3350544f,120.f-66.6500015f};
+        const swgb::GenieSteeringWaypoint localEnd{entry,{66.6500015f,12.3350544f},true};
+        const swgb::GenieSteeringWaypoint longerLeg{entry,{67.5f,11.5f},true};
+        const swgb::GenieSteeringWaypoint projectedTurn{entry,{66.6500015f,12.3350544f},false};
+        check(localEnd.endsOnFootprint(entry,120.f) && !longerLeg.endsOnFootprint(entry,120.f) &&
+              !projectedTurn.endsOnFootprint(entry,120.f) && !localEnd.endsOnFootprint({11.5f,52.5f},120.f),
+              "A clipped herd route recognizes its own final local destination at the depot face");
+    }
+    {
         swgb::GenieGroundMotion worker;
         worker.destination={-1.f,0.f};
         worker.turnTowardDestination(6.29f);
