@@ -2591,6 +2591,39 @@ void Game::rebuildMobileOccupancy() {
     }
 }
 
+bool Game::pollHolocron(Object &relic) {
+    // 5b7940 asks 41bc70 for the nearest unit across these class buckets.
+    static constexpr int classes[] = {2,11,12,13,14,15,16,17,32,33,34,35,36,37,38,
+                                      39,40,44,45,46,47,49,50,51,52,53,54,56,58,61};
+    legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+    const int radius = genieTargetQueryRadius(unitSearchRadius(relic),relic.unit->lineOfSight);
+    const int x = int(mapSize_ - relic.y), y = int(relic.x);
+    int presentOwner = 0, nearestOwner = -1, nearestDistance = 256;
+    for (const auto &candidate : objects_) {
+        if (!candidate.active || candidate.hidden || !candidate.unit || candidate.garrisonedInId >= 0 ||
+            candidate.player < 0 || candidate.player > 8 ||
+            !std::binary_search(std::begin(classes),std::end(classes),candidate.unit->cls)) continue;
+        const auto record = visibleTargetRecord(candidate);
+        if (!record) continue;
+        const int distance = genieQueryDistance(x,y,radius,*record);
+        if (distance < 0) continue;
+        // 41bc70 counts distinct non-Gaia owners before checking the candidate's death state.
+        if (candidate.player) {
+            if (presentOwner && presentOwner != candidate.player) return false;
+            presentOwner = candidate.player;
+        }
+        if (candidate.resourceDeathState < 7 &&
+            (distance < nearestDistance || (distance == nearestDistance && !candidate.player))) {
+            nearestDistance = distance;
+            nearestOwner = candidate.player;
+        }
+    }
+    if (nearestOwner < 0 || nearestOwner == relic.player) return false;
+    // 55b820 can decline a transfer if the recipient lacks the master. The caller still reports capture.
+    transferConvertedObject(relic,nearestOwner);
+    return true;
+}
+
 int Game::livestockCaptor(const Object &livestock) const {
     const int radius=3+int(livestock.unit->collisionSize[0]);
     const float x=float(mapSize_)-livestock.y,y=livestock.x;
@@ -11976,6 +12009,19 @@ void Game::stampSight(const Object &source,int radius,std::vector<uint16_t> &til
             }
 }
 
+std::optional<GenieVisibleRecord> Game::visibleTargetRecord(const Object &object) const {
+    const Object *geometry=&object;
+    if(object.unit->type==dat::UT_Building && !object.buildingFrozen && object.annexParentId)
+        if(const auto *parent=findObject(object.annexParentId))geometry=parent;
+    const double size=object.unit->type==dat::UT_Building && !object.annexParentId
+        ?(double(object.unit->collisionSize[0])+object.unit->collisionSize[1])*.5+.5:0.;
+    if (!std::isfinite(geometry->x) || !std::isfinite(geometry->y) || !std::isfinite(size))
+        return std::nullopt;
+    const auto packed = [](double value) { return uint8_t(int(std::fmod(std::trunc(value),256.))); };
+    return GenieVisibleRecord{object.spawnId,packed(size),uint8_t(object.player),
+                              packed(mapSize_-geometry->y),packed(geometry->x)};
+}
+
 void Game::refreshVisibility() {
     if(mapSize_<=0) return;
     viewSightMask_=sharedSightMask(localPlayer_);
@@ -12023,15 +12069,11 @@ void Game::refreshVisibility() {
             else if (witnesses)
                 autoGather_.forget(object.spawnId,witnesses);
         }
-        const Object *geometry=&object;
-        if(object.unit->type==dat::UT_Building && !object.buildingFrozen && object.annexParentId)
-            if(const auto *parent=findObject(object.annexParentId))geometry=parent;
-        const double size=object.unit->type==dat::UT_Building && !object.annexParentId
-            ?(double(object.unit->collisionSize[0])+object.unit->collisionSize[1])*.5+.5:0.;
-        if(!std::isfinite(geometry->x) || !std::isfinite(geometry->y) || !std::isfinite(size))viewers=0;
-        const auto packed=[](double v) {return std::isfinite(v)?uint8_t(int(std::fmod(std::trunc(double(v)),256.))):uint8_t(0);};
-        visibleTargets_.update(object.spawnId,object.unit->cls,viewers,uint8_t(object.player),
-            packed(mapSize_-geometry->y),packed(geometry->x),packed(size));
+        const auto record=visibleTargetRecord(object);
+        if (record)
+            visibleTargets_.update(object.spawnId,object.unit->cls,viewers,record->owner,record->x,record->y,record->radius);
+        else
+            visibleTargets_.update(object.spawnId,object.unit->cls,0);
     }
     for(int y=0;y<mapSize_;++y) for(int x=0;x<mapSize_;++x)
         if(tileVisibility(x,y)==2) rememberedTerrain_[size_t(y)*mapSize_+x]=terrain_[size_t(y)*mapSize_+x];
@@ -19426,11 +19468,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
             const bool actorIdle = herdApproach || (idle && !o.moveGoalActive && !o.tacticalMovement.present &&
                 !o.pointMovement.present && !o.attackTargetId && !o.exploration);
-            const bool holocron = !player && o.unit->type == dat::UT_Creatable && o.unit->cls == 28;
-            if (idle && holocron) {
-                // 5b79a0 repeats the relic search on each Gaia turn. 41bc70 restores its saved draw.
-                legacyRandomState_ = genieRandomDraw(legacyRandomState_);
-            }
+            const bool holocron = o.unit->type == dat::UT_Creatable && o.unit->cls == 28;
+            const bool holocronReacted = holocron && pollHolocron(o);
+            if (holocronReacted) o.idleAcquisition.elapsed = 0;
             if (o.idleAcquisition.secondaryThreshold) {
                 // Workers override the base callback. Explore (705/605) polls while its child walks.
                 const bool secondary = player ? (idle || herdApproach || o.exploration) && !isWorker(o) :
@@ -19440,9 +19480,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (secondary)
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 const auto delta = actorOwnerSchedule_.delta(uint32_t(player));
-                if ((livestock || wildlife || holocron) && o.idleAcquisition.threshold &&
+                if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
                     o.idleAcquisition.advance(delta, actorIdle)) {
-                    if (livestock || holocron) {
+                    if (holocron) {
+                        pollHolocron(o);
+                    } else if (livestock) {
                         // 419ad8 dispatches the timed lookup after the controller's usual idle callback.
                         legacyRandomState_ = genieRandomDraw(legacyRandomState_);
                     } else {

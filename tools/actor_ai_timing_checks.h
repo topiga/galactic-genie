@@ -578,6 +578,28 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         check(singleExpiration && expirations[0] >= 2 && expirations[1] >= 2,
               "One holocron can expire independently while both retain their intervals across cycles");
 
+        auto nearbyScout=troop;
+        nearbyScout.unitId=550;
+        nearbyScout.x=relic.x+6;
+        auto rival=nearbyScout;
+        rival.spawnId=5;
+        rival.x=relic.x+1;
+        for (int otherOwner : {-1,0,1,2}) {
+            opening.units={relic,nearbyScout};
+            if (otherOwner>=0) {
+                rival.player=otherOwner;
+                opening.units.push_back(rival);
+            }
+            opening.nextUnitId=6;
+            check(game.initScenario(opening,&error),error.c_str());
+            for (int tick=0;tick<4;++tick) game.update(.075f,{});
+            const bool soleOwner=otherOwner<0 || otherOwner==1;
+            check(game.objectPlayer(relic.spawnId)==0 &&
+                  game.idleClockForTesting(relic.spawnId)[0]==(soleOwner?0u:300u),
+                  "A holocron resets its clock for the sole owner despite a missing recipient master, "
+                  "and keeps time when contested or when a neutral scout is closer");
+        }
+
         auto center = troop;
         center.unitId = 109;
         opening.units = {center};

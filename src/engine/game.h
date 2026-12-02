@@ -1398,6 +1398,7 @@ private:
     bool configureGate(Object &object);
     bool gateBlocks(const Object &gate, const Object &mover) const;
     void rebuildMobileOccupancy();
+    bool pollHolocron(Object &relic);
     int livestockCaptor(const Object &livestock) const;
     std::optional<std::array<float,2>> localApproachBend(const Object &source, const Object &goal,
                                                          float &endX, float &endY) const;
@@ -1850,6 +1851,7 @@ private:
     int rememberedTerrainAt(int x,int y) const;
     std::vector<uint8_t> rememberedTerrain_;
     std::vector<std::array<int,2>> targetSightCells(const Object &target) const;
+    std::optional<GenieVisibleRecord> visibleTargetRecord(const Object &object) const;
     void refreshVisibility();
     GenieVisibleTargets visibleTargets_;
     GenieAutoGather autoGather_;
