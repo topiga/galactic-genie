@@ -3533,13 +3533,13 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const auto intermediateHerdGoal=[&] {
         return herd && mover.retainedRegionGoals.size()>1 && mover.retainedRegionGoals[1]!=target;
     };
-    std::vector<Object::SteeringWaypoint> herdSteering;
+    std::vector<Object::SteeringWaypoint> pathSteering;
     LocalPathPoint goal;
     std::vector<LocalPathPoint> path;
     for (;;) {
         goal=mover.retainedRegionGoals.front();
         path.clear();
-        herdSteering.clear();
+        pathSteering.clear();
         if (std::hypot(goal[0]-x,goal[1]-y)>10.f) {
             const std::array<int,2> terminal{int(mapSize_-goal[1]),int(goal[0])};
             path=objectTileTurns(mover,*targetObject,previous,terminal);
@@ -3557,7 +3557,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                     path=localExteriorPath(start,end,mover.unit->collisionSize[0],bounds);
                 for (auto &point:path) {
                     const LocalPathPoint projected{point[1],mapSize_-point[0]};
-                    if (herd && mapSize_-projected[1]!=point[0]) herdSteering.push_back({projected,point});
+                    if (herd && mapSize_-projected[1]!=point[0]) pathSteering.push_back({projected,point});
                     point=projected;
                 }
             }
@@ -3615,14 +3615,14 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             const auto next=path[i];
             if (auto t=footprintEntry(previous,next,target,half)) {
                 path[i]={previous[0]+*t*(next[0]-previous[0]),previous[1]+*t*(next[1]-previous[1])};
-                if (herd) herdSteering.push_back({path[i],{mapSize_-next[1],next[0]},true});
+                if (herd) pathSteering.push_back({path[i],{mapSize_-next[1],next[0]},true});
                 path.resize(i+1);
                 break;
             }
             previous=next;
         }
     }
-    if (herd) mover.herdSteering=std::move(herdSteering);
+    if (herd) mover.pathSteering=std::move(pathSteering);
     mover.path=std::move(path);
     mover.pathIndex=0;
     mover.targetX=mover.path.back()[0];
@@ -3634,11 +3634,11 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
 }
 
 // The local planner retains its steering destination when the published endpoint is clipped.
-std::pair<LocalPathPoint,LocalPathPoint> Game::herdMotionWaypoints(const Object &animal) const {
-    const auto waypoint=animal.path[animal.pathIndex];
+std::pair<LocalPathPoint,LocalPathPoint> Game::originalMotionWaypoints(const Object &mover) const {
+    const auto waypoint=mover.path[mover.pathIndex];
     LocalPathPoint position{mapSize_-waypoint[1],waypoint[0]},destination=position;
-    for (const auto &steering:animal.herdSteering) {
-        if (steering.waypoint!=waypoint || (steering.clipped && animal.pathIndex+1!=animal.path.size())) continue;
+    for (const auto &steering:mover.pathSteering) {
+        if (steering.waypoint!=waypoint || (steering.clipped && mover.pathIndex+1!=mover.path.size())) continue;
         destination=steering.originalDestination;
         if (!steering.clipped) position=destination;
     }
@@ -3676,7 +3676,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     const std::vector<Point> regionGoals(path.begin()+1,path.end());
     // A clear two-node search spends the local slot already charged by the child.
     const bool prepaid=directLocal && animal.herdMove==Object::HerdMove::LocalPath;
-    std::vector<Object::SteeringWaypoint> herdSteering;
+    std::vector<Object::SteeringWaypoint> pathSteering;
     auto install=[&](std::vector<Point> route,bool partial) {
         auto &attempts=pathAttemptsLeft_[animal.player];
         if (!attempts && !prepaid) {
@@ -3685,7 +3685,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         }
         if (!issueMove(animal,route.front()[0],route.front()[1]) || animal.state!=State::Walk) return false;
         if (!prepaid) --attempts;
-        animal.herdSteering=std::move(herdSteering);
+        animal.pathSteering=std::move(pathSteering);
         animal.retainedRegionGoals=regionGoals;
         animal.path=std::move(route);
         animal.targetX=animal.path.back()[0];
@@ -3705,7 +3705,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     const auto first=regionGoals.front();
     std::vector<Point> localBends;
     if (shortRange && regionGoals.size()>1) {
-        localBends=localObjectMovePath(animal,{animal.x,animal.y},first,home,0.f,{},false,&herdSteering);
+        localBends=localObjectMovePath(animal,{animal.x,animal.y},first,home,0.f,{},false,&pathSteering);
         if (!localBends.empty() && localBends.back()!=first) return install(std::move(localBends),true);
         if (!localBends.empty()) localBends.pop_back();
     }
@@ -3728,7 +3728,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         const float radius=animal.unit->collisionSize[0];
         if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
             const Point projected{(*side)[1],mapSize_-(*side)[0]};
-            herdSteering.push_back({projected,*side});
+            pathSteering.push_back({projected,*side});
             path.insert(path.begin(),projected);
         } else if (std::any_of(bounds.begin(),bounds.end(),[&](const auto &box) {
             return !localRectSegmentClear(start,goal,box,radius*.5f);
@@ -3736,7 +3736,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
             auto bends=localExteriorPath(start,goal,radius,bounds);
             for (auto &point:bends) {
                 const Point projected{point[1],mapSize_-point[0]};
-                herdSteering.push_back({projected,point});
+                pathSteering.push_back({projected,point});
                 point=projected;
             }
             if (bends.empty())
@@ -3770,7 +3770,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
             });
             if (clearSide==sides->end()) return false;
             previous={(*clearSide)[1],mapSize_-(*clearSide)[0]};
-            herdSteering.push_back({previous,*clearSide});
+            pathSteering.push_back({previous,*clearSide});
             path.insert(path.begin()+i,previous);
             treeBypass=true;
             continue;
@@ -3778,7 +3778,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (contact) {
             // Clear short routes and mobile detours belong to the local solver.
             if (shortRange && !treeBypass && !directLocal) return false;
-            herdSteering.push_back({next,{mapSize_-intended[1],intended[0]},true});
+            pathSteering.push_back({next,{mapSize_-intended[1],intended[0]},true});
             path[i]=next;
             path.resize(i+1);
             // The short planner can prepend bends to the first retained coarse waypoint.
@@ -4011,6 +4011,7 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
         // when another mover crosses the last segment after its installation.
         worker.retainedRegionGoals=goals;
         worker.path={next};
+        worker.pathSteering={{next,{mapSize_-goal[1],goal[0]},true}};
     } else {
         worker.retainedRegionGoals=goals;
         if (reachesWaypoint) {
@@ -4299,7 +4300,7 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
                     animal.moveBestDistance=std::hypot(x-animal.x,y-animal.y);
                     animal.pathGoalClearance=0.f;
                     const LocalPathPoint point{(*bend)[1],mapSize_-(*bend)[0]};
-                    animal.herdSteering={{point,*bend},{animal.path.back(),{mapSize_-home->y,home->x},true}};
+                    animal.pathSteering={{point,*bend},{animal.path.back(),{mapSize_-home->y,home->x},true}};
                     animal.path.insert(animal.path.begin(),point);
                 }
             }
@@ -15590,7 +15591,7 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
     object.explorationContactEnd=0;
     object.explorationPeerRetry = false;
     object.herdRegionEndpoint.reset();
-    object.herdSteering.clear();
+    object.pathSteering.clear();
     object.herdHeadingPrepared=false;
     object.retainedRegionGoals.clear();
     object.resumedGatherHeading.reset();
@@ -19218,7 +19219,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const auto *foundation=o.constructionTargetId ? findObject(o.constructionTargetId) : nullptr;
             const bool finalBuilderLeg=foundation && o.pathIndex+1==o.path.size() &&
                 waypoint==LocalPathPoint{foundation->x,foundation->y} && !snapExplorePoint;
-            if (finalGatherLeg || rangedGatherLeg || finalBuilderLeg) {
+            const bool clippedCarcassLeg=carcassRegion && !o.pathSteering.empty() && o.pathIndex+1==o.path.size() &&
+                o.pathSteering.back().waypoint==waypoint && o.pathSteering.back().clipped;
+            if (finalGatherLeg || rangedGatherLeg || finalBuilderLeg || clippedCarcassLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};
@@ -19229,7 +19232,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (mapSize_-raw[0]==gatherGoal->y && raw[1]==gatherGoal->x)
                         groundMotion->destination=raw;
                 }
-                if (!rangedGatherLeg && !finalBuilderLeg)
+                if (clippedCarcassLeg) groundMotion->destination=originalMotionWaypoints(o).second;
+                if (!rangedGatherLeg && !finalBuilderLeg && !clippedCarcassLeg)
                     groundMotion->heading=GenieGroundMotion::normalized(groundMotion->destination[0]-groundMotion->position[0],
                                                                         groundMotion->destination[1]-groundMotion->position[1]);
                 advanceGround();
@@ -19254,7 +19258,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 if (newLeg || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x)
                     groundMotion->position={mapSize_-o.y,o.x};
-                const auto [originalWaypoint,destination]=herdMotionWaypoints(o);
+                const auto [originalWaypoint,destination]=originalMotionWaypoints(o);
                 const bool headingPrepared=o.herdHeadingPrepared && groundMotion->destination==destination;
                 groundMotion->destination=destination;
                 o.herdHeadingPrepared=false;
@@ -20092,7 +20096,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             if (mapSize_-motion->position[0]!=o.y || motion->position[1]!=o.x)
                 motion->position={mapSize_-o.y,o.x};
-            motion->destination=herdMotionWaypoints(o).second;
+            motion->destination=originalMotionWaypoints(o).second;
             motion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
             o.herdHeadingPrepared=true;
             o.facing=std::atan2(-motion->heading[0],motion->heading[1]);

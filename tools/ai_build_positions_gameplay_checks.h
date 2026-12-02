@@ -639,7 +639,8 @@
         check(game.loadAiSourceForTesting(3,"foundation-approach","",{},&error),error.c_str());
         const auto builder=game.spawnObjectForTesting(1,83,3,76.5f,104.5f);
         game.update(.150f,{}); game.update(.150f,{});
-        check(builder && game.spawnFoundationForTesting(1,70,3,73.f,105.f,{builder}),
+        const auto firstPrefab=game.spawnFoundationForTesting(1,70,3,73.f,105.f,{builder});
+        check(builder && firstPrefab,
               "Assign the original direct prefab approach to a worker");
         game.update(.076f,{});
         for (int step=1;step<=37;++step) {
@@ -648,6 +649,17 @@
         }
         check(game.objectPosition(builder)==std::array<float,2>{74.2992172241211f,120.f-15.185606956481934f},
               "The builder stops at the original position before starting work on the prefab");
+
+        check(game.completeFoundationForTesting(firstPrefab) && game.spawnObjectForTesting(1,109,3,82,106) &&
+              game.spawnObjectForTesting(0,350,0,78.5f,105.5f),"Place the depot and tree beside the distant carcass");
+        const auto food=game.spawnObjectForTesting(1,833,3,81.000526428f,120.f-11.647450447f);
+        check(food && game.damageObjectForTesting(food,100),"Slaughter the herd animal before assigning its collector");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(builder,food),"Assign the builder to gather from the distant carcass");
+        game.update(.075f,{});
+        for (int step=0;step<19;++step) game.update(.075f,{});
+        check(game.objectPosition(builder)==std::array<float,2>{75.27913665771484f,120.f-14.603145599365234f},
+              "The gatherer steers toward the coarse waypoint while the footprint clips its published route");
 
         check(game.initScenario(routes,&error),error.c_str());
         check(game.loadAiSourceForTesting(2,"herd-crossing","",{},&error),error.c_str());

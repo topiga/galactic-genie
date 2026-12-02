@@ -1112,7 +1112,7 @@ private:
             std::array<float,2> originalDestination;
             bool clipped = false;
         };
-        std::vector<SteeringWaypoint> herdSteering;
+        std::vector<SteeringWaypoint> pathSteering;
         std::optional<std::array<float,2>> herdRegionEndpoint;
         std::optional<GenieGroundMotion> herdDepotMotion;
         bool herdHeadingPrepared = false;
@@ -1502,7 +1502,7 @@ private:
     void integrateSharedDepotStep(Object &animal,float dt);
     bool refineFoundationRegionLeg(Object &worker);
     bool replanRegionLeg(Object &animal,float x,float y,float aheadX,float aheadY,bool retry=false,bool pursuingLivestock=false);
-    std::pair<std::array<float,2>,std::array<float,2>> herdMotionWaypoints(const Object &animal) const;
+    std::pair<std::array<float,2>,std::array<float,2>> originalMotionWaypoints(const Object &animal) const;
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
