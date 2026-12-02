@@ -12248,3 +12248,31 @@ controller-dispatch cases. In a normal seed 2 match, P3 Jedi 2482 and 2566
 issued their first observed force orders against P2 worker 2531 at 56:19.062.
 See the local research directories `seed2-scripted-resignation-2026-12-02`
 and `seed2-automatic-jedi-2026-12-02` for the recorded comparisons.
+
+### Army targeting and Jedi comparisons on two seeds
+
+On source `abf1a82`, native P3 won seed 2 at 1:54:32.938. Windows P3 won
+at 1:05:10.134. The same source on seed 4 gave P2 victory at 1:16:45.711.
+Windows P3 won seed 4 at 1:02:23.103. Both native runs used the original
+work schedule through the Windows finish, followed by the Mac's clock.
+On seed 2 the first 5,359 world and CRT RNG pairs agree through 6:42.589.
+P2 scout order 19 targets (27,15) at 1:33.253, and P3 captures Banthas
+2032 and 2033 at 5:25.311. P2 reaches resignation goal 19 with one
+worker and two admitted soldiers one update before native victory.
+
+An independent Windows seed 2 match captured successful Jedi conversions
+at the original owner-change routine. At 51:45.282 P3 Jedi 3316, master
+180 with effective copy ID 44, finished action 104 and converted P2 worker
+1958. At 52:39.347 the same Jedi converted P2 worker 1959. The original
+action calls `55b820` at `568bf7`. This observer matched the canonical
+match through 3:18.213 and first diverged at 3:18.289. These times belong
+to that independently running Windows game.
+
+Native `abf1a82` recorded two worker conversions from P3 to P2, at
+55:32.516 and 1:36:09.364, and zero in the opposite direction. A separate
+native comparison using `c334bda` plus the moving-target filter and Jedi
+selector did observe P3 Jedi 2584 convert P2 worker 2136 at 1:07:13.490.
+This transfer occurred after the recorded Windows work schedule ended.
+The source-pinned run and both original ownership traces are archived
+locally under `seed2-automatic-jedi-2026-12-02` and
+`seed2-stock-nightJedi474-2026-12-02`.
