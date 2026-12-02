@@ -453,8 +453,10 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
                 filter.hp=target->hitPoints;filter.unitType=target->unit->type;filter.prototypeId=target->unit->id;
                 filter.unitClass=target->unit->cls;filter.trait=target->unit->trait;filter.visibility=visible(*target)?1:0;
                 filter.region=*targetRegion;
-                // shortcut: Native active-owner/target admission substitutes for original virtual300 and owner-state callbacks.
-                filter.excludedByVirtual300=target->hidden || target->garrisonedInId>=0;
+                // 593503 rejects retired owners. 593586 skips moving units on
+                // acquisition; an existing attack uses the separate retention checks.
+                filter.ownerState=resignedPlayers_[target->player]?2:0;
+                filter.excludedByVirtual300=target->movingObstruction || target->hidden || target->garrisonedInId>=0;
                 if(aggregate->allClass50)filter.conversionEligible=conversionCandidate(*first,*target);
                 const auto admission=filterAiGroupTarget(*aggregate,filter);
                 if(admission==AiGroupTargetAdmission::Unsupported)group.targetSearchUnsupported=true;

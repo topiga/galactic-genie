@@ -198,6 +198,26 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
             return std::find(g.members.begin(),g.members.end(),int32_t(fighter))!=g.members.end();
         }),"Air group drops a dead wing member");
     }
+    for(bool moving:{false,true}) {
+        scenario.players[0].diplomacy[2]=3;scenario.players[1].diplomacy[1]=3;
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto close=game.spawnObjectForTesting(1,329,1,24,20);
+        const auto far=game.spawnObjectForTesting(1,329,1,25,22);
+        game.setAttackModeForTesting(close,3);game.setAttackModeForTesting(far,3);
+        if(moving) {
+            check(game.issuePointMoveForTesting(close,24,28),"Start the nearest target walking");
+            const auto before=game.objectPosition(close);
+            for(int i=0;i<5 && game.objectPosition(close)==before;++i)game.update(.075f,{});
+            check(game.objectPosition(close)!=before,"The visible target advanced on its route");
+        }
+        const auto first=game.spawnObjectForTesting(1,329,2,20,20);
+        const auto second=game.spawnObjectForTesting(1,329,2,21,20);
+        game.setAttackModeForTesting(first,3);game.setAttackModeForTesting(second,3);
+        check(game.formAiMilitaryGroupsForTesting(2),"Create a fresh group beside two visible enemies");
+        game.updateAiMilitaryForTesting(2,UINT32_MAX);
+        check(game.militaryGroupsForTesting(2).front().targetId==int32_t(moving?far:close),
+              "A new group skips a moving target and admits the same unit while stationary");
+    }
     for(int targetType:{329,109}) {
         scenario.players[0].diplomacy[2]=3;scenario.players[1].diplomacy[1]=3;
         check(game.initScenario(scenario,&error),error.c_str());
