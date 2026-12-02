@@ -110,6 +110,20 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,293,1,16.f,16.f);
+        const auto prey=game.spawnObjectForTesting(1,833,1,17.8f,16.f);
+        check(game.queueAiGatherForTesting(hunter,prey),"Start a melee livestock pursuit");
+        for (int step=0;step<6;++step) game.update(.075f,{});
+        const auto position=game.objectPosition(hunter);
+        check(game.objectGraphicForTesting(hunter)==7060 &&
+              game.moveObjectForTesting(prey,position[0]+.54f,position[1]+.54f),
+              "Move the prey into contact at the corner of the walking hunter's footprint");
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)==position && game.objectGraphicForTesting(hunter)==7035,
+              "The hunter stops and swings from diagonal contact");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,293,1,16.f,16.f);
         const auto animal=game.spawnObjectForTesting(1,833,1,17.8f,16.f);
         check(game.queueAiGatherForTesting(hunter,animal),"Assign livestock within the initial herd range");
         const auto start=game.objectPosition(hunter);

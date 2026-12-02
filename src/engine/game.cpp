@@ -9981,7 +9981,10 @@ void Game::updateGathering(Object &worker, float dt) {
         if (reachedHuntLeg || (worker.state==State::Gather && worker.workAttack.actionState==7)) inRange=true;
         if (worker.state==State::Gather && worker.targetX==resource->x && worker.targetY==resource->y)
             inRange=true;
-        if (worker.state==State::Walk && worker.pathIndex<worker.path.size() && objectEdgeDistance(worker,*resource)>0.f) {
+        // The melee child stops as soon as the worker and prey footprints touch.
+        const bool touchingPrey=objectEdgeDistance(worker,*resource)==0.f;
+        if (worker.state==State::Walk && touchingPrey) inRange=true;
+        if (worker.state==State::Walk && worker.pathIndex<worker.path.size() && !touchingPrey) {
             const auto &waypoint=worker.path[worker.pathIndex];
             const float dx=waypoint[0]-worker.x, dy=waypoint[1]-worker.y;
             const float distance=std::hypot(dx,dy);
