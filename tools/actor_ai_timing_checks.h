@@ -81,6 +81,25 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         auto clearing=scenario;
         clearing.nextUnitId=1;
         check(field.initScenario(clearing,&error),error.c_str());
+        const auto walker=field.spawnObjectForTesting(0,1249,0,9.82854f,21.76615f);
+        field.spawnObjectForTesting(0,1249,0,10.54454f,20.94718f);
+        check(field.queueTacticalMoveForTesting(walker,11.82854f,21.76615f,.5f),
+              "Start a clear wildlife route beside a stationary peer");
+        for (int tick=0;tick<6 && field.tacticalMovementStateForTesting(walker)!=4;++tick)
+            field.update(.075f,{});
+        const auto start=field.objectPosition(walker);
+        for (int tick=0;tick<15;++tick) field.update(.075f,{});
+        const auto end=field.objectPosition(walker);
+        check(std::abs(end[0]-start[0]-1.0125f)<.001f && std::abs(end[1]-start[1])<.001f &&
+              field.tacticalMovementStateForTesting(walker)==1,
+              "A clear local route stays straight and reaches its half-tile stopping range in fifteen steps");
+    }
+    {
+        swgb::Game field(assets);
+        std::string error;
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        check(field.initScenario(clearing,&error),error.c_str());
         const auto walker=field.spawnObjectForTesting(0,1249,0,7.786873f,22.529728f);
         field.spawnObjectForTesting(0,1249,0,9.5f,21.5f);
         check(field.queueTacticalMoveForTesting(walker,9.5f,20.5f,.5f),"Start wildlife returning past a peer");

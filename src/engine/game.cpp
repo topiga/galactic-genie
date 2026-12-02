@@ -3242,7 +3242,12 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
     const auto bounds=localObstacleBounds(object,tiles,true);
     if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {
         return localRectSegmentClear(start,goal,box,radius*.5f);
-    })) return false;
+    })) {
+        // The successful straight local path already considered the registered footprints.
+        object.path.assign(1,to);
+        object.tacticalMovement.rangePath=true;
+        return true;
+    }
     auto &action=object.tacticalMovement;
     if (localPointStartsInTargetRange(start,goal,radius,action.range,bounds)) {
         // 4abda4 discards the origin-only local result; 4bd6a0 runs on this update.
