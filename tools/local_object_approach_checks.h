@@ -229,6 +229,15 @@ static void localObjectApproachChecks() {
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");
+    // The trees and cliffs enclose a clear point on the edge of the destination hull.
+    const std::vector<LocalPathRect> forestEdge{
+        {66,57,67,58},{68,58,69,59},{69,59,70,60},{62,60,63,61},{63,61,64,62},
+        {64,61,65,62},{65,61,66,62},{66,61,67,62},{67,61,68,62},{69,61,70,62},
+        {70,60,72,63},{72,60,75,63}};
+    const auto scoutRoute=localObjectApproachPath({64.5f,56.5f},{72.5f,59.5f},{62,54,75,62},.25f,
+        forestEdge,{72.5f,59.5f,72.5f,59.5f},0.f,{},LocalApproachStart::Exterior);
+    check(scoutRoute.path==std::vector<LocalPathPoint>{{67.25f,56.75f},{72.5f,59.5f}},
+          "The scout reaches the open point directly after rounding the forest");
     const auto blocked = localObjectApproachPath({5,5}, {6,6}, {0,0,10,10}, .2f,
                                                   {{4,4,7,7}}, {5.9f,5.9f,6.1f,6.1f});
     check(blocked.exhausted && blocked.path.empty(), "A fully covered escape ring exhausts the search");
