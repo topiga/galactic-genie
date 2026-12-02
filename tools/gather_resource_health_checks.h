@@ -1504,6 +1504,41 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,32.f-x);
+        };
+        const auto center=place(109,14.f,18.f);
+        const auto carcass=place(833,14.479271f,15.603651f);
+        const auto carrier=place(83,15.084661f,15.324677f);
+        check(center && place(83,14.667289f,14.98211f) && place(83,15.090679f,15.724685f) &&
+              game.damageObjectForTesting(carcass,100),"Set up a crowded livestock depot");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(carrier,carcass),"Send the carrier to the carcass");
+        for (int tick=0;tick<60 && !game.objectCarriedAmount(carrier);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(carrier)>0 && game.setWorkerCargoForTesting(carrier,0,9.99f),
+              "Prepare the last bite before delivery");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        const auto blocker=place(83,15.484665f,15.22467f);
+        game.update(.075f,{});
+        const auto held=game.objectPosition(carrier);
+        const int carrying=game.objectGraphicForTesting(carrier);
+        for (int tick=4;tick<52;++tick) game.update(.075f,{});
+        check(blocker && game.moveObjectForTesting(blocker,8.f,7.f),"Clear the depot approach after ten failures");
+        for (int tick=52;tick<=81;++tick) {
+            game.update(.075f,{});
+            check(game.objectPosition(carrier)==held && game.objectCarriedAmount(carrier)==10.f &&
+                  game.objectGraphicForTesting(carrier)==carrying,"The loaded carrier waits for the depot order to restart");
+        }
+        game.update(.075f,{});
+        check(game.objectPosition(carrier)!=held,"The next movement child resumes the delivery");
+        for (int tick=83;tick<=94;++tick) game.update(.075f,{});
+        const auto end=game.objectPosition(carrier);
+        check(game.objectCarriedAmount(carrier)==0.f && std::abs(32.f-end[1]-15.490679f)<.0001f,
+              "The carrier deposits its original load on the same side of the depot");
+    }
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto center=game.spawnObjectForTesting(1,109,1,10.f,18.f);
         const auto carcass=game.spawnObjectForTesting(1,833,1,9.000526f,32.f-11.64745f);
         const auto carrier=game.spawnObjectForTesting(1,293,1,8.397202f,32.f-11.69888f);

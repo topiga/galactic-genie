@@ -87,6 +87,8 @@ constexpr uint8_t kGatherDeliveryApproach = 14;
 constexpr uint8_t kGatherFailedMove = 20;
 constexpr uint8_t kGatherFailedOrder = 21;
 constexpr uint8_t kGatherReissuePending = 22;
+constexpr uint8_t kGatherDeliveryFailed = 28;
+constexpr uint8_t kGatherDeliveryDelay = 29;
 constexpr uint8_t kGatherReturnPending = 15;
 constexpr uint8_t kGatherReturnApproach = 16;
 constexpr uint8_t kFellingLocalApproach = 17;
@@ -3598,7 +3600,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             }
         }
         if (path.empty()) {
-            if (local.noCloserNode || (touchingDepot && local.exhausted)) {
+            if (local.noCloserNode || (mover.resourcePreparationState==kGatherDeliveryApproach && local.exhausted)) {
                 mover.path.clear();
                 mover.pathSteering.clear();
                 mover.pathIndex=0;
@@ -4074,6 +4076,11 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
             }
         }
     }
+    if (worker.resourcePreparationState==kGatherDeliveryApproach && worker.regionRetryAt>=0.f && worker.path.empty()) {
+        auto region=objectRegionWaypoints(worker,*goal,worker.pathGoalClearance,true);
+        if (region.size()==2) worker.retainedRegionGoals={region.back()};
+        worker.regionRetryAt=-1.f;
+    }
     return beginGatherContactApproach(worker,*goal,worker.resourcePreparationState,worker.pathGoalClearance,true,peer);
 }
 
@@ -4142,6 +4149,11 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         worker.retainedRegionGoals.clear();
         worker.resourcePreparationState=kGatherFailedMove;
         worker.moveGoalActive=false;
+        return true;
+    }
+    if (waiting && retries==0 && phase==kGatherDeliveryApproach) {
+        worker.regionRetryAt=-1.f;
+        worker.resourcePreparationState=kGatherDeliveryFailed;
         return true;
     }
     if (waiting && retries<0) return false;
@@ -9554,6 +9566,8 @@ void Game::continueFelledTreeApproach(Object &worker, const Object &tree, float 
 }
 
 void Game::updateGathering(Object &worker, float dt) {
+    if (worker.resourcePreparationState==kGatherDeliveryFailed || worker.resourcePreparationState==kGatherDeliveryDelay)
+        return;
     if (worker.resourcePreparationState==Object::gatherOrderReleasePending) {
         // The root has finished. ActorAI releases the order on its owner's turn.
         if (actorOwnerSchedule_.selected==uint32_t(worker.player)) worker.resourcePreparationState=0;
@@ -19283,7 +19297,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.moveGoalActive=false;
             o.state=State::Idle;
         };
-        if (gatherTravel && o.regionRetryAt>=0.f && o.path.empty()) {
+        // Gather state 8 keeps the cargo and starts a three-second delay after its move child fails.
+        if (o.resourcePreparationState==kGatherDeliveryFailed) {
+            o.regionRetryAt=gameTime_+3.f;
+            o.resourcePreparationState=kGatherDeliveryDelay;
+            return false;
+        }
+        if (o.resourcePreparationState==kGatherDeliveryDelay) {
+            if (gameTime_>=o.regionRetryAt) {
+                o.resourcePreparationState=kGatherDeliveryApproach;
+                o.regionRetriesLeft=10;
+            }
+            return false;
+        }
+        if (gatherTravel && o.regionRetryAt>=0.f && o.path.empty() && !o.waypointYieldTo) {
             if (gameTime_>=o.regionRetryAt) {
                 if (o.resourcePreparationState==Object::LostTargetMove) {
                     const bool occupied=std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),
