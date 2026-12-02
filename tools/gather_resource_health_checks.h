@@ -620,6 +620,32 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The cutter replans toward the original regional tile after a moving obstruction crosses its detour");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,14,82);
+        place(0,350,14.5f,78.5f);
+        const auto carcass=place(1,833,14.47927f,79.60365f);
+        check(game.damageObjectForTesting(carcass,100),"Prepare a carcass between the depot and a tree");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        const float occupied[][2]={{12.97333f,79.30074f},{13.78478f,79.06575f},{12.89752f,79.70074f},
+                                   {13.31060f,78.5256f},{13.37333f,79.01884f},{15.09068f,79.72468f},{15.08f,79.2f}};
+        std::vector<uint32_t> neighbors;
+        for (const auto &xy:occupied) neighbors.push_back(place(1,83,xy[0],xy[1]));
+        const auto worker=place(1,83,13.11327f,78.13139f);
+        check(game.issueGatherForTesting(worker,carcass),"Route a hunter through crowded workers");
+        for (int tick=0;tick<16;++tick) game.update(.075f,{});
+        for (auto neighbor:neighbors) game.moveObjectForTesting(neighbor,65.f,110.f);
+        for (int tick=16;tick<=24;++tick) game.update(.075f,{});
+        const auto next=game.objectPosition(worker);
+        check(std::hypot(120.f-next[1]-13.78571f,next[0]-78.72402f)<.001f,
+              "The gather child follows the new leg on the first update after its partial endpoint");
+    }
+    {
         auto crossing=scenario;
         crossing.map.width=crossing.map.height=120;
         crossing.map.tiles.resize(120*120);

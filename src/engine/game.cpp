@@ -19469,6 +19469,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if (!o.moveGoalActive) return false;
                     }
                     if (o.pathIndex >= o.path.size()) {
+                        // A moving gather child that exhausts a partial route refines the next leg on this update.
+                        if (gatherTravel && gatherGoal && !gatherArrived && o.lastWaypointMoveAt==gameTime_ &&
+                            beginGatherContactApproach(o,*gatherGoal,o.resourcePreparationState,o.pathGoalClearance)) return false;
                         if (herdContact && o.regionRetryAt>=0.f) {
                             retryRegion();
                             return false;
