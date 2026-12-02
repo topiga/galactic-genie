@@ -11828,3 +11828,17 @@ at 5:25.311. The first different world/CRT pair occurred at 216.394 seconds
 on seed 2 and at 20.872 seconds on seed 4. On the earlier eb903c7 build,
 P2 won seed 2 and seed 4 was still undecided at the 9:48:02.405 simulation
 limit. Match outcomes remain sensitive to changes in the opening.
+
+| Arid match | Native 18b8894 | Difference from Clone Campaigns |
+| --- | --- | --- |
+| Seed 2, session 474 | P3 at 1:12:35.296 | 7:25.162 later |
+| Seed 4, session 607 | P3 at 2:59:19.718 | 1:56:56.615 later |
+
+On 18b8894 both matches use the original recorded AI work budgets up to
+the Windows victory. The longer native runs reuse the final budget after
+that point. Seed 2 agrees on both RNG states through 3,132 updates and on
+P2’s 19th scout order. Native P2 captures both Banthas at 6:56.034.
+On seed 4 the first RNG difference remains at 20.872 seconds. P2’s first
+24 scout orders match in the full match. At 1:43.466 P2 orders its scout
+to (100,57), while Clone Campaigns orders (30,30). P3’s first 20 orders
+match. At 1:28.518 native picks (105,16) and Clone Campaigns picks (105,15).
