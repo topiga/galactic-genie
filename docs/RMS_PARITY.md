@@ -11735,3 +11735,32 @@ on the measured opening is P3’s 10-food delivery at 114,727 ms.
 These runs use the reference’s controlled opening and recorded AI work
 budget. The recording ends at the original victory. Native simulations
 that run longer use the Mac clock for the remaining work budget.
+
+### Arid mixed-civilization starts and two full reference matches (December 2)
+
+For Arid seeds 1 and 2, all 64 ordered civilization pairs per seed matched
+the original map routines. The comparison covered all 5,529,600 terrain,
+elevation and slope bytes, all 258,516 objects in creation order (ID,
+owner, unit, facing and both coordinates), and the final map RNG for each
+of the 128 starts. Eight separate native conquest games using different
+factions completed against an idle opponent. Those games exercise play
+after map creation, without providing a reference for two active AIs.
+
+The scout destination footprint check also matched the original routine
+on all 576,000 tile queries across Arid, Reytha, Hoth, Kessel and Zaloriis,
+seeds 1–8. This measures the initial footprint check. Route availability
+and the subsequent movement still have separate discrepancies.
+
+| Two active AIs | Clone Campaigns | Native 671dc9a |
+| --- | --- | --- |
+| Arid seed 2, session 474 | P3 wins at 1:05:10.134 | P3 wins at 1:47:41.821 |
+| Arid seed 4, session 607 | P3 wins at 1:02:23.103 | P2 wins at 1:06:30.613 |
+
+On seed 2 the first 30 P2 scout destinations matched, including order
+19 at (27,15) at 1:33.253. P3 captured both Banthas 2032 and 2033 at
+11:37.155 versus 5:25.311 in Clone Campaigns. On seed 4 both engines
+placed P2’s first prefab at (107,71) and P3’s at (60,13) using the recorded
+opening AI work budget. The P2 scout crossed the unworked foundation.
+The original registered the movement obstruction at 4.055 seconds, on
+the builder’s first work update. P2’s scout then matched the original
+position to within 0.001 tile through 23.497 seconds.
