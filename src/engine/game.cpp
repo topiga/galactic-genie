@@ -8980,16 +8980,19 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.manualDropOff=true;
         return true;
     };
-    // A worker can lose its gather target when another worker exhausts it (56b6da).
+    const dat::Task *task = gatherTask(worker, *gatherer);
+    // Action 110 finishes its last transfer while the parent still holds the target (56b6da).
+    const bool finishingGather = resource && resource->active && !resource->hidden &&
+        worker.resourcePreparationState == 7 && worker.resourceWorkTargetId == resource->spawnId &&
+        task && task->actionType == 110;
+    const bool canWork = resource && (isGatherable(*resource) || finishingGather);
     if (worker.resourcePreparationState==7 && !worker.manualDropOff &&
-        (!resource || !resource->active || resource->resourceAmount<=0.f) && hasCarry(worker)) {
-        const auto *task=gatherTask(worker,*gatherer);
+        !canWork && hasCarry(worker)) {
         if (task && task->actionType==110 && scheduleDelivery()) return;
     }
     const float capacity = workerCapacity(role);
     if (!worker.manualDropOff &&
-        (!resource ||
-         !isGatherable(*resource)) &&
+        !canWork &&
         worker.carriedAmount <
             capacity - 0.001f) {
         Object *next =
@@ -9015,7 +9018,7 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.manualDropOff ||
         worker.carriedAmount >=
             capacity - 0.001f ||
-        (!resource || !isGatherable(*resource));
+        !canWork;
     if (needsDropOff && hasCarry(worker)) {
         worker.farmMoveActive = false;
         Object *dropSite =
@@ -9069,8 +9072,7 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         return;
     }
-    if (!resource ||
-        !isGatherable(*resource)) {
+    if (!canWork) {
         Object *next = nextResourceLike(worker, *gatherer);
         setGatherTarget(worker, next ? next->spawnId : 0);
         worker.state = State::Idle;
@@ -9089,8 +9091,6 @@ void Game::updateGathering(Object &worker, float dt) {
     worker.lastGatherType = resource->resourceType;
     worker.lastGatherX = resource->x;
     worker.lastGatherY = resource->y;
-    const dat::Task *task =
-        gatherTask(worker, *gatherer);
     const bool slaughteredLivestock = resource->unit->cls == 1 && resource->resourceDeathState >= 2 &&
         resource->hitPoints <= 0.f;
     if (slaughteredLivestock && worker.resourcePreparationState == 12 &&

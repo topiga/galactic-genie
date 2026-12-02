@@ -817,7 +817,7 @@ static void gatherResourceHealthChecks(swgb::Assets &assets) {
           recovery.aiGatherTargetForTesting(finisher)==nextTree,
           "Exhausting a tree deposits partial cargo before gathering from the next tree");
 
-    {
+    for (bool firstCutterEmptiesTree : {false,true}) {
         check(recovery.initScenario(blocked,&error),error.c_str());
         recovery.spawnObjectForTesting(1,109,1,13.f,17.f);
         const auto first=recovery.spawnObjectForTesting(1,83,1,13.89126f,32.f-12.24716f);
@@ -827,6 +827,18 @@ static void gatherResourceHealthChecks(swgb::Assets &assets) {
               "Assign two cutters to the same tree near a depot");
         for (int tick=0;tick<200 && (recovery.objectCarriedAmount(first)<.02f ||
                  recovery.objectCarriedAmount(second)<.02f);++tick) recovery.update(.075f,{});
+        if (firstCutterEmptiesTree) {
+            check(recovery.setWorkerCargoForTesting(first,1,2.f) && recovery.setWorkerCargoForTesting(second,1,3.f),
+                  "Restore the working loads before the first cutter empties the stump");
+            recovery.setObjectResourceForTesting(tree,.025f);
+            for (int tick=0;tick<5;++tick) {
+                recovery.update(.075f,{});
+                check(std::abs(recovery.objectCarriedAmount(first)-2.035f)<.00001f &&
+                      std::abs(recovery.objectCarriedAmount(second)-3.01f)<.00001f,
+                      "Each active gather action flushes its last transfer once before the stump disappears");
+            }
+            continue;
+        }
         check(recovery.objectCarriedAmount(first)>.02f && recovery.objectCarriedAmount(second)>.02f &&
               recovery.setWorkerCargoForTesting(first,1,9.841285f) && recovery.setWorkerCargoForTesting(second,1,0.f),
               "Restore both working loads before the last carbon transfer");
