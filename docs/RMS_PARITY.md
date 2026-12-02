@@ -11897,3 +11897,23 @@ Windows P3 captures them at 5:25.311. The drivers reuse the last original
 AI work budget after the Windows victory. On fc6a6f2 the seed 4 match ends
 before that cutoff. Its P2 prefab 2130 matches the original site (109,71),
 builder 1986 and foundation time 51.137 seconds.
+
+### Seed 2 worker and wildlife updates through 4:57.957
+
+On `5e6abb0`, Galactic Genie reproduces 3,966 consecutive pairs of world and
+CRT random states in the Windows seed-2 opening with session seed 474. Both
+runs use the recorded Windows AI work budget. The native run computes its
+own movement, resources and random draws.
+
+| Simulated time | Windows observation reproduced in the native run |
+| --- | --- |
+| 4:26.781 | P2 worker 2124 has delivered 10 of its 20 assigned carbon. Worker 2129 has delivered 20. The economic AI reassigns 2129 to food. |
+| 4:32.717 | Worker 2132 deposits food while already touching its next carcass. Its return movement child completes on the deposit update. |
+| 4:37.148 | P3 worker 2125 keeps its carbon-carrying animation when it moves to the newly felled tree. |
+| 4:38.125 | Wildlife 2047 waits in place because 2048 covers its destination. Its movement action retains the walking animation through ten short-path attempts. At 4:40.679, Gaia forwards the failed action in its owner event callback. |
+| 4:48.560 | Worker 2122 stops at the original stump position (47.259995, 19.5). Its carrying graphic changes to the work graphic at 4:48.710. Integrating four 0.06-tile steps on the reflected map axis had delayed this transition by one update. |
+| 4:49.235 | Wildlife 2052 stops at the first corner beside 2053. In an isolated original-executable control, moving the destination from 0.149 to 0.159 tiles beyond the peer's face requires a second waypoint. |
+
+The first different pair on this build is at **4:58.032**. Native wildlife
+2044 consumes two draws when it switches to standing. Complete-match results
+and capture timing are tracked separately above.
