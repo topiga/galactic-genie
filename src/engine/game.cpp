@@ -19510,6 +19510,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     nextX=waypoint[0];
                     nextY=waypoint[1];
                     groundStep->position=originalWaypoint;
+                    // A correction marked by the previous prediction keeps its heading for the next turn.
+                    if (o.explorationWaypointSnap && o.pathIndex+1<o.path.size())
+                        groundStep->heading=groundMotion->heading;
                 }
             } else if (o.fellingMotion && (o.resourcePreparationState==kFellingDirectApproach ||
                                          o.resourcePreparationState==kFellingCornerApproach)) {

@@ -308,6 +308,26 @@
         check(game.aiGatherTargetForTesting(first)==tree && !game.aiGatherTargetForTesting(second),
               "World command drain assigns the tree only to the still-owned worker");
     }
+    {
+        swgb::Scenario forest;
+        forest.map.width=forest.map.height=120;
+        forest.map.tiles.resize(120*120);
+        forest.nextUnitId=1;
+        forest.playerSlotCount=2;
+        forest.civilizations.fill(1);
+        check(game.initScenario(forest,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"herd-turn","",{},&error),error.c_str());
+        game.spawnObjectForTesting(1,109,2,82,106);
+        for (int tree=0;tree<5;++tree)
+            game.spawnObjectForTesting(0,350,0,96.5f,92.5f-tree);
+        const auto herd=game.spawnObjectForTesting(0,594,0,103.5f,82.5f);
+        game.spawnObjectForTesting(1,550,2,104.5f,81.f);
+        for (int tick=0;tick<158;++tick) game.update(.075f,{});
+        const auto position=game.objectPosition(herd);
+        check(std::abs(position[0]-98.46181488f)<.000003f &&
+              std::abs((120.f-position[1])-31.34719849f)<.000003f,
+              "A herded animal keeps its incoming heading on a previously predicted corner correction");
+    }
     // Original 565410 permits square-corner captures and retains an occupied herd.
     {
         auto captureScenario=scenario;
