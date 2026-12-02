@@ -11842,3 +11842,12 @@ On seed 4 the first RNG difference remains at 20.872 seconds. P2’s first
 24 scout orders match in the full match. At 1:43.466 P2 orders its scout
 to (100,57), while Clone Campaigns orders (30,30). P3’s first 20 orders
 match. At 1:28.518 native picks (105,16) and Clone Campaigns picks (105,15).
+
+For P2 order 25 on seed 4, the original scout reaches (103,53) and enters
+the spiral search with CRT state 0x5b274329. Its first eligible candidate
+(99,50) fails the local path check, which triggers the quarter-corner
+fallback. Native 18b8894 arrives at the same position with state 0x23caa605
+and accepts (100,57). In a controlled replay, changing only the selector’s
+incoming CRT to the Windows value reproduces the rejection at (99,50),
+the fallback to (30,30), and the order at 103.466 seconds. The production
+simulation still needs to generate that incoming state naturally.
