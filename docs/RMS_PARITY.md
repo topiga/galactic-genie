@@ -12056,3 +12056,16 @@ the replay used native AI budgeting. The complete comparison and a separate
 seed 4 opening are archived locally under `seed2-lost-target-2026-12-02`.
 Seed 4 matched for 865 consecutive updates through 1:05.095. The two-minute
 seed 4 check used that scenario's own Windows work budgets.
+
+### Seed 2 builder approaching the Carbon Processing Center
+
+At 5:34.999 P2 builder 2142 starts at (44.891304,15.654714). The Windows
+regional planner returns the foundation at (41,27). The first leg exceeds ten
+tiles, so its movement controller uses the tile planner. The route turns at
+(41.5,18.5) and continues to (41.5,26.5). With `e258393`, all 179 sampled
+positions through 5:48.434 are within 0.00023 tiles of Windows. The earlier
+direct approach differed by up to 1.95 tiles.
+
+With the recorded AI work budgets, `bae1888` matches both RNG states through
+5:48.434 (4,638 updates). The next difference is at 5:48.509. The local
+reference capture is `seed2-stock-opening348actors-2026-12-02`.
