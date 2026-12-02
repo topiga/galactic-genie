@@ -3466,6 +3466,16 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                 auto region=objectRegionWaypoints(mover,*targetObject,mover.pathGoalClearance,true);
                 if (region.size()==2) mover.retainedRegionGoals={region.back()};
             }
+            // The moving child retries a blocked final step even when that prediction reaches work range.
+            if (mover.resourcePreparationState==kGatherReturnApproach && !retry &&
+                resourceEdgeDistance(x-targetObject->x,y-targetObject->y,mover.unit->collisionSize[0],mover.unit->collisionSize[1],
+                    targetObject->unit->collisionSize[0],targetObject->unit->collisionSize[1])<=mover.pathGoalClearance) {
+                mover.path.clear();
+                mover.pathIndex=0;
+                mover.regionRetryAt=gameTime_+.25f;
+                mover.regionRetriesLeft=9;
+                return true;
+            }
             return false;
         }
         if (mover.retainedRegionGoals.size()>1) {
@@ -9370,6 +9380,7 @@ void Game::updateGathering(Object &worker, float dt) {
     if (worker.resourcePreparationState==kGatherReturnPending) {
         if (!worker.gatherPrimaryReference) {
             setGatherTarget(worker,resource->spawnId);
+            worker.retainedGatherGraphic=incomingGatherGraphic;
             setTaskReference(worker.gatherChildReference,resource->spawnId);
         }
         if (task && beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange)) return;
@@ -18700,9 +18711,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (gatherTravel && o.regionRetryAt>=0.f && o.path.empty()) {
             if (gameTime_>=o.regionRetryAt) {
                 const auto *goal=findObject(o.pathGoalId);
-                if (goal && o.resourcePreparationState==kGatherReturnApproach && o.retainedRegionGoals.size()==2 &&
-                    o.retainedRegionGoals.front()==LocalPathPoint{o.x,o.y} &&
-                    objectEdgeDistance(o,*goal)>o.pathGoalClearance) {
+                if (goal && o.resourcePreparationState==kGatherReturnApproach &&
+                    (objectEdgeDistance(o,*goal)<=o.pathGoalClearance ||
+                     (o.retainedRegionGoals.size()==2 && o.retainedRegionGoals.front()==LocalPathPoint{o.x,o.y}))) {
                     if (--o.regionRetriesLeft>0) o.regionRetryAt=gameTime_+.25f;
                     else {
                         o.regionRetryAt=-1.f;

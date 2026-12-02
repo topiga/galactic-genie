@@ -646,6 +646,42 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The gather child follows the new leg on the first update after its partial endpoint");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,14,82);
+        place(0,350,14.5f,78.5f);
+        const auto carcass=place(1,833,13.51073f,79.65709f);
+        check(game.damageObjectForTesting(carcass,100),"Prepare a carcass near the working area");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        place(1,83,12.94791f,79.30074f);
+        place(1,83,12.89752f,79.70074f);
+        const auto peer=place(1,83,10.f,75.f),hunter=place(1,83,12.50609f,79.72450f);
+        check(game.issueGatherForTesting(hunter,carcass),"Route the hunter past the other workers");
+        for (int tick=0;tick<5;++tick) game.update(.075f,{});
+        check(game.issuePointMoveForTesting(peer,75.5f,110.f),"Move the peer after the hunter plans its route");
+        for (int tick=5;tick<16;++tick) game.update(.075f,{});
+        check(game.moveObjectForTesting(peer,79.06575f,120.f-13.78478f),"Place the peer against the final approach");
+        for (int tick=16;tick<=29;++tick) game.update(.075f,{});
+        const auto held=game.objectPosition(hunter);
+        const int walking=game.objectGraphicForTesting(hunter);
+        for (int tick=30;tick<=65;++tick) {
+            game.update(.075f,{});
+            check(game.objectPosition(hunter)==held && game.objectGraphicForTesting(hunter)==walking &&
+                  game.objectCarriedAmount(hunter)==0.f,"Hunter retries an obstructed final step inside work range");
+        }
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(hunter)!=walking && game.objectCarriedAmount(hunter)==0.f,
+              "The gather action releases its movement child after all retries");
+        for (int tick=0;tick<12 && game.objectCarriedAmount(hunter)==0.f;++tick) game.update(.075f,{});
+        check(game.objectPosition(hunter)==held && game.objectCarriedAmount(hunter)>0.f,
+              "The reissued order starts gathering in range from the same position");
+    }
+    {
         auto crossing=scenario;
         crossing.map.width=crossing.map.height=120;
         crossing.map.tiles.resize(120*120);
