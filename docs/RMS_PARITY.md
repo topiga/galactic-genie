@@ -11764,3 +11764,30 @@ opening AI work budget. The P2 scout crossed the unworked foundation.
 The original registered the movement obstruction at 4.055 seconds, on
 the builder’s first work update. P2’s scout then matched the original
 position to within 0.001 tile through 23.497 seconds.
+
+### Scout paths and complete matches on the December 2 build
+
+The native short-path check matched the original executable on every tile of
+one 120 × 120 Arid map (seed 2, first scout). In a separate sample of
+20,222 queries across five maps and 24 starting configurations, six raw
+path results differed. In all six cases both engines rejected the destination
+during the preceding admission check. These comparisons measure scout
+destinations at startup. Moving units change the obstacles during a match.
+
+| Measured event | Clone Campaigns | Native a3e3969 |
+| --- | --- | --- |
+| Seed 2, P2 scout order 19 | (27,15) at 1:33.253 | (27,15) at 1:33.253 |
+| Seed 2, P3 captures Banthas 2032 and 2033 | 5:25.311 | 5:38.529 |
+| Seed 2, winner | P3 at 1:05:10.134 | P2 at 1:57:32.494 |
+| Seed 4, winner | P3 at 1:02:23.103 | P3 at 1:07:00.880 |
+
+Both runs replay each original AI work allowance through the Windows victory.
+This comparison reuses the last measured allowance for the rest of the
+native match. Seed 2 shows how opening agreement can coexist with a
+different winner.
+
+On seed 4, Windows widened its local search when the scout reached the edge
+of a forest. The larger search found turns at (85.75,76.75) and
+(85.75,77.75). Native 80fb8ad follows both and matches P2’s position to
+within 0.001 tile through 27.172 seconds, including the next order to
+(91,80). The first position difference on that order occurs at 27.247 seconds.
