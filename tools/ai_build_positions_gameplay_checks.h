@@ -427,6 +427,19 @@
         const auto firstStep=game.objectPosition(shortHerd);
         check(std::abs(firstStep[0]-23.450195f)<.00002f && std::abs(firstStep[1]-16.483398f)<.00002f,
               "A clear short herd return heads for the depot center on its first step");
+        check(game.initScenario(routes,&error),error.c_str());
+        check(game.loadAiSourceForTesting(2,"crossing-herds","",{},&error),error.c_str());
+        game.spawnObjectForTesting(1,109,2,12,14);
+        game.spawnObjectForTesting(0,833,0,19.5f,15.5f);
+        const auto follower=game.spawnObjectForTesting(0,833,0,19.5f,16.5f);
+        game.spawnObjectForTesting(1,550,2,22.5f,16.5f);
+        bool tookTangent=false;
+        for (int step=0;step<80 && !tookTangent;++step) {
+            game.update(.075f,{});
+            for (const auto &animal:game.movingObjects()) if (animal.spawnId==follower)
+                tookTangent=std::hypot(32.f-animal.waypointY-16.02417f,animal.waypointX-16.87029f)<.002f;
+        }
+        check(tookTangent,"A returning Bantha takes the single-obstacle tangent around a moving herdmate");
         for (const auto start:std::array<std::array<float,2>,2>{{{27.5f,25.5f},{21.5f,17.5f}}}) {
             check(game.initScenario(routes,&error),error.c_str());
             check(game.loadAiSourceForTesting(2,"herd-legs","",{},&error),error.c_str());

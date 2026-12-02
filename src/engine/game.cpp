@@ -3311,7 +3311,11 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         if (!toFoundation && goal==target) {
             const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
             const auto bounds=localObstacleBounds(mover,localPathTiles(start,end,mapSize_),true,0.f,targetObject,nullptr,contacts);
-            path=localExteriorPath(start,end,mover.unit->collisionSize[0],bounds);
+            // The local solver tries the tangent around a single obstruction before searching the hull.
+            if (const auto side=localSingleObstacleBypass(start,end,mover.unit->collisionSize[0],bounds))
+                path={*side,end};
+            else
+                path=localExteriorPath(start,end,mover.unit->collisionSize[0],bounds);
             for (auto &point:path) point={point[1],mapSize_-point[0]};
         }
         if (path.empty()) path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
