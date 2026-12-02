@@ -33,14 +33,15 @@ inline std::optional<std::array<std::array<float,2>,2>> localObstacleBypasses(
 // The short solver's map query (4aac60, 4b2385) inflates a mobile
 // blocker's stored bounds by half the mover radius.
 inline bool localRectSegmentClear(const std::array<float, 2> &from, const std::array<float, 2> &to,
-                                  const std::array<float, 4> &bounds, float margin) {
+                                  const std::array<float, 4> &bounds, float margin, bool tangencyClear=true) {
     double entry = 0, exit = 1;
     for (int axis = 0; axis < 2; ++axis) {
         const float low = bounds[axis] - margin;
         const float high = bounds[axis + 2] + margin;
         const double delta = double(to[axis]) - from[axis];
         if (delta == 0) {
-            if (from[axis] <= low || from[axis] >= high) return true;
+            if (from[axis] < low || from[axis] > high ||
+                (tangencyClear && (from[axis] == low || from[axis] == high))) return true;
         } else {
             const double t1 = (double(low) - from[axis]) / delta;
             const double t2 = (double(high) - from[axis]) / delta;
@@ -48,7 +49,19 @@ inline bool localRectSegmentClear(const std::array<float, 2> &from, const std::a
             exit = std::min(exit, std::max(t1, t2));
         }
     }
-    return entry >= exit;
+    return entry > exit || (tangencyClear && entry == exit);
+}
+
+// The movement sweep (4b2b30) includes contact with an edge. It expands the
+// already stored footprint in the original axes before testing the movement segment.
+inline bool registeredMobileSweepClear(const std::array<float,2> &from, const std::array<float,2> &to,
+        const std::array<float,2> &peer, const std::array<float,2> &peerHalf,
+        const std::array<float,2> &moverHalf, float mapSize) {
+    const float x=mapSize-peer[1], y=peer[0];
+    const float left=x-peerHalf[1], right=x+peerHalf[1], top=y-peerHalf[0], bottom=y+peerHalf[0];
+    const std::array<float,4> bounds{
+        top-moverHalf[0],mapSize-(right+moverHalf[1]),bottom+moverHalf[0],mapSize-(left-moverHalf[1])};
+    return localRectSegmentClear(from,to,bounds,0.f,false);
 }
 
 inline bool localMobileSegmentClear(const std::array<float, 2> &from, const std::array<float, 2> &to,

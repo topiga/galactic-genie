@@ -3,6 +3,16 @@
 #include "../src/engine/local_exterior_path.h"
 
 static void localExteriorPathChecks() {
+    {
+        const auto point=[](float x,float y){return std::array<float,2>{y,120.f-x};};
+        const auto nearWorker=point(11.758646f,80.39189f),nearHerd=point(13.510732f,79.65708f);
+        check(swgb::registeredMobileSweepClear(point(11.720247f,79.99189f),point(11.840247f,79.99189f),
+                  nearWorker,{.2f,.2f},{.2f,.2f},120.f),
+              "The return step stays outside the worker's registered north face");
+        check(!swgb::registeredMobileSweepClear(point(12.9607315f,79.76706f),point(12.9607315f,79.82706f),
+                  nearHerd,{.35f,.35f},{.2f,.2f},120.f),
+              "The return step along a herd member's registered west face remains a contact");
+    }
     using swgb::LocalPathPoint;
     using swgb::LocalPathRect;
     // The original x86 solver was run on each layout in all three orientations.

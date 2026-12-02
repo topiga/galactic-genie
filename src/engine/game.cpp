@@ -3940,8 +3940,9 @@ bool Game::hasOtherMobileContact(const Object &mover,float x,float y,const Objec
         const auto &peer=objects_[index];
         if (&peer!=&mover && &peer!=target && peer.active && !peer.hidden && peer.garrisonedInId<0 &&
             isAirUnit(peer)==isAirUnit(mover) && peer.unit->collisionSize[2]>0 &&
-            footprintEntry({mover.x,mover.y},{x,y},{peer.x,peer.y},
-                           {a[0]+peer.unit->collisionSize[0],a[1]+peer.unit->collisionSize[1]})) return true;
+            !registeredMobileSweepClear({mover.x,mover.y},{x,y},{peer.x,peer.y},
+                                        {peer.unit->collisionSize[0],peer.unit->collisionSize[1]},
+                                        {a[0],a[1]},float(mapSize_))) return true;
     }
     return false;
 }
