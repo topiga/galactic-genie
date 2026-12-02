@@ -568,6 +568,32 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The worker reinstalls work art before collecting more food");
     }
 
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int unit,float x,float y) { return game.spawnObjectForTesting(1,unit,1,y,32.f-x); };
+        const auto depot=place(109,14,10);
+        const auto source=place(833,11.64745f,9.000526f);
+        const auto neighbor=place(833,11.67992f,9.94989f);
+        const auto carrier=place(293,11.027463f,8.89312f);
+        check(depot && source && neighbor && carrier && place(293,11.758646f,8.391892f) &&
+              place(293,11.358646f,8.352676f) && place(293,11.237201f,10.618179f) &&
+              game.damageObjectForTesting(source,100) && game.damageObjectForTesting(neighbor,100),
+              "Place a loaded return route between two carcasses and three gatherers");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(carrier,source),"Assign the carrier to the reachable carcass");
+        for (int tick=0;tick<30 && !game.objectCarriedAmount(carrier);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(carrier)>0 && game.setWorkerCargoForTesting(carrier,0,9.89f),
+              "Complete the current food load");
+        for (int tick=0;tick<31;++tick) game.update(.075f,{});
+        const auto lastStep=game.objectPosition(carrier);
+        check(std::abs(32.f-lastStep[1]-11.758646f)<.00003f &&
+              std::abs(lastStep[0]-7.952675f)<.00003f && game.objectCarriedAmount(carrier)==10.f,
+              "The gatherer corrects to the local path endpoint beside the depot");
+        game.update(.075f,{});
+        check(game.objectPosition(carrier)==lastStep && game.objectCarriedAmount(carrier)==0,
+              "Delivery follows on the next parent update");
+    }
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {
