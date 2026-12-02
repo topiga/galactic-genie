@@ -12124,3 +12124,24 @@ tiles and 0.000002 food. The reference capture,
 `seed2-stock-nightWorkers380-2026-12-02`, reproduces all 5,192 original
 world/CRT RNG pairs through its final sample. On the same AI work schedule
 the native opening matches 4,940 consecutive pairs through 6:11.115.
+
+### Seed 2 wildlife beside the Carbon Processing Center
+
+Gaia animal 2044 rounds the building corner at (39.5,28.5) on its way
+to (39.7472,25.9824). The point remains fractional after the corner.
+At 6:11.190 the animal enters range and returns to standing. The Windows
+actor trace records two draws for graphic 17. On `64c939a` its standing
+position differs by less than 0.00007 tile. Mirrored gameplay fixtures
+exercise the same turn in both directions.
+
+Gaia animal 2042 requests a point occupied by another animal. At 6:06.381
+the original local solver returns a partial route with four nodes, including
+the origin. It rounds both exterior corners, then enters the obstacle hull
+and finishes at (39.52465,28.84977). Previously the native movement child
+stopped at the second corner on 6:13.216. The gameplay regression on
+`8e0ae96` checks the final leg into the hull.
+
+Both native RNG words match the Windows game on 5,045 consecutive updates
+through 6:19.000 using the recorded AI work schedule. The first different
+pair occurs at 6:19.075. The original actor poses, local route and graphic
+callbacks are in the private `seed2-stock-nightWorkers395-2026-12-02` capture.

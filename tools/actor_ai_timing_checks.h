@@ -187,7 +187,7 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         };
         check(place(562,1,11.f,9.f) && place(1249,0,10.74726f,10.98253f) &&
               place(1249,0,9.53345f,12.09133f) && place(1365,0,12.5f,12.5f),
-              "Place the processing center, two stationary animals and the tree");
+              "Place the processing center, two stationary animals and the Eopie");
         const auto walker=place(1249,0,12.52464f,13.84977f);
         check(field.queueTacticalMoveForTesting(walker,10.84977f,32.f-10.52464f,.5f),
               "Order a point move into the occupied tile");
