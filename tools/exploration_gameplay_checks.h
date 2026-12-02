@@ -1053,6 +1053,15 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
           game.objectPosition(worker)==std::array<float,2>{3.f,27.f},
           "Explorer rejects the obstructed tile route and finishes the clear point move");
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto scout=game.spawnObjectForTesting(1,550,1,29,59);
+        check(!game.queueExploreForTesting(scout,64,29) && !game.queueExploreForTesting(scout,29,65),
+              "Exploration rejects destinations beyond the map");
+        check(game.queueExploreForTesting(scout,29,64),"Stage an order on original tile (0,29)");
+        for(int i=0;i<4;++i)game.update(.075f,{});
+        check(game.explorationDestinationForTesting(scout)==std::array<float,2>{29,64} &&
+              game.objectPosition(scout)[1]>59,"Apply the border order and start moving toward it");
+    }
     const auto explorer = game.spawnObjectForTesting(1,550,1,23,20);
     const auto crossing = game.spawnObjectForTesting(1,83,1,22.05f,23);
     check(game.issueExploreForTesting(explorer,23,34) && game.issuePointMoveForTesting(crossing,34,23),

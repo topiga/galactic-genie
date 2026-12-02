@@ -15025,7 +15025,8 @@ bool Game::approach(Object &object, const Object &target, float clearance) {
 }
 
 bool Game::queueExplore(Object &object,float x,float y) {
-    if(!std::isfinite(x) || !std::isfinite(y) || x>=mapSize_ || y>=mapSize_ ||
+    // Original tile X=0 maps to native Y=mapSize_.
+    if(!std::isfinite(x) || !std::isfinite(y) || x>=mapSize_ || y>mapSize_ ||
        ((x<0 || y<0) && !(x==-1 && y==-1)))return false;
     return tacticalCommands_.enqueue({object.spawnId,object.player,x,y});
 }
@@ -15068,7 +15069,7 @@ void Game::applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> 
 
 bool Game::issueExplore(Object &object,float x,float y,bool force) {
     if (!object.active || object.hidden || object.garrisonedInId>=0 || object.unit->speed<=0 ||
-        !std::isfinite(x) || !std::isfinite(y) || x>=mapSize_ || y>=mapSize_) return false;
+        !std::isfinite(x) || !std::isfinite(y) || x>=mapSize_ || y>mapSize_) return false;
     // Object445980 reuses an existing parent; actor41cfd0 admission remains in the caller.
     if (object.exploration && !force) return true;
     if (!object.exploration && !force &&
