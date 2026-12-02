@@ -11884,3 +11884,16 @@ at 7:24.275, 1:58.964 later than the Windows capture. Seed 4 retains
 24 matching P2 orders and 21 matching P3 orders. P2’s 25th now arrives
 at the original time of 1:43.466 and targets (0,29). The original target
 is (30,30). The latest complete matches in this table are on 1c40b09.
+
+### Afternoon two-AI comparisons
+
+| Build | Seed 2 (Windows P3, 1:05:10.134) | Seed 4 (Windows P3, 1:02:23.103) |
+| --- | --- | --- |
+| fc6a6f2 | Ongoing at 5:36 of simulated time | P3 at 59:42.911 |
+| b367baf | P2 at 5:08:12.049 | P2 at 2:12:25.878 |
+
+On b367baf, seed 2 P3 captures Banthas 2032 and 2033 at 7:59.725;
+Windows P3 captures them at 5:25.311. The drivers reuse the last original
+AI work budget after the Windows victory. On fc6a6f2 the seed 4 match ends
+before that cutoff. Its P2 prefab 2130 matches the original site (109,71),
+builder 1986 and foundation time 51.137 seconds.
