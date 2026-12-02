@@ -91,6 +91,31 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
     game.update(.1f,{});
     check(game.objectCarriedAmount(newcomer)==0.f && game.objectTaskReferencesForTesting(tree)==0 &&
           game.objectTaskReferencesForTesting(dropSite)==0,"No-primary drop-off does not invent a return child");
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=32;
+        scene.map.tiles.resize(32*32);
+        scene.nextUnitId=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        scene.civilizations.fill(1);
+        swgb::Game field(assets);
+        check(field.initScenario(scene,&error),error.c_str());
+        const auto tree=field.spawnObjectForTesting(0,350,0,12.5f,12.5f);
+        const auto cutter=field.spawnObjectForTesting(1,293,1,11.76303f,12.80309f);
+        check(field.issueGatherForTesting(cutter,tree) && field.setWorkerCargoForTesting(cutter,1,6.15f),
+              "Send a worker carrying carbon to fell another tree");
+        for (int tick=0;tick<100 && !field.objectFelled(tree);++tick) field.update(.075f,{});
+        check(field.objectFelled(tree) && field.objectGraphicForTesting(cutter)==7258,
+              "The felling attack releases its standing graphic");
+        field.update(.075f,{});
+        const float carryTime=field.objectAnimationForTesting(cutter)[0];
+        check(field.objectGraphicForTesting(cutter)==10433,"Approaching the new stump uses the carbon carrying graphic");
+        field.update(.075f,{});
+        check(field.objectGraphicForTesting(cutter)==10433 &&
+              std::abs(field.objectAnimationForTesting(cutter)[0]-carryTime-.075f)<.0001f,
+              "The same carrying animation advances as the movement child retires");
+    }
     auto &raw=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(349);
     struct Restore { swgb::dat::Unit &unit, original; ~Restore(){unit=std::move(original);} } restore{raw,raw};
     for(auto &storage:raw.resourceStorages)

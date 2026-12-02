@@ -6709,8 +6709,11 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                 gid = visualUnit->standingGraphic[0];
             } else if (task) {
                 const bool felling = task->actionType == 110 && o.lastGatherClass == 31;
-                if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending))
-                    gid = visualUnit->walkingGraphic >= 0 ? visualUnit->walkingGraphic : gid;
+                if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending)) {
+                    if (o.carriedAmount>0.f && o.carriedResourceType==task->resourceIn && task->carryingGraphic>=0)
+                        gid=visualUnit->cls==58 ? civilizationGraphic(task->carryingGraphic,o.player) : task->carryingGraphic;
+                    else if (visualUnit->walkingGraphic>=0) gid=visualUnit->walkingGraphic;
+                }
                 else if (task->actionType == 110 && o.lastGatherClass == 1 && o.resourcePreparationState == 4 &&
                          !o.workAttack.pendingHit && o.gatherChildReference == o.gatherTargetId)
                     gid = visualUnit->standingGraphic[0]; // A stationary herder keeps its post-strike sprite.
@@ -9675,9 +9678,9 @@ void Game::updateGathering(Object &worker, float dt) {
         const bool immediateChild=objectEdgeDistance(worker,*resource)<=.01f &&
             (startingPostFellingMove || slaughteredLivestock);
         if (!immediateChild && resource->felled && resource->unit->cls == 31) {
-            if (startingPostFellingMove && role.unit.walkingGraphic >= 0 &&
-                role.unit.walkingGraphic != role.unit.standingGraphic[0])
-                resetObjectGraphicAnimation(worker, role.unit.walkingGraphic);
+            const int travel=objectGraphic(worker,*worker.unit);
+            if (startingPostFellingMove && travel!=role.unit.standingGraphic[0])
+                resetObjectGraphicAnimation(worker,travel);
             continueFelledTreeApproach(worker, *resource, dt);
         }
         // Only a newly created child can complete during admission (4083d0).
@@ -9808,13 +9811,13 @@ void Game::updateGathering(Object &worker, float dt) {
     if (!isLiveAnimal(*resource) && task && task->actionType == 110) {
         if (worker.resourcePreparationState == 4 ||
             (completedResourceApproach && resource->resourceDeathState == 3)) {
+            const int previous=followingResource ? incomingGatherGraphic : objectGraphic(worker,*worker.unit);
             setTaskReference(worker.gatherChildReference,0);
             worker.resourcePreparationState = 6;
-            if (followingResource) {
+            if (followingResource || (!startingPostFellingMove && resource->felled && resource->unit->cls==31)) {
                 const int travel=objectGraphic(worker,*worker.unit);
-                if (incomingGatherGraphic!=travel) resetObjectGraphicAnimation(worker,travel);
-            } else if (!startingPostFellingMove && resource->felled && resource->unit->cls==31)
-                resetObjectGraphicAnimation(worker,role.unit.standingGraphic[0]);
+                if (previous!=travel) resetObjectGraphicAnimation(worker,travel);
+            }
             return;
         }
         if (worker.resourcePreparationState == 6) {
