@@ -7,6 +7,22 @@
 namespace swgb {
 enum class LocalApproachStart { Any, Exterior };
 
+// 4aaea9 queries the point with flag 0x20. A registered rectangle within
+// half the mover's radius becomes the range target of the exterior search.
+inline bool localPointStartsInTargetRange(LocalPathPoint start, LocalPathPoint goal,
+        float radius,float range,const std::vector<LocalPathRect> &bounds) {
+    const float margin=radius*.5f;
+    for (const auto &b:bounds) {
+        if (goal[0]<b[0]-margin || goal[0]>b[2]+margin ||
+            goal[1]<b[1]-margin || goal[1]>b[3]+margin) continue;
+        const float dx=std::max({0.f,b[0]-start[0],start[0]-b[2]});
+        const float dy=std::max({0.f,b[1]-start[1],start[1]-b[3]});
+        // Starts inside the expanded rectangle run the interior search first.
+        return (dx>radius || dy>radius) && std::hypot(dx,dy)<=radius+range+.0001f;
+    }
+    return false;
+}
+
 // 4abe40 searches a connected obstacle hull containing both the mover and its
 // requested waypoint. An object-targeted movement child can finish at any node
 // within reach of its target; the waypoint itself may be occupied.
@@ -62,6 +78,8 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         return goal[0]>=rect[0] && goal[0]<rect[2] && goal[1]>=rect[1] && goal[1]<rect[3];
     };
     const bool pointTarget=targetBounds==LocalPathRect{goal[0],goal[1],goal[0],goal[1]};
+    if (pointTarget && !origin && localPointStartsInTargetRange(start,goal,moverRadius,range,bounds))
+        return {};
     const bool covered=std::any_of(bounds.begin(),bounds.end(),coversGoal);
     const bool openGoal=!covered &&
         std::none_of(blockedTiles.begin(),blockedTiles.end(),coversGoal);

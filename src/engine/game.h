@@ -1429,6 +1429,7 @@ private:
     bool refineWildlifePointPath(Object &object,std::array<float,2> to,const Object *occupied);
     bool refineMobileContactLeg(Object &mover,std::array<float,2> from,const Object &peer);
     void refineExploreWaypoint(Object &scout,bool requestPath);
+    std::vector<std::array<float,2>> pointTileWaypoints(const Object &mover,std::array<float,2> from,std::array<float,2> to);
     std::vector<std::array<float,2>> exploreTileLeg(Object &scout,std::array<float,2> from,std::array<float,2> to);
     bool installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal);
     std::vector<std::array<float,4>> localObstacleBounds(const Object &mover,

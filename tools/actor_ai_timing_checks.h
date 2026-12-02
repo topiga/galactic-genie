@@ -361,6 +361,28 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
             }
         }
     }
+    {
+        auto actor=troop; actor.player=0; actor.unitId=1249; actor.spawnId=2;
+        actor.x=9.357704f; actor.y=12.544334f;
+        auto blocker=actor; blocker.spawnId=1; blocker.x=8.042297f; blocker.y=12.020098f;
+        auto clearing=scenario; clearing.units={blocker,actor}; clearing.nextUnitId=3;
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto start=game.objectPosition(2);
+        check(game.queueTacticalMoveForTesting(2,start[0]-1.f,start[1]+2.f,.5f),
+              "Request the point beside a stationary animal");
+        for (int step=0;step<4 && game.tacticalMovementStateForTesting(2)!=4;++step)
+            game.update(.075f,{});
+        game.update(.075f,{});
+        const auto first=game.objectPosition(2);
+        check(std::hypot(32.f-first[1]-9.366817f,first[0]-12.477453f)<.001f,
+              "Rejected local path enters the tile route through the open neighbor");
+        for (int step=0;step<45 && game.tacticalMovementStateForTesting(2)==4;++step)
+            game.update(.075f,{});
+        const auto arrived=game.objectPosition(2);
+        check(game.tacticalMovementStateForTesting(2)==1 && game.objectGraphicForTesting(2)==17 &&
+              std::hypot(32.f-arrived[1]-8.352482f,arrived[0]-11.5f)<.001f,
+              "Animal reaches standing range on the original final tile leg");
+    }
     // 5b2a10 renews the predator timer before its worker-first target search.
     for (bool hasWorker:{false,true}) {
         auto predator=troop;predator.unitId=1129;predator.spawnId=2;predator.player=0;

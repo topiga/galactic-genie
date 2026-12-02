@@ -7,6 +7,23 @@ static void localObjectApproachChecks() {
     const auto actor = [](float x, float y, float radius) -> LocalPathRect {
         return {x-radius, y-radius, x+radius, y+radius};
     };
+    {
+        const LocalPathPoint start{9.35775f,12.54426f};
+        const auto peer=actor(8.042572f,12.020103f,.5f);
+        const std::vector<LocalPathRect> bounds{peer};
+        for (const float gap : {.249f,.251f}) {
+            const LocalPathPoint goal{peer[0]-gap,11.54426f};
+            const auto route=localObjectApproachPath(start,goal,{3,6,16,19},.5f,bounds,
+                                                     {goal[0],goal[1],goal[0],goal[1]},.5f);
+            if (gap<.25f) check(route.path.empty(),"An in-range implicit point target leaves no local path");
+            else check(route.path.size()==2 && std::abs(route.path[0][0]-9.042572f)<.001f &&
+                       std::abs(route.path[0][1]-11.020103f)<.001f,
+                       "Beyond half the mover radius the original partial path is retained");
+        }
+        check(localPointStartsInTargetRange({peer[2]+.3f,peer[1]}, {peer[0]-.125f,peer[1]-.125f},.25f,.5f,bounds) &&
+              !localPointStartsInTargetRange({peer[2]+.3f,peer[1]}, {peer[0]-.126f,peer[1]},.25f,.5f,bounds),
+              "The point lookup includes the expanded corners and scales with mover radius");
+    }
     const auto verify = [](LocalPathPoint start, LocalPathPoint goal, LocalPathRect building,
                            float radius, float range, LocalPathRect tiles,
                            const std::vector<LocalPathRect> &actors,

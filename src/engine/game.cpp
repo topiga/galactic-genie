@@ -3033,16 +3033,21 @@ std::unordered_set<int> Game::occupiedPathTiles(const Object &mover) const {
     return occupied;
 }
 
-std::vector<std::array<float,2>> Game::exploreTileLeg(Object &scout,std::array<float,2> from,
-                                                       std::array<float,2> to) {
-    const auto occupied=occupiedPathTiles(scout);
-    const auto turns=tilePointRoute(coarsePathGrid(scout),int(mapSize_-from[1]),int(from[0]),
+std::vector<std::array<float,2>> Game::pointTileWaypoints(const Object &mover,
+        std::array<float,2> from,std::array<float,2> to) {
+    const auto occupied=occupiedPathTiles(mover);
+    const auto turns=tilePointRoute(coarsePathGrid(mover),int(mapSize_-from[1]),int(from[0]),
         int(mapSize_-to[1]),int(to[0]),[&](int x,int y){return occupied.count(x*mapSize_+y)!=0;});
     std::vector<std::array<float,2>> route;
-    for (const auto tile:turns) {
-        const std::array<float,2> next{tile[1]+.5f,mapSize_-tile[0]-.5f};
+    for (auto tile:turns) route.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+    return route;
+}
+
+std::vector<std::array<float,2>> Game::exploreTileLeg(Object &scout,std::array<float,2> from,
+                                                       std::array<float,2> to) {
+    const auto route=pointTileWaypoints(scout,from,to);
+    for (const auto &next:route) {
         if (!segmentClear(scout,from[0],from[1],next[0],next[1])) return {};
-        route.push_back(next);
         from=next;
     }
     return route;
@@ -3192,6 +3197,12 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
         return localRectSegmentClear(start,goal,box,radius*.5f);
     })) return false;
     auto &action=object.tacticalMovement;
+    if (localPointStartsInTargetRange(start,goal,radius,action.range,bounds)) {
+        // 4abda4 discards the origin-only local result; 4bd6a0 runs on this update.
+        object.path=pointTileWaypoints(object,{object.x,object.y},to);
+        action.rangePath=!object.path.empty();
+        return action.rangePath;
+    }
     std::vector<LocalPathPoint> route;
     if (occupied) {
         auto path=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr);
@@ -3274,11 +3285,7 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
                                {uint32_t(&peer-objects_.data())},nullptr);
     if (route.empty() && action.present) {
         // A failed local search falls through to the tile solver on the same prediction.
-        const auto occupied=occupiedPathTiles(mover);
-        const auto &grid=coarsePathGrid(mover);
-        const auto turns=tilePointRoute(grid,int(mapSize_-from[1]),int(from[0]),int(mapSize_-to[1]),int(to[0]),
-            [&](int x,int y){return occupied.count(x*mapSize_+y)!=0;});
-        for (auto tile:turns) route.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+        route=pointTileWaypoints(mover,from,to);
     }
     if (route.empty()) return false;
     auto current=mover.path.begin()+mover.pathIndex;
