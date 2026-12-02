@@ -9322,6 +9322,8 @@ void Game::updateGathering(Object &worker, float dt) {
                 GenieAutoGather::groupForClass(worker.lastGatherClass)!=0) {
                 setGatherTarget(worker,0);
                 worker.resourcePreparationState=Object::gatherOrderReleasePending;
+                const int standing=objectGraphic(worker,*worker.unit);
+                if (standing!=deliveryGraphic) resetObjectGraphicAnimation(worker,standing);
                 return;
             }
         }

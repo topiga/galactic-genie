@@ -907,6 +907,11 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.resource(2,0)>before && game.aiGatherTargetForTesting(herder)==0 &&
               game.objectGraphicForTesting(herder)==7041,
               "The exhausted livestock action finishes standing before the computer assigns another target");
+        const auto *standing=assets.dat().graphic(7041);
+        const float frame=game.objectAnimationForTesting(herder)[0]/standing->frameDuration;
+        check(std::abs(frame-std::round(frame))<.00001f,
+              "The final food delivery starts the standing animation on a whole frame");
+
     }
 
     {
