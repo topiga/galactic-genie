@@ -130,6 +130,46 @@ static void localObjectApproachChecks() {
         expected.push_back(goal);
         check(!route.exhausted && route.path==expected,"Scout joins the original exit route into the forest edge");
     }
+    // 4aaa20 searches out of the occupied tree tile and joins a reachable entry to the forest.
+    constexpr LocalPathPoint firstTurn[]{
+        {8.7f,8.3f},{12.3f,8.4f},{10.8f,10.7f},{8.3f,11.3f},
+        {11.3f,8.3f},{11.7f,11.3f},{9.2f,10.7f},{8.869672f,8.984836f}};
+    for (int orientation=0;orientation<8;++orientation) {
+        const auto place=[&](double x,double y) -> LocalPathPoint {
+            if (orientation>=4) x=20-x;
+            for (int turn=0;turn<orientation%4;++turn) {
+                const double previous=x;
+                x=20-y;
+                y=previous;
+            }
+            return {float(x),float(y)};
+        };
+        std::vector<LocalPathRect> trees;
+        constexpr const char *rows[]{"#####",".####","..###","..###","..###"};
+        for (int y=0;y<5;++y) for (int x=0;x<5;++x) if (rows[y][x]=='#') {
+            const auto center=place(8.5+x,5.5+y);
+            trees.push_back(actor(center[0],center[1],.5f));
+        }
+        std::sort(trees.begin(),trees.end(),[](auto a,auto b) {
+            return std::pair{a[1],a[0]}<std::pair{b[1],b[0]};
+        });
+        const auto start=place(8.13876,10.138786), goal=place(10.13876,7.138786);
+        const auto ring=place(9.5844316,7.3683958);
+        const auto approach=localObjectApproachPath(start,goal,{0,0,20,20},.3f,trees,
+                                                    {goal[0],goal[1],goal[0],goal[1]},.5f);
+        const auto near=[](LocalPathPoint a,LocalPathPoint b){return std::hypot(a[0]-b[0],a[1]-b[1])<.0001f;};
+        if (orientation==7) {
+            check(approach.path.empty(),"An exhausted reverse search falls through to the forest face");
+            const auto hit=std::find_if(trees.begin(),trees.end(),[&](const auto &box){return localRectContains(box,goal);});
+            check(hit!=trees.end(),"The wildlife destination lies inside a tree");
+            const LocalRangeTarget target{*hit,.5f};
+            const auto route=localExteriorSearch(start,goal,.3f,trees,local_exterior::buildHulls(trees,.3f),{},&target,true);
+            check(route.size()==1 && near(route.front(),firstTurn[orientation]),"The wildlife child stops at the original forest face");
+        } else {
+            check(approach.path.size()==2 && near(approach.path[0],firstTurn[orientation]) && near(approach.path[1],ring),
+                  "The wildlife path joins the original forest entrance and ends on the last reachable ring sample");
+        }
+    }
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");

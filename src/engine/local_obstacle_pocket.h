@@ -205,6 +205,7 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
             nodes.push_back({sample, length, remaining, 0, -1, -1, -1});
         }
     }
+    std::array<float,4> exitCosts{};
     bool reached = false;
     int best = 0;
     while (!open.empty() && closed.size() < 64 && exits.size() < 4 && (!originExits || originExits->size()<4)) {
@@ -284,17 +285,24 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
             if (originExits && obstacle<0) {
                 // Step just outside the intersected hull face (4ac408).
                 if (nudgeExit) next[axis]+=sign*.001f;
-                if (originExits->size()>=4 || std::any_of(originExits->begin(),originExits->end(),[&](const auto &path) {
+                if (originExits->size()>=4) continue;
+                auto existing=std::find_if(originExits->begin(),originExits->end(),[&](const auto &path){
                     return std::abs(path.back()[0]-next[0])<.01f && std::abs(path.back()[1]-next[1])<.01f;
-                })) continue;
-                std::vector<LocalPathPoint> path{next};
-                for (int n=index; n>=0; n=nodes[n].parent) path.push_back(nodes[n].point);
-                for (size_t j=0; j+2<path.size();) {
-                    if (clear(path[j],path[j+2])) path.erase(path.begin()+j+1);
-                    else ++j;
+                });
+                const size_t slot=size_t(existing-originExits->begin());
+                const float exitCost=node.cost+distance(p,next);
+                if (existing==originExits->end() || exitCost<=exitCosts[slot]) {
+                    std::vector<LocalPathPoint> path{next};
+                    for (int n=index; n>=0; n=nodes[n].parent) path.push_back(nodes[n].point);
+                    for (size_t j=0; j+2<path.size();) {
+                        if (clear(path[j],path[j+2])) path.erase(path.begin()+j+1);
+                        else ++j;
+                    }
+                    std::reverse(path.begin(),path.end());
+                    if (existing==originExits->end()) originExits->push_back(std::move(path));
+                    else *existing=std::move(path);
+                    exitCosts[slot]=exitCost;
                 }
-                std::reverse(path.begin(),path.end());
-                originExits->push_back(std::move(path));
                 // 4ac455 retains this exit as the origin of the remaining rays
                 // in the same visit, extending the parent chain.
                 node={next,node.cost+distance(p,next),0,index,-1,-1,-1};

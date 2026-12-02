@@ -52,7 +52,11 @@ inline Contact firstContact(const Point &from, const Point &to, const std::vecto
             if (start <= 0 && end <= 0) { hi = 0; break; }
             if (start <= 0 && end > 0) {
                 const double hit = start / (start-end);
-                if (hit >= lo) { lo = hit; entering = int(j); }
+                lo=std::max(lo,hit);
+                // Interior exits split collinear hull edges. Walk the edge containing the crossing.
+                const double x=from[0]+hit*(double(to[0])-from[0]);
+                const double y=from[1]+hit*(double(to[1])-from[1]);
+                if ((x-a[0])*(x-b[0])+(y-a[1])*(y-b[1])<=1.e-7) entering=int(j);
             } else if (end <= 0) hi = std::min(hi, start / (start-end));
         }
         if (hi > lo && lo < nearest.entry) nearest = {int(i), entering, lo};

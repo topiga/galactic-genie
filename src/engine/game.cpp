@@ -3079,6 +3079,14 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
     })) return false;
     auto &action=object.tacticalMovement;
     std::vector<LocalPathPoint> route;
+    if (occupied) {
+        auto path=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr);
+        if (!path.empty()) {
+            object.path=std::move(path);
+            action.rangePath=true;
+            return true;
+        }
+    }
     if (!occupied) occupied=unitBlockerAt(object,to[0],to[1]);
     if (occupied && occupied->state==State::Idle) {
         const auto &half=occupied->unit->collisionSize;
