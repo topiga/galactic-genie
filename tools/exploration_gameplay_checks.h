@@ -57,6 +57,12 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     check(swgb::tilePointRoute(obstacle,3,8,11,8)==Tiles{{5,10},{9,10},{11,8}} &&
           swgb::tilePointRoute(obstacle,3,8,11,8,1).empty(),
           "The tile search follows the original obstructed detour within its expansion budget");
+    const auto closedLane=swgb::buildCoarsePathGrid(16,[](int x,int y){return y==6 && x>=3 && x<=8;});
+    const auto adjacentBlocked=[](int x,int y){return x==4 && y==6;};
+    check(swgb::tilePointRoute(closedLane,3,6,4,6,adjacentBlocked,20001,true)==Tiles{{3,6}} &&
+          swgb::tilePointRoute(closedLane,3,6,10,6,{},20001,true)==Tiles{{8,6}} &&
+          swgb::tilePointRoute(closedLane,3,6,10,6).empty(),
+          "Partial tile searches retain the closest popped tile, including the current tile at a blocked turn");
     const auto cache = swgb::buildCoarsePathGrid(32, [](int x,int y) {
         return (x*31 + y*27 + x*y*7 + x*x) % 29 >= 7;
     });

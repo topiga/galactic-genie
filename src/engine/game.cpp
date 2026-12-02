@@ -3648,6 +3648,23 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                     goal=next;
                 }
             }
+            if (intermediateHerdGoal() && path.empty()) {
+                const int startX=int(mapSize_-y), startY=int(x);
+                const int goalX=int(mapSize_-goal[1]), goalY=int(goal[0]);
+                // 4bdb0f allows 25 expansions per whole tile of distance, plus the origin.
+                const int expansions=25*int(std::hypot(goalX-startX,goalY-startY))+1;
+                const auto occupied=occupiedPathTiles(mover,targetObject);
+                const auto turns=tilePointRoute(coarsePathGrid(mover),startX,startY,goalX,goalY,
+                    [&](int a,int b){return occupied.count(a*mapSize_+b)!=0;},expansions,true);
+                if (turns.size()==1 && turns.front()==std::array<int,2>{startX,startY}) {
+                    mover.retainedRegionGoals.erase(mover.retainedRegionGoals.begin());
+                    mover.herdRegionEndpoint.reset();
+                    retry=true;
+                    continue;
+                }
+                for (const auto &tile:turns)
+                    path.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+            }
             // The child retries a failed local search after a quarter second.
             // Reaching this branch requires either a new mobile contact or a pending retry.
             if (herd && path.empty()) {
@@ -3816,8 +3833,12 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
                 pathSteering.push_back({projected,point});
                 point=projected;
             }
-            if (bends.empty())
+            if (bends.empty()) {
+                auto partial=localContactPath(animal,{animal.x,animal.y},path.front(),&home,0.f,{},&home,&pathSteering,true).path;
+                if (!partial.empty() && partial.back()!=path.front())
+                    return install(std::move(partial),true);
                 bends=localContactPath(animal,{animal.x,animal.y},path.front(),nullptr,0.f,{},nullptr).path;
+            }
             if (bends.empty() || bends.back()!=path.front()) return false;
             bends.pop_back(); // The retained coarse endpoint is already in the route.
             path.insert(path.begin(),bends.begin(),bends.end());

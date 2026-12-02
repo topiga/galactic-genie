@@ -15,7 +15,8 @@ namespace {
 std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int ty, TileBounds goal,
                                          const std::function<bool(int,int)> &passable = {},
                                          const std::function<bool(int,int)> &canEnterGoal = {},
-                                         int maxExpansions = std::numeric_limits<int>::max()) {
+                                         int maxExpansions = std::numeric_limits<int>::max(),
+                                         bool retainClosest = false) {
     const auto inside = [size](int x, int y) { return x >= 0 && x < size && y >= 0 && y < size; };
     if (size > 255 || !inside(sx, sy) || !inside(tx, ty) || goal.contains(sx,sy)) return {};
     constexpr int dx[] = {-1,0,1,1,1,0,-1,-1}, dy[] = {-1,-1,-1,0,1,1,1,0};
@@ -44,6 +45,7 @@ std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int 
         std::reverse(points.begin(), points.end());
         return points;
     };
+    int closestX=sx, closestY=sy, closestDistance=distance(sx,sy);
     int expansions = 0;
     while (heap.size() > 1 && expansions < maxExpansions) {
         ++expansions;
@@ -66,9 +68,15 @@ std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int 
         }
         const int from = y * size + x;
         const int prev = direction[from];
-        const int travelled = scores[from] - distance(x,y);
+        const int remaining=distance(x,y);
+        const int travelled = scores[from] - remaining;
         // 4bdc78 retires an intermediate coarse tile when it leaves the heap.
         if (x == tx && y == ty) return reconstruct(x,y);
+        if (retainClosest && remaining<closestDistance) {
+            closestX=x;
+            closestY=y;
+            closestDistance=remaining;
+        }
         for (int d=0; d<8; ++d) {
             const int nx = x + dx[d], ny = y + dy[d];
             if ((backwardDirections[prev] & (1u<<d)) || !inside(nx,ny) || (nx==sx && ny==sy)) continue;
@@ -95,6 +103,10 @@ std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int 
         }
 
     }
+    if (retainClosest) {
+        if (closestX==sx && closestY==sy) return {{sx,sy}};
+        return reconstruct(closestX,closestY);
+    }
     return {};
 }
 
@@ -110,9 +122,9 @@ std::vector<std::array<int, 2>> tilePointRoute(const CoarsePathGrid &grid, int s
 }
 
 std::vector<std::array<int, 2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy, int tx, int ty,
-                                               const std::function<bool(int,int)> &occupied, int maxExpansions) {
+                                               const std::function<bool(int,int)> &occupied, int maxExpansions, bool retainClosest) {
     return tileRoute(grid.size, sx, sy, tx, ty, {tx,ty,tx,ty},
-                     [&](int x,int y) { return grid.at(x,y,0).edges && (!occupied || !occupied(x,y)); }, {}, maxExpansions);
+                     [&](int x,int y) { return grid.at(x,y,0).edges && (!occupied || !occupied(x,y)); }, {}, maxExpansions, retainClosest);
 }
 
 std::vector<std::array<int, 2>> tileTargetRoute(int size, int sx, int sy, int tx, int ty,
