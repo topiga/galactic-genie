@@ -14851,27 +14851,13 @@ bool Game::positionPassable(
                     const float separation =
                         radius + collisionRadius(other) + 0.04f;
                     if (placingBuilding) {
-                        const float otherRadius =
-                            collisionRadius(other) + 0.04f;
-                        const float nearestX =
-                            std::max(
-                                x - placementHalfX,
-                                std::min(
-                                    other.x,
-                                    x + placementHalfX));
-                        const float nearestY =
-                            std::max(
-                                y - placementHalfY,
-                                std::min(
-                                    other.y,
-                                    y + placementHalfY));
-                        const float rectDx =
-                            other.x - nearestX;
-                        const float rectDy =
-                            other.y - nearestY;
-                        if (rectDx * rectDx +
-                                rectDy * rectDy <
-                            otherRadius * otherRadius) {
+                        const bool ordinaryBuilding=object.unit->cls!=34 && object.unit->cls!=36;
+                        const bool allied=isFriendlyPlayer(object.player,other.player) && isFriendlyPlayer(other.player,object.player);
+                        if (ordinaryBuilding && genieBuildingIgnoresMobile(other.unit->type,other.resourceDeathState?other.resourceDeathState:2,
+                                other.unit->speed,other.player,object.player,allied,0)) continue;
+                        // 5c95a5 tests each occupied unit's two half extents against the proposed footprint.
+                        const auto &half=other.unit->collisionSize;
+                        if (std::abs(dx)<placementHalfX+half[0] && std::abs(dy)<placementHalfY+half[1]) {
                             if (failure)
                                 *failure = 2;
                             return false;

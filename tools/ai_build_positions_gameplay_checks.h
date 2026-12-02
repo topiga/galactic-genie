@@ -23,6 +23,20 @@
     };
     {
         reset();
+        const auto wildlife=game.spawnObjectForTesting(0,1249,0,15.05562f,17.29081f);
+        const auto animal=game.spawnObjectForTesting(0,1249,1,20.f,20.f);
+        game.update(.075f,{});
+        check(wildlife && animal && game.placementValidForTesting(1,562,16,16),
+              "Living Gaia wildlife can vacate the footprint of a proposed depot");
+        check(game.moveObjectForTesting(animal,17.41f,17.41f) && !game.placementValidForTesting(1,562,16,16),
+              "An enemy unit overlapping both axes blocks the corner of a Carbon Processing Center");
+        check(game.moveObjectForTesting(animal,17.5f,16.f) && game.placementValidForTesting(1,562,16,16),
+              "An exact face contact leaves the depot site available");
+        check(game.moveObjectForTesting(animal,17.499f,16.f) && !game.placementValidForTesting(1,562,16,16),
+              "An enemy unit just inside the face obstructs the depot");
+    }
+    {
+        reset();
         const auto scout=game.spawnObjectForTesting(1,550,2,12,16);
         const auto builder=game.spawnObjectForTesting(1,83,2,22,18);
         const auto site=game.spawnFoundationForTesting(1,70,2,16,16,{builder});

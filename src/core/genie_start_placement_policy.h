@@ -12,6 +12,13 @@ struct GenieStartObstacle {
     int terrainId=0; // Terrain byte at object[0x28]+5; object+28 points to its tile.
 };
 
+// 5c7b50 permits movable allies and Gaia to vacate a proposed building footprint.
+inline bool genieBuildingIgnoresMobile(int type,int state,float speed,int unitOwner,int builderOwner,
+                                      bool mutualAlliance,int gameMode) {
+    return type>=30 && state==2 && speed>0 &&
+           (unitOwner==0 || unitOwner==builderOwner || (mutualAlliance && gameMode!=6));
+}
+
 // 5c7b50 for109; caller supplies both directed alliance results from4c0450.
 // Spatial overlap and excluded-object filtering are separate predicates.
 inline bool genieStartCenterObstacle(const GenieStartObstacle &o,int owner,
@@ -19,10 +26,7 @@ inline bool genieStartCenterObstacle(const GenieStartObstacle &o,int owner,
     if (o.state>=7) return false;
     const bool ordinaryBuilding=o.type==80 && o.unitClass!=34 && o.unitClass!=36;
     if (ordinaryBuilding && o.pendingBuilding && !mutualAlliance) return false;
-    if (o.type>=30 && o.state==2 && o.speed>0) {
-        if ((mutualAlliance && gameMode!=6) || o.owner==0 || o.owner==owner)
-            return false;
-    }
+    if (genieBuildingIgnoresMobile(o.type,o.state,o.speed,o.owner,owner,mutualAlliance,gameMode)) return false;
     if (o.canBeBuiltOn) return false;
     if (o.unitClass==31 && o.state>2 && o.hasTile &&
         !(o.terrainId==10 || o.terrainId==13 ||
