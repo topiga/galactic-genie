@@ -1200,8 +1200,11 @@ private:
         float productionRemaining = 0;
         bool productionPopulationBlocked = false;
         float constructionRemaining = 0;
+        bool awaitingResourceRemoval() const {
+            return resourceDeathState==7 || resourceDeathState==8;
+        }
         bool retainsStaticObstruction() const {
-            return (resourceDeathState==7 || resourceDeathState==8) && unit->speed==0.f && unit->obstructionType!=0;
+            return awaitingResourceRemoval() && unit->speed==0.f && unit->obstructionType!=0;
         }
         bool awaitingConstructionWork() const {
             return underConstruction && constructionRemaining==constructionTotal;

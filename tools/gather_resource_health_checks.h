@@ -774,6 +774,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto spawn=[&](int unit,float x,float y){return game.spawnObjectForTesting(1,unit,1,y,32.f-x);};
+        const auto depot=spawn(109,14.f,10.f), animal=spawn(833,11.64745f,9.000526f);
+        const auto neighbor=spawn(83,11.758646f,8.39189f), herder=spawn(293,11.358646f,8.35348f);
+        check(depot && neighbor && game.damageObjectForTesting(animal,100),"Place two workers beside slaughtered livestock");
+        for (int tick=0;tick<25;++tick) game.update(.075f,{});
+        game.setObjectResourceForTesting(animal,.25f);
+        check(game.issueGatherForTesting(herder,animal),"Assign the last food from the settled carcass");
+        for (int tick=0;tick<6;++tick) game.update(.075f,{});
+        const auto position=game.objectPosition(herder);
+        check(std::abs(32.f-position[1]-11.358646f)<.00001f && std::abs(position[0]-8.29348f)<.00001f,
+              "The return path goes north around the neighbor while the exhausted carcass is still registered");
+    }
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto depot=game.spawnObjectForTesting(1,109,1,16.f,16.f);
         const auto animal=game.spawnObjectForTesting(1,833,1,6.5f,16.5f);
         const auto herder=game.spawnObjectForTesting(1,293,1,6.5f,15.95f);

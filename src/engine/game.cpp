@@ -2521,7 +2521,7 @@ void Game::rebuildObjectClassification() {
 void Game::classifyObject(size_t index) {
     if (index >= objects_.size()) return;
     const Object &object = objects_[index];
-    if ((!object.active && !object.retainsStaticObstruction()) || object.hidden)
+    if ((!object.active && !object.awaitingResourceRemoval()) || object.hidden)
         return;
     const dat::Unit *obstructionUnit = object.unit;
     if (object.active && object.draw && object.spawnId &&
@@ -14982,7 +14982,7 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
     if (includeMobile) {
         for (auto index:mobileObjectIndices_) {
             const auto &peer=objects_[index];
-            if (&peer==&object || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
+            if (&peer==&object || (!peer.active && !peer.awaitingResourceRemoval()) || peer.hidden || peer.garrisonedInId>=0 ||
                 peer.unit->collisionSize[2]<=0 || isAirUnit(object)!=isAirUnit(peer)) continue;
             // 4a9cc0 admits a moving obstacle only when it is on the current contact list.
             if (peer.movingObstruction && std::find(contacts.begin(),contacts.end(),index)==contacts.end()) continue;
@@ -14998,7 +14998,7 @@ std::vector<std::array<float,4>> Game::localObstacleBounds(const Object &object,
     std::vector<LocalPathRect> rects;
     for (auto index:indices) {
         const auto &other=objects_[index];
-        if ((!other.active && !other.retainsStaticObstruction()) || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
+        if ((!other.active && !other.awaitingResourceRemoval()) || other.hidden || (other.gate && !gateBlocks(other,object))) continue;
         const float cx=mapSize_-other.y,cy=other.x;
         if (tileBlocks && (other.unit->obstructionType==1 || other.unit->obstructionType==2) &&
             other.unit->obstructionClass && other.unit->speed==0) {
