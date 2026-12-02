@@ -71,7 +71,13 @@ static void economyGameplayChecks(swgb::Assets &assets) {
         check(game.issueGatherForTesting(first,busy) && game.issueGatherForTesting(second,busy) &&
               game.issueGatherForTesting(worker,depleted),"Assign the busy tree and the last partial load");
         const float initial=game.resource(1,1);
-        for (int tick=0;tick<600 && game.resource(1,1)==initial;++tick) game.update(.075f,{});
+        int arrivingGraphic=-1;
+        for (int tick=0;tick<600 && game.resource(1,1)==initial;++tick) {
+            arrivingGraphic=game.objectGraphicForTesting(worker);
+            game.update(.075f,{});
+        }
+        check(arrivingGraphic>=0 && game.objectGraphicForTesting(worker)==arrivingGraphic,
+              "Replacing the depleted source retains the delivery graphic on the deposit update");
         check(game.resource(1,1)>initial && game.resource(1,1)-initial<1 &&
               game.aiGatherTargetForTesting(worker)==next,
               "The depositing worker immediately chooses the next available tree around the depot");

@@ -9129,6 +9129,7 @@ void Game::updateGathering(Object &worker, float dt) {
             approach(worker, *dropSite, 0.25f);
             return;
         }
+        const int deliveryGraphic=objectGraphic(worker,*worker.unit);
         setTaskReference(worker.gatherChildReference,0);
         depositAt(worker, *dropSite);
         if (const dat::Task *task =
@@ -9156,6 +9157,7 @@ void Game::updateGathering(Object &worker, float dt) {
                 setGatherTarget(worker,next->spawnId);
                 setTaskReference(worker.gatherChildReference,next->spawnId);
                 worker.resourcePreparationState=0;
+                worker.retainedGatherGraphic=deliveryGraphic;
                 return;
             }
         }
