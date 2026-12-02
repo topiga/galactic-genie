@@ -11889,8 +11889,10 @@ is (30,30). The latest complete matches in this table are on 1c40b09.
 
 | Build | Seed 2 (Windows P3, 1:05:10.134) | Seed 4 (Windows P3, 1:02:23.103) |
 | --- | --- | --- |
-| fc6a6f2 | Ongoing at 5:36 of simulated time | P3 at 59:42.911 |
+| fc6a6f2 | Undecided at 9:48:02.405 | P3 at 59:42.911 |
 | b367baf | P2 at 5:08:12.049 | P2 at 2:12:25.878 |
+| aa4c8b0 | P3 at 1:13:27.200 | P2 at 1:37:53.630 |
+| e8a7ad8 | P3 at 1:36:11.694 | P2 at 3:13:21.436 |
 
 On b367baf, seed 2 P3 captures Banthas 2032 and 2033 at 7:59.725;
 Windows P3 captures them at 5:25.311. The drivers reuse the last original
