@@ -2371,6 +2371,7 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     unit=effectiveUnitForPlayer(player,unit);
     Object object;
     object.unit = unit;
+    object.registeredAt=gameTime_;
     object.player = player;
     object.x = object.homeX = object.moveAnchorX = object.targetX = x;
     object.y = object.homeY = object.moveAnchorY = object.targetY = y;
@@ -3412,7 +3413,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
         if (!atEnd && !((scout || herd) && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
         overlap.push_back(index);
-        if (peer.lastWaypointMoveAt>mover.pathCreatedAt && !(scout && peer.waypointYieldTo==mover.spawnId))
+        // A newly placed actor invalidates a prediction even before its first step.
+        if (std::max(peer.registeredAt,peer.lastWaypointMoveAt)>mover.pathCreatedAt && !(scout && peer.waypointYieldTo==mover.spawnId))
             contacts.push_back(index);
     }
     mover.regionStepAdmitted=contacts.empty();
@@ -18942,7 +18944,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.waypointResumeAt-=dt;
             return false;
         }
-        if ((gatherApproach || herdContact || carcassRegion || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
+        if ((gatherApproach || herdContact || carcassRegion || pursuingLivestock || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
             o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
             if (gatherTravel && integrateYieldedGatherStep(o,dt)) return false;

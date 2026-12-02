@@ -326,6 +326,32 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     check(game.initScenario(scenario,&error),error.c_str());
     {
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,32.f-x);
+        };
+        place(109,14.f,13.f);
+        const auto animal=place(833,13.5f,20.5f);
+        game.damageObjectForTesting(animal,100.f);
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        const auto carrier=place(83,13.5f,19.5f);
+        check(game.issueGatherForTesting(carrier,animal),"Assign the depot carrier");
+        for (int tick=0;tick<220 && !game.objectCarriedAmount(carrier);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(carrier)>0 && game.setWorkerCargoForTesting(carrier,0,9.99f),
+              "Prepare a full delivery before a worker appears near the route");
+        for (int tick=0;tick<32;++tick) game.update(.075f,{});
+        const auto before=game.objectPosition(carrier);
+        const auto recruit=place(293,32.f-before[1]-.08f,before[0]-.45f);
+        const auto standing=game.objectPosition(recruit);
+        game.update(.075f,{});
+        const auto first=game.objectPosition(carrier);
+        game.update(.075f,{});
+        const auto second=game.objectPosition(carrier);
+        check(game.objectPosition(recruit)==standing && first[0]<before[0]-.05f &&
+              second[0]>first[0] && second[1]>first[1]+.059f,
+              "The carrier integrates its admitted step and turns around a newly placed stationary worker");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
+    {
         const auto hunter=game.spawnObjectForTesting(1,83,1,16.5f,15.5f);
         const auto livestock=game.spawnObjectForTesting(1,833,1,25.46558f,9.53419f);
         check(hunter && livestock && game.issueGatherForTesting(hunter,livestock),"Chase livestock over a long regional leg");

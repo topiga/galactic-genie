@@ -1044,7 +1044,7 @@ private:
         int carriedResourceType = -1;
         std::vector<std::array<float, 2>> path;
         size_t pathIndex = 0;
-        double pathCreatedAt = 0, lastWaypointMoveAt = 0;
+        double registeredAt = 0, pathCreatedAt = 0, lastWaypointMoveAt = 0;
         double waypointYieldAt = -1, waypointResumeAt = -1;
         size_t explorationContactEnd=0;
         uint32_t waypointYieldTo = 0, waypointBypassPeer = 0;
