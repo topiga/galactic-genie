@@ -32,6 +32,26 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::abs(32.f-position[1]-12.2f)<.001f && position[0]>14.4f,
               "The hunter follows the depot edge when a widened regional search remains blocked");
     }
+    {
+        auto field=scenario;
+        field.map.width=field.map.height=120;
+        field.map.tiles.resize(120*120);
+        check(game.initScenario(field,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,120.f-x);
+        };
+        const auto prey=place(833,16.249f,83.47213f);
+        place(833,16.25f,84.35152f);
+        place(833,15.55f,84.314438f);
+        const auto hunter=place(293,14.41f,84.745758f);
+        place(109,14.f,82.f);
+        check(game.queueAiGatherForTesting(hunter,prey),"Assign a hunter behind two grazing animals");
+        for (int step=0;step<90 && game.objectCarriedAmount(hunter)==0.f;++step) game.update(.075f,{});
+        const auto stopped=game.physicalPositionForTesting(hunter);
+        check(game.objectCarriedAmount(hunter)>0.f && stopped[0]==16.8f &&
+              std::abs(stopped[1]-83.801514f)<.00001f,
+              "The hunter gathers from the exact corner of the animal's expanded footprint");
+    }
     for (float homeX : {8.f, 17.f, 0.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");

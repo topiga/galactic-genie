@@ -857,6 +857,10 @@ public:
     float objectHeightForTesting(uint32_t spawnId) const {
         const auto *object=findObject(spawnId);return object?object->heightAboveGround:0;
     }
+    std::array<float,2> physicalPositionForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object ? originalObjectPosition(*object) : std::array<float,2>{};
+    }
     std::array<float, 2> objectPosition(
         uint32_t spawnId) const;
     bool technologyResearched(int player, int technologyId) const {

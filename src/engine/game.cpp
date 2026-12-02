@@ -3569,9 +3569,11 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             mover.regionRetriesLeft=8; // This prediction used the first of ten attempts.
             return true;
         }
-        auto path=localObjectMovePath(mover,{x,y},goal,*targetObject,mover.pathGoalClearance,contacts,true);
+        std::vector<Object::SteeringWaypoint> steering;
+        auto path=localObjectMovePath(mover,{x,y},goal,*targetObject,mover.pathGoalClearance,contacts,true,&steering);
         if (path.empty()) return false;
         mover.path=std::move(path);
+        mover.pathSteering=std::move(steering);
         mover.pathIndex=0;
         mover.pathCreatedAt=gameTime_;
         mover.regionRetryAt=-1.f;
@@ -4356,17 +4358,21 @@ bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
     if (!issueMove(mover,target.x,target.y) || mover.state!=State::Walk) return false;
     const std::array<float,2> start{mover.x,mover.y},goal{target.x,target.y};
     if (std::hypot(goal[0]-start[0],goal[1]-start[1])<=5.f) {
-        auto route=localObjectMovePath(mover,start,goal,target,range,{},true);
+        std::vector<Object::SteeringWaypoint> steering;
+        auto route=localObjectMovePath(mover,start,goal,target,range,{},true,&steering);
         if (!route.empty()) {
             mover.path=std::move(route);
+            mover.pathSteering=std::move(steering);
             // The local pursuit predicts its first step before a peer's next movement update.
             if (target.unit->cls==1 && target.hitPoints>0.f) mover.regionStepAdmitted=true;
         }
     } else {
         auto region=objectRegionWaypoints(mover,target,range);
         if (region.size()>=2) {
-            auto route=targetRegionLeg(mover,start,region[1],target,range);
+            std::vector<Object::SteeringWaypoint> steering;
+            auto route=targetRegionLeg(mover,start,region[1],target,range,{},&steering);
             if (!route.empty()) {
+                mover.pathSteering=std::move(steering);
                 if (region.size()>2) {
                     // The local path can finish at a reachable corner beside the coarse waypoint.
                     mover.retainedRegionGoals.assign(region.begin()+1,region.end());
@@ -20200,9 +20206,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 if (groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0]) {
                     groundMotion=groundStep;
-                } else if (groundMotion && (nextX!=o.x || nextY!=o.y)) {
-                    if (!herdContact || !snapExplorePoint) groundMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
-                    groundMotion->position={mapSize_-nextY,nextX};
+                } else if (nextX!=o.x || nextY!=o.y) {
+                    const bool huntCorner=pursuingLivestock && nextX==waypoint[0] && nextY==waypoint[1];
+                    if (huntCorner && !groundMotion) groundMotion.emplace();
+                    if (groundMotion) {
+                        if (!herdContact || !snapExplorePoint) groundMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
+                        groundMotion->position=huntCorner ? originalMotionWaypoints(o).first : LocalPathPoint{mapSize_-nextY,nextX};
+                    }
                 }
                 const bool landedExploreLeg=exploreLeg && o.explorationWaypointSnap && dist<=step &&
                     nextX==waypoint[0] && nextY==waypoint[1];
