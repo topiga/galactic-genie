@@ -9029,8 +9029,15 @@ solver rejected that target. At 16 and 30 it accepted the target from the
 starting tile. Galactic Genie now rejects enclosed departures and tests
 the next ranked candidate. Group 90 exhausted its search and returned to
 the gathering state by 67 minutes. The units remained physically enclosed.
-At 75 minutes P3 also had a second attack group with a target. The layout
-comes from the native match and was replayed in the original pathfinder.
+At 75 minutes P3 also had a second attack group with a target. In the
+complete seed-2 comparison on revision 8e0ae96, both Command Centers
+survived the 9:48:02.405 simulation limit. Adding the first, zero-range
+version of the enclosed-start correction to that same revision produced
+a P3 victory at 1:50:04.957. Clone Campaigns recorded a P3 victory at
+1:05:10.134, 44:54.823 earlier. Both native runs used the original AI work
+budget until the Windows match ended and the same native scheduler afterward.
+The obstructed layout comes from the native match and was replayed in
+the original pathfinder.
 
 Local research files include seed2-replan-original-rank.json,
 seed2-rank-select.log, medic-fixed.log, scene-final.log and the
