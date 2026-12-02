@@ -251,6 +251,45 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const int size=120;
         clearing.map.width=clearing.map.height=size;
         clearing.map.tiles.resize(size*size);
+        clearing.nextUnitId=2200;
+        const uint32_t first=2113,second=2121;
+        // The second cutter has the earlier owner-list slot.
+        for (auto id:{second,first}) {
+            swgb::ScenarioUnit worker;
+            worker.spawnId=id; worker.unitId=83; worker.player=1; worker.state=2;
+            worker.x=id==second ? 13.750566f : 13.771369f;
+            worker.y=id==second ? 78.477165f : 78.077164f;
+            clearing.units.push_back(worker);
+        }
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,size-x);
+        };
+        place(1,109,14,82);
+        const auto tree=place(0,350,14.5f,78.5f);
+        check(field.issueGatherForTesting(first,tree) && field.issueGatherForTesting(second,tree),
+              "Assign both cutters to the same tree");
+        for (int tick=0;tick<2000 && (!field.objectCarriedAmount(first) || !field.objectCarriedAmount(second));++tick)
+            field.update(.075f,{});
+        check(field.objectCarriedAmount(first)>0 && field.objectCarriedAmount(second)>0 &&
+              field.moveObjectForTesting(first,78.077164f,size-13.771369f) &&
+              field.moveObjectForTesting(second,78.477165f,size-13.750566f),"Restore the two occupied tree faces");
+        place(1,83,12.91881f,79.30688f); place(1,303,13.510732f,79.657089f);
+        place(1,83,13.8f,79.107086f); place(1,83,13.39478f,79.01881f);
+        check(field.setWorkerCargoForTesting(first,1,8.558f) && field.setWorkerCargoForTesting(second,1,9.99f),
+              "Both cutters carry carbon when the tree runs out");
+        field.setObjectResourceForTesting(tree,.05f);
+        for (int tick=0;tick<29;++tick) field.update(.075f,{});
+        const auto at=field.objectPosition(second);
+        check(std::hypot(size-at[1]-12.94345f,at[0]-78.64987f)<.001f,
+              "The yielding carrier resumes along the retained depot leg when the other worker clears it");
+    }
+    {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
         swgb::Game field(assets);
         check(field.initScenario(clearing,&error),error.c_str());
         const auto place=[&](int owner,int master,float x,float y) {

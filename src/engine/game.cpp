@@ -3968,7 +3968,8 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
             replanRegionLeg(worker,worker.x,worker.y,worker.x+step*heading[0],worker.y+step*heading[1],RegionReplan::ResumeGather);
             return true;
         }
-        if (worker.regionStepAdmitted || worker.resourcePreparationState==kGatherReturnApproach) {
+        const bool currentLocalLeg=worker.retainedRegionGoals.empty();
+        if (currentLocalLeg || worker.regionStepAdmitted || worker.resourcePreparationState==kGatherReturnApproach) {
             // Validate the pending step. A clear path retains its creation time and
             // cursor, so a peer moving later in this update is visible to the next sweep.
             LocalPathPoint origin{worker.x,worker.y};
