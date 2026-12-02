@@ -12011,3 +12011,21 @@ With the recorded Windows AI work budget, native commit `30ace66` matches
 The next update, ending at 5:48.359, differs. Builder 2142 already takes a
 different route by 5:35.149. Its largest per-axis position difference across
 179 original samples through 5:48.434 is 1.95 tiles.
+
+### Returning to a depleted carcass
+
+In seed 2, P2 hunter 2120 was returning from the Command Center when carcass
+2082 disappeared. The Windows worker continued to its last reported position
+and released the carcass reference. That distinction affected other workers.
+When hunters 2132 and 2136 chose a target at 5:45.881, both picked carcass
+2083. Hunter 2120 reacquired it later, at 5:48.509. Galactic Genie now
+reproduces those choices using the shared gather action. Worker 2114 also
+delivers food on the original update at 5:53.987.
+
+On the integrated replay at `22cc537`, all 187 bank changes for P2 and P3
+through 6:01.495 matched the Windows recording. The following P3 food
+delivery was one update early, at 6:01.571 versus 6:01.646. The replay used
+the recorded frame intervals and AI work budgets. These bank comparisons
+do not establish exact positions or RNG states for every actor. The original
+actor and bank captures are archived locally under
+`seed2-stock-opening348actors-2026-12-02` and `seed2-p3-depot355-2026-12-02`.
