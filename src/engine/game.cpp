@@ -4136,7 +4136,14 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
     if (contact) next={from[0]+*contact*(goal[0]-from[0]),from[1]+*contact*(goal[1]-from[1])};
     std::vector<Point> local;
     if (!contact && goals.size()>1) local=localObjectMovePath(worker,from,goal,carcass,0.f);
+    if (contact && goals.size()==1) local=localObjectMovePath(worker,from,goal,carcass,range);
     const bool reachesWaypoint=!local.empty() && local.back()==goal;
+    if (contact && reachesWaypoint && local.size()>1) {
+        // Clip the last local segment after the collector has turned around nearby objects.
+        const auto turn=local[local.size()-2];
+        if (const auto entry=footprintEntry(turn,goal,target,half))
+            next={turn[0]+*entry*(goal[0]-turn[0]),turn[1]+*entry*(goal[1]-turn[1])};
+    }
     if (!reachesWaypoint && !segmentClear(worker,from[0],from[1],next[0],next[1],nullptr,&carcass,SegmentBounds::Local)) {
         if (goals.size()==1)
             return beginGatherContactApproach(worker,carcass,kGatherReturnApproach,.1f);
@@ -4147,7 +4154,10 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
         // The clipped waypoint ends walking. Keep the actual target for a replan
         // when another mover crosses the last segment after its installation.
         worker.retainedRegionGoals=goals;
-        worker.path={next};
+        if (reachesWaypoint) {
+            local.back()=next;
+            worker.path=std::move(local);
+        } else worker.path={next};
         worker.pathSteering={{next,{mapSize_-goal[1],goal[0]},true}};
     } else {
         worker.retainedRegionGoals=goals;

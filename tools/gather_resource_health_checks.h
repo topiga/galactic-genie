@@ -343,6 +343,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectPosition(hunter)[0]>14.05f && game.objectPosition(peer)==held,
               "The hunter takes the outgoing leg while the crossing worker yields");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto spawn=[&](int master,float x,float y) { return game.spawnObjectForTesting(1,master,1,y,32.f-x); };
+        spawn(109,10,8);
+        const auto carcass=spawn(833,8.621674f,10.367676f);
+        check(game.damageObjectForTesting(carcass,100),"Prepare a carcass beside the Command Center");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        spawn(83,8.341225f,11.011742f);
+        const auto collector=spawn(83,8.676094f,16.705566f);
+        check(game.issueGatherForTesting(collector,carcass),"Route a collector past a stationary worker");
+        for (int tick=0;tick<96;++tick) game.update(.075f,{});
+        const auto corner=game.objectPosition(collector);
+        check(std::hypot(32.f-corner[1]-8.90675f,corner[0]-11.02515f)<.001f,
+              "The collector rounds the worker before approaching the near face of the carcass");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);
