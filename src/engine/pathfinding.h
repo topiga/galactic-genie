@@ -39,7 +39,8 @@ std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx,
 std::vector<std::array<int, 2>> tileTargetRoute(int size, int sx, int sy, int tx, int ty,
                                                 float x, float y, float halfX, float halfY,
                                                 const std::function<bool(int,int)> &passable = {},
-                                                const std::function<bool(int,int)> &canEnterGoal = {});
+                                                const std::function<bool(int,int)> &canEnterGoal = {},
+                                                int maxExpansions = 0x7fffffff);
 
 struct CoarsePathCell {
     uint8_t edges = 0, flags = 0;

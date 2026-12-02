@@ -65,6 +65,7 @@ struct AiMilitaryGatherGroup {
     AiGroupSearchState search{};
     bool initialized=false, targetSearchUnsupported=false;
     int type=100; // Original group+10: land attack100, land exploration101.
+    bool targetFromTileFallback=false; // 593f3f stores the target in group+138 even when no wall IDs resolve.
 };
 
 // Original57c280/5ae490: current attack-group members, regardless of state.

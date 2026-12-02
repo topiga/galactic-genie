@@ -130,12 +130,12 @@ std::vector<std::array<int, 2>> tilePointRoute(const CoarsePathGrid &grid, int s
 std::vector<std::array<int, 2>> tileTargetRoute(int size, int sx, int sy, int tx, int ty,
                                                 float x, float y, float halfX, float halfY,
                                                const std::function<bool(int,int)> &passable,
-                                                const std::function<bool(int,int)> &canEnterGoal) {
+                                                const std::function<bool(int,int)> &canEnterGoal, int maxExpansions) {
     // 4bd781 and 4be100 accept the center tile or the occupied footprint.
     const int right = std::max(int(x), int(double(x) + halfX - .01f));
     const int bottom = std::max(int(y), int(double(y) + halfY - .01f));
     return tileRoute(size, sx, sy, tx, ty,
-                     {int(double(x) - halfX), int(double(y) - halfY), right, bottom}, passable, canEnterGoal);
+                     {int(double(x) - halfX), int(double(y) - halfY), right, bottom}, passable, canEnterGoal, maxExpansions);
 }
 
 CoarsePathGrid buildCoarsePathGrid(int size, const std::function<bool(int,int)> &passable) {

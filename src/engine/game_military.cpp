@@ -326,6 +326,58 @@ AiGroupTargetAdmission Game::militaryTileStart(const Object &mover,const Object 
     return AiGroupTargetAdmission::Rejected;
 }
 
+// 4a1ff0 calls the same tile search for the full target footprint. Unlike the
+// direct query, 4be478 can enter a blocked footprint tile that has no nearby
+// registered objects, or whose registered objects share a tile with an enemy wall.
+AiGroupTargetAdmission Game::militaryTileFallback(const Object &mover,const Object &target) {
+    if (mapSize_<3 || isAirUnit(mover)) return AiGroupTargetAdmission::Unsupported;
+    const auto source=originalObjectPosition(mover);
+    const auto goal=originalObjectPosition(target);
+    const std::array<int,2> start{int(source[0]),int(source[1])};
+    const int tx=int(goal[0]),ty=int(goal[1]);
+    const auto &grid=coarsePathGrid(mover);
+    const auto occupied=occupiedPathTiles(mover,&target);
+    std::unordered_set<int> registrations,walls;
+    for (const auto &object:objects_) {
+        if (!object.active || object.hidden || object.garrisonedInId>=0 || !object.unit) continue;
+        const auto pos=originalObjectPosition(object);
+        const int key=int(pos[0])*mapSize_+int(pos[1]);
+        registrations.insert(key);
+        if (object.player==target.player && object.unit->cls==6) walls.insert(key);
+    }
+    const auto canCross=[&](int x,int y) {
+        const int key=x*mapSize_+y;
+        if (grid.at(x,y,0).edges && !occupied.count(key)) return true;
+        if (!terrainPassable(mover,y+.5f,mapSize_-x-.5f)) return false;
+        for (int xx=std::max(0,x-1);xx<=std::min(mapSize_-1,x+1);++xx)
+            for (int yy=std::max(0,y-1);yy<=std::min(mapSize_-1,y+1);++yy) {
+                const int neighbor=xx*mapSize_+yy;
+                if (registrations.count(neighbor) && !walls.count(neighbor)) return false;
+            }
+        return true;
+    };
+    const int budget=std::min(20001,25*int(std::hypot(tx-start[0],ty-start[1]))+1);
+    const auto route=tileTargetRoute(mapSize_,start[0],start[1],tx,ty,goal[0],goal[1],
+        target.unit->collisionSize[1],target.unit->collisionSize[0],canCross,
+        [&](int x,int y) { return !occupied.count(x*mapSize_+y) && staticPassableAt(mover,y+.5f,mapSize_-x-.5f,&target); },budget);
+    if (route.empty()) return AiGroupTargetAdmission::Rejected;
+    if (walls.empty()) return AiGroupTargetAdmission::Accepted;
+    // 4be980 scans each reconstructed tile, except the approach's start tile.
+    // 593f3f consults an additional target list when the route encounters walls.
+    auto tile=route.back();
+    for (size_t i=route.size(); i-->0;) {
+        const auto previous=i?route[i-1]:start;
+        while (tile!=previous) {
+            const int left=std::clamp(tile[0]-1,0,mapSize_-3),top=std::clamp(tile[1]-1,0,mapSize_-3);
+            for (int x=left;x<left+3;++x) for (int y=top;y<top+3;++y)
+                if (walls.count(x*mapSize_+y)) return AiGroupTargetAdmission::Unsupported;
+            for (int axis=0;axis<2;++axis)
+                tile[axis]+=(previous[axis]>tile[axis])-(previous[axis]<tile[axis]);
+        }
+    }
+    return AiGroupTargetAdmission::Accepted;
+}
+
 void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
     updateAiKnownObjects(player);
     auto &state=aiPlayers_[size_t(player)];
@@ -417,7 +469,11 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
             if(decision==AiGroupTargetRetention::Retain || decision==AiGroupTargetRetention::NeedsPath)continue;
             if(decision==AiGroupTargetRetention::ResetAndStop)
                 for(int32_t id:group.members)queueAiMilitaryStop(player,id);
-            group.targetId=-1;group.state=1;group.initialized=false;group.targetCandidates.clear();group.targetRanking={};group.targetContinuation={};
+            // On a dead or allied fallback target, 5a33e6 stops the members
+            // and returns directly to target selection on the next visit.
+            const bool retry=group.targetFromTileFallback && decision==AiGroupTargetRetention::ResetAndStop;
+            group.targetFromTileFallback=false;
+            group.targetId=-1;group.state=retry?2:1;group.initialized=false;group.targetCandidates.clear();group.targetRanking={};group.targetContinuation={};
             continue;
         }
         if(!first || !first->active)continue;
@@ -487,19 +543,24 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
             if(!ranking){group.targetCandidates.clear();continue;}
             group.targetRanking=*ranking;
         }
+        bool usedTileFallback=false;
         const auto selected=selectAiGroupTarget(group.targetRanking,group.targetContinuation,started,budget,clock,[&](size_t index) {
             const auto *target=findObject(uint32_t(group.targetCandidates[index]));
             if(!target || !target->active)return AiGroupTargetAdmission::Rejected;
             std::vector<std::array<float,2>> path;
-            // shortcut: Native direct target-path solver replaces4bd560; blocker/transport fallback remains unsupported.
-            if(findPath(*first,target->x,target->y,path,target,group.targetRange))return AiGroupTargetAdmission::Accepted;
+            // 593ad1 admits only a completed direct route. A partial advance to the near side of a wall uses the fallback.
+            if(findPath(*first,target->x,target->y,path,target,group.targetRange,true))return AiGroupTargetAdmission::Accepted;
             const auto own=region(*first,*first),other=region(*first,*target);
             if (!own || !other) return AiGroupTargetAdmission::Unsupported;
             if (*own!=*other) return AiGroupTargetAdmission::Rejected;
-            return militaryTileStart(*first,*target,group.targetRange);
+            const auto start=militaryTileStart(*first,*target,group.targetRange);
+            const auto fallback=start==AiGroupTargetAdmission::Unsupported?militaryTileFallback(*first,*target):start;
+            usedTileFallback=fallback==AiGroupTargetAdmission::Accepted;
+            return fallback;
         });
         if(group.targetContinuation.active)group.flags|=64u;else group.flags&=~64u;
         if(selected.status==AiGroupTargetSelectionStatus::Selected) {
+            group.targetFromTileFallback=usedTileFallback;
             group.targetId=group.targetCandidates[selected.index];group.flags|=32u;group.initialized=true;
             if(const auto *target=findObject(uint32_t(group.targetId)))queueAiMilitaryAttack(player,group,*target);
             group.targetCandidates.clear();group.targetRanking={};

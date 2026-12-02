@@ -1962,6 +1962,7 @@ private:
     bool aiMilitaryCanUseNativePolicy(int player,uint32_t id) const;
     void updateAiMilitary(int player,uint32_t budget=2);
     void updateAiMilitaryTargets(int player,uint32_t budget,bool air=false);
+    AiGroupTargetAdmission militaryTileFallback(const Object &mover,const Object &target);
     AiGroupTargetAdmission militaryTileStart(const Object &mover,const Object &target,float range) const;
     void queueAiMilitaryAttack(int player,const AiMilitaryGatherGroup &group,const Object &target);
     void updatePlayerObjects(float dt,int player, bool auxiliary = false, FoundationCompletions completions = {});

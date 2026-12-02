@@ -292,6 +292,26 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
         check(!group.targetContinuation.active && group.targetId==(enclosed?-1:int32_t(enemy)),
               "A boxed-in leader exhausts the target search while an open leader acquires the same enemy");
     }
+    for (bool opening:{false,true}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        // Seven tiles of dry land across water, with a continuous friendly wall.
+        for (int x=0;x<64;++x) for (int y=0;y<64;++y)
+            game.setTerrainForTesting(y,63-x,x>=35 && x<=55 && y>=37 && y<=43?0:1);
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,owner,y,64.f-x);
+        };
+        const auto first=place(2,329,40.5f,40.5f);
+        const auto enemy=place(1,83,50.5f,40.5f);
+        for (int y=37;y<=(opening?42:43);++y) place(2,72,45.5f,y+.5f);
+        place(2,83,50.5f,41.5f); // Observer on the far bank keeps the target visible.
+        const auto second=place(2,329,39.5f,40.5f);
+        game.setAttackModeForTesting(first,3);
+        game.setAttackModeForTesting(second,3);
+        check(game.formAiMilitaryGroupsForTesting(2),"Form the two-member wall crossing group");
+        game.updateAiMilitaryForTesting(2,UINT32_MAX);
+        check(game.militaryGroupsForTesting(2).front().targetId==(opening?int32_t(enemy):-1),
+              "A melee group acquires the worker through a wall opening and rejects an approach ending six tiles short");
+    }
     enum class Route { Open, Water, Enclosed, Opening };
     for(Route route:{Route::Open, Route::Water, Route::Enclosed, Route::Opening}) {
         const bool disconnected=route==Route::Water || route==Route::Enclosed;
@@ -330,6 +350,13 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
             check(game.militaryGroupsForTesting(2).front().targetId==int32_t(building) &&
                   game.attackTargetForTesting(attacker)==building,
                   "Fresh planning can select the same enemy building after releasing the retained order");
+            check(game.militaryGroupsForTesting(2).front().targetFromTileFallback,
+                  "The original tile route crosses the seam between friendly Command Center footprints");
+            check(game.damageObjectForTesting(building,100000),"Destroy the reacquired fallback target");
+            game.updateAiMilitaryForTesting(2,UINT32_MAX);
+            const auto &reset=game.militaryGroupsForTesting(2).front();
+            check(reset.targetId==-1 && reset.state==2 && !reset.targetFromTileFallback,
+                  "A lost fallback target clears the list and resumes fresh target selection");
         }
     }
     for(int jediType:{180,115}) {
