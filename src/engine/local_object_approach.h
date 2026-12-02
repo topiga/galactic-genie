@@ -72,7 +72,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     if (origin && origin==destination) {
         interior=searchLocalPocket(start,goal,limits,moverRadius,objectFaces(*origin),polygons[*origin],
                                    true,false,clear,nullptr,&target);
-        if (!interior.partial) return interior;
+        if (!interior.partial && !interior.noCloserNode) return interior;
     }
     const auto escapes=[&](size_t group,LocalPathPoint from,LocalPathPoint to,bool nudge) {
         std::vector<std::vector<LocalPathPoint>> routes;

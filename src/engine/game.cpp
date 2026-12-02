@@ -3530,7 +3530,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             }
         }
         if (path.empty()) {
-            if (touchingDepot && local.exhausted) {
+            if (local.noCloserNode || (touchingDepot && local.exhausted)) {
                 mover.path.clear();
                 mover.pathSteering.clear();
                 mover.pathIndex=0;
@@ -4031,7 +4031,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             std::vector<uint32_t> contacts;
             if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
             auto local=localContactPath(worker,from,terminal,&target,range,contacts,&target,&steering);
-            exhausted=local.exhausted;
+            exhausted=local.exhausted || local.noCloserNode;
             route=std::move(local.path);
         }
     }

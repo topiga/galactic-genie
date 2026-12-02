@@ -50,6 +50,7 @@ struct LocalPocketSearch {
     std::vector<LocalPathPoint> path;
     bool exhausted = false;
     bool partial = false;
+    bool noCloserNode = false;
 };
 
 struct LocalHullExit {
@@ -212,6 +213,8 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
             nodes.push_back({sample, length, remaining, 0, -1, -1, -1});
         }
     }
+    // 4abfef returns status 3 if an occupied origin has no free starting sample.
+    if (target && open.empty()) return {{},true};
     std::array<float,4> exitCosts{};
     bool reached = false;
     int best = 0;
@@ -350,8 +353,8 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
     if (originExits) return {};
     if (reverse) return localGoalFaceContact(start, goal, *goalObject, radius, hull, exits, clear);
     // 4abe40 retains the closest visited point when the requested region
-    // waypoint lies behind a blocked face. An unexpanded origin has no route.
-    if (target && !reached && best==0) return {{}, open.empty()};
+    // waypoint lies behind a blocked face. Status 2 allows the caller to try the hull exits.
+    if (target && !reached && best==0) return {{},false,false,true};
     if (!buried && !target) return {{}, open.empty()};
     std::vector<LocalPathPoint> route;
     for (int n = best; n > 0;) {

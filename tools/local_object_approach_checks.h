@@ -61,6 +61,19 @@ static void localObjectApproachChecks() {
               "The gatherer approaches the two exterior corners when no entrance reaches the carcass");
     }
     {
+        const LocalPathPoint start{15.49019f,79.57996f},goal{14.47927f,79.60365f};
+        const LocalPathRect carcass=actor(goal[0],goal[1],.35f),limits{12.2f,77.2f,17.8f,81.8f};
+        std::vector<LocalPathRect> crowd{{14,78,15,79},{13.16f,79.31f,13.86f,80.01f},
+            {13.60f,78.91f,14,79.31f},{14.89f,79.52f,15.29f,79.92f},
+            {15.05f,79.05f,15.45f,79.45f},{12,80,16,84}};
+        const auto search=[&] { return localObjectApproachPath(start,goal,limits,.2f,crowd,carcass,.1f); };
+        const auto blocked=search();
+        crowd.erase(crowd.begin()+3);
+        const auto clear=search();
+        check(blocked.noCloserNode && blocked.path.empty() && !clear.path.empty(),
+              "A gatherer retries after the interior and exterior searches stall until its neighbor moves");
+    }
+    {
         const LocalPathPoint start{13.38366f,78.62315f},goal{14.48f,79.60f};
         LocalRangeTarget target{{14.13f,79.25f,14.83f,79.95f},.1f};
         const std::vector<LocalPathRect> faces{{13.38f,78.49f,14.18f,79.29f},
