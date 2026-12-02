@@ -75,9 +75,7 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
             return distance<=action.range?2:1;
         return 0;
     },[&](int notification) {
-        // A fixed building's failed pursuit posts 505/610 for its next ActorAI turn.
-        if (notification==505 && object.unit->type==dat::UT_Building && object.unit->speed<=0)
-            object.volleyExit=Object::VolleyExit::NotifyOwner;
+        if (notification==505) object.pendingMovementFailure=true;
     });
     if(action.state!=4) {
         object.path.clear();object.pathIndex=0;object.moveGoalActive=false;

@@ -19989,10 +19989,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.resourcePreparationState=kGatherReturnPending;
                 }
             }
-            if (o.volleyExit == Object::VolleyExit::NotifyOwner) {
-                o.volleyExit=Object::VolleyExit::None;
-                if (player && aiPlayers_[size_t(player)].loaded)
-                    legacyRandomState_=genieRandomDraw(legacyRandomState_); // ActorAI forwards 505/610.
+            if (o.pendingMovementFailure) {
+                o.pendingMovementFailure=false;
+                // ActorAI forwards 505/610 through the owner's event wrapper.
+                legacyRandomState_=genieRandomDraw(legacyRandomState_);
             }
             const bool idle = o.state == State::Idle;
             const bool livestock = o.unit->cls == 1;
