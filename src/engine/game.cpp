@@ -4014,7 +4014,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             terminal=worker.retainedRegionGoals.back();
     }
     std::vector<Object::SteeringWaypoint> steering;
-    bool exhausted=false;
+    bool exhausted=false,partial=false;
     std::vector<LocalPathPoint> route,goals;
     const float distance=std::hypot(to[0]-from[0],to[1]-from[1]);
     if (isGatherTravelPhase(phase) && tryFast && !admittedPeer && worker.state!=State::Walk && distance>5.f) {
@@ -4039,15 +4039,25 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             // On a partial route's last waypoint, the gather action can start work.
             // A movement child already waiting for a route keeps its retry timer.
             exhausted=local.exhausted || (local.noCloserNode && worker.regionRetryAt>=0.f);
+            partial=local.partial;
             route=std::move(local.path);
         }
     }
     const bool waiting=route.empty() && exhausted && isGatherTravelPhase(phase);
     if (route.empty() && !waiting) return false;
     const int retries=worker.regionRetryAt<0.f ? 9 : worker.regionRetriesLeft-1;
+    // The tenth failed local search reports failure to the gather parent.
+    if (waiting && retries==0 && phase==kGatherReturnApproach) {
+        worker.regionRetryAt=-1.f;
+        worker.retainedRegionGoals.clear();
+        worker.resourcePreparationState=kGatherFailedMove;
+        worker.moveGoalActive=false;
+        return true;
+    }
     if (waiting && retries<0) return false;
     prepareMove(worker,target.x,target.y,&target,range);
-    if (!goals.empty()) worker.retainedRegionGoals=std::move(goals);
+    if (partial && !route.empty() && phase==kGatherReturnApproach && route.back()!=to) worker.retainedRegionGoals={to};
+    else if (!goals.empty()) worker.retainedRegionGoals=std::move(goals);
     else if (terminal!=to) worker.retainedRegionGoals={terminal};
     worker.path=std::move(route);
     worker.pathSteering=std::move(steering);
@@ -19972,6 +19982,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                          atRegionBoundary(waypoint));
                     if (enteredRegion) {
                         o.herdRegionEndpoint.reset();
+                        // A partial return leg retries the target from its last reachable point.
+                        // Within work range the gather parent can resume immediately.
+                        if (o.resourcePreparationState==kGatherReturnApproach && gatherGoal &&
+                            o.retainedRegionGoals.size()==1 && waypoint!=o.retainedRegionGoals.front() &&
+                            !withinInteractionRange(o,*gatherGoal,std::max(.25f,o.pathGoalClearance)) &&
+                            replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry)) return false;
                         // A partial depot leg can reach a new hull exit while its original regional goal remains active.
                         if (o.resourcePreparationState==kGatherDeliveryApproach && o.retainedRegionGoals.size()>1 &&
                             waypoint!=o.retainedRegionGoals.front() && gatherGoal &&

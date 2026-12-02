@@ -1402,6 +1402,33 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,1,y-70.f,32.f-x);
+        };
+        const auto source=place(1,833,14.479271f,79.603653f);
+        const auto neighbor=place(1,833,13.510732f,79.657089f);
+        check(source && neighbor && game.damageObjectForTesting(source,100) &&
+              game.damageObjectForTesting(neighbor,100) && place(1,109,14,82) &&
+              place(0,350,14.5f,78.5f) && place(1,293,13.8f,79.107086f) &&
+              place(1,293,15.090680f,79.724678f) && place(1,293,15.123055f,79.281761f),
+              "Crowd the approach to a carcass beside a Command Center");
+        const auto worker=place(1,293,15.666620f,79.745552f);
+        game.update(.075f,{});
+        check(worker && game.issueGatherForTesting(worker,source),"Assign the gatherer to the crowded carcass");
+        for (int tick=0;tick<=40;++tick) {
+            game.update(.075f,{});
+            if (tick<3) continue;
+            const auto pos=game.objectPosition(worker);
+            check(std::hypot(32.f-pos[1]-15.490680f,pos[0]-9.681763f)<.0001f &&
+                  game.objectCarriedAmount(worker)==0.f,
+                  "The gatherer holds the partial waypoint outside harvesting range");
+            check(game.objectGraphicForTesting(worker)==(tick==40 ? 7041 : 7060),
+                  "The failed approach restores standing after its tenth path attempt");
+        }
+    }
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto center=game.spawnObjectForTesting(1,109,1,10.f,18.f);
         const auto carcass=game.spawnObjectForTesting(1,833,1,9.000526f,32.f-11.64745f);
         const auto carrier=game.spawnObjectForTesting(1,293,1,8.397202f,32.f-11.69888f);
