@@ -316,6 +316,18 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());
+        field.setInitiallyExploredForTesting(false);
+        const auto scout=field.spawnObjectForTesting(1,550,1,23.24285f,17.26188f);
+        field.spawnObjectForTesting(1,833,1,22.8168f,16.5f);
+        check(field.tileVisibilityForTesting(21,12)==0 && field.issueExploreForTesting(scout,23,17,true),
+              "Start outside sight of the tile beyond the stationary herd");
+        for (int tick=0;tick<3;++tick) field.update(.075f,{});
+        check(field.objectPosition(scout)==std::array<float,2>{23,17} && field.tileVisibilityForTesting(21,12)==1,
+              "The waypoint correction retains sight gained during the admitted scout step");
+    }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
         // Original-space positions around the Command Center, translated onto the test map.
         const auto place=[&](int unit,float x,float y){return field.spawnObjectForTesting(1,unit,1,y-64,64-x);};
         place(109,14,82);

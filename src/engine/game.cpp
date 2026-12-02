@@ -18446,12 +18446,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.fellingMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
                     o.fellingMotion->position={mapSize_-nextY,nextX};
                 }
-                if (snapExplorePoint && dist>0 && o.player>0 &&
+                const bool landedExploreLeg=exploreLeg && o.explorationWaypointSnap && dist<=step &&
+                    nextX==waypoint[0] && nextY==waypoint[1];
+                if ((snapExplorePoint || landedExploreLeg) && dist>0 && o.player>0 &&
                     !observedTiles_.empty() && staticOk && !blocker) {
                     // Position publication precedes the correction, so its sight survives the snap.
                     const float integratedX=o.x+dx/dist*step, integratedY=o.y+dy/dist*step;
                     if ((int(integratedX)!=int(nextX) || int(mapSize_-integratedY)!=int(mapSize_-nextY)) &&
-                        segmentClear(o,o.x,o.y,integratedX,integratedY) && !unitBlockerAt(o,integratedX,integratedY)) {
+                        segmentClear(o,o.x,o.y,integratedX,integratedY) &&
+                        !scoutLocalBlocker(integratedX,integratedY,unitBlockerAt(o,integratedX,integratedY))) {
                         o.x=integratedX;
                         o.y=integratedY;
                         observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
