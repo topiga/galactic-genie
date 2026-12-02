@@ -3494,11 +3494,25 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     if (!targetObject) return false;
     if (pursuingLivestock && mover.retainedRegionGoals.empty()) {
         const auto goal=LocalPathPoint{mover.targetX,mover.targetY};
+        const auto &half=targetObject->unit->collisionSize;
+        const float dx=std::max(0.f,std::abs(x-targetObject->x)-half[0]);
+        const float dy=std::max(0.f,std::abs(y-targetObject->y)-half[1]);
+        const float reach=mover.unit->collisionSize[0]+mover.pathGoalClearance;
+        // 4aaa20 returns a zero-node path when this prediction is already in herd range.
+        if (mover.pathGoalClearance>0.f && dx*dx+dy*dy<=reach*reach) {
+            if (retry) return false;
+            mover.path.clear();
+            mover.pathIndex=0;
+            mover.regionRetryAt=gameTime_+.25f;
+            mover.regionRetriesLeft=8; // This prediction used the first of ten attempts.
+            return true;
+        }
         auto path=localObjectMovePath(mover,{x,y},goal,*targetObject,mover.pathGoalClearance,contacts,true);
         if (path.empty()) return false;
         mover.path=std::move(path);
         mover.pathIndex=0;
         mover.pathCreatedAt=gameTime_;
+        mover.regionRetryAt=-1.f;
         mover.regionStepAdmitted=true;
         return true;
     }
@@ -19119,9 +19133,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
             return false;
-        const auto retryRegion=[&] {
+        const auto retryRegion=[&](bool pursuit=false) {
             o.regionRetryAt=gameTime_+.25f;
-            if (replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry)) return;
+            if (replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry,pursuit)) return;
             if (o.regionRetriesLeft>0) {
                 --o.regionRetriesLeft;
                 return;
@@ -19200,6 +19214,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
             if (gatherTravel && integrateYieldedGatherStep(o,dt)) return false;
+        }
+        if (pursuingLivestock && o.regionRetryAt>=0.f && o.path.empty()) {
+            if (o.waypointYieldTo && gameTime_<o.waypointResumeAt) return false;
+            if (o.waypointYieldTo || gameTime_>=o.regionRetryAt) {
+                o.waypointYieldTo=0;
+                retryRegion(true);
+            }
+            return false;
         }
         if (o.waypointYieldTo && gameTime_ != o.waypointYieldAt) {
             if (o.waypointYieldStage==Object::YieldStage::IntegratePrediction) {
@@ -20738,7 +20760,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             } else if (std::abs(o.targetX-livestock->x)>.5f || std::abs(o.targetY-livestock->y)>.5f) {
                 // 40875b requests a new snapshot after moving; the next update still integrates the old leg.
                 o.resourcePreparationState=kLivestockRepathPending;
-            } else if (!attackPursuit && objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
+            } else if (!attackPursuit && o.regionRetryAt<0.f && objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
                 o.state=State::Idle;
                 o.path.clear();
                 o.moveGoalActive=false;

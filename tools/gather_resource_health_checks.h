@@ -666,6 +666,33 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The hunter takes its predicted first step as the other worker crosses the route");
     }
 
+    for (bool movingPrey : {false,true}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,32.f-x);
+        };
+        place(109,19.f,18.f);
+        const auto prey=place(833,16.5f,17.4f);
+        const auto peer=place(83,13.f,12.f),hunter=place(83,16.5f,15.f);
+        check(game.issueGatherForTesting(hunter,prey),"Begin a pursuit toward the livestock near its depot");
+        for (int tick=0;tick<5;++tick) game.update(.075f,{});
+        const auto before=game.objectPosition(hunter);
+        const float peerX=before[0]+.4f,peerY=before[1]+.48f;
+        check(game.moveObjectForTesting(peer,peerX,peerY) &&
+              game.restoreMovementRouteForTesting(peer,peerX,peerY-2.f,{{peerX,peerY-2.f}}),
+              "Walk a peer across the hunter's final approach");
+        for (int tick=5;tick<16;++tick) game.update(.075f,{});
+        const auto held=game.objectPosition(hunter);
+        check(std::abs(held[0]-15.36f)<.00003f,"The hunter holds its admitted position inside herd range");
+        if (movingPrey) check(game.moveObjectForTesting(prey,21.f,15.5f),"Move the prey during the retry");
+        for (int tick=16;tick<=40;++tick) game.update(.075f,{});
+        if (movingPrey)
+            check(game.objectPosition(hunter)[0]>held[0]+1.f,"The hunter follows the updated prey position");
+        else
+            check(game.objectPosition(hunter)==held && game.objectHitPoints(prey)==7.f,
+                  "A blocked pursuit keeps its child while the in-range searches return no nodes");
+    }
+
     {
         auto huntMap=scenario;
         huntMap.map.width=huntMap.map.height=120;
