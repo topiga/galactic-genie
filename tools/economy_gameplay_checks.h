@@ -58,6 +58,25 @@ static void economyGameplayChecks(swgb::Assets &assets) {
               "The worker passes without displacing livestock from its depot");
     }
     initialize(false);
+    {
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner?1:0,master,owner,y,64.f-x);
+        };
+        place(1,109,47,13);
+        const auto depleted=place(0,350,43.5f,13.5f), busy=place(0,350,47.5f,9.5f);
+        const auto next=place(0,350,46.5f,19.5f);
+        place(0,350,49.5f,6.5f);
+        const auto first=place(1,83,47,9),second=place(1,83,48,9),worker=place(1,83,43.5f,14.4f);
+        game.setObjectResourceForTesting(depleted,.125f);
+        check(game.issueGatherForTesting(first,busy) && game.issueGatherForTesting(second,busy) &&
+              game.issueGatherForTesting(worker,depleted),"Assign the busy tree and the last partial load");
+        const float initial=game.resource(1,1);
+        for (int tick=0;tick<600 && game.resource(1,1)==initial;++tick) game.update(.075f,{});
+        check(game.resource(1,1)>initial && game.resource(1,1)-initial<1 &&
+              game.aiGatherTargetForTesting(worker)==next,
+              "The depositing worker immediately chooses the next available tree around the depot");
+    }
+    initialize(false);
     const int capacity = assets.dat().civs[1].units[319].garrisonCapacity;
     const std::string nurseryRules =
         "(defrule (nursery-headroom == 0) => (set-goal 92 1)) "

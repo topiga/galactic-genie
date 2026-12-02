@@ -29,6 +29,7 @@
 #include "../core/genie_explore_action.h"
 #include "../core/genie_ai_timing.h"
 #include "../core/genie_visible_targets.h"
+#include "../core/genie_auto_gather.h"
 #include "../core/genie_update_list.h"
 #include "../core/genie_conversion_action.h"
 #include "../core/genie_orientation.h"
@@ -791,7 +792,7 @@ public:
     uint32_t rememberedAttackForTesting(uint32_t id) const {const auto *o=findObject(id);return o?o->rememberedAttackId:0;}
     bool rememberedForTesting(uint32_t id) {refreshVisibility();return rememberedObjects_.count(id)!=0;}
     float rememberedHitPointsForTesting(uint32_t id) {refreshVisibility();const auto it=rememberedObjects_.find(id);return it==rememberedObjects_.end()?-1:it->second.hitPoints;}
-    void setInitiallyExploredForTesting(bool explored) {initiallyExplored_=explored;visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;}
+    void setInitiallyExploredForTesting(bool explored) {initiallyExplored_=explored;autoGather_={};visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;}
     bool worldSoundVisibleForTesting(float x,float y) const {return worldSoundVisible(x,y);}
     void worldSoundForTesting(int sound,int player,float x,float y) {playWorldSound(sound,player,x,y);}
     float elevationForTesting(float x,float y) const {return elevationAt(x,y);}
@@ -1836,7 +1837,7 @@ private:
     bool playerSees(int viewer,float x,float y) const;
     bool playerSeesTarget(int viewer, const Object &target) const;
     void stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles,
-                    std::vector<size_t> *newTiles=nullptr) const;
+                    std::vector<size_t> *newTiles=nullptr,const std::vector<uint16_t> *known=nullptr) const;
     void observeMovementSight(const Object &source,int radius);
     bool sourceSeesTile(const Object &source,int originalX,int originalY,int radius) const;
     bool objectVisible(const Object &object) const;
@@ -1848,6 +1849,9 @@ private:
     std::vector<std::array<int,2>> targetSightCells(const Object &target) const;
     void refreshVisibility();
     GenieVisibleTargets visibleTargets_;
+    GenieAutoGather autoGather_;
+    void observeAutoGatherTile(size_t tile,uint16_t viewers);
+    Object *replacementGatherTarget(const Object &worker,const Object &depot);
     std::vector<uint16_t> visibleTiles_,exploredTiles_,observedTiles_;
     std::unordered_map<uint32_t,Object> rememberedObjects_;
     int rememberedPlayer_=0;

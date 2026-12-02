@@ -88,6 +88,20 @@ void Game::registerAiResource(const Object &o,AiEconomyState &economy,const AiRe
     }
 }
 
+// 614e50 visits the registered occupants of each first-seen tile.
+void Game::observeAutoGatherTile(size_t tile,uint16_t viewers) {
+    const auto observe=[&](uint32_t index) {
+        const auto &o=objects_[index];
+        if (!o.active || o.hidden || o.garrisonedInId>=0 || !o.unit || !o.unit->enableAutoGather ||
+            o.x<0 || o.y<=0 || o.x>=mapSize_ || o.y>mapSize_ ||
+            size_t(int(std::ceil(o.y))-1)*mapSize_+int(o.x)!=tile) return;
+        autoGather_.observe(o.spawnId,o.unit->resourceGatherGroup,uint8_t(int(mapSize_-o.y)),uint8_t(int(o.x)),viewers);
+    };
+    if (tile<staticObstructionCells_.size())
+        for (auto index:staticObstructionCells_[tile]) observe(index);
+    for (auto index:mobileObjectIndices_) observe(index);
+}
+
 void Game::observeMovementSight(const Object &source,int radius) {
     std::vector<size_t> revealed;
     stampSight(source,radius,observedTiles_,&revealed);
@@ -96,19 +110,20 @@ void Game::observeMovementSight(const Object &source,int radius) {
     // exposed by an integrated step before the movement child snaps to its waypoint.
     const auto sourceIndex=size_t(&source-objects_.data());
     const uint16_t bit=uint16_t(1u<<(source.player-1));
-    // The visibility callback visits tiles in original map row/column order.
-    std::sort(revealed.begin(),revealed.end(),[&](size_t a,size_t b) {
-        const auto ax=a%mapSize_, bx=b%mapSize_;
-        return ax==bx ? a>b : ax<bx;
-    });
     std::map<int,std::vector<uint8_t>> regions;
+    uint16_t viewers=0;
+    for (int p=1;p<=worldPlayerCount_;++p)
+        if (sharedSightMask(p)&bit) viewers|=uint16_t(1u<<(p-1));
     for (size_t tile:revealed) {
         const auto remember=[&](uint32_t index) {
             const auto &resource=objects_[index];
             if (!resource.active || !resource.unit || resource.hidden || resource.garrisonedInId>=0) return;
             const int x=int(resource.x),y=int(std::ceil(resource.y))-1;
-            if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_ || size_t(y)*mapSize_+x!=tile ||
-                originalResourceBucket(gatherClass(resource))<0) return;
+            if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_ || size_t(y)*mapSize_+x!=tile) return;
+            if (resource.unit->enableAutoGather)
+                autoGather_.observe(resource.spawnId,resource.unit->resourceGatherGroup,
+                                    uint8_t(int(mapSize_-resource.y)),uint8_t(x),viewers);
+            if (originalResourceBucket(gatherClass(resource))<0) return;
             for (size_t player=1;player<aiPlayers_.size();++player) {
                 if (!(sharedSightMask(int(player))&bit)) continue;
                 auto &state=aiPlayers_[player];

@@ -1,7 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../src/core/genie_visible_targets.h"
+#include "../src/core/genie_auto_gather.h"
 static void visibleTargetIndexChecks() {
+    swgb::GenieAutoGather resources;
+    resources.observe(1,0,10,10,1);
+    resources.observe(2,0,15,12,3);
+    resources.observe(3,0,13,13,1);
+    resources.observe(2,0,20,20,3);
+    check(resources.records(0,0).size()==3 && resources.records(1,0).size()==1 &&
+          resources.distance(10,10,resources.records(0,0)[1])==6 &&
+          resources.distance(10,10,resources.records(0,0)[2])==4,"Auto-gather retains first-seen tiles and original tile distances");
+    resources.forget(1,1);
+    resources.observe(2,2,20,20,1);
+    check(resources.records(0,0).size()==1 && resources.records(0,0).front().id==3 &&
+          resources.records(1,0).empty() && resources.records(0,2).front().id==2,
+          "Auto-gather swaps removed records and reclassifies a changed prototype");
     swgb::GenieVisibleTargets index;
     for(uint32_t id:{10u,11u,12u})index.update(id,6,5);
     check(index.bucket(0,6)==std::vector<uint32_t>({10,11,12}),"Original visible-index append order");

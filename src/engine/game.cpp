@@ -482,6 +482,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     attackModeChanges_ = 0;
     objects_.clear();
     visibleTargets_.clear();
+    autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
     shieldGeneratorIndices_.clear();
     shieldGeneratorCacheSize_=size_t(-1);
@@ -769,6 +770,7 @@ bool Game::initSkirmish(uint32_t seed, std::string *err, bool initiallyExplored,
     // Preserve the custom opening's settings before its automatic technology refresh.
     players_[0].populationLimit=populationLimit;players_[1].populationLimit=populationLimit;
     initiallyExplored_=initiallyExplored;skirmishConquest_=conquest;
+    autoGather_={};
     // This short-match layout guarantees a land route between both bases.
     std::fill(terrain_.begin(), terrain_.end(), T_GRASS1);
     std::fill(cornerElevation_.begin(), cornerElevation_.end(), 0);
@@ -821,6 +823,7 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
     skirmishCenters_=centers;
     players_[0].populationLimit=populationLimit;players_[1].populationLimit=populationLimit;
     initiallyExplored_=initiallyExplored;skirmishConquest_=conquest;
+    autoGather_={};
     visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;
     matchTime_=0;skirmishAiTime_=0;victoryState_=-1;
     if(fallbackAi) {
@@ -1336,6 +1339,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
 
     objects_.clear();
     visibleTargets_.clear();
+    autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
     shieldGeneratorIndices_.clear();
     shieldGeneratorCacheSize_=size_t(-1);
@@ -8873,6 +8877,47 @@ void Game::updateRepairing(float dt,int player) {
     }
 }
 
+// 56bb0b asks the player's auto-gather list about the depot first, then the worker.
+Game::Object *Game::replacementGatherTarget(const Object &worker,const Object &depot) {
+    const int group=GenieAutoGather::groupForClass(worker.lastGatherClass);
+    if (group<0 || worker.player<1 || worker.player>16) return nullptr;
+    const auto &records=autoGather_.records(unsigned(worker.player-1),unsigned(group));
+    const auto *zones=aiMilitaryRegions(worker.unit->terrainRestriction);
+    const auto zone=[&](const Object &o) {
+        const int col=int(mapSize_-o.y),row=int(o.x);
+        return zones && row>=0 && col>=0 && row<mapSize_ && col<mapSize_ ?
+            int((*zones)[size_t(row)*mapSize_+col]) : -1;
+    };
+    std::vector<uint32_t> tried;
+    int attempts=0;
+    for (const Object *origin:{&depot,&worker}) {
+        if (origin==&depot && zone(worker)!=zone(depot)) continue;
+        const int x=int(mapSize_-origin->y),y=int(origin->x);
+        const float reach=modifiedUnitAttribute(*origin,1,origin->unit->lineOfSight)+(origin==&worker ? 5.f : 10.f);
+        std::vector<std::pair<int,uint32_t>> ranked;
+        for (const auto &record:records) {
+            const int distance=GenieAutoGather::distance(x,y,record);
+            if (distance<=reach && std::find(tried.begin(),tried.end(),record.id)==tried.end())
+                ranked.emplace_back(distance,record.id);
+        }
+        // 615070 keeps the first record at an equal distance.
+        std::stable_sort(ranked.begin(),ranked.end(),[](auto a,auto b){return a.first<b.first;});
+        for (const auto &entry:ranked) {
+            const auto id=entry.second;
+            if (tried.size()>=100 || attempts>=30) return nullptr;
+            tried.push_back(id);
+            auto *candidate=findObject(id);
+            if (!candidate || !isGatherable(*candidate) || candidate->garrisonedInId>=0 ||
+                (candidate->player>0 && candidate->player!=worker.player)) continue;
+            ++attempts;
+            if (group==0 && candidate->taskReferences>=2) continue;
+            std::vector<std::array<float,2>> path;
+            if (findPath(worker,candidate->x,candidate->y,path,candidate)) return candidate;
+        }
+    }
+    return nullptr;
+}
+
 // When a resource runs out, the worker looks around where it was for more
 // of the same (same class, e.g. trees, or at least the same resource) and
 // carries on until nothing is left in range.
@@ -9098,6 +9143,14 @@ void Game::updateGathering(Object &worker, float dt) {
             worker.resourcePreparationState = gatherDelivery ? kGatherReturnPending : 4;
         }
 
+        if (gatherDelivery && (!resource || !isGatherable(*resource))) {
+            if (auto *next=replacementGatherTarget(worker,*dropSite)) {
+                setGatherTarget(worker,next->spawnId);
+                setTaskReference(worker.gatherChildReference,next->spawnId);
+                worker.resourcePreparationState=0;
+                return;
+            }
+        }
         if (worker.gatherTargetId && (!resource || !isGatherable(*resource))) {
             Object *next = nextResourceLike(worker, *gatherer);
             setGatherTarget(worker, next ? next->spawnId : 0);
@@ -11896,15 +11949,16 @@ int Game::rememberedTerrainAt(int x,int y) const {
 }
 
 void Game::stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles,
-                      std::vector<size_t> *newTiles) const {
+                      std::vector<size_t> *newTiles,const std::vector<uint16_t> *known) const {
     const int reach=std::max(radius,int(std::ceil(std::max(source.unit->collisionSize[0],source.unit->collisionSize[1]))))+1;
     const int cx=int(source.x),cy=int(std::ceil(source.y))-1;
     const uint16_t bit=uint16_t(1u<<(source.player-1));
-    for(int y=std::max(0,cy-reach);y<=std::min(mapSize_-1,cy+reach);++y)
-        for(int x=std::max(0,cx-reach);x<=std::min(mapSize_-1,cx+reach);++x)
+    // Visibility callbacks visit original map rows and columns in ascending order.
+    for(int x=std::max(0,cx-reach);x<=std::min(mapSize_-1,cx+reach);++x)
+        for(int y=std::min(mapSize_-1,cy+reach);y>=std::max(0,cy-reach);--y)
             if(sourceSeesTile(source,mapSize_-1-y,x,radius)) {
                 const size_t index=size_t(y)*mapSize_+x;
-                if (newTiles && !(tiles[index]&bit)) newTiles->push_back(index);
+                if (newTiles && !(tiles[index]&bit) && (!known || !((*known)[index]&bit))) newTiles->push_back(index);
                 tiles[index]|=bit;
             }
 }
@@ -11919,12 +11973,20 @@ void Game::refreshVisibility() {
     if(exploredTiles_.size()!=count) exploredTiles_.assign(count,initiallyExplored_?0xffff:0);
     if(first) {rememberedObjects_.clear();rememberedTerrain_=terrain_;rememberedPlayer_=localPlayer_;}
     std::vector<std::pair<const Object *,int>> localSightSources;
+    std::vector<size_t> newlySeen;
     for(const auto &source:objects_) {
         if(!source.active || source.hidden || source.garrisonedInId>=0 || !source.unit || source.hitPoints<=0 ||
            source.player<=0 || source.player>16) continue;
         const int radius=std::clamp(int(modifiedUnitAttribute(source,1,source.unit->lineOfSight)),0,20);
         if(viewSightMask_&(1u<<(source.player-1)))localSightSources.emplace_back(&source,radius);
-        stampSight(source,radius,visibleTiles_);
+        newlySeen.clear();
+        stampSight(source,radius,visibleTiles_,&newlySeen,&observedTiles_);
+        if (!newlySeen.empty()) {
+            uint16_t viewers=0;
+            for (int p=1;p<=worldPlayerCount_;++p)
+                if (sharedSightMask(p)&(1u<<(source.player-1))) viewers|=uint16_t(1u<<(p-1));
+            for (size_t tile:newlySeen) observeAutoGatherTile(tile,viewers);
+        }
     }
     for(size_t i=0;i<count;++i) {observedTiles_[i]|=visibleTiles_[i];exploredTiles_[i]|=observedTiles_[i];}
     std::array<uint16_t,16> viewerMasks{};
@@ -11937,6 +11999,16 @@ void Game::refreshVisibility() {
             for(const auto &cell:targetSightCells(object))sight|=visibleTiles_[size_t(cell[1])*mapSize_+cell[0]];
             for(int viewer=1;viewer<=16;++viewer)
                 if((sight&viewerMasks[size_t(viewer-1)]) || (forceSightCheat_ && viewer==localPlayer_))viewers|=uint16_t(1u<<(viewer-1));
+        }
+        if (object.unit->enableAutoGather && object.x>=0 && object.x<mapSize_ && object.y>0 && object.y<=mapSize_) {
+            const size_t tile=size_t(int(std::ceil(object.y))-1)*mapSize_+int(object.x);
+            uint16_t witnesses=0;
+            for (int p=1;p<=worldPlayerCount_;++p)
+                if (visibleTiles_[tile]&viewerMasks[size_t(p-1)]) witnesses|=uint16_t(1u<<(p-1));
+            if (object.active && !object.hidden && object.garrisonedInId<0)
+                autoGather_.observe(object.spawnId,object.unit->resourceGatherGroup,uint8_t(int(mapSize_-object.y)),uint8_t(int(object.x)),witnesses);
+            else if (witnesses)
+                autoGather_.forget(object.spawnId,witnesses);
         }
         const Object *geometry=&object;
         if(object.unit->type==dat::UT_Building && !object.buildingFrozen && object.annexParentId)
