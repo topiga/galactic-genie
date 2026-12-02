@@ -979,6 +979,32 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               pocket.explorationChildStatusForTesting(scout)==1,
               "The scout finishes on the first cardinal boundary touching the requested tree");
     }
+    {
+        swgb::Game forest(assets);
+        swgb::Scenario clearing;
+        const int size=40;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        clearing.nextUnitId=1;
+        clearing.playerSlotCount=2;
+        clearing.civilizations.fill(1);
+        check(forest.initScenario(clearing,&error),error.c_str());
+        // A treeline against the map edge forces the scout to walk away from its destination.
+        for (int x=37;x<=38;++x) for (int y=9;y<=22;++y)
+            forest.spawnObjectForTesting(0,217,0,y+.5f,size-x-.5f);
+        for (int y=22;y<=24;++y) forest.spawnObjectForTesting(0,217,0,y+.5f,.5f);
+        const auto scout=forest.spawnObjectForTesting(1,550,1,20.4f,.6f);
+        check(forest.issueExploreForTesting(scout,35,4,true),"Scout explores past a forest at the map edge");
+        for (int tick=0;tick<67;++tick) forest.update(.075f,{});
+        const auto corner=forest.objectPosition(scout);
+        forest.update(.075f,{});
+        const auto first=forest.objectPosition(scout);
+        forest.update(.075f,{});
+        const auto second=forest.objectPosition(scout);
+        check(std::hypot(size-corner[1]-39.5f,corner[0]-9.5f)<.0001f &&
+              std::hypot(second[0]-2.f*first[0]+corner[0],second[1]-2.f*first[1]+corner[1])<.00001f,
+              "The scout keeps its admitted heading while rounding the far end of the forest");
+    }
     for (bool gap : {false,true}) {
         swgb::Game cliffs(assets);
         check(cliffs.initScenario(scenario,&error),error.c_str());

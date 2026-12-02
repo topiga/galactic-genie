@@ -20243,10 +20243,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                     // Sliding along an obstacle without getting closer (the
                     // unit was pushed off its route): plan again from here.
-                    // A retained herd leg may lead away from the depot while rounding a blocker.
-                    const bool approachingHerdWaypoint=herdContact && !o.retainedRegionGoals.empty() &&
-                        std::hypot(waypoint[0]-o.x,waypoint[1]-o.y)<dist;
-                    if (!approachingHerdWaypoint && (!gatherContact || blocker || !staticOk) && o.moveStallTime >= 1.5f && o.detourTime <= 0.0f &&
+                    // A regional detour can initially lead away from the final destination.
+                    const bool approachingRegionWaypoint=(herdContact || (explorePoint && staticOk && !blocker)) &&
+                        !o.retainedRegionGoals.empty() && std::hypot(waypoint[0]-o.x,waypoint[1]-o.y)<dist;
+                    if (!approachingRegionWaypoint && (!gatherContact || blocker || !staticOk) && o.moveStallTime >= 1.5f && o.detourTime <= 0.0f &&
                         o.pathIndex < o.path.size() &&
                         !segmentClear(o, o.x, o.y, o.path[o.pathIndex][0],
                                       o.path[o.pathIndex][1])) {
