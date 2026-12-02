@@ -3262,9 +3262,51 @@ void Game::yieldMovingPeer(Object &peer,uint32_t mover) {
     peer.waypointResumeAt=gameTime_+.5;
 }
 
+// 4a47b0 dispatches local paths to intermediate regions on point orders longer than five tiles.
+std::vector<LocalPathPoint> Game::wildlifeRegionPath(const Object &object,LocalPathPoint start,LocalPathPoint goal) {
+    if (std::hypot(goal[0]-start[0],goal[1]-start[1])<=5.f) return {};
+    const float radius=object.unit->collisionSize[0];
+    const auto regions=coarseTargetRoute(coarsePathGrid(object),int(start[0]),int(start[1]),goal[0],goal[1],radius,false);
+    if (regions.size()<2 || LocalPathPoint{regions.front()[0]+.5f,regions.front()[1]+.5f}==goal) return {};
+    std::vector<LocalPathPoint> path;
+    auto from=start;
+    for (size_t i=0;i<regions.size();++i) {
+        const LocalPathPoint next=i+1==regions.size()?goal:LocalPathPoint{regions[i][0]+.5f,regions[i][1]+.5f};
+        if (from==next) continue;
+        const LocalPathPoint end{next[1],mapSize_-next[0]};
+        const auto boxes=localObstacleBounds(object,localPathTiles(from,next,mapSize_),true);
+        if (const auto side=localSingleObstacleBypass(from,next,radius,boxes)) {
+            path.push_back({(*side)[1],mapSize_-(*side)[0]});
+            path.push_back(end);
+        } else if (std::all_of(boxes.begin(),boxes.end(),[&](const auto &box) {
+            return localRectSegmentClear(from,next,box,radius*.5f);
+        })) {
+            path.push_back(end);
+        } else {
+            const float range=next==goal?object.tacticalMovement.range:0.f;
+            const auto leg=localContactPath(object,{from[1],mapSize_-from[0]},end,nullptr,range,{},nullptr);
+            if (leg.path.empty() || (next!=goal && leg.path.back()!=end)) return {};
+            path.insert(path.end(),leg.path.begin(),leg.path.end());
+        }
+        from=next;
+    }
+    LocalPathPoint previous{object.x,object.y};
+    for (const auto &point:path) {
+        if (!segmentClear(object,previous[0],previous[1],point[0],point[1],nullptr,nullptr,SegmentBounds::Local)) return {};
+        previous=point;
+    }
+    return path;
+}
+
 bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const Object *occupied) {
     const LocalPathPoint start{mapSize_-object.y,object.x},goal{mapSize_-to[1],to[0]};
     const float radius=object.unit->collisionSize[0];
+    auto regional=wildlifeRegionPath(object,start,goal);
+    if (!regional.empty()) {
+        object.path=std::move(regional);
+        object.tacticalMovement.rangePath=true;
+        return true;
+    }
     const auto tiles=localPathTiles(start,goal,mapSize_);
     const auto bounds=localObstacleBounds(object,tiles,true);
     if (std::all_of(bounds.begin(),bounds.end(),[&](const auto &box) {

@@ -185,6 +185,33 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         const auto place=[&](int master,int owner,float x,float y) {
             return field.spawnObjectForTesting(owner,master,owner,y,32.f-x);
         };
+        place(562,1,9,11);
+        place(1249,0,7.65221f,10.95045f);
+        place(1249,0,7.53345f,14.09133f);
+        place(1365,0,10.5f,14.5f);
+        place(1365,0,9.5f,16.5f);
+        const auto walker=place(1249,0,7.52465f,12.84977f);
+        check(field.queueTacticalMoveForTesting(walker,16.5f,32.f-11.5f,.5f),"Start the animal between two occupied regions");
+        std::array<bool,3> reached{};
+        const std::array<std::array<float,2>,3> original{{{8.31778f,12.91447f},{8.5f,13.5f},{11.3f,13.7f}}};
+        for(int tick=0;tick<110;++tick) {
+            field.update(.075f,{});
+            for(const auto &m:field.movingObjects()) if(m.spawnId==walker) {
+                for(size_t n=0;n<original.size();++n) if(std::hypot(32.f-m.waypointY-original[n][0],m.waypointX-original[n][1])<.001f)
+                    reached[n]=true;
+            }
+        }
+        check(reached[0] && reached[1] && reached[2],"The wildlife route rounds both obstacles through the original region waypoint");
+    }
+    {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int master,int owner,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,32.f-x);
+        };
         check(place(562,1,11.f,9.f) && place(1249,0,10.74726f,10.98253f) &&
               place(1249,0,9.53345f,12.09133f) && place(1365,0,12.5f,12.5f),
               "Place the processing center, two stationary animals and the Eopie");
