@@ -176,6 +176,30 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
               std::hypot(end[0]-10.517654f,end[1]-nativeY(11.685797f))<.001f,
               "The animal reaches the occupied footprint's corner and finishes on its corrected waypoint");
     }
+    {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int master,int owner,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,32.f-x);
+        };
+        check(place(562,1,11.f,9.f) && place(1249,0,10.74726f,10.98253f) &&
+              place(1249,0,9.53345f,12.09133f) && place(1365,0,12.5f,12.5f),
+              "Place the processing center, two stationary animals and the tree");
+        const auto walker=place(1249,0,12.52464f,13.84977f);
+        check(field.queueTacticalMoveForTesting(walker,10.84977f,32.f-10.52464f,.5f),
+              "Order a point move into the occupied tile");
+        bool lastLeg=false;
+        for (int tick=0;tick<110 && !lastLeg;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==walker)
+                lastLeg=std::abs(m.waypointX-10.84977f)<.001f &&
+                        std::abs(32.f-m.waypointY-9.52464f)<.001f;
+        }
+        check(lastLeg,"A ranged point move follows the entry into the occupied hull after its exterior corners");
+    }
     for (bool mirror : {false,true}) {
         auto clearing=scenario;
         clearing.nextUnitId=1;

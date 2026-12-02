@@ -3284,7 +3284,6 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
         if (!action.rangePath) action.localRetryAt=gameTime_+.25f;
         return true;
     }
-    std::vector<LocalPathPoint> route;
     if (occupied) {
         auto path=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr).path;
         if (!path.empty()) {
@@ -3297,43 +3296,48 @@ bool Game::refineWildlifePointPath(Object &object,std::array<float,2> to,const O
     if (occupied && occupied->state==State::Idle) {
         const auto &half=occupied->unit->collisionSize;
         const float cx=mapSize_-occupied->y,cy=occupied->x;
-        const LocalRangeTarget target{{cx-half[1],cy-half[0],cx+half[1],cy+half[0]},action.range};
-        if (localRectContains(target.bounds,goal)) {
+        const LocalPathRect footprint{cx-half[1],cy-half[0],cx+half[1],cy+half[0]};
+        if (localRectContains(footprint,goal)) {
             const auto hulls=local_exterior::buildHulls(bounds,radius);
-            if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull){return localHullContains(hull,start);}))
-                route=localExteriorSearch(start,goal,radius,bounds,hulls,{},&target,&start);
-            if (!route.empty()) action.bypassPeer=occupied->spawnId;
-        }
-    }
-    if (route.empty()) {
-        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
-            const std::array<float,2> waypoint{(*side)[1],mapSize_-(*side)[0]};
-            if (segmentClear(object,object.x,object.y,waypoint[0],waypoint[1]) &&
-                segmentClear(object,waypoint[0],waypoint[1],to[0],to[1])) {
-                for (auto index:mobileObjectIndices_) {
-                    const auto &peer=objects_[index];
-                    if (&peer==&object || !peer.active || peer.hidden || peer.state!=State::Idle ||
-                        isAirUnit(peer)!=isAirUnit(object)) continue;
-                    const float x=mapSize_-peer.y,y=peer.x;
-                    const auto &half=peer.unit->collisionSize;
-                    if (localRectSegmentClear(start,goal,{x-half[1],y-half[0],x+half[1],y+half[0]},radius*.5f))
-                        continue;
-                    object.path={waypoint,to};
-                    action.bypassPeer=peer.spawnId;
+            if (std::none_of(hulls.begin(),hulls.end(),[&](const auto &hull){return localHullContains(hull,start);})) {
+                // The child still targets a point, including reachable entries into the occupied hull.
+                auto point=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr);
+                if (!point.path.empty()) {
+                    object.path=std::move(point.path);
+                    action.rangePath=true;
+                    action.bypassPeer=occupied->spawnId;
                     return true;
                 }
             }
         }
-        // A waypoint in the merged hull is reached by searching back out of it.
-        auto approach=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr).path;
-        if (!approach.empty()) {
-            object.path=std::move(approach);
-            action.rangePath=true;
-            return true;
-        }
-        route=localExteriorPath(start,goal,radius,bounds);
-        if (route.empty()) return false;
     }
+    if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+        const std::array<float,2> waypoint{(*side)[1],mapSize_-(*side)[0]};
+        if (segmentClear(object,object.x,object.y,waypoint[0],waypoint[1]) &&
+            segmentClear(object,waypoint[0],waypoint[1],to[0],to[1])) {
+            for (auto index:mobileObjectIndices_) {
+                const auto &peer=objects_[index];
+                if (&peer==&object || !peer.active || peer.hidden || peer.state!=State::Idle ||
+                    isAirUnit(peer)!=isAirUnit(object)) continue;
+                const float x=mapSize_-peer.y,y=peer.x;
+                const auto &half=peer.unit->collisionSize;
+                if (localRectSegmentClear(start,goal,{x-half[1],y-half[0],x+half[1],y+half[0]},radius*.5f))
+                    continue;
+                object.path={waypoint,to};
+                action.bypassPeer=peer.spawnId;
+                return true;
+            }
+        }
+    }
+    // A waypoint in the merged hull is reached by searching back out of it.
+    auto approach=localContactPath(object,{object.x,object.y},to,nullptr,action.range,{},nullptr).path;
+    if (!approach.empty()) {
+        object.path=std::move(approach);
+        action.rangePath=true;
+        return true;
+    }
+    auto route=localExteriorPath(start,goal,radius,bounds);
+    if (route.empty()) return false;
     std::array<float,2> previous{object.x,object.y};
     for (auto &point:route) {
         point={point[1],mapSize_-point[0]};
