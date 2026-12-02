@@ -599,6 +599,30 @@
         check(closer[1]<rest[1] && std::hypot(closer[0]-rest[0],closer[1]-rest[1])<.04f,
               "A shorter movement step advances a herd that cannot yet reach the depot on its first prediction");
 
+        auto interrupted=treeRoute;
+        interrupted.playerSlotCount=3;
+        interrupted.players[2]=interrupted.players[1];
+        interrupted.players[2].diplomacy.fill(3);
+        interrupted.players[2].diplomacy[3]=0;
+        check(game.initScenario(interrupted,&error),error.c_str());
+        check(game.loadAiSourceForTesting(3,"interrupted-herd","",{},&error),error.c_str());
+        const auto stopped=game.spawnObjectForTesting(0,833,0,80.5f,115.5f);
+        const auto scoutOnPath=game.spawnObjectForTesting(1,550,3,80.5f,114.5f);
+        check(stopped && scoutOnPath && game.spawnObjectForTesting(1,109,3,82,106) &&
+              game.spawnObjectForTesting(0,350,0,82.5f,109.5f),"Place a scout on the first herd route");
+        for (int ms:{150,150,76,75}) game.update(ms*.001f,{});
+        check(game.objectPosition(stopped)==std::array<float,2>{80.5f,115.5f} &&
+              game.objectGraphicForTesting(stopped)==1 && std::abs(game.objectFacing(stopped)+.7674734f)<1e-6f,
+              "The owner's cancelled movement child retains its turn around the scout before taking a step");
+        check(game.moveObjectForTesting(scoutOnPath,77.5f,115.f),"Clear the scout from the replacement route");
+        for (int ms:{75,75,76}) game.update(ms*.001f,{});
+        check(game.objectPosition(stopped)==std::array<float,2>{80.5f,115.5f} &&
+              game.objectGraphicForTesting(stopped)==5 && std::abs(game.objectFacing(stopped)-std::atan2(-4.f,1.f))<1e-6f,
+              "The replacement child faces the clear regional waypoint before displacement");
+        game.update(.075f,{});
+        check(game.objectPosition(stopped)==std::array<float,2>{80.51273345947266f,120.f-4.55093240737915f},
+              "The next owner update integrates the predicted herd heading");
+
         check(game.initScenario(routes,&error),error.c_str());
         check(game.loadAiSourceForTesting(2,"herd-crossing","",{},&error),error.c_str());
         const auto returning=game.spawnObjectForTesting(0,833,0,22.5f,17.5f);

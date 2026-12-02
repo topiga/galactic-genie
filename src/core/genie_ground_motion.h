@@ -25,23 +25,32 @@ struct GenieGroundMotion {
 
     // 4a6350 turns the previous heading by acos of a rounded dot product;
     // 4a3c40 rounds the rotation matrix and normalizes the rotated heading.
-    void advance(float step, float maxTurn) {
-        const float dx=destination[0]-position[0], dy=destination[1]-position[1];
-        const double distance=std::hypot(double(dx),double(dy));
-        if (distance==0 || step<=0) return;
-        const auto wanted=normalized(dx,dy);
+    void turnTowardDestination(float maxTurn) {
+        const auto wanted=normalized(destination[0]-position[0],destination[1]-position[1]);
+        if (wanted==Point{}) return;
         const float dot=float(double(heading[0])*wanted[0]+double(heading[1])*wanted[1]);
         float angle=std::min(maxTurn,float(std::acos(std::clamp(double(dot),-1.,1.))));
         if (double(heading[0])*wanted[1] < double(heading[1])*wanted[0]) angle=-angle;
         const float c=float(std::cos(double(angle))), s=float(std::sin(double(angle)));
         heading=normalized(float(double(heading[0])*c-double(heading[1])*s),
                            float(double(heading[0])*s+double(heading[1])*c));
+    }
+
+    void integrate(float step) {
+        const double distance=std::hypot(double(destination[0]-position[0]),double(destination[1]-position[1]));
+        if (distance==0 || step<=0) return;
         if (step>=distance) {
             position=destination;
         } else {
             for (size_t i=0;i<2;++i)
                 position[i]=float(double(position[i])+float(double(heading[i])*step));
         }
+    }
+
+    void advance(float step,float maxTurn) {
+        if (step<=0.f) return;
+        turnTowardDestination(maxTurn);
+        integrate(step);
     }
 };
 
