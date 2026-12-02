@@ -55,7 +55,9 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
         const bool terminalPointPath=!object.pathGoalId && !object.path.empty() &&
             object.pathIndex+1>=object.path.size() &&
             object.path.back()[0]==action.destinationX && object.path.back()[1]==action.destinationY;
-        if(geniePointPathSpacingArrival(false,terminalPointPath || action.rangePath,0,0,action.range,distance))return 2;
+        // A local bypass still tests the requested spacing while walking toward its first turn.
+        const bool hasPointPath=terminalPointPath || action.rangePath || action.bypassPeer;
+        if(geniePointPathSpacingArrival(false,hasPointPath,0,0,action.range,distance))return 2;
         // A terminal local path has no parent record to resume (4a4460).
         if (action.rangePath && object.state==State::Idle && object.pathIndex>=object.path.size() &&
             !object.path.empty() && object.path.back()==std::array<float,2>{object.x,object.y})
