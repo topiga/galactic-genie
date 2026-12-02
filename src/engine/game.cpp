@@ -4082,6 +4082,12 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
             }
         }
     }
+    // Resume the interrupted regional leg before requesting a fresh route to the resource.
+    if (worker.resourcePreparationState==kGatherReturnApproach && worker.retainedRegionGoals.size()>1) {
+        std::vector<uint32_t> contacts;
+        if (peer) contacts.push_back(uint32_t(peer-objects_.data()));
+        if (refineTargetRegionLeg(worker,*goal,{worker.x,worker.y},contacts)) return true;
+    }
     if (worker.resourcePreparationState==kGatherDeliveryApproach && worker.regionRetryAt>=0.f && worker.path.empty()) {
         auto region=objectRegionWaypoints(worker,*goal,worker.pathGoalClearance,true);
         if (region.size()==2) worker.retainedRegionGoals={region.back()};

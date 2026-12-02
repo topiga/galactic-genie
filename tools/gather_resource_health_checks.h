@@ -1165,6 +1165,42 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         }
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,14,82);
+        place(1,12,11.5f,88.5f);
+        place(1,87,14.5f,89.5f);
+        const auto west=place(0,350,11.5f,93.5f),east=place(0,350,20.5f,85.5f);
+        const auto first=place(1,83,11.5f,92.8f),second=place(1,83,19.75f,85.5f);
+        check(game.issueGatherForTesting(first,west) && game.issueGatherForTesting(second,east),"Prepare the two stumps");
+        for (int i=0;i<800 && (!game.objectFelled(west) || !game.objectFelled(east));++i) game.update(.075f,{});
+        check(game.objectFelled(west) && game.objectFelled(east) &&
+              game.stopUnitForTesting(first) && game.stopUnitForTesting(second) &&
+              game.moveObjectForTesting(first,15,20) && game.moveObjectForTesting(second,15,25),"Clear both approaches");
+        const auto crossing=place(1,83,15.10f,84.79f),returning=place(1,83,21.7538185f,77.778267f);
+        place(0,217,10.5f,92.5f);
+        place(1,833,16.35151f,84.35152f);
+        place(1,833,15.65151f,84.31444f);
+        check(game.setWorkerCargoForTesting(returning,1,3.3f) && game.issueGatherForTesting(returning,west),
+              "Resume timber work with a partial load");
+        for (int tick=0;tick<=281;++tick) {
+            if (tick==162) {
+                const auto p=game.objectPosition(returning);
+                check(game.moveObjectForTesting(crossing,p[0]-.6f,p[1]+.8f) && game.issueGatherForTesting(crossing,east),
+                      "Send another cutter across the returning worker's approach");
+            }
+            game.update(.075f,{});
+        }
+        const auto p=game.objectPosition(returning);
+        check(std::hypot(120.f-p[1]-10.8f,p[0]-87.8f)<.001f,
+              "The yielding cutter resumes its retained region and reaches the western building corner");
+    }
+    {
         auto stockMap=scenario;
         stockMap.map.width=stockMap.map.height=120;
         stockMap.map.tiles.resize(120*120);
