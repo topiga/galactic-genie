@@ -1095,6 +1095,25 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         }
     }
     {
+        auto clearing=scenario;
+        const int size=120;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        check(game.initScenario(clearing,&error),error.c_str());
+        game.spawnObjectForTesting(1,109,1,13.f,size-47.f);
+        const auto builder=game.spawnObjectForTesting(1,293,1,15.6547136f,size-44.8913040f);
+        const auto depot=game.spawnFoundationForTesting(1,562,1,27.f,size-41.f,{builder});
+        check(depot,"Place a Carbon Processing Center over ten tiles from its builder");
+        for (int tick=0;tick<75;++tick) game.update(.075f,{});
+        check(game.objectPosition(builder)==std::array<float,2>{18.5f,size-41.5f},
+              "The builder follows the tile route through its diagonal turn");
+        for (int tick=75;tick<195;++tick) game.update(.075f,{});
+        const auto end=game.objectPosition(builder);
+        check(std::hypot(size-end[1]-41.5f,end[0]-25.699936f)<.0001f &&
+              game.objectGraphicForTesting(builder)==7085 && game.objectHitPoints(depot)==1.f,
+              "The builder reaches the north face before construction begins");
+    }
+    {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto home=game.spawnObjectForTesting(1,109,1,13.f,17.f);
         const auto builder=game.spawnObjectForTesting(1,293,1,14.06242f,14.70434f);

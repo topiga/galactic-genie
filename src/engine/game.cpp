@@ -11136,8 +11136,7 @@ bool Game::refineFoundationRegionLeg(Object &worker) {
     const auto *foundation=findObject(worker.constructionTargetId);
     if (!foundation || goals.empty()) return false;
     const auto goal=goals.front();
-    if (std::hypot(worker.x-goal[0],worker.y-goal[1])>10.f) return false;
-    auto route=localObjectMovePath(worker,{worker.x,worker.y},goal,*foundation,worker.pathGoalClearance,{},true);
+    auto route=targetRegionLeg(worker,{worker.x,worker.y},goal,*foundation,worker.pathGoalClearance);
     if (route.empty()) return false;
     if (goals.size()>1) goals.front()=route.back();
     route.insert(route.end(),goals.begin()+1,goals.end());
@@ -11155,10 +11154,15 @@ bool Game::approachFoundation(Object &worker, const Object &building, float rang
     const float distance=std::hypot(worker.x-building.x,worker.y-building.y);
     if (distance>5.f) {
         auto region=objectRegionWaypoints(worker,building,range);
-        if (region.size()>2) {
-            route=localObjectContactPath(worker,{worker.x,worker.y},region[1],building,range);
-            if (!route.empty() && route.back()==region[1]) {
+        if (region.size()>=2) {
+            const bool longLeg=std::hypot(region[1][0]-worker.x,region[1][1]-worker.y)>10.f;
+            if (longLeg)
+                route=targetRegionLeg(worker,{worker.x,worker.y},region[1],building,range);
+            else if (region.size()>2)
+                route=localObjectContactPath(worker,{worker.x,worker.y},region[1],building,range);
+            if (!route.empty() && (longLeg || route.back()==region[1])) {
                 goals.assign(region.begin()+1,region.end());
+                if (goals.size()>1) goals.front()=route.back();
                 route.insert(route.end(),region.begin()+2,region.end());
             }
         }
