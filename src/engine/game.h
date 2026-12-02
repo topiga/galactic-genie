@@ -1466,6 +1466,7 @@ private:
     LocalPocketSearch searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach = false) const;
     std::unordered_set<int> occupiedPathTiles(const Object &mover) const;
     bool finishBlockedExploreApproach(Object &object);
+    void waitForOccupiedExploreGoal(Object &scout,uint32_t peer);
     void waitForExploreRetry(Object &object);
     bool chooseLocalExploreDestination(Object &object,float commandX,float commandY);
     bool queueAiCivilianExplore(Object &object);

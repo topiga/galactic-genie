@@ -3327,10 +3327,20 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         const auto goal=mover.retainedRegionGoals.front();
         auto boundary=std::find(mover.path.begin()+mover.pathIndex,mover.path.end(),goal);
         if (boundary==mover.path.end() || std::hypot(goal[0]-x,goal[1]-y)>10.f) return false;
-        if (mover.pathIndex+1==mover.path.size() && std::any_of(contacts.begin(),contacts.end(),[&](uint32_t index) {
-            const auto &peer=objects_[index];
-            return std::abs(goal[0]-peer.x)<peer.unit->collisionSize[0] && std::abs(goal[1]-peer.y)<peer.unit->collisionSize[1];
-        })) return false;
+        if (mover.pathIndex+1==mover.path.size()) {
+            const bool finalStep=std::hypot(goal[0]-x,goal[1]-y)<=std::hypot(aheadX-x,aheadY-y);
+            for (auto index:contacts) {
+                const auto &peer=objects_[index];
+                const float dx=std::abs(goal[0]-peer.x),dy=std::abs(goal[1]-peer.y);
+                if (finalStep && dx<peer.unit->collisionSize[0]+mover.unit->collisionSize[0] &&
+                    dy<peer.unit->collisionSize[1]+mover.unit->collisionSize[1]) {
+                    yieldPeers(overlap);
+                    waitForOccupiedExploreGoal(mover,peer.spawnId);
+                    return true;
+                }
+                if (dx<peer.unit->collisionSize[0] && dy<peer.unit->collisionSize[1]) return false;
+            }
+        }
         const LocalPathPoint from{mapSize_-y,x},to{mapSize_-goal[1],goal[0]};
         const auto bounds=localObstacleBounds(mover,localPathTiles(from,to,mapSize_),true,0.f,nullptr,nullptr,contacts);
         std::vector<std::array<float,2>> path;
@@ -14933,6 +14943,14 @@ bool Game::finishBlockedExploreApproach(Object &object) {
     return true;
 }
 
+void Game::waitForOccupiedExploreGoal(Object &scout,uint32_t peer) {
+    scout.explorationPeerRetry=true;
+    scout.waypointBypassPeer=peer;
+    scout.explorationRetriesLeft=9;
+    scout.explorationRetryWait=.25f;
+    scout.pathCreatedAt=gameTime_;
+}
+
 // 4a581b checks the remaining search attempts after a final empty leg.
 void Game::waitForExploreRetry(Object &object) {
     if (object.explorationChild.status==GenieMovementStatus::Completed && finishBlockedExploreApproach(object)) return;
@@ -18805,11 +18823,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                    !localMobileSegmentClear(waypoint,waypoint,{peer->x,peer->y},
                                                             peer->unit->collisionSize[0],o.unit->collisionSize[0])) {
                             // A stopped peer covering the final point gives the short search no usable leg.
-                            o.explorationPeerRetry=true;
-                            o.waypointBypassPeer=peer->spawnId;
-                            o.explorationRetriesLeft=9;
-                            o.explorationRetryWait=.25f;
-                            o.pathCreatedAt=gameTime_;
+                            waitForOccupiedExploreGoal(o,peer->spawnId);
                         }
                     }
                 }

@@ -561,6 +561,31 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(next==route.size(),"An obstructed short leg keeps both forest corners and the remaining coarse turns");
     }
     {
+        auto crossing=scenario;
+        crossing.map.width=crossing.map.height=32;
+        crossing.map.tiles.assign(32*32,{});
+        crossing.units.clear();
+        crossing.nextUnitId=1;
+        swgb::Game field(assets);
+        check(field.initScenario(crossing,&error),error.c_str());
+        const auto scout=field.spawnObjectForTesting(1,550,1,16.f,26.f);
+        const auto worker=field.spawnObjectForTesting(1,83,1,15.6f,11.6f);
+        check(field.issueExploreForTesting(scout,16.f,12.f,true),"Send the scout toward the crossing");
+        for (int step=0;step<63;++step) field.update(.075f,{});
+        check(field.issuePointMoveForTesting(worker,22.f,11.6f),"Move the worker across the scout's final step");
+        for (int step=63;step<=77;++step) field.update(.075f,{});
+        const auto waiting=field.objectPosition(scout);
+        check(waiting!=std::array<float,2>{16.f,12.f} && std::hypot(waiting[0]-16.f,waiting[1]-12.f)<.2f,
+              "The scout reaches the edge of the occupied destination");
+        for (int step=0;step<3;++step) {
+            field.update(.075f,{});
+            check(field.objectPosition(scout)==waiting,"The scout waits for the crossing worker");
+        }
+        for (int step=0;step<15;++step) field.update(.075f,{});
+        check(field.objectPosition(scout)==std::array<float,2>{16.f,12.f},
+              "The scout completes its last step once the goal clears");
+    }
+    {
         swgb::Game boundary(assets);
         check(boundary.initScenario(scenario,&error),error.c_str());
         // Seed 2 forest translated by whole coarse blocks. The requested tile
