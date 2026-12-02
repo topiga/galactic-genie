@@ -3530,6 +3530,16 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                     goal=next;
                 }
             }
+            // The child retries a failed local search after a quarter second.
+            // Reaching this branch requires either a new mobile contact or a pending retry.
+            if (herd && path.empty()) {
+                if (retry) return false;
+                mover.path.clear();
+                mover.pathIndex=0;
+                mover.regionRetryAt=gameTime_+.25f;
+                mover.regionRetriesLeft=9;
+                return true;
+            }
             if (path.empty() && !segmentClear(mover,x,y,goal[0],goal[1],nullptr,targetObject,SegmentBounds::Local)) return false;
         }
         // The short planner rejects an endpoint which gets no closer. A tile
@@ -18789,8 +18799,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         }
         if (herdContact && o.regionRetryAt>=0.f && o.pathIndex>=o.path.size()) {
-            if (gameTime_>=o.regionRetryAt) retryRegion();
-            return false;
+            if (gameTime_<o.regionRetryAt) return false;
+            const bool failedShortSearch=o.path.empty();
+            retryRegion();
+            if (!failedShortSearch || o.pathIndex>=o.path.size()) return false;
         }
         const bool yieldingPrediction=o.waypointYieldTo && gameTime_!=o.waypointYieldAt &&
             o.waypointYieldStage==Object::YieldStage::IntegratePrediction;
@@ -19467,6 +19479,23 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (correctedLeg) o.explorationWaypointSnap=markExplorePoint && !blocker && staticOk;
                 const auto *carcass=o.resourcePreparationState==kCarcassRegionApproach ? findObject(o.pathGoalId) : nullptr;
                 const bool inWorkRange=carcass && objectEdgeDistance(o,*carcass)<=o.pathGoalClearance;
+                // Even a partial short route can end against the depot. The movement
+                // child tests its next sweep before scheduling another regional search.
+                bool partialDepotArrival=false;
+                if (herdContact && o.regionRetryAt>=0.f && o.pathIndex+1==o.path.size() &&
+                    dist>step && dist<=2.f*step) {
+                    const auto *depot=findObject(o.pathGoalId);
+                    const LocalPathPoint next{o.x+dx/dist*step,o.y+dy/dist*step};
+                    if (depot && footprintEntry({mapSize_-o.y,o.x},{mapSize_-next[1],next[0]},
+                                               {mapSize_-depot->y,depot->x},
+                                               {o.unit->collisionSize[1]+depot->unit->collisionSize[1],
+                                                o.unit->collisionSize[0]+depot->unit->collisionSize[0]}) &&
+                        !hasOtherMobileContact(o,next[0],next[1])) {
+                        o.regionRetryAt=-1.f;
+                        partialDepotArrival=true;
+                        setMovementPosition(o,waypoint[0],waypoint[1]);
+                    }
+                }
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
                     o.pathIndex+1==o.path.size() && (dist<=2.f*step || inWorkRange);
                 std::array<float,2> prediction{o.x,o.y}, predictedEnd=prediction;
@@ -19493,7 +19522,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                          o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]}) &&
                     !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
                 const bool gatherArrived=gatherGoal && (nextHitsTarget || objectEdgeDistance(o,*gatherGoal)<=o.pathGoalClearance);
-                if (predictedContact && herdContact && dist>step &&
+                if (predictedContact && herdContact && !partialDepotArrival && dist>step &&
                     admitSharedDepotStep(o,{dx/dist,dy/dist},step)) return false;
                 if (buildingRegion && gatherArrived) {
                     // The movement child reports contact on this frame. Task 101
