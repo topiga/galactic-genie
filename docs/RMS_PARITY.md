@@ -12216,3 +12216,35 @@ resource and statistic updates, including capped payments and tax.
 `seed2-scripted-resignation-2026-12-02` contains the private recordings
 and controls. The independent Windows army census is in
 `seed2-stock-nightArmy474-2026-12-02`.
+
+### Two full Arid skirmishes with the same native revision
+
+On `c334bda`, P3 won both native skirmishes and both canonical Windows
+skirmishes. Seed 2 finished at 59:18.123 on the Mac and 1:05:10.134 on
+Windows. Seed 4 finished at 2:42:53.013 on the Mac and 1:02:23.103 on
+Windows. Both native runs used the original recorded AI work budgets through
+the end of the corresponding Windows game. Seed 4 then used the Mac clock.
+
+On seed 2, native P2 had two workers and two admitted soldiers when the
+shipped personality set goal 1 to 19. An independent native run repeated
+the victory on the same update. In a third run, blocking only P2's scripted
+deletion and resignation actions once it reached 19 kept the match running
+for the entire ten-second observation window. The first 47,378 world/CRT
+pairs were identical. The first difference was the normal victory update.
+
+The independent Windows army census also tracked eleven workers changing
+from P2 to P3 between the 40- and 60-minute samples. Following each
+runtime ID across successive native samples found zero such transfers on
+`c334bda`. Those Windows samples record ownership. They do not identify
+the command or actor that produced each change.
+
+Commit `88c8901` filters already-moving hostile units out of fresh army
+target searches. The underlying movement check was tested with 120 original
+PE admission cases. Commit `f3611bd` adds automatic conversion selection
+for computer-controlled Jedi. The original controller ranks visible eligible
+targets by maximum HP divided by distance, with an extra four tiles in the
+denominator for scouts. There are 376 original selector comparisons and 16
+controller-dispatch cases. In a normal seed 2 match, P3 Jedi 2482 and 2566
+issued their first observed force orders against P2 worker 2531 at 56:19.062.
+See the local research directories `seed2-scripted-resignation-2026-12-02`
+and `seed2-automatic-jedi-2026-12-02` for the recorded comparisons.
