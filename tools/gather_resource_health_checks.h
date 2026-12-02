@@ -946,6 +946,31 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "Delivery follows on the next parent update");
     }
 
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto peer=game.spawnObjectForTesting(1,83,1,6.5f,14.f);
+        const auto depot=game.spawnObjectForTesting(1,109,1,12.f,16.f);
+        const auto tree=game.spawnObjectForTesting(0,349,0,20.5f,16.5f);
+        const auto cutter=game.spawnObjectForTesting(1,83,1,20.f,16.5f);
+        check(peer && depot && game.issueGatherForTesting(cutter,tree),"Assign a cutter across from the depot");
+        for (int i=0;i<200 && !game.objectCarriedAmount(cutter);++i) game.update(.075f,{});
+        check(game.objectCarriedAmount(cutter)>0 && game.setWorkerCargoForTesting(cutter,1,9.89f),
+              "Fill the cutter's last load from the felled tree");
+        const auto initial=game.resource(1,1);
+        for (int i=0;i<300 && (game.resource(1,1)==initial || game.objectPosition(cutter)[0]<17.5f);++i)
+            game.update(.075f,{});
+        const auto from=game.objectPosition(cutter);
+        check(game.resource(1,1)>initial && from[0]>17.5f &&
+              game.moveObjectForTesting(peer,from[0]+.48f,from[1]-.3f) &&
+              game.restoreMovementRouteForTesting(peer,from[0]+.48f,from[1]+1.8f,
+                  {{from[0]+.48f,from[1]+1.8f}}),"Walk a worker across the returning cutter's path");
+        game.update(.075f,{});
+        game.update(.075f,{});
+        const auto bend=game.objectPosition(cutter);
+        check(bend[0]>from[0]+.09f && bend[1]>from[1]+.03f,
+              "The return child turns onto the single-worker tangent on the next step");
+    }
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {

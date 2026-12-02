@@ -15129,9 +15129,19 @@ std::vector<std::array<float,2>> Game::localContactPath(const Object &mover,
     }
     std::vector<LocalPathRect> tileBlocks,expanded;
     const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
+    const size_t firstTerrain=tileBlocks.size();
     for (int row=top;row<=bottom;++row) for (int col=left;col<=right;++col) {
         if (!terrainPassable(mover,row+.5f,mapSize_-col-.5f))
             tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
+    }
+    // 4aa650 tries the tangent around a single admitted obstruction before searching the hull.
+    if (target && excluded==target && !contacts.empty()) {
+        auto bounds=objects;
+        bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
+        if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
+            if (exhausted) *exhausted=false;
+            return {{(*side)[1],mapSize_-(*side)[0]},destination};
+        }
     }
     auto result=localObjectApproachPath(start,goal,{left+radius,top+radius,right+1-radius,bottom+1-radius},
                                         radius,objects,targetBounds,range,tileBlocks,LocalApproachStart::Any,std::move(expanded));
