@@ -11964,3 +11964,23 @@ Local Windows logs for these checks are in
 `arid-seed4-original-2026-12-02/seed4-607-depotqueue-69.log` and
 `seed2-stock-opening327depot-2026-12-02`. Original simulation times are
 independent of how fast the comparison runs on the host.
+
+### Seed 2 opening through 5:45.431
+
+With the Windows AI work budget, all 4,598 consecutive world and CRT random
+state pairs match through 5:45.431. That comparison covers both scouts and
+the opening economy in a single run. It measures the RNG sequence and does
+not establish that every object has identical coordinates at each update.
+
+At 5:24.861, worker 1958 carries carbon home past several workers at the
+Command Center. Clone Campaigns compares a ray's intersection with the
+obstacle edge before it stores the intersection as a float. Rounding sooner
+admits a point just behind the ray's origin. Computing travel costs from the
+stored coordinates also matters for an independent wildlife path at 0:44.228.
+The original x86 search and the native search now agree on all four exit
+chains for the worker. Its route follows the same five waypoints and reaches
+(49.65307, 13.86955) at 5:33.273. The following update is the first measured
+position difference on that delivery leg.
+
+The local reference captures are in `seed2-stock-opening346exits-2026-12-02`
+and `seed2-stock-opening44exits-2026-12-02`.
