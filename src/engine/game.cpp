@@ -3465,7 +3465,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const auto *targetObject=findObject(mover.pathGoalId);
     if (mover.resourcePreparationState==Object::LostTargetMove) {
         const LocalPathPoint goal{mover.targetX,mover.targetY};
-        auto path=localContactPath(mover,{x,y},goal,nullptr,mover.pathGoalClearance,contacts,nullptr);
+        auto path=localContactPath(mover,{x,y},goal,nullptr,mover.pathGoalClearance,contacts,nullptr).path;
         if (path.empty() || (path.size()==1 && path.front()==goal &&
             std::any_of(contacts.begin(),contacts.end(),[&](uint32_t i){return gatherPointOccupied(mover,objects_[i]);}))) {
             mover.path.clear();
@@ -9417,7 +9417,7 @@ void Game::updateGathering(Object &worker, float dt) {
         // The orphaned movement child walks to the stored point with no tracked object.
         std::vector<LocalPathPoint> path;
         if (std::hypot(goal[0]-from[0],goal[1]-from[1])<=10.f)
-            path=localContactPath(worker,from,goal,nullptr,0.f,{},nullptr);
+            path=localContactPath(worker,from,goal,nullptr,0.f,{},nullptr).path;
         if (path.empty() && !findPath(worker,goal[0],goal[1],path)) {
             worker.state=State::Idle;
             worker.moveGoalActive=false;
