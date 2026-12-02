@@ -1179,8 +1179,12 @@ private:
         uint8_t resourcePreparationState = 0;
         double gatherOrderIssuedAt = -1;
         static constexpr uint8_t gatherOrderReleasePending=19;
+        enum LostGatherPhase : uint8_t { LostTargetPending=24, LostTargetMove, LostTargetArrived, LostTargetSearch };
+        bool followingLostGatherTarget() const {
+            return resourcePreparationState>=LostTargetPending && resourcePreparationState<=LostTargetSearch;
+        }
         bool hasEconomicGatherTask() const {
-            return gatherTargetId || dropOffTargetId || resourcePreparationState==gatherOrderReleasePending;
+            return gatherTargetId || dropOffTargetId || resourcePreparationState==gatherOrderReleasePending || followingLostGatherTarget();
         }
         int16_t retainedGatherGraphic = -1;
         std::optional<GenieGroundMotion> fellingMotion;
@@ -1468,6 +1472,7 @@ private:
     void setMovementPosition(Object &mover,float x,float y);
     bool integrateYieldedGatherStep(Object &worker,float dt);
     bool resumeGatherMovement(Object &worker,const Object *peer,float dt);
+    bool gatherPointOccupied(const Object &worker, const Object &peer) const;
     bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true,const Object *admittedPeer=nullptr);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass,float range);
     bool installCarcassRegionLeg(Object &worker,const Object &carcass,

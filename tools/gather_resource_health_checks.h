@@ -65,6 +65,34 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto center=game.spawnObjectForTesting(1,109,1,6,12);
+        const auto source=game.spawnObjectForTesting(1,833,1,14,12);
+        const auto nearby=game.spawnObjectForTesting(1,833,1,14,14);
+        const auto worker=game.spawnObjectForTesting(1,293,1,13.4f,12);
+        check(center && worker && game.damageObjectForTesting(source,100) && game.damageObjectForTesting(nearby,100),
+              "Prepare two carcasses within the worker's search radius");
+        for (int i=0;i<24;++i) game.update(.075f,{});
+        check(game.issueGatherForTesting(worker,source),"Start gathering at the first carcass");
+        for (int i=0;i<30 && !game.objectCarriedAmount(worker);++i) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)>0 && game.setWorkerCargoForTesting(worker,0,9.99f),
+              "Prime the harvest for a return trip from the depot");
+        for (int i=0;i<150 && game.objectCarriedAmount(worker)>0;++i) game.update(.075f,{});
+        for (int i=0;i<30 && game.objectPosition(worker)[0]<9.f;++i) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)==0 && game.aiGatherTargetForTesting(worker)==source &&
+              game.objectPosition(worker)[0]<10.f,"The worker is travelling back to the original carcass");
+        game.setObjectResourceForTesting(source,0);
+        game.update(.075f,{});
+        check(!game.aiGatherTargetForTesting(worker) && game.objectTaskReferencesForTesting(nearby)==0,
+              "Losing the source releases its reference before reserving another carcass");
+        for (int i=0;i<150 && !game.aiGatherTargetForTesting(worker);++i) game.update(.075f,{});
+        const auto arrival=game.objectPosition(worker);
+        check(game.aiGatherTargetForTesting(worker)==nearby && std::hypot(arrival[0]-14.f,arrival[1]-12.f)<.001f,
+              "The gatherer searches for food from the last position of the depleted source");
+        for (int i=0;i<80 && !game.objectCarriedAmount(worker);++i) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)>0,"The replacement gather action harvests the nearby carcass");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,293,1,16.f,16.f);
         const auto animal=game.spawnObjectForTesting(1,833,1,17.8f,16.f);
         check(game.queueAiGatherForTesting(hunter,animal),"Assign livestock within the initial herd range");
