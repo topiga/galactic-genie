@@ -239,6 +239,20 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             if (openEarly && tick==181) check(pose!=held,"The original movement child resumes when space opens");
         }
     }
+    {
+        swgb::Game crossing(assets);
+        check(crossing.initScenario(scenario,&error),error.c_str());
+        const auto scout=crossing.spawnObjectForTesting(1,550,1,24.5f,33.5f);
+        crossing.spawnObjectForTesting(0,833,0,24.5f,36.5f);
+        crossing.spawnObjectForTesting(0,833,0,23.75f,38.49f);
+        crossing.update(.075f,{});
+        check(crossing.issueExploreForTesting(scout,24,38,true),"Start a scout leg past two Banthas");
+        crossing.update(.075f,{});
+        crossing.update(.075f,{});
+        const auto pos=crossing.objectPosition(scout);
+        check(std::hypot(pos[0]-24.547735f,pos[1]-33.675110f)<.0001f,
+              "A Bantha beside the destination leaves the scout free to turn around the one on its path");
+    }
     for (bool stopPeer : {false,true}) {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());

@@ -2915,8 +2915,12 @@ void Game::refineExploreWaypoint(Object &scout) {
     auto &to=scout.path[scout.pathIndex];
     if (std::hypot(to[0]-scout.x,to[1]-scout.y)>10.f) return;
     const auto *peer=unitBlockerAt(scout,to[0],to[1]);
-    // A peer covering the final destination belongs to the movement child's contact/retry logic.
-    if (peer && scout.pathIndex+1==scout.path.size()) return;
+    if (peer && scout.pathIndex+1==scout.path.size()) {
+        // A peer beside the goal matters only when its local bounds intersect the final approach.
+        const auto &half=peer->unit->collisionSize;
+        const LocalPathRect box{peer->x-half[0],peer->y-half[1],peer->x+half[0],peer->y+half[1]};
+        if (!localRectSegmentClear({scout.x,scout.y},to,box,scout.unit->collisionSize[0]*.5f)) return;
+    }
     const bool occupied=peer && peer->state==State::Idle &&
         std::abs(to[0]-peer->x)<peer->unit->collisionSize[0] &&
         std::abs(to[1]-peer->y)<peer->unit->collisionSize[1];
