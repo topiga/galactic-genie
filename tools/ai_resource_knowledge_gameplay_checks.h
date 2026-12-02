@@ -106,5 +106,22 @@ static void aiResourceKnowledgeGameplayChecks(swgb::Assets &assets) {
                            known.at(nearAnimal).second<known.at(farAnimal).second,
                            "A later first sight appends to the food list after the earlier crossing");
     }
+    reset();
+    load("");
+    game.setInitiallyExploredForTesting(false);
+    const auto place=[&](int owner,int master,float x,float y) {
+        return game.spawnObjectForTesting(owner?1:0,master,owner,y,64.f-x);
+    };
+    const auto western=place(0,833,11.5f,28.5f),near=place(0,833,14.5f,30.5f);
+    const auto southern=place(0,833,14.5f,29.5f),far=place(0,833,13.5f,26.5f);
+    check(place(2,293,17.5f,30.5f) && place(2,109,24,32),"Place a worker beside two visible herd animals");
+    game.update(.15f,{});
+    const auto &herd=game.economyForTesting(2).resources[0].records;
+    check(herd.size()==2 && herd[0].id==int32_t(southern) && herd[1].id==int32_t(near),
+          "Visible neutral animals enter the food list in first-sight order");
+    game.update(.15f,{});
+    check(herd.size()==4 && herd[2].id==int32_t(western) && herd[3].id==int32_t(far) &&
+          game.objectPlayer(western)==2 && game.objectPlayer(far)==2,
+          "The same capture update appends the two newly owned animals in recursive transfer order");
     std::puts("PASS: production resource-found discovery, animal exclusion, unknown fog, persistence and SN reevaluation");
 }

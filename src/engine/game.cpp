@@ -2690,8 +2690,15 @@ void Game::captureLivestockHerd(Object &first, int player) {
     }
     std::stable_sort(neutral.begin(), neutral.end(),
                      [&](const Object *a, const Object *b) { return tile(*a) < tile(*b); });
+    std::map<int,std::vector<uint8_t>> regions;
     const auto capture = [&](Object &livestock, bool directCapture) {
         transferObjectPrototype(livestock, player);
+        // 56583b notifies InfoAI before the capture scan recurses to the next animal.
+        auto &ai=aiPlayers_[player];
+        if (ai.loaded) {
+            if (const auto metric=aiResourceObservationMetric(livestock,ai.economy,regions))
+                registerAiResource(livestock,ai.economy,*metric);
+        }
         livestock.herdMove = Object::HerdMove::None;
         livestock.herdActionInstalled = false;
         livestock.pendingHerdOwnerReset = true;
