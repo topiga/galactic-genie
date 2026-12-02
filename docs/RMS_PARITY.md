@@ -11814,3 +11814,17 @@ to 24 consecutive orders. Clean builds of dfa679d and d098380 both match
 the first 12 P2 orders. On order 13 at 68.621 seconds, Clone Campaigns
 chooses (116,80) and native chooses (116,70). P3 matches the first 16 orders
 on both integrated builds.
+
+### Two-AI skirmishes on a common revision
+
+| Arid match | Clone Campaigns | Native 4a0b188 | Native finish difference |
+| --- | --- | --- | --- |
+| Seed 2, session 474 | P3 at 1:05:10.134 | P3 at 1:04:53.019 | 17.115 seconds earlier |
+| Seed 4, session 607 | P3 at 1:02:23.103 | P3 at 1:24:37.720 | 22:14.617 later |
+
+On seed 2, P2's 19th scout order matched at 1:33.253, but P2 captured
+Banthas 2032 and 2033 at 10:20.276. In Clone Campaigns P3 captured both
+at 5:25.311. The first different world/CRT pair occurred at 216.394 seconds
+on seed 2 and at 20.872 seconds on seed 4. On the earlier eb903c7 build,
+P2 won seed 2 and seed 4 was still undecided at the 9:48:02.405 simulation
+limit. Match outcomes remain sensitive to changes in the opening.
