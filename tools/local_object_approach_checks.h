@@ -51,7 +51,7 @@ static void localObjectApproachChecks() {
     }
     {
         const LocalPathPoint start{13.38366f,78.62315f},goal{14.48f,79.60f};
-        const LocalRangeTarget target{{14.13f,79.25f,14.83f,79.95f},.1f};
+        LocalRangeTarget target{{14.13f,79.25f,14.83f,79.95f},.1f};
         const std::vector<LocalPathRect> faces{{13.38f,78.49f,14.18f,79.29f},
             {13.8f,77.8f,15.2f,79.2f},{12.96f,79.11f,14.06f,80.21f}};
         int visits=0;
@@ -61,7 +61,12 @@ static void localObjectApproachChecks() {
         };
         searchLocalPocket(start,goal,{11.2f,76.2f,16.8f,81.8f},.2f,faces,localObstacleHull(faces),
                           true,false,blocked,nullptr,&target);
-        check(visits==64,"A blocked local search expands all 64 nodes after seeding the occupied origin");
+        check(visits==61,"The 62nd visited node is within range of the target");
+        visits=0;
+        target.bounds[0]=14.45f;
+        const auto farther=searchLocalPocket(start,goal,{11.2f,76.2f,16.8f,81.8f},.2f,faces,localObstacleHull(faces),
+                                             true,false,blocked,nullptr,&target);
+        check(visits==64 && farther.partial,"A blocked local search expands all 64 nodes after seeding the occupied origin");
     }
     {
         const LocalPathPoint goal{11.5f,79.5f};
@@ -352,6 +357,27 @@ static void localObjectApproachChecks() {
         forestEdge,{72.5f,59.5f,72.5f,59.5f},0.f,{},LocalApproachStart::Exterior);
     check(scoutRoute.path==std::vector<LocalPathPoint>{{67.25f,56.75f},{72.5f,59.5f}},
           "The scout reaches the open point directly after rounding the forest");
+    {
+        const LocalPathRect depot{45,11,49,15};
+        const std::vector<LocalPathRect> crowd{actor(49.8807144f,12.4580708f,.2f),
+                                               actor(49.3024597f,13.3261738f,.2f)};
+        const std::vector<LocalPathRect> expanded{{49.4807129f,12.0580711f,50.2807159f,12.8580704f},
+                                                   {48.9024582f,12.9261742f,49.7024612f,13.7261734f}};
+        const auto route=localObjectApproachPath({48.5f,8.5f},{49.5f,13.5f},
+            {44.2f,4.2f,53.8f,17.8f},.2f,crowd,depot,0.f,{depot},LocalApproachStart::Any,expanded);
+        check(route.path==std::vector<LocalPathPoint>{{50.2807159f,12.0580711f},
+                  {50.2807159f,12.8580704f},{49.6530724f,14.2181854f},{49.6530724f,13.8695517f}},
+              "A ray starting on a rounded sloping face reaches the far exit toward the depot");
+    }
+    {
+        const std::vector<LocalPathRect> peers{actor(41.4329185f,28.4925079f,.5f),
+                                              actor(40.5f,29.5f,.5f),actor(42.5f,30.5f,.3f)};
+        const auto route=localObjectApproachPath({40.3688240f,28.0795097f},{41.5f,29.5f},
+            {38.5f,26.5f,43.5f,31.5f},.5f,peers,{41.5f,29.5f,41.5f,29.5f},.5f);
+        check(route.path==std::vector<LocalPathPoint>{{40.4329185f,27.4925079f},
+                  {42.4329185f,27.4925079f},{42.4329185f,29.4925079f}},
+              "The animal compares interior travel costs after storing each ray endpoint");
+    }
     const auto blocked = localObjectApproachPath({5,5}, {6,6}, {0,0,10,10}, .2f,
                                                   {{4,4,7,7}}, {5.9f,5.9f,6.1f,6.1f});
     check(blocked.exhausted && blocked.path.empty(), "A fully covered escape ring exhausts the search");

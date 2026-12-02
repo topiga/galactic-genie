@@ -265,6 +265,7 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
                 side = atNear ? nearSides[dir] : farSides[dir];
                 obstacle = int(i);
             }
+            float hullIntercept=0.f;
             if (obstacle < 0) {
                 // A ray escaping the rectangles leaves an exterior path to investigate.
                 if (!buried && !target && !originExits) return {};
@@ -272,22 +273,24 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
                     const auto &a = hull[i], &b = hull[(i + hull.size() - 1) % hull.size()];
                     if (p[other] < std::min(a[other], b[other]) || p[other] > std::max(a[other], b[other]))
                         continue;
-                    float end;
-                    if (a[other] == b[other]) {
+                    // 4a81f0–4a8670 compare the intercept to the ray origin before storing its float coordinate.
+                    double end;
+                    if (std::abs(a[other]-b[other])<1e-7f) {
                         if (std::max(sign * a[axis], sign * b[axis]) < origin) continue;
                         end = std::max(origin, std::min(sign * a[axis], sign * b[axis]));
                     } else
                         end = sign *
-                              (a[axis] + (b[axis] - a[axis]) * (p[other] - a[other]) / (b[other] - a[other]));
+                              (a[axis] + (double(b[axis])-a[axis]) * ((double(p[other])-a[other])/(b[other]-a[other])));
                     if (end < origin || end - origin >= length) continue;
                     length = end - origin;
+                    hullIntercept=float(end);
                     side = int(i);
                 }
             }
             if (!std::isfinite(length)) continue;
             LocalPathPoint next = p;
-            next[axis] = sign * (origin + length);
-            const float cost = node.cost + length, remaining = reverse || originExits ? 0 : distance(next, goal);
+            next[axis] = sign * (obstacle<0 ? hullIntercept : origin+length);
+            const float cost = node.cost + distance(p,next), remaining = reverse || originExits ? 0 : distance(next, goal);
             if (originExits && obstacle<0) {
                 // Step just outside the intersected hull face (4ac408).
                 if (nudgeExit) next[axis]+=sign*.001f;
