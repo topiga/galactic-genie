@@ -33,6 +33,9 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
           "Completed attack is replaced by a movement child retaining its own tree reference");
     for(int phase=0;phase<2;++phase) {
         game.update(.1f,{});
+        if (phase==0)
+            check(std::abs(game.objectAnimationForTesting(worker)[0]-releaseAnimation[0]-.1f)<.00001f,
+                  "An in-range stump advances the existing standing animation when its movement child retires");
         check(game.objectTaskReferencesForTesting(tree)==1 && game.objectCarriedAmount(worker)==0.f,
               "Preparation retires the completed child, then enters work without transferring resources");
     }

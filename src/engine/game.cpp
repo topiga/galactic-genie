@@ -9615,7 +9615,7 @@ void Game::updateGathering(Object &worker, float dt) {
             if (followingResource) {
                 const int travel=objectGraphic(worker,*worker.unit);
                 if (incomingGatherGraphic!=travel) resetObjectGraphicAnimation(worker,travel);
-            } else if (resource->felled && resource->unit->cls==31)
+            } else if (!startingPostFellingMove && resource->felled && resource->unit->cls==31)
                 resetObjectGraphicAnimation(worker,role.unit.standingGraphic[0]);
             return;
         }
