@@ -382,6 +382,39 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
               game.attackTargetForTesting(2)==(hasWorker?1u:0u),
               "Predator renews its idle timer and acquires an eligible worker on expiry");
     }
+    // 40875b sends the predator a moving-target notification on the first
+    // update where either target coordinate differs by more than half a tile.
+    for (int prey : {550,83}) {
+        auto predator=troop; predator.unitId=1251; predator.spawnId=2; predator.player=0;
+        predator.x=10.5f; predator.y=10.5f;
+        auto target=predator; target.unitId=prey; target.spawnId=1; target.player=1; target.x+=2.f;
+        auto contest=scenario; contest.units={predator,target}; contest.nextUnitId=3;
+        check(game.initScenario(contest,&error),error.c_str());
+        const auto start=game.objectPosition(2);
+        for (int step=0;step<110 && !game.attackTargetForTesting(2);++step) game.update(.075f,{});
+        check(game.attackTargetForTesting(2)==1 && game.objectTaskReferencesForTesting(1)==2 &&
+              game.objectPosition(2)==start && game.objectGraphicForTesting(2)==89,
+              "Predator acquisition retains prey for both actions before moving");
+        game.update(.075f,{});
+        check(game.objectPosition(2)==start && game.objectGraphicForTesting(2)==93,
+              "Predator movement child installs its route to the prey on the next update");
+        const auto origin=game.objectPosition(1);
+        game.groupMoveForTesting({1},origin[0]+5.f,origin[1]+3.f);
+        for (int step=0;step<16 && game.objectPosition(1)[0]-origin[0]<=.5f;++step)
+            game.update(.075f,{});
+        check(game.objectPosition(1)[0]-origin[0]>.5f && game.attackTargetForTesting(2)==1,
+              "Pursuit keeps its target through the last update below the movement threshold");
+        const auto before=game.objectPosition(2);
+        game.update(.075f,{});
+        check(before!=game.objectPosition(2) && game.attackTargetForTesting(2)==(prey==550?0u:1u),
+              "Predator finishes the admitted step, releases a moving scout, and pursues a moving worker");
+        if (prey==550) {
+            const auto stopped=game.objectPosition(2);
+            game.update(.075f,{});
+            check(game.objectPosition(2)==stopped && game.objectTaskReferencesForTesting(1)==0 &&
+                  game.objectGraphicForTesting(2)==89,"Abandoned prey releases both references and restores standing art");
+        }
+    }
     for(int prototype:{349,217,66,102,285,833,1365,1129,1249,83,293,550,109}) {
         auto wooded=scenario;
         auto tree=troop;tree.unitId=prototype;tree.player=(prototype==83 || prototype==293 || prototype==550 || prototype==109)?1:0;tree.spawnId=2;

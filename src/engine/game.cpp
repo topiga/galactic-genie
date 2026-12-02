@@ -3648,25 +3648,30 @@ bool Game::refineFellingRegionLeg(Object &worker,const Object &tree) {
     return true;
 }
 
-bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
-    if (!issueMove(worker,animal.x,animal.y) || worker.state!=State::Walk) return false;
-    const std::array<float,2> start{worker.x,worker.y},goal{animal.x,animal.y};
+bool Game::beginTargetApproach(Object &mover,const Object &target,float range) {
+    if (!issueMove(mover,target.x,target.y) || mover.state!=State::Walk) return false;
+    const std::array<float,2> start{mover.x,mover.y},goal{target.x,target.y};
     if (std::hypot(goal[0]-start[0],goal[1]-start[1])<=5.f) {
-        auto route=localObjectMovePath(worker,start,goal,animal,range);
-        if (!route.empty()) worker.path=std::move(route);
+        auto route=localObjectMovePath(mover,start,goal,target,range);
+        if (!route.empty()) mover.path=std::move(route);
     } else {
-        auto region=objectRegionWaypoints(worker,animal,range);
+        auto region=objectRegionWaypoints(mover,target,range);
         if (region.size()>=2) {
             const auto leg=region[1];
-            auto route=localObjectMovePath(worker,start,leg,animal,range);
+            auto route=localObjectMovePath(mover,start,leg,target,range);
             if (!route.empty()) {
                 route.insert(route.end(),region.begin()+2,region.end());
-                worker.path=std::move(route);
+                mover.path=std::move(route);
             }
         }
     }
-    worker.pathGoalId=animal.spawnId;
-    worker.pathGoalClearance=range;
+    mover.pathGoalId=target.spawnId;
+    mover.pathGoalClearance=range;
+    return true;
+}
+
+bool Game::beginLivestockApproach(Object &worker,const Object &animal,float range) {
+    if (!beginTargetApproach(worker,animal,range)) return false;
     if (range>0.f) worker.resourcePreparationState=4;
     return true;
 }
@@ -13600,6 +13605,17 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     }
 
     source.attackShotPending = false;
+    // 5b2a10 admits its attack parent after the actor update. On the next
+    // update child 1 installs a route to the target's current position.
+    if (!source.player && source.unit->cls==5 && source.attackAutomatic) {
+        if (source.state!=State::Walk) {
+            if (beginTargetApproach(source,*target,0.f)) {
+                setTaskReference(source.attackChildReference,target->spawnId);
+                resetObjectGraphicAnimation(source,objectGraphic(source,*source.unit));
+            } else finishAttack(source,false);
+        }
+        return;
+    }
     const float contact = collisionRadius(source) + collisionRadius(*target) + 0.08f;
     float desiredDistance =
         source.attackApproachDistance > 0
@@ -19058,6 +19074,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         }
         const bool tacticalAtStart = o.tacticalMovement.present;
+        bool predatorAcquired = false;
         const auto advanceTactical = [&] {
             const int previousGraphic=objectGraphic(o,*o.unit);
             updateMovement(o);
@@ -19152,6 +19169,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (o.idleAcquisition.advance(delta,actorIdle)) {
                         o.idleAcquisition.renewPredatorThreshold(legacyRandomState_);
                         acquireAutomaticTarget(o,true);
+                        predatorAcquired = o.attackTargetId != 0;
+                        if (predatorAcquired) {
+                            const auto *prey=findObject(o.attackTargetId);
+                            if (prey && !withinInteractionRange(o,*prey,attackRange(o,*prey)))
+                                setTaskReference(o.attackChildReference,o.attackTargetId);
+                        }
                     }
                 } else if (scheduledScan.has_value()) {
                     const bool canScan = actorIdle && !o.attackGroundActive;
@@ -19262,6 +19285,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.attackGroundActive = false;
             o.attackShotPending = false;
         } else if (!o.healTargetId && !o.conversionTargetId) {
+            if (predatorAcquired) return false;
             updateAttack(o, dt, scheduledScan);
         }
         if (!o.active) return false;
@@ -19343,7 +19367,28 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
              o.resourcePreparationState==kCarcassRegionApproach || o.resourcePreparationState==kGatherReturnApproach);
         const int walkingGraphic = (approachingFoundation || herdWalking || gatherWalk) ? objectGraphic(o,*o.unit) : -1;
         const bool neutralPursuit=o.resourcePreparationState==kNeutralLivestockPursuit;
+        const bool predatorPursuit=o.player==0 && o.unit->cls==5 && o.attackAutomatic &&
+            o.attackChildReference && o.state==State::Walk;
+        if (predatorPursuit && o.pathCreatedAt==gameTime_) return false;
         const bool finished = updateMovement(o,livestock!=nullptr || neutralPursuit);
+        if (predatorPursuit) {
+            const Object *target=findObject(o.attackChildReference);
+            // 40875b sends event 508 when the target leaves its half-tile
+            // snapshot. 5b2920 drops class 47 and targets outside sight.
+            if (target && (std::abs(o.targetX-target->x)>.5f || std::abs(o.targetY-target->y)>.5f)) {
+                const bool stop=target->unit->cls==47 || objectEdgeDistance(o,*target)>o.unit->lineOfSight;
+                if (stop) {
+                    finishAttack(o,false);
+                    o.pathGoalId=0;
+                    resetObjectGraphicAnimation(o,objectGraphic(o,*o.unit));
+                    // The owner forwards event 508 through the 5d2fda RNG wrapper.
+                    legacyRandomState_=genieRandomDraw(legacyRandomState_);
+                } else {
+                    o.state=State::Idle;
+                    o.path.clear();
+                }
+            }
+        }
         if (neutralPursuit) {
             const auto *animal=findObject(o.gatherTargetId);
             if (animal && animal->player==o.player) {
