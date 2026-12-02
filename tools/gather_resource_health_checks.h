@@ -251,6 +251,26 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto tree=game.spawnObjectForTesting(0,350,0,10.5f,21.5f);
+        const auto forester=game.spawnObjectForTesting(1,83,1,10.5f,32.f-11.21f);
+        check(game.issueGatherForTesting(forester,tree),"Assign the first worker to fell the tree");
+        for (int tick=0;tick<400 && !game.objectFelled(tree);++tick) game.update(.075f,{});
+        check(game.objectFelled(tree) && game.stopUnitForTesting(forester) && game.moveObjectForTesting(forester,20,20),
+              "Leave a felled tree clear for the next worker");
+        const auto collector=game.spawnObjectForTesting(1,293,1,12.5f,20.5f);
+        check(game.issueGatherForTesting(collector,tree),"Send another worker to the existing stump");
+        for (int tick=0;tick<25;++tick) game.update(.075f,{});
+        const auto arrived=game.objectPosition(collector);
+        check(std::hypot(arrived[0]-11.212035f,32.f-arrived[1]-10.856018f)<.0001f &&
+              game.objectGraphicForTesting(collector)==7277,
+              "The collector walks toward the center and stops beside the stump");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        check(game.objectPosition(collector)==arrived && std::abs(game.objectCarriedAmount(collector)-.02925f)<.00001f,
+              "The collector faces the stump and takes the first carbon on its third update after arrival");
+    }
+
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto spawn=[&](int owner,int master,float x,float y) {
             return game.spawnObjectForTesting(owner?1:0,master,owner,y,32.f-x);
         };

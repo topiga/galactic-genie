@@ -8917,6 +8917,9 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.initialFrame = 0;
         setTaskReference(worker.gatherChildReference,resource->spawnId);
         if (worker.approachRetry > 0.0f) return;
+        if (resource->felled && resource->unit->cls==31 && task && task->actionType==110 &&
+            worker.state!=State::Walk &&
+            beginGatherContactApproach(worker,*resource,kGatherReturnApproach,0.f)) return;
         if (livestockCarcass && task && task->actionType==110 && worker.state!=State::Walk &&
             (beginCarcassRegionApproach(worker,*resource) ||
              beginGatherContactApproach(worker,*resource,kGatherReturnApproach,.1f,false))) return;
