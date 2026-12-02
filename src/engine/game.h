@@ -1107,7 +1107,12 @@ private:
         bool moveGoalActive = false;
         enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot, DepotPrediction };
         HerdMove herdMove = HerdMove::None;
-        std::optional<std::array<float,2>> herdDepotEntry;
+        struct SteeringWaypoint {
+            std::array<float,2> waypoint;
+            std::array<float,2> originalDestination;
+            bool clipped = false;
+        };
+        std::vector<SteeringWaypoint> herdSteering;
         std::optional<std::array<float,2>> herdRegionEndpoint;
         std::optional<GenieGroundMotion> herdDepotMotion;
         std::optional<std::array<float,2>> resumedGatherHeading;

@@ -3499,11 +3499,13 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const auto intermediateHerdGoal=[&] {
         return herd && mover.retainedRegionGoals.size()>1 && mover.retainedRegionGoals[1]!=target;
     };
+    std::vector<Object::SteeringWaypoint> herdSteering;
     LocalPathPoint goal;
     std::vector<LocalPathPoint> path;
     for (;;) {
         goal=mover.retainedRegionGoals.front();
         path.clear();
+        herdSteering.clear();
         if (std::hypot(goal[0]-x,goal[1]-y)>10.f) {
             const std::array<int,2> terminal{int(mapSize_-goal[1]),int(goal[0])};
             path=objectTileTurns(mover,*targetObject,previous,terminal);
@@ -3519,7 +3521,11 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                     path={*side,end};
                 else
                     path=localExteriorPath(start,end,mover.unit->collisionSize[0],bounds);
-                for (auto &point:path) point={point[1],mapSize_-point[0]};
+                for (auto &point:path) {
+                    const LocalPathPoint projected{point[1],mapSize_-point[0]};
+                    if (herd && mapSize_-projected[1]!=point[0]) herdSteering.push_back({projected,point});
+                    point=projected;
+                }
             }
             if (path.empty()) path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
             // A tile search that consists only of the occupied start tile consumes this regional waypoint.
@@ -3571,18 +3577,18 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     }
     if (!partialHerd && (!toFoundation || path.back()!=target)) path.push_back(target);
     if (!toFoundation) {
-        if (herd) mover.herdDepotEntry.reset();
         for (size_t i=0;i<path.size();++i) {
             const auto next=path[i];
             if (auto t=footprintEntry(previous,next,target,half)) {
                 path[i]={previous[0]+*t*(next[0]-previous[0]),previous[1]+*t*(next[1]-previous[1])};
-                if (herd && next==target) mover.herdDepotEntry=path[i];
+                if (herd) herdSteering.push_back({path[i],{mapSize_-next[1],next[0]},true});
                 path.resize(i+1);
                 break;
             }
             previous=next;
         }
     }
+    if (herd) mover.herdSteering=std::move(herdSteering);
     mover.path=std::move(path);
     mover.pathIndex=0;
     mover.targetX=mover.path.back()[0];
@@ -3624,7 +3630,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
     const std::vector<Point> regionGoals(path.begin()+1,path.end());
     // A clear two-node search spends the local slot already charged by the child.
     const bool prepaid=directLocal && animal.herdMove==Object::HerdMove::LocalPath;
-    std::optional<Point> depotEntry;
+    std::vector<Object::SteeringWaypoint> herdSteering;
     auto install=[&](std::vector<Point> route,bool partial) {
         auto &attempts=pathAttemptsLeft_[animal.player];
         if (!attempts && !prepaid) {
@@ -3633,7 +3639,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         }
         if (!issueMove(animal,route.front()[0],route.front()[1]) || animal.state!=State::Walk) return false;
         if (!prepaid) --attempts;
-        animal.herdDepotEntry=depotEntry;
+        animal.herdSteering=std::move(herdSteering);
         animal.retainedRegionGoals=regionGoals;
         animal.path=std::move(route);
         animal.targetX=animal.path.back()[0];
@@ -3673,12 +3679,18 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         const auto bounds=localObstacleBounds(animal,localPathTiles(start,goal,mapSize_),true);
         const float radius=animal.unit->collisionSize[0];
         if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {
-            path.insert(path.begin(),{(*side)[1],mapSize_-(*side)[0]});
+            const Point projected{(*side)[1],mapSize_-(*side)[0]};
+            herdSteering.push_back({projected,*side});
+            path.insert(path.begin(),projected);
         } else if (std::any_of(bounds.begin(),bounds.end(),[&](const auto &box) {
             return !localRectSegmentClear(start,goal,box,radius*.5f);
         })) {
             auto bends=localExteriorPath(start,goal,radius,bounds);
-            for (auto &point:bends) point={point[1],mapSize_-point[0]};
+            for (auto &point:bends) {
+                const Point projected{point[1],mapSize_-point[0]};
+                herdSteering.push_back({projected,point});
+                point=projected;
+            }
             if (bends.empty())
                 bends=localContactPath(animal,{animal.x,animal.y},path.front(),nullptr,0.f,{},nullptr);
             if (bends.empty() || bends.back()!=path.front()) return false;
@@ -3710,6 +3722,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
             });
             if (clearSide==sides->end()) return false;
             previous={(*clearSide)[1],mapSize_-(*clearSide)[0]};
+            herdSteering.push_back({previous,*clearSide});
             path.insert(path.begin()+i,previous);
             treeBypass=true;
             continue;
@@ -3717,7 +3730,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (contact) {
             // Clear short routes and mobile detours belong to the local solver.
             if (shortRange && !treeBypass && !directLocal) return false;
-            if (intended==Point{home.x,home.y}) depotEntry=next;
+            herdSteering.push_back({next,{mapSize_-intended[1],intended[0]},true});
             path[i]=next;
             path.resize(i+1);
             return install(std::move(path),false);
@@ -15476,6 +15489,7 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
     object.explorationContactEnd=0;
     object.explorationPeerRetry = false;
     object.herdRegionEndpoint.reset();
+    object.herdSteering.clear();
     object.retainedRegionGoals.clear();
     object.resumedGatherHeading.reset();
     object.regionStepAdmitted=false;
@@ -19067,8 +19081,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             } else {
                 snapExplorePoint=false;
             }
-            const auto *home = herdContact && o.herdDepotEntry==waypoint && o.pathIndex+1==o.path.size()
-                                 ? findObject(o.pathGoalId) : nullptr;
             auto &groundMotion=herdContact ? o.herdDepotMotion : o.fellingMotion;
             std::optional<GenieGroundMotion> groundStep;
             const auto advanceGround = [&]() {
@@ -19108,7 +19120,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 advanceGround();
             } else if (herdContact) {
                 // Integrate each herd leg in the original axes before correcting to its waypoint.
-                // The terminal prediction keeps steering toward the depot center.
+                // A footprint can end the leg before the original destination used for steering.
                 const bool newLeg=!groundMotion;
                 if (newLeg) {
                     groundMotion.emplace();
@@ -19117,13 +19129,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 if (newLeg || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x)
                     groundMotion->position={mapSize_-o.y,o.x};
-                groundMotion->destination=home ? LocalPathPoint{mapSize_-home->y,home->x} :
-                                                LocalPathPoint{mapSize_-waypoint[1],waypoint[0]};
+                LocalPathPoint originalWaypoint{mapSize_-waypoint[1],waypoint[0]};
+                groundMotion->destination=originalWaypoint;
+                for (const auto &steering:o.herdSteering) {
+                    if (steering.waypoint!=waypoint || (steering.clipped && o.pathIndex+1!=o.path.size())) continue;
+                    groundMotion->destination=steering.originalDestination;
+                    if (!steering.clipped) originalWaypoint=groundMotion->destination;
+                }
                 advanceGround();
                 if (dist<=step || snapExplorePoint) {
                     nextX=waypoint[0];
                     nextY=waypoint[1];
-                    groundStep->position={mapSize_-nextY,nextX};
+                    groundStep->position=originalWaypoint;
                 }
             } else if (o.fellingMotion && (o.resourcePreparationState==kFellingDirectApproach ||
                                          o.resourcePreparationState==kFellingCornerApproach)) {
