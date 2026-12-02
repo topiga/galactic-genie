@@ -3598,7 +3598,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             path=objectTileTurns(mover,*targetObject,previous,terminal);
             if (path.empty()) return false;
         } else {
-            if (mover.resourcePreparationState==kCarcassRegionApproach && goal==target)
+            if (goal==target && (mover.resourcePreparationState==kCarcassRegionApproach ||
+                mover.herdMove==Object::HerdMove::RetryDepot))
                 path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true);
             else if (!toFoundation && (goal==target || herd)) {
                 const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
@@ -4380,6 +4381,8 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
                 animal.pathGoalId=home->spawnId;
                 animal.pathGoalClearance=0.f;
                 animal.retainedRegionGoals={{home->x,home->y}};
+                // issueMove cleared the herd action. Restore it for the object-targeted depot search.
+                animal.herdMove=Phase::RetryDepot;
                 replanRegionLeg(animal,animal.x,animal.y,animal.x,animal.y,RegionReplan::Retry);
                 animal.herdMove=Phase::Following;
                 return true;

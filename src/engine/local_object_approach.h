@@ -136,7 +136,8 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     // When an actor blocks the direct approach to an occupied building tile, the forward
     // search stops at the first hull vertex within the movement child's work range.
     if (!pointTarget && coversGoal(targetBounds) && !covered && !openGoal && !clear(start,goal)) {
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},&target,nullptr,goalExits);
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},&target,nullptr,goalExits,window);
+        if (window && window->clipped) return {};
         if (!route.empty()) return {std::move(route),false};
     }
     if (goalExits.empty()) {

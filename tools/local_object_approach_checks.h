@@ -8,6 +8,23 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint start{106.232124f,83.146713f},goal{106,80};
+        const LocalPathRect depot{104,78,108,82};
+        std::vector<LocalPathRect> crowd{actor(108.372246f,81.392166f,.35f),actor(104.621674f,82.367676f,.35f),
+            actor(105.530441f,82.348938f,.35f),actor(106.469215f,82.347565f,.35f),
+            actor(107.351913f,82.322296f,.35f),actor(108.079781f,82.331307f,.35f)};
+        LocalSearchWindow window{{104.35f,78.35f,108.65f,85.65f},120};
+        localObjectApproachPath(start,goal,window.bounds,.35f,crowd,depot,0.f,{depot},LocalApproachStart::Any,{},&window);
+        crowd.insert(crowd.end(),{actor(103.935959f,82.308975f,.35f),actor(103.985931f,82.858978f,.2f),
+            actor(103.746696f,81.740768f,.2f),actor(103.690109f,80.231026f,.35f),
+            actor(103.666595f,78.195488f,.35f),actor(103.644417f,78.882652f,.35f),actor(103.655136f,79.531029f,.35f)});
+        const auto route=localObjectApproachPath(start,goal,{102.35f,76.35f,110.65f,87.65f},.35f,crowd,depot,0.f,{depot});
+        check(window.clipped && route.path.size()>=3 &&
+              std::hypot(route.path[0][0]-108.77978f,route.path[0][1]-83.03130f)<.00004f &&
+              std::hypot(route.path[1][0]-109.07225f,route.path[1][1]-82.09215f)<.00004f,
+              "The depot search widens when its first exterior turn leaves the local window");
+    }
+    {
         const auto herdApproach=[&](float startY) {
             return localObjectApproachPath({69.5f,startY},{69.5f,16.5f},{67.35f,14.35f,71.65f,19.65f},
                 .35f,{actor(69.4792633f,16.3963528f,.35f)},{67,12,71,16});
