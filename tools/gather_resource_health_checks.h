@@ -543,6 +543,31 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectCarriedAmount(collector)>0.f,"Gathering resumes after the stationary delivery");
     }
 
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto center=game.spawnObjectForTesting(1,109,1,10.f,18.f);
+        const auto carcass=game.spawnObjectForTesting(1,833,1,9.000526f,32.f-11.64745f);
+        const auto carrier=game.spawnObjectForTesting(1,293,1,8.397202f,32.f-11.69888f);
+        check(center && carrier && carcass && game.damageObjectForTesting(carcass,100),"Place a carrier one step from its depot");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(carrier,carcass),"Gather within reach of the return leg");
+        for (int tick=0;tick<30 && !game.objectCarriedAmount(carrier);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(carrier)>0 && game.setWorkerCargoForTesting(carrier,0,9.89f),
+              "Prime the carrier's final harvest");
+        for (int tick=0;tick<4;++tick) game.update(.075f,{});
+        const auto arrived=game.objectPosition(carrier);
+        check(game.objectCarriedAmount(carrier)==0 && game.objectGraphicForTesting(carrier)==10415,
+              "The one-step delivery keeps its carrying sprite on deposit");
+        game.update(.075f,{});
+        check(game.objectPosition(carrier)==arrived && game.objectGraphicForTesting(carrier)==10415,
+              "Installing an already-complete return child preserves the carrying sprite");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(carrier)==7041,"Retiring the return child installs standing");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(carrier)==10424 && game.objectCarriedAmount(carrier)==0,
+              "The worker reinstalls work art before collecting more food");
+    }
+
     auto &accuracy=const_cast<swgb::dat::Unit &>(assets.dat().civs[1].units[218]).accuracyPercent;
     struct RestoreAccuracy { int16_t &value, saved; ~RestoreAccuracy() { value=saved; } } restore{accuracy,accuracy};
     for (const int percent : {0,1,100}) {

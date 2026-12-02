@@ -8839,8 +8839,8 @@ void Game::updateGathering(Object &worker, float dt) {
         return;
     }
     if (worker.resourcePreparationState==kGatherReturnPending) {
-        worker.resourcePreparationState=4;
         if (task && beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange)) return;
+        worker.resourcePreparationState=4;
     }
     const bool followingResource=worker.resourcePreparationState==kCarcassRegionApproach ||
         worker.resourcePreparationState==kGatherReturnApproach;
