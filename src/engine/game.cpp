@@ -19908,10 +19908,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     queueAiMilitaryStop(player,int32_t(o.spawnId));
             }
             if (o.resourcePreparationState==kGatherReissuePending) {
-                if (player && aiPlayers_[size_t(player)].loaded)
+                if (player && aiPlayers_[size_t(player)].loaded) {
+                    // ActorAI releases the failed gather order. The economic AI
+                    // selects the next target and starts a fresh delivery batch.
                     legacyRandomState_=genieRandomDraw(legacyRandomState_);
-                o.retainedGatherGraphic=objectGraphic(o,*o.unit);
-                o.resourcePreparationState=kGatherReturnPending;
+                    setGatherTarget(o,0);
+                    o.resourcePreparationState=0;
+                } else {
+                    o.retainedGatherGraphic=objectGraphic(o,*o.unit);
+                    o.resourcePreparationState=kGatherReturnPending;
+                }
             }
             if (o.volleyExit == Object::VolleyExit::NotifyOwner) {
                 o.volleyExit=Object::VolleyExit::None;

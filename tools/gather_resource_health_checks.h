@@ -661,7 +661,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::hypot(120.f-next[1]-13.78571f,next[0]-78.72402f)<.001f,
               "The gather child follows the new leg on the first update after its partial endpoint");
     }
-    {
+    for (bool computer : {false,true}) {
         auto clearing=scenario;
         clearing.map.width=clearing.map.height=120;
         clearing.map.tiles.resize(120*120);
@@ -693,6 +693,13 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         game.update(.075f,{});
         check(game.objectGraphicForTesting(hunter)!=walking && game.objectCarriedAmount(hunter)==0.f,
               "The gather action releases its movement child after all retries");
+        if (computer) {
+            check(game.loadAiSourceForTesting(1,"gather-retry","(defrule (true) => (disable-self))",{},&error),
+                  error.c_str());
+            for (int tick=0;tick<12 && game.aiGatherTargetForTesting(hunter);++tick) game.update(.075f,{});
+            check(!game.aiGatherTargetForTesting(hunter),"The failed order releases its worker for AI reassignment");
+            continue;
+        }
         for (int tick=0;tick<12 && game.objectCarriedAmount(hunter)==0.f;++tick) game.update(.075f,{});
         check(game.objectPosition(hunter)==held && game.objectCarriedAmount(hunter)>0.f,
               "The reissued order starts gathering in range from the same position");
