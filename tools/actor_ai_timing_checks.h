@@ -182,6 +182,23 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         swgb::Game field(assets);
         std::string error;
         check(field.initScenario(clearing,&error),error.c_str());
+        field.spawnObjectForTesting(1,562,1,11,32.f-9.f);
+        const auto animal=field.spawnObjectForTesting(0,1249,0,10.950451f,32.f-7.652138f);
+        check(field.queueTacticalMoveForTesting(animal,13.5f,32.f-9.5f,.5f),"Start wildlife at the processor's edge");
+        bool tookTangent=false;
+        for (int tick=0;tick<6 && !tookTangent;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==animal)
+                tookTangent=std::hypot(32.f-m.waypointY-7.282379f,m.waypointX-12.244898f)<.001f;
+        }
+        check(tookTangent,"The animal rounds the building corner on the original tangent");
+    }
+    {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
         const auto place=[&](int master,int owner,float x,float y) {
             return field.spawnObjectForTesting(owner,master,owner,y,32.f-x);
         };

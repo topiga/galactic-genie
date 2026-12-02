@@ -15965,9 +15965,27 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
         }
         return true;
     }
+    const bool wildlifePoint=!goalObject && object.player==0 && object.unit->cls==60 &&
+        object.tacticalMovement.present && object.moveBestDistance<=10.f;
+    const bool blockedOrigin=!isAirUnit(object) && !staticPassableAt(object,object.x,object.y);
+    bool wildlifePath=false;
+    if (wildlifePoint && blockedOrigin && object.tacticalMovement.range>0.f) {
+        const auto start=originalObjectPosition(object);
+        const LocalPathPoint goal{mapSize_-targetY,targetX};
+        const auto bounds=localObstacleBounds(object,localPathTiles(start,goal,mapSize_),true);
+        if (const auto side=localSingleObstacleBypass(start,goal,object.unit->collisionSize[0],bounds)) {
+            const LocalPathPoint tangent{(*side)[1],mapSize_-(*side)[0]};
+            if (segmentClear(object,object.x,object.y,tangent[0],tangent[1],nullptr,nullptr,SegmentBounds::Local) &&
+                segmentClear(object,tangent[0],tangent[1],targetX,targetY,nullptr,nullptr,SegmentBounds::Local)) {
+                object.path={tangent,{targetX,targetY}};
+                object.tacticalMovement.rangePath=true;
+                wildlifePath=true;
+            }
+        }
+    }
     // A unit standing inside a footprint (spawned or pushed there) first
     // steps straight out along the shallowest axis, then plans from there.
-    if (!isAirUnit(object) && !staticPassableAt(object, object.x, object.y)) {
+    if (blockedOrigin && !wildlifePath) {
         float bestX = 0, bestY = 0, bestDistance = std::numeric_limits<float>::max();
         const float radius = collisionRadius(object);
         for (uint32_t index : staticObstructionIndices_) {
@@ -16011,9 +16029,7 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     const bool clearPoint=openPoint && segmentClear(object,object.x,object.y,targetX,targetY);
     const bool explorePath=!goalObject && object.explorationChild.present && !isAirUnit(object) &&
         (!clearPoint || object.moveBestDistance>5.f) && installExplorePath(object,targetX,targetY,!openPoint);
-    bool wildlifePath=false;
-    if (!goalObject && object.player==0 && object.unit->cls==60 && object.tacticalMovement.present &&
-        object.moveBestDistance<=10.f) {
+    if (wildlifePoint && !wildlifePath) {
         const auto *occupied=openPoint ? nullptr : staticObjectAtPoint(object,targetX,targetY);
         if (clearPoint || occupied) wildlifePath=refineWildlifePointPath(object,{targetX,targetY},occupied);
         else if (object.tacticalMovement.range>0.f) {
