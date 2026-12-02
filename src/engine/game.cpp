@@ -2404,6 +2404,9 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     object.autoAcquireTime = 0.1f + (spawnId % 8) * 0.05f;
     if (unit->type >= dat::UT_Combatant && genieGenericTroopController(unit->cls))
         object.idleAcquisition.initialize(legacyRandomState_);
+    else if (unit->type==dat::UT_Creatable && unit->cls==50)
+        // 5b45b0 retains the threshold sampled by the base constructor.
+        object.idleAcquisition.threshold=object.idleAcquisition.initializeBase(legacyRandomState_);
     if (unit->type == dat::UT_Building || unit->speed <= 0)
         object.attackMode = AttackMode::StandGround;
     object.initialFrame = initialFrame;

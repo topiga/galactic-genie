@@ -16,6 +16,9 @@
         const auto worker=match.spawnObjectForTesting(1,83,1,23,21);
         const auto knight=match.spawnObjectForTesting(1,115,2,20,20);
         for(auto id:{worker,scout})match.setAttackModeForTesting(id,3);
+        for(int tick=0;tick<26;++tick)match.update(.075f,{});
+        check(!match.conversionTargetForTesting(knight) && !match.attackTargetForTesting(knight),
+              "A newly created Jedi waits for its original idle timer before acquiring a target");
         for(int tick=0;tick<100 && !match.conversionTargetForTesting(knight) &&
             !match.attackTargetForTesting(knight);++tick)match.update(.075f,{});
         if(computer) {
