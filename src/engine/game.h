@@ -1091,6 +1091,7 @@ private:
         bool moveGoalActive = false;
         enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot, DepotPrediction };
         HerdMove herdMove = HerdMove::None;
+        std::optional<std::array<float,2>> resumedGatherHeading;
         std::vector<std::array<float,2>> retainedRegionGoals;
         bool regionStepAdmitted = false;
         float regionRetryAt = -1.f;
@@ -1407,7 +1408,10 @@ private:
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range,bool keepClipped=false);
     std::vector<std::array<float,2>> shortObjectApproachPath(const Object &worker,const Object &target) const;
     bool refineFellingRegionLeg(Object &worker,const Object &tree);
-    bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true);
+    void setMovementPosition(Object &mover,float x,float y);
+    bool integrateYieldedGatherStep(Object &worker,float dt);
+    bool resumeGatherMovement(Object &worker,const Object *peer,float dt);
+    bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true,const Object *admittedPeer=nullptr);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass);
     bool installCarcassRegionLeg(Object &worker,const Object &carcass,
                                 std::vector<std::array<float,2>> goals);

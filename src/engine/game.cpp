@@ -79,6 +79,10 @@ constexpr uint8_t kGatherDeliveryApproach = 14;
 constexpr uint8_t kGatherReturnPending = 15;
 constexpr uint8_t kGatherReturnApproach = 16;
 constexpr uint8_t kFellingLocalApproach = 17;
+
+constexpr bool isGatherTravelPhase(uint8_t phase) {
+    return phase==kGatherDeliveryApproach || phase==kGatherReturnApproach;
+}
 constexpr uint8_t kNeutralLivestockPursuit = 18;
 constexpr uint8_t kPostFellingMovePending = 5;
 constexpr uint8_t kPostFellingStepPending = 8;
@@ -3293,8 +3297,8 @@ bool Game::refineMobileContactLeg(Object &mover,std::array<float,2> from,const O
 
 // After integration 4a5b19 checks the next prediction against actors that moved since planning.
 bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float aheadY,bool retry) {
-    const bool delivery=mover.resourcePreparationState==kGatherDeliveryApproach;
-    if (!delivery && mover.retainedRegionGoals.empty()) return false;
+    const bool gatherTravel=isGatherTravelPhase(mover.resourcePreparationState);
+    if (!gatherTravel && mover.retainedRegionGoals.empty()) return false;
     const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
     std::vector<uint32_t> contacts,overlap;
     for (auto index:mobileObjectIndices_) {
@@ -3346,9 +3350,18 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const bool toFoundation=mover.constructionTargetId && mover.constructionTargetId==mover.pathGoalId;
     const auto *targetObject=findObject(mover.pathGoalId);
     if (!targetObject) return false;
-    if (delivery) {
-        auto path=localObjectContactPath(mover,{x,y},{targetObject->x,targetObject->y},*targetObject,mover.pathGoalClearance,contacts);
-        if (path.empty()) return false;
+    if (gatherTravel) {
+        auto terminal=LocalPathPoint{targetObject->x,targetObject->y};
+        if (!mover.retainedRegionGoals.empty()) terminal=mover.retainedRegionGoals.back();
+        auto path=localObjectContactPath(mover,{x,y},terminal,*targetObject,mover.pathGoalClearance,contacts);
+        if (path.empty()) {
+            // A failed local search can select a reachable regional tile outside the depot.
+            if (mover.resourcePreparationState==kGatherDeliveryApproach && mover.retainedRegionGoals.empty()) {
+                auto region=objectRegionWaypoints(mover,*targetObject,mover.pathGoalClearance,true);
+                if (region.size()==2) mover.retainedRegionGoals={region.back()};
+            }
+            return false;
+        }
         mover.path=std::move(path);
         mover.pathIndex=0;
         mover.pathCreatedAt=gameTime_;
@@ -3590,7 +3603,68 @@ std::vector<std::array<float,2>> Game::shortObjectApproachPath(const Object &wor
     return {};
 }
 
-bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast) {
+void Game::setMovementPosition(Object &mover,float x,float y) {
+    const bool crossedTile=mover.player>0 && !observedTiles_.empty() &&
+        (int(mover.x)!=int(x) || int(mapSize_-mover.y)!=int(mapSize_-y));
+    mover.x=x;
+    mover.y=y;
+    if (crossedTile) observeMovementSight(mover,std::clamp(int(modifiedUnitAttribute(mover,1,mover.unit->lineOfSight)),0,20));
+}
+
+bool Game::integrateYieldedGatherStep(Object &worker,float dt) {
+    if (!worker.regionStepAdmitted) return true;
+    if (worker.pathIndex>=worker.path.size() || worker.lastWaypointMoveAt<=0) return false;
+    const auto point=worker.path[worker.pathIndex];
+    const float dx=point[0]-worker.x,dy=point[1]-worker.y,length=std::hypot(dx,dy);
+    const float step=dt*modifiedUnitAttribute(worker,5,worker.unit->speed);
+    LocalPathPoint heading{std::cos(worker.facing),std::sin(worker.facing)};
+    if (worker.resumedGatherHeading) heading=*worker.resumedGatherHeading;
+    else if (length>0.f) heading={dx/length,dy/length};
+
+    // The delay stops the controller after its already-admitted displacement. A crossed
+    // corner keeps that velocity until the controller can correct the position on resume.
+    worker.explorationWaypointSnap=worker.explorationWaypointSnap || length<=step;
+    if (worker.explorationWaypointSnap) worker.resumedGatherHeading=heading;
+    setMovementPosition(worker,worker.x+heading[0]*step,worker.y+heading[1]*step);
+    worker.lastWaypointMoveAt=gameTime_;
+    return true;
+}
+
+bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
+    const auto *goal=findObject(worker.pathGoalId);
+    if (!goal) return false;
+    if (isGatherTravelPhase(worker.resourcePreparationState) && worker.pathIndex<worker.path.size()) {
+        const float step=dt*modifiedUnitAttribute(worker,5,worker.unit->speed);
+        auto point=worker.path[worker.pathIndex];
+        if (worker.explorationWaypointSnap && (worker.x!=point[0] || worker.y!=point[1])) {
+            setMovementPosition(worker,point[0],point[1]);
+            worker.lastWaypointMoveAt=gameTime_;
+        }
+        if (worker.resumedGatherHeading) {
+            worker.explorationWaypointSnap=false;
+            const auto heading=*worker.resumedGatherHeading;
+            replanRegionLeg(worker,worker.x,worker.y,worker.x+step*heading[0],worker.y+step*heading[1]);
+            return true;
+        }
+        if (worker.regionStepAdmitted) {
+            // Validate the pending step. A clear path retains its creation time and
+            // cursor, so a peer moving later in this update is visible to the next sweep.
+            LocalPathPoint origin{worker.x,worker.y};
+            if (std::hypot(point[0]-origin[0],point[1]-origin[1])<=step && worker.pathIndex+1<worker.path.size()) {
+                origin=point;
+                point=worker.path[worker.pathIndex+1];
+            }
+            const float dx=point[0]-origin[0],dy=point[1]-origin[1],length=std::hypot(dx,dy);
+            if (length>0.f) {
+                if (replanRegionLeg(worker,worker.x,worker.y,origin[0]+step*dx/length,origin[1]+step*dy/length)) return true;
+                if (worker.regionStepAdmitted) return true;
+            }
+        }
+    }
+    return beginGatherContactApproach(worker,*goal,worker.resourcePreparationState,worker.pathGoalClearance,true,peer);
+}
+
+bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast,const Object *admittedPeer) {
     // Child state 3 completes within range before installing the walking graphic (40856b).
     if (objectEdgeDistance(worker,target)<=range) {
         const int installed=objectGraphic(worker,*worker.unit);
@@ -3604,16 +3678,26 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         return true;
     }
     const LocalPathPoint from{worker.x,worker.y},to{target.x,target.y};
+    auto terminal=to;
+    if (phase==kGatherDeliveryApproach) {
+        if (worker.pathGoalId==target.spawnId && worker.state==State::Walk && !worker.retainedRegionGoals.empty())
+            terminal=worker.retainedRegionGoals.back();
+    }
     if (std::hypot(to[0]-from[0],to[1]-from[1])>10.f) return false;
-    auto route=tryFast ? shortObjectApproachPath(worker,target) : std::vector<LocalPathPoint>{};
-    if (route.empty()) route=localObjectContactPath(worker,from,to,target,range);
+    auto route=tryFast && !admittedPeer ? shortObjectApproachPath(worker,target) : std::vector<LocalPathPoint>{};
+    if (route.empty()) {
+        std::vector<uint32_t> contacts;
+        if (admittedPeer) contacts.push_back(uint32_t(admittedPeer-objects_.data()));
+        route=localObjectContactPath(worker,from,terminal,target,range,contacts);
+    }
     if (route.empty()) return false;
     prepareMove(worker,target.x,target.y,&target,range);
+    if (terminal!=to) worker.retainedRegionGoals={terminal};
     worker.path=std::move(route);
     worker.state=State::Walk;
     worker.wander=false;
     worker.animTime=0;
-    worker.regionStepAdmitted=phase==kGatherDeliveryApproach;
+    worker.regionStepAdmitted=isGatherTravelPhase(phase);
     worker.resourcePreparationState=phase;
     return true;
 }
@@ -14892,6 +14976,7 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
     object.explorationContactEnd=0;
     object.explorationPeerRetry = false;
     object.retainedRegionGoals.clear();
+    object.resumedGatherHeading.reset();
     object.regionStepAdmitted=false;
     object.regionRetryAt=-1.f;
     object.herdMove = Object::HerdMove::None;
@@ -18173,11 +18258,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
-        const bool predictRegionContact=herdContact || buildingRegion || o.resourcePreparationState==kGatherDeliveryApproach ||
+        const bool gatherTravel=isGatherTravelPhase(o.resourcePreparationState);
+        const bool predictRegionContact=herdContact || buildingRegion || gatherTravel ||
             (o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty());
-        const bool gatherApproach=o.resourcePreparationState==kFellingLocalApproach ||
-            o.resourcePreparationState==kGatherDeliveryApproach ||
-            o.resourcePreparationState==kGatherReturnApproach;
+        const bool gatherApproach=gatherTravel || o.resourcePreparationState==kFellingLocalApproach;
         const bool gatherContact=buildingRegion || gatherApproach;
         const bool footprintContact=herdContact || o.resourcePreparationState==kCarcassRegionApproach;
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
@@ -18212,7 +18296,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if ((gatherApproach || herdContact || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
             o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
-            if (o.resourcePreparationState==kGatherDeliveryApproach && !o.regionStepAdmitted) return false;
+            if (gatherTravel && integrateYieldedGatherStep(o,dt)) return false;
         }
         if (o.waypointYieldTo && gameTime_ != o.waypointYieldAt) {
             if (o.waypointYieldStage==Object::YieldStage::IntegratePrediction) {
@@ -18221,11 +18305,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (gameTime_<o.waypointResumeAt) return false;
                 const auto *yieldedTo=findObject(o.waypointYieldTo);
                 o.waypointYieldTo=0;
-                if (gatherApproach) {
-                    const Object *goal=findObject(o.pathGoalId);
-                    if (goal && beginGatherContactApproach(o,*goal,o.resourcePreparationState,o.pathGoalClearance))
-                        return false;
-                }
+                if (gatherApproach && resumeGatherMovement(o,yieldedTo,dt)) return false;
                 if (o.tacticalMovement.present && yieldedTo && o.pathIndex<o.path.size()) {
                     const auto end=o.path[o.pathIndex];
                     const float dx=end[0]-o.x,dy=end[1]-o.y,length=std::hypot(dx,dy);
@@ -18391,6 +18471,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const float step = moveSpeed * dt;
             const float scale = dist <= step || dist <= 0.0001f ? 1.0f : step / dist;
             float nextX = o.x + dx * scale, nextY = o.y + dy * scale;
+            if (gatherTravel && o.resumedGatherHeading) {
+                nextX=o.x+(*o.resumedGatherHeading)[0]*step;
+                nextY=o.y+(*o.resumedGatherHeading)[1]*step;
+                o.resumedGatherHeading.reset();
+            }
             // 4a63f0 compares the next prediction from the integrated position.
             // A closer crossing marks a waypoint for correction on the following update.
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
@@ -18748,16 +18833,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
                     }
                 }
-                const bool newRegionPath=predictRegionContact && !(herdContact && o.waypointYieldTo) && !blocker && !snapExplorePoint && dist>step &&
+                const bool newRegionPath=predictRegionContact && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
                     replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y));
-                const auto commitPosition=[&](float x,float y) {
-                    const bool newSightTile=o.player>0 && !observedTiles_.empty() &&
-                        (int(o.x)!=int(x) || int(mapSize_-o.y)!=int(mapSize_-y));
-                    o.x=x;
-                    o.y=y;
-                    if (newSightTile) observeMovementSight(o,std::clamp(int(modifiedUnitAttribute(o,1,o.unit->lineOfSight)),0,20));
-                };
-                commitPosition(nextX,nextY);
+                setMovementPosition(o,nextX,nextY);
                 o.facing = std::atan2(dy, dx);
                 if (newRegionPath) return false;
                 o.blockedTime = std::max(0.0f, o.blockedTime - dt);
@@ -18848,7 +18926,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // A sole target hit after crossing a local turn commits the corrected
                 // waypoint before the movement child reports completion (4a63f0).
                 if (markExplorePoint && ((nextHitsTarget && o.pathIndex+1<o.path.size()) || (gatherEndpoint && gatherArrived)))
-                    commitPosition(waypoint[0],waypoint[1]);
+                    setMovementPosition(o,waypoint[0],waypoint[1]);
                 if (gatherArrived) o.pathIndex=o.path.size()-1;
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&

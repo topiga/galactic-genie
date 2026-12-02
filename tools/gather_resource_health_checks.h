@@ -156,6 +156,13 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         place(0,350,10.5f,10.5f);
         place(1,293,11.015656f,8.791938f);
         place(1,293,11.758646f,8.391891f);
+        const auto timber=place(0,350,8.5f,4.5f), cutter=place(1,83,9.20985f,5.20954f);
+        check(game.issueGatherForTesting(cutter,timber),"Start a carbon delivery across the collectors' route");
+        for (int tick=0;tick<200 && !game.objectCarriedAmount(cutter);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(cutter)>0 && game.moveObjectForTesting(cutter,5.20954f,32.f-9.20985f),
+              "Position the cutter at the harvested tree face");
+        place(1,833,13.50f,7.6057f);
+        place(1,833,14.47927f,7.60365f);
         const auto west=place(1,833,11.679920f,9.949890f);
         const auto east=place(1,833,11.64745f,9.000526f);
         game.damageObjectForTesting(west,100.f);
@@ -168,7 +175,10 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
             game.update(.075f,{});
         check(game.objectCarriedAmount(lead)>0 && game.objectCarriedAmount(peer)>0,"Both collectors start gathering");
         game.setWorkerCargoForTesting(lead,0,9.99f);
-        for (int tick=0;tick<36;++tick) game.update(.075f,{});
+        for (int tick=0;tick<36;++tick) {
+            if (tick==6) game.setWorkerCargoForTesting(cutter,1,9.99f);
+            game.update(.075f,{});
+        }
         game.setWorkerCargoForTesting(peer,0,9.99f);
         for (int tick=0;tick<3;++tick) game.update(.075f,{});
         const auto moving=game.objectPosition(peer);
@@ -181,6 +191,16 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         game.update(.075f,{});
         check(game.objectCarriedAmount(lead)==0.f && game.objectCarriedAmount(peer)==10.f,
               "The leading carrier deposits on the next update");
+        bool carbonDelivered=false;
+        float westmost=32.f;
+        for (int tick=0;tick<160 && game.objectCarriedAmount(peer)>0.f;++tick) {
+            game.update(.075f,{});
+            if (game.objectCarriedAmount(cutter)==0.f) carbonDelivered=true;
+            westmost=std::min(westmost,32.f-game.objectPosition(peer)[1]);
+        }
+        check(carbonDelivered && westmost<9.81f && game.objectCarriedAmount(peer)==0.f &&
+              game.objectPosition(peer)[0]>11.5f,
+              "After yielding, the second collector takes the west route and delivers at the south face");
     }
     check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
