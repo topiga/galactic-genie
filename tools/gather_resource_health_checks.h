@@ -1337,6 +1337,13 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto carcass=place(1,833,67.581024f,11.6350546f);
         check(game.damageObjectForTesting(carcass,100),"Prepare the carcass beyond the regional waypoint");
         place(1,83,66.200012f,16.5f);
+        // A settled herd and the neighboring gatherers occupy the last regional turn.
+        place(1,833,66.684975f,13.035054f);
+        place(1,833,66.650002f,12.335054f);
+        place(1,833,66.304062f,10.636476f);
+        place(1,83,66.193893f,11.253462f);
+        place(1,83,67.794556f,10.827926f);
+        place(1,83,66.996193f,11.785054f);
         const auto hunter=place(1,83,69.39380f,22.70045f);
         game.update(.075f,{});
         check(game.issueGatherForTesting(hunter,carcass),"Route the hunter past the next timber site");
@@ -1346,6 +1353,15 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto pos=game.objectPosition(hunter);
         check(std::hypot(size-pos[1]-66.83699f,pos[0]-16.462313f)<.0001f,
               "The hunter turns around the worker and tree before resuming the same regional waypoint");
+        for (int tick=115;tick<=275;++tick) game.update(.075f,{});
+        const auto turn=game.objectPosition(hunter);
+        check(std::hypot(size-turn[1]-66.596191f,turn[0]-11.785054f)<.0001f,
+              "The hunter commits the admitted corner beside a stationary herd member");
+        for (int tick=276;tick<=289;++tick) game.update(.075f,{});
+        const auto arrival=game.objectPosition(hunter);
+        check(std::hypot(size-arrival[1]-66.931396f,arrival[0]-11.289554f)<.0001f &&
+              game.objectGraphicForTesting(hunter)==7041,
+              "Carcass movement ends in work range before the final route vertex");
     }
     for (float cargo : {0.f,.5f}) {
         check(game.initScenario(scenario,&error),error.c_str());

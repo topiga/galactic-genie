@@ -19785,7 +19785,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool admittedHerdSnap=herdContact && o.regionStepAdmitted &&
                 (atRegionBoundary(waypoint) || o.pathIndex+1<o.path.size() || o.regionRetryAt>=0.f);
             if (herdContact && o.waypointYieldTo && (o.waypointYieldAt==gameTime_ || yieldingPrediction)) snapExplorePoint=false;
-            if (snapExplorePoint && (admittedHerdSnap || gatherContact || (segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]) && !snapBlocked()))) {
+            const bool admittedCarcassSnap=carcassRegion && o.regionStepAdmitted && o.pathIndex+1<o.path.size();
+            if (snapExplorePoint && (admittedHerdSnap || admittedCarcassSnap || gatherContact || (segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]) && !snapBlocked()))) {
                 nextX=waypoint[0];
                 nextY=waypoint[1];
             } else {
@@ -20299,7 +20300,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                 }
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
-                    o.pathIndex+1==o.path.size() && (dist<=2.f*step || inWorkRange);
+                    ((o.pathIndex+1==o.path.size() && dist<=2.f*step) || inWorkRange);
                 std::array<float,2> prediction{o.x,o.y}, predictedEnd=prediction;
                 if (gatherGoal && dist>step) {
                     predictedEnd={o.x+dx/dist*step,o.y+dy/dist*step};
@@ -20352,7 +20353,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (groundMotion) groundMotion->position=originalMotionWaypoints(o).first;
                     setMovementPosition(o,waypoint[0],waypoint[1]);
                 }
-                if (gatherArrived) o.pathIndex=o.path.size()-1;
+                if (gatherArrived || (predictedContact && inWorkRange)) o.pathIndex=o.path.size()-1;
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
