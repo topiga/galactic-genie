@@ -2295,6 +2295,11 @@ void Game::setTaskReference(uint32_t &slot, uint32_t target) {
 
 void Game::setAttackTarget(Object &source, uint32_t target) {
     if (source.attackTargetId != target) {
+        if (auto *old=findObject(source.attackTargetId); old && !old->reportedWorkerAttackers.empty()) {
+            // The released target receives 699 and removes this attacker (42072f).
+            auto &known=old->reportedWorkerAttackers;
+            known.erase(std::remove(known.begin(),known.end(),source.spawnId),known.end());
+        }
         setTaskReference(source.attackChildReference,0);
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
     }
@@ -2377,6 +2382,8 @@ bool Game::transferConvertedObject(Object &object,int player) {
     if(building)while(!object.productionQueue.empty())cancelProductionItem(object,0,false);
     transferObjectPrototype(object, player);
     // Original421f50 discards deferred notifications before the new-owner523 action reset.
+    object.reportedWorkerAttackers.clear();
+    object.pendingWorkerHelp.clear();
     object.huntingAttackers.clear();
     object.pendingHuntHits.clear();
     object.pendingConversionThreats.clear();
@@ -14115,6 +14122,13 @@ void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
     if (source.unit->type == dat::UT_Building) armedBuildingsEngaged_++;
 }
 
+// 5b6f50 compares the target's footprint to the stationary trooper's post.
+bool Game::withinTroopPostRange(const Object &source,const Object &target,float allowance) const {
+    const float distance=float(geniePointFootprintDistance(float(mapSize_)-target.y,target.x,
+        float(mapSize_)-source.homeY,source.homeX,target.unit->collisionSize[1],target.unit->collisionSize[0]));
+    return distance<=double(modifiedUnitAttribute(source,12,source.unit->maxRange))+allowance;
+}
+
 Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,int unitClass) {
     constexpr float cellSize = 4.0f;
     const float radius = automaticAcquisitionRadius(source);
@@ -14203,16 +14217,10 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         }
         if (!scored && distanceSquared > bestDistanceSquared) continue;
         if (scored) {
-            // 5b6f50 uses the target's footprint relative to an idle trooper's post.
             const bool defendingPost = source.attackMode == AttackMode::Defensive && !source.patrolActive &&
                 !source.guardTargetId && !source.followTargetId && !source.marchGroupId;
-            if (!hitAttacker && (defendingPost || source.attackMode == AttackMode::StandGround)) {
-                const float distance = float(geniePointFootprintDistance(
-                    float(mapSize_) - candidate.y, candidate.x, float(mapSize_) - source.homeY, source.homeX,
-                    candidate.unit->collisionSize[1], candidate.unit->collisionSize[0]));
-                const double range = modifiedUnitAttribute(source, 12, source.unit->maxRange);
-                if (distance > range + (defendingPost ? 5. : .5)) continue;
-            }
+            if (!hitAttacker && (defendingPost || source.attackMode==AttackMode::StandGround) &&
+                !withinTroopPostRange(source,candidate,defendingPost ? 5.f : .5f)) continue;
             if (!currentRow && !explicitRow && (source.player<=0 ||
                 visibleTargets_.slot(size_t(source.player-1),candidate.spawnId)==size_t(-1)))continue;
             if (!currentRow && !explicitRow && std::any_of(source.targetExclusions.begin(), source.targetExclusions.end(),
@@ -14440,6 +14448,50 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     if (wasStatic && !object.retainsStaticObstruction()) rebuildAdjacency();
 }
 
+// A hit worker asks nearby idle troops on its side to attack the hitter (41e820).
+void Game::requestWorkerHelp(Object &worker,Object &attacker) {
+    auto &known=worker.reportedWorkerAttackers;
+    if (std::find(known.begin(),known.end(),attacker.spawnId)!=known.end()) return;
+    known.push_back(attacker.spawnId);
+    if (worker.attackTargetId==attacker.spawnId || worker.gatherTargetId==attacker.spawnId ||
+        attacker.unit->cls==60 || attacker.unit->id==696 || attacker.unit->id==1465) return;
+
+    static constexpr int classes[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,23,24,25,27,
+        29,30,31,32,33,34,35,36,37,38,39,40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,
+        59,63,64,62,61,60}; // 5b2b5b worker sight list
+    std::array<uint8_t,17> partitions{};
+    const auto &player=players_[size_t(worker.player-1)];
+    for (size_t owner=0;owner<partitions.size();++owner)
+        partitions[owner]=genieDiplomacyPartition(worker.player,int(owner),
+            owner<player.diplomacy.size()?player.diplomacy[owner]:3);
+    const auto groups=visibleTargets_.query(size_t(worker.player-1),int(mapSize_-worker.y),int(worker.x),
+        genieTargetQueryRadius(unitSearchRadius(worker),modifiedUnitAttribute(worker,1,worker.unit->lineOfSight)),
+        classes,partitions);
+    legacyRandomState_=genieRandomDraw(legacyRandomState_); // worker sight query 419ee0
+
+    for (int partition : {1,2}) for (const auto &row:groups[size_t(partition)]) {
+        auto *guard=findObject(row.id);
+        if (!guard || !guard->active || guard->hidden || guard->garrisonedInId>=0 ||
+            !genieGenericTroopController(guard->unit->cls) ||
+            !canAttackTarget(*guard,attacker) || !isEnemy(*guard,attacker) ||
+            !combatTargetVisible(*guard,attacker) || guard->attackMode==AttackMode::Passive ||
+            guard->state!=State::Idle || guard->attackTargetId || guard->moveGoalActive ||
+            guard->pointMovement.present || guard->tacticalMovement.present || guard->exploration ||
+            guard->garrisonTargetId || guard->guardTargetId || guard->followTargetId ||
+            guard->patrolActive || guard->healTargetId || guard->conversionTargetId || guard->attackGroundActive)
+            continue;
+        const auto &diplomacy=players_[size_t(guard->player-1)].diplomacy;
+        if (partition==2 && diplomacy[size_t(worker.player)]!=0) continue;
+        const float distance=genieTargetDistance(float(mapSize_)-worker.y,worker.x,worker.unit->collisionSize[0],
+            worker.unit->collisionSize[1],float(mapSize_)-guard->y,guard->x,guard->unit->collisionSize[0],guard->unit->collisionSize[1]);
+        if (distance>3.f) continue;
+        if ((guard->attackMode==AttackMode::StandGround || guard->attackMode==AttackMode::Defensive) &&
+            !withinTroopPostRange(*guard,attacker,guard->attackMode==AttackMode::Defensive ? 5.f : .5f)) continue;
+        if (!canReachAttackRange(*guard,attacker)) continue;
+        issueAttack(*guard,attacker,std::atan2(guard->y-attacker.y,guard->x-attacker.x),true);
+    }
+}
+
 void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket) {
     if (!object.active) return;
     const bool foodAnimal = object.unit->cls == 1 || object.unit->cls == 4;
@@ -14506,8 +14558,13 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     // ordinary enemy fire, 5b3658/5b372d saves the current order and flees.
     const bool workerHit = attacker && object.player>0 && isWorker(object);
     const bool computerWorker = workerHit && !players_[size_t(object.player-1)].human;
-    const bool enemyHit = workerHit && attacker->player>0 && isEnemy(object,*attacker) &&
-                          attacker->unit->cls!=47;
+    const bool ownedEnemyHit = workerHit && attacker->player>0 && isEnemy(object,*attacker);
+    const bool enemyHit = ownedEnemyHit && attacker->unit->cls!=47;
+    if (ownedEnemyHit && !computerWorker &&
+        std::find(object.pendingWorkerHelp.begin(),object.pendingWorkerHelp.end(),attacker->spawnId)==object.pendingWorkerHelp.end()) {
+        object.pendingWorkerHelp.push_back(attacker->spawnId);
+        wakeObject(object);
+    }
     // The verified human cases are idle and resource gathering. Leave active
     // directed orders to their own controllers, including explicit attacks.
     const bool workerEscapes = enemyHit && !computerWorker && !object.attackTargetId &&
@@ -21861,6 +21918,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
+        if (!o.pendingWorkerHelp.empty()) {
+            for (const auto id:o.pendingWorkerHelp) {
+                auto *attacker=findObject(id);
+                if (attacker && attacker->active) requestWorkerHelp(o,*attacker);
+            }
+            o.pendingWorkerHelp.clear();
+        }
         if(!o.escapeThreats.empty()) {
             fleePendingThreats(o);
             return false;

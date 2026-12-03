@@ -1123,6 +1123,7 @@ private:
         uint32_t conversionTargetId = 0;
         std::vector<uint32_t> pendingConversionThreats;
         std::vector<uint32_t> escapeThreats;
+        std::vector<uint32_t> pendingWorkerHelp, reportedWorkerAttackers;
         bool escapingWithWork = false;
         float conversionCharge = 100;
         float conversionRange = 0;
@@ -1495,6 +1496,7 @@ private:
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);
     void fleePendingThreats(Object &actor);
+    void requestWorkerHelp(Object &worker,Object &attacker);
     bool advanceHerdMovement(Object &animal, float dt);
     static float objectEdgeDistance(const Object &a,const Object &b);
     std::vector<std::array<float,2>> localObjectMovePath(const Object &worker,
@@ -1939,6 +1941,7 @@ private:
                      bool automatic = false,
                      float approachDistance = 0);
     void acquireAutomaticTarget(Object &source,bool predatorSearch=false);
+    bool withinTroopPostRange(const Object &source,const Object &target,float allowance) const;
     Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr,int unitClass=-1);
     bool combatTargetVisible(const Object &source,const Object &target) const;
     void finishAttack(Object &source, bool returnToPost);
