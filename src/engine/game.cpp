@@ -3165,6 +3165,18 @@ bool Game::findLocalExplorePath(const Object &scout,float targetX,float targetY,
         const int left=std::max(0,std::min(sx,gx)-pad), right=std::min(mapSize_-1,std::max(sx,gx)+pad);
         const int top=std::max(0,std::min(sy,gy)-pad), bottom=std::min(mapSize_-1,std::max(sy,gy)+pad);
         if (pad>2 && (right-left)*(bottom-top)>100) return false;
+        const int widerWidth=std::min(mapSize_-1,right+2)-std::max(0,left-2);
+        const int widerHeight=std::min(mapSize_-1,bottom+2)-std::max(0,top-2);
+        if (pad==2 && widerWidth*widerHeight>100) {
+            // A clipped hull exit requires a wider short search (4a9880).
+            const float radius=scout.unit->collisionSize[0];
+            const LocalPathPoint start{mapSize_-scout.y,scout.x},goal{mapSize_-targetY,targetX};
+            LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
+            const auto objects=localObstacleBounds(scout,{left,top,right,bottom},true);
+            localObjectApproachPath(start,goal,window.bounds,radius,objects,{goal[0],goal[1],goal[0],goal[1]},0.f,
+                                    {},LocalApproachStart::Any,{},&window);
+            if (window.clipped) return false;
+        }
         const TileBounds bounds{top,mapSize_-1-right,bottom,mapSize_-1-left};
         if (findPath(scout,targetX,targetY,path,nullptr,0,true,&bounds)) {
             if (!searchExplorePocket(scout,targetX,targetY).exhausted) return true;

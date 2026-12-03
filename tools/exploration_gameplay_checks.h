@@ -871,6 +871,25 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     {
         swgb::Game forest(assets);
         check(forest.initScenario(scenario,&error),error.c_str());
+        constexpr std::string_view trees[]{"###...","##....","###...","###...","#####.","...###","....#."};
+        for (size_t y=0;y<std::size(trees);++y) for (size_t x=0;x<trees[y].size();++x)
+            if (trees[y][x]=='#') forest.spawnObjectForTesting(0,217,0,7.5f+y,55.5f-x);
+        const auto scout=forest.spawnObjectForTesting(1,550,1,13.f,54.f);
+        check(forest.issueExploreForTesting(scout,9.f,51.f,true),"Scout accepts a short order across the forest hull");
+        forest.update(.075f,{});
+        forest.update(.075f,{});
+        const auto first=forest.objectPosition(scout);
+        check(std::hypot(first[0]-13.12834f,first[1]-53.87166f)<.00001f,
+              "A capped forest search starts toward the first tile waypoint");
+        for (int tick=0;tick<80 && forest.explorationChildStatusForTesting(scout)==0;++tick)
+            forest.update(.075f,{});
+        check(forest.explorationChildStatusForTesting(scout)==1 &&
+              forest.objectPosition(scout)==std::array<float,2>{9.5f,50.5f},
+              "The capped search completes exploration at the tile center");
+    }
+    {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
         forest.spawnObjectForTesting(0,217,0,36.5f,33.5f);
         forest.spawnObjectForTesting(0,217,0,36.5f,34.5f);
         const auto scout=forest.spawnObjectForTesting(1,550,1,36.5f,32.5f);
