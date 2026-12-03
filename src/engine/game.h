@@ -1339,6 +1339,9 @@ private:
         const dat::Unit *unit = nullptr;
         int player = 0;
         float x = 0, y = 0, z = 0;
+        std::array<float,3> launchDirection{};
+        float distanceLeft=0,maximumTravel=0,travelled=0;
+        float arcVelocity=0,arcAcceleration=0;
         float targetZ = 0;
         float facing = 0;
         float animTime = 0;
@@ -1902,6 +1905,7 @@ private:
     const dat::Unit *projectileUnitForTarget(
         const Object &source, const Object &target) const;
     void launchProjectile(const Object &source, const Object &target, float damage);
+    bool advanceTargetedProjectile(Projectile &shot,const Object *target,float dt,bool &hit);
     void launchGroundProjectile(
         const Object &source,
         float targetX, float targetY);

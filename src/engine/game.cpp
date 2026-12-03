@@ -14040,18 +14040,30 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
         return;
     }
 
-    const float forward = std::max(0.1f, source.unit->graphicDisplacement[1]);
-    const float side = source.unit->graphicDisplacement[0];
+    const float forward=source.unit->graphicDisplacement[1],side=source.unit->graphicDisplacement[0];
     Projectile projectile;
-    projectile.unit = projectileUnit;
-    projectile.player = source.player;
-    projectile.x = source.x + std::cos(source.facing) * forward -
-                   std::sin(source.facing) * side;
-    projectile.y = source.y + std::sin(source.facing) * forward +
-                   std::cos(source.facing) * side;
-    projectile.z = std::max(0.0f, source.unit->graphicDisplacement[2]);
-    projectile.targetZ =
-        std::max(0.2f, std::min(1.5f, target.unit->outlineSize[2] * 0.5f));
+    projectile.unit=projectileUnit;
+    projectile.player=source.player;
+    projectile.x=source.x+std::cos(source.facing)*forward-std::sin(source.facing)*side;
+    projectile.y=source.y+std::sin(source.facing)*forward+std::cos(source.facing)*side;
+    projectile.z=elevationAt(source.x,source.y)+source.heightAboveGround+source.unit->graphicDisplacement[2];
+    projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+target.unit->collisionSize[2]/3.f;
+    const float dx=target.x-projectile.x,dy=target.y-projectile.y,dz=projectile.targetZ-projectile.z;
+    const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
+    projectile.distanceLeft=distance;
+    projectile.maximumTravel=attackRange(source,target)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+2.f;
+    if (projectileUnit->projectileType==3) {
+        projectile.launchDirection={dx,dy,dz};
+    } else if (distance>0) {
+        projectile.launchDirection={dx/distance,dy/distance,dz/distance};
+    }
+    const float arc=projectileUnit->projectileArc;
+    if (arc!=0 && distance>0 && projectileUnit->speed>0) {
+        const float halfTime=.5f*distance/projectileUnit->speed;
+        const float scaled=arc>0?-distance*arc:arc*distance*distance;
+        projectile.arcAcceleration=2.f*scaled/(halfTime*halfTime);
+        projectile.arcVelocity=-projectile.arcAcceleration*halfTime;
+    }
     projectile.facing = source.facing;
     projectile.targetId = target.spawnId;
     projectile.sourceId = source.spawnId;
@@ -14287,35 +14299,70 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
     playWorldUnitSound(source, graphicSound(projectileUnit->standingGraphic[0]));
 }
 
+// Action 8, 407840. Type zero retains the launch direction even when the
+// target moves or is removed. Type one updates its direction from a live target.
+bool Game::advanceTargetedProjectile(Projectile &shot,const Object *target,float dt,bool &hit) {
+    auto direction=shot.launchDirection;
+    const int type=shot.unit->projectileType;
+    const float step=type==3?1.f:dt*shot.unit->speed;
+    if (type==1 && target) {
+        direction={target->x-shot.x,target->y-shot.y,
+                   elevationAt(target->x,target->y)+target->heightAboveGround+target->unit->collisionSize[2]/3.f-shot.z};
+        shot.distanceLeft=std::sqrt(direction[0]*direction[0]+direction[1]*direction[1]+direction[2]*direction[2]);
+        if (shot.distanceLeft>0) for (float &component:direction) component/=shot.distanceLeft;
+    }
+    const float oldX=shot.x,oldY=shot.y;
+    shot.x+=step*direction[0];
+    shot.y+=step*direction[1];
+    shot.z+=step*direction[2]+dt*(shot.arcVelocity+.5f*dt*shot.arcAcceleration);
+    shot.arcVelocity+=dt*shot.arcAcceleration;
+    shot.facing=std::atan2(direction[1],direction[0]);
+    shot.travelled+=step;
+    shot.distanceLeft-=step;
+    hit=type==3 && target;
+    if (target && type!=3) {
+        const float z=elevationAt(target->x,target->y)+target->heightAboveGround;
+        const auto &body=target->unit->collisionSize,&bolt=shot.unit->collisionSize;
+        hit=z-shot.z>=-body[2] && z-shot.z<=bolt[2] &&
+            sweptFootprint(oldX,oldY,shot.x,shot.y,target->x,target->y,body[0]+bolt[0],body[1]+bolt[1],true);
+    }
+    if (hit || type==3 || shot.x<0 || shot.y<0 || shot.x>=mapSize_ || shot.y>=mapSize_) return true;
+    const float ground=elevationAt(shot.x,shot.y);
+    if (shot.z<=ground) {
+        shot.z=ground;
+        // 408026 admits an intended target whose footprint overlaps the
+        // ground impact even when its height excluded it from the sweep.
+        if (target) hit=std::abs(shot.x-target->x)<target->unit->collisionSize[0]+shot.unit->collisionSize[0] &&
+                        std::abs(shot.y-target->y)<target->unit->collisionSize[1]+shot.unit->collisionSize[1];
+        return true;
+    }
+    return type==1?shot.travelled>=shot.unit->maxRange:
+                   shot.travelled>=shot.maximumTravel && shot.distanceLeft < -2.f;
+}
+
 void Game::updateProjectiles(float dt) {
     size_t index = 0;
     while (index < projectiles_.size()) {
         Projectile &projectile = projectiles_[index];
         Object *target = findObject(projectile.targetId);
-        if ((!target || !target->active) &&
-            !projectile.groundAimed) {
-            projectiles_[index] = projectiles_.back();
-            projectiles_.pop_back();
+        if (target && !target->active) target=nullptr;
+        const bool targeted=!projectile.groundAimed;
+        bool sweptTarget=false;
+        if (targeted && !advanceTargetedProjectile(projectile,target,dt,sweptTarget)) {
+            projectile.animTime+=dt;
+            ++index;
             continue;
         }
-
-        const float destX =
-            projectile.groundAimed
-                ? projectile.aimX
-                : target->x;
-        const float destY =
-            projectile.groundAimed
-                ? projectile.aimY
-                : target->y;
+        const float destX=targeted?projectile.x:projectile.aimX;
+        const float destY=targeted?projectile.y:projectile.aimY;
         const float dx = destX - projectile.x;
         const float dy = destY - projectile.y;
         const float dz = projectile.targetZ - projectile.z;
         const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
         const float step = std::max(0.1f, projectile.unit->speed) * dt;
         projectile.animTime += dt;
-        if (distance <= step || distance <= 0.0001f) {
+        if (targeted || distance <= step || distance <= 0.0001f) {
             const float damage = projectile.damage;
-            const bool groundAimed = projectile.groundAimed;
             const float hitX =
                 target ? destX - target->x : 0.0f;
             const float hitY =
@@ -14331,9 +14378,7 @@ void Game::updateProjectiles(float dt) {
                     : 0.0f;
             const bool struckTarget =
                 target &&
-                (!groundAimed ||
-                 hitX * hitX + hitY * hitY <=
-                     reach * reach);
+                (targeted?sweptTarget:hitX*hitX+hitY*hitY<=reach*reach);
             if (struckTarget)
                 damageObject(*target, damage, landed.sourceId);
             // Impact: the projectile's dying graphic is its hit effect (the
@@ -22831,7 +22876,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             float sx, sy;
             toScreen(x, y, sx, sy);
             sy -= elevationAt(x, y) * assets_.dat().terrainBlock.elevHeight +
-                  projectile.z * kTileHalfH;
+                  (projectile.groundAimed?projectile.z:projectile.z-elevationAt(x,y))*kTileHalfH;
             sx -= ox;
             sy -= oy;
             if (sx < -100 || sx > viewW + 100 || sy < -100 || sy > viewH + 100)

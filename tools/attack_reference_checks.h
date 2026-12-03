@@ -54,13 +54,13 @@ static void attackReferenceChecks(swgb::Assets &assets) {
     game.update(.1f,{});
     check(game.objectTaskReferencesForTesting(pursued)==2,"Retried pursuit acquires its replacement child");
     const float arrivalHealth=game.objectHitPoints(pursued);
-    const size_t arrivalProjectiles=game.projectileCountForTesting();
+    const size_t launchesBeforeArrival=game.projectilesLaunchedForTesting();
     game.moveObjectForTesting(automatic,34.5f,40.5f);game.update(.1f,{});
-    check(game.objectHitPoints(pursued)==arrivalHealth && game.projectileCountForTesting()<=arrivalProjectiles,
+    check(game.objectHitPoints(pursued)==arrivalHealth && game.projectilesLaunchedForTesting()==launchesBeforeArrival,
           "Movement-child retirement cannot damage or launch a projectile in its arrival update");
     check(game.objectTaskReferencesForTesting(pursued)==1,"Reaching firing range releases movement child before attack work");
     game.update(.1f,{});
-    check(game.objectHitPoints(pursued)<arrivalHealth || game.projectileCountForTesting()>arrivalProjectiles,
+    check(game.projectilesLaunchedForTesting()==launchesBeforeArrival+1,
           "Ready zero-delay attack releases on a later update, not the child-completion update");
     game.moveObjectForTesting(automatic,27.f,40.5f);
     check(game.issueAttackForTesting(automatic,pursued),"Restart distant visible pursuit");

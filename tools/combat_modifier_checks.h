@@ -55,6 +55,27 @@ static void combatModifierChecks(swgb::Assets &assets) {
                     duel.update(.075f,{});
                 check(duel.objectHitPoints(3)==health-expected,
                       "An original turret shot preserves uphill and downhill fractional hit points");
+                if (profile==-1 && !reverse) {
+                    // Genuine type-zero turret, type-one tracking and type-three instant shots.
+                    // Allied actors keep their automatic controllers from firing a second bolt.
+                    scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=0;
+                    for (int projectileId : {511,1192,478,16}) {
+                        check(duel.initScenario(scene,&error),error.c_str());
+                        auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        const auto saved=turret.projectileUnitId;
+                        turret.projectileUnitId=projectileId;
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        turret.projectileUnitId=saved;
+                        check(duel.projectileCountForTesting()==1 &&
+                              duel.moveObjectForTesting(3,10.5f,14.5f),
+                              "An airborne projectile has a laterally moving target");
+                        for (int tick=0;tick<55 && duel.projectileCountForTesting();++tick)
+                            duel.update(.075f,{});
+                        const float expectedHealth=projectileId==1192 || projectileId==478?34.f:40.f;
+                        check(!duel.projectileCountForTesting() && duel.objectHitPoints(3)==expectedHealth,
+                              "A fixed bolt misses the sidestep; tracking and instant projectiles hit");
+                    }
+                }
             }
         }
     }
