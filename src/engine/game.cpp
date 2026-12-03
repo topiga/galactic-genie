@@ -1535,8 +1535,11 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         if(rmsCompletionOrder && unit->type==dat::UT_Building && !hidden)
             refreshAutomaticTechnologies(source.player);
     }
-    for (Object &object : objects_)
+    for (Object &object : objects_) {
         configureGate(object);
+        if (object.unit->cls==28 && object.garrisonedInId>=0)
+            if (auto *host=findObject(uint32_t(object.garrisonedInId))) recordStoredHolocron(*host,1);
+    }
     for (const ScenarioTrigger &trigger : triggers_)
         for (const ScenarioEffect &effect : trigger.effects)
             if (effect.type == 6 || effect.type == 7)
@@ -2340,6 +2343,10 @@ void Game::setObjectOwner(Object &object, int player) {
     if (object.gate) pathGridCache_.clear();
     const size_t index = size_t(&object - objects_.data());
     unregisterObjectUpdate(object);
+    if (object.storedHolocrons) {
+        if (object.player>0) addResource(object.player,7,-object.storedHolocrons);
+        if (player>0) addResource(player,7,object.storedHolocrons);
+    }
     object.player = player;
     registerObjectUpdate(index);
     registerAiOwnedObject(object);
@@ -11251,6 +11258,7 @@ void Game::updateGarrisoning(int player) {
         unit.garrisonedInId =
             (int32_t)building->spawnId;
         unit.garrisonAdmission=nextGarrisonAdmission_++;
+        if (unit.unit->cls==28) recordStoredHolocron(*building,1);
         setTaskReference(unit.garrisonTargetId, 0);
         unit.moveGoalActive = false;
         unit.moveGroupId = 0;
@@ -11268,6 +11276,19 @@ void Game::updateGarrisoning(int player) {
         syncSelectionOrder();
         rebuildMobileOccupancy();
     }
+}
+
+void Game::recordStoredHolocron(Object &host,int delta) {
+    if (host.player<=0 || host.unit->type!=dat::UT_Building) return;
+    host.storedHolocrons+=delta;
+    addResource(host.player,7,float(delta));
+}
+
+void Game::detachFromGarrison(Object &passenger) {
+    if (passenger.garrisonedInId<0) return;
+    if (passenger.unit->cls==28)
+        if (auto *host=findObject(uint32_t(passenger.garrisonedInId))) recordStoredHolocron(*host,-1);
+    passenger.garrisonedInId=-1;
 }
 
 void Game::syncGarrisonedTransports() {
@@ -11322,7 +11343,7 @@ bool Game::ejectGarrisonedUnit(
             return false;
         }
     }
-    unit.garrisonedInId = -1;
+    detachFromGarrison(unit);
     updateTileMembership(size_t(&unit-objects_.data()));
     updateProjectileContactBody(size_t(&unit-objects_.data()));
     clearUnitCommandOrder(unit);
@@ -11482,7 +11503,7 @@ void Game::evacuateGarrison(Object &container, bool preserveRecall) {
     }
     // Both 555356 (critically damaged) and 555f0f (converted) detach and kill trapped occupants.
     for (auto *unit:occupants) if (unit->active && unit->garrisonedInId==int32_t(container.spawnId)) {
-        unit->garrisonedInId=-1;
+        detachFromGarrison(*unit);
         unit->hidden=false;
         killObject(*unit,false);
     }
@@ -14434,6 +14455,7 @@ void Game::syncFarmTerrain(Object &farm, bool dying) {
 }
 
 void Game::killObject(Object &object, bool countKill, bool retainRemains) {
+    detachFromGarrison(object);
     setBuildingFrozen(object,false);
     wakeObject(object);
     if (object.resourceDeathState == 3 || object.resourceDeathState == 5) object.resourceDeathState = 7;
@@ -14449,7 +14471,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
         if (!transport) ejectGarrisoned(object);
         for (Object &passenger : objects_)
             if (passenger.active && passenger.garrisonedInId == (int32_t)object.spawnId) {
-                passenger.garrisonedInId = -1;
+                detachFromGarrison(passenger);
                 passenger.hidden = false;
                 killObject(passenger, false);
             }
@@ -21855,6 +21877,17 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool critical=tooDamagedToBoard(o);
             if (critical && !o.criticalGarrisonCleared) evacuateGarrison(o,true);
             o.criticalGarrisonCleared=critical;
+        }
+        if (o.unit->id==104 && o.unit->type==dat::UT_Building) {
+            const uint32_t now=uint32_t(std::llround(gameTime_*1000.0));
+            const uint32_t seconds=(now-o.lastTempleIncomeMs)/1000;
+            o.lastTempleIncomeMs+=seconds*1000;
+            if (seconds && o.storedHolocrons && player>0 && players_[size_t(player-1)].active && !resignedPlayers_[player]) {
+                // 5553f7 rounds the whole payment once before crediting both banks.
+                const float income=float(double(playerAttribute(player,191))*(1.f/60.f)*o.storedHolocrons*seconds);
+                addResource(player,3,income);
+                addResource(player,100,income);
+            }
         }
         // 55518b installs or removes a separate graphic on each completed building's owner turn.
         if (o.unit->cls==18 && !o.underConstruction && !o.resourceDeathState &&

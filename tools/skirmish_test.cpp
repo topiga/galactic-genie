@@ -25,6 +25,7 @@ static void check(bool value, const char *message) {
 #include "power_gameplay_checks.h"
 #include "stealth_gameplay_checks.h"
 #include "combat_modifier_checks.h"
+#include "temple_income_checks.h"
 #include "unit_cost_checks.h"
 #include "research_cost_checks.h"
 #include "automatic_technology_checks.h"
@@ -595,6 +596,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     aiResourceKnowledgeGameplayChecks(assets);
     additiveSelectionChecks(assets,renderer);
     civilizationChecks(assets,renderer);
+    templeIncomeChecks(assets);
     conquestChecks(assets);
 }
 

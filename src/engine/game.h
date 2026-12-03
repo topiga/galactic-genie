@@ -1318,6 +1318,8 @@ private:
         uint32_t spawnId = 0;
         int32_t garrisonedInId = -1;
         uint64_t garrisonAdmission = 0;
+        int storedHolocrons = 0;
+        uint32_t lastTempleIncomeMs = 0;
         int powerOverlay = -1;
         float powerOverlayTime = 0;
         float powerOverlayDelay = 0;
@@ -1937,6 +1939,8 @@ private:
     bool issueGarrisonOrder(
         Object &unit, Object &container);
     void updateGarrisoning(int player);
+    void recordStoredHolocron(Object &host,int delta);
+    void detachFromGarrison(Object &passenger);
     void syncGarrisonedTransports();
     bool ejectGarrisonedUnit(
         Object &building, Object &unit,
