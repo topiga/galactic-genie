@@ -5842,7 +5842,7 @@ bool Game::isHostileGaiaAnimal(const Object &object) const {
     return object.player==0 && object.unit && object.unit->cls==5;
 }
 
-bool Game::isEnemy(const Object &source, const Object &target) const {
+bool Game::isEnemy(const Object &source, const Object &target,bool includeNeutral) const {
     if (!target.active || target.hidden || !target.draw || !target.spawnId ||
         (target.hitPoints <= 0 && !target.pendingBuildingDestruction) ||
         target.unit->type < dat::UT_Combatant ||
@@ -5858,8 +5858,9 @@ bool Game::isEnemy(const Object &source, const Object &target) const {
             "ANIMAL-", 0) == 0)
         return true;
     const size_t sourceIndex = (size_t)source.player - 1;
-    return sourceIndex < players_.size() && target.player >= 0 && target.player < 16 &&
-           players_[sourceIndex].diplomacy[(size_t)target.player] == 3;
+    if (sourceIndex>=players_.size() || target.player<0 || target.player>=16) return false;
+    const auto stance=players_[sourceIndex].diplomacy[size_t(target.player)];
+    return stance==3 || (includeNeutral && target.player>0 && stance==1);
 }
 
 bool Game::canAttack(const Object &object) const {
@@ -13187,7 +13188,7 @@ Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Obje
     std::vector<Object *> movers;
     bool conversionTask=false;
     for (Object *source : selected) {
-        if (!isEnemy(*source,*enemy)) continue;
+        if (!isEnemy(*source,*enemy,true)) continue;
         if (source->unit->cls==34 && beginCannonTransform(*source,enemy)) {
             if (!acknowledgement) acknowledgement=source;
             continue;
@@ -14139,7 +14140,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     }
     if (automatic && (source.conversionTargetId || source.holocronTargetId)) return;
     if (!canAttackTarget(source,target) && issueConversionCommand(source,target)) return;
-    if (!isEnemy(source, target) ||
+    if (!isEnemy(source, target,!automatic) ||
         !canAttackTarget(source, target))
         return;
     source.rememberedAttackId=0;
@@ -16105,7 +16106,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         return;
     }
-    if (!target || !isEnemy(source, *target) ||
+    if (!target || !isEnemy(source, *target,!source.attackAutomatic) ||
         !canAttackTarget(source, *target)) {
         const bool returnToPost =
             source.attackAutomatic &&
@@ -18903,7 +18904,7 @@ void Game::taskScenarioObject(Object &actor, Object &target) {
     if (issueTradeOrder(actor,target) || issueHolocronOrder(actor,target)) return;
     if (canContextGarrison(actor,target) && issueGarrisonOrder(actor,target)) return;
     if (issueHealCommand(actor,target) || issueDropOffCommand(actor,target) || issueRepairCommand(actor,target)) return;
-    if (isEnemy(actor,target)) {
+    if (isEnemy(actor,target,true)) {
         issueAttackPacket({&actor},target);
         return;
     }

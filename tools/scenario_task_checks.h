@@ -41,5 +41,29 @@ static void scenarioTaskChecks(swgb::Assets &assets) {
             if(site.id!=199 && site.id!=45)check(game.aiGatherTargetForTesting(1)==target,"Campaign gather keeps the resource as its target");
         }
     }
+    for (int civ=1;civ<=8;++civ) for (int stance:{0,1,3}) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;scene.nextUnitId=10;scene.civilizations.fill(civ);
+        for (auto &p:scene.players) {p.civilization=civ;p.human=true;}
+        scene.players[0].active=scene.players[1].active=true;
+        scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=stance;
+        swgb::ScenarioUnit actor;actor.player=1;actor.state=2;actor.unitId=troops[civ-1];
+        actor.spawnId=1;actor.x=18;actor.y=20;scene.units.push_back(actor);
+        actor.spawnId=2;actor.unitId=83;actor.player=2;actor.x=20;scene.units.push_back(actor);
+        swgb::ScenarioEffect order;order.type=12;order.fields.assign(23,-1);order.fields[4]=1;
+        order.fields[5]=2;order.selectedUnitIds={1};
+        swgb::ScenarioTrigger trigger;trigger.enabled=true;trigger.effects={order};
+        swgb::ScenarioCondition timer;timer.type=10;timer.fields.assign(8,-1);timer.fields[7]=2;
+        trigger.conditions={timer};scene.triggers={trigger};
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const float initial=game.objectHitPoints(2);const auto start=game.objectPosition(1);
+        for(int tick=0;tick<18;++tick)game.update(.075f,{});
+        if(stance==1)check(!game.attackTargetForTesting(1) && game.objectHitPoints(2)==initial,
+                           "A neutral worker in sight survives before the authored order");
+        for(int tick=0;tick<70;++tick)game.update(.075f,{});
+        if(stance==0)check(game.objectHitPoints(2)==initial && game.objectPosition(1)!=start,
+                           "The trooper approaches a friendly worker without hurting it");
+        else check(game.objectHitPoints(2)<initial,"An explicit task can damage the neutral or enemy worker");
+    }
     std::puts("PASS: campaign Task Object dispatches ten worker roles and attacks workers and buildings across eight civilizations");
 }

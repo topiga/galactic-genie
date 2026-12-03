@@ -1739,7 +1739,7 @@ private:
     bool isPassiveAnimal(const Object &object) const;
     bool isHostileGaiaAnimal(
         const Object &object) const;
-    bool isEnemy(const Object &source, const Object &target) const;
+    bool isEnemy(const Object &source, const Object &target, bool includeNeutral=false) const;
     bool canAttack(const Object &object) const;
     bool drawableForViewer(const Object &object) const;
     bool concealedFrom(int viewer,const Object &target) const;
