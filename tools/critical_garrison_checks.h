@@ -23,7 +23,8 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         click.pointerPressed=click.pointerHeld=true;game.update(0,click);
         click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
     };
-    for (bool lethal : {false,true}) for (bool blocked : {false,true}) {
+    enum class Exit { Open, Walled, Unavailable };
+    for (bool lethal : {false,true}) for (auto exit : {Exit::Open,Exit::Walled,Exit::Unavailable}) {
         swgb::Game game(assets);
         const auto center=init(game);
         const auto tree=game.spawnObjectForTesting(0,349,0,9,20);
@@ -39,13 +40,24 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         check(game.damageObjectForTesting(center,hp-critical-1.f),"Damage shelter just above one fifth of its health");
         game.update(.1f,{});
         check(game.garrisonedCount(center)==2,"A shelter above the emergency threshold keeps its occupants");
-        if (blocked) check(game.moveObjectForTesting(center,-20,-20),"Make every native ejection slot unavailable");
+        if (exit==Exit::Unavailable) check(game.moveObjectForTesting(center,-20,-20),"Make every native ejection slot unavailable");
+        if (exit==Exit::Walled) {
+            for (float x=15.5f;x<25;++x) for (float y=15.5f;y<25;++y)
+                if (std::max(std::abs(x-20),std::abs(y-20))>=2.5f)
+                    game.spawnObjectForTesting(1,117,1,x,y);
+        }
         check(game.damageObjectForTesting(center,lethal ? critical+2.f : 1.f),"Attack the occupied shelter");
         if (!lethal) check(game.garrisonedCount(center)==2,"The building evacuates on its owner update");
         for (int i=0;i<20 && game.garrisonedCount(center)>0;++i) game.update(.05f,{});
         check(game.garrisonedCount(center)==0 && game.objectActive(center)!=lethal,"A critical or destroyed shelter empties completely");
-        check(game.objectActive(worker)!=blocked && game.objectActive(other)!=blocked,"The workers survive a usable exit and die when all exits fail");
-        if (!blocked && !lethal) {
+        const bool survives=exit!=Exit::Unavailable;
+        check(game.objectActive(worker)==survives && game.objectActive(other)==survives,"The workers survive a usable exit and die when all exits fail");
+        if (exit==Exit::Walled) {
+            const std::array<float,2> innerSlot{21.5f,21.5f};
+            check(game.objectPosition(worker)==innerSlot || game.objectPosition(other)==innerSlot,
+                  "A wall ring forces the first evacuee onto the original inner tile");
+        }
+        if (exit==Exit::Open && !lethal) {
             check(!game.aiGatherTargetForTesting(worker),"The emergency exit does not immediately dispatch work");
             ring(game,center);
             check(game.aiGatherTargetForTesting(worker)==tree,"Ending the alarm restores the evacuated worker's original tree");
