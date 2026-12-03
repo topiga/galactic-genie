@@ -528,6 +528,8 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     statusTime_ = 0;
     objectIndices_.clear();
     projectiles_.clear();
+    freeProjectileSlots_.clear();
+    flyingProjectiles_=0;
     remains_.clear();
     reseedQueue_ = {};
     pendingCarcasses_.clear();
@@ -1305,6 +1307,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     attackModeChanges_ = 0;
     objectIndices_.clear();
     projectiles_.clear();
+    freeProjectileSlots_.clear();
+    flyingProjectiles_=0;
     remains_.clear();
     reseedQueue_ = {};
     pendingCarcasses_.clear();
@@ -1837,9 +1841,11 @@ bool Game::startEmptyRmsOwner(int owner,std::string *err) {
 void Game::focusRmsStart() {
     const auto &list=objectUpdateList(localPlayer_,0);
     if(list.empty())return;
-    size_t selected=list[0];
+    size_t selected=GenieUpdateList::npos;
     double nearest=std::numeric_limits<double>::infinity();
     for(size_t slot=0;slot<list.size();++slot) {
+        if (list[slot]&projectileEntry) continue;
+        if (selected==GenieUpdateList::npos) selected=list[slot];
         const auto &object=objects_[list[slot]];
         if(object.unit->id!=109)continue;
         // Original5d1110 queries109 nearest to original (0,0), then falls back to the first primary object.
@@ -1847,7 +1853,7 @@ void Game::focusRmsStart() {
         const double distance=x*x+y*y;
         if(distance<nearest){nearest=distance;selected=list[slot];}
     }
-    lookAt(objects_[selected].x,objects_[selected].y);
+    if (selected!=GenieUpdateList::npos) lookAt(objects_[selected].x,objects_[selected].y);
 }
 
 // Select one source namespace for the whole include tree. A malformed or unreadable
@@ -2226,11 +2232,16 @@ void Game::registerObjectUpdate(size_t index) {
 
 void Game::unregisterObjectUpdate(Object &object) {
     if (object.updateOwner < 0) return;
-    const size_t slot = object.updateSlot;
-    const size_t moved = objectUpdateList(object.updateOwner,object.updateList).remove(slot);
-    if (moved != GenieUpdateList::npos) objects_[moved].updateSlot = slot;
+    removeOwnerSlot(object.updateOwner,object.updateList,object.updateSlot);
     object.updateOwner = -1;
     object.updateSlot = GenieUpdateList::npos;
+}
+
+void Game::removeOwnerSlot(int owner,uint8_t list,size_t slot) {
+    const size_t moved=objectUpdateList(owner,list).remove(slot);
+    if (moved==GenieUpdateList::npos) return;
+    if (moved&projectileEntry) projectiles_[moved^projectileEntry].ownerSlot=slot;
+    else objects_[moved].updateSlot=slot;
 }
 
 void Game::wakeObject(Object &object) {
@@ -5260,7 +5271,7 @@ CombatStats Game::combatStats() const {
     stats.attacksLanded = attacksLanded_;
     stats.unitsKilled = unitsKilled_;
     stats.projectilesLaunched = projectilesLaunched_;
-    stats.activeProjectiles = projectiles_.size();
+    stats.activeProjectiles = flyingProjectiles_;
     stats.activeRemains = remains_.size();
     stats.attackPathsComputed = attackPathsComputed_;
     stats.attackApproachRetries = attackApproachRetries_;
@@ -14142,7 +14153,7 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
                                 ? (source.unit->blastWidth > 0 ? source.unit->blastAttackLevel
                                                                : projectileUnit->blastAttackLevel)
                                 : 3;
-    projectiles_.push_back(projectile);
+    registerProjectile(projectile);
     projectilesLaunched_++;
 
     int soundId = graphicSound(projectileUnit->standingGraphic[0]);
@@ -14246,7 +14257,7 @@ void Game::launchGroundProjectile(
                       ->blastAttackLevel
                 : projectileUnit
                       ->blastAttackLevel;
-        projectiles_.push_back(projectile);
+        registerProjectile(projectile);
         projectilesLaunched_++;
     }
     int soundId =
@@ -14363,7 +14374,7 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
         source.unit->blastWidth > 0
             ? source.unit->blastAttackLevel
             : projectileUnit->blastAttackLevel;
-    projectiles_.push_back(projectile);
+    registerProjectile(projectile);
     projectilesLaunched_++;
     playWorldUnitSound(source, graphicSound(projectileUnit->standingGraphic[0]));
 }
@@ -14454,96 +14465,130 @@ bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,b
                    shot.travelled>=shot.maximumTravel && shot.distanceLeft < -2.f;
 }
 
-void Game::updateProjectiles(float dt) {
-    size_t index = 0;
-    while (index < projectiles_.size()) {
-        Projectile &projectile = projectiles_[index];
-        Object *target = findObject(projectile.targetId);
-        if (target && !target->active) target=nullptr;
-        const bool targeted=!projectile.groundAimed;
-        bool sweptTarget=false;
-        float strength=1.f;
-        if (targeted && !advanceTargetedProjectile(projectile,target,dt,sweptTarget,strength)) {
-            projectile.animTime+=dt;
-            ++index;
-            continue;
-        }
-        const float destX=targeted?projectile.x:projectile.aimX;
-        const float destY=targeted?projectile.y:projectile.aimY;
-        const float dx = destX - projectile.x;
-        const float dy = destY - projectile.y;
-        const float dz = projectile.targetZ - projectile.z;
-        const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-        const float step = std::max(0.1f, projectile.unit->speed) * dt;
-        projectile.animTime += dt;
-        if (targeted || distance <= step || distance <= 0.0001f) {
-            const float damage = projectile.damage;
-            const float hitX =
-                target ? destX - target->x : 0.0f;
-            const float hitY =
-                target ? destY - target->y : 0.0f;
-            const Projectile landed = projectile;
-            const uint32_t targetId =
-                target ? target->spawnId : 0;
-            projectiles_[index] = projectiles_.back();
-            projectiles_.pop_back();
-            const float reach =
-                target
-                    ? collisionRadius(*target) + 0.15f
-                    : 0.0f;
-            const bool struckTarget =
-                target &&
-                (targeted?sweptTarget:hitX*hitX+hitY*hitY<=reach*reach);
-            if (struckTarget) {
-                float impactDamage=damage;
-                if (targeted) {
-                    // Action 8 calls the shooter's damage callback on contact.
-                    // Once the shooter dies, action 8 dispatches through the bolt itself.
-                    const Object *source=findObject(landed.sourceId);
-                    if (source && source->active && source->hitPoints>0.f) {
-                        impactDamage=attackDamage(*source,*target,strength);
-                    } else {
-                        Object bolt;
-                        bolt.unit=landed.unit;
-                        bolt.player=landed.player;
-                        bolt.x=landed.x;
-                        bolt.y=landed.y;
-                        impactDamage=attackDamage(bolt,*target,strength);
-                    }
-                }
-                damageObject(*target,impactDamage,landed.sourceId);
-            }
-            // Impact: the projectile's dying graphic is its hit effect (the
-            // heavy assault mech's PROJ-MH3T* use 5007, a small explosion,
-            // with its graphic sound).
-            if (landed.unit && landed.unit->dyingGraphic >= 0) {
-                Remains impact;
-                impact.dyingGraphic = landed.unit->dyingGraphic;
-                impact.player = landed.player;
-                impact.x = destX;
-                impact.y = destY;
-                impact.facing = landed.facing;
-                impact.drawShadows = false;
-                if (const dat::Graphic *graphic = assets_.dat().graphic(impact.dyingGraphic))
-                    impact.dyingDuration = std::max(0.1f, graphic->frameCount * graphic->frameDuration);
-                remains_.push_back(impact);
-                int sound = landed.unit->dyingSound;
-                if (sound < 0) sound = graphicSound(impact.dyingGraphic);
-                playWorldSound(sound,landed.player,destX,destY);
-            }
-            if (landed.blastWidth > 0)
-                applyBlast(landed.sourceId, landed.player, destX, destY,
-                           struckTarget ? targetId : 0,
-                           landed.blastWidth,
-                           landed.blastLevel, damage);
-            continue;
-        }
-        projectile.x += dx * step / distance;
-        projectile.y += dy * step / distance;
-        projectile.z += dz * step / distance;
-        projectile.facing = std::atan2(dy, dx);
-        index++;
+void Game::registerProjectile(Projectile shot) {
+    size_t index=projectiles_.size();
+    if (freeProjectileSlots_.empty()) projectiles_.push_back(shot);
+    else {
+        index=freeProjectileSlots_.back();
+        freeProjectileSlots_.pop_back();
+        projectiles_[index]=shot;
     }
+    projectiles_[index].ownerSlot=objectUpdateList(shot.player,0).append(projectileEntry|index);
+    ++flyingProjectiles_;
+}
+
+void Game::releaseProjectile(size_t index) {
+    auto &shot=projectiles_[index];
+    removeOwnerSlot(shot.player,0,shot.ownerSlot);
+    shot={};
+    freeProjectileSlots_.push_back(index);
+}
+
+// The owner traverses newly appended bolts on the firing update. 409870 runs
+// the base actor before action 8, so a hit leaves a zero-HP actor until its next turn.
+bool Game::updateProjectile(size_t index,float dt) {
+    auto &shot=projectiles_[index];
+    using Life=Projectile::Life;
+    switch (shot.life) {
+    case Life::Impact: {
+        const auto *dying=assets_.dat().graphic(shot.unit->dyingGraphic);
+        shot.life=dying?Life::Dying:Life::Expired;
+        shot.animTime=dt;
+        if (dying) {
+            Remains impact;
+            impact.dyingGraphic = shot.unit->dyingGraphic;
+            impact.player = shot.player;
+            impact.x = shot.x;
+            impact.y = shot.y;
+            impact.facing = shot.facing;
+            impact.drawShadows = false;
+            impact.dyingDuration=dying->frameCount*dying->frameDuration;
+            remains_.push_back(impact);
+            int sound = shot.unit->dyingSound;
+            if (sound < 0) sound = graphicSound(impact.dyingGraphic);
+            playWorldSound(sound,shot.player,shot.x,shot.y);
+        }
+        return false;
+    }
+    case Life::Dying: {
+        const auto *graphic=assets_.dat().graphic(shot.unit->dyingGraphic);
+        if (!graphic || !(graphic->sequenceType&1) ||
+            ((graphic->sequenceType&8) && shot.animTime>=graphic->frameDuration*graphic->frameCount))
+            shot.life=Life::Expired;
+        shot.animTime+=dt;
+        return false;
+    }
+    case Life::Expired: shot.life=Life::Removing;return false;
+    case Life::Removing: shot.life=Life::Removed;return false;
+    case Life::Removed: return true;
+    case Life::Flying: break;
+    }
+    Object *target = findObject(shot.targetId);
+    if (target && !target->active) target=nullptr;
+    const bool targeted=!shot.groundAimed;
+    bool sweptTarget=false;
+    float strength=1.f;
+    if (targeted && !advanceTargetedProjectile(shot,target,dt,sweptTarget,strength)) {
+        shot.animTime+=dt;
+        return false;
+    }
+    const float destX=targeted?shot.x:shot.aimX;
+    const float destY=targeted?shot.y:shot.aimY;
+    const float dx = destX - shot.x;
+    const float dy = destY - shot.y;
+    const float dz = shot.targetZ - shot.z;
+    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float step = std::max(0.1f, shot.unit->speed) * dt;
+    shot.animTime += dt;
+    if (targeted || distance <= step || distance <= 0.0001f) {
+        const float damage = shot.damage;
+        const float hitX =
+            target ? destX - target->x : 0.0f;
+        const float hitY =
+            target ? destY - target->y : 0.0f;
+        const Projectile landed = shot;
+        const uint32_t targetId =
+            target ? target->spawnId : 0;
+        shot.life=Projectile::Life::Impact;
+        --flyingProjectiles_;
+        const float reach =
+            target
+                ? collisionRadius(*target) + 0.15f
+                : 0.0f;
+        const bool struckTarget =
+            target &&
+            (targeted?sweptTarget:hitX*hitX+hitY*hitY<=reach*reach);
+        if (struckTarget) {
+            float impactDamage=damage;
+            if (targeted) {
+                // Action 8 calls the shooter's damage callback on contact.
+                // Once the shooter dies, action 8 dispatches through the bolt itself.
+                const Object *source=findObject(landed.sourceId);
+                if (source && source->active && source->hitPoints>0.f) {
+                    impactDamage=attackDamage(*source,*target,strength);
+                } else {
+                    Object bolt;
+                    bolt.unit=landed.unit;
+                    bolt.player=landed.player;
+                    bolt.x=landed.x;
+                    bolt.y=landed.y;
+                    impactDamage=attackDamage(bolt,*target,strength);
+                }
+            }
+            damageObject(*target,impactDamage,landed.sourceId);
+        }
+        if (landed.blastWidth > 0)
+            applyBlast(landed.sourceId, landed.player, destX, destY,
+                       struckTarget ? targetId : 0,
+                       landed.blastWidth,
+                       landed.blastLevel, damage);
+        return false;
+    }
+    shot.x += dx * step / distance;
+    shot.y += dy * step / distance;
+    shot.z += dz * step / distance;
+    shot.facing = std::atan2(dy, dx);
+    return false;
 }
 
 // Blast (area) damage: everything whose footprint is within the blast width
@@ -18836,6 +18881,7 @@ bool Game::aiDeleteObject(int player,const std::string &symbol,bool unitAction) 
     const auto &slots=ownerUpdateLists_[player];
     const Object *chosen=nullptr;
     for(size_t slot=0;slot<slots.size();++slot) {
+        if (slots[slot]&projectileEntry) continue;
         const Object &candidate=objects_[slots[slot]];
         if(!candidate.active || !candidate.unit)continue;
         const auto &role=candidate.jobUnit?*candidate.jobUnit:*candidate.unit;
@@ -21481,6 +21527,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
     };
     objectUpdateList(player,auxiliary ? 2 : 0).traverse([&](size_t index) {
+        if (index&projectileEntry) return updateProjectile(index^projectileEntry,dt);
 
         for (auto it=completions.begin(); it!=completions.end(); ++it) {
             if (it->workerId==objects_[index].spawnId) {
@@ -21521,6 +21568,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         return finalize;
     }, [&](size_t index) {
+        if (index&projectileEntry) {
+            releaseProjectile(index^projectileEntry);
+            return;
+        }
         Object &object = objects_[index];
         const bool removeObstruction=object.retainsStaticObstruction();
         objectIndices_.erase(object.spawnId);
@@ -22436,7 +22487,6 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         if (object.selected && !isInspectable(object)) object.selected = false;
     syncSelectionOrder();
 
-    updateProjectiles(dt);
     updateRemains(dt);
     refreshVisibility();
     // Original world tail restores its auxiliary-pass draw, then consumes a final draw.
@@ -23007,7 +23057,8 @@ void Game::render(Renderer &r, int screenW, int screenH) {
     std::vector<std::array<float, 2>> blasterGlowPoints;
     std::vector<std::array<float, 7>> laserBolts; // x0 y0 x1 y1 r g b
     for (const Projectile &projectile : projectiles_) {
-        if (!projectile.unit || !renderPointVisible(projectile.x,projectile.y)) continue;
+        if (!projectile.unit || (projectile.life!=Projectile::Life::Flying && projectile.life!=Projectile::Life::Impact) ||
+            !renderPointVisible(projectile.x,projectile.y)) continue;
         const dat::Graphic *graphic =
             assets_.dat().graphic(projectile.unit->standingGraphic[0]);
         const SpriteSheet *sheet =

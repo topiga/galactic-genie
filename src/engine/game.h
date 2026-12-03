@@ -692,17 +692,13 @@ public:
     void setAttackModeForTesting(uint32_t spawnId, int mode) {
         if (Object *o = findObject(spawnId)) o->attackMode = (AttackMode)mode;
     }
-    size_t projectileCountForTesting() const { return projectiles_.size(); }
-    int firstProjectileUnitForTesting() const {
-        return projectiles_.empty() || !projectiles_.front().unit
-                   ? -1
-                   : projectiles_.front().unit->id;
-    }
+    size_t projectileCountForTesting() const { return flyingProjectiles_; }
+    size_t registeredProjectilesForTesting() const { return projectiles_.size()-freeProjectileSlots_.size(); }
+    int firstProjectileUnitForTesting() const { return projectileUnitForTesting(0); }
     int projectileUnitForTesting(size_t index) const {
-        return index >= projectiles_.size() ||
-                       !projectiles_[index].unit
-                   ? -1
-                   : projectiles_[index].unit->id;
+        for (const auto &shot:projectiles_)
+            if (shot.unit && shot.life==Projectile::Life::Flying && index--==0) return shot.unit->id;
+        return -1;
     }
     bool attackShotPendingForTesting(
         uint32_t spawnId) const {
@@ -1341,6 +1337,9 @@ private:
     };
 
     struct Projectile {
+        enum class Life { Flying, Impact, Dying, Expired, Removing, Removed };
+        Life life=Life::Flying;
+        size_t ownerSlot=GenieUpdateList::npos;
         const dat::Unit *unit = nullptr;
         int player = 0;
         float x = 0, y = 0, z = 0;
@@ -1916,7 +1915,11 @@ private:
     void launchGroundProjectile(
         const Object &source,
         float targetX, float targetY);
-    void updateProjectiles(float dt);
+    void registerProjectile(Projectile shot);
+    bool updateProjectile(size_t index,float dt);
+    void releaseProjectile(size_t index);
+    void removeOwnerSlot(int owner,uint8_t list,size_t slot);
+
     void updateRemains(float dt);
     void damageObject(Object &object, float damage, uint32_t attackerId);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
@@ -2120,7 +2123,11 @@ private:
     std::unordered_map<uint32_t, size_t> objectIndices_;
     ProjectileContactGrid projectileContacts_;
     void updateProjectileContactBody(size_t index);
+    // List payloads below this bit index objects_; payloads carrying it index the projectile pool.
+    static constexpr size_t projectileEntry=size_t(1)<<(std::numeric_limits<size_t>::digits-1);
     std::vector<Projectile> projectiles_;
+    std::vector<size_t> freeProjectileSlots_;
+    size_t flyingProjectiles_=0;
     std::vector<Remains> remains_;
     std::vector<uint32_t> mobileObjectIndices_;
     std::vector<std::vector<uint32_t>> mobileObjectCells_;

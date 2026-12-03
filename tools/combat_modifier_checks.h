@@ -106,6 +106,37 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         check(impactDamage!=6.f && duel.objectHitPoints(3)==40.f-impactDamage,
                               "Impact uses current attack values or the surviving bolt's own attack table");
                     }
+                    {
+                        auto opposing=scene;
+                        opposing.units.back().unitId=79;
+                        check(duel.initScenario(opposing,&error),error.c_str());
+                        auto &first=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        auto &second=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(2,79));
+                        const auto savedFirst=first.projectileUnitId,savedSecond=second.projectileUnitId;
+                        first.projectileUnitId=second.projectileUnitId=478; // Instant, empty attack table on the bolt.
+                        duel.damageObjectForTesting(2,duel.objectHitPoints(2)-1.f);
+                        duel.damageObjectForTesting(3,duel.objectHitPoints(3)-1.f);
+                        duel.releaseBuildingVolleyForTesting(3,2);
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        first.projectileUnitId=savedFirst;
+                        second.projectileUnitId=savedSecond;
+                        check(duel.projectileCountForTesting()==2 && duel.registeredProjectilesForTesting()==2,
+                              "Both turrets have an admitted instant projectile");
+                        duel.update(.075f,{});
+                        check(duel.objectHitPoints(2)==1 && duel.objectHitPoints(3)<=0 &&
+                              duel.projectileCountForTesting()==0 && duel.registeredProjectilesForTesting()==2,
+                              "The earlier owner hits first even when its projectile was created last");
+                        duel.update(.075f,{});
+                        check(duel.registeredProjectilesForTesting()==2,
+                              "The two spent projectiles remain registered while displaying their dying sprites");
+                        int visits=1;
+                        while (visits<40 && duel.registeredProjectilesForTesting()) {
+                            duel.update(.075f,{});
+                            ++visits;
+                        }
+                        check(visits==20 && !duel.registeredProjectilesForTesting(),
+                              "An 18-frame impact sprite releases its owner slot on the twentieth 75 ms visit");
+                    }
                     for (int targetMaster : {70,1426}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         const auto cannon=duel.spawnObjectForTesting(1,468,1,7.5f,7.5f);
