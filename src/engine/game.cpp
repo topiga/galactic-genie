@@ -4585,6 +4585,8 @@ void Game::integrateSharedDepotStep(Object &animal,float dt) {
     if (mapSize_-motion->position[0]!=animal.y || motion->position[1]!=animal.x)
         motion->position={mapSize_-animal.y,animal.x};
     motion->heading={-animal.herdDepotDirection[1],animal.herdDepotDirection[0]};
+    if (animal.pathIndex<animal.path.size())
+        motion->turnTowardDestination(dt*animal.unit->maxMovingYawPerSecond);
     motion->moveForward(step);
     animal.x=motion->position[1];
     animal.y=mapSize_-motion->position[0];

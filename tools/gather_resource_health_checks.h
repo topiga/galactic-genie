@@ -158,6 +158,28 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::abs(32.f-pos[1]-16.20792f)<.002f && std::abs(pos[0]-15.82621f)<.002f,
               "The cutter takes the clear step toward the stump after the tangent hits its corner");
     }
+    {
+        swgb::Scenario field;
+        field.map.width=field.map.height=40;
+        field.map.tiles.resize(40*40);
+        field.nextUnitId=1;
+        field.playerSlotCount=2;
+        field.civilizations.fill(1);
+        swgb::Game herd(assets);
+        check(herd.initScenario(field,&error) && herd.loadAiSourceForTesting(2,"herd","",{},&error),
+              "Set up an AI herd at a shared Command Center entrance");
+        const auto place=[&](int owner,int master,float x,float y) {
+            return herd.spawnObjectForTesting(owner?1:0,master,owner,y,40.f-x);
+        };
+        place(2,109,20,20);
+        for (float x : {21.5f,18.5f,17.5f}) place(0,594,x,27.5f);
+        const auto animal=place(0,594,19.5f,27.5f);
+        place(2,550,20,28.5f);
+        for (int tick=0;tick<158;++tick) herd.update(.075f,{});
+        const auto pos=herd.objectPosition(animal);
+        check(std::abs(40.f-pos[1]-18.222622f)<.000006f && std::abs(pos[0]-22.269335f)<.000006f,
+              "Livestock turn toward the retained waypoint on their final step beside another animal");
+    }
     for (float homeX : {8.f, 17.f, 0.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");
