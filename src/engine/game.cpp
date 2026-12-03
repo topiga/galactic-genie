@@ -2487,7 +2487,6 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     object.draw = unit->name.rfind("ENGINE-", 0) != 0 &&
                   unit->name.rfind("OBJ-FLAG", 0) != 0;
     object.garrisonedInId = garrisonedInId;
-    if(garrisonedInId>=0)object.garrisonAdmission=nextGarrisonAdmission_++;
     object.triggerAddressable = triggerAddressable;
     object.sleepRequested = unit->type < dat::UT_Flag && object.hitPoints > 0.f;
     object.auxiliaryUpdate = unit->type == dat::UT_25;
@@ -6855,11 +6854,8 @@ bool Game::handleSelectionPanelClick(float screenX, float screenY,
             building->unit->type ==
                 dat::UT_Building) {
             size_t iconIndex = 0;
-            for (Object &unit : objects_) {
-                if (!unit.active ||
-                    unit.garrisonedInId !=
-                        (int32_t)building->spawnId)
-                    continue;
+            for (size_t slot:garrisonSlots(building->spawnId)) {
+                Object &unit=objects_[slot];
                 const int column =
                     (int)(iconIndex % 5);
                 const int row =
@@ -11092,9 +11088,14 @@ bool Game::canGarrison(const Object &unit,
            (building.unit->garrisonType & category) != 0;
 }
 
+const std::vector<size_t> &Game::garrisonSlots(uint32_t containerId) const {
+    static const std::vector<size_t> empty;
+    const auto host=garrisonContents_.find(containerId);
+    return host==garrisonContents_.end() ? empty : host->second;
+}
+
 size_t Game::garrisonedCount(const Object &building) const {
-    const auto host=garrisonContents_.find(building.spawnId);
-    return host==garrisonContents_.end() ? 0 : host->second.size();
+    return garrisonSlots(building.spawnId).size();
 }
 
 float Game::animalNurseryFoodRate(
@@ -11106,9 +11107,8 @@ float Game::animalNurseryFoodRate(
         nursery.unit->type != dat::UT_Building ||
         !(nursery.unit->garrisonType & 16))
         return 0.0f;
-    const auto host=garrisonContents_.find(nursery.spawnId);
-    if (host==garrisonContents_.end()) return 0.f;
-    const auto animals=std::count_if(host->second.begin(),host->second.end(),[&](size_t slot) { return objects_[slot].unit->cls==1; });
+    const auto &slots=garrisonSlots(nursery.spawnId);
+    const auto animals=std::count_if(slots.begin(),slots.end(),[&](size_t slot) { return objects_[slot].unit->cls==1; });
     return modifiedUnitAttribute(nursery,13,nursery.unit->workRate)*float(animals);
 }
 
@@ -11283,7 +11283,6 @@ void Game::updateGarrisoning(int player) {
         unit.selected = false;
         unit.garrisonedInId =
             (int32_t)building->spawnId;
-        unit.garrisonAdmission=nextGarrisonAdmission_++;
         garrisonContents_[building->spawnId].push_back(size_t(&unit-objects_.data()));
         if (unit.unit->cls==28) recordStoredHolocron(*building,1);
         setTaskReference(unit.garrisonTargetId, 0);
@@ -11310,8 +11309,8 @@ void Game::updateGarrisonClock(Object &host) {
     const uint32_t seconds=(now-host.lastGarrisonUpdateMs)/1000;
     if (!seconds) return;
     host.lastGarrisonUpdateMs+=seconds*1000;
-    const auto contents=garrisonContents_.find(host.spawnId);
-    if (contents==garrisonContents_.end()) return;
+    const auto &slots=garrisonSlots(host.spawnId);
+    if (slots.empty()) return;
     const int player=host.player;
     if (host.unit->id==104 && host.storedHolocrons && player>0 && players_[size_t(player-1)].active && !resignedPlayers_[player]) {
         // 5553f7 rounds the whole payment once before crediting both banks.
@@ -11320,7 +11319,7 @@ void Game::updateGarrisonClock(Object &host) {
         addResource(player,100,income);
     }
     const float heal=modifiedUnitAttribute(host,108,host.unit->garrisonHealRate);
-    for (size_t slot:contents->second) {
+    for (size_t slot:slots) {
         Object &passenger=objects_[slot];
         // 555498 sends one healing/food pulse per occupant even if multiple seconds elapsed.
         if (heal>0.f && passenger.hitPoints<passenger.maxHitPoints) healGarrisonPassenger(passenger,heal);
@@ -11535,18 +11534,13 @@ bool Game::returnWorkerToWork(Object &worker) {
 }
 
 size_t Game::returnGarrisonedWorkers(Object &building,bool alarmOnly) {
-    std::vector<Object *> occupants;
-    for(auto &worker:objects_) if(worker.active && worker.player==building.player &&
-        worker.garrisonedInId==int32_t(building.spawnId) && isWorker(worker) &&
-        (!alarmOnly || worker.shelteredWork.bellRecall)) occupants.push_back(&worker);
-
-    // 5d56b0 and 5d5420 walk the passenger list backwards and stop at the first blocked exit.
-    std::sort(occupants.begin(),occupants.end(),[](const Object *a,const Object *b) {
-        return a->garrisonAdmission>b->garrisonAdmission;
-    });
+    // Ejection mutates the stock slot array. Both return commands read it backwards.
+    const auto slots=garrisonSlots(building.spawnId);
     size_t returned=0;
-    for(auto *worker:occupants) {
-        if(!returnWorkerToWork(*worker)) break;
+    for (auto it=slots.rbegin();it!=slots.rend();++it) {
+        auto &worker=objects_[*it];
+        if (worker.player!=building.player || !isWorker(worker) || (alarmOnly && !worker.shelteredWork.bellRecall)) continue;
+        if (!returnWorkerToWork(worker)) break;
         ++returned;
     }
     return returned;
@@ -11558,27 +11552,23 @@ bool Game::tooDamagedToBoard(const Object &building) {
 }
 
 void Game::evacuateGarrison(Object &container, bool preserveRecall) {
-    std::vector<Object *> occupants;
-    for (auto &unit:objects_) {
-        if (unit.active && unit.garrisonedInId==int32_t(container.spawnId)) occupants.push_back(&unit);
-    }
-    std::stable_sort(occupants.begin(),occupants.end(),[](const auto *a,const auto *b) {
-        return a->garrisonAdmission>b->garrisonAdmission;
-    });
-    for (auto *unit:occupants) {
-        const auto work=unit->shelteredWork;
-        if (ejectGarrisonedUnit(container,*unit,0)) {
+    const auto slots=garrisonSlots(container.spawnId);
+    for (auto it=slots.rbegin();it!=slots.rend();++it) {
+        auto &unit=objects_[*it];
+        const auto work=unit.shelteredWork;
+        if (ejectGarrisonedUnit(container,unit,0)) {
             if (preserveRecall && work.bellRecall && (!container.rallyActive || container.rallyTargetId==container.spawnId))
-                unit->shelteredWork=work;
+                unit.shelteredWork=work;
         } else if (container.unit->type!=dat::UT_Building) {
             break; // A converted transport stops testing exits at the first failure.
         }
     }
-    // Both 555356 (critically damaged) and 555f0f (converted) detach and kill trapped occupants.
-    for (auto *unit:occupants) if (unit->active && unit->garrisonedInId==int32_t(container.spawnId)) {
-        detachFromGarrison(*unit);
-        unit->hidden=false;
-        killObject(*unit,false);
+    // 555356 and 555f0f kill the trapped passengers from the current tail after the exit attempts.
+    while (garrisonedCount(container)) {
+        auto &unit=objects_[garrisonSlots(container.spawnId).back()];
+        detachFromGarrison(unit);
+        unit.hidden=false;
+        killObject(unit,false);
     }
 }
 
@@ -25343,11 +25333,8 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             panelObject->unit->type ==
                 dat::UT_Building) {
             size_t iconIndex = 0;
-            for (const Object &unit : objects_) {
-                if (!unit.active ||
-                    unit.garrisonedInId !=
-                        (int32_t)panelObject->spawnId)
-                    continue;
+            for (size_t slot:garrisonSlots(panelObject->spawnId)) {
+                const Object &unit=objects_[slot];
                 const int column =
                     (int)(iconIndex % 5);
                 const int row =

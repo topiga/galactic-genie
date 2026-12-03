@@ -858,18 +858,25 @@ int main(int argc, char **argv) {
             shelteredTroops.push_back(troop);
             check(game.garrisonForTesting(troop,center),"Send one trooper for each shelter space");
         }
+        std::vector<uint32_t> admitted;
+        game.setUnitSoundPlayer([&](int sound,int) {
+            if (sound!=assets.dat().garrisonSound) return;
+            for (auto id:shelteredTroops) if (game.garrisonContainerForTesting(id)==int32_t(center) &&
+                std::find(admitted.begin(),admitted.end(),id)==admitted.end()) admitted.push_back(id);
+        });
         for(int i=0;i<2400 && game.garrisonedCount(center)<15;++i) game.update(1.f/30,{});
-        check(game.garrisonedCount(center)==15,"Full original garrison layout fixture");
+        game.setUnitSoundPlayer({});
+        check(game.garrisonedCount(center)==15 && admitted.size()==15,"Observe every actual arrival in the full original garrison layout");
         game.selectObjectForTesting(center); hudClick(108,146);
         check(game.objectGatheringTarget(6,resourceNode),"Full shelter does not discard worker job");
         hudClick(404,144);
-        check(game.garrisonContainerForTesting(shelteredTroops.front())<0 && game.garrisonedCount(center)==14,"Compressed three-row grid maps oldest roster entry to bottom-right");
+        check(game.garrisonContainerForTesting(admitted.front())<0 && game.garrisonedCount(center)==14,"Compressed three-row grid maps oldest roster entry to bottom-right");
         hudClick(310,62);
-        check(game.garrisonContainerForTesting(shelteredTroops.back())<0 && game.garrisonedCount(center)==13,"Overlapping portrait click selects last-painted top-left entry");
+        check(game.garrisonContainerForTesting(admitted[13])<0 && game.garrisonedCount(center)==13,"Overlapping portrait click selects last-painted top-left entry");
         hudClick(26,23);
         check(game.productionQueueSizeForTesting(center)==1,"Busy garrison layout fixture");
         hudClick(280,62);
-        check(game.garrisonContainerForTesting(shelteredTroops[shelteredTroops.size()-2])<0 && game.garrisonedCount(center)==12 && game.productionQueueSizeForTesting(center)==1,"Busy single-row portraits preserve production queue while ejecting correct member");
+        check(game.garrisonContainerForTesting(admitted[12])<0 && game.garrisonedCount(center)==12 && game.productionQueueSizeForTesting(center)==1,"Busy single-row portraits preserve production queue while ejecting correct member");
 
         check(game.initSkirmish(0x5A17,&error),error.c_str());
         check(game.moveObjectForTesting(6,61,2) && game.issueGatherForTesting(6,resourceNode),"Distant worker fixture");

@@ -23,6 +23,29 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         click.pointerPressed=click.pointerHeld=true;game.update(0,click);
         click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
     };
+    {
+        auto setup=scene;
+        swgb::ScenarioUnit base;
+        base.spawnId=10; base.unitId=109; base.player=1; base.state=2;
+        base.x=base.y=20; setup.units.push_back(base);
+        for (uint32_t id : {11u,12u,13u}) {
+            auto worker=base;worker.spawnId=id;worker.unitId=83;worker.garrisonedInId=10;
+            setup.units.push_back(worker);
+        }
+        setup.nextUnitId=20;
+        swgb::Game match(assets);std::string setupError;
+        check(match.initScenario(setup,&setupError),setupError.c_str());
+        match.lookAtObject(10);
+        check(match.ejectGarrisonedUnitForTesting(10,11),"Release one passenger before the emergency");
+        bool sawFirst=false;
+        match.setUnitSoundPlayer([&](int sound,int) {
+            if (sound==assets.dat().ungarrisonSound && match.garrisonedCount(10)==1)
+                sawFirst=match.garrisonContainerForTesting(12)<0 && match.garrisonContainerForTesting(13)==10;
+        });
+        check(match.damageObjectForTesting(10,.8f*match.objectMaxHitPoints(10)),"Bring a Command Center with two remaining workers to its evacuation threshold");
+        for (int i=0;i<5 && match.garrisonedCount(10);++i) match.update(.1f,{});
+        check(sawFirst && match.garrisonedCount(10)==0,"After a slot swap the tail worker leaves first during evacuation");
+    }
     enum class Exit { Open, Walled, Unavailable };
     for (bool lethal : {false,true}) for (auto exit : {Exit::Open,Exit::Walled,Exit::Unavailable}) {
         swgb::Game game(assets);

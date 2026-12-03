@@ -1318,7 +1318,6 @@ private:
         uint32_t garrisonTargetId = 0;
         uint32_t spawnId = 0;
         int32_t garrisonedInId = -1;
-        uint64_t garrisonAdmission = 0;
         int storedHolocrons = 0;
         uint32_t lastGarrisonUpdateMs = 0;
         int powerOverlay = -1;
@@ -1937,6 +1936,7 @@ private:
         const Object &building, const dat::Unit &unit,
         float &x, float &y, std::optional<std::array<float,2>> destination=std::nullopt) const;
     uint8_t garrisonCategory(const Object &unit) const;
+    const std::vector<size_t> &garrisonSlots(uint32_t containerId) const;
     size_t garrisonedCount(const Object &building) const;
     float animalNurseryFoodRate(
         const Object &nursery) const;
@@ -2321,7 +2321,6 @@ private:
     float attackAlertCooldown_ = 0;
     uint32_t nextSpawnId_ = 1;
     std::unordered_map<uint32_t,std::vector<size_t>> garrisonContents_;
-    uint64_t nextGarrisonAdmission_ = 1;
     uint32_t nextMoveGroupId_ = 1;
     int difficulty_ = 2;
     double gameTime_ = 0;

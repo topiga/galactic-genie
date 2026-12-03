@@ -187,21 +187,14 @@ void Game::updateShelterAttackers(Object &building) {
 void Game::releaseSafeAiGarrisons(int player) {
     // Tactical phase 19 (59f6e8) uses individual 111/3 ejections once the shelter is safe.
     auto &ai=aiPlayers_[size_t(player)];
-    std::unordered_map<uint32_t,std::vector<const Object *>> occupants;
-    for(const auto &unit:objects_) {
-        if(!unit.active || unit.player!=player || unit.garrisonedInId<0 || !unit.unit)continue;
-        // Regular boarding uses countdown zero. Command 125/action 134 has a separate five-update stay.
-        if(unit.unit->cls==1 || unit.unit->cls==46 || unit.unit->heroMode)continue;
-        occupants[uint32_t(unit.garrisonedInId)].push_back(&unit);
-    }
-    if(occupants.empty())return;
+    if (garrisonContents_.empty()) return;
     const auto *home=aiTownCenter(player);
     const auto townSize=ai.strategicNumbers.find(74);
     const int townRadius=townSize==ai.strategicNumbers.end()?20:townSize->second;
     // Stock MainAI+1a24 is the InfoAI owned-building registry (InfoAI+3c8).
     for(int32_t id:ai.economy.depotIds) {
-        const auto group=occupants.find(uint32_t(id));
-        if(group==occupants.end())continue;
+        const auto &slots=garrisonSlots(uint32_t(id));
+        if(slots.empty())continue;
         const auto *building=findObject(uint32_t(id));
         if(!building || !building->active || building->player!=player || building->shelterUnderAttack)continue;
         float range=modifiedUnitAttribute(*building,12,building->unit->maxRange);
@@ -214,10 +207,10 @@ void Game::releaseSafeAiGarrisons(int player) {
             return combatTargetVisible(*building,enemy) && objectEdgeDistance(*building,enemy)<=range;
         });
         if(danger)continue;
-        auto &passengers=group->second;
-        std::sort(passengers.begin(),passengers.end(),[](auto a,auto b){return a->garrisonAdmission<b->garrisonAdmission;});
-        for(const auto *o:passengers) {
-            localCommands_.enqueue([this,id,passenger=o->spawnId,player] {
+        for (size_t slot:slots) {
+            const auto &unit=objects_[slot];
+            if (unit.player!=player || unit.unit->cls==1 || unit.unit->cls==46 || unit.unit->heroMode) continue;
+            localCommands_.enqueue([this,id,passenger=unit.spawnId,player] {
                 auto *owner=findObject(id),*unit=findObject(passenger);
                 if(owner && unit && owner->player==player && unit->player==player)ejectGarrisonedUnit(*owner,*unit);
             });

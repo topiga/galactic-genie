@@ -180,7 +180,7 @@ std::vector<Game::Object *> Game::classicGarrisonMembers() {
     std::vector<Object *> members;
     const Object *subject=findObject(classicHudSubject_);
     if(!subject || subject->player!=localPlayer_) return members;
-    for(auto &object:objects_) if(object.active && object.garrisonedInId==int32_t(subject->spawnId)) members.push_back(&object);
+    for(size_t slot:garrisonSlots(subject->spawnId)) members.push_back(&objects_[slot]);
     return members;
 }
 
