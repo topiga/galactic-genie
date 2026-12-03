@@ -110,6 +110,22 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
     scene.playerSlotCount=3;
     scene.players[2].active=scene.players[2].human=true;
     scene.players[2].civilization=1;
+    const auto clickOrder=[](swgb::Game &game,uint32_t unit,uint32_t target,int slot) {
+        game.setClassicHud(true);
+        check(game.selectObjectForTesting(unit) && game.lookAtObject(target),"Select an escort and center its leader");
+        check(game.classicHudIconForTesting(slot)==(slot==1 ? 7 : 8),"Find Guard or Follow in its original slot");
+        swgb::InputState click;
+        click.pointerX=click.boxStartX=(26.f+41.f*slot)*1.2f;
+        click.pointerY=click.boxStartY=340.f+23.f*1.2f;
+        click.pointerPressed=click.pointerHeld=true;
+        game.update(0,click);
+        click.pointerPressed=click.pointerHeld=false;
+        click.selectPressed=true;
+        game.update(0,click);
+        check(game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),"Locate the leader in the viewport");
+        click.pointerY-=8;
+        game.update(0,click);
+    };
     for (int civ=1;civ<=8;++civ) {
         const auto &units=assets.dat().civs.at(civ).units;
         const auto trooper=std::find_if(units.begin(),units.end(),[&](const auto &u) {
@@ -118,6 +134,42 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
         });
         check(trooper!=units.end(),"Find the faction trooper for the Guard order");
         scene.civilizations[0]=scene.players[0].civilization=civ;
+        for (float offset:{-.03125f,.03125f}) {
+            swgb::Game game(assets);
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,16.f,24.f);
+            const auto &leaderUnit=assets.dat().civs.at(1).units.at(83);
+            const float distance=.5f*game.unitAttributeForTesting(escort,1,trooper->lineOfSight)+
+                trooper->collisionSize[0]+leaderUnit.collisionSize[0]+offset;
+            const auto leader=game.spawnObjectForTesting(1,83,1,16.f+distance,24.f);
+            check(game.issueFollowForTesting(escort,leader),"Follow a worker near the faction trooper's spacing limit");
+            check(game.tacticalMovementStateForTesting(escort)==(offset>0 ? 3 : -1) &&
+                  game.objectTaskReferencesForTesting(leader)==(offset>0 ? 1u : 0u),
+                  "Follow only starts an object-bound move outside half the follower's sight");
+            if (offset<0) {
+                check(game.moveObjectForTesting(leader,36.f,24.f),"Move the protected worker away");
+                for(int tick=0;tick<6 && game.tacticalMovementStateForTesting(escort)<0;++tick)game.update(.1f,{});
+                check(game.tacticalMovementStateForTesting(escort)>=0,"A waiting follower reacts when its leader moves");
+            }
+            check(game.stopUnitForTesting(escort) && !game.objectTaskReferencesForTesting(leader) &&
+                  !game.followTargetForTesting(escort),"Stop releases the followed worker");
+            clickOrder(game,escort,leader,2);
+            check(game.followTargetForTesting(escort)==leader,"The Follow button targets the selected worker");
+            if (offset<0) {
+                for (int tick=0;tick<450;++tick) game.update(.075f,{});
+                const auto arrived=game.objectPosition(escort);
+                const auto at=game.objectPosition(leader);
+                const float gap=std::hypot(arrived[0]-at[0],arrived[1]-at[1]);
+                check(std::abs(gap-(distance-offset))<.075f && !game.objectTaskReferencesForTesting(leader),
+                      "A follower settles within one movement step of its sight-based spacing");
+                for (int tick=0;tick<15;++tick) game.update(.075f,{});
+                check(game.objectPosition(escort)==arrived,"The follower holds its position beside its leader");
+                check(game.moveObjectForTesting(leader,36.f,37.f),"Move the leader after the follower settles");
+                for (int tick=0;tick<40;++tick) game.update(.075f,{});
+                check(game.objectPosition(escort)!=arrived && game.followTargetForTesting(escort)==leader,
+                      "The follower picks up the same leader again after arrival");
+            }
+        }
         for (int owner:{1,3}) for (int beyond:{0,1}) {
             swgb::Game game(assets);
             check(game.initScenario(scene,&error),error.c_str());
@@ -138,6 +190,9 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
             check(game.issueGuardForTesting(escort,protectedWorker),"Guard an owned or allied worker");
             check(game.attackTargetForTesting(escort)==(beyond ? 0u : target),
                   "Guard uses the protected worker's sight boundary, including in Stand Ground stance");
+            check(game.stopUnitForTesting(escort),"Release the guarded worker");
+            clickOrder(game,escort,protectedWorker,1);
+            check(game.guardTargetForTesting(escort)==protectedWorker,"The Guard button targets an owned or allied worker");
         }
     }
 }

@@ -8344,18 +8344,9 @@ void Game::updateUnitCommandOrder(
             unit.followTargetId = 0;
             return;
         }
-        const float dx =
-            followed->x - unit.x;
-        const float dy =
-            followed->y - unit.y;
-        if (dx * dx + dy * dy > 20.25f &&
-            (unit.state == State::Idle ||
-             !unit.moveGoalActive)) {
-            issueMove(
-                unit, followed->x,
-                followed->y,
-                followed, 3.5f);
-            unit.wander = false;
+        if (!unit.tacticalMovement.present && objectEdgeDistance(unit,*followed)>unit.followRange) {
+            installPointMoveAction(unit,followed->x,followed->y,unit.followRange,0);
+            setTaskReference(unit.tacticalMovement.targetId,followed->spawnId);
         }
         return;
     }
@@ -18804,22 +18795,21 @@ bool Game::issueGuardForTesting(
     return true;
 }
 
-bool Game::issueFollowForTesting(
-    uint32_t spawnId,
-    uint32_t targetId) {
-    Object *unit = findObject(spawnId);
-    Object *target = findObject(targetId);
-    if (!unit || !target ||
-        unit == target ||
-        !isFriendlyPlayer(
-            unit->player,
-            target->player) ||
-        unitCommands(*unit).empty())
+bool Game::issueFollowOrder(Object &unit,const Object &target) {
+    if (&unit==&target || !isFriendlyPlayer(unit.player,target.player) || unitCommands(unit).empty())
         return false;
-    clearUnitCommandOrder(*unit);
-    unit->followTargetId = targetId;
-    updateUnitCommandOrder(*unit, 0.0f);
+    stopUnit(unit);
+    unit.followTargetId=target.spawnId;
+    // Packet 20 snapshots half the follower's sight before task 612 checks both footprints.
+    unit.followRange=.5f*modifiedUnitAttribute(unit,1,unit.unit->lineOfSight);
+    updateUnitCommandOrder(unit,0.f);
     return true;
+}
+
+bool Game::issueFollowForTesting(uint32_t spawnId,uint32_t targetId) {
+    Object *unit=findObject(spawnId);
+    const Object *target=findObject(targetId);
+    return unit && target && issueFollowOrder(*unit,*target);
 }
 
 bool Game::stopUnitForTesting(
@@ -23167,20 +23157,15 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                         }
                         continue;
                     }
-                    clearUnitCommandOrder(*unit);
-                    unit->attackGroundActive =
-                        false;
-                    setAttackTarget(*unit, 0);
-                    unit->moveGoalActive = false;
-                    if (command ==
-                        UnitCommand::Guard)
-                        unit->guardTargetId =
-                            target->spawnId;
-                    else
-                        unit->followTargetId =
-                            target->spawnId;
-                    updateUnitCommandOrder(
-                        *unit, 0.0f);
+                    if (command==UnitCommand::Follow) {
+                        if (!issueFollowOrder(*unit,*target)) continue;
+                    } else {
+                        clearUnitCommandOrder(*unit);
+                        unit->attackGroundActive=false;
+                        unit->moveGoalActive=false;
+                        unit->guardTargetId=target->spawnId;
+                        updateUnitCommandOrder(*unit,0.f);
+                    }
                     if (!acknowledgement)
                         acknowledgement = unit;
                     issued = true;

@@ -1163,6 +1163,7 @@ private:
         ConversionPhase conversionPhase = ConversionPhase::None;
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;
+        float followRange = 0;
         bool moveGoalActive = false;
         enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot, DepotPrediction };
         HerdMove herdMove = HerdMove::None;
@@ -1745,6 +1746,7 @@ private:
     bool issueUnloadOrder(Object &unit, float x, float y);
     void clearUnitCommandOrder(Object &unit, bool preserveGather = false);
     void stopUnit(Object &unit);
+    bool issueFollowOrder(Object &unit,const Object &target);
     void updateUnitCommandOrder(Object &unit, float dt);
     void setHealTarget(Object &healer, uint32_t targetId);
     const dat::Task *healingTask(const Object &unit) const;
