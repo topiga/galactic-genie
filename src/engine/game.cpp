@@ -2672,9 +2672,11 @@ void Game::classifyObject(size_t index) {
     if (index >= objects_.size()) return;
     updateProjectileContactBody(index);
     const Object &object = objects_[index];
-    if ((!object.active && !object.awaitingResourceRemoval()) || object.hidden)
+    // Restored passengers need the same occupied-tile lookup once released as
+    // units that boarded during play. Hidden units still stay out of the grids.
+    if ((!object.active && !object.awaitingResourceRemoval()) || (object.hidden && object.garrisonedInId<0))
         return;
-    if (object.unit->cls==22) {
+    if (!object.hidden && object.unit->cls==22) {
         const auto *graphic=assets_.dat().graphic(object.unit->standingGraphic[0]);
         const auto xy=originalObjectPosition(object);
         const int facet=graphic?graphicFacet(object.facing,std::max<int>(1,graphic->angleCount)):0;
@@ -2691,7 +2693,7 @@ void Game::classifyObject(size_t index) {
         mobileObjectIndices_.push_back((uint32_t)index);
         return;
     }
-    if (obstructionUnit->obstructionType == 0 || object.awaitingConstructionWork())
+    if (object.hidden || obstructionUnit->obstructionType == 0 || object.awaitingConstructionWork())
         return;
     coarsePathGrids_.clear();
     staticObstructionIndices_.push_back((uint32_t)index);

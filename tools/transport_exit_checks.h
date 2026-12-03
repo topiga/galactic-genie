@@ -145,24 +145,32 @@ static void transportExitChecks(swgb::Assets &assets) {
         selectUnload(game,1);
         check(game.garrisonContainerForTesting(2)<0 && cannotDo==1,
               "A fresh unload click releases the passenger after the landing area opens");
-        for (auto &tile:scenario.map.tiles) tile.terrain=0;
-        scenario.units={actor(1,airTransports[civ],13.5f,17.5f),actor(2,mechs[civ],13.5f,16.3f),
-                        actor(4,mechs[civ],13.5f,18.7f)};
-        check(game.initScenario(scenario,&error),error.c_str());
-        for (const int passenger:{2,4}) {
-            check(game.garrisonForTesting(passenger,1),"Assault Mech accepts an order to board the air transport");
-            for (int tick=0;tick<120 && game.garrisonContainerForTesting(passenger)<0;++tick) game.update(.075f,{});
-            check(game.garrisonContainerForTesting(passenger)==1,"Assault Mech boards the air transport");
+        for (int carrier:{ships[civ],airTransports[civ]}) for (bool imported:{false,true}) {
+            for (auto &tile:scenario.map.tiles) tile.terrain=0;
+            if (carrier==ships[civ]) scenario.map.tiles[17*mapSize+13].terrain=22;
+            scenario.units={actor(1,carrier,13.5f,17.5f),
+                            actor(2,mechs[civ],13.5f,imported ? 17.5f : 16.3f,imported ? 1 : -1),
+                            actor(4,mechs[civ],13.5f,imported ? 17.5f : 18.7f,imported ? 1 : -1)};
+            check(game.initScenario(scenario,&error),error.c_str());
+            for (const int passenger:{2,4}) {
+                if (!imported) {
+                    check(game.garrisonForTesting(passenger,1),"Assault Mech accepts an order to board the transport");
+                    for (int tick=0;tick<120 && game.garrisonContainerForTesting(passenger)<0;++tick) game.update(.075f,{});
+                }
+                check(game.garrisonContainerForTesting(passenger)==1,"Assault Mech starts the unload aboard the transport");
+            }
+            for (int y=0;y<mapSize;++y) for (int x=0;x<mapSize;++x)
+                game.setTerrainForTesting(x,y,x==17 && y==49 ? 0 : 22);
+            const int warnings=cannotDo;
+            selectUnload(game,1);
+            assertExit(game,4,14.51000023f,17.56358528f);
+            check(game.garrisonContainerForTesting(2)==1 && !game.unloadActiveForTesting(1) && cannotDo==warnings+1,
+                  imported ? "An imported passenger fills the only exit as soon as it lands" :
+                             "A boarded passenger fills the only exit as soon as it lands");
+            const auto partial=assets.localizedString(3008);
+            check(game.statusMessageForTesting()==(partial.empty() ? "There is not enough room to unload all the units." : partial),
+                  "A partially blocked unload displays the original local space message");
         }
-        for (int y=0;y<mapSize;++y) for (int x=0;x<mapSize;++x)
-            game.setTerrainForTesting(x,y,x==17 && y==49 ? 0 : 22);
-        selectUnload(game,1);
-        check(game.garrisonContainerForTesting(4)<0 && game.garrisonContainerForTesting(2)==1 &&
-              !game.unloadActiveForTesting(1) && cannotDo==2,
-              "With one open exit the mech unloads and the other passenger stays aboard");
-        const auto partial=assets.localizedString(3008);
-        check(game.statusMessageForTesting()==(partial.empty() ? "There is not enough room to unload all the units." : partial),
-              "A partially blocked unload displays the original local space message");
         game.setInterfaceSoundPlayer({});
         for (auto &tile:scenario.map.tiles) tile.terrain=0;
         scenario.units={actor(1,airTransports[civ],13.5f,17.5f),actor(2,83,13.5f,17.5f,1),
