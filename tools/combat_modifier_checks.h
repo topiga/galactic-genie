@@ -9,6 +9,32 @@ static void combatModifierChecks(swgb::Assets &assets) {
         scene.nextUnitId=1;
         scene.playerSlotCount=2;
         scene.civilizations.fill(1);
+        for (auto &player:scene.players) player.human=true;
+        scene.players[0].active=scene.players[1].active=true;
+        swgb::Game duel(assets);
+        std::string error;
+        check(duel.initScenario(scene,&error),error.c_str());
+        const auto cannon=duel.spawnObjectForTesting(1,192,1,3.5f,9.5f);
+        const auto worker=duel.spawnObjectForTesting(1,83,1,11.5f,9.5f);
+        const auto hp=duel.objectHitPoints(worker);
+        check(duel.issueAttackGroundForTesting(cannon,11.5f,9.5f),"Heavy artillery accepts the ground point");
+        for (int tick=0;tick<150 && !duel.projectilesLaunchedForTesting();++tick)
+            duel.update(.075f,{});
+        check(duel.projectileCountForTesting()==2 && duel.projectileUnitForTesting(0)==369 &&
+              duel.projectileUnitForTesting(1)==656,"Ground volley fires the scattered bolt before the primary");
+        check(duel.objectHitPoints(worker)==hp,"The ground order waits for physical impact");
+        for (int tick=0;tick<150 && duel.objectHitPoints(worker)==hp;++tick)
+            duel.update(.075f,{});
+        check(duel.objectHitPoints(worker)<hp,"An artillery ground impact reaches a friendly worker in its footprint");
+    }
+
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=24;
+        scene.map.tiles.resize(24*24);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(1);
         for (auto &player : scene.players) player.human=true;
         scene.players[0].active=scene.players[1].active=true;
         swgb::Game duel(assets);

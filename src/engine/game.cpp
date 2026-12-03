@@ -14135,14 +14135,14 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
 
 const dat::Unit *Game::projectileUnitForTarget(
     const Object &source,
-    const Object &target) const {
+    const Object *target) const {
     int projectileId =
         (int)std::lround(
             modifiedUnitAttribute(
                 source, 16,
                 source.unit->projectileUnitId));
     if (source.unit->id == 603 &&
-        isAirUnit(target) &&
+        target && isAirUnit(*target) &&
         playerAttribute(source.player, 31) >
             0.0f)
         projectileId = 992;
@@ -14150,11 +14150,11 @@ const dat::Unit *Game::projectileUnitForTarget(
 }
 
 // 4073a0 resamples aim on admission and on each live-target tracking step.
-std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,const Object &target,
+std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,const Object *target,
                                         float aimX,float aimY) {
-    const int targetClass=target.unit->cls;
+    const int targetClass=target ? target->unit->cls : -1;
     const int originalX=assets_.dat().footprintAxesSwapped?1:0;
-    const bool smallTarget=target.unit->collisionSize[originalX]<1.f &&
+    const bool smallTarget=target && target->unit->collisionSize[originalX]<1.f &&
         (targetClass==6 || targetClass==10 || targetClass==9 || targetClass==18);
     const int accuracy=source && source->unit->cls==36 && smallTarget?80:
         (source?int(modifiedUnitAttribute(*source,11,source->unit->accuracyPercent)):shot.unit->accuracyPercent);
@@ -14172,7 +14172,7 @@ std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,co
     return {aimX,aimY};
 }
 
-void Game::prepareProjectileFlight(Projectile &projectile,const Object *source,const Object &target,
+void Game::prepareProjectileFlight(Projectile &projectile,const Object *source,const Object *target,
                                    float initialX,float initialY) {
     const auto [aimX,aimY]=aimProjectile(projectile,source,target,initialX,initialY);
     const float dx=aimX-projectile.x,dy=aimY-projectile.y,dz=projectile.targetZ-projectile.z;
@@ -14192,14 +14192,16 @@ void Game::prepareProjectileFlight(Projectile &projectile,const Object *source,c
     }
 }
 
-void Game::launchProjectile(const Object &source, const Object &target, float damage) {
+void Game::launchProjectile(const Object &source,const Object *target,float x,float y) {
     const dat::Unit *projectileUnit =
         projectileUnitForTarget(source, target);
     if (!projectileUnit || projectileUnit->standingGraphic[0] < 0) {
         const int soundId = graphicSound(source.unit->attackGraphic);
         playWorldUnitSound(source, soundId);
-        if (Object *liveTarget = findObject(target.spawnId))
-            damageObject(*liveTarget, damage, source.spawnId);
+        if (target) {
+            if (Object *live=findObject(target->spawnId))
+                damageObject(*live,attackDamage(source,*live),source.spawnId);
+        }
         return;
     }
 
@@ -14211,11 +14213,11 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     projectile.x=source.x+std::cos(source.facing)*forward-std::sin(source.facing)*side;
     projectile.y=source.y+std::sin(source.facing)*forward+std::cos(source.facing)*side;
     projectile.z=elevationAt(source.x,source.y)+source.heightAboveGround+source.unit->graphicDisplacement[2];
-    projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+target.unit->collisionSize[2]/3.f;
-    prepareProjectileFlight(projectile,&source,target,target.x,target.y);
-    projectile.maximumTravel=attackRange(source,target)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+2.f;
+    projectile.targetZ=target ? elevationAt(x,y)+target->heightAboveGround+target->unit->collisionSize[2]/3.f : groundShotHeight(x,y);
+    prepareProjectileFlight(projectile,&source,target,x,y);
+    projectile.maximumTravel=modifiedUnitAttribute(source,12,source.unit->maxRange)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+2.f;
     projectile.facing = source.facing;
-    projectile.targetId = target.spawnId;
+    projectile.targetId = target ? target->spawnId : 0;
     projectile.sourceId = source.spawnId;
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
@@ -14225,98 +14227,11 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     playWorldUnitSound(source, soundId);
 }
 
-void Game::launchGroundProjectile(
-    const Object &source,
-    float targetX, float targetY) {
-    const int projectileId =
-        (int)std::lround(
-            modifiedUnitAttribute(
-                source, 16,
-                source.unit->projectileUnitId));
-    const int civilization =
-        civilizationForPlayer(source.player);
-    const dat::Unit *primary =
-        findUnit(civilization, projectileId);
-    if (!primary ||
-        primary->standingGraphic[0] < 0)
-        return;
-    const int projectileCount =
-        std::max(
-            1,
-            source.unit->maxTotalProjectiles > 0
-                ? std::min(
-                      (int)source.unit->maxTotalProjectiles,
-                      (int)std::lround(
-                          source.unit->totalProjectiles))
-                : (int)std::lround(
-                      source.unit->totalProjectiles));
-    for (int bolt = 0;
-         bolt < projectileCount; bolt++) {
-        const dat::Unit *projectileUnit =
-            bolt > 0 &&
-                    source.unit
-                            ->secondaryProjectileUnit >= 0
-                ? findUnit(
-                      civilization,
-                      source.unit
-                          ->secondaryProjectileUnit)
-                : primary;
-        if (!projectileUnit ||
-            projectileUnit->standingGraphic[0] < 0)
-            continue;
-        const float lateral =
-            bolt == 0
-                ? 0.0f
-                : ((bolt & 1) ? -0.5f : 0.5f) *
-                      source.unit
-                          ->projectileSpawningArea[0];
-        const float forward =
-            std::max(
-                0.1f,
-                source.unit
-                    ->graphicDisplacement[1]) +
-            (bolt > 0
-                 ? 0.5f *
-                       source.unit
-                           ->projectileSpawningArea[1]
-                 : 0.0f);
-        const float side =
-            source.unit
-                ->graphicDisplacement[0] +
-            lateral;
-        Projectile projectile;
-        projectile.unit = projectileUnit;
-        projectile.player = source.player;
-        projectile.x =
-            source.x +
-            std::cos(source.facing) * forward -
-            std::sin(source.facing) * side;
-        projectile.y =
-            source.y +
-            std::sin(source.facing) * forward +
-            std::cos(source.facing) * side;
-        projectile.z =
-            std::max(
-                0.0f,
-                source.unit
-                    ->graphicDisplacement[2]);
-        projectile.targetZ = 0.15f;
-        projectile.facing = source.facing;
-        projectile.sourceId = source.spawnId;
-        projectile.groundAimed = true;
-        projectile.aimX = targetX;
-        projectile.aimY = targetY;
-        pendingCombatBirths_.emplace_back(projectile);
-        projectilesLaunched_++;
-    }
-    int soundId =
-        graphicSound(
-            primary->standingGraphic[0]);
-    if (soundId < 0)
-        soundId =
-            graphicSound(
-                source.unit->attackGraphic);
-    playWorldUnitSound(source, soundId);
+// 4443c0 reads the ground tile's base elevation, including on slopes.
+float Game::groundShotHeight(float x,float y) const {
+    const float originalX=mapSize_-y;
+    if (originalX<0 || x<0 || originalX>=mapSize_ || x>=mapSize_) return 0.f;
+    return tileElevation_[size_t(mapSize_-1-int(originalX))*mapSize_+int(x)];
 }
 
 // FUN_0055e8a0: how much a unit adds to a building's volley. Troopers,
@@ -14360,8 +14275,16 @@ int Game::garrisonVolleySize(const Object &building) const {
                     (int)building.unit->maxTotalProjectiles);
 }
 
-// 0x55be20 reserves the first slot even when the building lacks a primary shot.
-void Game::releaseBuildingVolley(Object &source, const Object &target) {
+// Ground and targeted volleys (55bc40/55be20) reserve the first slot for
+// the primary shot and publish the scattered bolts first.
+void Game::releaseVolley(Object &source,const Object *target,float x,float y) {
+    if (!source.unit->maxTotalProjectiles) {
+        if (source.unit->projectileUnitId>=0) {
+            if (target) queueAttackMarker(source,*target);
+            launchProjectile(source,target,x,y);
+        }
+        return;
+    }
     const bool first = source.volleyFired == 0;
     const int available = std::max(0, garrisonVolleySize(source) - source.volleyFired);
     int burst = available;
@@ -14374,18 +14297,18 @@ void Game::releaseBuildingVolley(Object &source, const Object &target) {
     }
     source.volleyFired = burst < available ? source.volleyFired + burst : 0;
     if (source.volleyFired) source.volleyTimer = 0.05f;
-    source.volleyTargetId = target.spawnId;
-    if ((first && source.unit->projectileUnitId>=0) || burst>(first?1:0))
-        queueAttackMarker(source,target);
+    source.volleyTargetId=target ? target->spawnId : 0;
+    if (target && ((first && source.unit->projectileUnitId>=0) || burst>(first?1:0)))
+        queueAttackMarker(source,*target);
     for (int slot = first ? 1 : 0; slot < burst; ++slot)
-        launchVolleyBolt(source, target);
+        launchVolleyBolt(source,target,x,y);
     if (first && source.unit->projectileUnitId >= 0)
-        launchProjectile(source, target, attackDamage(source, target));
+        launchProjectile(source,target,x,y);
 }
 
 // One extra bolt (0x55c0c0): the secondary projectile, fired from a random
 // point of the spawning area and aimed at a scattered point around the target.
-void Game::launchVolleyBolt(Object &source, const Object &target) {
+void Game::launchVolleyBolt(Object &source,const Object *target,float x,float y) {
     const auto &area = source.unit->projectileSpawningArea;
     const float ox = (genieRandomDraw(legacyRandomState_) / 32767.f - 0.5f) * area[0];
     const float oy = (genieRandomDraw(legacyRandomState_) / 32767.f - 0.5f) * area[1];
@@ -14399,7 +14322,7 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
     projectile.usesProjectileAttack=secondary!=nullptr;
     projectile.player=source.player;
     projectile.sourceId=source.spawnId;
-    projectile.targetId=target.spawnId;
+    projectile.targetId=target ? target->spawnId : 0;
     projectile.facing=source.facing;
     const float cosFacing=std::cos(source.facing),sinFacing=std::sin(source.facing);
     const float forward=(area[2]>0 ? oy/area[2] : 0)+source.unit->graphicDisplacement[1];
@@ -14408,11 +14331,11 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
     projectile.y=source.y+sinFacing*forward+cosFacing*side;
     projectile.z=elevationAt(source.x,source.y)+source.heightAboveGround+source.unit->graphicDisplacement[2];
     // 55be20 passes half the target height; 4073a0 adds its normal third on admission.
-    projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+
-                       target.unit->collisionSize[2]*(.5f+1.f/3.f);
+    projectile.targetZ=target ? elevationAt(x,y)+target->heightAboveGround+
+                              target->unit->collisionSize[2]*(.5f+1.f/3.f) : groundShotHeight(x,y);
     prepareProjectileFlight(projectile,secondary?nullptr:&source,target,
-        target.x+cosFacing*oy-sinFacing*ox,target.y+sinFacing*oy+cosFacing*ox);
-    projectile.maximumTravel=attackRange(source,target)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+6.f;
+        x+cosFacing*oy-sinFacing*ox,y+sinFacing*oy+cosFacing*ox);
+    projectile.maximumTravel=modifiedUnitAttribute(source,12,source.unit->maxRange)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+6.f;
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
     playWorldUnitSound(source, graphicSound(unit->standingGraphic[0]));
@@ -14420,14 +14343,14 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
 
 // Action 8, 407840. Type zero retains the launch direction even when the
 // target moves or is removed. Type one updates its direction from a live target.
-bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,bool &hit,float &strength) {
+Game::ProjectileStep Game::advanceProjectile(Projectile &shot,Object *&target,float dt,float &strength) {
     auto direction=shot.launchDirection;
     const int type=shot.unit->projectileType;
     const float step=type==3?1.f:dt*shot.unit->speed;
     if (type==1 && target) {
         const Object *source=shot.usesProjectileAttack ? nullptr : findObject(shot.sourceId);
         if (source && (!source->active || source->hitPoints<=0)) source=nullptr;
-        const auto aim=aimProjectile(shot,source,*target,target->x,target->y);
+        const auto aim=aimProjectile(shot,source,target,target->x,target->y);
         direction={aim[0]-shot.x,aim[1]-shot.y,
                    elevationAt(target->x,target->y)+target->heightAboveGround+target->unit->collisionSize[2]/3.f-shot.z};
         shot.distanceLeft=std::sqrt(direction[0]*direction[0]+direction[1]*direction[1]+direction[2]*direction[2]);
@@ -14441,8 +14364,12 @@ bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,b
     shot.facing=std::atan2(direction[1],direction[0]);
     shot.travelled+=step;
     shot.distanceLeft-=step;
-    hit=type==3 && target;
-    if (type!=3) {
+    // 407840 ends the action on range exhaustion before contact dispatch.
+    if ((type==1 && shot.travelled>=shot.unit->maxRange) ||
+        (type==0 && shot.travelled>=shot.maximumTravel && shot.distanceLeft < -2.f))
+        return ProjectileStep::Expired;
+    if (type==3) return target ? ProjectileStep::ObjectContact : ProjectileStep::Expired;
+    {
         const auto &bolt=shot.unit->collisionSize;
         const float radius=bolt[assets_.dat().footprintAxesSwapped?1:0];
         if (bolt[0]>0 && bolt[1]>0) {
@@ -14480,28 +14407,27 @@ bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,b
                     if (body.spawnId==shot.sourceId) continue;
                     if (!body.player || body.player==shot.player) {
                         target=nullptr;
-                        return true;
+                        return ProjectileStep::GroundContact;
                     }
                 } else continue;
                 target=&body;
-                hit=true;
-                break;
+                return ProjectileStep::ObjectContact;
             }
         }
     }
-    if (hit || type==3 || shot.x<0 || shot.y<0 || shot.x>=mapSize_ || shot.y>=mapSize_) return true;
+    if (shot.x<0 || shot.y<0 || shot.x>=mapSize_ || shot.y>=mapSize_) return ProjectileStep::GroundContact;
     const float ground=elevationAt(shot.x,shot.y);
     if (shot.z<=ground) {
         shot.z=ground;
         // 408026 admits an intended target whose footprint overlaps the
         // ground impact even when its height excluded it from the sweep.
-        if (target && (shot.unit->hitMode!=1 || target->player!=shot.player))
-            hit=std::abs(shot.x-target->x)<target->unit->collisionSize[0]+shot.unit->collisionSize[0] &&
-                        std::abs(shot.y-target->y)<target->unit->collisionSize[1]+shot.unit->collisionSize[1];
-        return true;
+        if (target && (shot.unit->hitMode!=1 || target->player!=shot.player) &&
+            std::abs(shot.x-target->x)<target->unit->collisionSize[0]+shot.unit->collisionSize[0] &&
+            std::abs(shot.y-target->y)<target->unit->collisionSize[1]+shot.unit->collisionSize[1])
+            return ProjectileStep::ObjectContact;
+        return ProjectileStep::GroundContact;
     }
-    return type==1?shot.travelled>=shot.unit->maxRange:
-                   shot.travelled>=shot.maximumTravel && shot.distanceLeft < -2.f;
+    return ProjectileStep::Flying;
 }
 
 void Game::queueAttackMarker(const Object &source, const Object &target) {
@@ -14598,52 +14524,23 @@ bool Game::updateProjectile(size_t index,float dt) {
     }
     Object *target = findObject(shot.targetId);
     if (target && !target->active) target=nullptr;
-    const bool targeted=!shot.groundAimed;
-    bool sweptTarget=false;
     float strength=1.f;
-    if (targeted && !advanceTargetedProjectile(shot,target,dt,sweptTarget,strength)) {
-        shot.animTime+=dt;
-        return false;
+    const auto step=advanceProjectile(shot,target,dt,strength);
+    shot.animTime+=dt;
+    if (step==ProjectileStep::Flying) return false;
+    shot.life=Projectile::Life::Impact;
+    --flyingProjectiles_;
+    if (step==ProjectileStep::Expired) return false;
+    const Object *source=shot.usesProjectileAttack ? nullptr : findObject(shot.sourceId);
+    Object bolt;
+    if (!source || !source->active || source->hitPoints<=0.f) {
+        bolt.unit=shot.unit;
+        bolt.player=shot.player;
+        bolt.x=shot.x;
+        bolt.y=shot.y;
+        source=&bolt;
     }
-    const float destX=targeted?shot.x:shot.aimX;
-    const float destY=targeted?shot.y:shot.aimY;
-    const float dx = destX - shot.x;
-    const float dy = destY - shot.y;
-    const float dz = shot.targetZ - shot.z;
-    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-    const float step = std::max(0.1f, shot.unit->speed) * dt;
-    shot.animTime += dt;
-    if (targeted || distance <= step || distance <= 0.0001f) {
-        const float hitX =
-            target ? destX - target->x : 0.0f;
-        const float hitY =
-            target ? destY - target->y : 0.0f;
-        const Projectile landed = shot;
-        shot.life=Projectile::Life::Impact;
-        --flyingProjectiles_;
-        const float reach =
-            target
-                ? collisionRadius(*target) + 0.15f
-                : 0.0f;
-        const bool struckTarget =
-            target &&
-            (targeted?sweptTarget:hitX*hitX+hitY*hitY<=reach*reach);
-        const Object *source=landed.usesProjectileAttack ? nullptr : findObject(landed.sourceId);
-        Object bolt;
-        if (!source || !source->active || source->hitPoints<=0.f) {
-            bolt.unit=landed.unit;
-            bolt.player=landed.player;
-            bolt.x=landed.x;
-            bolt.y=landed.y;
-            source=&bolt;
-        }
-        applyContactDamage(*source,landed.sourceId,struckTarget?target:nullptr,destX,destY,strength);
-        return false;
-    }
-    shot.x += dx * step / distance;
-    shot.y += dy * step / distance;
-    shot.z += dz * step / distance;
-    shot.facing = std::atan2(dy, dx);
+    applyContactDamage(*source,shot.sourceId,step==ProjectileStep::ObjectContact?target:nullptr,shot.x,shot.y,strength);
     return false;
 }
 
@@ -14822,8 +14719,8 @@ void Game::updateAttackGround(
                 ? State::Attack
                 : State::Idle;
         if (attackReleaseReady(source,dt)) {
-            launchGroundProjectile(
-                source,
+            releaseVolley(
+                source,nullptr,
                 source.attackGroundX,
                 source.attackGroundY);
         }
@@ -14869,10 +14766,12 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     if (source.volleyFired > 0) {
         source.volleyTimer -= dt;
         const Object *volleyTarget = findObject(source.volleyTargetId);
-        if (!volleyTarget || !volleyTarget->active || !combatTargetVisible(source, *volleyTarget))
+        if (source.attackGroundActive && !source.volleyTargetId) {
+            if (source.volleyTimer<=0) releaseVolley(source,nullptr,source.attackGroundX,source.attackGroundY);
+        } else if (!volleyTarget || !volleyTarget->active || !combatTargetVisible(source,*volleyTarget))
             source.volleyFired = 0;
         else if (source.volleyTimer <= 0)
-            releaseBuildingVolley(source, *volleyTarget);
+            releaseVolley(source,volleyTarget,volleyTarget->x,volleyTarget->y);
     }
     source.attackRepathTime -= dt;
     if (!scheduledScan.has_value()) source.autoAcquireTime -= dt;
@@ -15017,10 +14916,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if (attackReleaseReady(source,dt)) {
             const float damage = attackDamage(source, *target);
             if (buildingVolley) {
-                releaseBuildingVolley(source, *target);
+                releaseVolley(source,target,target->x,target->y);
             } else if (source.unit->projectileUnitId >= 0) {
                 queueAttackMarker(source,*target);
-                launchProjectile(source, *target, damage);
+                launchProjectile(source,target,target->x,target->y);
                 const int projectileCount =
                     source.unit->type ==
                             dat::UT_Building
@@ -15042,8 +14941,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 for (int bolt = 1;
                      bolt < projectileCount;
                      bolt++)
-                    launchVolleyBolt(
-                        source, *target);
+                    launchVolleyBolt(source,target,target->x,target->y);
             } else {
                 const int soundId = graphicSound(source.unit->attackGraphic);
                 playWorldUnitSound(source, soundId);
@@ -23141,7 +23039,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             float sx, sy;
             toScreen(x, y, sx, sy);
             sy -= elevationAt(x, y) * assets_.dat().terrainBlock.elevHeight +
-                  (projectile.groundAimed?projectile.z:projectile.z-elevationAt(x,y))*kTileHalfH;
+                  (projectile.z-elevationAt(x,y))*kTileHalfH;
             sx -= ox;
             sy -= oy;
             if (sx < -100 || sx > viewW + 100 || sy < -100 || sy > viewH + 100)

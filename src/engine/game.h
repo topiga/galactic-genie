@@ -263,7 +263,7 @@ public:
     void releaseBuildingVolleyForTesting(uint32_t sourceId, uint32_t targetId) {
         auto *source = findObject(sourceId);
         auto *target = findObject(targetId);
-        if (source && target) releaseBuildingVolley(*source, *target);
+        if (source && target) releaseVolley(*source,target,target->x,target->y);
         flushCombatBirths();
     }
     size_t projectilesLaunchedForTesting() const { return projectilesLaunched_; }
@@ -1366,8 +1366,6 @@ private:
         // 55c0c0 keeps the shooter ID for attribution but a secondary master
         // supplies its own attack and accuracy to action 8.
         bool usesProjectileAttack = false;
-        bool groundAimed = false;
-        float aimX = 0, aimY = 0;
     };
 
     struct Remains {
@@ -1665,8 +1663,8 @@ private:
     float garrisonFirePower(const dat::Unit &unit) const;
     float buildingProjectileTotal(const Object &building) const;
     int garrisonVolleySize(const Object &building) const;
-    void releaseBuildingVolley(Object &source, const Object &target);
-    void launchVolleyBolt(Object &source, const Object &target);
+    void releaseVolley(Object &source,const Object *target,float x,float y);
+    void launchVolleyBolt(Object &source,const Object *target,float x,float y);
     enum class BuildingCommand : uint8_t { Eject, ToggleGate, SetGatherPoint, RemoveGatherPoint, Alarm, ReturnToWork };
     std::vector<BuildingCommand> buildingCommands(const Object &building) const;
     std::vector<UnitCommand> unitCommands(const Object &unit) const;
@@ -1922,15 +1920,14 @@ private:
     bool attackAnimationPlaying(
         const Object &source) const;
     const dat::Unit *projectileUnitForTarget(
-        const Object &source, const Object &target) const;
-    void launchProjectile(const Object &source, const Object &target, float damage);
-    std::array<float,2> aimProjectile(Projectile &shot,const Object *source,const Object &target,
+        const Object &source, const Object *target) const;
+    void launchProjectile(const Object &source,const Object *target,float x,float y);
+    std::array<float,2> aimProjectile(Projectile &shot,const Object *source,const Object *target,
                                       float aimX,float aimY);
-    void prepareProjectileFlight(Projectile &shot,const Object *source,const Object &target,float aimX,float aimY);
-    bool advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,bool &hit,float &strength);
-    void launchGroundProjectile(
-        const Object &source,
-        float targetX, float targetY);
+    void prepareProjectileFlight(Projectile &shot,const Object *source,const Object *target,float aimX,float aimY);
+    enum class ProjectileStep { Flying, Expired, GroundContact, ObjectContact };
+    ProjectileStep advanceProjectile(Projectile &shot,Object *&target,float dt,float &strength);
+    float groundShotHeight(float x,float y) const;
     void registerProjectile(Projectile shot);
     bool updateProjectile(size_t index,float dt);
     void releaseProjectile(size_t index);
