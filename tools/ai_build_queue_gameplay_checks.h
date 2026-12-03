@@ -109,6 +109,33 @@
         game.update(0,{});
         check(game.aiPendingBuildsForTesting(1,70)==0,"Successive completion releases pending count");
     }
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=120;
+        scene.map.tiles.resize(120*120);
+        scene.nextUnitId=1;
+        scene.civilizations.fill(1);
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        swgb::Game field(assets);
+        check(field.initScenario(scene,&error),error.c_str());
+        field.setInitiallyExploredForTesting(false);
+        check(field.spawnObjectForTesting(1,109,1,25,25) &&
+              field.spawnObjectForTesting(1,83,1,28,25),"Sparse construction fixture has a center and a worker");
+        check(field.loadAiSourceForTesting(1,"initial-construction-exploration",
+            "(defrule (true) => (disable-self))",{},&error),error.c_str());
+        field.setResourceForTesting(1,1,1000);
+        check(field.admitAiBuildForTesting(1,prefab),"Admit an initial request before exploring");
+        for (int tick=0;tick<64;++tick) field.update(.075f,{});
+        check(field.aiPendingBuildsForTesting(1,70)==1 && field.underConstructionObjectIds().empty(),
+              "The default exploration requirement defers initial construction");
+        for (float x:{35.f,44.f,53.f,62.f})
+            check(field.spawnObjectForTesting(1,550,1,x,25)!=0,"Scouts reveal additional territory");
+        for (int tick=0;tick<64 && field.underConstructionObjectIds().empty();++tick)
+            field.update(.075f,{});
+        check(field.underConstructionObjectIds().size()==1,
+              "The pending request dispatches after enough of the map is explored");
+    }
     // Translate the seed-2 short approach onto clear ground, then put a tree across it.
     {
         swgb::Scenario clearing;
