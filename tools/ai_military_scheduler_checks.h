@@ -162,6 +162,21 @@ static void aiMilitarySchedulerChecks() {
           groups[1].destination==std::array<float,3>{9,8,7},
           "Original phase7 refresh uses the first nonnegative member; missing lookup preserves destination");
 
+    {
+        std::vector<AiMilitaryGatherGroup> mixed(5);
+        for(size_t i=0;i<mixed.size();++i) {
+            mixed[i].type=std::array<int,5>{100,101,108,109,110}[i];mixed[i].members={int32_t(i)};
+        }
+        for(bool air:{false,true}) {
+            std::vector<int> members;
+            refreshAiGatherDestinations(mixed,[&](int32_t id)->std::optional<std::array<float,3>> {
+                members.push_back(id);return std::array<float,3>{3,2,1};
+            },air);
+            check(members==(air?std::vector<int>{2,3}:std::vector<int>{0,1}),
+                "Land and air maintenance each refresh their own attack and exploration groups");
+        }
+    }
+
     // Original tactical-readiness-pass-controls-2026-11-18.json, modeled readiness/clock boundaries.
     for(int test=0;test<8;++test) {
         groups=fresh();AiMilitaryReadinessPass pass;

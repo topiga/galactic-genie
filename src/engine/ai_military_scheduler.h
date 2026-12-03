@@ -150,8 +150,9 @@ bool refillAiMilitaryGroup(AiMilitaryGatherGroup &group,int initialized,uint32_t
 // 5ab090's destination refresh only; this does not replace the rest of phase7.
 // Lookup returns optional<array<float,3>> for the original first nonnegative ID.
 template<class Lookup>
-void refreshAiGatherDestinations(std::vector<AiMilitaryGatherGroup> &groups,Lookup lookup) {
+void refreshAiGatherDestinations(std::vector<AiMilitaryGatherGroup> &groups,Lookup lookup,bool air=false) {
     for(auto &group:groups) {
+        if(group.type!=(air?108:100) && group.type!=(air?109:101))continue;
         if(group.state!=0 && group.state!=1)continue;
         const auto first=std::find_if(group.members.begin(),group.members.end(),[](int32_t id){return id>=0;});
         if(first==group.members.end())continue;

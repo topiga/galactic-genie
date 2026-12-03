@@ -640,7 +640,7 @@ bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t bud
     }
     if (state.militaryGroups.empty() || !state.strategicNumbers.count(34) ||
         !state.strategicNumbers.count(41)) return true;
-    if ((phase==11 || phase==12) && std::none_of(state.militaryGroups.begin(),state.militaryGroups.end(),
+    if ((phase>=10 && phase<=12) && std::none_of(state.militaryGroups.begin(),state.militaryGroups.end(),
             [](const auto &group){return group.type>=108 && group.type<=110;})) return true;
     if (phase==9 || phase==12) {
         return updateAiMilitaryTargets(player,started,budget,phase==12);
@@ -692,38 +692,49 @@ bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t bud
                 [&](const auto &order){if(order.range>=0)tacticalCommands_.enqueue(order);});},
             stop,[] {},deficitRegions,air);
     };
-    if (phase==7) {
+    if (phase==7 || phase==10) {
+        const bool air=phase==10;
+        const int exploreType=air?109:101,attackType=air?108:100;
         refreshAiGatherDestinations(state.militaryGroups,[&](int32_t id)->std::optional<std::array<float,3>> {
             const auto *object=findObject(uint32_t(id));if(!object)return std::nullopt;
             return std::array<float,3>{object->x,object->y,object->heightAboveGround};
-        });
-        // Original phase7 replenishes exploration groups before attack groups.
-        for(auto &group:state.militaryGroups)if(group.type==101 && !group.initialized &&
+        },air);
+        // Original phase7/10 replenishes exploration groups before attack groups.
+        for(auto &group:state.militaryGroups)if(group.type==exploreType &&
             int64_t(group.members.size())<group.desiredCount) {
             if(group.flags&8u) {group.desiredCount=int(group.members.size());continue;}
+            if(group.initialized)continue;
             std::optional<int32_t> selected;
             if(group.desiredCount==1) {
-                std::vector<int32_t> pool;
-                for(int32_t id:state.militarySoldiers) {
-                    const auto *object=findObject(uint32_t(id));
-                    if(!object || object->hidden || object->garrisonedInId>=0)continue;
+                const auto consider=[&](const Object *object) {
+                    if(!object || !object->active || object->player!=player || object->hidden ||
+                       object->garrisonedInId>=0 || !aiPreferredExplorerClass(object->unit->cls) ||
+                       (air && ((object->unit->trait&2) || object->unit->cls==47)))return;
+                    const int32_t id=int32_t(object->spawnId);
                     const bool assigned=std::any_of(state.militaryGroups.begin(),state.militaryGroups.end(),[&](const auto &g) {
                         return std::find(g.members.begin(),g.members.end(),id)!=g.members.end();});
-                    if(!assigned)pool.push_back(id);
-                }
-                selected=firstAiPreferredExplorer(pool,[&](int32_t id)->std::optional<int> {
-                    const auto *object=findObject(uint32_t(id));return object?std::optional<int>(object->unit->cls):std::nullopt;
-                });
+                    if(!assigned)selected=id;
+                };
+                if(air) {
+                    for(const auto &object:objects_) {consider(&object);if(selected)break;}
+                } else for(int32_t id:state.militarySoldiers) {consider(findObject(id));if(selected)break;}
             }
-            if(selected) {group.members.push_back(*selected);group.lastMemberAdded=uint32_t(std::llround(gameTime_*1000.0));}
+            if(selected) {
+                group.members.push_back(*selected);group.lastMemberAdded=uint32_t(std::llround(gameTime_*1000.0));
+                if(air) {
+                    const auto *actor=findObject(uint32_t(*selected));
+                    group.destination={actor->x,actor->y,actor->heightAboveGround};
+                }
+            }
             else refillAiMilitaryGroup(group,0,group.flags,uint32_t(std::llround(gameTime_*1000.0)),
                 [&](int requested)->std::optional<std::vector<int32_t>> {
-                    const auto groups=availableAiMilitaryGroups(player,requested,true);
+                    const auto groups=availableAiMilitaryGroups(player,requested,true,air);
                     if(!groups)return std::nullopt;
                     return groups->empty()?std::vector<int32_t>{}:groups->front();
                 });
         }
         for(auto &group:state.militaryGroups) {
+            if(group.type!=attackType && group.type!=exploreType)continue;
             std::vector<AiGroupSearchMember> searchMembers;
             for(int32_t id:group.members) {
                 const auto *object=id>=0?findObject(uint32_t(id)):nullptr;
@@ -737,13 +748,12 @@ bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t bud
                     true,aiGroupSearchIdle(actionState,task,-1,false,true)});
             }
             refreshAiGroupSearch(group.search,group.flags,searchMembers,uint32_t(std::llround(gameTime_*1000.0)));
-            if(group.type==101)continue;
-            if(group.type==108) {group.desiredCount=int(group.members.size());continue;}
+            if(group.type==exploreType)continue;
             // Native groups currently originate from attack-now (flag8). Other origins/initialization remain unported.
             const int initialized=group.initialized?1:0;
             refillAiMilitaryGroup(group,initialized,group.flags,uint32_t(std::llround(gameTime_*1000.0)),
                 [&](int requested)->std::optional<std::vector<int32_t>> {
-                    const auto selected=availableAiMilitaryGroups(player,requested);
+                    const auto selected=availableAiMilitaryGroups(player,requested,false,air);
                     if(!selected)return std::nullopt;
                     return selected->empty()?std::vector<int32_t>{}:selected->front();
                 });
@@ -775,7 +785,8 @@ void Game::updateAiMilitary(int player,uint32_t budget) {
         [&](uint32_t start,uint32_t allowance) {return runAiMilitaryPhase(player,8,start,allowance);},
         [&] {
             runAiMilitaryPhase(player,9,now(),budget);
-            if(std::any_of(state.militaryGroups.begin(),state.militaryGroups.end(),[](const auto &g){return g.type==108;})) {
+            if(std::any_of(state.militaryGroups.begin(),state.militaryGroups.end(),[](const auto &g){return g.type>=108 && g.type<=110;})) {
+                runAiMilitaryPhase(player,10,now(),budget);
                 if(runAiMilitaryPhase(player,11,now(),budget))runAiMilitaryPhase(player,12,now(),budget);
             }
             updateSkirmishArmy(player);
