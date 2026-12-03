@@ -279,6 +279,16 @@ void Game::queueAiMilitaryAttack(int player,const AiMilitaryGatherGroup &group,c
     });
 }
 
+void Game::rememberAiMilitaryObject(int player,const Object &object) {
+    auto &state=aiPlayers_[size_t(player)];
+    const int32_t id=int32_t(object.spawnId);
+    auto [slot,inserted]=state.militaryKnownSlots.emplace(id,state.militaryKnownObjects.size());
+    if(inserted)state.militaryKnownObjects.push_back({});
+    // 58861f truncates coordinates and 587f2e writes their low bytes.
+    state.militaryKnownObjects[slot->second]={id,object.player,
+        {uint8_t(int(float(mapSize_)-object.y)),uint8_t(int(object.x)),uint8_t(int(object.heightAboveGround))}};
+}
+
 void Game::updateAiKnownObjects(int player) {
     auto &state=aiPlayers_[size_t(player)];
     const auto visible=[&](const Object &object) {
@@ -289,12 +299,7 @@ void Game::updateAiKnownObjects(int player) {
         const int32_t id=int32_t(object.spawnId);
         state.knownCategoryMemory.observe(player,id,object.player,object.unit->id,
                                          object.unit->cls,uint32_t(gameTime_*1000.0));
-        auto slot=state.militaryKnownSlots.emplace(id,state.militaryKnownObjects.size());
-        if(slot.second)state.militaryKnownObjects.push_back({});
-        auto &record=state.militaryKnownObjects[slot.first->second];
-        //58861f/28/31 truncates coordinates;587f2e/3c/4a retains their low bytes.
-        record={id,object.player,{uint8_t(int(float(mapSize_)-object.y)),uint8_t(int(object.x)),
-                                uint8_t(int(object.heightAboveGround))}};
+        rememberAiMilitaryObject(player,object);
     }
     // Original591eb0 periodically rebuilds from known IDs, not from the world.
     // Its lookup deliberately sees current type/owner outside sight and retains

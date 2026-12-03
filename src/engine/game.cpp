@@ -504,6 +504,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     militaryWallScratch_={};
     scenarioZeroAlias_=0;
     visibleTargets_.clear();
+    gaiaSightHostiles_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
     shieldGeneratorIndices_.clear();
@@ -1410,6 +1411,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     militaryWallScratch_={};
     scenarioZeroAlias_=0;
     visibleTargets_.clear();
+    gaiaSightHostiles_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
     shieldGeneratorIndices_.clear();
@@ -14329,6 +14331,12 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         ? genieTargetQueryRadius(unitSearchRadius(source),source.unit->lineOfSight)
         : automaticAcquisitionRadius(source);
     if (radius <= 0) return nullptr;
+    const bool recordsGaiaSight=!hitAttacker && isHostileGaiaAnimal(source);
+    if(recordsGaiaSight) {
+        gaiaSightHostiles_.clear();
+        gaiaSightQueryVersion_=visibleTargets_.queryVersion();
+    }
+    const int sightRadius=recordsGaiaSight?genieTargetQueryRadius(unitSearchRadius(source),source.unit->lineOfSight):0;
     const int centerX = (int)std::floor(source.x / cellSize);
     const int centerY = (int)std::floor(source.y / cellSize);
     const bool buildingVolley = usesBuildingVolley(*source.unit);
@@ -14398,6 +14406,13 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         if(!object)continue;
         Object &candidate=*object;
         if (unitClass>=0 && candidate.unit->cls!=unitClass) continue;
+        // The predator's sight query publishes candidates before hunt-specific admission.
+        if(recordsGaiaSight && candidate.player>0 && candidate.active && !candidate.hidden &&
+            candidate.garrisonedInId<0 && candidate.unit->type>=dat::UT_Combatant) {
+            const auto row=visibleTargetRecord(candidate);
+            if(row && genieQueryDistance(int(mapSize_-source.y),int(source.x),sightRadius,*row)>=0)
+                gaiaSightHostiles_.push_back(candidate.spawnId);
+        }
         // Gaia fauna may be manually hunted, but only hostile Gaia
         // animals initiate combat. Player-owned passive animals are
         // never military auto-acquisition targets.

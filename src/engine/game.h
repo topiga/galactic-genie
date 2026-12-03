@@ -2062,6 +2062,8 @@ private:
     std::optional<GenieVisibleRecord> visibleTargetRecord(const Object &object) const;
     void refreshVisibility();
     GenieVisibleTargets visibleTargets_;
+    std::vector<uint32_t> gaiaSightHostiles_;
+    uint64_t gaiaSightQueryVersion_=0;
     GenieAutoGather autoGather_;
     void observeAutoGatherTile(size_t tile,uint16_t viewers);
     Object *replacementGatherTarget(const Object &worker,const Object &depot);
@@ -2124,6 +2126,7 @@ private:
     void refreshAiEconomyKnowledge(int player);
     bool refreshAiEconomyMetrics(AiEconomyState &economy,int bucket,std::map<int,std::vector<uint8_t>> &regions);
     void updateAiFoodMetrics(int player);
+    void rememberAiMilitaryObject(int player,const Object &object);
     void updateAiKnownObjects(int player);
     void removeAiEconomicWorker(int player,int32_t id);
     bool aiEconomicWorkerIdle(const Object &object) const;

@@ -12,9 +12,11 @@ namespace swgb {
 class GenieVisibleTargets {
     struct Entry { int cls; uint16_t mask; std::array<size_t,16> slots{}; GenieVisibleRecord record{}; };
     std::unordered_map<uint32_t,Entry> entries_;
+    mutable uint64_t queryVersion_=0;
     std::array<std::unordered_map<int,std::vector<uint32_t>>,16> buckets_;
 public:
-    void clear() { entries_.clear();for(auto &viewer:buckets_)viewer.clear(); }
+    void clear() { entries_.clear();for(auto &viewer:buckets_)viewer.clear();queryVersion_=0; }
+    uint64_t queryVersion() const { return queryVersion_; }
     void update(uint32_t id,int cls,uint16_t mask,uint8_t owner=0,uint8_t x=0,uint8_t y=0,uint8_t radius=0) {
         auto found=entries_.find(id);
         if(found!=entries_.end() && found->second.cls!=cls) { update(id,found->second.cls,0);found=entries_.end(); }
@@ -48,7 +50,8 @@ public:
     }
     template<size_t N>
     std::array<std::vector<GenieQueryTarget>,5> query(size_t viewer,int x,int y,int radius,
-            const int (&classes)[N],const std::array<uint8_t,17> &partitions) const {
+            const int (&classes)[N],const std::array<uint8_t,17> &partitions,bool replacesScratch=true) const {
+        if(replacesScratch)++queryVersion_;
         std::array<std::vector<GenieQueryTarget>,5> result;
         for(int cls:classes)for(uint32_t id:bucket(viewer,cls)) {
             const auto &record=entries_.at(id).record;

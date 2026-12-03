@@ -98,8 +98,20 @@ void Game::reportSightedAiResources(const Object &source) {
         partitions[owner]=genieDiplomacyPartition(source.player,int(owner),
             owner<player.diplomacy.size()?player.diplomacy[owner]:3);
     const int radius=genieTargetQueryRadius(unitSearchRadius(source),modifiedUnitAttribute(source,1,source.unit->lineOfSight));
+    const bool emptyClassList=source.unit->cls==1;
+    // 419ee0 leaves the shared result intact when the livestock controller has no classes.
+    // 41e4b0 can then report the last Gaia predator query's hostile actors to its owner.
+    // shortcut: Other ActorAI result producers still need to populate the shared table.
+    if(emptyClassList && gaiaSightQueryVersion_==visibleTargets_.queryVersion()) {
+        for(uint32_t id:gaiaSightHostiles_) {
+            const auto *seen=findObject(id);
+            if(seen && seen->active && seen->unit && seen->player!=source.player && id<=uint32_t(INT32_MAX))
+                rememberAiMilitaryObject(source.player,*seen);
+        }
+    }
     const auto query=[&](const auto &mask) {
-        return visibleTargets_.query(size_t(source.player-1),int(mapSize_-source.y),int(source.x),radius,mask,partitions);
+        return visibleTargets_.query(size_t(source.player-1),int(mapSize_-source.y),int(source.x),radius,mask,partitions,
+            !emptyClassList);
     };
     // Only workers include raw resources in their ActorAI search list.
     const auto groups=isWorker(source)?query(classes):query(militaryClasses);
