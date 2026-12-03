@@ -15466,7 +15466,9 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                 if (object.waypointBypassPeer==other.spawnId && other.waypointYieldTo==object.spawnId &&
                     other.waypointResumeAt>gameTime_ && other.lastWaypointMoveAt<=object.pathCreatedAt) continue;
                 const float dx = x - other.x, dy = y - other.y;
-                const float separation = radius + collisionRadius(other) + 0.05f;
+                const bool formationPeer=object.moveGroupId && object.moveGroupId==other.moveGroupId;
+                const float margin=formationPeer ? -std::numeric_limits<float>::epsilon()*mapSize_ : .05f;
+                const float separation = radius + collisionRadius(other) + margin;
                 const float oldDx = object.x - other.x, oldDy = object.y - other.y;
                 const bool scoutCrossing = object.player == other.player &&
                     object.state == State::Walk && other.state == State::Walk &&
@@ -17194,9 +17196,7 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
             radius *= 1.75f;
         else if (unitClass == 0x23)
             radius *= 1.25f;
-        // The original packs units shoulder to shoulder (2 * radius); keep
-        // the small gap our collision needs between neighbours.
-        return std::max(radius, collisionRadius(*object)) * 2.0f + 0.1f;
+        return radius * 2.f;
     };
     std::stable_sort(members.begin(), members.end(),
                      [&](const Object *a, const Object *b) {
@@ -17453,7 +17453,9 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
             if (!positionPassable(*object, x, y, false)) return false;
             for (const ReservedDestination &other : reserved) {
                 const float dx = x - other.x, dy = y - other.y;
-                const float separation = radius + other.radius + 0.08f;
+                // Tangent slots may round toward each other when added to their map coordinates.
+                const float precision = std::numeric_limits<float>::epsilon() * mapSize_;
+                const float separation = std::max(0.f,radius + other.radius - precision);
                 if (dx * dx + dy * dy < separation * separation) return false;
             }
             for (uint32_t index : mobileObjectIndices_) {

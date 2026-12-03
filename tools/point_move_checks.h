@@ -73,5 +73,22 @@ static void pointMoveChecks(swgb::Assets &assets) {
               front[0]>rear[0] && std::abs(front[1]-rear[1])<.01f,
               "Original hero mode puts Bib Fortuna behind regular ranged troops on a line march");
     }
+    {
+        swgb::Game line(assets);
+        check(line.initScenario(scenario,&error),error.c_str());
+        const auto left=line.spawnObjectForTesting(1,307,1,7,12);
+        const auto right=line.spawnObjectForTesting(1,307,1,7,14);
+        line.groupMoveForTesting({left,right},25,13);
+        const auto a=line.moveAnchorForTesting(left),b=line.moveAnchorForTesting(right);
+        const float diameter=2.f*assets.dat().civs[1].units[307].collisionSize[0];
+        check(std::abs(a[0]-25)<.001f && std::abs(b[0]-25)<.001f &&
+              std::abs(std::abs(a[1]-b[1])-diameter)<.001f,
+              "Line formation keeps the original touching troop slots");
+        for(int tick=0;tick<650;++tick) line.update(.075f,{});
+        const auto settledLeft=line.objectPosition(left),settledRight=line.objectPosition(right);
+        check(std::hypot(settledLeft[0]-a[0],settledLeft[1]-a[1])<.1f &&
+              std::hypot(settledRight[0]-b[0],settledRight[1]-b[1])<.1f,
+              "Both formation members can reach adjacent slots without spreading apart");
+    }
     std::puts("PASS: independent initial point-action footprint completion, cancellation and formation isolation");
 }
