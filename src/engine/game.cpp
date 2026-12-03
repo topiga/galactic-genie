@@ -3794,16 +3794,18 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             path=objectTileTurns(mover,*targetObject,previous,terminal);
             if (path.empty()) return false;
         } else {
+            bool localSearchExhausted=false;
             // The moving child still aims at its regional waypoint when a peer crosses a carcass approach.
             if (goal!=target && (herd || mover.resourcePreparationState==kCarcassRegionApproach)) {
                 auto local=localContactPath(mover,previous,goal,targetObject,0.f,contacts,targetObject,&pathSteering,herd);
                 if (herd && local.noCloserNode) return waitForHerdPath();
+                localSearchExhausted=local.exhausted && local.path.empty();
                 path=std::move(local.path);
             }
             if (goal==target && (mover.resourcePreparationState==kCarcassRegionApproach ||
                 mover.herdMove==Object::HerdMove::RetryDepot))
                 path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true);
-            else if (path.empty() && !toFoundation && (goal==target || herd)) {
+            else if (path.empty() && !localSearchExhausted && !toFoundation && (goal==target || herd)) {
                 const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
                 const auto bounds=localObstacleBounds(mover,localPathTiles(start,end,mapSize_),true,0.f,targetObject,nullptr,contacts);
                 // The local solver tries the tangent around a single obstruction before searching the hull.
@@ -3817,7 +3819,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                     point=projected;
                 }
             }
-            if (path.empty()) path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
+            if (path.empty() && !localSearchExhausted)
+                path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
             // A tile search that consists only of the occupied start tile consumes this regional waypoint.
             if (path.empty() && mover.retainedRegionGoals.size()>1 && mover.resourcePreparationState==kCarcassRegionApproach &&
                 int(mapSize_-y)==int(mapSize_-goal[1]) && int(x)==int(goal[0])) {
