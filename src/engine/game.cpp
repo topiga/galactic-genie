@@ -4211,6 +4211,14 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
             if (length>0.f && length<=step) {
                 const LocalPathPoint prediction{worker.x+step*dx/length,worker.y+step*dy/length};
                 worker.explorationWaypointSnap=GenieGroundMotion::passesWaypoint(point,{worker.x,worker.y},prediction);
+                if (!worker.explorationWaypointSnap && worker.fellingMotion) {
+                    // Resume from the last admitted displacement. The next actor update
+                    // corrects the corner before predicting travel along the following leg.
+                    worker.fellingMotion->position=originalObjectPosition(worker);
+                    if (!replanRegionLeg(worker,worker.x,worker.y,prediction[0],prediction[1],RegionReplan::ResumeGather))
+                        worker.explorationWaypointSnap=true;
+                    return true;
+                }
             }
         }
         if (worker.explorationWaypointSnap && (worker.x!=point[0] || worker.y!=point[1])) {

@@ -569,6 +569,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::hypot(actual[0]-expected[0],actual[1]-expected[1])<.001f,
               "A grazing movement contact preserves the clear regional leg to the depot");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto peer=game.spawnObjectForTesting(1,83,1,11,14);
+        const auto carcass=game.spawnObjectForTesting(1,833,1,16.5f,18.5f);
+        const auto hunter=game.spawnObjectForTesting(1,83,1,13.3f,15.1f);
+        check(game.damageObjectForTesting(carcass,100.f),"Set up two intersecting carcass approaches");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(peer,carcass) && game.issueGatherForTesting(hunter,carcass),
+              "Send both workers to gather");
+        game.update(.075f,{});
+        const std::vector<std::array<float,2>> hunterRoute{{14,16},{16.5f,16},{16.5f,18.5f}};
+        const std::vector<std::array<float,2>> peerRoute{{13.6f,16},{16.5f,18.5f}};
+        check(game.moveObjectForTesting(hunter,14,15.83f) &&
+              game.restoreMovementRouteForTesting(hunter,16.5f,18.5f,hunterRoute,carcass,.1f,hunterRoute) &&
+              game.moveObjectForTesting(peer,14.5f,15.96f) &&
+              game.restoreMovementRouteForTesting(peer,16.5f,18.5f,peerRoute,carcass,.1f,peerRoute),
+              "Restore the hunters on opposite sides of the corner");
+        game.update(.075f,{}); game.update(.075f,{});
+        const auto held=game.objectPosition(hunter);
+        for (int tick=0;tick<7;++tick) game.update(.075f,{});
+        check(game.objectPosition(hunter)==held,"The resumed hunter tests the incoming step before turning");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        check(game.objectPosition(hunter)==hunterRoute.front(),"The hunter reaches the corner before taking the outgoing leg");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);
