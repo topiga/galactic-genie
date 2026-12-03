@@ -15368,23 +15368,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     const float range = attackRange(source, *target);
     const bool buildingVolley = usesBuildingVolley(*source.unit);
     const float edgeGap = objectEdgeDistance(source,*target);
-    if (source.attackAutomatic) {
-        const float leash = automaticPursuitLeash(source);
-        // Buildings never move: measure the leash from where they stand.
-        const bool fixed = source.unit->type == dat::UT_Building || source.unit->speed <= 0;
-        const float targetHomeDx = target->x - (fixed ? source.x : source.homeX);
-        const float targetHomeDy = target->y - (fixed ? source.y : source.homeY);
-        const float leashDistance = buildingVolley ? edgeGap : distance;
-        if ((leash <= 0 && leashDistance > range + 0.05f) ||
-            (leash > 0 && leash < std::numeric_limits<float>::max() &&
-             targetHomeDx * targetHomeDx + targetHomeDy * targetHomeDy >
-                 leash * leash)) {
-            finishAttack(
-                source,
-                source.attackMode == AttackMode::Defensive);
-            return;
-        }
-    }
     const float maximumRange =
         std::max(
             0.0f,
@@ -15449,6 +15432,18 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             }
         }
         return;
+    }
+
+    // Action 9 tests the target's footprint before deciding whether the stance permits a pursuit.
+    if (source.attackAutomatic) {
+        const float leash = automaticPursuitLeash(source);
+        const float homeDx = target->x - source.homeX;
+        const float homeDy = target->y - source.homeY;
+        if (leash <= 0 || (leash < std::numeric_limits<float>::max() &&
+                           homeDx * homeDx + homeDy * homeDy > leash * leash)) {
+            finishAttack(source, source.attackMode == AttackMode::Defensive);
+            return;
+        }
     }
 
     source.attackShotPending = false;

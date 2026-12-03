@@ -94,6 +94,13 @@ static void standGroundWorkerChecks(swgb::Assets &assets, swgb::Scenario scenari
                 game.update(.1f, {});
             check(bool(game.combatStats().automaticTargetsAcquired) == (trial != 1),
                   "Stand-ground trooper only acquires workers in reach of its post");
+            if (trial == 0) {
+                for (int tick = 0; tick < 60 && !game.combatStats().projectilesLaunched; ++tick)
+                    game.update(.1f, {});
+                check(game.combatStats().projectilesLaunched && game.objectPosition(guard) ==
+                      std::array<float, 2>{24.f, 24.f},
+                      "Stand-ground trooper fires from its post when the worker footprint is in range");
+            }
         }
     }
 }
