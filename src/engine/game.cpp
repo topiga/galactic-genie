@@ -2367,7 +2367,7 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         source.attackPursuit={};
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
         source.attackChildRefresh=false;
-        source.airAttackTurnPending=false;
+        source.airAttackStep=Object::AirAttackStep::Move;
     }
     setTaskReference(source.attackTargetId,target);
     if (oldTarget) queueHuntAttackerRelease(*oldTarget,source.spawnId);
@@ -16668,7 +16668,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if (issueMove(source,target->x,target->y)) {
             source.pathGoalId=target->spawnId;
             source.pathGoalClearance=maximumRange;
-            source.airAttackTurnPending=newChild;
+            // A refreshed leg keeps the previous facing during the setup update.
+            source.airAttackStep=newChild ? Object::AirAttackStep::Turn : Object::AirAttackStep::Wait;
             setTaskReference(source.attackChildReference,target->spawnId);
         } else {
             finishAttack(source,false);
@@ -23488,12 +23489,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const auto *target=findObject(o.attackChildReference);
             if (target && target->active && target->garrisonedInId<0) {
                 advancedAirAttack=true;
-                if (o.airAttackTurnPending) {
-                    const auto &waypoint=o.path[o.pathIndex];
-                    o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
-                    o.airAttackTurnPending=false;
-                } else {
+                if (o.airAttackStep==Object::AirAttackStep::Move) {
                     finishedAirMove=updateMovement(o);
+                } else {
+                    if (o.airAttackStep==Object::AirAttackStep::Turn) {
+                        const auto &waypoint=o.path[o.pathIndex];
+                        o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
+                    }
+                    o.airAttackStep=Object::AirAttackStep::Move;
                 }
             }
         }
@@ -23510,7 +23513,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.active) return false;
         if (advancedAirAttack) return finishedAirMove;
-        if (o.airAttackTurnPending && o.attackChildReference &&
+        if (o.airAttackStep!=Object::AirAttackStep::Move && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathCreatedAt==gameTime_) return false;
         if (preparingHerd || followingHerd || tacticalAtStart || o.holocronTargetId) return false;
         if (o.explorationChild.present && o.explorationRetryWait>0.f) {

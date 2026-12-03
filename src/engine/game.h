@@ -1152,7 +1152,8 @@ private:
             int movingGraphic = -1;
         } attackPursuit;
         bool attackChildRefresh = false;
-        bool airAttackTurnPending = false;
+        enum class AirAttackStep : uint8_t { Move, Turn, Wait };
+        AirAttackStep airAttackStep = AirAttackStep::Move;
         float homeX = 0, homeY = 0;
         float moveAnchorX = 0, moveAnchorY = 0;
         AttackMode attackMode = AttackMode::Aggressive;

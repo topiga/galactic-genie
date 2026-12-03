@@ -265,8 +265,13 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
                 game.update(.075f,{});
                 check(game.objectPosition(attacker)[1]==20.f,"The attacker takes one more step toward the stored point");
                 game.update(.075f,{});
+                check(game.objectPosition(attacker)[1]==20.f,"The route refresh still integrates the old leg");
+                const auto beforeTurn=game.objectPosition(attacker);
+                game.update(.075f,{});
+                check(game.objectPosition(attacker)==beforeTurn,"The aircraft prepares the refreshed heading before moving");
+                game.update(.075f,{});
                 check(game.objectPosition(attacker)[1]>20.f && game.projectilesLaunchedForTesting()==0,
-                      "The next attack step turns toward the new target position before firing");
+                      "The next displacement follows the refreshed leg before firing");
                 for (int tick=0;tick<60 && game.projectilesLaunchedForTesting()==0;++tick) game.update(.075f,{});
                 check(game.attackTargetForTesting(attacker)==target && game.projectilesLaunchedForTesting()==1,
                       "The aircraft releases its first weapon at the tracked target");
