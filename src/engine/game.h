@@ -1882,9 +1882,9 @@ private:
     void updateRepairing(float dt,int player);
     bool canGarrison(const Object &unit,
                      const Object &building) const;
-    bool findProductionExit(
+    bool findBuildingExit(
         const Object &building, const dat::Unit &unit,
-        float &x, float &y) const;
+        float &x, float &y, std::optional<std::array<float,2>> destination=std::nullopt) const;
     uint8_t garrisonCategory(const Object &unit) const;
     size_t garrisonedCount(const Object &building,
                            bool includeIncoming) const;
@@ -1898,7 +1898,7 @@ private:
     void syncGarrisonedTransports();
     bool ejectGarrisonedUnit(
         Object &building, Object &unit,
-        size_t placementOffset = 0);
+        size_t placementOffset = 0, std::optional<std::array<float,2>> destination=std::nullopt);
     size_t ejectGarrisoned(Object &building);
     bool returnWorkerToWork(Object &worker);
     size_t returnGarrisonedWorkers(Object &building,bool alarmOnly=false);

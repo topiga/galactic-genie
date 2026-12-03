@@ -11058,10 +11058,10 @@ float Game::animalNurseryFoodRate(
            (float)animals;
 }
 
-// Production-completion activity 56e390 calls 558810 with the trained unit's footprint.
-bool Game::findProductionExit(
+// Production (56e390) and building ejection (556c30) both place the unit with 558810.
+bool Game::findBuildingExit(
     const Object &building, const dat::Unit &unit,
-    float &x, float &y) const {
+    float &x, float &y, std::optional<std::array<float,2>> destination) const {
     Object candidate;
     candidate.unit=&unit;
     candidate.player=building.player;
@@ -11091,7 +11091,8 @@ bool Game::findProductionExit(
         return unsigned(count);
     };
     std::optional<std::array<float,2>> rally;
-    if (building.rallyActive && building.rallyTargetId!=building.spawnId)
+    if (destination) rally=std::array<float,2>{mapSize_-(*destination)[1],(*destination)[0]};
+    else if (building.rallyActive && building.rallyTargetId!=building.spawnId)
         rally=std::array<float,2>{mapSize_-building.rallyY,building.rallyX};
     const auto slot=productionExit({mapSize_-building.y,building.x},{extent[1],extent[0]},
         {unit.collisionSize[1],unit.collisionSize[0]},rally,canPlace,hasWall,occupancy);
@@ -11250,41 +11251,47 @@ void Game::syncGarrisonedTransports() {
 
 bool Game::ejectGarrisonedUnit(
     Object &building, Object &unit,
-    size_t placementOffset) {
+    size_t placementOffset, std::optional<std::array<float,2>> destination) {
     if (!building.active || !unit.active ||
         unit.garrisonedInId !=
             (int32_t)building.spawnId)
         return false;
-    const float distance =
-        collisionRadius(building) +
-        collisionRadius(unit) + 0.55f;
-    const float originalX = unit.x, originalY = unit.y;
-    bool placed = false;
-    for (int ring = 0; ring < 5 && !placed; ++ring)
-        for (int slot = 0; slot < 16 && !placed; ++slot) {
-            const float angle =
-                (slot + placementOffset * 5) *
-                (2.0f * kPi / 16.0f);
-            const float radius =
-                distance + ring * 0.75f;
-            unit.x =
-                building.x + std::cos(angle) * radius;
-            unit.y =
-                building.y + std::sin(angle) * radius;
-            unit.hidden = false;
-            if (positionPassable(
-                    unit, unit.x, unit.y, true) &&
-                terrainPassable(unit, unit.x, unit.y))
-                placed = true;
-            else
-                unit.hidden = true;
+    if(building.unit->type==dat::UT_Building) {
+        if(!findBuildingExit(building,*unit.unit,unit.x,unit.y,destination)) return false;
+        unit.hidden=false;
+    } else {
+        const float distance =
+            collisionRadius(building) +
+            collisionRadius(unit) + 0.55f;
+        const float originalX = unit.x, originalY = unit.y;
+        bool placed = false;
+        for (int ring = 0; ring < 5 && !placed; ++ring)
+            for (int slot = 0; slot < 16 && !placed; ++slot) {
+                const float angle =
+                    (slot + placementOffset * 5) *
+                    (2.0f * kPi / 16.0f);
+                const float radius =
+                    distance + ring * 0.75f;
+                unit.x =
+                    building.x + std::cos(angle) * radius;
+                unit.y =
+                    building.y + std::sin(angle) * radius;
+                unit.hidden = false;
+                if (positionPassable(
+                        unit, unit.x, unit.y, true) &&
+                    terrainPassable(unit, unit.x, unit.y))
+                    placed = true;
+                else
+                    unit.hidden = true;
+            }
+        if (!placed) {
+            unit.x = originalX;
+            unit.y = originalY;
+            return false;
         }
-    if (!placed) {
-        unit.x = originalX;
-        unit.y = originalY;
-        return false;
     }
     unit.garrisonedInId = -1;
+    updateTileMembership(size_t(&unit-objects_.data()));
     updateProjectileContactBody(size_t(&unit-objects_.data()));
     clearUnitCommandOrder(unit);
     unit.homeX = unit.targetX = unit.moveAnchorX =
@@ -11355,7 +11362,9 @@ bool Game::returnWorkerToWork(Object &worker) {
     if(!worker.active || !isWorker(worker)) return false;
     if(worker.garrisonedInId>=0) {
         auto *container=findObject(uint32_t(worker.garrisonedInId));
-        if(!container || !ejectGarrisonedUnit(*container,worker)) return false;
+        std::optional<std::array<float,2>> destination;
+        if(work.valid) destination=std::array<float,2>{work.x,work.y};
+        if(!container || !ejectGarrisonedUnit(*container,worker,0,destination)) return false;
     }
     stopUnit(worker);
     if(!work.valid) return true;
@@ -20048,7 +20057,7 @@ void Game::updateBuildingProduction(Object &building, float dt) {
     building.productionPopulationBlocked = false;
     float exitX = 0.0f;
     float exitY = 0.0f;
-    if (!findProductionExit(building, *unit, exitX, exitY)) {
+    if (!findBuildingExit(building, *unit, exitX, exitY)) {
         building.productionRemaining = 0;
         return;
     }

@@ -733,12 +733,10 @@ int main(int argc, char **argv) {
         game.updatePaused(.1f,pausedReturn);
         check(game.garrisonedCount(center)==5,"Pause rejects return-to-work");
         const auto shelterPosition=game.objectPosition(center);
-        for(int y=int(shelterPosition[1])-9;y<=int(shelterPosition[1])+9;++y)
-            for(int x=int(shelterPosition[0])-9;x<=int(shelterPosition[0])+9;++x) game.setTerrainForTesting(x,y,1);
+        check(game.moveObjectForTesting(center,-20,-20),"Move fixture shelter beyond all available map tiles");
         hudClick(149,105);
         check(game.garrisonedCount(center)==5,"Blocked shelter exits retain workers and saved jobs");
-        for(int y=int(shelterPosition[1])-9;y<=int(shelterPosition[1])+9;++y)
-            for(int x=int(shelterPosition[0])-9;x<=int(shelterPosition[0])+9;++x) game.setTerrainForTesting(x,y,0);
+        check(game.moveObjectForTesting(center,shelterPosition[0],shelterPosition[1]),"Restore reachable shelter");
         hudClick(149,105);
         check(game.garrisonedCount(center)==0 && game.objectGatheringTarget(6,resourceNode) && game.objectBuildingTarget(7,foundation) && game.repairTargetForTesting(8)==4,"Return-to-work restores gather/build/repair after ejection");
         check(game.classicHudIconForTesting(11)!=64,"Empty building removes return-to-work control");
@@ -751,22 +749,31 @@ int main(int argc, char **argv) {
         hudClick(149,105);
         check(game.garrisonContainerForTesting(6)<0 && !game.objectGatheringTarget(6,resourceNode),"Exhausted job target falls back safely on return");
         check(game.initSkirmish(0x5A17,&error),error.c_str());
+        check(game.moveObjectForTesting(center,30,30) && game.setGatherPointForTesting(center,30,25),
+              "Set the shelter rally opposite the workers' saved jobs");
+        for(int y=26;y<=34;++y) for(int x=26;x<=34;++x) game.setTerrainForTesting(x,y,0);
         const auto shelter=game.objectPosition(center);
         game.lookAt(shelter[0],shelter[1]);
         game.selectObjectForTesting(center);
         for(uint32_t worker:{6u,7u}) {
-            check(game.garrisonForTesting(worker,center),"Return order fixture accepts worker");
+            check(game.moveObjectForTesting(worker,30,34) && game.garrisonForTesting(worker,center),
+                  "Return order fixture accepts worker from the same side");
             for(int i=0;i<1200 && game.garrisonContainerForTesting(worker)<0;++i) game.update(1.f/30,{});
             check(game.garrisonContainerForTesting(worker)==int32_t(center),"Return order fixture boards each worker separately");
         }
         bool lastBoardedLeftFirst=false;
+        std::array<float,2> firstExit{};
         game.setUnitSoundPlayer([&](int sound,int) {
-            if(sound==assets.dat().ungarrisonSound && game.garrisonedCount(center)==1)
+            if(sound==assets.dat().ungarrisonSound && game.garrisonedCount(center)==1) {
                 lastBoardedLeftFirst=game.garrisonContainerForTesting(7)<0 && game.garrisonContainerForTesting(6)==int32_t(center);
+                firstExit=game.objectPosition(7);
+            }
         });
         hudClick(149,105);
         game.setUnitSoundPlayer({});
         check(lastBoardedLeftFirst && game.garrisonedCount(center)==0,"Return to work releases the last boarded worker first");
+        check(firstExit==std::array<float,2>{30.f,32.5f},
+              "Return to work uses the saved destination side of the shelter even with an opposite rally");
         check(game.issueGatherForTesting(6,resourceNode) && game.garrisonForTesting(6,center),
               "Manual shelter saves gather order for bell recall");
         for(int i=0;i<1200 && game.garrisonContainerForTesting(6)<0;++i) game.update(1.f/30,{});

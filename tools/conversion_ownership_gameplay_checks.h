@@ -122,7 +122,7 @@
               "Conversion refunds the full queued cost to the old owner only");
 
     // Scenario interiors preserve admission order without movement timing obscuring transfer semantics.
-    const auto occupantsFixture=[&](int container,bool blocked) {
+    const auto occupantsFixture=[&](int container,bool blocked,bool water=false) {
         Scenario scenario;scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
         scenario.playerSlotCount=2;scenario.enabledPlayerCount=2;scenario.nextUnitId=4;
         scenario.civilizations.fill(6);
@@ -136,7 +136,8 @@
         }
         check(game.initScenario(scenario,&error),error.c_str());
         check(game.garrisonedCount(1)==2,"Conversion fixture retains two ordered passengers");
-        if(blocked)for(int y=20;y<=40;++y)for(int x=20;x<=40;++x)game.setTerrainForTesting(x,y,1);
+        if(water) for(int y=20;y<=40;++y) for(int x=20;x<=40;++x) game.setTerrainForTesting(x,y,1);
+        if(blocked) check(game.moveObjectForTesting(1,-20,-20),"Place fixture container outside every valid exit tile");
         check(game.convertObjectForTesting(1,2),"Occupied container transfers through the original ownership policy");
         check(game.objectPlayer(1)==2 && (!game.objectActive(2) || game.objectPlayer(2)==1) &&
               (!game.objectActive(3) || game.objectPlayer(3)==1),
@@ -145,6 +146,12 @@
     occupantsFixture(109,false);
     check(game.garrisonedCount(1)==0 && game.objectActive(2) && game.objectActive(3),
           "Building conversion ejects passengers alive when exits are available");
+    const auto center=game.objectPosition(1);
+    check(game.objectPosition(3)==std::array<float,2>{center[0]+2.5f,center[1]+2.5f},
+          "Newest worker leaves an open Command Center at the original northwest perimeter slot");
+    occupantsFixture(109,false,true);
+    check(game.objectPosition(3)==std::array<float,2>{center[0]+1.5f,center[1]+1.5f} && game.objectActive(3),
+          "An impassable perimeter uses the original inner registration fallback");
     occupantsFixture(109,true);
     check(game.garrisonedCount(1)==0 && !game.objectActive(2) && !game.objectActive(3),
           "Building conversion destroys remaining passengers when every exit is blocked");
