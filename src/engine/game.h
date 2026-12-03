@@ -703,6 +703,10 @@ public:
         return source && target &&
                canAttackTarget(*source, *target);
     }
+    int attackModeForTesting(uint32_t spawnId) const {
+        const Object *object = findObject(spawnId);
+        return object ? int(object->attackMode) : -1;
+    }
     void setAttackModeForTesting(uint32_t spawnId, int mode) {
         if (Object *o = findObject(spawnId)) o->attackMode = (AttackMode)mode;
     }
@@ -974,6 +978,7 @@ public:
     static constexpr int kTileHalfH = 24;
 
 private:
+    bool initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int humanCiv, int aiCiv, bool quietSandbox);
     bool initScenario(const Scenario &scenario, std::string *err, bool rmsCompletionOrder,
                       const uint32_t *postRmsRandomState = nullptr, uint32_t initialRandomState = 1);
     bool initializeStartingAge(int player,int rawAge);

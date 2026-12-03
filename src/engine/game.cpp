@@ -431,6 +431,11 @@ inline void toScreen(float x, float y, float &sx, float &sy) {
 } // namespace
 
 bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int aiCiv) {
+    return initGeneratedMap(seed, mapSize, err, humanCiv, aiCiv, true);
+}
+
+bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int humanCiv, int aiCiv,
+                            bool quietSandbox) {
     std::array<char,2> suffix{};
     for(int side=0;side<2;++side) {
         const int civ=side==0?humanCiv:aiCiv;
@@ -568,9 +573,10 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     spawnBase(1, humanCiv, suffix[0], mapSize * 0.30f, mapSize * 0.35f);
     spawnBase(2, aiCiv, suffix[1], mapSize * 0.62f, mapSize * 0.60f);
     // Keep the generated sandbox quiet until its opposing bases are engaged.
-    for (Object &object : objects_)
-        if (canAttack(object))
-            object.attackMode = AttackMode::Defensive;
+    if (quietSandbox)
+        for (Object &object : objects_)
+            if (canAttack(object))
+                object.attackMode = AttackMode::Defensive;
 
     // Some wildlife for gaia.
     std::uniform_real_distribution<float> pos(4.0f, mapSize - 4.0f);
@@ -788,7 +794,7 @@ bool Game::initSkirmish(uint32_t seed, std::string *err, bool initiallyExplored,
         if(err) *err="Population limit must be 25 to 200 in steps of 25";
         return false;
     }
-    if (!init(seed, 64, err, humanCiv, aiCiv)) return false;
+    if (!initGeneratedMap(seed, 64, err, humanCiv, aiCiv, false)) return false;
     // Preserve the custom opening's settings before its automatic technology refresh.
     players_[0].populationLimit=populationLimit;players_[1].populationLimit=populationLimit;
     initiallyExplored_=initiallyExplored;skirmishConquest_=conquest;
@@ -2465,13 +2471,25 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     object.facing = facing;
     object.spawnId = spawnId;
     object.autoAcquireTime = 0.1f + (spawnId % 8) * 0.05f;
-    if (unit->type >= dat::UT_Combatant && genieGenericTroopController(unit->cls))
+    if (unit->type >= dat::UT_Combatant && genieGenericTroopController(unit->cls)) {
         object.idleAcquisition.initialize(legacyRandomState_);
-    else if (unit->type==dat::UT_Creatable && unit->cls==50)
-        // 5b45b0 retains the threshold sampled by the base constructor.
-        object.idleAcquisition.threshold=object.idleAcquisition.initializeBase(legacyRandomState_);
-    if (unit->type == dat::UT_Building || unit->speed <= 0)
-        object.attackMode = AttackMode::StandGround;
+        // 5b6dba applies the non-computer exceptions before the hero and animal defaults.
+        const bool computer = player > 0 && size_t(player) <= players_.size() && !players_[size_t(player - 1)].human;
+        if (!computer && unit->cls == 47 && unit->id == unit->copyId)
+            object.attackMode = AttackMode::StandGround;
+        else if (!computer && (unit->id == 1239 || unit->cls == 57))
+            object.attackMode = AttackMode::Passive;
+        else if (unit->heroMode)
+            object.attackMode = AttackMode::Defensive;
+        else if (unit->cls == 2)
+            object.attackMode = AttackMode::Passive;
+    } else {
+        if (unit->type==dat::UT_Creatable && unit->cls==50)
+            // 5b45b0 retains the threshold sampled by the base constructor.
+            object.idleAcquisition.threshold=object.idleAcquisition.initializeBase(legacyRandomState_);
+        if (unit->type == dat::UT_Building || unit->speed <= 0)
+            object.attackMode = AttackMode::StandGround;
+    }
     object.initialFrame = initialFrame;
     object.hidden = hidden;
     object.draw = unit->name.rfind("ENGINE-", 0) != 0 &&

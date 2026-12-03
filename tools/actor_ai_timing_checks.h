@@ -31,7 +31,68 @@ static void troopControllerRosterChecks(swgb::Assets &assets, swgb::Scenario sce
     }
 }
 
+static void defaultAttackStanceChecks(swgb::Assets &assets) {
+    swgb::Scenario scenario;
+    scenario.map.width = scenario.map.height = 32;
+    scenario.map.tiles.resize(32 * 32);
+    scenario.civilizations.fill(1);
+    for (int i = 0; i < 2; ++i) {
+        auto &player = scenario.players[i];
+        player.active = true;
+        player.human = i == 0;
+        player.civilization = 1;
+        player.populationLimit = 25;
+    }
+    const struct { int unit, human, computer; } cases[] = {
+        {550, 2, 0}, // Scout
+        {1239, 3, 0}, // Explosive trooper
+        {2, 3, 0}, // Mobile shield generator
+        {17, 1, 1}, // Han Solo's Millennium Falcon
+        {1430, 3, 3}, // Fambaa
+        {307, 0, 0}, // Standard military unit
+    };
+    uint32_t spawn = 1;
+    for (const auto &fixture : cases)
+        for (int owner : {1, 2}) {
+            swgb::ScenarioUnit unit;
+            unit.unitId = fixture.unit;
+            unit.player = owner;
+            unit.spawnId = spawn++;
+            unit.state = 2;
+            unit.x = 2.f * unit.spawnId;
+            unit.y = 12.f;
+            scenario.units.push_back(unit);
+        }
+    scenario.nextUnitId = spawn;
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scenario, &error), error.c_str());
+    spawn = 1;
+    for (const auto &fixture : cases) {
+        check(game.attackModeForTesting(spawn)==fixture.human &&
+              game.attackModeForTesting(spawn+1)==fixture.computer,
+              "Imported actor defaults match original human and computer constructors");
+        spawn += 2;
+    }
+    game.setClassicHud(true);
+    check(game.selectObjectForTesting(1) && game.classicHudIconForTesting(6)==51,
+          "The imported scout shows the pressed Stand Ground command");
+    check(game.spawnObjectForTesting(1,109,1,7,23) &&
+          game.spawnObjectForTesting(1,70,1,14,23), "Recruitment housing fixture");
+    const auto producer=game.spawnObjectForTesting(1,101,1,23,23);
+    check(producer && game.queueUnitForTesting(producer,550), "Queue a scout at the Mech Factory");
+    for(int tick=0;tick<30 && game.productionQueueSizeForTesting(producer);++tick)
+        game.update(.05f,{});
+    check(!game.productionQueueSizeForTesting(producer) && game.objectUnitId(producer+1)==550 &&
+          game.attackModeForTesting(producer+1)==2, "A recruited scout starts in Stand Ground");
+    check(game.initSkirmish(0x5A17, &error) && game.attackModeForTesting(11)==0,
+          "The compact match starts its troopers on Aggressive");
+    check(game.initCompactTestMap(0x5A17, 64, &error) && game.attackModeForTesting(11)==1,
+          "The sandbox still starts its troopers on Defensive");
+}
+
 static void actorAiTimingChecks(swgb::Assets &assets) {
+    defaultAttackStanceChecks(assets);
     for(uint8_t flags=0;flags<8;++flags)for(int angles:{1,8})for(uint32_t seed:{1u,12345u}) {
         uint32_t actual=seed,expected=seed;
         const int draws=(flags&4?2+int(bool(flags&1)):0)+int(bool(flags&2)&&angles>1);

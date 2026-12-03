@@ -112,6 +112,7 @@ create_object 550 { set_place_for_every_player min_distance_to_players 7 max_dis
             check(game.objectUnitId(id)==e.unit && game.objectPlayer(id)==int(owner) && pos[0]==e.y && pos[1]==32-e.x &&
                   std::abs(animation[0]-e.frame*.2f)<.000001f && std::abs(animation[1]-e.delay)<.000001f,
                   "Scout import preserves original IDs, world positions and animation seconds");
+            check(game.attackModeForTesting(id)==(owner==1?2:0),"RMS scouts start in Stand Ground for humans and Aggressive for computers");
             check(game.populationUsedForTesting(owner)==4 && game.populationCapacityForTesting(owner)==(civs[owner-1]==5?200:5) &&
                   game.resource(owner,11)==4 && game.resource(owner,37)==3 && game.resource(owner,40)==1 &&
                   game.resource(owner,98)==575 && game.resource(owner,164)==200 && game.resource(owner,165)==375,
