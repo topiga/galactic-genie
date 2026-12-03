@@ -17398,17 +17398,29 @@ std::array<float, 2> Game::marchTrailPoint(const MarchGroup &group, float depth)
     return {fromX - group.dirX * rest, fromY - group.dirY * rest};
 }
 
+const std::vector<std::array<float, 2>> &Game::marchOffsets(const MarchGroup &group) const {
+    // Default owner settings (4bfa71) and the ordinary move shape selector (480060).
+    // Stay in column on preceding legs and open into line on the final approach.
+    const auto &goal = group.path.back();
+    const float dx = goal[0] - group.x, dy = goal[1] - group.y;
+    if (!group.columnOffsets.empty() &&
+        (group.pathIndex + 1 < group.path.size() || dx * dx + dy * dy > 100.f))
+        return group.columnOffsets;
+    return group.offsets;
+}
+
 float Game::marchShapeErrorForTesting() const {
     float total = 0;
     int count = 0;
     for (const MarchGroup &group : marchGroups_) {
+        const auto &offsets = marchOffsets(group);
         const float rightX = -group.dirY, rightY = group.dirX;
         for (size_t i = 0; i < group.members.size(); i++) {
             const Object *o = findObject(group.members[i]);
             if (!o || o->marchGroupId != group.id) continue;
-            const auto anchor = marchTrailPoint(group, std::max(0.0f, -group.offsets[i][1]));
-            const float dx = anchor[0] + rightX * group.offsets[i][0] - o->x;
-            const float dy = anchor[1] + rightY * group.offsets[i][0] - o->y;
+            const auto anchor = marchTrailPoint(group, std::max(0.0f, -offsets[i][1]));
+            const float dx = anchor[0] + rightX * offsets[i][0] - o->x;
+            const float dy = anchor[1] + rightY * offsets[i][0] - o->y;
             total += std::sqrt(dx * dx + dy * dy);
             count++;
         }
@@ -17536,10 +17548,11 @@ void Game::updateMarchGroups(float dt) {
         }
         // Members steer toward their moving slots (FUN_00483da0).
         group.straggling = false;
+        const auto &offsets = marchOffsets(group);
         const float rightX = -group.dirY, rightY = group.dirX;
         for (size_t k = 0; k < live.size(); k++) {
             Object &o = *live[k];
-            const auto &offset = group.offsets[liveIndex[k]];
+            const auto &offset = offsets[liveIndex[k]];
             const float depth = std::max(0.0f, -offset[1]);
             const auto anchor = marchTrailPoint(group, depth);
             float slotX = anchor[0] + rightX * offset[0];
@@ -17671,7 +17684,7 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
     const auto parts = partitionMovementOrder(movers, targetX, targetY, nullptr, order == MoveOrder::Reform);
     // 44adb0 issues formation orders before the individual action callbacks.
     for (const auto &group:parts.groups)
-        if (group.size()>1) moveInFormation(group,targetX,targetY,formation);
+        if (group.size()>1) moveInFormation(group, targetX, targetY, formation, order != MoveOrder::Internal);
     for (Object *object : parts.individuals) {
         object->marchGroupId = 0;
         // A lone combat unit retains its individual route and collision-free destination.
@@ -17735,7 +17748,7 @@ int Game::formationRank(const Object &object) {
 }
 
 void Game::moveInFormation(const std::vector<Object *> &formationTargets,float targetX,float targetY,
-                           FormationType formation) {
+                           FormationType formation, bool marchAutomatically) {
     struct ReservedDestination {float x,y,radius;};
     std::vector<ReservedDestination> reserved;
     reserved.reserve(formationTargets.size());
@@ -17892,8 +17905,9 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
         float front = 0.0f;
         for (const auto &offset : formationOffsets) front = std::max(front, offset.second);
         for (auto &offset : formationOffsets) offset.second -= front;
-    } else {
-        // 0x478c10: rows no more than half the row length.
+    }
+    const auto layOutRanks = [&](bool column, auto &offsets, auto &ranks) {
+        // 478c10 lays out line ranks. 478b60 transposes those rank dimensions for column.
         int rows[4] = {0, 0, 0, 0}, perRow[4] = {0, 0, 0, 0};
         int widest = -1, present = 0;
         float widestWidth = 0.0f;
@@ -17909,6 +17923,7 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
                 if (depth < 1) { depth = 1; width = n; break; }
                 width = (n + depth - 1) / depth;
             }
+            if (column) std::swap(depth, width);
             rows[rank] = depth;
             perRow[rank] = width;
             if (widest == -1 || widestWidth < rankSpacing[rank] * width) {
@@ -17969,33 +17984,35 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
                 }
                 std::sort(row_laterals.begin(), row_laterals.end());
                 for (float value : row_laterals) {
-                    formationOffsets.push_back({value, -depth});
-                    slotRank.push_back(rank);
+                    offsets.push_back({value, -depth});
+                    ranks.push_back(rank);
                 }
                 globalRow++;
                 depth += step;
                 previousStep = step;
             }
         }
-    }
+    };
+    if (formation != FormationType::Box)
+        layOutRanks(false, formationOffsets, slotRank);
     // Hand out slots so units do not cross each other: within each rank the
     // units furthest forward take the front rows, and each row is filled
     // left to right by the units' current lateral order.
-    {
+    const auto assignSlots = [&](const auto &offsets, const auto &ranks) {
         std::vector<std::pair<float, float>> orderedOffsets;
         std::vector<Object *> orderedMembers;
         for (int rank = 0; rank < 4; rank++) {
             std::vector<size_t> slots;
-            for (size_t i = 0; i < formationOffsets.size(); i++)
-                if (slotRank[i] == rank) slots.push_back(i);
+            for (size_t i = 0; i < offsets.size(); i++)
+                if (ranks[i] == rank) slots.push_back(i);
             std::vector<Object *> units;
             for (Object *object : members)
                 if (formationRank(*object) == rank) units.push_back(object);
             if (units.empty()) continue;
             std::stable_sort(slots.begin(), slots.end(), [&](size_t a, size_t b) {
-                if (std::abs(formationOffsets[a].second - formationOffsets[b].second) > 0.01f)
-                    return formationOffsets[a].second > formationOffsets[b].second;
-                return formationOffsets[a].first < formationOffsets[b].first;
+                if (std::abs(offsets[a].second - offsets[b].second) > 0.01f)
+                    return offsets[a].second > offsets[b].second;
+                return offsets[a].first < offsets[b].first;
             });
             auto forwardOf = [&](const Object *o) {
                 return (o->x - centroidX) * forwardX + (o->y - centroidY) * forwardY;
@@ -18010,8 +18027,8 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
             while (next < slots.size() && next < units.size()) {
                 size_t end = next + 1;
                 while (end < slots.size() &&
-                       std::abs(formationOffsets[slots[end]].second -
-                                formationOffsets[slots[next]].second) <= 0.01f)
+                       std::abs(offsets[slots[end]].second -
+                                offsets[slots[next]].second) <= 0.01f)
                     end++;
                 end = std::min(end, units.size());
                 std::sort(units.begin() + next, units.begin() + end,
@@ -18019,15 +18036,25 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
                               return lateralOf(a) < lateralOf(b);
                           });
                 for (size_t i = next; i < end; i++) {
-                    orderedOffsets.push_back(formationOffsets[slots[i]]);
+                    orderedOffsets.push_back(offsets[slots[i]]);
                     orderedMembers.push_back(units[i]);
                 }
                 next = end;
             }
         }
-        formationOffsets = std::move(orderedOffsets);
-        members = std::move(orderedMembers);
+        return std::make_pair(std::move(orderedOffsets), std::move(orderedMembers));
+    };
+    std::unordered_map<uint32_t, std::array<float, 2>> columnByMember;
+    if (marchAutomatically && formation == FormationType::Line) {
+        std::vector<std::pair<float, float>> offsets;
+        std::vector<int> ranks;
+        layOutRanks(true, offsets, ranks);
+        const auto [columnSlots, columnMembers] = assignSlots(offsets, ranks);
+        for (size_t i = 0; i < columnMembers.size(); i++)
+            columnByMember.emplace(columnMembers[i]->spawnId,
+                std::array<float, 2>{columnSlots[i].first, columnSlots[i].second});
     }
+    std::tie(formationOffsets, members) = assignSlots(formationOffsets, slotRank);
     remaining = members;
     remaining.insert(remaining.end(), others.begin(), others.end());
     Object *pathAnchor = nullptr;
@@ -18257,6 +18284,8 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
         group.id = moveGroupId;
         group.members = marchMembers;
         group.offsets = marchOffsets;
+        if (!columnByMember.empty())
+            for (const uint32_t id : marchMembers) group.columnOffsets.push_back(columnByMember.at(id));
         group.spacing = std::max(0.3f, groupSpacing);
         group.x = pathAnchor->x;
         group.y = pathAnchor->y;

@@ -1659,7 +1659,8 @@ private:
         float targetX, float targetY, const Object *target, bool reform) const;
     static int formationRank(const Object &object);
     bool beginBuildingAttackMarch(const std::vector<Object *> &members,Object &target,FormationType formation);
-    void moveInFormation(const std::vector<Object *> &members,float targetX,float targetY,FormationType formation);
+    void moveInFormation(const std::vector<Object *> &members, float targetX, float targetY,
+                         FormationType formation, bool marchAutomatically = false);
     bool findPath(const Object &object, float targetX, float targetY,
                   std::vector<std::array<float, 2>> &path,
                   const Object *goalObject = nullptr, float clearance = 0.0f,
@@ -2441,6 +2442,7 @@ private:
         uint32_t id = 0;
         std::vector<uint32_t> members;
         std::vector<std::array<float, 2>> offsets; // lateral, forward (<= 0)
+        std::vector<std::array<float, 2>> columnOffsets;
         std::vector<std::array<float, 2>> path;
         size_t pathIndex = 0;
         float x = 0, y = 0, dirX = 1, dirY = 0;
@@ -2451,6 +2453,7 @@ private:
     std::vector<MarchGroup> marchGroups_;
     bool releaseFormationAttackRanks(const std::vector<Object *> &members,Object &target);
     void updateMarchGroups(float dt);
+    const std::vector<std::array<float, 2>> &marchOffsets(const MarchGroup &group) const;
     std::array<float, 2> marchTrailPoint(const MarchGroup &group, float depth) const;
     bool actionMenuOpen_ = false;
     uint32_t actionMenuObjectId_ = 0;
