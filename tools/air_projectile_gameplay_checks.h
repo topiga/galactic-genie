@@ -137,13 +137,7 @@ static void airAttackApproachChecks(swgb::Assets &assets) {
         }
         for (auto id:{aircraft,center,spotter}) game.setAttackModeForTesting(id,3);
         const auto order=[&](uint32_t target) {
-            swgb::ScenarioEffect effect;
-            effect.type=12;
-            effect.fields.assign(23,-1);
-            effect.fields[4]=1;
-            effect.fields[5]=target;
-            effect.selectedUnitIds={aircraft};
-            game.executeEffect(effect);
+            check(game.issueAttackForTesting(aircraft,target),"Order the aircraft to attack");
             check(game.attackTargetForTesting(aircraft)==target,"The aircraft accepts the current target order");
         };
         order(center);
