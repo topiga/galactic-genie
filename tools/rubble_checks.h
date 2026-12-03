@@ -26,6 +26,8 @@ static void rubbleChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
         check(replacement!=0,"Replacement farm fixture");
         const auto initial=game.combatStats().activeRemains;
         for(auto id:buildings) check(game.damageObjectForTesting(id,100000),"Destroy rubble comparison building");
+        check(game.combatStats().activeRemains==initial,"No rubble is created at the moment of combat damage");
+        game.update(0,{});
         check(game.combatStats().activeRemains==initial+buildings.size(),"Each destroyed building creates remains");
         for(int i=0;i<50;++i) game.update(.1f,{});
         check(game.terrainAtForTesting(8,8)==(civ==2?31:8),"Destroyed farm uses original exhausted terrain");
@@ -36,6 +38,7 @@ static void rubbleChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
         game.updatePaused(180,{});
         check(game.combatStats().activeRemains==alive,"Pause does not age rubble");
         check(game.damageObjectForTesting(replacement,100000),"Destroy replacement site farm");
+        game.update(0,{});
         const auto rebuilt=game.spawnObjectForTesting(civ,50,1,8.5f,16.5f);
         check(rebuilt!=0,"Rebuild before old field decays");
         game.update(.1f,{});

@@ -1034,14 +1034,14 @@ void Game::updateSkirmish(float dt) {
     bool alive[3]{};
     if(skirmishConquest_) {
         for(const auto &object:objects_)
-            if(object.active && object.hitPoints>0 && object.unit && !object.annexParentId &&
+            if(object.active && (object.hitPoints>0 || object.pendingBuildingDestruction) && object.unit && !object.annexParentId &&
                object.player>=1 && object.player<=2 &&
                (object.unit->type==dat::UT_Building ||
                 ((object.unit->type==dat::UT_Combatant || object.unit->type==dat::UT_Creatable) &&
                  (object.resourceType<0 || object.resourceType>3 || object.resourceAmount<=0)))) alive[object.player]=true;
     } else for (int player = 1; player <= 2; ++player) {
         const Object *center = findObject(skirmishCenters_[(size_t)player]);
-        alive[player] = center && center->active && center->hitPoints > 0;
+        alive[player] = center && center->active && (center->hitPoints > 0 || center->pendingBuildingDestruction);
     }
     for(int id=1;id<=2;++id)if(resignedPlayers_[id])alive[id]=false;
     if (!alive[1] || !alive[2]) {
@@ -5796,7 +5796,7 @@ bool Game::isHostileGaiaAnimal(
 
 bool Game::isEnemy(const Object &source, const Object &target) const {
     if (!target.active || target.hidden || !target.draw || !target.spawnId ||
-        target.hitPoints <= 0 ||
+        (target.hitPoints <= 0 && !target.pendingBuildingDestruction) ||
         target.unit->type < dat::UT_Combatant ||
         source.player == target.player)
         return false;
@@ -12799,7 +12799,7 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
         Object &building = objects_[index];
         if (building.player!=player)continue;
         if (!building.active || building.buildingFrozen ||
-            !building.underConstruction)
+            !building.underConstruction || building.hitPoints<1.f)
             continue;
         const bool forceComplete =
             forceBuildCheat_ &&
@@ -14731,6 +14731,12 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         notifyAiAttackMemory(object, attacker);
     if(attacker)recordShelterAttacker(object,attackerId);
     if (object.hitPoints <= 0) {
+        // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
+        if (object.unit->type==dat::UT_Building) {
+            object.pendingBuildingDestruction=true;
+            wakeObject(object);
+            return;
+        }
         if (foodAnimal && object.unit->type == dat::UT_Creatable &&
             object.resourceType == 0 && !object.unit->undeadMode && object.garrisonedInId < 0) {
             // 55b470 transfers the same dying animal to Gaia at impact.
@@ -21977,6 +21983,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const float held=std::min(dt,o.powerOverlayDelay);
                 o.powerOverlayDelay-=held;
                 o.powerOverlayTime+=dt-held;
+            }
+        }
+        if (o.pendingBuildingDestruction) {
+            o.pendingBuildingDestruction=false;
+            if (o.hitPoints<1.f) {
+                killObject(o);
+                return false;
             }
         }
         if (o.resourceDeathState && (((o.unit->cls == 1 || o.unit->cls == 4) && o.unit->type == dat::UT_Creatable) ||

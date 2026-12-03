@@ -46,6 +46,34 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         for (int i=0;i<5 && match.garrisonedCount(10);++i) match.update(.1f,{});
         check(sawFirst && match.garrisonedCount(10)==0,"After a slot swap the tail worker leaves first during evacuation");
     }
+    // A projectile belonging to a later player can hit after this building has already updated.
+    for (int defender : {1,2}) {
+        auto duel=scene;
+        duel.playerSlotCount=2;
+        duel.players[1]=duel.players[0];
+        duel.civilizations[1]=1;
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(duel,&error),error.c_str());
+        const int attacker=3-defender;
+        game.setDiplomacyForTesting(attacker,defender,3);
+        game.setDiplomacyForTesting(defender,attacker,3);
+        const auto shelter=game.spawnObjectForTesting(1,70,defender,20,20);
+        const auto soldier=game.spawnObjectForTesting(1,448,attacker,19,17);
+        game.update(.05f,{});
+        check(game.damageObjectForTesting(shelter,game.objectHitPoints(shelter)-1.f) &&
+              game.issueAttackForTesting(soldier,shelter),"Order a foot soldier to finish a damaged prefab");
+        for (int i=0;i<1200 && game.objectHitPoints(shelter)>0.f;++i) game.update(.05f,{});
+        check(game.objectHitPoints(shelter)==0.f && game.projectilesLaunchedForTesting()>0,"An ordinary shot deals the lethal damage");
+        check(game.objectActive(shelter)==(attacker>defender),"The prefab retires on its own turn after the shot");
+        if (attacker>defender) {
+            check(game.selectObjectForTesting(shelter) && game.issueAttackForTesting(soldier,shelter),
+                  "A soldier can still target the standing zero-HP prefab");
+            game.update(.05f,{});
+        }
+        check(!game.objectActive(shelter) && !game.issueAttackForTesting(soldier,shelter),"The dying prefab leaves combat targeting");
+    }
+
     enum class Exit { Open, Walled, Unavailable };
     for (bool lethal : {false,true}) for (auto exit : {Exit::Open,Exit::Walled,Exit::Unavailable}) {
         swgb::Game game(assets);
@@ -70,7 +98,7 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
                     game.spawnObjectForTesting(1,117,1,x,y);
         }
         check(game.damageObjectForTesting(center,lethal ? critical+2.f : 1.f),"Attack the occupied shelter");
-        if (!lethal) check(game.garrisonedCount(center)==2,"The building evacuates on its owner update");
+        check(game.objectActive(center) && game.garrisonedCount(center)==2,"Lethal and critical hits leave the shelter occupied until its owner update");
         for (int i=0;i<20 && game.garrisonedCount(center)>0;++i) game.update(.05f,{});
         check(game.garrisonedCount(center)==0 && game.objectActive(center)!=lethal,"A critical or destroyed shelter empties completely");
         const bool survives=exit!=Exit::Unavailable;
@@ -142,7 +170,8 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
             check(game.setGatherPointForTesting(center,28,20,target),"Assign the shelter's exit rally");
         }
         if (emergency) {
-            check(game.damageObjectForTesting(center,game.objectHitPoints(center)),"Destroy the occupied shelter");
+            check(game.damageObjectForTesting(center,game.objectHitPoints(center)),"Deal lethal damage to the occupied shelter");
+            game.update(.05f,{});
         } else {
             check(game.ejectGarrisonedUnitForTesting(center,worker),"Eject the selected passenger");
         }

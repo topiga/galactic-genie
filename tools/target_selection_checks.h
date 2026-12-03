@@ -157,6 +157,9 @@ static void targetSelectionGameplayChecks(swgb::Assets &assets) {
     const auto deadBuilding=replacement.spawnObjectForTesting(1,72,2,27.f,41.5f);
     check(replacement.issueAttackForTesting(shooter,deadBuilding),"Building death discriminator");
     replacement.damageObjectForTesting(deadBuilding,100000);replacement.update(.1f,{});
+    check(replacement.attackTargetForTesting(shooter)==deadBuilding && !replacement.objectActive(deadBuilding),
+          "The shooter retains the building through the later owner's death turn");
+    replacement.update(.1f,{});
     check(replacement.attackTargetForTesting(shooter)==0,"Building death does not use the non-building immediate event");
     swgb::Game pursuit(assets);
     check(pursuit.initScenario(scenario,&error),error.c_str());

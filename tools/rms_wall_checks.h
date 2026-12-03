@@ -99,7 +99,9 @@ static void ownedRmsWallBoundaryChecks(swgb::Assets &assets) {
         const auto gate=std::find_if(walls.resourcesAfterOwned.begin(),walls.resourcesAfterOwned.end(),[](const auto &o){return o.unitId==64 || o.unitId==88;});
         check(gate!=walls.resourcesAfterOwned.end(),"Fixture contains a gate assembly");
         const uint32_t gateId=first+uint32_t(gate-walls.resourcesAfterOwned.begin());
-        check(game.damageObjectForTesting(gateId,3000) && !game.objectActive(gateId) && !game.objectActive(gateId+1) && !game.objectActive(gateId+2),
+        check(game.damageObjectForTesting(gateId,3000) && game.objectActive(gateId),"The lethally hit gate awaits its owner turn");
+        game.update(0,{});
+        check(!game.objectActive(gateId) && !game.objectActive(gateId+1) && !game.objectActive(gateId+2),
               "Explicit RMS post parents retain native gate destruction behavior");
         if(c.seed==1) {
             auto bad=assets.dat();bad.civs[1].units[81].resourceStorages[0].type=4;bad.civs[1].units[81].resourceStorages[0].amount=1;rng=c.seed;

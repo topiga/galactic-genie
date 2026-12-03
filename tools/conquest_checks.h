@@ -14,8 +14,8 @@ static void conquestChecks(swgb::Assets &assets) {
     eliminate(2,survivor);game.update(0,{});
     check(game.matchResult()<0 && game.objectActive(survivor),"A surviving worker keeps its player in Conquest after the Command Center falls");
     eliminate(2);game.update(0,{});check(game.matchResult()==1,"Eliminating the remaining enemy force wins Conquest");
-    start();eliminate(1);game.update(0,{});check(game.matchResult()==0,"Losing all owned forces loses Conquest");
-    start();eliminate(1);eliminate(2);game.update(0,{});check(game.matchResult()==2,"Simultaneous elimination draws Conquest");
+    start();eliminate(1);game.update(0,{});game.update(0,{});check(game.matchResult()==0,"Losing all owned forces loses Conquest");
+    start();eliminate(1);eliminate(2);game.update(0,{});game.update(0,{});check(game.matchResult()==2,"Simultaneous elimination draws Conquest");
     start();
     auto foundation=game.spawnFoundationForTesting(1,70,1,12,24,{});
     check(foundation && game.setConstructionProgressForTesting(foundation,.5f),"Partially built foundation fixture");
@@ -43,6 +43,11 @@ static void conquestChecks(swgb::Assets &assets) {
         const float work = 45.f * (game.objectHitPoints(factory)-initialHealth) / game.objectMaxHitPoints(factory);
         check(std::abs(work - (count == 1 ? 1.f : 1.66f)) < .005f,
               "One second of original construction work with one or three builders");
+        check(game.damageObjectForTesting(factory,game.objectHitPoints(factory)) && game.objectActive(factory),
+              "A lethal hit leaves the unfinished factory registered until its owner turn");
+        game.update(1.f,{});
+        check(!game.objectActive(factory) && game.objectHitPoints(factory)==0.f,
+              "Working builders cannot restore a foundation below one HP before retirement");
     }
     start();
     const auto enemyHome=game.objectPosition(game.commandCenterId(2));

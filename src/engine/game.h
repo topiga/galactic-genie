@@ -1132,6 +1132,7 @@ private:
                     bool(gatherTargetId || constructionTargetId || dropOffTargetId), manualDropOff};
         }
         bool alarmActive = false;
+        bool pendingBuildingDestruction = false;
         bool criticalGarrisonCleared = false;
         bool unloadActive = false;
         float unloadX = 0, unloadY = 0, unloadRetry = 0;

@@ -171,6 +171,7 @@ static void fogRendering(swgb::Assets &assets,swgb::SoftRenderer &renderer) {
     game.render(renderer,960,544);
     check(renderer.pixels()==remembered,"Unseen building damage does not update remembered art");
     check(game.damageObjectForTesting(building,100000),"Destroy unseen building");
+    game.update(0,{});
     game.render(renderer,960,544);
     check(renderer.pixels()==remembered,"Unseen building destruction and remains do not leak pixels");
     const int terrain=game.terrainAtForTesting(30,30);
@@ -1078,6 +1079,9 @@ int main(int argc, char **argv) {
             check(game.matchResult()==-1 && game.matchTime()==0,"Restart resets result and clock");
             if(outcome!=1) check(game.damageObjectForTesting(game.commandCenterId(1),1000000),"Damage human objective");
             if(outcome!=0) check(game.damageObjectForTesting(game.commandCenterId(2),1000000),"Damage AI objective");
+            game.update(1.f/30,{});
+            check(game.matchResult()==-1 && (outcome==1 || !game.objectActive(game.commandCenterId(1))) &&
+                  (outcome==0 || !game.objectActive(game.commandCenterId(2))),"The last objective completes its death turn before the simulation freezes");
             game.update(1.f/30,{});
             check(game.matchResult()==outcome,"Victory/defeat/simultaneous loss result");
         }

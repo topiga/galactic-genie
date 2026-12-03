@@ -33,6 +33,9 @@ static void attackReferenceChecks(swgb::Assets &assets) {
     check(game.attackTargetForTesting(automatic)==wall && game.objectTaskReferencesForTesting(wall)==1,
           "Automatic acquisition uses the same owned attack target path");
     game.damageObjectForTesting(wall,100000);game.update(.1f,{});
+    check(!game.objectActive(wall) && game.objectTaskReferencesForTesting(wall)==1,
+          "The earlier owner retained its target before the wall entered its death state");
+    game.update(.1f,{});
     check(game.objectTaskReferencesForTesting(wall)==0,"Invalid destroyed target releases attack ownership");
 
     const auto second=game.spawnObjectForTesting(1,72,2,31.5f,40.5f);

@@ -162,6 +162,7 @@ static void economyGameplayChecks(swgb::Assets &assets) {
     check(depotMetric()==int32_t(processor),"Closer processing center refreshes retained food metric");
     check(evaluateFoodFact()==0,"Original food fact recognizes a close cached forage depot");
     check(game.damageObjectForTesting(processor,100000),"Remove the cached processing center");
+    game.update(0,{});
     game.updateAiGatherersForTesting(2);
     check(depotMetric()==int32_t(center),"Depot removal recomputes the retained resource metric");
     check(evaluateFoodFact()==1,"Original food fact reflects the removed processing center without reloading AI");

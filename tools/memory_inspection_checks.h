@@ -40,6 +40,7 @@ static void memoryInspectionChecks(swgb::Assets &assets,swgb::SoftRenderer &rend
     check(game.rememberedHitPointsForTesting(building)==hp && renderer.pixels()==inspected,
           "Building memory never exposes unseen health or damage updates");
     check(game.damageObjectForTesting(building,100000),"Destroy unseen inspected building");
+    game.update(0,{});
     game.render(renderer,960,544);
     check(game.rememberedForTesting(building) && game.selectedObjectCount()==0 && renderer.pixels()==inspected,
           "Building memory remains unchanged after unseen destruction");

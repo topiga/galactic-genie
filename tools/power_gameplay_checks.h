@@ -45,7 +45,9 @@ static void powerGameplayChecks(swgb::Assets &assets) {
     game.updatePaused(1,{});
     check(game.objectPoweredForTesting(edge),"Pause preserves pre-destruction power snapshot");
     game.update(.1f,{});
-    check(!game.objectPoweredForTesting(edge),"Next admitted world step clears destroyed source field");
+    check(!game.objectActive(core) && game.objectPoweredForTesting(edge),"The world snapshots the standing core before its owner processes lethal damage");
+    game.update(.1f,{});
+    check(!game.objectPoweredForTesting(edge),"The first world snapshot after retirement clears the power field");
     check(game.powerOverlayForTesting(edge)<0 && game.powerOverlayForTesting(ally)<0,
           "Losing power removes the overlay on the building's next update");
 
