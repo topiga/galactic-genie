@@ -1049,6 +1049,8 @@ private:
     };
 
     struct UnitPrototype;
+    static constexpr uint32_t kPatrolScanIntervalMs = 2000;
+
     struct Object {
         const dat::Unit *unit = nullptr;
         std::shared_ptr<const UnitPrototype> privatePrototype; // Original converted actor-owned master.
@@ -1142,6 +1144,7 @@ private:
         bool unloadActive = false;
         std::array<float,2> unloadTerrainTarget{};
         bool patrolActive = false;
+        uint32_t patrolScanRemainingMs = kPatrolScanIntervalMs;
         bool patrolTowardEnd = true;
         float patrolStartX = 0;
         float patrolStartY = 0;

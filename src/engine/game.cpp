@@ -14114,6 +14114,12 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
             break;
         }
     }
+    // ActorAI 41979d keeps the current position as the post while Patrol is walking.
+    if (automatic && source.patrolActive && source.player > 0 &&
+        genieGenericTroopController(source.unit->cls)) {
+        source.homeX = source.x;
+        source.homeY = source.y;
+    }
     setAttackTarget(source, target.spawnId);
     source.attackLastSeenX=target.x;source.attackLastSeenY=target.y;
     source.attackGroundActive = false;
@@ -14175,6 +14181,10 @@ float Game::automaticPursuitLeash(const Object &source) const {
 }
 
 void Game::finishAttack(Object &source, bool returnToPost) {
+    const bool resumePatrol = source.patrolActive && source.player > 0 &&
+        genieGenericTroopController(source.unit->cls);
+    if (source.attackTargetId && resumePatrol)
+        source.patrolScanRemainingMs = kPatrolScanIntervalMs;
     setAttackTarget(source, 0);
     source.attackAutomatic = false;
     source.attackShotPending = false;
@@ -14185,6 +14195,11 @@ void Game::finishAttack(Object &source, bool returnToPost) {
     source.animTime = 0;
     if (source.workInterruptedByThreat) {
         resumeInterruptedWork(source);
+        return;
+    }
+    if (resumePatrol) {
+        // 422090 reinstalls the saved leg even when combat would normally return to a post.
+        source.moveGoalActive = false;
         return;
     }
     if (!returnToPost || source.unit->speed <= 0 ||
@@ -14295,10 +14310,13 @@ bool Game::combatTargetVisible(const Object &source,const Object &target) const 
 void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
     // The large-game idle callback 5b2510 wanders. Only hits start its attack task.
     if (source.player == 0 && source.unit->cls == 60) return;
+    const bool patrolScan = source.patrolActive && source.player > 0 &&
+        genieGenericTroopController(source.unit->cls);
     // At 419ae0 the worker table dispatches to 5b3dc0, which simply returns 5.
     if (isWorker(source) || !canAttack(source) || source.attackTargetId || source.unloadActive ||
-        source.attackMode == AttackMode::Passive || source.state != State::Idle ||
-        source.moveGoalActive || source.pointMovement.present || source.exploration ||
+        source.attackMode == AttackMode::Passive ||
+        (!patrolScan && (source.state != State::Idle || source.moveGoalActive)) ||
+        source.pointMovement.present || source.exploration ||
         mobileObjectGridWidth_ <= 0 ||
         combatObjectCells_.size() !=
             (size_t)mobileObjectGridWidth_ * mobileObjectGridWidth_)
@@ -22329,6 +22347,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // ActorAI forwards 505/610 through the owner's event wrapper.
                 legacyRandomState_=genieRandomDraw(legacyRandomState_);
             }
+            const auto delta = actorOwnerSchedule_.delta(uint32_t(player));
+            const bool patrolController = player > 0 && genieGenericTroopController(o.unit->cls);
+            if (patrolController)
+                o.patrolScanRemainingMs -= std::min(o.patrolScanRemainingMs, delta);
             const bool idle = o.state == State::Idle;
             const bool livestock = o.unit->cls == 1;
             const bool wildlife = !player && o.unit->cls == 60;
@@ -22349,7 +22371,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
                 if (secondary && o.volleyExit==Object::VolleyExit::None)
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
-                const auto delta = actorOwnerSchedule_.delta(uint32_t(player));
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
                     o.idleAcquisition.advance(delta, actorIdle)) {
                     if (holocron) {
@@ -22384,6 +22405,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     } else if (o.unit->cls==54 && (!canScan || o.healTargetId)) {
                         o.idleAcquisition.elapsed=0;
                         scheduledScan=false;
+                    } else if (patrolController && o.patrolActive) {
+                        // ActorAI 419a98 uses a separate countdown while following a Patrol route.
+                        o.idleAcquisition.advance(delta, false);
+                        if (!o.attackTargetId && !o.patrolScanRemainingMs) {
+                            o.patrolScanRemainingMs = kPatrolScanIntervalMs;
+                            legacyRandomState_ = genieRandomDraw(legacyRandomState_); // 419ee0 saves one draw.
+                            scheduledScan = o.attackMode != AttackMode::Passive;
+                        }
                     } else scheduledScan = o.idleAcquisition.advance(delta, canScan && !o.conversionTargetId);
                     if (*scheduledScan && player>0 && o.unit->cls==54) seekHealingPatient(o);
                     if (*scheduledScan && player>0 && o.unit->cls==50) {
