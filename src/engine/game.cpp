@@ -2393,6 +2393,8 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.reportedWorkerAttackers.clear();
     object.pendingWorkerHelp.clear();
     object.huntingAttackers.clear();
+    object.shelterAttackers.clear();
+    object.shelterUnderAttack=false;
     object.pendingHuntHits.clear();
     object.pendingConversionThreats.clear();
     // Original523→4205b3→actor224 clears actions/references and restores standing, retaining cargo.
@@ -14578,6 +14580,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     // 4448f1 skips immediate owner message 530 for same-owner damage.
     if (!attacker || attacker->player != object.player)
         notifyAiAttackMemory(object, attacker);
+    if(attacker)recordShelterAttacker(object,attackerId);
     if (object.hitPoints <= 0) {
         if (foodAnimal && object.unit->type == dat::UT_Creatable &&
             object.resourceType == 0 && !object.unit->undeadMode && object.garrisonedInId < 0) {
@@ -14807,6 +14810,8 @@ void Game::launchProjectile(const Object &source,const Object *target,float x,fl
     projectile.sourceId = source.spawnId;
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
+
+    warnSheltersOfProjectile(source,target,x,y);
 
     int soundId = graphicSound(projectileUnit->standingGraphic[0]);
     if (soundId < 0) soundId = graphicSound(source.unit->attackGraphic);
@@ -21862,6 +21867,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
+            if(o.shelterUnderAttack)updateShelterAttackers(o);
             for (const auto attackerId : o.pendingHuntHits) respondToHuntHit(o, attackerId);
             o.pendingHuntHits.clear();
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.

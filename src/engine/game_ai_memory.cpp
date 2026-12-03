@@ -143,6 +143,49 @@ void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
     });
 }
 
+void Game::warnSheltersOfProjectile(const Object &source,const Object *target,float x,float y) {
+    if(modifiedUnitAttribute(source,12,source.unit->maxRange)<=1.f)return;
+    if(target) {
+        // Targeted projectile creation at 44436a sends 527 to its computer-owned victim.
+        if(auto *victim=findObject(target->spawnId))recordShelterAttacker(*victim,source.spawnId);
+        return;
+    }
+    // Ground fire at 44454c scans an exclusive tile rectangle padded by two units.
+    const float width=source.unit->blastWidth;
+    if(width<=0.f)return;
+    const float ox=float(mapSize_)-y,oy=x;
+    const int minX=std::max(0,int(ox-width)-2),maxX=std::min(mapSize_,int(ox+width)+2);
+    const int minY=std::max(0,int(oy-width)-2),maxY=std::min(mapSize_,int(oy+width)+2);
+    for(int row=minY;row<maxY;++row)for(int col=minX;col<maxX;++col) {
+        const auto &tile=tileObjects_[size_t(row)*mapSize_+col];
+        for(size_t i=0;i<tile.size();++i) {
+            auto &o=objects_[tile[i]];
+            if(&o!=&source && source.unit->blastAttackLevel<=o.unit->blastDefenseLevel)
+                recordShelterAttacker(o,source.spawnId);
+        }
+    }
+}
+
+void Game::recordShelterAttacker(Object &building,uint32_t sender) {
+    if(building.player<=0 || players_[size_t(building.player-1)].human || !townBellShelter(*building.unit))return;
+    // 41f425 records each message-500/527 sender only once and raises actor byte 86.
+    auto &list=building.shelterAttackers;
+    if(std::find(list.begin(),list.end(),sender)==list.end())list.push_back(sender);
+    building.shelterUnderAttack=true;
+}
+
+void Game::updateShelterAttackers(Object &building) {
+    // 4195d6 removes at most one stale sender per actor turn. An empty list clears
+    // the flag on the following turn, including after the last removal.
+    auto &list=building.shelterAttackers;
+    if(list.empty()) {building.shelterUnderAttack=false;return;}
+    const auto stale=std::find_if(list.begin(),list.end(),[&](uint32_t id) {
+        const auto *sender=findObject(id);
+        return !sender || !sender->active || sender->hitPoints<1 || sender->attackTargetId!=building.spawnId;
+    });
+    if(stale!=list.end())list.erase(stale);
+}
+
 void Game::releaseAiShelteredWorkers(int player) {
     // Tactical phase 19 (59f6e8) uses individual 111/3 ejections once the shelter is safe.
     auto &ai=aiPlayers_[size_t(player)];
@@ -154,11 +197,11 @@ void Game::releaseAiShelteredWorkers(int player) {
     tracked.erase(std::remove_if(tracked.begin(),tracked.end(),[&](uint32_t id) {
         const auto *building=findObject(id);
         if(!building || !building->active || building->player!=player || !garrisonedCount(*building,true)) return true;
+        if(building->shelterUnderAttack)return false;
         float range=modifiedUnitAttribute(*building,12,building->unit->maxRange);
         if(range<1.f)range=modifiedUnitAttribute(*building,1,building->unit->lineOfSight);
         for(const auto &enemy:objects_) {
             if(!enemy.active || enemy.hidden || enemy.hitPoints<=0 || !isEnemy(*building,enemy))continue;
-            if(enemy.attackTargetId==id)return false;
             // 5949a0 keeps structures in a separate list. Phase 19 reads the civilian and other-unit lists.
             const int cls=enemy.unit->cls;
             if((cls>=6 && cls<=10) || cls==18 || !home || objectEdgeDistance(*home,enemy)>townRadius)continue;

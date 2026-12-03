@@ -367,6 +367,9 @@ public:
         if (!o || o->unit->type!=dat::UT_Building) return false;
         setBuildingFrozen(*o,frozen);return true;
     }
+    bool shelterUnderAttackForTesting(uint32_t id) const {
+        const auto *o=findObject(id);return o && o->shelterUnderAttack;
+    }
     bool objectFrozenForTesting(uint32_t id) const {
         const Object *o=findObject(id);return o && o->buildingFrozen;
     }
@@ -1177,6 +1180,8 @@ private:
         enum class PredatorSnapshot : uint8_t { Current, Refresh, AwaitOwner };
         PredatorSnapshot predatorSnapshot = PredatorSnapshot::Current;
         std::vector<uint32_t> huntingAttackers;
+        std::vector<uint32_t> shelterAttackers;
+        bool shelterUnderAttack = false;
         std::vector<uint32_t> pendingHuntHits;
         uint32_t attackChildReference = 0;
         uint32_t gatherPrimaryReference = 0;
@@ -2040,6 +2045,9 @@ private:
     void updateAiExplorationInformation(int player);
     void updateAiExplorationRevisit(int player);
     void notifyAiAttackMemory(Object &victim,const Object *attacker);
+    void warnSheltersOfProjectile(const Object &source,const Object *target,float x,float y);
+    void recordShelterAttacker(Object &building,uint32_t sender);
+    void updateShelterAttackers(Object &building);
     void shelterAiWorkers(const Object &victim,const Object &attacker);
     const Object *aiTownCenter(int player) const;
     std::optional<AiMilitaryGatherMember> aiGatherMember(int player,int32_t id,const std::array<float,3> &destination) const;

@@ -20,15 +20,31 @@ static void aiRaidShelterChecks(swgb::Assets &assets) {
         field.units.push_back(u);
     };
     add(2,1,109,32,32);add(2,2,83,32,35);add(2,3,83,32,29);add(2,4,83,16,16);
-    add(1,5,307,58,58);add(2,6,83,29,32);add(2,7,83,29,33);field.nextUnitId=8;
+    add(1,5,307,58,58);add(2,6,83,29,32);add(2,7,83,29,33);add(1,8,307,56,58);field.nextUnitId=9;
     check(game.initScenario(field,&error) && game.loadAiSourceForTesting(2,"raid","",{},&error),error.c_str());
     game.setDiplomacyForTesting(2,1,3);
     game.setDiplomacyForTesting(1,2,3);
     game.setAttackModeForTesting(5,3);
     const auto advance=[&](int count){for(int i=0;i<count;++i)game.update(.075f,{});};
     advance(12);
+    check(game.issueAttackForTesting(5,1) && !game.shelterUnderAttackForTesting(1),
+          "An out-of-range order alone does not mark its target under attack");
+    check(game.stopUnitForTesting(5),"Raider abandons the attack before firing");
     check(game.damageObjectForTesting(1,1,5),"Distant attacker notifies the owner");
+    check(game.damageObjectForTesting(1,1,5) && game.damageObjectForTesting(1,1,8),
+          "Repeated and distinct ranged senders hit the shelter");
+    const auto ownerTurn=[&] {
+        while(game.selectedActorOwnerForTesting()!=2)advance(1);
+        advance(1);
+    };
+    ownerTurn();
+    check(game.shelterUnderAttackForTesting(1),"First update prunes only one stale attacker");
+    ownerTurn();
+    check(game.shelterUnderAttackForTesting(1),"The flag stays set after the final stale sender is removed");
+    ownerTurn();
+    check(!game.shelterUnderAttackForTesting(1),"Repeated sender IDs do not occupy extra turns");
     advance(30);
+    check(!game.shelterUnderAttackForTesting(1),"The shelter clears an inactive attacker on later owner turns");
     check(game.garrisonedCount(1)==0,"A distant shooter does not make the town shelter");
     const auto cc=game.objectPosition(1);
     game.moveObjectForTesting(5,cc[0]+4,cc[1]);
@@ -45,5 +61,18 @@ static void aiRaidShelterChecks(swgb::Assets &assets) {
     game.moveObjectForTesting(5,58,58);
     for(int i=0;i<450 && game.garrisonedCount(1);++i)advance(1);
     check(game.garrisonedCount(1)==0,"Tactical phase 19 releases AI workers when the raider leaves");
+    game.releaseBuildingVolleyForTesting(5,1);
+    check(game.shelterUnderAttackForTesting(1),"A targeted ranged shot warns a shelter before impact");
+    field.units.resize(1); // The unoccupied Command Center cannot fire at the artillery.
+    for(const bool near:{false,true}) {
+        check(game.initScenario(field,&error),error.c_str());
+        const auto center=game.objectPosition(1);
+        const auto cannon=game.spawnObjectForTesting(1,192,1,center[0]-8,center[1]);
+        const float x=center[0]-(near?0.f:8.f),y=center[1]+(near?0.f:6.f);
+        check(game.issueAttackGroundForTesting(cannon,x,y),"The human artillery accepts a ground order");
+        for(int tick=0;tick<150 && !game.projectilesLaunchedForTesting();++tick)advance(1);
+        check(game.projectilesLaunchedForTesting()>0 && game.shelterUnderAttackForTesting(1)==near,
+              "Ground fire warns only computer shelters in the padded blast search");
+    }
     std::puts("PASS: computer workers shelter during a local raid and emerge once the threat leaves");
 }
