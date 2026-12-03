@@ -44,7 +44,8 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         const LocalPathRect &targetBounds, float range = 0.f,
         const std::vector<LocalPathRect> &blockedTiles = {},
         LocalApproachStart allowedStart=LocalApproachStart::Any,
-        std::vector<LocalPathRect> expanded={},LocalSearchWindow *window=nullptr,bool blockedWaypoint=false) {
+        std::vector<LocalPathRect> expanded={},LocalSearchWindow *window=nullptr,bool blockedWaypoint=false,
+        bool returningToStump=false) {
     expanded.reserve(bounds.size() + blockedTiles.size());
     if (expanded.empty()) for (const auto &b : bounds)
         expanded.push_back({b[0]-moverRadius,b[1]-moverRadius,b[2]+moverRadius,b[3]+moverRadius});
@@ -190,7 +191,8 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         // A blocked regional waypoint still belongs to the tracked object's movement child.
         const bool blockedObjectWaypoint=buriedApproach && !pointTarget;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},blockedObjectWaypoint ? &target : reachableTarget,
-                                       nullptr,goalExits,blockedObjectWaypoint ? window : nullptr,goalInsideObject,&goalExit);
+                                       nullptr,goalExits,blockedObjectWaypoint ? window : nullptr,goalInsideObject,&goalExit,
+                                       returningToStump && openGoal && goalInsideObject && !coversGoal(targetBounds));
         if (window && window->clipped) return {};
         if (goalExit==LocalGoalExit::ReturnedToStart) return {{},false,false,true};
         // 4ab7f3 also tests the direct segment from the last exterior vertex.

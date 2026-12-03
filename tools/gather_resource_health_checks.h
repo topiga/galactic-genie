@@ -318,6 +318,10 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "Send a cutter carrying timber to the stump");
         game.update(.075f,{});
         const float side=120.f-65.90000153f;
+        check(game.moveObjectForTesting(cutter,11.5f,54.5f),"Start at the intermediate regional waypoint");
+        check(game.objectRegionLegForTesting(cutter,stump,9.5f,54.5f,0.f)==
+                  std::vector<std::array<float,2>>{{9.65999794f,side},{9.5f,side}},
+              "Equal rounded path scores select the original side of the occupied approach");
         check(game.moveObjectForTesting(cutter,9.31999874f,side) &&
               game.restoreMovementRouteForTesting(cutter,8.5f,54.5f,
                   {{8.85999870f,side},{8.5f,54.5f}},stump,0.f),

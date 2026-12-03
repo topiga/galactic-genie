@@ -86,20 +86,28 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         const std::vector<local_exterior::Polygon> &polygons,
         const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr,
         const LocalPathPoint *bestPartial=nullptr, const std::vector<std::vector<LocalPathPoint>> &goalExits={},
-        LocalSearchWindow *window=nullptr, bool validateGoalExit=false, LocalGoalExit *goalExit=nullptr) {
+        LocalSearchWindow *window=nullptr, bool validateGoalExit=false, LocalGoalExit *goalExit=nullptr,
+        bool originalQueueRounding=false) {
     using namespace local_exterior;
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
     struct Candidate {
         float estimate;
         int node;
+        bool roundedDown;
+        Candidate(float walked,float remaining,int index,bool originalRounding)
+            : estimate(walked+remaining),node(index),roundedDown(originalRounding && double(walked)+remaining>estimate) {}
         bool operator<(const Candidate &b) const {
-            return estimate != b.estimate ? estimate > b.estimate : node > b.node;
+            if (estimate!=b.estimate) return estimate>b.estimate;
+            // 4aa575 compares the queued node's extended sum against the new
+            // node's float key. A later tie passes a key that rounded down.
+            if (roundedDown!=b.roundedDown) return roundedDown;
+            return roundedDown ? node<b.node : node>b.node;
         }
     };
     const auto distance = [](Point a, Point b) { return std::hypot(a[0]-b[0], a[1]-b[1]); };
     std::vector<Node> nodes{{start,-1,-1,-1,0}};
     std::priority_queue<Candidate> queue;
-    if (exits.empty()) queue.push({distance(start,goal),0});
+    if (exits.empty()) queue.emplace(0.f,distance(start,goal),0,originalQueueRounding);
     for (const auto &route:exits) {
         int parent=0;
         for (size_t i=1;i<route.size();++i) {
@@ -107,7 +115,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             nodes.push_back({route[i],-1,-1,parent,cost});
             parent=int(nodes.size()-1);
         }
-        queue.push({nodes[parent].walked+distance(nodes[parent].pos,goal),parent});
+        queue.emplace(nodes[parent].walked,distance(nodes[parent].pos,goal),parent,originalQueueRounding);
     }
     std::vector<std::vector<float>> best;
     for (const auto &p : polygons) best.emplace_back(p.size(), std::numeric_limits<float>::infinity());
@@ -117,7 +125,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         if (walked >= best[polygon][index]) return -1;
         best[polygon][index] = walked;
         nodes.push_back({p,polygon,index,parent,walked});
-        queue.push({walked + distance(p,goal), int(nodes.size()-1)});
+        queue.emplace(walked,distance(p,goal),int(nodes.size()-1),originalQueueRounding);
         return int(nodes.size()-1);
     };
     const auto makePath = [&](int index,bool appendGoal) {
