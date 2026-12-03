@@ -41,6 +41,54 @@ static void healingRangeChecks(swgb::Assets &assets) {
           "The medic catches up and resumes the same Heal order");
 }
 
+static void boardedPatientHealingChecks(swgb::Assets &assets) {
+    constexpr int medics[]{939,941,945,943,167,947,996,1005};
+    constexpr int infantry[]{448,452,460,454,724,462,1556,724};
+    constexpr int transports[]{1036,1040,1046,1042,1038,1044,1521,1522};
+    for (int i=0;i<8;++i) {
+        const int civ=i+1;
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        scene.nextUnitId=1;
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto medic=game.spawnObjectForTesting(civ,medics[i],1,20.f,20.f);
+        const auto patient=game.spawnObjectForTesting(civ,infantry[i],1,20.3f,20.f);
+        const auto transport=game.spawnObjectForTesting(civ,transports[i],1,20.7f,20.f);
+        check(game.damageObjectForTesting(patient,10),"Wound the biological infantry before treatment");
+        game.setClassicHud(true);game.setKeyboardMouseControls(true);
+        check(game.selectObjectForTesting(medic) && game.lookAtObject(patient),"Select the field medic and locate its wounded patient");
+        swgb::InputState click;
+        check(game.objectScreenPosition(patient,960,544,click.pointerX,click.pointerY),"Locate the patient for a normal Heal order");
+        click.commandPressed=true;
+        const float initial=game.objectHitPoints(patient);
+        game.update(.125f,click);
+        for (int tick=0;tick<30 && game.objectHitPoints(patient)==initial;++tick) game.update(.125f,{});
+        check(game.objectHitPoints(patient)>initial && game.objectTaskReferencesForTesting(patient)==1,
+              "The normal command begins treatment and keeps a patient reference");
+        check(game.garrisonForTesting(patient,transport),"Order the patient to board the nearby air transport");
+        for (int tick=0;tick<60 && game.garrisonContainerForTesting(patient)<0;++tick) game.update(.125f,{});
+        check(game.garrisonContainerForTesting(patient)==int(transport),"The patient completes the boarding order");
+        const float boarded=game.objectHitPoints(patient);
+        game.update(.125f,{});
+        check(game.objectHitPoints(patient)>boarded && game.objectTaskReferencesForTesting(patient)==1,
+              "The medic keeps its existing treatment after the wounded patient boards");
+        const auto secondMedic=game.spawnObjectForTesting(civ,medics[i],1,18.f,20.f);
+        check(!game.issueHealForTesting(secondMedic,patient) && game.objectTaskReferencesForTesting(patient)==1,
+              "A second medic cannot start a new Heal order on the contained patient");
+        check(game.damageObjectForTesting(transport,game.objectHitPoints(transport)+1),"Destroy the patient's transport");
+        for (int tick=0;tick<8 && (game.objectActive(patient) || game.objectTaskReferencesForTesting(patient));++tick)
+            game.update(.125f,{});
+        check(!game.objectActive(patient) && game.objectTaskReferencesForTesting(patient)==0,
+              "The medic releases its assignment after the patient's death");
+    }
+    std::puts("PASS: existing Heal orders persist through boarding and release on patient death across eight civilizations");
+}
+
 static void healingAssignmentChecks(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
@@ -160,6 +208,7 @@ static void medicPatientPriorityChecks(swgb::Assets &assets) {
 
 static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     healingRangeChecks(assets);
+    boardedPatientHealingChecks(assets);
     healingAssignmentChecks(assets);
     medicPatientPriorityChecks(assets);
     swgb::Game game(assets); std::string error;

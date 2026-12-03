@@ -8276,8 +8276,8 @@ void Game::updateHealing(Object &source, float dt) {
     if (source.unit->cls!=54) seekHealingPatient(source);
     if (!source.healTargetId) return;
     auto *target=findObject(source.healTargetId);
-    // 569eab checks the healer's diplomacy once the patient has accepted the order.
-    if (!target || !target->active || target->hidden || target->garrisonedInId >= 0 ||
+    // At 569eab the running action keeps a living allied patient through boarding.
+    if (!target || !target->active || (target->hidden && target->garrisonedInId<0) ||
         target->hitPoints < .5f || target->hitPoints >= target->maxHitPoints ||
         !isFriendlyPlayer(source.player,target->player)) { stopUnit(source); return; }
     // 569d10 passes owner resource 90 to the move child. 56a030 lets an active
