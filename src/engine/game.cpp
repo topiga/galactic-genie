@@ -15966,21 +15966,22 @@ GenieWorkAttackConfig Game::meleeAnimationConfig(const Object &source,int sprite
             graphic->speedMultiplier,graphic->replayDelay};
 }
 
-static bool usesAnimalMelee(const dat::Unit &unit) {
-    return (unit.cls==5 || unit.cls==60) && unit.projectileUnitId<0;
+static bool usesMeleeAttackCycle(const dat::Unit &unit) {
+    return unit.type==dat::UT_Creatable && unit.projectileUnitId<0 && unit.id!=1239;
 }
 
-bool Game::attackReleaseReady(Object &source, float dt) {
-    if (source.attackTargetId && usesAnimalMelee(*source.unit)) {
+bool Game::attackReleaseReady(Object &source,float dt,bool facingReady) {
+    if (source.attackTargetId && usesMeleeAttackCycle(*source.unit)) {
         const int sprite=attackActionGraphic(source);
         const auto config=meleeAnimationConfig(source,sprite);
         if (supportsGenieWorkAttack(config)) {
             if (source.meleeCycleGraphic!=sprite) {
                 initializeGenieWorkAttackAtState7(config,source.workAttack);
                 source.meleeCycleGraphic=sprite;
+                source.state=State::Attack;
                 source.animTime=0.f;
                 source.initialFrame=0;
-                if (source.attackCooldown>0.f) {
+                if (!facingReady || source.attackCooldown>0.f) {
                     source.workAttack.actionState=6;
                     source.workAttack.pendingHit=false;
                     source.workAttack.reloadRemaining=source.attackCooldown;
@@ -15988,7 +15989,7 @@ bool Game::attackReleaseReady(Object &source, float dt) {
                 source.attackShotPending=source.workAttack.pendingHit;
                 if (source.unit->speed>0.f) return false;
             }
-            const auto step=stepGenieWorkAttack(config,source.workAttack,dt);
+            const auto step=stepGenieWorkAttack(config,source.workAttack,dt,facingReady);
             if (step.supported) {
                 source.state=State::Attack;
                 source.attackCooldown=source.workAttack.reloadRemaining;
@@ -16000,9 +16001,11 @@ bool Game::attackReleaseReady(Object &source, float dt) {
         }
         source.meleeCycleGraphic=-1;
     }
+    if (!facingReady) return false;
     if (!source.attackShotPending) {
         if (source.attackCooldown > 0.f) return false;
         beginAttackCycle(source);
+        if (source.unit->id==1239 && source.attackTargetId) return false;
     }
 
     // 40214f chooses the current sprite's midpoint for melee and the action's frame delay for projectiles.
@@ -16424,6 +16427,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if (source.unit->type < dat::UT_Building && !source.attackShotPending && !committedMelee &&
             !orientToward(source,target->x,target->y)) {
             source.state=State::Idle;
+            if (usesMeleeAttackCycle(*source.unit)) attackReleaseReady(source,dt,false);
             return;
         }
         source.state =
@@ -16432,7 +16436,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                     attackAnimationPlaying(source)
                 ? State::Attack
                 : State::Idle;
-        if ((completedPursuit && !usesAnimalMelee(*source.unit)) ||
+        if ((completedPursuit && !usesMeleeAttackCycle(*source.unit)) ||
             (source.attackRecovery==Object::AttackRecovery::Reloading && source.attackCooldown<=0.f)) {
             // Original entry6 may enter7 now, but entry7 cannot deliver a hit.
             if (source.attackCooldown <= 0) beginAttackCycle(source);

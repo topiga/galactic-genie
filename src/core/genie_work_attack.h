@@ -56,7 +56,7 @@ inline bool initializeGenieWorkAttackAtState7(const GenieWorkAttackConfig& c,
 // Unsupported input returns without changing state. The caller owns damage.
 inline GenieWorkAttackResult stepGenieWorkAttack(const GenieWorkAttackConfig& c,
                                                  GenieWorkAttackState& state,
-                                                 float dt) {
+                                                 float dt, bool facingReady=true) {
     if (!supportsGenieWorkAttack(c) || !std::isfinite(dt) || dt < 0.f ||
         (state.actionState != 6 && state.actionState != 7) ||
         state.frame < 0 || state.frame >= c.frameCount ||
@@ -90,7 +90,7 @@ inline GenieWorkAttackResult stepGenieWorkAttack(const GenieWorkAttackConfig& c,
     }
 
     if (next.actionState == 6) {
-        if (next.reloadRemaining <= 0.f) {
+        if (facingReady && next.reloadRemaining <= 0.f) {
             next.reloadRemaining = c.reloadTime;
             next.actionState = 7;
             next.pendingHit = true;

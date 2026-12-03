@@ -207,11 +207,41 @@ static void wildlifeAttackCycleChecks(swgb::Assets &assets) {
     }
 }
 
+static void civilizationMeleeCycleChecks(swgb::Assets &assets) {
+    struct Trial { int civ, unit, firstHit, secondHit, damage; float facing; };
+    constexpr float south=4.712389f, diagonal=.7853982f;
+    const Trial trials[]={
+        {1,44,13,39,8,south}, {2,683,9,69,150,south}, {3,346,9,33,10,south},
+        {4,900,5,21,5,diagonal}, {5,542,2,30,1,south}, {6,83,7,29,3,south},
+        {7,680,7,29,3,south}, {8,1239,3,0,522,south}
+    };
+    for (const auto &trial:trials) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;scene.nextUnitId=100;scene.civilizations.fill(trial.civ);
+        for (auto &p:scene.players) {p.civilization=trial.civ;p.human=true;}
+        scene.players[0].active=scene.players[1].active=true;
+        scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+        swgb::ScenarioUnit actor;actor.unitId=trial.unit;actor.player=1;actor.spawnId=1;
+        actor.state=2;actor.x=20;actor.y=20;actor.rotation=trial.facing;scene.units={actor};
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto center=game.spawnObjectForTesting(trial.civ,109,2,20,19.8f);
+        const float initial=game.objectHitPoints(center);
+        check(game.issueGroupAttackForTesting({1},center),"Direct the melee unit at the nearby Command Center");
+        for (int tick=1;tick<=std::max(trial.firstHit,trial.secondHit)+2;++tick) {
+            game.update(.075f,{});
+            const int hits=(tick>=trial.firstHit)+(trial.secondHit && tick>=trial.secondHit);
+            check(game.objectHitPoints(center)==initial-hits*trial.damage,
+                  "Facing, wind-up and successive melee strikes match the original owner updates");
+        }
+    }
+}
+
 static void scenarioTaskChecks(swgb::Assets &assets) {
     workerCombatRoleChecks(assets);
     unarmedAttackOrderChecks(assets);
     lavaAttackChecks(assets);
     wildlifeAttackCycleChecks(assets);
+    civilizationMeleeCycleChecks(assets);
     constexpr int troops[]{448,452,460,454,315,462,1556,1560};
     struct Site { int id, owner, roleA, roleB; };
     constexpr Site sites[]{

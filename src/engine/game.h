@@ -2116,8 +2116,7 @@ private:
         Object &source, float dt);
     bool orientToward(Object &source, float x, float y);
     void beginAttackCycle(Object &source);
-    bool attackReleaseReady(
-        Object &source, float dt);
+    bool attackReleaseReady(Object &source,float dt,bool facingReady=true);
     int attackActionGraphic(const Object &source) const;
     GenieWorkAttackConfig meleeAnimationConfig(const Object &source,int sprite) const;
     bool attackAnimationPlaying(
