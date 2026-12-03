@@ -67,6 +67,7 @@
 [[gnu::noinline]] static void simulationSchedulingFixtureChecks(swgb::Assets &assets) {
     objectAnimationLifecycleChecks(assets);
     targetCommandQueueChecks(assets);
+    patrolWaypointChecks(assets);
     hudCommandQueueChecks(assets);
     playerUpdateOrderChecks(assets);
     localCommandQueueChecks();

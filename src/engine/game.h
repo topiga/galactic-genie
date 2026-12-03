@@ -1750,6 +1750,8 @@ private:
     void executeUnitCommand(UnitCommand command);
     void enqueueSelectedCommand(bool mobileOnly, std::function<void(const std::vector<Object *> &)> command);
     bool issueUnloadOrder(Object &unit, float x, float y);
+    static bool admitsPatrolWaypoint(const Object &unit, float x, float y);
+    bool issuePatrolOrder(Object &unit, float x, float y);
     void clearUnitCommandOrder(Object &unit, bool preserveGather = false);
     void stopUnit(Object &unit);
     void approachEscortTarget(Object &unit,const Object &target,float range,float margin=0.f);

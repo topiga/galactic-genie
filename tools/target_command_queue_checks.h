@@ -32,8 +32,8 @@ static void targetCommandQueueChecks(swgb::Assets &assets) {
     check(game.selectObjectForTesting(11),"Select patrol actor");
     check(game.classicHudIconForTesting(0)==6,"Patrol uses original top-left command slot");
     hudClick(26,23);
-    const auto patrolDestination=game.objectPosition(12);
-    targetClick(12);
+    const auto patrolDestination=game.objectPosition(14);
+    targetClick(14);
     check(!game.patrolActiveForTesting(11),"Patrol endpoint click remains pending between ticks");
     changeViewAndSelection(13);
     game.updateLocal(1050,.03f,{});
@@ -75,4 +75,65 @@ static void targetCommandQueueChecks(swgb::Assets &assets) {
     check(game.repairTargetForTesting(6)==4 && game.repairTargetForTesting(7)==0,
           "Repair dispatch retains the clicked building and worker through camera and selection changes");
     std::puts("PASS: deferred patrol, guard and repair targets, captured actors/camera independence and stale target rejection");
+}
+
+static void patrolWaypointChecks(swgb::Assets &assets) {
+    constexpr int mapSize=64, width=960, height=544;
+    const int infantry[]={307,238,282,280,309,286,1548,1552};
+    const int scouts[]={550,552,556,554,258,558,927,932};
+    const int strikeMechs[]={485,489,495,493,246,497,911,915};
+    struct Point { float dx,dy; bool admitted; };
+    const Point waypoints[]={{.8f,.8f,false},{.99f,0,false},{0,-.99f,false},
+                             {1,0,true},{-1,0,true},{0,1,true},{5,0,true}};
+    for (int civ=1;civ<=8;++civ) for (int unit:{infantry[civ-1],scouts[civ-1],strikeMechs[civ-1]}) {
+        swgb::Scenario scenario;
+        scenario.map.width=scenario.map.height=mapSize;
+        scenario.map.tiles.resize(mapSize*mapSize);
+        scenario.civilizations.fill(civ);
+        scenario.players[0].active=scenario.players[0].human=true;
+        scenario.players[0].civilization=civ;
+        scenario.playerSlotCount=1;
+        scenario.nextUnitId=40;
+
+        swgb::Game game(assets);
+        std::string error;
+        for (const Point &point:waypoints) {
+            check(game.initScenario(scenario,&error),error.c_str());
+            const auto actor=game.spawnObjectForTesting(civ,unit,1,20.5f,20.5f);
+            check(actor!=0,"Spawn a stock patrol unit");
+            game.setClassicHud(true);
+            game.setKeyboardMouseControls(true);
+            game.setZoom(1);
+            game.lookAt(20.5f,20.5f);
+            check(game.selectObjectForTesting(actor),"Select the stock unit");
+            if (game.classicHudIconForTesting(0)!=6)
+                std::fprintf(stderr,"Patrol civ %d unit %d has slot0 icon %d\n",
+                             civ,unit,game.classicHudIconForTesting(0));
+            check(game.classicHudIconForTesting(0)==6,"Stock unit has its Patrol button");
+
+            swgb::InputState click;
+            click.pointerX=click.boxStartX=26*1.2f;
+            click.pointerY=click.boxStartY=340+23*1.2f;
+            click.pointerPressed=click.pointerHeld=true;
+            game.update(0,click);
+            click.pointerPressed=click.pointerHeld=false;
+            click.selectPressed=true;
+            game.update(0,click);
+
+            check(game.objectScreenPosition(actor,width,height,click.pointerX,click.pointerY),
+                  "Locate the stock patrol unit in the viewport");
+            click.pointerX+=(point.dx-point.dy)*swgb::Game::kTileHalfW;
+            click.pointerY+=(point.dx+point.dy)*swgb::Game::kTileHalfH;
+            game.update(0,click);
+            if (game.patrolActiveForTesting(actor)!=point.admitted)
+                std::fprintf(stderr,"Patrol civ %d unit %d endpoint delta %.2f %.2f expected admission %d\n",
+                             civ,unit,point.dx,point.dy,point.admitted);
+            check(game.patrolActiveForTesting(actor)==point.admitted,
+                  "Patrol admits a waypoint exactly one tile away on either axis");
+            if (!point.admitted)
+                check(game.statusMessageForTesting()!="CANNOT PATROL THERE",
+                      "A too-close patrol click is ignored silently");
+        }
+    }
+    std::puts("PASS: original solo Patrol waypoint admission across stock infantry, mounted scouts and Strike Mechs");
 }

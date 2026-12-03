@@ -18856,24 +18856,30 @@ std::string Game::describeObjectForTesting(uint32_t spawnId) const {
     return text;
 }
 
-bool Game::issuePatrolForTesting(
-    uint32_t spawnId, float x, float y) {
+bool Game::admitsPatrolWaypoint(const Object &unit, float x, float y) {
+    // The independent Patrol command admits one tile on either world axis (44cb16).
+    return std::abs(x - unit.x) >= 1.f || std::abs(y - unit.y) >= 1.f;
+}
+
+bool Game::issuePatrolOrder(Object &unit, float x, float y) {
+    clearUnitCommandOrder(unit);
+    unit.patrolActive = true;
+    unit.patrolTowardEnd = true;
+    unit.patrolStartX = unit.x;
+    unit.patrolStartY = unit.y;
+    unit.patrolEndX = x;
+    unit.patrolEndY = y;
+    setAttackTarget(unit, 0);
+    unit.attackGroundActive = false;
+    unit.moveGoalActive = issueMove(unit, x, y);
+    unit.wander = false;
+    return unit.moveGoalActive;
+}
+
+bool Game::issuePatrolForTesting(uint32_t spawnId, float x, float y) {
     Object *unit = findObject(spawnId);
-    if (!unit || unitCommands(*unit).empty())
-        return false;
-    clearUnitCommandOrder(*unit);
-    unit->patrolActive = true;
-    unit->patrolTowardEnd = true;
-    unit->patrolStartX = unit->x;
-    unit->patrolStartY = unit->y;
-    unit->patrolEndX = x;
-    unit->patrolEndY = y;
-    setAttackTarget(*unit, 0);
-    unit->attackGroundActive = false;
-    unit->moveGoalActive =
-        issueMove(*unit, x, y);
-    unit->wander = false;
-    return unit->moveGoalActive;
+    return unit && !unitCommands(*unit).empty() && admitsPatrolWaypoint(*unit, x, y) &&
+           issuePatrolOrder(*unit, x, y);
 }
 
 void Game::approachEscortTarget(Object &unit,const Object &target,float range,float margin) {
@@ -23217,28 +23223,12 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 commandMarkerY_ = targetY;
                 commandMarkerTime_ = 0.65f;
             }
-        } else if (command ==
-            UnitCommand::Patrol) {
+        } else if (command == UnitCommand::Patrol) {
+            if (selected.size() == 1 && !admitsPatrolWaypoint(*selected.front(), targetX, targetY))
+                return;
             for (Object *unit : selected) {
-                clearUnitCommandOrder(*unit);
-                unit->patrolActive = true;
-                unit->patrolTowardEnd = true;
-                unit->patrolStartX = unit->x;
-                unit->patrolStartY = unit->y;
-                unit->patrolEndX = targetX;
-                unit->patrolEndY = targetY;
-                unit->attackGroundActive = false;
-                setAttackTarget(*unit, 0);
-                unit->moveGoalActive =
-                    issueMove(
-                        *unit, targetX,
-                        targetY);
-                unit->wander = false;
-                issued =
-                    unit->moveGoalActive ||
-                    issued;
-                if (!acknowledgement)
-                    acknowledgement = unit;
+                issued = issuePatrolOrder(*unit, targetX, targetY) || issued;
+                if (!acknowledgement) acknowledgement = unit;
             }
             commandMarkerX_ = targetX;
             commandMarkerY_ = targetY;
