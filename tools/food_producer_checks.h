@@ -58,3 +58,52 @@ static void foodProducerChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: farm and seafood reserves feed the original on-hand stock across eight civilizations");
 }
+
+static void fieldWorkChecks(swgb::Assets &assets) {
+    swgb::GenieFieldWork work;
+    const float farmSize[3]={1.5f,1.5f,0.f}, trapSize[3]={.5f,.5f,0.f};
+    uint32_t random=1;
+    work.previous={46,91};
+    check(work.choosePosition(random,{45.5f,90.5f},farmSize)==std::array<int,2>{45,90} &&
+          random==3884216597u,"A repeated farm position retries both original coordinates");
+    random=1;
+    check(work.choosePosition(random,{45.5f,90.5f},trapSize)==std::array<int,2>{45,90} &&
+          random==2503793637u,"A single-tile harvester makes ten attempts at its previous position");
+
+    for (int civ=1;civ<=8;++civ) for (bool boat:{false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        for (auto &tile:scene.map.tiles) tile.terrain=boat ? 22 : 0;
+        scene.nextUnitId=1;scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        check(game.spawnObjectForTesting(civ,boat?45:109,1,13.5f,19.5f),"Create a food depot");
+        const auto field=game.spawnObjectForTesting(civ,boat?199:50,1,23.5f,23.5f);
+        const auto actor=game.spawnObjectForTesting(civ,boat?13:(civ%2?83:293),1,17.5f,24.5f);
+        game.update(.075f,{});
+        game.setObjectResourceForTesting(field,15.f);
+        check(game.issueGatherForTesting(actor,field),"Start field work from outside its footprint");
+        const float initial=game.resource(1,0);
+        std::array<int,2> previous{};
+        int starts=0;bool harvesting=false;
+        for (int tick=0;tick<1500 && game.resource(1,0)==initial;++tick) {
+            const float carried=game.objectCarriedAmount(actor);
+            game.update(.075f,{});
+            const bool transfer=game.objectCarriedAmount(actor)>carried;
+            if (transfer && !harvesting) {
+                const auto p=game.objectPosition(actor);
+                const std::array<int,2> at{int(std::round(p[0])),int(std::round(p[1]))};
+                check(std::hypot(p[0]-at[0],p[1]-at[1])<=.1f,"The gatherer reaches an integer field position before working");
+                if (boat) check(at==std::array<int,2>{23,24},"Every seafood position is the registered trap's sole tile");
+                else check(at[0]>=22 && at[0]<=24 && at[1]>=23 && at[1]<=25 && at!=previous,
+                           "A farmer changes positions within the original three-by-three footprint");
+                previous=at;++starts;
+            }
+            harvesting=transfer;
+        }
+        check(starts==4 && game.resource(1,0)>initial,"Work pauses at three position changes before delivering a full load");
+    }
+    std::puts("PASS: farm and seafood gatherers visit four original work positions per load across eight civilizations");
+}

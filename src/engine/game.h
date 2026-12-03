@@ -26,6 +26,7 @@
 #include "pathfinding.h"
 #include "../core/scenario.h"
 #include "../core/genie_work_attack.h"
+#include "../core/genie_gather.h"
 #include "../core/genie_movement_action.h"
 #include "../core/genie_explore_action.h"
 #include "../core/genie_ai_timing.h"
@@ -1290,9 +1291,7 @@ private:
         uint8_t pendingFoundation = 255; // Deferred original RMS building terrain.
         int farmStage = -1; // farm terrain applied: 0 build, 1 grown, 2 dead
         std::vector<uint8_t> farmUnderlay; // terrain under a farm foundation
-        float farmMoveTime = 0.0f;
-        uint8_t farmMoveStep = 0;
-        bool farmMoveActive = false;
+        GenieFieldWork fieldWork;
         GenieMovementAction pointMovement;
         GenieTacticalMovementAction tacticalMovement;
         std::optional<GenieExploreAction> exploration;

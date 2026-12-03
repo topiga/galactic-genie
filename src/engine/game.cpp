@@ -13,7 +13,6 @@
 #include "../core/genie_start_placement.h"
 #include "../core/genie_start_placement_policy.h"
 #include <stdexcept>
-#include "../core/genie_gather.h"
 #include "../core/genie_target_selection.h"
 #include "game.h"
 #include "combat_height.h"
@@ -7415,38 +7414,33 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
             gid = visualUnit->cls == 58 ? civilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
     }
     if (o.state == State::Gather) {
-        if (o.farmMoveActive &&
-            visualUnit->walkingGraphic >= 0) {
-            gid = visualUnit->walkingGraphic;
-        } else {
-            const dat::Task *task =
-                gatherTask(o, *visualUnit);
-            if (o.resourcePreparationState == 12 && visualUnit->attackGraphic >= 0) {
-                gid = o.lastGatherClass==4 && o.workAttack.actionState!=7 ? visualUnit->standingGraphic[0] : visualUnit->attackGraphic;
-            } else if (o.resourcePreparationState == kPostFellingMovePending && task && task->actionType == 110) {
-                gid = visualUnit->standingGraphic[0];
-            } else if (task) {
-                const bool felling = task->actionType == 110 && o.lastGatherClass == 31;
-                if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending)) {
-                    if (o.carriedAmount>0.f && o.carriedResourceType==task->resourceIn && task->carryingGraphic>=0)
-                        gid=visualUnit->cls==58 ? civilizationGraphic(task->carryingGraphic,o.player) : task->carryingGraphic;
-                    else if (visualUnit->walkingGraphic>=0) gid=visualUnit->walkingGraphic;
-                }
-                else if (task->actionType == 110 && o.lastGatherClass == 1 && o.resourcePreparationState == 4 &&
-                         !o.workAttack.pendingHit && o.gatherChildReference == o.gatherTargetId)
-                    gid = visualUnit->standingGraphic[0]; // A stationary herder keeps its post-strike sprite.
-                else if (task->actionType == 110 && o.resourcePreparationState == 6) {
-                    const int travel = o.carriedAmount > 0 && o.carriedResourceType == task->resourceIn &&
-                        task->carryingGraphic >= 0 ? task->carryingGraphic : task->movingGraphic;
-                    if (travel >= 0)
-                        gid = visualUnit->cls == 58 ? civilizationGraphic(travel, o.player) : travel;
-                } else if (task->workingGraphic >= 0)
-                    gid = task->actionType == 110 && visualUnit->cls == 58
-                        ? civilizationGraphic(task->workingGraphic, o.player) : task->workingGraphic;
-                else if (task->proceedingGraphic >= 0)
-                    gid = task->actionType == 5 && (visualUnit->cls == 14 || visualUnit->cls == 58)
-                        ? taskCivilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
+        const dat::Task *task =
+            gatherTask(o, *visualUnit);
+        if (o.resourcePreparationState == 12 && visualUnit->attackGraphic >= 0) {
+            gid = o.lastGatherClass==4 && o.workAttack.actionState!=7 ? visualUnit->standingGraphic[0] : visualUnit->attackGraphic;
+        } else if (o.resourcePreparationState == kPostFellingMovePending && task && task->actionType == 110) {
+            gid = visualUnit->standingGraphic[0];
+        } else if (task) {
+            const bool felling = task->actionType == 110 && o.lastGatherClass == 31;
+            if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending)) {
+                if (o.carriedAmount>0.f && o.carriedResourceType==task->resourceIn && task->carryingGraphic>=0)
+                    gid=visualUnit->cls==58 ? civilizationGraphic(task->carryingGraphic,o.player) : task->carryingGraphic;
+                else if (visualUnit->walkingGraphic>=0) gid=visualUnit->walkingGraphic;
             }
+            else if (task->actionType == 110 && o.lastGatherClass == 1 && o.resourcePreparationState == 4 &&
+                     !o.workAttack.pendingHit && o.gatherChildReference == o.gatherTargetId)
+                gid = visualUnit->standingGraphic[0]; // A stationary herder keeps its post-strike sprite.
+            else if (task->actionType == 110 && o.resourcePreparationState == 6) {
+                const int travel = o.carriedAmount > 0 && o.carriedResourceType == task->resourceIn &&
+                    task->carryingGraphic >= 0 ? task->carryingGraphic : task->movingGraphic;
+                if (travel >= 0)
+                    gid = visualUnit->cls == 58 ? civilizationGraphic(travel, o.player) : travel;
+            } else if (task->workingGraphic >= 0)
+                gid = task->actionType == 110 && visualUnit->cls == 58
+                    ? civilizationGraphic(task->workingGraphic, o.player) : task->workingGraphic;
+            else if (task->proceedingGraphic >= 0)
+                gid = task->actionType == 5 && (visualUnit->cls == 14 || visualUnit->cls == 58)
+                    ? taskCivilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
         }
     }
     if (o.underConstruction &&
@@ -9658,9 +9652,7 @@ bool Game::issueGatherCommand(
     worker.huntTimer = 0.0f;
     setDropOffTarget(worker, 0);
     worker.manualDropOff = false;
-    worker.farmMoveTime =
-        isLandFarm(*resource.unit) ? 1.0f : 0.0f;
-    worker.farmMoveActive = false;
+    worker.fieldWork = {};
     worker.wander = false;
     worker.moveGoalActive = false;
     worker.path.clear();
@@ -10302,7 +10294,6 @@ void Game::updateGathering(Object &worker, float dt) {
             capacity - 0.001f ||
         !canWork;
     if (needsDropOff && hasCarry(worker)) {
-        worker.farmMoveActive = false;
         Object *dropSite =
             findObject(worker.dropOffTargetId);
         if (!dropSite || !dropSite->active) {
@@ -10329,6 +10320,10 @@ void Game::updateGathering(Object &worker, float dt) {
         const int deliveryGraphic=objectGraphic(worker,*worker.unit);
         setGatherChildTarget(worker,0);
         depositAt(worker, *dropSite);
+        if (worker.fieldWork.interval>=0.f) {
+            worker.fieldWork.changes=0;
+            worker.resourcePreparationState=0;
+        }
         if (const dat::Task *task =
                 gatherTask(worker, *gatherer))
             playWorldUnitSound(
@@ -10395,11 +10390,48 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourcePreparationState = 0;
         worker.huntTimer = 0.0f;
         worker.herdWaitPosition.reset();
+        worker.fieldWork={};
     }
     worker.lastGatherClass = resource->unit->cls;
     worker.lastGatherType = resource->resourceType;
     worker.lastGatherX = resource->x;
     worker.lastGatherY = resource->y;
+    const float multiplier = task && task->resourceMultiplier >= 0
+        ? playerAttribute(worker.player, task->resourceMultiplier) : 1.f;
+    const float workRate=applyAttributeEffects(role.unit.workRate,13,role.commands);
+    const bool field=task && task->actionType==5 && resource->unit->cls==7;
+    if (field) {
+        auto &work=worker.fieldWork;
+        if (work.interval<0.f) {
+            const double rate=double(workRate)*task->workValue1;
+            work.interval=rate>0 ? float(double(capacity)*multiplier/rate*.25) : std::numeric_limits<float>::infinity();
+        }
+        if (worker.resourcePreparationState==4) {
+            if (worker.state==State::Walk) return;
+            if (std::hypot(worker.x-worker.targetX,worker.y-worker.targetY)>.1f) {
+                setGatherTarget(worker,0);
+                worker.manualDropOff=hasCarry(worker);
+                return;
+            }
+            worker.resourcePreparationState=6;
+            return;
+        }
+        if (worker.resourcePreparationState==6) {
+            worker.resourcePreparationState=7;
+            work.elapsed=0.f;
+            return;
+        }
+        if (worker.resourcePreparationState!=7 || work.timeToMove(dt)) {
+            const auto tile=work.choosePosition(legacyRandomState_,originalObjectPosition(*resource),resource->unit->collisionSize);
+            if (!issueMove(worker,float(tile[1]),float(mapSize_-tile[0]))) {
+                setGatherTarget(worker,0);
+                worker.manualDropOff=hasCarry(worker);
+                return;
+            }
+            worker.resourcePreparationState=4;
+            return;
+        }
+    }
     const bool slaughteredLivestock = resource->unit->cls == 1 && resource->resourceDeathState >= 2 &&
         resource->hitPoints <= 0.f;
     if (isHuntPrey(*resource->unit) && resource->resourceDeathState>=2 && worker.resourcePreparationState==12) {
@@ -10540,7 +10572,7 @@ void Game::updateGathering(Object &worker, float dt) {
             }
         }
     }
-    if (!inRange) {
+    if (!field && !inRange) {
         const bool livestockCarcass = slaughteredLivestock || resource->carcassClass == 1 ||
             (isHuntPrey(*resource->unit) && resource->resourceDeathState>=2);
         if (livestockCarcass && worker.resourcePreparationState == kPostFellingMovePending)
@@ -10694,112 +10726,6 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     if (worker.resourcePreparationState != 12 && worker.resourcePreparationState != 4)
         setGatherChildTarget(worker,0);
-    const bool farming = isLandFarm(*resource->unit);
-    if (!farming) {
-        worker.farmMoveActive = false;
-        worker.farmMoveTime = 0.0f;
-    } else if (worker.farmMoveActive) {
-        const float dx =
-            worker.targetX - worker.x;
-        const float dy =
-            worker.targetY - worker.y;
-        const float distance =
-            std::sqrt(dx * dx + dy * dy);
-        if (distance > 0.05f) {
-            const float step =
-                modifiedUnitAttribute(
-                    worker, 5,
-                    worker.unit->speed) *
-                dt;
-            const float scale =
-                std::min(1.0f, step / distance);
-            const float nextX =
-                worker.x + dx * scale;
-            const float nextY =
-                worker.y + dy * scale;
-            if (positionPassable(
-                    worker, nextX, nextY,
-                    false) &&
-                !unitBlockerAt(
-                    worker, nextX, nextY)) {
-                worker.x = nextX;
-                worker.y = nextY;
-                worker.facing =
-                    std::atan2(dy, dx);
-                worker.state = State::Gather;
-                worker.moveGoalActive = false;
-                worker.path.clear();
-                return;
-            }
-            worker.farmMoveActive = false;
-            worker.farmMoveTime = 0.75f;
-        } else {
-            worker.farmMoveActive = false;
-            worker.farmMoveTime =
-                2.0f +
-                0.35f *
-                    ((worker.spawnId +
-                      worker.farmMoveStep) %
-                     5);
-        }
-    }
-    if (farming) {
-        worker.farmMoveTime -= dt;
-        if (worker.farmMoveTime <= 0.0f) {
-            static constexpr float
-                kFarmPositions[8][2] = {
-                    {-0.30f, -0.30f},
-                    {0.00f, -0.30f},
-                    {0.30f, -0.30f},
-                    {0.30f, 0.00f},
-                    {0.30f, 0.30f},
-                    {0.00f, 0.30f},
-                    {-0.30f, 0.30f},
-                    {-0.30f, 0.00f},
-                };
-            bool moving = false;
-            for (size_t attempt = 0;
-                 attempt < 8; attempt++) {
-                const size_t position =
-                    (worker.farmMoveStep +
-                     attempt) %
-                    8;
-                const float x =
-                    resource->x +
-                    kFarmPositions[position][0] *
-                        resource->unit
-                            ->collisionSize[0];
-                const float y =
-                    resource->y +
-                    kFarmPositions[position][1] *
-                        resource->unit
-                            ->collisionSize[1];
-                const float dx = x - worker.x;
-                const float dy = y - worker.y;
-                if (dx * dx + dy * dy <
-                        0.16f ||
-                    !positionPassable(
-                        worker, x, y, false) ||
-                    unitBlockerAt(
-                        worker, x, y))
-                    continue;
-                worker.farmMoveStep =
-                    (uint8_t)((position + 1) %
-                              8);
-                worker.targetX = x;
-                worker.targetY = y;
-                worker.farmMoveActive = true;
-                worker.state = State::Gather;
-                worker.moveGoalActive = false;
-                worker.path.clear();
-                moving = true;
-                break;
-            }
-            if (moving)
-                return;
-            worker.farmMoveTime = 0.75f;
-        }
-    }
     if (worker.state != State::Gather) {
         worker.animTime = 0;
         if (task)
@@ -10921,10 +10847,8 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourcePreparationState = 0;
         return;
     }
-    const float multiplier = task && task->resourceMultiplier >= 0
-        ? playerAttribute(worker.player, task->resourceMultiplier) : 1.f;
     const GenieGatherResult transfer = genieGather(
-        dt, applyAttributeEffects(role.unit.workRate, 13, role.commands), task ? task->workValue1 : 1.f,
+        dt, workRate, task ? task->workValue1 : 1.f,
         multiplier, resource->resourceAmount, worker.carriedAmount, capacity,
         task && task->actionType == 110 ? GenieGatherAction::Hunt : GenieGatherAction::Regular);
     if (transfer.remaining == resource->resourceAmount &&
@@ -12351,7 +12275,7 @@ bool Game::assignBuilder(Object &worker,
     worker.attackGroundActive = false;
     worker.attackShotPending = false;
     setTaskReference(worker.garrisonTargetId, 0);
-    worker.farmMoveActive = false;
+    worker.fieldWork={};
     worker.wander = false;
     if (!builder || size_t(builder->id) >= assets_.dat().unitHeaders.size()) return false;
     const auto &tasks = assets_.dat().unitHeaders[builder->id].tasks;
@@ -19146,7 +19070,7 @@ std::string Game::describeObjectForTesting(uint32_t spawnId) const {
     std::string text = buffer;
     snprintf(buffer, sizeof buffer, " gather=%u carry=%.1f goalObj=%u build=%u detour=%.2f wait=%.2f farm=%.2f/%d atk=%u cd=%.2f volley=%d garrison=%zu",
              o->gatherTargetId, o->carriedAmount, o->pathGoalId, o->constructionTargetId, o->detourTime, o->approachRetry,
-             o->farmMoveTime, (int)o->farmMoveActive, o->attackTargetId, o->attackCooldown,
+             o->fieldWork.elapsed, o->fieldWork.changes, o->attackTargetId, o->attackCooldown,
              o->volleyFired, garrisonedCount(*o));
     text += buffer;
     for (uint32_t index : staticObstructionIndices_) {
