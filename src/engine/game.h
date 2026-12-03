@@ -1139,7 +1139,8 @@ private:
         bool attackAutomatic = false;
         uint8_t attackOrderPriority = 100;
         bool attackShotPending = false;
-        bool attackReleaseRecovering = false;
+        enum class AttackRecovery : uint8_t { None, Firing, Reloading };
+        AttackRecovery attackRecovery=AttackRecovery::None;
         bool attackGroundActive = false;
         float attackGroundX = 0;
         float attackGroundY = 0;

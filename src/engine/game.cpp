@@ -2312,7 +2312,7 @@ void Game::setTaskReference(uint32_t &slot, uint32_t target) {
 
 void Game::setAttackTarget(Object &source, uint32_t target) {
     if (source.attackTargetId != target) {
-        source.attackReleaseRecovering=false;
+        source.attackRecovery=Object::AttackRecovery::None;
         if (auto *old=findObject(source.attackTargetId); old && !old->reportedWorkerAttackers.empty()) {
             // The released target receives 699 and removes this attacker (42072f).
             auto &known=old->reportedWorkerAttackers;
@@ -14202,7 +14202,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
         source.homeY = source.y;
     }
     setAttackTarget(source, target.spawnId);
-    source.attackReleaseRecovering=false;
+    source.attackRecovery=Object::AttackRecovery::None;
     source.attackLastSeenX=target.x;source.attackLastSeenY=target.y;
     source.attackOrderPoint={target.x,target.y};
     source.attackGroundActive = false;
@@ -15686,6 +15686,7 @@ bool Game::orientToward(Object &source, float x, float y) {
 }
 
 void Game::beginAttackCycle(Object &source) {
+    source.attackRecovery=Object::AttackRecovery::None;
     source.attackShotPending = true;
     source.attackCooldown = modifiedUnitAttribute(source, 10, source.unit->reloadTime);
     if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.f;
@@ -16050,7 +16051,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
     }
     const bool attackingAircraft=(source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source);
-    if (source.attackReleaseRecovering) {
+    if (source.attackRecovery==Object::AttackRecovery::Firing) {
         // Action 9 stays in the firing state until the sprite finishes or
         // reload expires. A movement-driven sprite does not cycle while hovering.
         const auto *graphic=assets_.dat().graphic(objectGraphic(source,*source.unit));
@@ -16060,7 +16061,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 std::floor(std::max(0.f,source.animTime-dt)/period)==std::floor(source.animTime/period)))
                 return;
         }
-        source.attackReleaseRecovering=false;
+        source.attackRecovery=source.attackCooldown>0.f ? Object::AttackRecovery::Reloading : Object::AttackRecovery::None;
         if (source.attackCooldown<=0.f && (firingGap>reach || edgeGap<minimumRange(source)))
             source.attackCooldown=modifiedUnitAttribute(source,10,source.unit->reloadTime);
     }
@@ -16088,7 +16089,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                     attackAnimationPlaying(source)
                 ? State::Attack
                 : State::Idle;
-        if (completedPursuit) {
+        if (completedPursuit || (source.attackRecovery==Object::AttackRecovery::Reloading && source.attackCooldown<=0.f)) {
             // Original entry6 may enter7 now, but entry7 cannot deliver a hit.
             if (source.attackCooldown <= 0) beginAttackCycle(source);
             return;
@@ -16100,7 +16101,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 destroyByOrder(source,false);
                 return;
             }
-            source.attackReleaseRecovering=attackingAircraft;
+            if (attackingAircraft) source.attackRecovery=Object::AttackRecovery::Firing;
             const float damage = attackDamage(source, *target);
             if (buildingVolley || (source.unit->type>=dat::UT_Creatable && source.unit->projectileUnitId>=0)) {
                 releaseVolley(source,target,target->x,target->y);
@@ -22351,7 +22352,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateAnimation = [&](Object &o) {
         // Base/static constructors (54c2a0, tree564db0) do not run animated422cd0.
         float animationDt=(o.unit->type==dat::UT_EyeCandy || o.unit->type==dat::UT_Trees)?0.f:dt;
-        if (o.attackReleaseRecovering && o.state==State::Attack) {
+        if (o.attackRecovery==Object::AttackRecovery::Firing && o.state==State::Attack) {
             const auto *graphic=assets_.dat().graphic(objectGraphic(o,*o.unit));
             if (graphic && graphic->speedMultiplier!=0.f) animationDt=0.f;
         }
