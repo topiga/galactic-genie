@@ -20,6 +20,7 @@ static void check(bool value, const char *message) {
 #include "transport_exit_checks.h"
 #include "conversion_gameplay_checks.h"
 #include "holocron_gameplay_checks.h"
+#include "trade_gameplay_checks.h"
 #include "holocron_drop_gameplay_checks.h"
 #include "conversion_threat_checks.h"
 #include "conversion_retaliation_checks.h"
@@ -642,6 +643,7 @@ int main(int argc, char **argv) {
         if(allCivilizations || conquestMatch) {civilizationMatches(assets,conquestMatch);return 0;}
         if(playerConquest) {swgb::Game game(assets);playerMatch(game,assets,renderer,true);return 0;}
         holocronPickupGameplayChecks(assets);
+        tradeGameplayChecks(assets);
         holocronDropGameplayChecks(assets,renderer);
         aiAndMovementChecks(assets);
         rmsPipelineChecks(assets,renderer,argv[1]);

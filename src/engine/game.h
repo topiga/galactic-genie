@@ -1152,6 +1152,14 @@ private:
         float patrolEndY = 0;
         uint32_t healTargetId = 0; // owned action target; change through setHealTarget
         uint32_t conversionTargetId = 0;
+        struct TradeRoute {
+            const dat::Task *task=nullptr;
+            uint32_t partner=0, home=0;
+            enum class Leg { Outbound, Pickup, Returning, Delivered } leg=Leg::Outbound;
+            std::array<float,2> origin{};
+            float retry=0.f;
+        };
+        std::optional<TradeRoute> trade;
         uint32_t holocronTargetId = 0;
         enum class HolocronPhase { Approach, Ready, Retry };
         HolocronPhase holocronPhase = HolocronPhase::Approach;
@@ -1787,6 +1795,11 @@ private:
     const dat::Task *holocronTask(const Object &source,const Object &target) const;
     const dat::Task *holocronOrderTask(const Object &source,const Object &target) const;
     void beginHolocronApproach(Object &source,const Object &target,float range);
+    const dat::Task *tradeTask(const Object &ship,const Object &port) const;
+    bool issueTradeOrder(Object &ship,Object &port);
+    void startTradeLeg(Object &ship,bool returning);
+    void updateTrade(Object &ship,float dt,int childState);
+    float tradeValue(const Object &ship,const Object &home,bool quote) const;
     bool issueHolocronOrder(Object &source,Object &target);
     void finishHolocronReturn(size_t carrierIndex);
     bool updateHolocronAction(Object &source,float dt,uint8_t childState);

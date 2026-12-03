@@ -7358,6 +7358,21 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                               : &base;
     if (!visualUnit) visualUnit = &base;
     int gid = visualUnit->standingGraphic[0];
+    if (o.trade && o.state==State::Walk) {
+        const auto *task=o.trade->task;
+        if (task) {
+            if (o.carriedAmount>0.f && task->carryingGraphic>=0) {
+                if (base.id==931) {
+                    const auto *baseGraphic=assets_.dat().graphic(task->carryingGraphic);
+                    const int civ=civilizationForPlayer(o.player);
+                    if (baseGraphic && civ>0 && assets_.dat().graphic(baseGraphic->id+civ-1))
+                        return baseGraphic->id+civ-1;
+                }
+                return task->carryingGraphic;
+            }
+            if (task->movingGraphic>=0) return task->movingGraphic;
+        }
+    }
     if (o.state == State::Build ||
         o.state == State::Repair) {
         const int workingGraphic =
@@ -7952,6 +7967,13 @@ void Game::clearUnitCommandOrder(
     setAttackTarget(unit, 0);
     setHealTarget(unit, 0);
     clearConversion(unit);
+    if (unit.trade) {
+        setTaskReference(unit.trade->home,0);
+        setTaskReference(unit.trade->partner,0);
+        unit.trade.reset();
+        unit.carriedAmount=0;
+        unit.carriedResourceType=-1;
+    }
     setTaskReference(unit.holocronTargetId,0);
     setTaskReference(unit.garrisonTargetId, 0);
     clearConstructionAssignment(unit);
@@ -13265,6 +13287,14 @@ void Game::executeContextCommand(const ContextCommand &command) {
     }
     Object *friendly = live(command.friendly);
     if (friendly) {
+        Object *trader=nullptr;
+        for (auto *unit:selected)
+            if (issueTradeOrder(*unit,*friendly) && !trader) trader=unit;
+        if (trader) {
+            playUnitAcknowledgement(*trader,false);
+            flashCommandTarget(*friendly);
+            return;
+        }
         if (friendly->unit->cls==28 || friendly->unit->id==104) {
             Object *acknowledgement=nullptr;
             for (Object *object:selected)
@@ -20827,6 +20857,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool predictRegionContact=regionalFeller || herdContact || buildingRegion || gatherTravel || carcassRegion;
         const bool gatherApproach=gatherTravel || o.resourcePreparationState==kFellingLocalApproach;
         const bool gatherContact=buildingRegion || gatherApproach;
+        const uint32_t interactionTarget=o.holocronTargetId ? o.holocronTargetId :
+            o.trade ? o.tacticalMovement.targetId : 0;
         const bool footprintContact=herdContact || o.resourcePreparationState==kCarcassRegionApproach;
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             (o.unit->type == dat::UT_Building && o.unit->cls!=34))
@@ -21038,7 +21070,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (footprintContact ? resourceEdgeDistance(o.x-goal->x,o.y-goal->y,o.unit->collisionSize[0],o.unit->collisionSize[1],
                         goal->unit->collisionSize[0],goal->unit->collisionSize[1])<=0.f :
                         withinInteractionRange(o,*goal,o.pathGoalClearance,
-                            o.constructionTargetId ? 0.f : o.holocronTargetId ? .01f : .04f)) &&
+                            o.constructionTargetId ? 0.f : interactionTarget ? .01f : .04f)) &&
                     !overlapsWorkingUnit(o, o.pathGoalId)) {
                     o.state = State::Idle;
                     o.stateTime = 1.5f + r01(rng_) * 5.0f;
@@ -21292,15 +21324,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                          o.resourcePreparationState==kFellingCornerApproach)) {
                 advanceGround();
             }
-            const auto *relic=o.holocronTargetId && o.pathGoalId==o.holocronTargetId &&
-                o.pathGoalClearance==0.f ? findObject(o.holocronTargetId) : nullptr;
-            if (relic && relic->active) {
+            const auto *contactTarget=interactionTarget && o.pathGoalId==interactionTarget && o.pathGoalClearance==0.f
+                ? findObject(interactionTarget) : nullptr;
+            if (contactTarget && contactTarget->active) {
                 // The native Walk margin can block a zero-range child before actual footprint contact.
-                const auto &a=o.unit->collisionSize,&b=relic->unit->collisionSize;
-                const auto entry=footprintEntry({o.x,o.y},{nextX,nextY},{relic->x,relic->y},{a[0]+b[0],a[1]+b[1]});
+                const auto &a=o.unit->collisionSize,&b=contactTarget->unit->collisionSize;
+                const auto entry=footprintEntry({o.x,o.y},{nextX,nextY},{contactTarget->x,contactTarget->y},{a[0]+b[0],a[1]+b[1]});
                 if (entry) {
                     const float x=o.x+*entry*(nextX-o.x),y=o.y+*entry*(nextY-o.y);
-                    if (segmentClear(o,o.x,o.y,x,y,nullptr,relic) && !unitBlockerAt(o,x,y,relic)) {
+                    if (segmentClear(o,o.x,o.y,x,y,nullptr,contactTarget) && !unitBlockerAt(o,x,y,contactTarget)) {
                         setMovementPosition(o,x,y);
                         o.facing=std::atan2(dy,dx);
                         return false;
@@ -22466,6 +22498,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         }
         if (wildlifeStepFinished || fledOnHit) return false;
+        if (o.trade) {
+            const int childState=tacticalAtStart ? o.tacticalMovement.state : -1;
+            if (tacticalAtStart) advanceTactical();
+            else updateAnimation(o);
+            updateTrade(o,dt,childState);
+            return false;
+        }
         if (o.holocronTargetId) {
             const auto childState=o.tacticalMovement.state;
             if (tacticalAtStart) {
@@ -23623,8 +23662,11 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         bool holocronOrder=false;
         if (hovered && (hovered->unit->cls==28 || hovered->unit->id==104)) for (const Object *unit:selectedObjectsInOrder(true))
             if (holocronOrderTask(*unit,*hovered)) {holocronOrder=true;break;}
+        bool tradeOrder=false;
+        if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
+            if (tradeTask(*unit,*hovered)) {tradeOrder=true;break;}
         cursorMode_ =
-            holocronOrder ? CursorMode::ContextWork :
+            holocronOrder || tradeOrder ? CursorMode::ContextWork :
             convertible ? CursorMode::Convert :
             healable ? CursorMode::Heal :
             garrisonable ? CursorMode::Garrison
@@ -25300,6 +25342,8 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                                     resourceHelp[panelObject->resourceType]});
             }
         }
+        if (!panelMixedUnits && panelObject->trade && panelObject->carriedResourceType==3)
+            statRows.push_back({3,std::to_string(int(std::lround(panelObject->carriedAmount))),43203});
         if (!panelMixedUnits &&
             isWorker(*panelObject) &&
             hasCarry(*panelObject)) {
