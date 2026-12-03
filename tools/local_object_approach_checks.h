@@ -8,6 +8,16 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const auto hull=localObstacleHull({{8,9,10,12},{10,11,12,13}});
+        auto reversed=hull;
+        std::reverse(reversed.begin(),reversed.end());
+        for (const auto &polygon:{hull,reversed}) {
+            check(localHullContainsByRay(polygon,{8,9}) && localHullContainsByRay(polygon,{8,11}) &&
+                  !localHullContainsByRay(polygon,{12,11}) && !localHullContainsByRay(polygon,{12,13}),
+                  "Obstacle hull boundary membership uses the same horizontal ray in either winding");
+        }
+    }
+    {
         const LocalPathPoint start{5.7f,13.79f},goal{10,16};
         const LocalPathRect depot{8,14,12,18};
         const std::vector<LocalPathRect> crowd{

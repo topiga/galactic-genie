@@ -156,6 +156,18 @@ inline bool localRectContains(const LocalPathRect &r, LocalPathPoint p) {
     return p[0] > r[0] && p[0] < r[2] && p[1] > r[1] && p[1] < r[3];
 }
 
+inline bool localHullContainsByRay(const std::vector<LocalPathPoint> &hull, const LocalPathPoint &p) {
+    // 4a7bc0 counts crossings to the right, with a half-open vertical interval at each vertex.
+    bool inside=false;
+    for (size_t i=0; i<hull.size(); ++i) {
+        const auto &a=hull[i], &b=hull[i==0 ? hull.size()-1 : i-1];
+        if ((a[1]>p[1])==(b[1]>p[1])) continue;
+        const double hit=double(a[0])+(double(b[0])-a[0])*(double(p[1])-a[1])/(double(b[1])-a[1]);
+        if (p[0]<hit) inside=!inside;
+    }
+    return inside;
+}
+
 inline bool localHullContains(const std::vector<LocalPathPoint> &hull, const LocalPathPoint &p) {
     for (size_t i = 0; i < hull.size(); ++i) {
         const auto &a = hull[i], &b = hull[(i + 1) % hull.size()];

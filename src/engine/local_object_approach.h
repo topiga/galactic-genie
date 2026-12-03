@@ -46,13 +46,18 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     for (const auto &b : blockedTiles)
         expanded.push_back({b[0]-moverRadius,b[1]-moverRadius,b[2]+moverRadius,b[3]+moverRadius});
     const auto groups=localObstacleComponents(expanded);
+    // An object registered in the tile grid can share a boundary with the origin of its next local leg.
+    const bool solidGoal=std::any_of(blockedTiles.begin(),blockedTiles.end(),[&](const auto &box) {
+        return localRectContains(box,goal);
+    });
+    const auto containsStart=solidGoal ? localHullContainsByRay : localHullContains;
     std::vector<local_exterior::Polygon> polygons;
     std::optional<size_t> origin, destination;
     for (const auto &group:groups) {
         std::vector<LocalPathRect> boxes;
         for (size_t j:group) boxes.push_back(expanded[j]);
         auto hull=localObstacleHull(boxes);
-        if (!origin && localHullContains(hull,start)) origin=polygons.size();
+        if (!origin && containsStart(hull,start)) origin=polygons.size();
         if (!destination && localHullContains(hull,goal)) destination=polygons.size();
         polygons.push_back(std::move(hull));
     }

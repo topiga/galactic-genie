@@ -1157,6 +1157,13 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectFelled(stump) && game.stopUnitForTesting(helper) &&
               game.moveObjectForTesting(helper,88.f,107.f),"Clear the approach to the stump");
         place(1,833,14.47927f,79.60365f);
+        const auto first=place(1,83,11.5f,84.5f);
+        check(game.issueGatherForTesting(first,stump),"Send a cutter around the depot to its stump");
+        for (int tick=0;tick<230 && !game.objectCarriedAmount(first);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(first)>0 && game.physicalPositionForTesting(first)==std::array<float,2>{13.8f,77.8f},
+              "The gather child keeps the physical stump corner when correcting its position");
+        check(game.stopUnitForTesting(first) && game.moveObjectForTesting(first,89.f,107.f),
+              "Clear the stump for the crossing-worker approach");
         const auto cutter=place(1,83,11.3526f,82.59347f),crossing=place(1,83,13.35f,79.017f);
         check(game.issueGatherForTesting(cutter,stump),"Approach the stump around the depot");
         for (int tick=0;tick<66;++tick) game.update(.075f,{});

@@ -20370,7 +20370,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (huntCorner && !groundMotion) groundMotion.emplace();
                     if (groundMotion) {
                         if (!herdContact || !snapExplorePoint) groundMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
-                        groundMotion->position=huntCorner ? originalMotionWaypoints(o).first : LocalPathPoint{mapSize_-nextY,nextX};
+                        if (targetCorner && nextX==waypoint[0] && nextY==waypoint[1])
+                            groundMotion->position=*targetCorner;
+                        else
+                            groundMotion->position=huntCorner ? originalMotionWaypoints(o).first : LocalPathPoint{mapSize_-nextY,nextX};
                     }
                 }
                 const bool landedExploreLeg=exploreLeg && o.explorationWaypointSnap && dist<=step &&
@@ -20544,7 +20547,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // When a local turn enters work range, the movement child commits
                 // the corrected waypoint before reporting completion (4a63f0).
                 if (markExplorePoint && gatherArrived && (resolvedEndpoint || o.pathIndex+1<o.path.size())) {
-                    if (groundMotion) groundMotion->position=originalMotionWaypoints(o).first;
+                    if (groundMotion) groundMotion->position=targetCorner.value_or(originalMotionWaypoints(o).first);
                     setMovementPosition(o,waypoint[0],waypoint[1]);
                 }
                 if (gatherArrived || (predictedContact && inWorkRange)) o.pathIndex=o.path.size()-1;
