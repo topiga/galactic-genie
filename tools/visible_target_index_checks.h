@@ -134,6 +134,23 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
         });
         check(trooper!=units.end(),"Find the faction trooper for the Guard order");
         scene.civilizations[0]=scene.players[0].civilization=civ;
+        for (int targetOwner:{0,2,3}) {
+            swgb::Game game(assets);
+            check(game.initScenario(scene,&error),error.c_str());
+            game.setDiplomacyForTesting(1,2,3);
+            game.setDiplomacyForTesting(1,3,1);
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,16.f,24.f);
+            const auto target=game.spawnObjectForTesting(targetOwner==0 ? 0 : 1,targetOwner==0 ? 1251 : 83,targetOwner,19.5f,24.f);
+            game.setAttackModeForTesting(escort,3);
+            game.update(0,{});
+            clickOrder(game,escort,target,2);
+            check(game.followTargetForTesting(escort)==target,
+                  "Follow accepts a visible enemy worker, neutral worker or Gaia animal through the HUD");
+            game.update(.075f,{});
+            check(game.followTargetForTesting(escort)==target && !game.attackTargetForTesting(escort),
+                  "The follower continues tracking the clicked object without attacking it");
+            check(!game.issueGuardForTesting(escort,target),"Guard refuses the same non-allied target");
+        }
         for (float offset:{-.03125f,.03125f}) {
             swgb::Game game(assets);
             check(game.initScenario(scene,&error),error.c_str());

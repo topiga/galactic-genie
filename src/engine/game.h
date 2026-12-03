@@ -1493,7 +1493,8 @@ private:
     Object *findObject(uint32_t spawnId);
     bool isFlatFootprint(const Object &object) const;
     const dat::Unit *repairerUnit(const Object &worker) const;
-    Object *objectAtScreenRaw(float screenX, float screenY, int screenW, int screenH, bool includeGatherables);
+    enum class PickMode { Inspect, Gather, Follow };
+    Object *objectAtScreenRaw(float screenX, float screenY, int screenW, int screenH, PickMode mode);
     void applyBlast(const Object &source,uint32_t attackerId,float x,float y,
                     const Object *intendedTarget,const Object *excludedTarget);
     void applyContactDamage(const Object &source,uint32_t attackerId,Object *target,
@@ -1755,6 +1756,7 @@ private:
     void clearUnitCommandOrder(Object &unit, bool preserveGather = false);
     void stopUnit(Object &unit);
     void approachEscortTarget(Object &unit,const Object &target,float range,float margin=0.f);
+    bool canIssueEscortOrder(const Object &unit,const Object &target,UnitCommand command) const;
     bool issueEscortOrder(Object &unit,const Object &target,UnitCommand command);
     void updateUnitCommandOrder(Object &unit, float dt);
     void setHealTarget(Object &healer, uint32_t targetId);
@@ -1829,7 +1831,7 @@ private:
     void syncSelectionOrder();
     std::vector<Object *> selectedObjectsInOrder(bool selectableOnly);
     Object *objectAtScreen(float screenX, float screenY, int screenW,
-                           int screenH, bool includeGatherables = false);
+                           int screenH, PickMode mode = PickMode::Inspect);
     Object *gatherableAtScreen(float screenX, float screenY,
                                int screenW, int screenH);
     Object *enemyAtScreen(float screenX, float screenY, int screenW, int screenH);

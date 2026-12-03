@@ -6484,8 +6484,8 @@ bool Game::footprintContainsScreen(const Object &object, float screenX, float sc
 
 Game::Object *Game::objectAtScreen(float screenX, float screenY,
                                    int screenW, int screenH,
-                                   bool includeGatherables) {
-    Object *picked = objectAtScreenRaw(screenX, screenY, screenW, screenH, includeGatherables);
+                                   PickMode mode) {
+    Object *picked = objectAtScreenRaw(screenX, screenY, screenW, screenH, mode);
     // Annex parts (a fortress's invisible gun platform, gate posts) stand for
     // their building: picking one selects the building itself.
     if (picked && picked->annexParentId)
@@ -6496,13 +6496,13 @@ Game::Object *Game::objectAtScreen(float screenX, float screenY,
 
 Game::Object *Game::objectAtScreenRaw(float screenX, float screenY,
                                       int screenW, int screenH,
-                                      bool includeGatherables) {
+                                      PickMode mode) {
     Object *best = nullptr;
     float bestScore = std::numeric_limits<float>::max();
     for (Object &object : objects_) {
         if(!objectVisible(object)) continue;
-        if (!isInspectable(object) &&
-            !(includeGatherables &&
+        if (mode!=PickMode::Follow && !isInspectable(object) &&
+            !(mode==PickMode::Gather &&
               isGatherable(object)))
             continue;
         if (isFlatFootprint(object)) {
@@ -18888,10 +18888,14 @@ void Game::approachEscortTarget(Object &unit,const Object &target,float range,fl
     setTaskReference(unit.tacticalMovement.targetId,target.spawnId);
 }
 
+bool Game::canIssueEscortOrder(const Object &unit,const Object &target,UnitCommand command) const {
+    if (&unit==&target || unitCommands(unit).empty()) return false;
+    if (command==UnitCommand::Follow) return true;
+    return command==UnitCommand::Guard && unit.unit->id!=931 && isFriendlyPlayer(unit.player,target.player);
+}
+
 bool Game::issueEscortOrder(Object &unit,const Object &target,UnitCommand command) {
-    if (&unit==&target || !isFriendlyPlayer(unit.player,target.player) || unitCommands(unit).empty())
-        return false;
-    if (command==UnitCommand::Guard && unit.unit->id==931)return false; // 41ecf9 excludes the cargo ship.
+    if (!canIssueEscortOrder(unit,target,command)) return false;
     stopUnit(unit);
     if(command==UnitCommand::Guard)unit.guardTargetId=target.spawnId;
     else {
@@ -23191,9 +23195,10 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 kSelectionPanelHeight) {
         float targetX=0, targetY=0;
         screenToWorld(in.pointerX,in.pointerY,in.screenW,in.screenH,targetX,targetY);
-        const Object *clicked=objectAtScreen(in.pointerX,in.pointerY,in.screenW,in.screenH);
-        const uint32_t targetId=clicked?clicked->spawnId:0;
         const UnitCommand command=pendingUnitCommand_;
+        const auto mode=command==UnitCommand::Follow ? PickMode::Follow : PickMode::Inspect;
+        const Object *clicked=objectAtScreen(in.pointerX,in.pointerY,in.screenW,in.screenH,mode);
+        const uint32_t targetId=clicked?clicked->spawnId:0;
         const auto actors=selectedObjectsInOrder(true);
         const bool valid=std::any_of(actors.begin(),actors.end(),[&](const Object *actor) {
             if (command==UnitCommand::Patrol) return true;
@@ -23203,9 +23208,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                     targetX<mapSize_ && targetY<mapSize_;
             if (command==UnitCommand::Convert) return clicked && canConvert(*actor,*clicked);
             if (command==UnitCommand::Heal) return clicked && canHeal(*actor,*clicked);
-            if (!clicked || !clicked->active || clicked->hidden || actor==clicked ||
-                !isFriendlyPlayer(actor->player,clicked->player)) return false;
-            return true;
+            return clicked && clicked->active && !clicked->hidden && canIssueEscortOrder(*actor,*clicked,command);
         });
         if (valid) {
         unitCommandCursorActive_=false;
@@ -23235,11 +23238,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             commandMarkerTime_ = 0.65f;
         } else {
             Object *target = targetId?findObject(targetId):nullptr;
-            if (target && target->active &&
-                !target->hidden &&
-                (command==UnitCommand::Convert || command==UnitCommand::Heal || isFriendlyPlayer(
-                    localPlayer_,
-                    target->player))) {
+            if (target && target->active && !target->hidden) {
                 for (Object *unit : selected) {
                     if (unit == target) continue;
                     if (command==UnitCommand::Convert) {
@@ -23429,7 +23428,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         else if (Object *target =
                      objectAtScreen(
                          in.pointerX, in.pointerY,
-                         in.screenW, in.screenH, true)) {
+                         in.screenW, in.screenH, PickMode::Gather)) {
             bool selectedWorker = false;
             const Object *repairWorker = nullptr;
             for (const Object &object : objects_)
