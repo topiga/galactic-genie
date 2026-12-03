@@ -143,7 +143,6 @@ constexpr size_t kStanceIcons[4] = {9, 10, 11, 50};
 constexpr size_t kStanceActiveIcons[4] = {53, 52, 51, 54};
 constexpr int kStanceNameStrings[4] = {4133, 4134, 4122, 4135};
 constexpr int kStanceHelpStrings[4] = {4933, 4934, 4922, 4935};
-constexpr int kSuperconductingShieldsTech = 570;
 constexpr int kShieldWallTech = 484;
 constexpr int kBuildingIconSlpBase = 53241;
 constexpr int kUnitIconSlpBase = 53251;
@@ -8968,6 +8967,9 @@ bool Game::isShielded(const Object &object) const {
 }
 
 void Game::updateShields(float dt,int player) {
+    const float period = playerAttribute(player, 25);
+    const float multiplier = playerAttribute(player, 10);
+    const float drain = playerAttribute(player, 26);
     for (Object &object : objects_) {
         if (object.player!=player)continue;
         if (!object.active || object.hidden ||
@@ -8985,37 +8987,38 @@ void Game::updateShields(float dt,int player) {
         object.shieldPoints = std::min(
             object.shieldPoints,
             object.maxShieldPoints);
-        if (!self && (!source || !isPowered(*source))) {
-            const bool superconducting =
-                object.player >= 0 &&
-                (size_t)object.player <
-                    researchedTechs_.size() &&
-                researchedTechs_[(size_t)object.player]
-                    .count(kSuperconductingShieldsTech);
-            object.shieldPoints = std::max(
-                0.0f,
-                object.shieldPoints -
-                    dt * (superconducting ? 20.0f
-                                         : 40.0f));
-            if (!source &&
-                object.shieldPoints <= 0.0f)
-                object.maxShieldPoints = 0.0f;
+        if ((!self && (!source || !isPowered(*source))) || object.shieldPoints > object.maxHitPoints) {
+            // 54ee70 shares the recharge clock but drains only after a full second has passed.
+            if (drain > 0.f && object.shieldPoints > 0.f) {
+                object.shieldUpdateTime += dt;
+                while (object.shieldUpdateTime > 1.f) {
+                    object.shieldUpdateTime -= 1.f;
+                    object.shieldPoints -= drain;
+                    if (object.shieldPoints < 0.f) {
+                        object.shieldPoints = 0.f;
+                        break;
+                    }
+                }
+            }
+            if (!source && object.shieldPoints <= 0.f)
+                object.maxShieldPoints = 0.f;
             continue;
         }
-        float regeneration = 2.0f;
-        if (object.shieldPoints >= 4000.0f)
-            regeneration = 20.0f;
-        else if (object.shieldPoints >= 3008.0f)
-            regeneration = 16.0f;
-        else if (object.shieldPoints >= 2000.0f)
-            regeneration = 12.0f;
-        else if (object.shieldPoints >= 1000.0f)
-            regeneration = 8.0f;
-        else if (object.shieldPoints >= 100.0f)
-            regeneration = 4.0f;
-        object.shieldPoints = std::min(
-            object.maxShieldPoints,
-            object.shieldPoints + regeneration * dt);
+        // 54ed30 takes a discrete step at the owner's recharge period.
+        if (period <= 0.f) continue;
+        object.shieldUpdateTime += dt;
+        while (object.shieldUpdateTime >= period) {
+            object.shieldUpdateTime -= period;
+            const float shields = object.shieldPoints;
+            const float points = shields >= 4000.f ? 20.f : shields >= 3000.f ? 16.f :
+                                 shields >= 2000.f ? 12.f : shields >= 1000.f ? 8.f :
+                                 shields >= 100.f ? 4.f : 2.f;
+            object.shieldPoints += points * (multiplier > 0.f ? multiplier : 1.f);
+            if (object.shieldPoints >= object.maxShieldPoints) {
+                object.shieldPoints = object.maxShieldPoints;
+                break;
+            }
+        }
     }
 }
 

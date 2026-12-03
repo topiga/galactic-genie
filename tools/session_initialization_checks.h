@@ -51,5 +51,26 @@ static void sessionInitializationChecks(swgb::Assets &assets) {
     check(fresh.initScenario(scenario,&error),error.c_str());
     check(fresh.objectShielded(3) && game.objectShielded(3),
           "Equal-sized scenario reload rebuilds shield indices after object order changes");
+    const auto worker=game.spawnObjectForTesting(1,83,1,16.f,17.f);
+    game.update(.75f,{});
+    check(game.objectShieldPoints(worker)==0.f,"Covered workers accumulate a partial recharge period");
+    game.update(.25f,{});
+    check(game.objectShieldPoints(worker)==2.f,"Shield charging includes the exact one-second boundary");
+    const auto hp=game.objectHitPoints(worker);
+    game.damageObjectForTesting(worker,1.f);
+    check(game.objectHitPoints(worker)==hp-1.f && game.objectShieldPoints(worker)==1.f,
+          "The mobile minimum loses one HP while its shield absorbs the whole hit");
+    game.moveObjectForTesting(worker,2.f,2.f);
+    game.update(1.f,{});
+    check(game.objectShieldPoints(worker)==1.f,"Shield drain waits past the exact one-second boundary");
+    game.update(.075f,{});
+    check(game.objectShieldPoints(worker)==0.f,"The next owner update drains a full shield step");
+    game.damageObjectForTesting(worker,game.objectHitPoints(worker)-1.25f);
+    game.moveObjectForTesting(worker,16.f,17.f);
+    game.update(1.f,{});
+    game.damageObjectForTesting(worker,1.f);
+    check(game.objectHitPoints(worker)==.25f,"A shielded mobile retains fractional HP on the hit update");
+    game.update(.075f,{});
+    check(game.objectHitPoints(worker)<=0.f,"The next owner update retires the mobile below one HP");
     std::puts("PASS: scenario trigger elapsed/fired state and same-size shield-cache session resets");
 }

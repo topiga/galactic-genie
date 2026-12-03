@@ -2401,12 +2401,7 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
             shieldBuildingId);
     systems.update(0.1f, {});
     const bool shieldRetainedOutsideRadius =
-        systems.objectShieldPoints(
-            shieldBuildingId) <
-            shieldBeforeLeaving &&
-        systems.objectShieldPoints(
-            shieldBuildingId) >
-            shieldBeforeLeaving - 4.1f &&
+        systems.objectShieldPoints(shieldBuildingId) == shieldBeforeLeaving &&
         systems.objectMaxShieldPoints(
             shieldBuildingId) > 0;
     systems.moveObjectForTesting(
@@ -2421,7 +2416,7 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
             shieldBuildingId) - 0.001f;
     systems.moveObjectForTesting(
         powerCoreId, 40.0f, 40.0f);
-    systems.update(0.5f, {});
+    systems.update(1.1f, {});
     const bool unpoweredShieldDrained =
         systems.objectShieldPoints(
             shieldBuildingId) <=

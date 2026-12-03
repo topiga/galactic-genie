@@ -1046,7 +1046,7 @@ private:
         float targetX = 0, targetY = 0;
         float hitPoints = 1, maxHitPoints = 1;
         float recoveryTime = 0;
-        float shieldPoints = 0, maxShieldPoints = 0;
+        float shieldPoints = 0, maxShieldPoints = 0, shieldUpdateTime = 0;
         bool isAttackMarker() const { return unit && unit->id==112 && unit->type==dat::UT_EyeCandy; }
         bool providesSight() const {
             return active && !hidden && garrisonedInId<0 && unit && (hitPoints>0 || isAttackMarker());
