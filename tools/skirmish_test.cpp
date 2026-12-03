@@ -544,6 +544,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     exploreActionChecks();exploreSearchChecks();tacticalExploreQueueChecks();exploreSpiralChecks();
     airShelterGameplayChecks(assets);
     airWindupChecks(assets);
+    airAttackApproachChecks(assets);
     airProjectileGameplayChecks(assets);
     airTransportInterceptionChecks(assets);
     siegeProjectileChecks(assets);

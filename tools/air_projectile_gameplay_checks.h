@@ -101,3 +101,73 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: fixed aircraft missile headings, shelter impact and payload after aircraft loss");
 }
+
+static void airAttackApproachChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &player=scene.players[i];
+        player.active=player.human=true;
+        player.civilization=1;
+        player.diplomacy.fill(3);
+        player.diplomacy[i+1]=0;
+    }
+    struct Approach { int aircraft; float dx,dy; int release; bool redirect=false; };
+    // These are original 75 ms action updates after a scenario Task Object order.
+    constexpr Approach cases[]{
+        {733,0,-4,8}, {762,0,7,35}, {733,4,-4,13}, {773,7,0,13},
+        {733,0,-7,43,true}
+    };
+    swgb::Game game(assets);
+    std::string error;
+    for (const auto &test:cases) {
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto aircraft=game.spawnObjectForTesting(1,test.aircraft,1,20,20);
+        const auto center=game.spawnObjectForTesting(1,109,2,20+test.dx,20+test.dy);
+        const auto spotter=game.spawnObjectForTesting(1,83,1,20+test.dx,20+test.dy);
+        uint32_t replacement=0;
+        if (test.redirect) {
+            replacement=game.spawnObjectForTesting(1,109,2,20,27);
+            const auto scout=game.spawnObjectForTesting(1,83,1,20,27);
+            game.setAttackModeForTesting(scout,3);
+        }
+        for (auto id:{aircraft,center,spotter}) game.setAttackModeForTesting(id,3);
+        const auto order=[&](uint32_t target) {
+            swgb::ScenarioEffect effect;
+            effect.type=12;
+            effect.fields.assign(23,-1);
+            effect.fields[4]=1;
+            effect.fields[5]=target;
+            effect.selectedUnitIds={aircraft};
+            game.executeEffect(effect);
+            check(game.attackTargetForTesting(aircraft)==target,"The aircraft accepts the current target order");
+        };
+        order(center);
+        const auto origin=game.objectPosition(aircraft);
+        std::array<float,2> redirectPoint{};
+        for (int tick=1;tick<=test.release;++tick) {
+            if (test.redirect && tick==6) {
+                redirectPoint=game.objectPosition(aircraft);
+                order(replacement);
+            }
+            game.update(.075f,{});
+            const auto position=game.objectPosition(aircraft);
+            if (tick<3)
+                check(position==origin,"Aircraft installs a route and turns before its first displacement");
+            if (tick==3)
+                check((position[0]-origin[0])*test.dx+(position[1]-origin[1])*test.dy>0,
+                      "Aircraft makes its first step toward the target on original update 3");
+            if (test.redirect && (tick==6 || tick==7))
+                check(position==redirectPoint,"A replacement order installs and turns a new flight leg");
+            if (test.redirect && tick==8)
+                check(position[1]>redirectPoint[1],"Aircraft starts flying toward the replacement on update 8");
+            check(game.projectilesLaunchedForTesting()==(tick==test.release?1u:0u),
+                  "Aircraft starts firing on the original update after reaching the target footprint");
+        }
+    }
+    std::puts("PASS: original aircraft approach, first firing update and flight reversal on retarget");
+}

@@ -1152,6 +1152,7 @@ private:
             int movingGraphic = -1;
         } attackPursuit;
         bool attackChildRefresh = false;
+        bool airAttackTurnPending = false;
         float homeX = 0, homeY = 0;
         float moveAnchorX = 0, moveAnchorY = 0;
         AttackMode attackMode = AttackMode::Aggressive;

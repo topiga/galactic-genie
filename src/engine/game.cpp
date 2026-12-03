@@ -2367,6 +2367,7 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         source.attackPursuit={};
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
         source.attackChildRefresh=false;
+        source.airAttackTurnPending=false;
     }
     setTaskReference(source.attackTargetId,target);
     if (oldTarget) queueHuntAttackerRelease(*oldTarget,source.spawnId);
@@ -16653,12 +16654,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         return;
     }
-    if (attackingAircraft &&
-        target->unit->speed>0.f && edgeGap>=minimumRange(source) &&
-        (!source.attackChildReference || source.pathGoalId==target->spawnId)) {
-        // The target movement child snapshots the live center (408731).
-        // State 4 requests a new snapshot when either axis crosses half a tile.
-        if (source.attackChildReference && source.state==State::Walk &&
+    if (attackingAircraft) {
+        // Child 1 snapshots the target center (408731) and refreshes the
+        // route when the target moves over half a tile along either axis.
+        const bool newChild=!source.attackChildReference;
+        if (!newChild && source.state==State::Walk &&
             source.pathIndex<source.path.size() && !source.attackChildRefresh) {
             source.attackChildRefresh=std::abs(source.targetX-target->x)>.5f ||
                                       std::abs(source.targetY-target->y)>.5f;
@@ -16668,9 +16668,12 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if (issueMove(source,target->x,target->y)) {
             source.pathGoalId=target->spawnId;
             source.pathGoalClearance=maximumRange;
+            source.airAttackTurnPending=newChild;
             setTaskReference(source.attackChildReference,target->spawnId);
-            return;
+        } else {
+            finishAttack(source,false);
         }
+        return;
     }
     const float contact = collisionRadius(source) + collisionRadius(*target) + 0.08f;
     float desiredDistance =
@@ -23475,6 +23478,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         updateUnitCommandOrder(o, dt);
         updateHealing(o, dt);
         updateConversion(o, dt);
+        bool advancedAirAttack=false;
+        bool finishedAirMove=false;
+        // The aircraft movement child sets its heading before displacing.
+        // On following updates Action 9 reads range after that displacement.
+        if (o.attackChildReference && o.pathGoalId==o.attackChildReference &&
+            (o.unit->cls==43 || o.unit->cls==48) && isAirUnit(o) && o.state==State::Walk &&
+            o.pathIndex<o.path.size()) {
+            const auto *target=findObject(o.attackChildReference);
+            if (target && target->active && target->garrisonedInId<0) {
+                advancedAirAttack=true;
+                if (o.airAttackTurnPending) {
+                    const auto &waypoint=o.path[o.pathIndex];
+                    o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
+                    o.airAttackTurnPending=false;
+                } else {
+                    finishedAirMove=updateMovement(o);
+                }
+            }
+        }
         // Passengers and garrisoned units don't fight from inside (a
         // building's garrison fire is the building's own volley).
         if (o.garrisonedInId >= 0) {
@@ -23487,6 +23509,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             updateAttack(o, dt, scheduledScan);
         }
         if (!o.active) return false;
+        if (advancedAirAttack) return finishedAirMove;
+        if (o.airAttackTurnPending && o.attackChildReference &&
+            o.pathGoalId==o.attackChildReference && o.pathCreatedAt==gameTime_) return false;
         if (preparingHerd || followingHerd || tacticalAtStart || o.holocronTargetId) return false;
         if (o.explorationChild.present && o.explorationRetryWait>0.f) {
             // 4a4818 retries on the frame the timer crosses zero; overshoot is discarded.
