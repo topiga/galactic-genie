@@ -22163,7 +22163,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool resolvedEndpoint=(gatherContact || pursuingLivestock || o.tacticalMovement.rangePath) && o.pathIndex+1==o.path.size() &&
                 waypoint!=std::array<float,2>{o.targetX,o.targetY};
             const bool correctedLeg=pointFlight || o.resourcePreparationState==Object::LostTargetMove || exploreLeg || resolvedEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
-                o.constructionTargetId || o.tacticalMovement.rangePath || o.tacticalMovement.bypassPeer) && o.pathIndex+1<o.path.size());
+                o.constructionTargetId || o.tacticalMovement.rangePath || o.tacticalMovement.bypassPeer || boundAttack) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
             if (correctedLeg && dist>step && step>0 && dist<=2.f*step) {

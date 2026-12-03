@@ -223,5 +223,23 @@ static void trooperTargetTrackingChecks(swgb::Assets &assets) {
         check(game.attackTargetForTesting(attacker)==target && game.projectilesLaunchedForTesting()==1,
               "The trooper completes the corrected pursuit and fires on the acquired target");
     }
-    std::puts("PASS: original automatic trooper pursuit installs and refreshes the moving target center");
+    check(game.initScenario(scene,&error),error.c_str());
+    game.spawnObjectForTesting(1,87,1,19.5f,25.5f);
+    const auto attacker=game.spawnObjectForTesting(1,307,1,21.5f,27.5f);
+    const auto target=game.spawnObjectForTesting(1,550,2,20.8f,19.f);
+    const auto spotter=game.spawnObjectForTesting(1,550,1,18.f,17.f);
+    game.setAttackModeForTesting(attacker,0);
+    game.setAttackModeForTesting(target,3);
+    game.setAttackModeForTesting(spotter,3);
+    check(game.issueAttackForTesting(attacker,target,true),
+          "The trooper pursues the spotted enemy around the Barracks");
+    constexpr std::array<float,2> corner{21.5f,23.5f};
+    for (int tick=0;tick<120 && game.objectPosition(attacker)[1]>corner[1];++tick)
+        game.update(.075f,{});
+    check(game.objectPosition(attacker)==corner && game.attackTargetForTesting(attacker)==target,
+          "The bound attack walk lands on the intermediate turn before following the final leg");
+    game.update(.075f,{});
+    check(game.objectPosition(attacker)[0]<corner[0] && game.objectPosition(attacker)[1]<corner[1],
+          "The same pursuit order continues from the corrected turn on the next update");
+    std::puts("PASS: original automatic trooper pursuit tracks the moving target and lands on intermediate turns");
 }
