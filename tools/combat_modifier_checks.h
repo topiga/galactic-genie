@@ -78,6 +78,22 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         check(impactDamage!=6.f && duel.objectHitPoints(3)==40.f-impactDamage,
                               "Impact uses current attack values or the surviving bolt's own attack table");
                     }
+                    for (int targetMaster : {70,1426}) {
+                        check(duel.initScenario(scene,&error),error.c_str());
+                        const auto cannon=duel.spawnObjectForTesting(1,468,1,7.5f,7.5f);
+                        const auto building=duel.spawnObjectForTesting(1,targetMaster,2,12.5f,7.5f);
+                        uint32_t expectedState=6000;
+                        duel.setAmbientRandomForTesting(expectedState);
+                        swgb::genieRandomDraw(expectedState); // Firing slot.
+                        swgb::genieRandomDraw(expectedState); // Roll between 15 and 80 percent.
+                        if (targetMaster==70) {
+                            swgb::genieRandomDraw(expectedState);
+                            swgb::genieRandomDraw(expectedState);
+                        }
+                        duel.releaseBuildingVolleyForTesting(cannon,building);
+                        check(cannon && building && duel.legacyRandomForTesting()==expectedState,
+                              "The cannon's small-target accuracy applies to a half-tile arch end");
+                    }
                     for (int accuracy : {0,100}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));

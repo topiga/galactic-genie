@@ -14059,7 +14059,8 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+target.unit->collisionSize[2]/3.f;
     float aimX=target.x,aimY=target.y;
     const int targetClass=target.unit->cls;
-    const bool smallTarget=target.unit->collisionSize[0]<1.f &&
+    const int originalX=assets_.dat().footprintAxesSwapped?1:0;
+    const bool smallTarget=target.unit->collisionSize[originalX]<1.f &&
         (targetClass==6 || targetClass==10 || targetClass==9 || targetClass==18);
     const int accuracy=source.unit->cls==36 && smallTarget?80:
         int(modifiedUnitAttribute(source,11,source.unit->accuracyPercent));
