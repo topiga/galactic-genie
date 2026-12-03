@@ -16,6 +16,21 @@ static void combatModifierChecks(swgb::Assets &assets) {
         check(duel.initScenario(scene,&error),error.c_str());
         auto engagement=scene;
         engagement.players[0].diplomacy[2]=engagement.players[1].diplomacy[1]=3;
+        {
+            auto gateScene=engagement;
+            swgb::ScenarioUnit gate;
+            gate.unitId=64;gate.spawnId=21;gate.player=2;gate.state=2;gate.x=gate.y=12.f;
+            gateScene.units.push_back(gate);
+            gateScene.nextUnitId=22;
+            for (float offset:{-5.4f,-5.1f,5.1f,5.4f}) {
+                check(duel.initScenario(gateScene,&error),error.c_str());
+                const auto attacker=duel.spawnObjectForTesting(1,307,1,12.f,12.f+offset);
+                check(duel.issueAttackForTesting(attacker,21),"Trooper accepts the gate target");
+                duel.update(.075f,{});
+                check(duel.attackShotPendingForTesting(attacker)==(std::abs(offset)<5.2f),
+                      "The original firing range includes the two live gate posts");
+            }
+        }
         for (const int master : {83,307}) {
             const bool melee = master==83;
             const auto *weapon = duel.unitPrototypeForTesting(1,master);

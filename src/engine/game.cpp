@@ -692,7 +692,7 @@ bool Game::initCompactTestMap(
                 0.0f, 0, 0, false, -1, false);
             if (created) {
                 created->wander = false;
-                created->annexParentId = initialGateId;
+                bindBuildingAnnex(*created,initialGateId,size_t(&annex-gateUnit->annexes.data()));
             }
         }
     }
@@ -1520,7 +1520,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
                 // parent can find them (gate posts die with the gate).
                 const uint32_t partId = addScenarioObject(part, x + annex.misplacementY,
                                                           y - annex.misplacementX, 0, 0, false);
-                if (partId && parentId && source.spawnId) objects_.back().annexParentId = parentId;
+                if (partId && parentId && source.spawnId) bindBuildingAnnex(objects_.back(),parentId,size_t(&annex-unit->annexes.data()));
             }
         }
         // RMS completes each building before later building markers become visible.
@@ -1691,7 +1691,7 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
         restoreActorClock(placement,resourceIdBase+uint32_t(index));
         recordStartupResources(assets_.dat().civs[placement.owner?playerCivilizations[placement.owner-1]:0].units[placement.unitId],placement.owner);
         if(auto *object=findObject(resourceIdBase+uint32_t(index))) {
-            if(placement.annexParentIndex!=UINT32_MAX)object->annexParentId=resourceIdBase+placement.annexParentIndex;
+            if(placement.annexParentIndex!=UINT32_MAX)bindBuildingAnnex(*object,resourceIdBase+placement.annexParentIndex);
             if(placement.owner)object->pendingFoundation=placement.pendingFoundation;
             else if(object->unit->type==dat::UT_Building && object->unit->foundationTerrainId>=0)
                 object->pendingFoundation=uint8_t(object->unit->foundationTerrainId);
@@ -2519,6 +2519,22 @@ Game::Object *Game::spawn(int civ, const std::string &name, int player, float x,
     o->animTime = r01(rng_) * 3.0f;
     o->stateTime = 1.0f + r01(rng_) * 4.0f;
     return o;
+}
+
+void Game::bindBuildingAnnex(Object &part,uint32_t parentId,size_t slot) {
+    part.annexParentId=parentId;
+    Object *gate=findObject(parentId);
+    if (!gate || gate->unit->cls!=8) return;
+    if (slot==GenieUpdateList::npos) {
+        // RMS emits its gate posts as individual starting objects.
+        for (size_t i=0;i<gate->gateRangeParts.size();++i) {
+            if (gate->gateRangeParts[i]==GenieUpdateList::npos && gate->unit->annexes[i].unitId==part.unit->id) {
+                slot=i;
+                break;
+            }
+        }
+    }
+    if (slot<gate->gateRangeParts.size()) gate->gateRangeParts[slot]=size_t(&part-objects_.data());
 }
 
 Game::Object *Game::findObject(uint32_t spawnId) {
@@ -12442,7 +12458,7 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
                 false);
             if (created) {
                 created->wander = false;
-                created->annexParentId = building.spawnId;
+                bindBuildingAnnex(*created,building.spawnId,size_t(&annex-building.unit->annexes.data()));
             }
         }
     }
@@ -14897,7 +14913,16 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     // child (40174e, 4083d0) receives the unmodified range until it arrives.
     const float reach = source.attackChildReference ? maximumRange+.01f :
                         maximumRange<=.1f ? maximumRange+.5f : maximumRange;
-    if (edgeGap <= reach && edgeGap >= minimumRange(source)) {
+    float firingGap=edgeGap;
+    // 402811 checks only the first two registered gate parts for maximum range.
+    if (target->unit->cls==8 && firingGap>reach) {
+        for (size_t slot:target->gateRangeParts) if (slot<objects_.size()) {
+            const auto &part=objects_[slot];
+            if (part.active && part.annexParentId==target->spawnId)
+                firingGap=std::min(firingGap,objectEdgeDistance(source,part));
+        }
+    }
+    if (firingGap <= reach && edgeGap >= minimumRange(source)) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);
         source.path.clear();
@@ -17517,7 +17542,7 @@ void Game::executeEffect(const ScenarioEffect &effect) {
                                                  0, false, -1, false);
                 if (createdAnnex) {
                     createdAnnex->wander = false;
-                    createdAnnex->annexParentId = parentId;
+                    bindBuildingAnnex(*createdAnnex,parentId,size_t(&annex-unit->annexes.data()));
                 }
             }
             refreshAutomaticTechnologies(sourcePlayer);

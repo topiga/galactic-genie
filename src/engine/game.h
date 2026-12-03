@@ -800,7 +800,7 @@ public:
     bool linkAnnexForTesting(uint32_t child, uint32_t parent) {
         Object *c=findObject(child), *p=findObject(parent);
         if (!c || !p || c==p || c->unit->type!=dat::UT_Building || p->unit->type!=dat::UT_Building) return false;
-        c->annexParentId=parent;return true;
+        bindBuildingAnnex(*c,parent);return true;
     }
     bool targetVisibleForTesting(int viewer, uint32_t id) const {
         const Object *o=findObject(id);return o && playerSeesTarget(viewer,*o);
@@ -1181,6 +1181,7 @@ private:
         // variant units.
         const dat::Unit *jobUnit = nullptr;
         int jobKind = 0; // 0 none, 1 builder, 2 repairer, 10 + resource type
+        std::array<size_t,2> gateRangeParts{GenieUpdateList::npos,GenieUpdateList::npos};
         uint32_t annexParentId = 0; // gate posts: the gate they belong to
         uint32_t carcassId = 0;   // on the dead animal: its carcass
         int carcassClass = -1;    // on a carcass: the animal's class
@@ -1428,6 +1429,7 @@ private:
                       uint32_t spawnId, uint16_t initialFrame = 0, bool hidden = false,
                       int32_t garrisonedInId = -1, bool triggerAddressable = true,
                       size_t reusableSlot = GenieUpdateList::npos);
+    void bindBuildingAnnex(Object &part,uint32_t parentId,size_t slot=GenieUpdateList::npos);
     Object *findObject(uint32_t spawnId);
     bool isFlatFootprint(const Object &object) const;
     const dat::Unit *repairerUnit(const Object &worker) const;
