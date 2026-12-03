@@ -2403,6 +2403,11 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.pendingConversionThreats.clear();
     // Original523→4205b3→actor224 clears actions/references and restores standing, retaining cargo.
     stopUnit(object);
+    // 555c90 cancels the grow action. The next owner update creates its new reserve.
+    if (object.foodProducer.task && object.foodProducer.state!=Object::FoodProducer::Pending) {
+        object.foodProducer.state=Object::FoodProducer::Restarting;
+        object.foodProducer.reserve=0.f;
+    }
     if (ejectOccupants) evacuateGarrison(object,false);
     if(building) {
         // shortcut: Native annex ownership and building-service projections replace individual original service callbacks.
@@ -9589,9 +9594,12 @@ bool Game::assignAutomaticWorkerTask(
 
 }
 
-bool Game::canGatherFrom(const Object &worker,const Object &resource) const {
-    if (!worker.active || !worker.unit || !isGatherable(resource) ||
-        (resource.player > 0 && resource.player != worker.player)) return false;
+bool Game::canGatherFrom(const Object &worker,const Object &resource,bool allowForeignField) const {
+    if (!worker.active || !worker.unit || !isGatherable(resource)) return false;
+    if (resource.player!=worker.player) {
+        if (resource.unit->id==50 && resource.taskReferences) return false;
+        if (resource.player>0 && (!allowForeignField || (resource.unit->id!=50 && resource.unit->id!=199))) return false;
+    }
     if (isWorkboat(worker)) {
         const auto *task=gatherTask(worker,*worker.unit,&resource);
         return task && task->resourceIn == 17;
@@ -9630,7 +9638,7 @@ bool Game::executeGatherOrder(Object &worker,Object &resource) {
 
 bool Game::issueGatherCommand(
     Object &worker, Object &resource) {
-    if (!canGatherFrom(worker,resource)) return false;
+    if (!canGatherFrom(worker,resource,true)) return false;
     if(worker.privatePrototype && isWorker(worker)) {
         Object probe=worker;probe.gatherTargetId=resource.spawnId;
         if(!prepareConvertedWorkerRole(worker,gathererUnit(probe)))return false;
@@ -10427,6 +10435,11 @@ void Game::updateGathering(Object &worker, float dt) {
             if (std::hypot(worker.x-worker.targetX,worker.y-worker.targetY)>.1f) {
                 setGatherTarget(worker,0);
                 worker.manualDropOff=hasCarry(worker);
+                return;
+            }
+            // In skirmishes and scenarios action 5 takes a foreign field upon arrival (404a31).
+            if (resource->player!=worker.player && !transferConvertedObject(*resource,worker.player)) {
+                setGatherTarget(worker,0);
                 return;
             }
             worker.resourcePreparationState=6;
@@ -14655,12 +14668,13 @@ float Game::playerAttribute(int player, int attribute) const {
 
 void Game::updateFoodProduction(Object &building,float dt) {
     auto &production=building.foodProducer;
-    if (production.state==Object::FoodProducer::Pending) {
+    if (production.state==Object::FoodProducer::Pending || production.state==Object::FoodProducer::Restarting) {
         const int resource=production.task->resourceIn;
+        // A captured producer already stores the task's food type. Its working stock survives.
+        if (production.state==Object::FoodProducer::Pending && building.unit->resourceStorages[0].type!=resource)
+            building.resourceAmount=0.f;
         production.reserve=playerAttribute(building.player,resource==16 ? 36 : 88);
         production.state=production.reserve>0 ? Object::FoodProducer::Finite : Object::FoodProducer::Unlimited;
-        // Action 21 changes the farm's initial raw food type from 0 to 16, clearing the load.
-        if (building.unit->resourceStorages[0].type!=resource) building.resourceAmount=0.f;
         return;
     }
     if (production.state==Object::FoodProducer::Finite && production.reserve<=0.f) {
@@ -23758,7 +23772,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             commandAtScreen(in.pointerX, in.pointerY, in.screenW, in.screenH);
         else if (const auto *resource=gatherableAtScreen(in.pointerX,in.pointerY,in.screenW,in.screenH);
                  resource && std::any_of(objects_.begin(),objects_.end(),[&](const Object &actor) {
-                     return actor.selected && canGatherFrom(actor,*resource);
+                     return actor.selected && canGatherFrom(actor,*resource,true);
                  }))
             commandAtScreen(
                 in.pointerX, in.pointerY,
@@ -23852,7 +23866,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         bool canGather = false, dropOff = false;
         for (const Object *actor : selectedObjectsInOrder(true)) {
             if (isBuilder(*actor) && !cursorWorker) cursorWorker=actor;
-            if (gatherable && canGatherFrom(*actor,*gatherable)) canGather=true;
+            if (gatherable && canGatherFrom(*actor,*gatherable,true)) canGather=true;
             if (!hovered || !hasCarry(*actor) || hovered->player!=actor->player ||
                 hovered->unit->type!=dat::UT_Building || hovered->underConstruction) continue;
             for (int type=0;type<4;++type)

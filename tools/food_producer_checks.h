@@ -148,3 +148,45 @@ static void contestedFieldChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: contested farms and harvesters retain the original claimant references, work state and cargo");
 }
+
+static void capturedFieldChecks(swgb::Assets &assets) {
+    for (int civ=1;civ<=8;++civ) for (bool boat:{false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        for (auto &tile:scene.map.tiles) tile.terrain=boat ? 22 : 0;
+        scene.nextUnitId=1;scene.playerSlotCount=2;
+        for (int p=0;p<2;++p) scene.players[p].active=scene.players[p].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        scene.players[1].civilization=scene.civilizations[1]=civ%8+1;
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto field=game.spawnObjectForTesting(civ%8+1,boat?199:50,2,23.5f,23.5f);
+        const auto home=game.spawnObjectForTesting(civ,boat?199:50,1,7.5f,8.5f);
+        const auto gatherer=game.spawnObjectForTesting(civ,boat?13:83,1,19.5f,24.5f);
+        const auto depot=game.spawnObjectForTesting(civ,boat?45:109,1,15.5f,19.5f);
+        game.update(.075f,{});
+        const float fullReserve=game.foodReserveForTesting(home);
+        game.setFoodReserveForTesting(field,72.25f);game.setObjectResourceForTesting(field,4.f);
+        check(depot && game.selectObjectForTesting(gatherer) && game.lookAtObject(field),"Select the gatherer and locate the foreign producer");
+        swgb::InputState click;click.commandPressed=true;
+        check(game.objectScreenPosition(field,960,544,click.pointerX,click.pointerY),"Locate the foreign field on screen");
+        game.update(.075f,click);
+        check(game.aiGatherTargetForTesting(gatherer)==field && game.objectPlayer(field)==2,
+              "Right-click orders work at the other player's field before ownership changes");
+        for (int i=0;i<180 && game.objectPlayer(field)==2;++i) game.update(.075f,{});
+        check(game.objectPlayer(field)==1,"Arriving at the foreign field transfers the same building to the gatherer");
+        for (int i=0;i<4 && game.foodReserveForTesting(field)<fullReserve-1.f;++i) game.update(.075f,{});
+        check(game.foodReserveForTesting(field)>=fullReserve-1.f && game.objectResourceAmount(field)>=4.f,
+              "The new owner supplies a fresh reserve while retaining food already produced");
+        const auto start=game.resource(1,0),other=game.resource(2,0);
+        for (int i=0;i<2000 && game.resource(1,0)==start;++i) game.update(.075f,{});
+        check(game.resource(1,0)>start && game.resource(2,0)==other,"The gatherer delivers captured food to its own depot");
+        if (!boat) {
+            const auto occupied=game.spawnObjectForTesting(civ%8+1,50,2,21.5f,15.5f);
+            const auto occupant=game.spawnObjectForTesting(civ%8+1,293,2,22.5f,13.5f);
+            check(game.issueGatherForTesting(occupant,occupied) && !game.issueGatherForTesting(gatherer,occupied),
+                  "The ordinary worker gather selector skips a foreign farm with an existing task reference");
+        }
+    }
+    std::puts("PASS: workers and trawlers claim foreign fields on arrival and supply them from the new owner's reserve");
+}

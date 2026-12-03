@@ -1090,7 +1090,7 @@ private:
         struct FoodProducer {
             const dat::Task *task = nullptr;
             float reserve = 0;
-            enum State { Pending, Finite, Unlimited, Exhausted } state = Pending;
+            enum State { Pending, Restarting, Finite, Unlimited, Exhausted } state = Pending;
         } foodProducer;
         float remainingFood() const { return resourceAmount + foodProducer.reserve; }
         float carriedAmount = 0;
@@ -1956,7 +1956,7 @@ private:
     const dat::Task *gatherTask(
         const Object &worker,
         const dat::Unit &gatherer, const Object *target=nullptr) const;
-    bool canGatherFrom(const Object &worker,const Object &resource) const;
+    bool canGatherFrom(const Object &worker,const Object &resource,bool allowForeignField=false) const;
     bool executeGatherOrder(Object &worker,Object &resource);
     bool queueAiGatherCommand(Object &worker,Object &resource);
     bool issueGatherCommand(

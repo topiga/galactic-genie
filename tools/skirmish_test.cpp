@@ -664,6 +664,7 @@ int main(int argc, char **argv) {
         foodProducerChecks(assets);
         fieldWorkChecks(assets);
         contestedFieldChecks(assets);
+        capturedFieldChecks(assets);
         explosiveDroidChecks(assets);
         holocronDropGameplayChecks(assets,renderer);
         aiAndMovementChecks(assets);
