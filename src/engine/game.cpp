@@ -1575,6 +1575,14 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         // 623b6e activates mapped non-Gaia owners; 5d2760 saves/reseeds even without AI.
         for(size_t player=0;player<worldPlayerCount_;++player)
             if(players_[player].active)legacyRandomState_=genieRandomDraw(legacyRandomState_);
+        // Original new-game startup calls each loaded owner's primary-list initializer before saving the world seed.
+        if (!scenario.version.empty()) {
+            for (uint32_t owner=1;owner<=worldPlayerCount_;++owner) {
+                if (!players_[owner-1].active) continue;
+                std::string startError;
+                if (!startEmptyOwner(int(owner),&startError)) log(startError);
+            }
+        }
         worldRandomCheckpoint_=genieRandomDraw(legacyRandomState_); // 61e41b final startup checkpoint
     }
     const Object *hero = nullptr;
@@ -1807,17 +1815,17 @@ void Game::applyPendingFoundation(Object &object) {
     coarsePathGrids_.clear();
 }
 
-bool Game::startEmptyRmsOwner(int owner,std::string *err) {
+bool Game::startEmptyOwner(int owner,std::string *err) {
     const auto fail=[&](const char *message){if(err)*err=message;return false;};
-    if(owner<=0 || uint32_t(owner)>worldPlayerCount_)return fail("Invalid RMS starting owner");
+    if(owner<=0 || uint32_t(owner)>worldPlayerCount_)return fail("Invalid starting owner");
     if(!objectUpdateList(owner,0).empty())return true;
-    if(mapSize_<30)return fail("Empty-owner startup requires a map at least30 tiles wide");
+    if(mapSize_<30)return fail("Empty-owner startup requires a map at least 30 tiles wide");
     const auto *center=effectiveUnitForPlayer(owner,findUnit(civilizationForPlayer(owner),109));
     for(int id:{109,83,293}) {
         const auto *unit=effectiveUnitForPlayer(owner,findUnit(civilizationForPlayer(owner),id));
         if(!unit || unit->flyMode || unit->placementTerrain[0]!=-1 || unit->placementTerrain[1]!=-1 ||
            unit->placementSideTerrain[0]!=-1 || unit->placementSideTerrain[1]!=-1 ||
-           unit->hillMode!=(id==109?2:0))return fail("Unsupported RMS starting master placement metadata");
+           unit->hillMode!=(id==109?2:0))return fail("Unsupported starting master placement metadata");
     }
     const int ax=assets_.dat().footprintAxesSwapped?1:0,ay=1-ax;
     size_t attempts=0;
@@ -1825,7 +1833,7 @@ bool Game::startEmptyRmsOwner(int owner,std::string *err) {
         const bool placed=genieEmptyOwnerStart(legacyRandomState_,mapSize_,mapSize_,center->collisionSize[ax],center->collisionSize[ay],
             [&](int id,GenieStartPosition point) {
                 // shortcut: Original worker retries are unbounded; abort pathological placement instead of hanging the host.
-                if(++attempts>100000)throw std::runtime_error("RMS starting worker placement exhausted its safety budget");
+                if(++attempts>100000)throw std::runtime_error("Starting worker placement exhausted its safety budget");
                 return rmsStartPlacementValid(owner,id,point.x,point.y);
             },
             [&](int id,GenieStartPosition point) {
@@ -1841,7 +1849,7 @@ bool Game::startEmptyRmsOwner(int owner,std::string *err) {
                     if(id!=109 && draw==3)facet=uint8_t((value*8u/32767u+7)%8);
                 }
                 auto *object=addObject(unit,owner,point.y,mapSize_-point.x,id==109?0:facingForGraphicFacet(facet,8),nextSpawnId_++);
-                if(!object)throw std::runtime_error("RMS starting object creation failed");
+                if(!object)throw std::runtime_error("Starting object creation failed");
                 const auto *graphic=assets_.dat().graphic(unit->standingGraphic[0]);
                 object->animTime=frame*(graphic?graphic->frameDuration:0.f);object->initialIdleDelay=delay;
                 object->wander=false;
@@ -1864,10 +1872,10 @@ bool Game::startEmptyRmsOwner(int owner,std::string *err) {
             },
             [&] {
                 const float count=playerAttribute(owner,84);
-                if(!std::isfinite(count) || count>10000)throw std::runtime_error("Invalid RMS starting worker count");
+                if(!std::isfinite(count) || count>10000)throw std::runtime_error("Invalid starting worker count");
                 return count<=0?0:int(count);
             });
-        if(!placed)return fail("No valid Command Center position for empty RMS owner");
+        if(!placed)return fail("No valid Command Center position for empty owner");
     } catch(const std::runtime_error &error) {return fail(error.what());}
     rebuildAdjacency();
     return true;
@@ -1952,7 +1960,7 @@ bool Game::initRmsSession(const RmsScript &script, const std::unordered_set<std:
         if(owner)updateAi(int(owner),0);
     });
     for(uint32_t owner=1;owner<=worldPlayerCount_;++owner)
-        if(!startEmptyRmsOwner(int(owner),err))return false;
+        if(!startEmptyOwner(int(owner),err))return false;
     focusRmsStart();
     worldRandomCheckpoint_=genieRandomDraw(legacyRandomState_); // Common61e41b precedes derived starting-age research.
     for(uint32_t owner=1;owner<=worldPlayerCount_;++owner)

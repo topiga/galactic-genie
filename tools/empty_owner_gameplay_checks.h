@@ -55,6 +55,36 @@ static void emptyOwnerGameplayChecks(swgb::Assets &assets) {
         check(!game.startEmptyRmsOwnerForTesting(1,&error) && game.activeObjectCount()==0 && game.legacyRandomForTesting()==3379307729u,
               "Unplaceable CC returns original exhaustion without creating a partial start");
     }
+    {
+        swgb::Scenario scenario;
+        scenario.version="1.21";
+        scenario.map.width=scenario.map.height=120;
+        scenario.map.tiles.resize(120*120);
+        scenario.playerSlotCount=3;
+        scenario.nextUnitId=2;
+        scenario.civilizations.fill(1);
+        for (size_t i=0;i<2;++i) {
+            scenario.players[i].active=true;
+            scenario.players[i].civilization=1;
+        }
+        scenario.players[0].human=true;
+        swgb::ScenarioUnit authored;
+        authored.x=30;authored.y=30;authored.spawnId=1;authored.unitId=83;
+        authored.state=2;authored.player=2;
+        scenario.units.push_back(authored);
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scenario,&error),error.c_str());
+        check(game.objectUnitId(2)==109 && game.activeObjectCount()==5 &&
+              game.objectCountForTesting(1,83)+game.objectCountForTesting(1,293)==3,
+              "Loaded scenario starts only the active owner whose primary list is empty");
+        const auto start=game.physicalPositionForTesting(2);
+        check(game.initScenario(scenario,&error) && game.activeObjectCount()==5 &&
+              game.physicalPositionForTesting(2)==start,
+              "Reloading an empty-owner scenario recreates the same start once");
+        for (auto &tile:scenario.map.tiles) tile.terrain=1;
+        check(game.initScenario(scenario,&error) && game.activeObjectCount()==1,
+              "An unplaceable empty owner does not prevent the scenario from loading");
+    }
     swgb::RmsScript script;std::string error;
     const std::string source="<LAND_GENERATION> base_terrain 0 create_player_lands { terrain_type 0 base_size 3 number_of_tiles 1000 }";
     check(script.load(0,[&](int32_t id,std::vector<uint8_t> &bytes){if(id)return false;bytes.assign(source.begin(),source.end());return true;},{},&error),error.c_str());

@@ -174,7 +174,7 @@ public:
     uint32_t legacyRandomForTesting() const {return legacyRandomState_;}
     std::optional<uint32_t> worldCheckpointForTesting() const {return worldRandomCheckpoint_;}
     void focusRmsStartForTesting() {focusRmsStart();}
-    bool startEmptyRmsOwnerForTesting(int owner,std::string *err) {return startEmptyRmsOwner(owner,err);}
+    bool startEmptyRmsOwnerForTesting(int owner,std::string *err) {return startEmptyOwner(owner,err);}
     bool rmsStartPlacementValidForTesting(int owner,int id,float x,float y) const {return rmsStartPlacementValid(owner,id,x,y);}
     std::array<uint32_t,3> idleRandomFieldsForTesting(uint32_t id) const {
         const auto *o=findObject(id);
@@ -1697,7 +1697,7 @@ private:
     bool queueExplore(Object &object,float x,float y);
     void focusRmsStart();
     void applyPendingFoundation(Object &object);
-    bool startEmptyRmsOwner(int owner,std::string *err);
+    bool startEmptyOwner(int owner,std::string *err);
     bool rmsStartPlacementValid(int owner,int id,float x,float y) const;
     void recordStartupResources(const dat::Unit &unit,uint16_t owner);
     bool queueTacticalAttack(Object &actor,const Object &target);
