@@ -180,6 +180,46 @@ static void interruptedGarrisonVolleyChecks(swgb::Assets &assets) {
         check(game.projectilesLaunchedForTesting()==size_t(expected[change]),
               "A running volley uses the current crew without recalling bolts already airborne");
     }
+    enum class VolleyEvent { hold, boardWorker, unloadWorker, killTarget, replaceTarget };
+    for (auto event:{VolleyEvent::hold,VolleyEvent::boardWorker,VolleyEvent::unloadWorker,
+                     VolleyEvent::killTarget,VolleyEvent::replaceTarget}) {
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto host=game.spawnObjectForTesting(1,109,1,16,16);
+        const auto victim=game.spawnObjectForTesting(1,83,2,20,16);
+        const auto replacement=game.spawnObjectForTesting(1,83,2,20,16.2f);
+        const auto worker=game.spawnObjectForTesting(1,83,1,17,16);
+        board(game,worker,host);
+        for (int i=0;i<2;++i) board(game,game.spawnObjectForTesting(1,448,1,17,16),host);
+        const auto extra=game.spawnObjectForTesting(1,83,1,17,16);
+        for (auto id:{host,victim,replacement}) game.setAttackModeForTesting(id,3);
+        game.setDiplomacyForTesting(1,2,3);
+        game.setAmbientRandomForTesting(6000);
+        check(game.issueAttackForTesting(host,victim),"Command Center accepts the visible hostile worker");
+        std::vector<int> releases{11,22,32,43};
+        if (event==VolleyEvent::boardWorker) releases.push_back(54);
+        if (event==VolleyEvent::unloadWorker) releases={11,22,32};
+        if (event==VolleyEvent::killTarget) releases={11};
+        if (event==VolleyEvent::replaceTarget) releases={11,22,22,32};
+        const int lastTick=event==VolleyEvent::boardWorker ? 54 : 43;
+        for (int tick=1;tick<=lastTick;++tick) {
+            if (tick==22 && event==VolleyEvent::replaceTarget) game.seedLegacyRandomForTesting(6000);
+            game.update(.075f,{});
+            const size_t expected=std::upper_bound(releases.begin(),releases.end(),tick)-releases.begin();
+            check(game.projectilesLaunchedForTesting()==expected,"Garrison bursts follow the stock firing frames and crew slots");
+            if (tick==11) {
+                if (event==VolleyEvent::boardWorker) check(game.garrisonForTesting(extra,host),"Board during reload");
+                if (event==VolleyEvent::unloadWorker) check(game.ejectGarrisonedUnitForTesting(host,worker),"Unload during reload");
+                if (event==VolleyEvent::killTarget || event==VolleyEvent::replaceTarget)
+                    check(game.damageObjectForTesting(victim,10000),"Destroy the first target after release");
+            }
+            if (tick==16 && event==VolleyEvent::replaceTarget) {
+                check(!game.attackTargetForTesting(host),"The Command Center gave up its dead target");
+                check(game.issueAttackForTesting(host,replacement),"Resume the volley against another visible worker");
+            }
+            if (tick==22 && event==VolleyEvent::replaceTarget)
+                check(game.attackTargetForTesting(host)==replacement,"The resumed burst uses the new target");
+        }
+    }
     for (auto [id,damage]:{std::pair{79,6},std::pair{234,8},std::pair{235,10},std::pair{82,13}}) {
         for (bool lost:{false,true}) {
             swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
@@ -703,7 +743,7 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
                         auto &bolt=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,turret.projectileUnitId));
                         const auto savedAccuracy=bolt.accuracyPercent;
-                        bolt.accuracyPercent=100; // Exercise the admitted empty attack packet.
+                        bolt.accuracyPercent=100; // Keep impact independent of the orphaned bolt's accuracy roll.
                         const auto savedAttacks=turret.attacks;
                         duel.releaseBuildingVolleyForTesting(2,3);
                         check(duel.projectileCountForTesting()==1,"The turret launched before its attack changed");
@@ -713,13 +753,13 @@ static void combatModifierChecks(swgb::Assets &assets) {
                             for (auto &entry:turret.attacks)
                                 if (entry.amount>0) entry.amount+=2;
                         }
-                        const float impactDamage=killShooter?1.f:duel.objectAttackDamage(2,3);
+                        const float impactDamage=killShooter?6.f:duel.objectAttackDamage(2,3);
                         for (int tick=0;tick<80 && duel.projectileCountForTesting();++tick)
                             duel.update(.075f,{});
                         bolt.accuracyPercent=savedAccuracy;
                         turret.attacks=savedAttacks;
-                        check(impactDamage!=6.f && duel.objectHitPoints(3)==40.f-impactDamage,
-                              "Impact uses current attack values or the surviving bolt's own attack table");
+                        check((killShooter || impactDamage>6.f) && duel.objectHitPoints(3)==40.f-impactDamage,
+                              "Impact uses current attack values or the copied weapon after the turret dies");
                     }
                     {
                         auto opposing=scene;
@@ -738,9 +778,9 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         check(duel.projectileCountForTesting()==2 && duel.registeredProjectilesForTesting()==2,
                               "Both turrets have an admitted instant projectile");
                         duel.update(.075f,{});
-                        check(duel.objectHitPoints(2)==1 && duel.objectHitPoints(3)<=0 &&
+                        check(duel.objectHitPoints(2)<=0 && duel.objectHitPoints(3)<=0 &&
                               duel.projectileCountForTesting()==0 && duel.registeredProjectilesForTesting()==2,
-                              "The earlier owner hits first even when its projectile was created last");
+                              "Both lethal bolts arrive even when the earlier owner destroys the other turret first");
                         duel.update(.075f,{});
                         check(duel.registeredProjectilesForTesting()==2,
                               "The two spent projectiles remain registered while displaying their dying sprites");

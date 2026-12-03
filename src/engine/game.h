@@ -1358,8 +1358,6 @@ private:
         VolleyExit volleyExit = VolleyExit::None;
         std::optional<float> occupiedVolley; // Original instance +1b0 while occupied.
         int volleyFired = 0;
-        float volleyTimer = 0;
-        uint32_t volleyTargetId = 0;
         // Marching formation (group update 0x47e780): the group this unit
         // marches with, its steering speed and re-path throttle.
         // Last resource worked, so the worker can move on to the same kind

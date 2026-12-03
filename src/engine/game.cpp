@@ -14491,7 +14491,7 @@ void Game::finishAttack(Object &source, bool returnToPost) {
     source.pathIndex = 0;
     source.blockedTime = 0;
     source.state = State::Idle;
-    source.animTime = 0;
+    if (!usesStandingVolleySprite(*source.unit)) source.animTime=0.f;
     if (source.workInterruptedByThreat) {
         resumeInterruptedWork(source);
         return;
@@ -15599,8 +15599,8 @@ void Game::releaseVolley(Object &source,const Object *target,float x,float y) {
         burst = std::min(slots, available);
     }
     source.volleyFired = burst < available ? source.volleyFired + burst : 0;
-    if (source.volleyFired) source.volleyTimer = 0.05f;
-    source.volleyTargetId=target ? target->spawnId : 0;
+    // 55bf67 shortens the normal reload. Action 9 still waits for the next firing frame.
+    if (source.volleyFired) source.attackCooldown=.05f;
     if (target && ((first && source.unit->projectileUnitId>=0) || burst>(first?1:0)))
         queueAttackMarker(source,*target);
     for (int slot = first ? 1 : 0; slot < burst; ++slot)
@@ -16197,7 +16197,6 @@ bool Game::updateShelteredAttackTarget(Object &source, const Object &target, boo
     }
     source.attackLastSeenX = goal[0];
     source.attackLastSeenY = goal[1];
-    source.volleyFired = 0;
     source.moveGoalActive = false;
     if (!keepPrimary && isFriendlyPlayer(source.player, target.player)) {
         // 401cf9 tests the current alliance before the containment dispatch.
@@ -16291,16 +16290,6 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
 
 void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledScan) {
     source.attackCooldown = std::max(0.0f, source.attackCooldown - dt);
-    if (source.volleyFired > 0) {
-        source.volleyTimer -= dt;
-        const Object *volleyTarget = findObject(source.volleyTargetId);
-        if (source.attackGroundActive && !source.volleyTargetId) {
-            if (source.volleyTimer<=0) releaseVolley(source,nullptr,source.attackGroundX,source.attackGroundY);
-        } else if (!volleyTarget || !volleyTarget->active || !combatTargetVisible(source,*volleyTarget))
-            source.volleyFired = 0;
-        else if (source.volleyTimer <= 0)
-            releaseVolley(source,volleyTarget,volleyTarget->x,volleyTarget->y);
-    }
     source.attackRepathTime -= dt;
     if (!scheduledScan.has_value()) source.autoAcquireTime -= dt;
     if (source.attackGroundActive) {
@@ -16345,7 +16334,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,false);
         source.moveGoalActive=false;
-        source.volleyFired=0;
         // Original dead registered target event reselects; missing IDs follow the stop path below.
         acquireAutomaticTarget(source);
         if (!source.attackTargetId) {
@@ -16366,7 +16354,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             source.unit->speed>0 && source.unit->cls!=58 && !source.marchGroupId;
         const std::array<float,2> lastSeen{source.attackLastSeenX,source.attackLastSeenY};
         finishAttack(source,source.attackAutomatic && source.attackMode==AttackMode::Defensive);
-        source.volleyFired=0;
         if (pursue) approachLastAttackPoint(source,lastSeen);
         return;
     }
@@ -16384,7 +16371,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const int priority=source.attackOrderPriority;
         const bool attackCommandActive=source.attackCommandActive;
         finishAttack(source,false);
-        source.volleyFired=0;
         source.moveGoalActive=false;
         if (automatic || isFriendlyPlayer(source.player,target->player)) return;
         legacyRandomState_=genieRandomDraw(legacyRandomState_);
@@ -16422,7 +16408,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const float x=source.attackLastSeenX,y=source.attackLastSeenY;
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,returnToPost);
-        source.volleyFired=0;
         if (source.patrolActive && source.player > 0 && genieGenericTroopController(source.unit->cls)) {
             // 420930 looks for another visible enemy before reinstalling the saved leg (422090).
             legacyRandomState_ = genieRandomDraw(legacyRandomState_);
