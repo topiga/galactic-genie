@@ -17,6 +17,16 @@ static void combatModifierChecks(swgb::Assets &assets) {
         auto engagement=scene;
         engagement.players[0].diplomacy[2]=engagement.players[1].diplomacy[1]=3;
         {
+            check(duel.initScenario(engagement, &error), error.c_str());
+            const auto worker = duel.spawnObjectForTesting(1, 83, 2, 12.f, 12.f);
+            for (int prototype : {949, 1109, 1256}) {
+                const auto actor = duel.spawnObjectForTesting(1, prototype, 1, 10.f, 12.f);
+                check(actor && worker && !duel.canAttackTargetForTesting(actor, worker) &&
+                      !duel.issueAttackForTesting(actor, worker),
+                      "An attack graphic alone does not let a campaign character attack a worker");
+            }
+        }
+        {
             check(duel.initScenario(engagement,&error),error.c_str());
             const auto cannon=duel.spawnObjectForTesting(1,169,1,7.5f,7.5f);
             duel.setClassicHud(true);

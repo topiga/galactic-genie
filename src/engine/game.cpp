@@ -5834,8 +5834,12 @@ bool Game::canAimAtTarget(const Object &source,const Object &target) const {
     case 63:
     case 64:
         return true;
-    default:
+    case 5: case 6: case 7: case 8: case 10: case 11: case 13: case 15: case 18:
+    case 32: case 34: case 35: case 36: case 37: case 38: case 39: case 43: case 44:
+    case 47: case 49: case 50: case 51: case 52: case 53: case 56: case 58: case 60:
         return !aircraft;
+    default:
+        return false;
     }
 }
 
