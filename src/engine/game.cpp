@@ -18898,12 +18898,77 @@ void Game::executeEffect(const ScenarioEffect &effect) {
     case 25: {
         const int unitId = triggerField(effect.fields, 6);
         const int x = triggerField(effect.fields, 14), y = triggerField(effect.fields, 15);
-        const dat::Unit *unit = findUnit(civilizationForPlayer(sourcePlayer), unitId);
-        if (!unit || x < 0 || y < 0) {
+        const dat::Unit *unit = effectiveUnitForPlayer(sourcePlayer, findUnit(civilizationForPlayer(sourcePlayer), unitId));
+        if (!unit || x < 0 || y < 0 || sourcePlayer < 0 || uint32_t(sourcePlayer) > worldPlayerCount_) {
             log("could not create trigger object " + std::to_string(unitId));
             break;
         }
-        const float worldX = (float)y, worldY = (float)mapSize_ - x;
+        // The trigger stores original map axes. Center small footprints before testing each tile.
+        const auto centerOffset=[](float radius) { return radius==1.f || radius==2.f ? 0.f : .5f; };
+        const int ax=assets_.dat().footprintAxesSwapped ? 1 : 0, ay=1-ax;
+        const float halfX=unit->collisionSize[ax], halfY=unit->collisionSize[ay];
+        // Create Object searches nearby sites in map order. Place Foundation tests only the requested site.
+        static constexpr int offsets[][2]={
+            {0,0},{-1,0},{0,-1},{1,0},{0,1},{-1,-1},{1,-1},{-1,1},{1,1},
+            {-2,-1},{2,-1},{-2,0},{2,0},{-2,1},{2,1},{0,-2},{-1,-2},{1,-2},
+            {-2,-2},{2,-2},{0,2},{-1,2},{1,2},{-2,2},{2,2},
+        };
+        const auto canPlace=[&](float ox,float oy) {
+            GenieStartFootprint area;
+            if (!genieStartFootprint(ox,oy,halfX,halfY,mapSize_,mapSize_,area)) return false;
+            const auto &restrictions=assets_.dat().terrainRestrictions;
+            if (unit->terrainRestriction<0 || size_t(unit->terrainRestriction)>=restrictions.size()) return false;
+            const auto &pass=restrictions[unit->terrainRestriction].passableBuildableDmgMultiplier;
+            for (int tx=area.minX;tx<=area.maxX;++tx)
+                for (int ty=area.minY;ty<=area.maxY;++ty) {
+                    const int terrain=terrainAt(ty,mapSize_-1-tx);
+                    if (terrain<0 || size_t(terrain)>=pass.size() || !genieStartTerrainPassable(pass[terrain]))
+                        return false;
+                }
+            if (unit->type<dat::UT_Combatant || (halfX<=0 && halfY<=0)) return true;
+            const bool building=unit->type==dat::UT_Building && unit->cls!=34 && unit->cls!=36;
+            for (const Object &other:objects_) {
+                if (!other.unit || (!other.active && !other.retainsStaticObstruction()) ||
+                    other.hidden || other.garrisonedInId>=0) continue;
+                const auto &obstacle=*other.unit;
+                const auto pos=originalObjectPosition(other);
+                if (!genieStartRectanglesOverlap(ox,oy,halfX,halfY,pos[0],pos[1],
+                                                obstacle.collisionSize[ax],obstacle.collisionSize[ay])) continue;
+                if (unit->flyMode==1 && obstacle.flyMode==1) return false;
+                const int state=other.resourceDeathState ? other.resourceDeathState : (other.underConstruction ? 0 : 2);
+                GenieStartObstacle body;
+                body.id=obstacle.id;
+                body.type=obstacle.type;
+                body.unitClass=obstacle.cls;
+                body.owner=other.player;
+                body.state=state;
+                body.halfX=obstacle.collisionSize[ax];
+                body.halfY=obstacle.collisionSize[ay];
+                body.height=obstacle.collisionSize[2];
+                body.speed=obstacle.speed;
+                body.canBeBuiltOn=obstacle.canBeBuiltOn==1;
+                body.pendingBuilding=other.awaitingConstructionWork();
+                body.hasTile=pos[0]>=0 && pos[0]<mapSize_ && pos[1]>=0 && pos[1]<mapSize_;
+                if (body.hasTile) body.terrainId=terrainAt(int(pos[1]),mapSize_-1-int(pos[0]));
+                const bool allied=isFriendlyPlayer(sourcePlayer,other.player) && isFriendlyPlayer(other.player,sourcePlayer);
+                if (building ? genieStartCenterObstacle(body,sourcePlayer,allied,0) :
+                    (unit->collisionSize[2]>0 || unit->cls==27) && genieStartWorkerObstacle(body))
+                    return false;
+            }
+            return true;
+        };
+        float worldX=0,worldY=0;
+        bool found=false;
+        for (size_t i=0;i<(effect.type==11 ? std::size(offsets) : 1);++i) {
+            const float ox=float(x)+offsets[i][0]+centerOffset(halfX);
+            const float oy=float(y)+offsets[i][1]+centerOffset(halfY);
+            if (!canPlace(ox,oy)) continue;
+            worldX=oy;
+            worldY=float(mapSize_)-ox;
+            found=true;
+            break;
+        }
+        if (!found) break;
         Object *created = addObject(unit, sourcePlayer, worldX, worldY, -kPi * 0.5f, nextSpawnId_++);
         const uint32_t parentId = created ? created->spawnId : 0;
         if (created) {

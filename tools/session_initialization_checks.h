@@ -41,6 +41,33 @@ static void sessionInitializationChecks(swgb::Assets &assets) {
         object.unitId=uint16_t(unit);object.spawnId=id;object.player=1;object.state=2;
         object.x=x;object.y=y;scenario.units.push_back(object);
     };
+    // The trigger tests its centered tile and the west tile before placing to the north.
+    place(59,1,14,16);scenario.units.back().player=0;
+    place(59,2,15,16);scenario.units.back().player=0;
+    scenario.nextUnitId=3;
+    swgb::ScenarioTrigger create;
+    create.enabled=true;
+    const auto effect=[](int type,int unit,int x,int y) {
+        swgb::ScenarioEffect spawn;
+        spawn.type=type;
+        spawn.fields.assign(16,-1);
+        spawn.fields[6]=unit;
+        spawn.fields[7]=1;
+        spawn.fields[14]=x;
+        spawn.fields[15]=y;
+        return spawn;
+    };
+    create.effects={effect(11,307,14,15),effect(11,64,23,23),effect(25,70,14,16)};
+    scenario.triggers={create};
+    check(game.initScenario(scenario,&error),error.c_str());
+    game.update(.075f,{});
+    check(game.physicalPositionForTesting(3)==std::array<float,2>{14.5f,14.5f},
+          "Create Object tries nearby free positions in trigger order");
+    check(game.physicalPositionForTesting(4)==std::array<float,2>{23.f,23.5f},
+          "Create Object centers each building axis with its own collision extent");
+    check(game.objectUnitId(5)<0,"Place Foundation skips a blocked tile without searching nearby");
+    scenario.triggers.clear();
+    scenario.units.clear();
     place(shield,1,15,15);place(power,2,18,15);place(293,3,15,18);
     scenario.nextUnitId=4;
     check(game.initScenario(scenario,&error),error.c_str());
