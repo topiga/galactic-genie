@@ -10454,6 +10454,8 @@ void Game::updateGathering(Object &worker, float dt) {
         if (reachedHuntLeg || (worker.state==State::Gather && worker.workAttack.actionState==7)) inRange=true;
         if (worker.state==State::Gather && worker.targetX==resource->x && worker.targetY==resource->y)
             inRange=true;
+        // An intermediate pursuit leg requires real contact before using the melee attack.
+        if (worker.state==State::Walk && worker.pathIndex+1<worker.path.size()) inRange=false;
         // The melee child stops as soon as the worker and prey footprints touch.
         const bool touchingPrey=objectEdgeDistance(worker,*resource)==0.f;
         if (worker.state==State::Walk && touchingPrey) inRange=true;
