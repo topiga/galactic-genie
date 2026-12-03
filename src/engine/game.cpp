@@ -11210,6 +11210,16 @@ void Game::updateGarrisoning(int player) {
         const bool available = building && canGarrison(unit,*building) &&
             garrisonedCount(*building)<building->unit->garrisonCapacity;
         const bool inRange=available && withinInteractionRange(unit,*building,0.75f);
+        // 403750 credits a worker's current load before testing the destination's health.
+        if (inRange && isWorker(unit) && building->unit->type==dat::UT_Building &&
+            building->unit->cls!=9 && building->unit->cls!=10 && building->unit->id!=82 &&
+            unit.carriedAmount>0.f) {
+            if (unit.carriedResourceType>=15 && unit.carriedResourceType<=17) unit.carriedResourceType=0;
+            if (unit.carriedResourceType>=0 && unit.carriedResourceType<=3) {
+                unit.carriedAmount=std::round(unit.carriedAmount);
+                creditCarriedLoad(unit);
+            }
+        }
         // 403530 cancels a lost/full target on the next action update; 403843 tests health at arrival.
         const bool damaged=inRange && tooDamagedToBoard(*building);
         if (!available || damaged) {

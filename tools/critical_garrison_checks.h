@@ -60,6 +60,33 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         }
     }
 
+    for (int prototype : {109,82,79,236}) for (bool critical : {false,true}) {
+        swgb::Game game(assets);
+        const auto center=init(game);
+        const auto shelter=prototype==109 ? center : game.spawnObjectForTesting(1,prototype,1,29,25);
+        const auto worker=game.spawnObjectForTesting(1,83,1,23,20);
+        if (critical) {
+            const float hp=game.objectHitPoints(shelter);
+            check(game.damageObjectForTesting(shelter,hp-hp/5),"Damage the destination before a loaded worker arrives");
+        }
+        game.setResourceForTesting(1,1,20.f);
+        const float load=critical ? .5f : 3.8f;
+        check(game.setWorkerCargoForTesting(worker,1,load),"Give the incoming worker a fractional carbon load");
+        if (prototype==236) {
+            check(!game.garrisonForTesting(worker,shelter) && game.objectCarriedAmount(worker)==load && game.resource(1,1)==20.f,
+                  "The anti-air turret has no garrison slots and takes no cargo");
+            continue;
+        }
+        check(game.garrisonForTesting(worker,shelter),"Send a worker carrying carbon to shelter");
+        for (int i=0;i<800 && game.objectTaskReferencesForTesting(shelter);++i)game.update(.05f,{});
+        check((game.garrisonContainerForTesting(worker)==int32_t(shelter))!=critical,"Only a healthy shelter admits the worker");
+        if (prototype==109) {
+            check(game.resource(1,1)==20.f+std::round(load) && game.objectCarriedAmount(worker)==0.f,"The Command Center credits the rounded load even on a refused boarding");
+        } else {
+            check(game.resource(1,1)==20.f && game.objectCarriedAmount(worker)==load,"Fortresses and towers leave the worker's cargo on board");
+        }
+    }
+
     enum class Rally { None, Self, Ground, Missing, Tree, Shelter };
     for (bool emergency : {false,true}) for (auto rally : {
              Rally::None,Rally::Self,Rally::Ground,Rally::Missing,Rally::Tree,Rally::Shelter}) {
