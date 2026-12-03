@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+static void workerRaidFlightChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr int troops[]{448,452,460,454,315,462,1556,1560};
+    for (int civ=1;civ<=8;++civ) for (int role : {156,222}) for (bool release : {false,true}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=100;
+        for (int p=0;p<2;++p) {
+            auto &owner=scene.players[p];
+            owner.active=owner.human=true;
+            owner.civilization=scene.civilizations[p]=civ;
+            owner.diplomacy.fill(3);
+            owner.diplomacy[p+1]=0;
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto worker=game.spawnObjectForTesting(civ,role,1,20,20);
+        const auto neighbor=game.spawnObjectForTesting(civ,83,1,20,22);
+        const auto site=game.spawnObjectForTesting(0,69,0,20,18.9f);
+        const auto otherSite=game.spawnObjectForTesting(0,69,0,20,22.9f);
+        const auto center=game.spawnObjectForTesting(civ,109,1,26,25);
+        const auto first=game.spawnObjectForTesting(civ,troops[civ-1],2,17.1f,20);
+        const auto second=game.spawnObjectForTesting(civ,troops[civ-1],2,20,17);
+        check(worker && neighbor && site && otherSite && center && first && second,
+              "Create two stock workers, a shelter, and two enemy troopers");
+        for (auto object : {first,second,center}) game.setAttackModeForTesting(object,3);
+        check(game.issueGatherForTesting(worker,site) && game.issueGatherForTesting(neighbor,otherSite),
+              "Give both workers ordinary gathering orders");
+        for (int i=0;i<180 && (game.objectCarriedAmount(worker)<.08f || game.objectCarriedAmount(neighbor)<.08f);++i)
+            game.update(.025f,{});
+        check(game.objectCarriedAmount(worker)>=.08f && game.objectCarriedAmount(neighbor)>=.08f,
+              "Both workers collect resources before the raid");
+        const auto start=game.objectPosition(worker);
+        const float initialHP=game.objectHitPoints(worker);
+        const auto waitForFlight=[&] {
+            for (int i=0;i<160 && game.pointMovementStatusForTesting(worker)<0;++i) game.update(.025f,{});
+            check(game.pointMovementStatusForTesting(worker)>=0 && !game.attackTargetForTesting(worker) &&
+                  !game.objectGatheringTarget(worker,site) && game.objectGatheringTarget(neighbor,otherSite) &&
+                  !game.garrisonedCount(center),"Only the struck worker abandons the gathering order and flees");
+        };
+        check(game.issueAttackForTesting(first,worker),"Order the first enemy trooper to fire");
+        waitForFlight();
+        check(game.objectHitPoints(worker)<initialHP && game.projectilesLaunchedForTesting()==1 &&
+              game.pointMovementDestinationForTesting(worker)[0]>start[0]+1.f,
+              "A stock projectile wounds the worker and sends it away from the shooter");
+        check(game.moveObjectForTesting(first,10.5f,20),"Pull the first trooper back without changing its target");
+        if (release)
+            check(game.issuePointMoveForTesting(first,8,20),"Release the worker as the first trooper's attack target");
+        for (int i=0;i<230 && !game.objectGatheringTarget(worker,site);++i) game.update(.025f,{});
+        check(game.objectGatheringTarget(worker,site) && game.objectPosition(worker)[0]>start[0]+1.f &&
+              game.projectilesLaunchedForTesting()==1 &&
+              game.attackTargetForTesting(first)==(release ? 0 : worker),
+              "The fleeing worker returns to the same job before the second trooper fires");
+        const auto before=game.objectPosition(worker);
+        check(game.moveObjectForTesting(second,before[0],before[1]-2.f) &&
+              game.issueAttackForTesting(second,worker),
+              "The other trooper fires from a different bearing");
+        const float firstHP=game.objectHitPoints(worker);
+        waitForFlight();
+        check(game.objectHitPoints(worker)<firstHP && game.projectilesLaunchedForTesting()==2,
+              "The second stock projectile wounds the worker");
+        const auto position=game.objectPosition(worker);
+        const auto latest=game.objectPosition(second);
+        float dx=position[0]-latest[0],dy=position[1]-latest[1];
+        if (!release) {
+            const auto prior=game.objectPosition(first);
+            dx+=position[0]-prior[0];
+            dy+=position[1]-prior[1];
+        }
+        const float factor=1.6f/std::hypot(dx,dy);
+        const auto goal=game.pointMovementDestinationForTesting(worker);
+        check(std::hypot(goal[0]-position[0]-factor*dx,goal[1]-position[1]-factor*dy)<.08f,
+              "The worker flees away from all remembered shooters unless an order released the earlier one");
+        check(game.issuePointMoveForTesting(first,7,24) && game.issuePointMoveForTesting(second,14,9),
+              "End the raid by moving both troopers away");
+        const float remaining=game.objectResourceAmount(site);
+        for (int i=0;i<350 && game.objectResourceAmount(site)==remaining;++i) game.update(.025f,{});
+        check(game.objectGatheringTarget(worker,site) && game.objectResourceAmount(site)<remaining &&
+              game.objectGatheringTarget(neighbor,otherSite) && !game.garrisonedCount(center),
+              "The worker resumes extraction at its original site and its neighbor continues working");
+    }
+    std::puts("PASS: human worker flight uses retained stock soldier attackers across all civilizations");
+}

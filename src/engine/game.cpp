@@ -23346,8 +23346,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
         }
-        if(!o.escapeThreats.empty()) {
-            fleeFromThreats(o,o.escapeThreats);
+        if (!o.escapeThreats.empty()) {
+            // 41dac0 sums remembered attackers after the worker records this hit.
+            fleeFromThreats(o,o.reportedWorkerAttackers);
             o.escapeThreats.clear();
             return false;
         }
