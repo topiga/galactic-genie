@@ -24,6 +24,7 @@ inline bool geniePointPathSpacingArrival(bool resolvedTarget,bool pathData,
 
 struct GenieTacticalMovementAction {
     bool present=false;
+    bool taskRetained=true;
     uint8_t state=3,priority=0;
     float destinationX=0,destinationY=0,range=0;
     uint16_t lastNotification=0;

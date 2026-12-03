@@ -14985,6 +14985,9 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.volleyExit=Object::VolleyExit::None;
         auto &move = source.tacticalMovement;
         move.present=true;
+        // 5582c0 snapshots both action lists before the failed attack installs this task.
+        // Once the attack is removed, only a running production action keeps task 610.
+        move.taskRetained=!source.productionQueue.empty();
         move.state=13;
         move.destinationX=source.attackLastSeenX;
         move.destinationY=source.attackLastSeenY;
@@ -21410,7 +21413,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                 } else if (scheduledScan.has_value()) {
                     const bool canScan = actorIdle && !o.attackGroundActive;
-                    scheduledScan = o.idleAcquisition.advance(delta, canScan && !o.conversionTargetId);
+                    if (o.volleyExit!=Object::VolleyExit::None) {
+                        // A failed attack requests a lookup before installing the last-seen point move.
+                        scheduledScan=true;
+                        o.idleAcquisition.elapsed=o.productionQueue.empty()?o.idleAcquisition.elapsed+delta:0;
+                    } else if (o.attackTargetId && usesStandingVolleySprite(*o.unit)) {
+                        scheduledScan=false;
+                        o.idleAcquisition.elapsed=0;
+                    } else scheduledScan = o.idleAcquisition.advance(delta, canScan && !o.conversionTargetId);
                     if (*scheduledScan && player>0 && o.unit->cls==50) {
                         // 5b53a0 first queries sight for either owner. Each 419ee0
                         // query restores its first CRT draw as the new seed.

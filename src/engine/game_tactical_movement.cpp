@@ -25,7 +25,7 @@ bool Game::issueTacticalMove(Object &object,const TacticalCommandQueue::Order &o
 
 void Game::installPointMoveAction(Object &object,float x,float y,float range,uint8_t priority) {
     auto &action=object.tacticalMovement;
-    action.present=true;action.state=3;action.priority=priority;
+    action.present=true;action.taskRetained=true;action.state=3;action.priority=priority;
     action.destinationX=x;action.destinationY=y;action.range=range;
     object.pointMovement.begin(x,y);
     object.moveAnchorX=x;object.moveAnchorY=y;
@@ -75,7 +75,7 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
             return distance<=action.range?2:1;
         return 0;
     },[&](int notification) {
-        if (notification==505) object.pendingMovementFailure=true;
+        if (notification==505 && action.taskRetained) object.pendingMovementFailure=true;
     });
     if(action.state!=4) {
         object.path.clear();object.pathIndex=0;object.moveGoalActive=false;

@@ -645,10 +645,25 @@ static void combatModifierChecks(swgb::Assets &assets) {
     check(firstRoll>16383 && firstRoll<32767 && firstBurst &&
           game.projectilesLaunchedForTesting()==shots+2 && game.legacyRandomForTesting()==expected,
           "The first and remaining garrison bursts each release a secondary bolt immediately");
-    {
+    for (bool training : {false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=96;
+        scene.map.tiles.resize(96*96);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=2;
+        scene.civilizations.fill(1);
+        for (int i=0;i<2;++i) {
+            scene.players[i].active=true;
+            scene.players[i].human=true;
+            scene.players[i].civilization=1;
+        }
+        swgb::ScenarioUnit base;
+        base.unitId=109; base.spawnId=1; base.player=1; base.state=2;
+        base.x=80; base.y=16;
+        scene.units.push_back(base);
         swgb::Game duel(assets);
-        check(duel.init(27,96,&error,1,1),error.c_str());
-        const auto center = duel.spawnObjectForTesting(1,109,1,16,16);
+        check(duel.initScenario(scene,&error),error.c_str());
+        const auto center=base.spawnId;
         const auto scout = duel.spawnObjectForTesting(1,550,2,23.5f,19.f);
         duel.spawnObjectForTesting(1,70,1,23.5f,20.f);
         duel.setDiplomacyForTesting(1,2,3);
@@ -663,10 +678,15 @@ static void combatModifierChecks(swgb::Assets &assets) {
         bool heldHiddenTarget=false, failedMovement=false;
         for (int tick=0; tick<30; ++tick) {
             const auto selected=duel.selectedActorOwnerForTesting();
+            if (training && selected==1 && !duel.productionQueueSizeForTesting(center))
+                check(duel.queueUnitForTesting(center,83),"Keep the command center producing during the lost-target retry");
             duel.update(.075f,{});
             heldHiddenTarget |= duel.attackTargetForTesting(center)==scout;
             if (duel.tacticalMovementStateForTesting(center)==13) {
                 failedMovement=true;
+                const auto lookup=duel.idleClockForTesting(center);
+                check(training ? lookup[0]==0 : lookup[0]>0 && lookup[0]<lookup[1],
+                      "The owner retains elapsed search time when it clears the failed point task");
                 check(selected==1,"The Command Center retries its lost target on its owner's selected turn");
                 check(duel.attackTargetForTesting(center)==0,
                       "The failed pursuit replaces the building's attack action");
