@@ -572,6 +572,18 @@ static void localObjectApproachChecks() {
                   {42.4329185f,27.4925079f},{42.4329185f,29.4925079f}},
               "The animal compares interior travel costs after storing each ray endpoint");
     }
+    {
+        const LocalPathPoint start{42.5246429f,31.8497677f},goal{40.5246429f,28.8497677f};
+        const LocalPathRect target{goal[0],goal[1],goal[0],goal[1]};
+        const LocalPathRect terrain{40,26,42,28};
+        const std::vector<LocalPathRect> faces{terrain,{40.247261f,28.4825268f,41.247261f,29.4825268f},
+                                               {39.0334473f,29.5913277f,40.0334473f,30.5913277f}};
+        const auto route=localObjectApproachPath(start,goal,{38.5f,26.5f,44.5f,33.5f},.5f,
+                                                faces,target,.5f,{terrain});
+        check(route.partial && !route.exhausted && route.path.size()==4 &&
+              route.path.back()==LocalPathPoint{goal[0]-1.f,goal[1]},
+              "Clipping the blocked last segment of a wildlife route preserves its partial result");
+    }
     const auto blocked = localObjectApproachPath({5,5}, {6,6}, {0,0,10,10}, .2f,
                                                   {{4,4,7,7}}, {5.9f,5.9f,6.1f,6.1f});
     check(blocked.exhausted && blocked.path.empty(), "A fully covered escape ring exhausts the search");

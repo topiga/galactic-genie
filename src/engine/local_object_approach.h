@@ -121,7 +121,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (const auto *box=localPointRangeObstacle(goal,moverRadius,bounds))
             exteriorTarget.bounds=*box;
     }
-    bool returnedToStart=false;
+    LocalGoalExit goalExit=LocalGoalExit::Complete;
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
         if (exits.empty()) {
@@ -134,11 +134,12 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         // A capped search between disconnected hulls keeps the nearest visited waypoint.
         const bool otherTargetHull=window && !pointTarget && destination && origin!=destination;
         const auto *best=interior.partial ? &interior.path.back() : (blockedWaypoint || otherTargetHull) ? &start : nullptr;
-        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,window,goalInsideObject,&returnedToStart);
-        if (returnedToStart) return {{},false,false,true};
+        auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,window,goalInsideObject,&goalExit);
+        if (goalExit==LocalGoalExit::ReturnedToStart) return {{},false,false,true};
         if (route.empty()) return interior;
         const auto end=route.back();
-        if (end!=goal && !exteriorTarget.reached(end,moverRadius)) {
+        if ((pointTarget && goalExit==LocalGoalExit::Trimmed) ||
+            (end!=goal && !exteriorTarget.reached(end,moverRadius))) {
             // 4abded drops a partial chain that made no progress toward the requested waypoint.
             const auto distanceSquared=[&](LocalPathPoint p) {
                 const float dx=p[0]-goal[0],dy=p[1]-goal[1];
@@ -174,15 +175,17 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         // A blocked regional waypoint still belongs to the tracked object's movement child.
         const bool blockedObjectWaypoint=buriedApproach && !pointTarget;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},blockedObjectWaypoint ? &target : reachableTarget,
-                                       nullptr,goalExits,blockedObjectWaypoint ? window : nullptr,goalInsideObject,&returnedToStart);
+                                       nullptr,goalExits,blockedObjectWaypoint ? window : nullptr,goalInsideObject,&goalExit);
         if (window && window->clipped) return {};
-        if (returnedToStart) return {{},false,false,true};
+        if (goalExit==LocalGoalExit::ReturnedToStart) return {{},false,false,true};
         // 4ab7f3 also tests the direct segment from the last exterior vertex.
         if (reachableTarget && route.size()>2 && route.back()==goal &&
             clear(route[route.size()-3],goal))
             route.erase(route.end()-2);
         // A clipped entry must advance toward the blocked waypoint unless it reached the target.
-        if (buriedApproach && !route.empty() && route.back()!=goal && !target.reached(route.back(),moverRadius)) {
+        const bool clippedPoint=pointTarget && goalExit==LocalGoalExit::Trimmed;
+        if (clippedPoint || (buriedApproach && !route.empty() && route.back()!=goal &&
+                            !target.reached(route.back(),moverRadius))) {
             const auto distanceToGoal=[&](LocalPathPoint p) {
                 const float dx=p[0]-goal[0],dy=p[1]-goal[1];
                 return dx*dx+dy*dy;
@@ -191,8 +194,9 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         }
         // A regional waypoint outside its tracked object may be inside the
         // obstacle's clearance margin. A route ending short reports status 2.
-        const bool partial=!pointTarget && !coversGoal(targetBounds) && !route.empty() &&
-            route.back()!=goal && !target.reached(route.back(),moverRadius);
+        const bool partial=clippedPoint ||
+            (!pointTarget && !coversGoal(targetBounds) && !route.empty() &&
+             route.back()!=goal && !target.reached(route.back(),moverRadius));
         return {std::move(route),false,partial};
     }
     auto reverse=localExteriorSearch(goal,start,moverRadius,bounds,polygons,goalExits);

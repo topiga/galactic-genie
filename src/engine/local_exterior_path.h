@@ -79,12 +79,14 @@ struct LocalSearchWindow {
     bool clipped=false;
 };
 
+enum class LocalGoalExit { Complete, Trimmed, ReturnedToStart };
+
 inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, LocalPathPoint goal,
         float moverRadius, const std::vector<LocalPathRect> &bounds,
         const std::vector<local_exterior::Polygon> &polygons,
         const std::vector<std::vector<LocalPathPoint>> &exits={}, const LocalRangeTarget *target=nullptr,
         const LocalPathPoint *bestPartial=nullptr, const std::vector<std::vector<LocalPathPoint>> &goalExits={},
-        LocalSearchWindow *window=nullptr, bool validateGoalExit=false, bool *returnedToStart=nullptr) {
+        LocalSearchWindow *window=nullptr, bool validateGoalExit=false, LocalGoalExit *goalExit=nullptr) {
     using namespace local_exterior;
     struct Node { Point pos; int polygon, vertex, parent; float walked; };
     struct Candidate {
@@ -180,10 +182,11 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
                 if (validateGoalExit && path.size()>1 && path.back()==goal &&
                     !clearSegment(path[path.size()-2],goal,bounds,moverRadius*.5f)) {
                     path.pop_back();
+                    if (goalExit) *goalExit=LocalGoalExit::Trimmed;
                     // 4abd4a rejects a clipped exit whose endpoint is the mover's original position.
                     const auto end=path.back();
                     if (std::abs(end[0]-start[0])<1e-7f && std::abs(end[1]-start[1])<1e-7f) {
-                        if (returnedToStart) *returnedToStart=true;
+                        if (goalExit) *goalExit=LocalGoalExit::ReturnedToStart;
                         return {};
                     }
                 }
