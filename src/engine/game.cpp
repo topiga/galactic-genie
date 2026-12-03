@@ -21916,6 +21916,29 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         killObject(source,false,!pendingDead);
     };
+    const auto updateRecovery = [&](Object &o) {
+        if (!o.active || o.hitPoints < 1.f || o.hitPoints >= o.maxHitPoints) return;
+        const auto recover = [&](float period) {
+            if (period <= 0 || o.hitPoints >= o.maxHitPoints) return;
+            const double elapsed = double(o.recoveryTime) + dt;
+            o.recoveryTime = float(elapsed);
+            if (elapsed < period) return;
+            while (o.recoveryTime >= period && o.hitPoints < o.maxHitPoints) {
+                o.recoveryTime -= period;
+                o.hitPoints = std::min(o.maxHitPoints,o.hitPoints+1.f);
+            }
+        };
+        // Original 0x55a760 runs both branches in order, sharing the retained timer.
+        if (o.unit->heroMode) recover(2.f);
+        constexpr std::array<int,8> masterCopies = {115,125,136,134,89,140,643,645};
+        constexpr std::array<int,16> masterHeroes = {
+            1077,1085,1082,1084,1080,725,728,731,747,753,761,770,778,784,806,792};
+        const bool master =
+            std::find(masterCopies.begin(),masterCopies.end(),o.unit->copyId) != masterCopies.end() ||
+            std::find(masterHeroes.begin(),masterHeroes.end(),o.unit->id) != masterHeroes.end();
+        if (master) recover(playerAttribute(o.player,49));
+        else if (o.unit->trait & 0x20) recover(playerAttribute(o.player,96));
+    };
     const auto updateObject = [&](size_t index) {
         Object &o = objects_[index];
         if (o.player!=player) return false;
@@ -22270,24 +22293,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.dyingSoundPlayed = true;
             rebuildAdjacency();
         }
-        const auto recover = [&](float period) {
-            if (period <= 0 || o.hitPoints < 1.f || o.hitPoints >= o.maxHitPoints) return;
-            o.recoveryTime += dt;
-            while (o.recoveryTime >= period && o.hitPoints < o.maxHitPoints) {
-                o.recoveryTime -= period;
-                o.hitPoints = std::min(o.maxHitPoints,o.hitPoints+1.f);
-            }
-        };
-        // Original 0x55a760 runs both branches in order, sharing the retained timer.
-        if (o.unit->heroMode) recover(2.f);
-        constexpr std::array<int,8> masterCopies = {115,125,136,134,89,140,643,645};
-        constexpr std::array<int,16> masterHeroes = {
-            1077,1085,1082,1084,1080,725,728,731,747,753,761,770,778,784,806,792};
-        const bool master =
-            std::find(masterCopies.begin(),masterCopies.end(),o.unit->copyId) != masterCopies.end() ||
-            std::find(masterHeroes.begin(),masterHeroes.end(),o.unit->id) != masterHeroes.end();
-        if (master) recover(playerAttribute(o.player,49));
-        else if (o.unit->trait & 0x20) recover(playerAttribute(o.player,96));
         if (!tacticalAtStart && !gatherAtStart) updateAnimation(o);
         // Task 101 installs the new phase after the worker's previous sprite advances.
         if (o.pendingBuildGraphic >= 0) {
@@ -22525,11 +22530,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         const auto before=std::array{objects_[index].x,objects_[index].y};
+        const Object &actor=objects_[index];
+        const bool creatableTurn=actor.player==player && !actor.pendingSleep && !actor.buildingFrozen &&
+            (actor.unit->type==dat::UT_Creatable || actor.unit->type==dat::UT_Building);
         const bool finalize = updateObject(index);
         if (returnHolocron) {
             finishHolocronReturn(index);
             returnHolocron=false;
         }
+        // 55a760 runs recovery after the base action, including on movement retirement.
+        if (creatableTurn && !finalize) updateRecovery(objects_[index]);
         updateProjectileContactBody(index);
         if (!auxiliary) {
             auto &o=objects_[index];

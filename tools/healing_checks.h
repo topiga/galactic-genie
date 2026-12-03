@@ -428,6 +428,21 @@ static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     heroes.update(.25f,{});
     check(heroes.objectHitPoints(hero)==before+1.f && heroes.objectHitPoints(royal)==royalBefore,
           "Hero flag grants one HP per two seconds; special units without flag do not regenerate");
+    const auto waiting=heroes.spawnObjectForTesting(1,252,1,16.5f,10.5f);
+    check(waiting && heroes.damageObjectForTesting(waiting,10.f),"Wound a hero before a short tactical move");
+    const float waitingHP=heroes.objectHitPoints(waiting);
+    check(heroes.queueTacticalMoveForTesting(waiting,16.5f,10.5f,1.f),"Queue an already-reached movement order");
+    for (int tick=0;tick<8;++tick) heroes.update(.25f,{});
+    check(heroes.tacticalMovementStateForTesting(waiting)==-1 && heroes.objectHitPoints(waiting)==waitingHP+1.f,
+          "The hero recovers on schedule across movement completion and retirement");
+    const auto boundary=heroes.spawnObjectForTesting(1,252,1,18.5f,10.5f);
+    check(boundary && heroes.damageObjectForTesting(boundary,10.f),"Wound a hero just below a recovery threshold");
+    const float boundaryHP=heroes.objectHitPoints(boundary);
+    heroes.update(std::nextafter(2.f,0.f),{});
+    heroes.update(0x1p-24f,{});
+    check(heroes.objectHitPoints(boundary)==boundaryHP,"The original tests elapsed time before rounding it to float");
+    heroes.update(.075f,{});
+    check(heroes.objectHitPoints(boundary)==boundaryHP+1.f,"The next actor update pays the retained recovery pulse");
     const auto capped=heroes.spawnObjectForTesting(1,252,1,14.5f,10.5f);
     const float cap=heroes.objectHitPoints(capped);
     heroes.damageObjectForTesting(capped,1);
