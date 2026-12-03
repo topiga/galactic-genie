@@ -7326,7 +7326,7 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
             const dat::Task *task =
                 gatherTask(o, *visualUnit);
             if (o.resourcePreparationState == 12 && visualUnit->attackGraphic >= 0) {
-                gid = visualUnit->attackGraphic;
+                gid = o.lastGatherClass==4 && o.workAttack.actionState!=7 ? visualUnit->standingGraphic[0] : visualUnit->attackGraphic;
             } else if (o.resourcePreparationState == kPostFellingMovePending && task && task->actionType == 110) {
                 gid = visualUnit->standingGraphic[0];
             } else if (task) {
@@ -9977,6 +9977,72 @@ void Game::continueFelledTreeApproach(Object &worker, const Object &tree, float 
     }
 }
 
+void Game::enterHuntFiringState(Object &worker,const dat::Unit &hunter,const Object &prey) {
+    if (worker.workAttack.actionState==4) {
+        worker.targetX=prey.x;
+        worker.targetY=prey.y;
+    }
+    setTaskReference(worker.gatherPursuitReference,0);
+    worker.path.clear();
+    worker.moveGoalActive=false;
+    worker.state=State::Gather;
+    worker.workAttack.actionState=worker.attackCooldown>0.f ? 6 : 7;
+    worker.attackShotPending=worker.workAttack.actionState==7;
+    resetObjectGraphicAnimation(worker,worker.attackShotPending ? hunter.attackGraphic : hunter.standingGraphic[0]);
+}
+
+void Game::updateRangedHunt(Object &worker,const UnitPrototype &role,Object &animal) {
+    const auto &hunter=role.unit;
+    if (worker.resourcePreparationState!=12) {
+        worker.resourcePreparationState=12;
+        worker.workAttack.actionState=4;
+        setGatherChildTarget(worker,animal.spawnId);
+    }
+    const float range=applyAttributeEffects(hunter.maxRange,12,role.commands);
+    const bool targetMoved=std::abs(animal.x-worker.targetX)>.5f || std::abs(animal.y-worker.targetY)>.5f;
+    if (worker.workAttack.actionState==6 && targetMoved && objectEdgeDistance(worker,animal)>range) {
+        worker.workAttack.actionState=4;
+        return;
+    }
+    if (worker.workAttack.actionState==4 && objectEdgeDistance(worker,animal)>range) {
+        if (worker.state!=State::Walk || worker.pathGoalId!=animal.spawnId) {
+            worker.workAttack.actionState=4;
+            setTaskReference(worker.gatherPursuitReference,animal.spawnId);
+            // The child predicts a clear first step before a peer's subsequent callback.
+            if (beginTargetApproach(worker,animal,range)) worker.regionStepAdmitted=true;
+        }
+        return;
+    }
+    if (worker.state!=State::Gather || worker.workAttack.actionState==4) {
+        enterHuntFiringState(worker,hunter,animal);
+        return;
+    }
+    if (worker.workAttack.actionState==6) {
+        if (worker.attackCooldown<=0.f) enterHuntFiringState(worker,hunter,animal);
+        return;
+    }
+    const auto *graphic=assets_.dat().graphic(hunter.attackGraphic);
+    if (!graphic) return;
+    if (worker.attackShotPending && worker.animTime>=hunter.frameDelay*graphic->frameDuration) {
+        Object shooter;
+        shooter.unit=&hunter;
+        shooter.privateJobPrototype=worker.privateJobPrototype;
+        shooter.player=worker.player;
+        shooter.spawnId=worker.spawnId;
+        shooter.x=worker.x;
+        shooter.y=worker.y;
+        shooter.heightAboveGround=worker.heightAboveGround;
+        worker.facing=shooter.facing=std::atan2(animal.y-worker.y,animal.x-worker.x);
+        releaseVolley(shooter,&animal,animal.x,animal.y);
+        worker.attackShotPending=false;
+        worker.attackCooldown=std::max(0.f,applyAttributeEffects(hunter.reloadTime,10,role.commands)-worker.animTime);
+    }
+    if (!worker.attackShotPending && worker.animTime>=graphic->frameCount*graphic->frameDuration) {
+        worker.workAttack.actionState=6;
+        resetObjectGraphicAnimation(worker,hunter.standingGraphic[0]);
+    }
+}
+
 void Game::updateGathering(Object &worker, float dt) {
     if (worker.resourcePreparationState==kGatherDeliveryFailed || worker.resourcePreparationState==kGatherDeliveryDelay)
         return;
@@ -10254,6 +10320,10 @@ void Game::updateGathering(Object &worker, float dt) {
     worker.lastGatherY = resource->y;
     const bool slaughteredLivestock = resource->unit->cls == 1 && resource->resourceDeathState >= 2 &&
         resource->hitPoints <= 0.f;
+    if (resource->unit->cls==4 && resource->resourceDeathState>=2 && worker.resourcePreparationState==12) {
+        finishAttackChild();
+        return;
+    }
     if (slaughteredLivestock && worker.resourcePreparationState == 12 &&
         worker.gatherChildReference == resource->spawnId) {
         finishAttackChild();
@@ -10274,6 +10344,11 @@ void Game::updateGathering(Object &worker, float dt) {
         if (worker.state==State::Walk && worker.pathGoalId==resource->spawnId) return;
         worker.retainedRegionGoals.clear();
         worker.resourcePreparationState=4;
+    }
+    if (task && task->actionType==110 && resource->unit->cls==4 && isLiveAnimal(*resource) &&
+        gatherer->projectileUnitId>=0 && role.unit.maxRange>0.f) {
+        updateRangedHunt(worker,role,*resource);
+        return;
     }
     const bool ownedLivestock = task && task->actionType == 110 && resource->unit->cls == 1 &&
         worker.player == resource->player && isLiveAnimal(*resource);
@@ -10382,7 +10457,8 @@ void Game::updateGathering(Object &worker, float dt) {
         }
     }
     if (!inRange) {
-        const bool livestockCarcass = slaughteredLivestock || resource->carcassClass == 1;
+        const bool livestockCarcass = slaughteredLivestock || resource->carcassClass == 1 ||
+            (resource->unit->cls==4 && resource->resourceDeathState>=2);
         if (livestockCarcass && worker.resourcePreparationState == kPostFellingMovePending)
             worker.resourcePreparationState = 4;
         else if (!ownedLivestock && !(livestockCarcass && worker.resourcePreparationState == 4))
@@ -14732,6 +14808,17 @@ bool Game::updateProjectile(size_t index,float dt) {
         bolt.x=shot.x;
         bolt.y=shot.y;
         source=&bolt;
+    }
+    // A worker carries the hunter master as its job while its base object remains a civilian.
+    if (source->gatherTargetId && source->resourcePreparationState==12 && source->lastGatherClass==4) {
+        if (const auto *hunter=gathererUnit(*source)) {
+            bolt.unit=&workerRolePrototype(*source,*hunter).unit;
+            bolt.privateJobPrototype=source->privateJobPrototype;
+            bolt.player=source->player;
+            bolt.x=source->x;
+            bolt.y=source->y;
+            source=&bolt;
+        }
     }
     applyContactDamage(*source,shot.sourceId,step==ProjectileStep::ObjectContact?target:nullptr,shot.x,shot.y,strength);
     return false;
@@ -21631,12 +21718,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
         const bool exploring = o.state == State::Walk && o.explorationChild.present;
         const bool attackPursuit=o.resourcePreparationState==12 && o.workAttack.actionState==4;
-        const auto *livestock=o.state==State::Walk &&
+        const auto *pursuedAnimal=o.state==State::Walk &&
             (attackPursuit || o.resourcePreparationState==4 || o.resourcePreparationState==kLivestockRepathPending) &&
             o.gatherTargetId && o.pathGoalId==o.gatherTargetId ? findObject(o.gatherTargetId) : nullptr;
-        if (livestock && (livestock->unit->cls!=1 || livestock->player!=o.player || !isLiveAnimal(*livestock)))
-            livestock=nullptr;
-        if ((livestock || o.resourcePreparationState==kCarcassRegionApproach ||
+        if (pursuedAnimal) {
+            const bool hunted=attackPursuit && pursuedAnimal->unit->cls==4;
+            const bool herded=pursuedAnimal->unit->cls==1 && pursuedAnimal->player==o.player;
+            if ((!hunted && !herded) || !isLiveAnimal(*pursuedAnimal)) pursuedAnimal=nullptr;
+        }
+        if ((pursuedAnimal || o.resourcePreparationState==kCarcassRegionApproach ||
              isGatherTravelPhase(o.resourcePreparationState) || o.resourcePreparationState==Object::LostTargetMove) &&
             o.pathCreatedAt==gameTime_) return false;
         const bool gatherWalk=o.state==State::Walk &&
@@ -21648,7 +21738,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool predatorPursuit=o.player==0 && o.unit->cls==5 && o.attackAutomatic &&
             o.attackChildReference && o.state==State::Walk;
         if (predatorPursuit && o.pathCreatedAt==gameTime_) return false;
-        const bool finished = updateMovement(o,livestock!=nullptr || neutralPursuit);
+        const bool finished = updateMovement(o,pursuedAnimal!=nullptr || neutralPursuit);
         if (predatorPursuit) {
             const Object *target=findObject(o.attackChildReference);
             if (target) {
@@ -21689,15 +21779,21 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (gatherWalk && o.state==State::Idle && !o.path.empty() && o.pathIndex==o.path.size())
             o.retainedGatherGraphic=walkingGraphic;
-        if (livestock) {
+        if (pursuedAnimal && pursuedAnimal->unit->cls==4) {
+            if (objectEdgeDistance(o,*pursuedAnimal)<=o.pathGoalClearance) {
+                if (const auto *hunter=gathererUnit(o)) enterHuntFiringState(o,*hunter,*pursuedAnimal);
+            } else if (std::abs(o.targetX-pursuedAnimal->x)>.5f || std::abs(o.targetY-pursuedAnimal->y)>.5f) {
+                if (beginTargetApproach(o,*pursuedAnimal,o.pathGoalClearance)) o.regionStepAdmitted=true;
+            }
+        } else if (pursuedAnimal) {
             if (o.resourcePreparationState==kLivestockRepathPending) {
                 if (o.pathGoalClearance==0.f) o.resourcePreparationState=12;
-                if (!beginLivestockApproach(o,*livestock,o.pathGoalClearance)) o.resourcePreparationState=0;
-            } else if (std::abs(o.targetX-livestock->x)>.5f || std::abs(o.targetY-livestock->y)>.5f) {
+                if (!beginLivestockApproach(o,*pursuedAnimal,o.pathGoalClearance)) o.resourcePreparationState=0;
+            } else if (std::abs(o.targetX-pursuedAnimal->x)>.5f || std::abs(o.targetY-pursuedAnimal->y)>.5f) {
                 // 40875b requests a new snapshot after moving; the next update still integrates the old leg.
                 o.resourcePreparationState=kLivestockRepathPending;
             } else if (!attackPursuit && o.resourcePreparationState!=kGatherFailedMove &&
-                       o.regionRetryAt<0.f && objectEdgeDistance(o,*livestock)<=o.pathGoalClearance) {
+                       o.regionRetryAt<0.f && objectEdgeDistance(o,*pursuedAnimal)<=o.pathGoalClearance) {
                 o.state=State::Idle;
                 o.path.clear();
                 o.moveGoalActive=false;

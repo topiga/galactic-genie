@@ -1855,6 +1855,8 @@ private:
         Object &worker,
         const Object &completedBuilding);
     void continueFelledTreeApproach(Object &worker, const Object &tree, float dt);
+    void enterHuntFiringState(Object &worker,const dat::Unit &hunter,const Object &prey);
+    void updateRangedHunt(Object &worker,const UnitPrototype &role,Object &animal);
     void updateGathering(Object &worker, float dt);
     bool isFriendlyPlayer(int sourcePlayer,
                           int targetPlayer) const;

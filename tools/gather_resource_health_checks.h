@@ -13,6 +13,22 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     std::string error;
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,83,1,16.5f,12.5f);
+        const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,18.5f);
+        check(hunter && prey && game.issueGatherForTesting(hunter,prey),"Assign a hunter to a live Eopie");
+        for (int tick=0;tick<200 && !game.projectilesLaunchedForTesting();++tick) game.update(.075f,{});
+        const float gap=game.objectPosition(prey)[1]-game.objectPosition(hunter)[1];
+        check(game.projectilesLaunchedForTesting()==1 && gap>3.f && gap<=3.5f &&
+              game.objectHitPoints(prey)==5.f,"The worker fires from its hunter master's range before the bolt hits");
+        for (int tick=0;tick<20 && game.objectHitPoints(prey)==5.f;++tick) game.update(.075f,{});
+        check(game.objectHitPoints(prey)>0.f && game.objectHitPoints(prey)<5.f,
+              "The hunter's projectile damages the live animal");
+        for (int tick=0;tick<300 && game.objectCarriedAmount(hunter)<=0.f;++tick) game.update(.075f,{});
+        check(game.projectilesLaunchedForTesting()>=2 && game.resourceDeathStateForTesting(prey)==5 &&
+              game.objectCarriedAmount(hunter)>0.f,"After shooting, the worker approaches and harvests the same animal");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,17.5f);
         const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
         check(hunter && prey && game.damageObjectForTesting(prey,5.f,hunter),"A hunter kills an Eopie");
