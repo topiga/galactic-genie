@@ -139,6 +139,25 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::hypot(stopped[0]-19.7439766f,stopped[1]-84.9343109f)<.00002f,
               "Contact on the outgoing segment stops the cutter at the corner");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,32.f-x);
+        };
+        const auto stump=place(0,350,15.5f,16.5f), helper=place(1,83,15.5f,15.75f);
+        check(game.issueGatherForTesting(helper,stump),"Fell the tree for a returning cutter");
+        for (int tick=0;tick<800 && !game.objectFelled(stump);++tick) game.update(.075f,{});
+        check(game.objectFelled(stump) && game.stopUnitForTesting(helper) &&
+              game.moveObjectForTesting(helper,5.f,5.f),"Clear the worker who felled the tree");
+        place(1,83,16.212158f,16.430529f);
+        const auto cutter=place(1,83,16.785065f,15.510645f);
+        game.setWorkerCargoForTesting(cutter,1,3.3f);
+        check(game.issueGatherForTesting(cutter,stump),"Return to the stump around another worker");
+        for (int tick=0;tick<12;++tick) game.update(.075f,{});
+        const auto pos=game.objectPosition(cutter);
+        check(std::abs(32.f-pos[1]-16.20792f)<.002f && std::abs(pos[0]-15.82621f)<.002f,
+              "The cutter takes the clear step toward the stump after the tangent hits its corner");
+    }
     for (float homeX : {8.f, 17.f, 0.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");

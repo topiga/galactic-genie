@@ -20631,6 +20631,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool nextHitsTarget=!incomingCornerClear && gatherGoal && o.pathGoalClearance==0.f && (dist>step || correctedGatherCorner) &&
                     hitsGatherTarget() &&
                     !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
+                if (nextHitsTarget && gatherGoal->felled && gatherGoal->unit->cls==31 &&
+                    o.pathIndex+1<o.path.size() && !markExplorePoint && !snapExplorePoint) {
+                    // When a tangent hits the stump, try the remaining direct leg before reporting contact.
+                    const LocalPathPoint center{gatherGoal->x,gatherGoal->y};
+                    const auto direction=GenieGroundMotion::normalized(center[0]-prediction[0],center[1]-prediction[1]);
+                    const LocalPathPoint end{prediction[0]+direction[0]*step,prediction[1]+direction[1]*step};
+                    const LocalPathPoint half{o.unit->collisionSize[0]+gatherGoal->unit->collisionSize[0],
+                                              o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]};
+                    if (!footprintEntry(prediction,end,center,half)) {
+                        o.pathIndex=o.path.size()-1;
+                        o.explorationWaypointSnap=false;
+                        return false;
+                    }
+                }
                 const auto gatherDistance=[&] {
                     if (rangedGatherLeg && groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0])
                         return resourceEdgeDistance(groundStep->position[0]-(mapSize_-gatherGoal->y),groundStep->position[1]-gatherGoal->x,
