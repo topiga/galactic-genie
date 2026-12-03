@@ -1194,7 +1194,7 @@ private:
         };
         std::optional<TradeRoute> trade;
         uint32_t holocronTargetId = 0;
-        enum class HolocronPhase { Approach, Ready, Retry };
+        enum class HolocronPhase { Approach, Ready, Retry, Rejected };
         HolocronPhase holocronPhase = HolocronPhase::Approach;
         float holocronRetry = 0.f;
         std::vector<uint32_t> pendingConversionThreats;

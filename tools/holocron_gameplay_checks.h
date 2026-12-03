@@ -98,6 +98,58 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         check(!game.objectActive(relic) && game.objectUnitId(source)==hero[1],
               "Campaign pickups use the original carrier mapping even when it returns the same master");
     }
+    for (const bool scripted : {false,true}) for (const int targetMaster : {83,109,50}) {
+        auto setup=scene;
+        swgb::ScenarioUnit carrier;
+        carrier.spawnId=1; carrier.unitId=741; carrier.player=1; carrier.state=2;
+        carrier.x=16.5f; carrier.y=16.5f;
+        auto target=carrier;
+        target.spawnId=2; target.unitId=targetMaster; target.y=21.5f;
+        setup.units={carrier,target}; setup.nextUnitId=3;
+        if (scripted) {
+            swgb::ScenarioEffect order;
+            order.type=12; order.fields.assign(6,-1); order.fields[5]=2; order.selectedUnitIds={1};
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true; trigger.effects={order};
+            setup.triggers={trigger};
+        }
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(setup,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto start=game.objectPosition(1);
+        const auto standing=game.objectGraphicForTesting(1);
+        check(game.issuePointMoveForTesting(1,start[0]-5,start[1]),"Give the carrier an order to replace");
+        if (scripted) game.update(0.f,{});
+        else rightClick(game,1,2);
+        const auto afterOrder=game.objectPosition(1);
+        for (int i=0;i<80;++i) game.update(.1f,{});
+        check(game.objectPosition(1)==afterOrder && std::hypot(afterOrder[0]-start[0],afterOrder[1]-start[1])<.2f &&
+              game.objectTaskReferencesForTesting(2)==0,"A rejected return cancels the previous move and releases the target");
+        check(game.objectUnitId(1)==741 && game.objectGraphicForTesting(1)==standing &&
+              !game.objectCountForTesting(0,285),"The campaign hero stays in its carrier form with the holocron");
+        const auto temple=game.spawnObjectForTesting(1,104,1,23.5f,20.5f);
+        rightClick(game,1,temple);
+        for (int i=0;i<240 && game.objectUnitId(1)==741;++i) game.update(.1f,{});
+        check(game.objectUnitId(1)==1085 && game.garrisonedCount(temple)==1 && game.resource(1,7)==1,
+              "The same campaign hero can subsequently deposit the holocron at the Temple");
+    }
+    {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto hero=game.spawnObjectForTesting(1,741,1,16.5f,16.5f);
+        const auto knight=game.spawnObjectForTesting(1,36,1,16.5f,18.5f);
+        const auto worker=game.spawnObjectForTesting(1,83,1,21.5f,17.5f);
+        const auto heroStart=game.objectPosition(hero),knightStart=game.objectPosition(knight);
+        check(game.selectObjectsForTesting({hero,knight}) && game.lookAtObject(worker),"Select both kinds of carrier");
+        swgb::InputState click;
+        click.screenW=960;click.screenH=544;click.commandPressed=true;
+        check(game.objectScreenPosition(worker,960,544,click.pointerX,click.pointerY),"Locate the friendly worker");
+        game.update(.125f,click);
+        for(int i=0;i<80;++i) game.update(.1f,{});
+        check(game.objectPosition(hero)==heroStart && game.objectPosition(knight)!=knightStart,
+              "The hero's rejected return leaves the ordinary knight free to move");
+    }
     for (const int held : {9,10}) {
         auto setup=scene;
         swgb::ScenarioUnit temple;

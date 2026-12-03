@@ -45,24 +45,32 @@ bool Game::changeHolocronUnit(Object &source,int unitId) {
 const dat::Task *Game::holocronTask(const Object &source,const Object &target) const {
     if (!source.active || source.hidden || source.garrisonedInId>=0 ||
         !target.active || target.hidden || target.resourceDeathState>=7) return nullptr;
-    const bool pickup=target.unit->cls==28;
-    if (!pickup && target.unit->id!=104) return nullptr;
     const int id=source.unit->id;
-    const int next=pickup ? holocronCarrierUnitId(id) : holocronUnladenUnitId(id);
-    if (!findUnit(civilizationForPlayer(source.player),next) || size_t(id)>=assets_.dat().unitHeaders.size()) return nullptr;
-    const auto &tasks=assets_.dat().unitHeaders[size_t(id)].tasks;
-    for (const auto &task:tasks)
-        if (task.actionType==(pickup ? 132 : 136) && (task.unitId<0 || task.unitId==target.unit->id) &&
-            (task.classId<0 || task.classId==target.unit->cls)) return &task;
+    if (size_t(id)>=assets_.dat().unitHeaders.size()) return nullptr;
+    for (const auto &task:assets_.dat().unitHeaders[size_t(id)].tasks) {
+        const bool pickup=task.actionType==132 && target.unit->cls==28;
+        if (!pickup && task.actionType!=136) continue;
+        // 5b9757 tests a live target's combat level and the task's targeting flag
+        // before matching the destination master. Campaign return rows enable this pass.
+        const bool generalReturn=task.actionType==136 && task.enableTargeting &&
+            target.unit->combatLevel>0 && target.resourceDeathState<3;
+        if (!generalReturn && ((task.unitId>=0 && task.unitId!=target.unit->id) ||
+            (task.classId>=0 && task.classId!=target.unit->cls))) continue;
+        const int next=pickup ? holocronCarrierUnitId(id) : holocronUnladenUnitId(id);
+        if (findUnit(civilizationForPlayer(source.player),next)) return &task;
+    }
     return nullptr;
 }
 
 const dat::Task *Game::holocronOrderTask(const Object &source,const Object &target) const {
-    if (target.unit->id==104 && target.player>0) {
+    const auto *task=holocronTask(source,target);
+    if (!task || &source==&target) return nullptr;
+    if (task->actionType==136 && target.unit->id!=104 && canContextGarrison(source,target)) return nullptr;
+    if (task->actionType==136 && target.player>0) {
         if (source.player==target.player && target.underConstruction) return nullptr;
         if (!isFriendlyPlayer(source.player,target.player) || !isFriendlyPlayer(target.player,source.player)) return nullptr;
     }
-    return holocronTask(source,target);
+    return task;
 }
 
 void Game::beginHolocronApproach(Object &source,const Object &target,float range) {
@@ -77,7 +85,11 @@ bool Game::issueHolocronOrder(Object &source,Object &target) {
     if (!task) return false;
     stopUnit(source);
     setTaskReference(source.holocronTargetId,target.spawnId);
-    beginHolocronApproach(source,target,task->workRange);
+    // 56dabe puts non-Temple returns directly into state 13 without a movement child.
+    if (task->actionType==136 && target.unit->id!=104)
+        source.holocronPhase=Object::HolocronPhase::Rejected;
+    else
+        beginHolocronApproach(source,target,task->workRange);
     return true;
 }
 
@@ -90,6 +102,9 @@ bool Game::updateHolocronAction(Object &source,float dt,uint8_t childState) {
     }
     using Phase=Object::HolocronPhase;
     switch (source.holocronPhase) {
+    case Phase::Rejected:
+        stopUnit(source);
+        break;
     case Phase::Approach:
         if (!source.tacticalMovement.present) {
             // 56ec4e consumes the holocron on the next action update after child success.

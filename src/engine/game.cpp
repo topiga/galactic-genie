@@ -13367,6 +13367,24 @@ void Game::executeContextCommand(const ContextCommand &command) {
         auto *object=id?findObject(id):nullptr;
         return object && object->active?object:nullptr;
     };
+    Object *friendly = live(command.friendly);
+    if (friendly && friendly->unit->id!=104) {
+        // A rejected campaign hero return still replaces that actor's previous order.
+        // The rest of the selection keeps its own context orders.
+        Object *rejected=nullptr;
+        selected.erase(std::remove_if(selected.begin(),selected.end(),[&](Object *unit) {
+            const auto *task=holocronOrderTask(*unit,*friendly);
+            if (!task || task->actionType!=136) return false;
+            issueHolocronOrder(*unit,*friendly);
+            if (!rejected) rejected=unit;
+            return true;
+        }),selected.end());
+        if (selected.empty()) {
+            playUnitAcknowledgement(*rejected,false);
+            flashCommandTarget(*friendly);
+            return;
+        }
+    }
     Object *resource = live(command.resource);
     if (resource) {
         Object *acknowledgement = nullptr;
@@ -13388,7 +13406,6 @@ void Game::executeContextCommand(const ContextCommand &command) {
             return;
         }
     }
-    Object *friendly = live(command.friendly);
     if (friendly) {
         Object *trader=nullptr;
         for (auto *unit:selected)
