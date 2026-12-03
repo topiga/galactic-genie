@@ -165,3 +165,117 @@ static void airAttackApproachChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: original aircraft approach, first firing update and flight reversal on retarget");
 }
+
+static void airDestroyedTargetChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=100;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &player=scene.players[i];
+        player.active=player.human=true;
+        player.civilization=1;
+        player.diplomacy.fill(3);
+        player.diplomacy[i+1]=0;
+    }
+    swgb::ScenarioEffect order;
+    order.type=12;
+    order.fields.assign(23,-1);
+    order.fields[4]=1;
+    order.fields[5]=101;
+    order.selectedUnitIds={100};
+    swgb::ScenarioTrigger trigger;
+    trigger.enabled=true;
+    trigger.effects={order};
+    scene.triggers={trigger};
+    struct Flight {
+        int aircraft,target;
+        float dx,dy;
+        int death,resume,stop;
+        float atDeath,atStop;
+        unsigned launched;
+        bool human=true;
+        int stance=0;
+        bool moving=false;
+        bool ownerPass=false;
+        bool authoredPoint=false;
+    };
+    // Update numbers and displacements measured from original Action 9 at 75 ms.
+    constexpr Flight flights[]{
+        {733,109,0,-7,1,4,52,0.f,5.5125f,0},
+        {733,109,0,-7,2,4,52,0.f,5.5125f,0},
+        {733,109,0,-7,7,10,53,.5625f,5.5125f,0},
+        {733,109,7,0,7,10,53,.5625f,5.5125f,0},
+        {733,109,0,-4,8,11,28,.5625f,2.5875f,0},
+        {773,109,0,-4,4,7,10,0.f,.63f,1},
+        {733,83,0,-7,7,10,53,.5625f,5.5125f,0},
+        {733,83,4.5f,0,6,8,36,.3375f,3.5973f,0,true,0,true},
+        {733,83,0,-7,7,0,7,.45f,.45f,0,true,0,false,true},
+        {733,109,0,-7,7,10,53,.5625f,5.5125f,0,true,0,false,false,true},
+        {733,109,0,-7,7,0,7,.5625f,.5625f,0,false},
+        {733,109,0,-7,7,0,7,.5625f,.5625f,0,true,1},
+        {733,109,0,-7,7,0,7,.5625f,.5625f,0,true,2},
+        {733,109,0,-7,7,0,7,.5625f,.5625f,0,true,3},
+    };
+    swgb::Game game(assets);
+    std::string error;
+    for (const auto &flight:flights) {
+        scene.players[0].human=flight.human;
+        scene.triggers[0].effects[0].fields[14]=flight.authoredPoint?12:-1;
+        scene.triggers[0].effects[0].fields[15]=flight.authoredPoint?31:-1;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto aircraft=game.spawnObjectForTesting(1,flight.aircraft,1,20,20);
+        const auto target=game.spawnObjectForTesting(1,flight.target,2,20+flight.dx,20+flight.dy);
+        const auto spotter=game.spawnObjectForTesting(1,83,1,20+flight.dx,20+flight.dy);
+        for (auto id:{aircraft,target,spotter}) game.setAttackModeForTesting(id,3);
+        constexpr int ownersWithGaia=3;
+        constexpr int updatesUntilTrigger=1000/75+1;
+        const int standardDeathOwner=(updatesUntilTrigger+flight.death-1)%ownersWithGaia;
+        if (flight.target==83 && ((standardDeathOwner==1)!=flight.ownerPass))
+            game.update(.15f,{});
+        for (int tick=0;tick<20 && !game.attackTargetForTesting(aircraft);++tick) game.update(.075f,{});
+        check(game.attackTargetForTesting(aircraft)==target,"Task Object orders the aircraft to attack the visible target");
+        game.setAttackModeForTesting(aircraft,flight.stance);
+        const auto origin=game.objectPosition(aircraft);
+        std::array<float,2> lossPosition{},stopPosition{};
+        for (int tick=1;tick<=flight.stop+5;++tick) {
+            if (flight.moving && (tick==2 || tick==4))
+                check(game.moveObjectForTesting(target,25,tick==2 ? 20.5f : 20.625f),
+                      "Move the live target far enough to request a fresh flight leg");
+            if (tick==flight.death) {
+                if (flight.target==83)
+                    check((game.selectedActorOwnerForTesting()==1)==flight.ownerPass,
+                          "Destroy the mobile target immediately before the intended owner pass");
+                game.setLocalPlayerForTesting(2);
+                check(game.selectObjectForTesting(target) && game.destroyLastSelectedForTesting(),
+                      "Destroy the aircraft's targeted object before the aircraft update");
+                game.setLocalPlayerForTesting(1);
+            }
+            game.update(.075f,{});
+            const auto position=game.objectPosition(aircraft);
+            if (tick==flight.death) {
+                lossPosition=position;
+                check(!game.attackTargetForTesting(aircraft) &&
+                      std::abs(std::hypot(position[0]-origin[0],position[1]-origin[1])-flight.atDeath)<.001f,
+                      "Target destruction consumes the already-admitted flight step and clears the target");
+            }
+            if (flight.resume && tick>flight.death && tick<flight.resume)
+                check(position==lossPosition,"The coordinate child sets up its route before displacing");
+            if (tick==flight.resume)
+                check(position!=lossPosition,"The aircraft resumes flight on the original coordinate-child update");
+            if (tick==flight.stop) {
+                stopPosition=position;
+                check(std::abs(std::hypot(position[0]-origin[0],position[1]-origin[1])-flight.atStop)<.001f,
+                      "Flight stops at the original weapon range from the coordinate, or at the death step");
+            }
+            if (tick>flight.stop)
+                check(position==stopPosition,"Aircraft holds position after completing the lost-target order");
+            if (tick>=flight.death)
+                check(game.projectilesLaunchedForTesting()==flight.launched,
+                      "Target death cancels a pending shot and preserves any already-released payload");
+        }
+    }
+    std::puts("PASS: original human aircraft coordinate pursuit after target death, cancelled shot and stance controls");
+}

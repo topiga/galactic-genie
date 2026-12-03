@@ -2348,6 +2348,7 @@ void Game::queueHuntAttackerRelease(Object &prey, uint32_t attackerId) {
 
 void Game::setAttackTarget(Object &source, uint32_t target) {
     Object *oldTarget = nullptr;
+    if (!target || source.attackTargetId != target) source.airAttackStep=Object::AirAttackStep::Move;
     if (source.attackTargetId != target) {
         source.attackRecovery=target ? Object::AttackRecovery::Starting : Object::AttackRecovery::None;
         if (!target) {
@@ -2367,7 +2368,6 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         source.attackPursuit={};
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
         source.attackChildRefresh=false;
-        source.airAttackStep=Object::AirAttackStep::Move;
     }
     setTaskReference(source.attackTargetId,target);
     if (oldTarget) queueHuntAttackerRelease(*oldTarget,source.spawnId);
@@ -14415,7 +14415,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.attackRecovery=usesStandingAttackSprite(source) && previousGraphic!=source.unit->standingGraphic[0]
         ? Object::AttackRecovery::StartingNewSprite : Object::AttackRecovery::Starting;
     source.attackLastSeenX=target.x;source.attackLastSeenY=target.y;
-    source.attackOrderPoint={target.x,target.y};
+    source.attackOrderPoint=std::array<float,2>{target.x,target.y};
     source.attackGroundActive = false;
     source.attackShotPending = false;
     source.attackRepathTime = 0;
@@ -16378,21 +16378,48 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     }
 
     Object *target = findObject(source.attackTargetId);
+    const bool attackingAircraft=(source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source);
+    // The owner controller discards a dead mobile target on its admitted pass.
+    // Stationary buildings reach the attack action's own coordinate fallback.
+    const bool useAirPointChild=attackingAircraft && target && (target->unit->type==dat::UT_Building ||
+        (!source.attackOrderPoint && actorOwnerSchedule_.selected!=uint32_t(source.player)));
     if (target && (!target->active || target->resourceDeathState>2) &&
-        target->unit->type!=dat::UT_Building && !(target->unit->cls==31 && source.unit->cls==36)) {
+        (useAirPointChild || target->unit->type!=dat::UT_Building) &&
+        !(target->unit->cls==31 && source.unit->cls==36)) {
         if (finishPredatorAttackOnCasualty(source)) return;
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
+        const auto previousState=source.state;
+        const auto previousAirStep=source.airAttackStep;
+        const auto lastSeen=std::array<float,2>{source.attackLastSeenX,source.attackLastSeenY};
         finishAttack(source,false);
         source.moveGoalActive=false;
         // Original dead registered target event reselects; missing IDs follow the stop path below.
-        acquireAutomaticTarget(source);
+        if (!useAirPointChild) acquireAutomaticTarget(source);
         if (!source.attackTargetId) {
-            // 41943b resumes an ordinary attack at its stored order point if no replacement is found.
-            if (source.player>0 && source.unit->speed>0 && genieGenericTroopController(source.unit->cls) &&
-                !source.patrolActive && !source.guardTargetId && !source.followTargetId && !source.marchGroupId)
-                approachLastAttackPoint(source,source.attackOrderPoint);
-            else if (returnToPost)
+            const bool independent=source.player>0 && source.unit->speed>0 &&
+                genieGenericTroopController(source.unit->cls) && !source.patrolActive &&
+                !source.guardTargetId && !source.followTargetId && !source.marchGroupId;
+            if (useAirPointChild) {
+                // Action 9 (401c43) installs a coordinate child for the aggressive human actor.
+                if (independent && players_[size_t(source.player-1)].human &&
+                    source.attackMode==AttackMode::Aggressive) {
+                    source.pointMovement.begin(lastSeen[0],lastSeen[1]);
+                    using AirStep=Object::AirAttackStep;
+                    switch (previousAirStep) {
+                    case AirStep::Turn: source.airAttackStep=AirStep::PointPlanAndTurn; break;
+                    case AirStep::Wait: source.airAttackStep=AirStep::PointPlanAndWait; break;
+                    default: source.airAttackStep=AirStep::PointPlan; break;
+                    }
+                    source.state=previousState;
+                } else if (returnToPost) {
+                    finishAttack(source,true);
+                }
+            } else if (independent && source.attackOrderPoint) {
+                // 41943b resumes an ordinary attack at its stored order point if no replacement is found.
+                approachLastAttackPoint(source,*source.attackOrderPoint);
+            } else if (returnToPost) {
                 finishAttack(source,true);
+            }
         }
         return;
     }
@@ -16417,7 +16444,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.unit->type==dat::UT_Creatable && source.unit->speed>0 && genieGenericTroopController(source.unit->cls)) {
         // 507/600 clears idle fire. Computer Attack (700) searches before retrying its stored point.
         const bool automatic=source.attackAutomatic;
-        const auto goal=source.attackOrderPoint;
+        const auto goal=source.attackOrderPoint.value_or(
+            std::array<float,2>{source.attackLastSeenX,source.attackLastSeenY});
         const int priority=source.attackOrderPriority;
         const bool attackCommandActive=source.attackCommandActive;
         finishAttack(source,false);
@@ -16523,7 +16551,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         return;
     }
-    const bool attackingAircraft=(source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source);
     if (source.attackRecovery==Object::AttackRecovery::Firing) {
         // Action 9 stays in the firing state until the sprite finishes or
         // reload expires. A movement-driven sprite does not cycle while hovering.
@@ -19304,7 +19331,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, int64_t triggerElaps
     }
 }
 
-void Game::taskScenarioObject(Object &actor, Object &target) {
+void Game::taskScenarioObject(Object &actor, Object &target, std::optional<std::array<float,2>> orderPoint) {
     // Effect 12 calls the ordinary task selector separately on each actor (5f36bc).
     if (&actor==&target || actor.hidden || actor.garrisonedInId>=0 || actor.unit->type==dat::UT_Projectile) return;
     if (assignBuilder(actor,target)) return;
@@ -19315,6 +19342,10 @@ void Game::taskScenarioObject(Object &actor, Object &target) {
     if (issueHealCommand(actor,target) || issueDropOffCommand(actor,target) || issueRepairCommand(actor,target)) return;
     if (isEnemy(actor,target,true) || hasFriendlyAttackTask(actor,target)) {
         issueAttackPacket({&actor},target);
+        // Task Object stores the authored point independently. With no point,
+        // Action 9 owns aircraft continuation after the target is destroyed.
+        if (actor.attackTargetId==target.spawnId && (actor.unit->cls==43 || actor.unit->cls==48) && isAirUnit(actor))
+            actor.attackOrderPoint=orderPoint;
         return;
     }
     if (actor.unit->speed>0) approachTaskObject(actor,target);
@@ -19485,21 +19516,23 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         break;
     }
     case 12: {
+        const int x = triggerField(effect.fields, 14), y = triggerField(effect.fields, 15);
+        std::optional<std::array<float,2>> point;
+        if (x >= 0 && y >= 0) point=std::array<float,2>{float(y),float(mapSize_)-x};
         const int locationObject = triggerField(effect.fields, 5);
         Object *target = locationObject >= 0 ? findObject((uint32_t)locationObject) : nullptr;
         if (target && target->active) {
-            for (auto *actor : effectTargets(effect)) taskScenarioObject(*actor,*target);
+            for (auto *actor : effectTargets(effect)) taskScenarioObject(*actor,*target,point);
             break;
         }
-        const int x = triggerField(effect.fields, 14), y = triggerField(effect.fields, 15);
-        if (x >= 0 && y >= 0) {
+        if (point) {
             auto targets = effectTargets(effect);
             for (Object *object : targets) {
                 if (object->hidden || object->unit->speed <= 0) continue;
                 clearUnitCommandOrder(*object);
                 if (isWorker(*object)) clearConstructionAssignment(*object);
             }
-            issueGroupMove(std::move(targets), (float)y, (float)mapSize_-x);
+            issueGroupMove(std::move(targets),(*point)[0],(*point)[1]);
         }
         break;
     }
@@ -23492,24 +23525,68 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         updateUnitCommandOrder(o, dt);
         updateHealing(o, dt);
         updateConversion(o, dt);
+        using AirStep=Object::AirAttackStep;
+        const auto turnAircraft=[&] {
+            const auto &waypoint=o.path[o.pathIndex];
+            o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
+        };
         bool advancedAirAttack=false;
         bool finishedAirMove=false;
-        // The aircraft movement child sets its heading before displacing.
-        // On following updates Action 9 reads range after that displacement.
-        if (o.attackChildReference && o.pathGoalId==o.attackChildReference &&
-            (o.unit->cls==43 || o.unit->cls==48) && isAirUnit(o) && o.state==State::Walk &&
-            o.pathIndex<o.path.size()) {
-            const auto *target=findObject(o.attackChildReference);
-            if (target && target->active && target->garrisonedInId<0) {
-                advancedAirAttack=true;
-                if (o.airAttackStep==Object::AirAttackStep::Move) {
-                    finishedAirMove=updateMovement(o);
+        if (o.airAttackStep>=AirStep::PointPlan && !o.pointMovement.present)
+            o.airAttackStep=AirStep::Move;
+        if (o.airAttackStep>=AirStep::PointPlan) {
+            const auto &point=o.pointMovement;
+            const float range=std::max(.01f,modifiedUnitAttribute(o,12,o.unit->maxRange));
+            const auto inPointRange=[&] {
+                return geniePointFootprintDistance(float(mapSize_)-o.y,o.x,
+                    float(mapSize_)-point.destinationY,point.destinationX,
+                    o.unit->collisionSize[1],o.unit->collisionSize[0])<=range;
+            };
+            const auto finishPoint=[&] {
+                o.airAttackStep=AirStep::Move;
+                o.pointMovement.complete();
+                o.moveGoalActive=false;
+                o.path.clear();
+                o.pathIndex=0;
+                o.state=State::Idle;
+            };
+            if (o.airAttackStep<=AirStep::PointPlanAndWait) {
+                o.moveAnchorX=point.destinationX;
+                o.moveAnchorY=point.destinationY;
+                if (inPointRange() || !issueMove(o,point.destinationX,point.destinationY)) {
+                    finishPoint();
                 } else {
-                    if (o.airAttackStep==Object::AirAttackStep::Turn) {
-                        const auto &waypoint=o.path[o.pathIndex];
-                        o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
-                    }
-                    o.airAttackStep=Object::AirAttackStep::Move;
+                    o.moveGoalActive=true;
+                    // If the previous route was still setting up, perform that step
+                    // while the fresh coordinate route is being installed.
+                    if (o.airAttackStep==AirStep::PointPlanAndTurn) turnAircraft();
+                    o.airAttackStep=o.airAttackStep==AirStep::PointPlan ? AirStep::PointTurn : AirStep::PointMove;
+                }
+            } else if (o.airAttackStep==AirStep::PointTurn) {
+                if (o.pathIndex<o.path.size()) turnAircraft();
+                o.airAttackStep=AirStep::PointMove;
+            } else {
+                // Child 1 tests range from the full step, using the point in place of a footprint.
+                updateMovement(o);
+                if (inPointRange() || point.status!=GenieMovementStatus::Active) finishPoint();
+            }
+            advancedAirAttack=true;
+        } else if (o.attackChildReference && o.pathGoalId==o.attackChildReference &&
+                   (o.unit->cls==43 || o.unit->cls==48) && isAirUnit(o) && o.state==State::Walk &&
+                   o.pathIndex<o.path.size()) {
+            // The aircraft movement child sets its heading before displacing.
+            // Action 9 tests its target after the child integrates the old leg,
+            // including the last step when the target dies.
+            const auto *target=findObject(o.attackChildReference);
+            const bool ownerDropsTarget=target && !target->active && target->unit->type!=dat::UT_Building &&
+                !o.attackOrderPoint && actorOwnerSchedule_.selected==uint32_t(o.player);
+            if (target && target->garrisonedInId<0 && !ownerDropsTarget) {
+                advancedAirAttack=true;
+                if (o.airAttackStep==AirStep::Move) {
+                    finishedAirMove=updateMovement(o);
+                } else if (target->active) {
+                    if (o.airAttackStep==AirStep::Turn) turnAircraft();
+                    o.airAttackStep=AirStep::Move;
                 }
             }
         }
@@ -23526,7 +23603,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.active) return false;
         if (advancedAirAttack) return finishedAirMove;
-        if (o.airAttackStep!=Object::AirAttackStep::Move && o.attackChildReference &&
+        if (o.airAttackStep>=AirStep::PointPlan) return false;
+        if (o.airAttackStep!=AirStep::Move && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathCreatedAt==gameTime_) return false;
         if (preparingHerd || followingHerd || tacticalAtStart || o.holocronTargetId) return false;
         if (o.explorationChild.present && o.explorationRetryWait>0.f) {

@@ -1141,7 +1141,7 @@ private:
         uint32_t attackTargetId = 0;
         uint32_t rememberedAttackId=0;
         float attackLastSeenX=0,attackLastSeenY=0;
-        std::array<float,2> attackOrderPoint{};
+        std::optional<std::array<float,2>> attackOrderPoint;
         uint32_t moveGroupId = 0;
         uint8_t attackSlotRetries = 0;
         uint8_t moveSpreadRetries = 0;
@@ -1152,7 +1152,9 @@ private:
             int movingGraphic = -1;
         } attackPursuit;
         bool attackChildRefresh = false;
-        enum class AirAttackStep : uint8_t { Move, Turn, Wait };
+        enum class AirAttackStep : uint8_t {
+            Move, Turn, Wait, PointPlan, PointPlanAndTurn, PointPlanAndWait, PointTurn, PointMove
+        };
         AirAttackStep airAttackStep = AirAttackStep::Move;
         float homeX = 0, homeY = 0;
         float moveAnchorX = 0, moveAnchorY = 0;
@@ -1700,7 +1702,7 @@ private:
     void updateTriggers(float dt);
     bool conditionMet(const ScenarioCondition &condition, int64_t triggerElapsed);
     void executeEffect(const ScenarioEffect &effect);
-    void taskScenarioObject(Object &actor, Object &target);
+    void taskScenarioObject(Object &actor, Object &target, std::optional<std::array<float,2>> orderPoint);
     void approachTaskObject(Object &actor, Object &target);
     void setTriggerEnabled(int id, bool enabled);
     std::vector<Object *> effectTargets(const ScenarioEffect &effect);
