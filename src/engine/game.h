@@ -1940,6 +1940,8 @@ private:
     uint8_t garrisonCategory(const Object &unit) const;
     const std::vector<size_t> &garrisonSlots(uint32_t containerId) const;
     size_t garrisonedCount(const Object &building) const;
+    size_t occupiedGarrisonSlots(const Object &container) const;
+    bool hasGarrisonSpace(const Object &unit, const Object &container) const;
     float animalNurseryFoodRate(
         const Object &nursery) const;
     bool issueGarrisonCommand(Object &building);

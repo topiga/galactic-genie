@@ -8252,7 +8252,11 @@ void Game::updateUnitCommandOrder(
             unit.path.clear();
             unit.pathIndex = 0;
             unit.state = State::Idle;
-            ejectGarrisoned(unit);
+            // 552010 starts at the last direct slot and stops on a blocked exit.
+            const auto slots=garrisonSlots(unit.spawnId);
+            size_t placement=0;
+            for (auto slot=slots.rbegin();slot!=slots.rend();++slot,++placement)
+                if (!ejectGarrisonedUnit(unit,objects_[*slot],placement)) break;
             unit.unloadActive = garrisonedCount(unit) > 0;
         } else if (unit.state == State::Idle || !unit.moveGoalActive) {
             unit.moveGoalActive = issueMove(unit, unit.unloadX, unit.unloadY);
@@ -11080,7 +11084,7 @@ bool Game::canGarrison(const Object &unit,
         unit.garrisonedInId >= 0)
         return false;
     if (isTransport(building))
-        return !isTransport(unit) && hasGarrisonTask(unit, building);
+        return hasGarrisonTask(unit, building);
     return building.unit->type == dat::UT_Building &&
            (building.unit->garrisonType & garrisonCategory(unit)) != 0 &&
            hasGarrisonTask(unit, building);
@@ -11101,6 +11105,19 @@ const std::vector<size_t> &Game::garrisonSlots(uint32_t containerId) const {
 
 size_t Game::garrisonedCount(const Object &building) const {
     return garrisonSlots(building.spawnId).size();
+}
+
+size_t Game::occupiedGarrisonSlots(const Object &container) const {
+    // 55c920/55c980 add the passenger's occupied slots to the direct count.
+    // The stock chain ends at ships and air transports carrying assault mechs.
+    size_t occupied=0;
+    for (size_t slot:garrisonSlots(container.spawnId))
+        occupied+=1+garrisonedCount(objects_[slot]);
+    return occupied;
+}
+
+bool Game::hasGarrisonSpace(const Object &unit, const Object &container) const {
+    return occupiedGarrisonSlots(container)+occupiedGarrisonSlots(unit)+1<=container.unit->garrisonCapacity;
 }
 
 float Game::animalNurseryFoodRate(
@@ -11183,27 +11200,20 @@ bool Game::issueGarrisonCommand(Object &building, const std::vector<Object *> &s
         statusTime_ = 3.0f;
         return true;
     }
-    const size_t boarded = garrisonedCount(building);
-    if (boarded >=
-        building.unit->garrisonCapacity)
-        showCannotDo(
-            isTransport(building)
-                ? 3066
-                : 3065,
-            "GARRISON IS FULL");
-    else
-        showCannotDo(
-            -1,
-            "NO ELIGIBLE UNITS SELECTED");
+    if (occupiedGarrisonSlots(building)>=building.unit->garrisonCapacity ||
+        std::any_of(selected.begin(),selected.end(),[&](const Object *unit) {
+            return unit && canGarrison(*unit,building) && !hasGarrisonSpace(*unit,building);
+        })) {
+        const int sound=building.unit->cls==53?3069:isTransport(building)?3066:3065;
+        showCannotDo(sound,"GARRISON IS FULL");
+    } else {
+        showCannotDo(-1,"NO ELIGIBLE UNITS SELECTED");
+    }
     return false;
 }
 
-bool Game::issueGarrisonOrder(
-    Object &unit, Object &container) {
-    if (!canGarrison(unit, container) ||
-        garrisonedCount(container) >=
-            container.unit->garrisonCapacity)
-        return false;
+bool Game::issueGarrisonOrder(Object &unit, Object &container) {
+    if (!canGarrison(unit,container) || !hasGarrisonSpace(unit,container)) return false;
     float targetX=0, targetY=0;
     interactionPoint(unit,container,0.35f,targetX,targetY);
     Object route=unit;
@@ -11248,7 +11258,7 @@ void Game::updateGarrisoning(int player) {
         Object *building =
             findObject(unit.garrisonTargetId);
         const bool available = building && canGarrison(unit,*building) &&
-            garrisonedCount(*building)<building->unit->garrisonCapacity;
+            hasGarrisonSpace(unit,*building);
         const bool inRange=available && withinInteractionRange(unit,*building,0.75f);
         // 403750 credits a worker's current load before testing the destination's health.
         if (inRange && isWorker(unit) && building->unit->type==dat::UT_Building &&
@@ -11374,6 +11384,10 @@ void Game::syncGarrisonedTransports() {
         if (!unit.active || unit.garrisonedInId < 0) continue;
         const Object *container = findObject((uint32_t)unit.garrisonedInId);
         if (!container || !container->active || !isTransport(*container)) continue;
+        if (container->garrisonedInId>=0)
+            if (const auto *outer=findObject(uint32_t(container->garrisonedInId));
+                outer && outer->active && isTransport(*outer))
+                container=outer;
         unit.x = unit.homeX = container->x;
         unit.y = unit.homeY = container->y;
     }
@@ -11571,7 +11585,6 @@ void Game::evacuateGarrison(Object &container, bool preserveRecall) {
     // 555356 and 555f0f kill the trapped passengers from the current tail after the exit attempts.
     while (garrisonedCount(container)) {
         auto &unit=objects_[garrisonSlots(container.spawnId).back()];
-        detachFromGarrison(unit);
         unit.hidden=false;
         killObject(unit,false);
     }
@@ -13310,8 +13323,8 @@ void Game::executeContextCommand(const ContextCommand &command) {
 
     if (friendly && std::any_of(selected.begin(),selected.end(),[&](const Object *unit) {
             return canContextGarrison(*unit,*friendly);
-        }) && issueGarrisonCommand(*friendly,selected)) {
-        flashCommandTarget(*friendly);
+        })) {
+        if (issueGarrisonCommand(*friendly,selected)) flashCommandTarget(*friendly);
         return;
     }
 
@@ -14522,6 +14535,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
         // Object storage cannot grow while death callers hold references.
         holocronDeathDrops_.push_back({object.x,object.y,object.heightAboveGround});
     }
+    const bool wasContained=object.garrisonedInId>=0;
     detachFromGarrison(object);
     setBuildingFrozen(object,false);
     wakeObject(object);
@@ -14529,16 +14543,15 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     clearUnitCommandOrder(object);
     if (object.unit->cls == 7 && object.unit->type == dat::UT_Building)
         syncFarmTerrain(object, true);
-    // Occupants: a destroyed building lets them out; a destroyed transport
-    // takes its passengers with it.
+    // 55ad30 gives an uncontained Assault Mech the chance to eject its crew.
+    // Passengers still aboard a dying carrier follow its death state (54f1a4).
     if (object.unit->type==dat::UT_Building && object.unit->garrisonCapacity && object.active) {
         evacuateGarrison(object,true);
     } else if (object.unit->garrisonCapacity > 0 && object.active) {
         const bool transport = isTransport(object);
-        if (!transport) ejectGarrisoned(object);
+        if (!transport || (object.unit->cls==53 && !wasContained)) ejectGarrisoned(object);
         for (Object &passenger : objects_)
             if (passenger.active && passenger.garrisonedInId == (int32_t)object.spawnId) {
-                detachFromGarrison(passenger);
                 passenger.hidden = false;
                 killObject(passenger, false);
             }
@@ -25114,7 +25127,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             if (canAttack(*panelObject) && std::max(baseRange, range) > 0.99f)
                 statRows.push_back({6, plus((int)baseRange, (int)std::lround(range)), 43026});
             if (panelObject->player == localPlayer_ && unit.garrisonCapacity > 0)
-                statRows.push_back({4, std::to_string(garrisonedCount(*panelObject)) + "/" +
+                statRows.push_back({4, std::to_string(occupiedGarrisonSlots(*panelObject)) + "/" +
                                            std::to_string(unit.garrisonCapacity), 43028});
             const float nurseryRate =
                 animalNurseryFoodRate(
@@ -25222,7 +25235,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             panelObject->unit->garrisonCapacity > 0 && panelMixedUnits)
             status +=
                 "  GARRISON " +
-                std::to_string(garrisonedCount(*panelObject)) +
+                std::to_string(occupiedGarrisonSlots(*panelObject)) +
                 "/" +
                 std::to_string(
                     panelObject->unit
