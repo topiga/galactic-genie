@@ -189,7 +189,11 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
             };
             if (distanceToGoal(route.back())>=distanceToGoal(start)) return {{},true};
         }
-        return {std::move(route),false};
+        // A regional waypoint outside its tracked object may be inside the
+        // obstacle's clearance margin. A route ending short reports status 2.
+        const bool partial=!pointTarget && !coversGoal(targetBounds) && !route.empty() &&
+            route.back()!=goal && !target.reached(route.back(),moverRadius);
+        return {std::move(route),false,partial};
     }
     auto reverse=localExteriorSearch(goal,start,moverRadius,bounds,polygons,goalExits);
     if (reverse.empty() || reverse.back()!=start) return {};

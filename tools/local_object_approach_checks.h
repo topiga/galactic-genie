@@ -8,6 +8,24 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint start{49.5f,15.5f},goal{49.5f,13.5f};
+        const LocalPathRect depot{45,11,49,15};
+        const std::vector<LocalPathRect> crowd{
+            {49.75854f,11.96343f,50.15854f,12.36343f},
+            {49.08641f,13.114393f,49.48641f,13.514393f}
+        };
+        const auto search=[&](float range) {
+            LocalSearchWindow window{{47.2f,11.2f,51.8f,17.8f},120};
+            return localObjectApproachPath(start,goal,window.bounds,.2f,crowd,depot,range,
+                                          {{47,11,49,15}},LocalApproachStart::Any,{},&window);
+        };
+        const auto shortRoute=search(0.f), inRange=search(.5f);
+        check(shortRoute.partial && !shortRoute.path.empty() && shortRoute.path.back()!=goal,
+              "A clipped regional waypoint outside depot reach reports partial progress");
+        check(!inRange.partial && inRange.path==shortRoute.path,
+              "The same endpoint completes the approach when it reaches the tracked depot");
+    }
+    {
         const LocalPathPoint start{16.34f,79.08f},goal{16.31f,81.84f};
         const LocalPathRect target{15.96f,81.49f,16.66f,82.19f};
         std::vector<LocalPathRect> crowd{
