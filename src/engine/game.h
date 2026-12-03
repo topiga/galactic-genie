@@ -1110,6 +1110,7 @@ private:
         uint32_t attackTargetId = 0;
         uint32_t rememberedAttackId=0;
         float attackLastSeenX=0,attackLastSeenY=0;
+        std::array<float,2> attackOrderPoint{};
         uint32_t moveGroupId = 0;
         uint8_t attackSlotRetries = 0;
         uint8_t moveSpreadRetries = 0;

@@ -14153,6 +14153,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     }
     setAttackTarget(source, target.spawnId);
     source.attackLastSeenX=target.x;source.attackLastSeenY=target.y;
+    source.attackOrderPoint={target.x,target.y};
     source.attackGroundActive = false;
     source.attackShotPending = false;
     source.attackRepathTime = 0;
@@ -15802,6 +15803,24 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     const bool visible=target && combatTargetVisible(source,*target);
     if (target && (target->garrisonedInId >= 0 || source.pointMovement.present) &&
         updateShelteredAttackTarget(source, *target, visible)) return;
+    if (target && target->garrisonedInId>=0 && source.player>0 && !source.patrolActive &&
+        !source.guardTargetId && !source.followTargetId &&
+        (source.unit->cls==43 || source.unit->cls==48)) {
+        // 507/600 clears idle fire. Computer Attack (700) searches before retrying its stored point.
+        const bool automatic=source.attackAutomatic;
+        const auto goal=source.attackOrderPoint;
+        finishAttack(source,false);
+        source.volleyFired=0;
+        source.moveGoalActive=false;
+        if (automatic || isFriendlyPlayer(source.player,target->player)) return;
+        legacyRandomState_=genieRandomDraw(legacyRandomState_);
+        acquireAutomaticTarget(source);
+        if (!source.attackTargetId && source.attackMode!=AttackMode::StandGround) {
+            source.moveAnchorX=goal[0];source.moveAnchorY=goal[1];
+            source.moveGoalActive=issueMove(source,goal[0],goal[1]);
+        }
+        return;
+    }
     const bool outsideVolley=visible && source.attackAutomatic && usesStandingVolleySprite(*source.unit) &&
         objectEdgeDistance(source,*target)>attackRange(source,*target);
     if(target && (!visible || outsideVolley)) {
