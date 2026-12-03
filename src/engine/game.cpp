@@ -14702,13 +14702,18 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     if (wasStatic && !object.retainsStaticObstruction()) rebuildAdjacency();
 }
 
+// Stock predicate 54b5c0, consulted by the worker hit and helper dispatch.
+static bool isSarlaccOrLava(const dat::Unit &unit) {
+    return unit.id==1465 || unit.id==696;
+}
+
 // A hit worker asks nearby idle troops on its side to attack the hitter (41e820).
 void Game::requestWorkerHelp(Object &worker,Object &attacker) {
     auto &known=worker.reportedWorkerAttackers;
     if (std::find(known.begin(),known.end(),attacker.spawnId)!=known.end()) return;
     known.push_back(attacker.spawnId);
     if (worker.attackTargetId==attacker.spawnId || worker.gatherTargetId==attacker.spawnId ||
-        attacker.unit->cls==60 || attacker.unit->id==696 || attacker.unit->id==1465) return;
+        attacker.unit->cls==60 || isSarlaccOrLava(*attacker.unit)) return;
 
     static constexpr int classes[]={1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,23,24,25,27,
         29,30,31,32,33,34,35,36,37,38,39,40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,
@@ -14823,8 +14828,9 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     // ordinary enemy fire, 5b3658/5b372d saves the current order and flees.
     const bool workerHit = attacker && object.player>0 && isWorker(object);
     const bool computerWorker = workerHit && !players_[size_t(object.player-1)].human;
-    const bool ownedEnemyHit = workerHit && attacker->player>0 && isEnemy(object,*attacker);
-    if (ownedEnemyHit && !computerWorker &&
+    const bool gaiaHit = workerHit && attacker->player==0;
+    const bool workerThreat = gaiaHit || (workerHit && isEnemy(object,*attacker));
+    if (workerThreat && !computerWorker &&
         std::find(object.pendingWorkerHelp.begin(),object.pendingWorkerHelp.end(),attacker->spawnId)==object.pendingWorkerHelp.end()) {
         object.pendingWorkerHelp.push_back(attacker->spawnId);
         wakeObject(object);
@@ -14833,26 +14839,29 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     const bool interruptibleJob = object.garrisonTargetId ? !object.workerHadMotion :
         object.gatherTargetId || object.dropOffTargetId || object.constructionTargetId ||
         (object.state == State::Idle && !object.moveGoalActive);
-    const bool interruptible = ownedEnemyHit && !computerWorker && !object.attackTargetId &&
+    // A hunter already striking class 60 prey (gather action 12) keeps that hunt through Gaia hits.
+    const Object *hunted = gaiaHit && object.gatherTargetId && object.resourcePreparationState==12 ? findObject(object.gatherTargetId) : nullptr;
+    const bool keepsHunt = hunted && (hunted->unit->cls==60 || isSarlaccOrLava(*hunted->unit));
+    const bool interruptible = workerThreat && !computerWorker && !keepsHunt && !object.attackTargetId &&
         !object.hidden && object.garrisonedInId < 0 && interruptibleJob &&
         !object.repairTargetId && !object.exploration &&
         !object.tacticalMovement.present && !object.pointMovement.present && !object.workerCounterTarget;
     // 5b3658 compares a base scout's current attack and melee armour against its displayed values.
-    bool counterScout = false;
-    if (interruptible && attacker->unit->cls == 47 && attacker->unit->id == attacker->unit->copyId) {
+    bool counters = gaiaHit && !isSarlaccOrLava(*attacker->unit);
+    if (interruptible && !gaiaHit && attacker->unit->cls == 47 && attacker->unit->id == attacker->unit->copyId) {
         bool meleePresent = false;
-        counterScout = primaryAttackAmount(*attacker) <= attacker->unit->displayedAttack &&
+        counters = primaryAttackAmount(*attacker) <= attacker->unit->displayedAttack &&
             modifiedArmourAmount(*attacker, 4, meleePresent) <= attacker->unit->displayedMeleeArmour;
     }
-    if (counterScout && object.escapeThreats.empty()) {
+    if (interruptible && counters && object.escapeThreats.empty()) {
         object.workerCounterTarget = attacker->spawnId;
         wakeObject(object);
-    } else if (interruptible && !counterScout) {
+    } else if (interruptible && !counters) {
         auto &threats=object.escapeThreats;
         if (std::find(threats.begin(),threats.end(),attacker->spawnId)==threats.end())
             threats.push_back(attacker->spawnId);
         wakeObject(object);
-    } else if (!computerWorker && !ownedEnemyHit) {
+    } else if (!computerWorker && !workerThreat) {
         respondToAttackThreat(object,attacker,false);
     }
 
@@ -22410,12 +22419,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.pendingWorkerHelp.clear();
         }
         if (o.workerCounterTarget) {
-            auto *scout = findObject(o.workerCounterTarget);
+            auto *attacker = findObject(o.workerCounterTarget);
             o.workerCounterTarget = 0;
-            if (scout && isEnemy(o, *scout) && canAttackTarget(o, *scout)) {
+            if (attacker && isEnemy(o, *attacker) && canAttackTarget(o, *attacker)) {
                 const auto work = o.interruptedWorkOrder();
                 stopUnit(o);
-                issueAttack(o, *scout, std::atan2(o.y - scout->y, o.x - scout->x), true);
+                issueAttack(o, *attacker, std::atan2(o.y - attacker->y, o.x - attacker->x), true);
                 o.shelteredWork = work;
                 o.workInterruptedByThreat = work.valid;
                 ++retaliationOrders_;
