@@ -7955,7 +7955,6 @@ void Game::clearUnitCommandOrder(
     unit.workerCounterTarget = 0;
     unit.workInterruptedByThreat = false;
     unit.unloadActive = false;
-    unit.unloadRetry = 0;
     unit.patrolActive = false;
     unit.guardTargetId = 0;
     unit.followTargetId = 0;
@@ -7995,24 +7994,20 @@ bool Game::issueUnloadOrder(Object &unit, float x, float y) {
         !std::isfinite(x) || !std::isfinite(y) ||
         x < 0 || y < 0 || x >= mapSize_ || y >= mapSize_)
         return false;
-    // Plan first so an unreachable destination does not discard the current order.
-    Object route = unit;
-    if (!issueMove(route, x, y)) return false;
-    const auto destination = route.path.empty()
-        ? std::array<float, 2>{route.x, route.y} : route.path.back();
+    const auto &half = unit.unit->collisionSize;
+    const bool atBerth = resourceEdgeDistance(x-unit.x,y-unit.y,half[1],half[0],0.f,0.f) <= .3f &&
+                         transportNearUnloadZone(unit,{x,y});
+    // 40a4a0 can unload directly at a nearby berth. Otherwise 4981f0 resolves
+    // the click before the point child, and the resolved point also sets the unload zone.
+    const auto destination = atBerth ? std::array<float,2>{x,y} : passableMovementEndpoint(unit,x,y,true);
     stopUnit(unit);
-    unit.path = std::move(route.path);
-    unit.pathIndex = 0;
-    unit.targetX = unit.homeX = unit.moveAnchorX = destination[0];
-    unit.targetY = unit.homeY = unit.moveAnchorY = destination[1];
-    unit.pathGoalId = 0;
-    unit.pathGoalClearance = 0;
-    unit.blockedTime = unit.detourTime = unit.moveSpeedLimit = 0;
-    unit.state = route.state;
-    unit.unloadTerrainTarget={x,y};
-    unit.unloadX = destination[0];
-    unit.unloadY = destination[1];
-    unit.moveGoalActive = !unit.path.empty();
+    unit.moveSpeedLimit = 0;
+    if (!atBerth) {
+        unit.homeX = unit.moveAnchorX = destination[0];
+        unit.homeY = unit.moveAnchorY = destination[1];
+        unit.moveGoalActive = issueMove(unit,destination[0],destination[1],nullptr,.3f) && !unit.path.empty();
+    }
+    unit.unloadTerrainTarget = destination;
     unit.unloadActive = true;
     return true;
 }
@@ -8236,25 +8231,24 @@ void Game::updateUnitCommandOrder(
             issueAttack(unit,*target,std::atan2(unit.y-target->y,unit.x-target->x));
     }
     if (unit.unloadActive) {
-        if (garrisonedCount(unit) == 0) {
+        const int passengers = garrisonedCount(unit);
+        if (passengers == 0) {
             unit.unloadActive = false;
             return;
         }
-        const float dx = unit.x - unit.unloadX;
-        const float dy = unit.y - unit.unloadY;
-        unit.unloadRetry = std::max(0.0f, unit.unloadRetry - dt);
-        if (unit.unloadRetry > 0) return;
-        unit.unloadRetry = 0.5f;
-        const float arrival = std::max(0.5f, collisionRadius(unit) * 0.75f + 0.01f);
-        if (dx * dx + dy * dy <= arrival * arrival) {
-            unit.moveGoalActive = false;
-            unit.path.clear();
-            unit.pathIndex = 0;
-            unit.state = State::Idle;
-            unloadTransport(unit);
-            unit.unloadActive = garrisonedCount(unit) > 0;
-        } else if (unit.state == State::Idle || !unit.moveGoalActive) {
-            unit.moveGoalActive = issueMove(unit, unit.unloadX, unit.unloadY);
+        if (unit.state == State::Walk && unit.moveGoalActive) return;
+        unit.unloadActive = false;
+        unit.moveGoalActive = false;
+        unit.path.clear();
+        unit.pathIndex = 0;
+        unit.state = State::Idle;
+        if (transportNearUnloadZone(unit,unit.unloadTerrainTarget)) unloadTransport(unit);
+        const int remaining = garrisonedCount(unit);
+        if (unit.player == localPlayer_ && remaining > 0) {
+            if (remaining == passengers)
+                showCannotDo(3007,"Too far away to unload.");
+            else
+                showCannotDo(3008,"There is not enough room to unload all the units.");
         }
         return;
     }
@@ -11384,6 +11378,24 @@ std::optional<LocalPathPoint> Game::findTransportExit(const Object &unit,LocalPa
         }
     }
     return {};
+}
+
+bool Game::transportNearUnloadZone(const Object &transport,std::array<float,2> destination) const {
+    // 552730 searches the first passenger's terrain zone within 1.5 tiles of
+    // the carrier's truncated original coordinates, including diagonals.
+    const auto slots = garrisonSlots(transport.spawnId);
+    const auto *regions = slots.empty() ? nullptr : aiMilitaryRegions(objects_[slots.front()].unit->terrainRestriction);
+    if (!regions) return true;
+    const auto tile = [this](float x,float y) {
+        return std::array<int,2>{std::clamp(int(mapSize_-y),0,mapSize_-1),std::clamp(int(x),0,mapSize_-1)};
+    };
+    const auto [goalX,goalY] = tile(destination[0],destination[1]);
+    const auto zone = (*regions)[size_t(goalY)*mapSize_+goalX];
+    const auto [x,y] = tile(transport.x,transport.y);
+    for (int row=std::max(0,y-1);row<=std::min(mapSize_-1,y+1);++row)
+        for (int col=std::max(0,x-1);col<=std::min(mapSize_-1,x+1);++col)
+            if ((*regions)[size_t(row)*mapSize_+col]==zone) return true;
+    return false;
 }
 
 void Game::unloadTransport(Object &transport) {
@@ -16854,13 +16866,13 @@ bool Game::issueExplore(Object &object,float x,float y,bool force) {
     return true;
 }
 
-std::array<float,2> Game::exploreMovementEndpoint(Object &object,float x,float y) {
+std::array<float,2> Game::passableMovementEndpoint(Object &object,float x,float y,bool checkReachability) {
     const float originalX=mapSize_-y;
     if (!isAirUnit(object) && originalX>=0 && originalX<mapSize_ && x>=0 && x<mapSize_ &&
-        !staticPassableAt(object,x,y)) {
+        (checkReachability || !staticPassableAt(object,x,y))) {
         const auto &grid=coarsePathGrid(object);
         const int gx=int(originalX), gy=int(x);
-        if (!grid.at(gx,gy,0).edges) {
+        if (checkReachability || !grid.at(gx,gy,0).edges) {
             const auto route=coarseTargetRoute(grid,int(mapSize_-object.y),int(object.x),originalX,x,0.f,true);
             if (!route.empty() && route.back()!=std::array<int,2>{gx,gy}) {
                 const float endX=route.back()[1]+.5f, endY=mapSize_-route.back()[0]-.5f;
@@ -17156,7 +17168,7 @@ void Game::waitForExploreRetry(Object &object) {
         if (object.explorationRetriesLeft>0 && object.path.size()==1 &&
             pointTileWaypoints(object,{object.x,object.y},{object.moveAnchorX,object.moveAnchorY}).empty()) {
             const std::array<float,2> goal{object.moveAnchorX,object.moveAnchorY};
-            const auto next=exploreMovementEndpoint(object,goal[0],goal[1]);
+            const auto next=passableMovementEndpoint(object,goal[0],goal[1]);
             const bool newTile=int(next[0])!=int(object.x) || int(mapSize_-next[1])!=int(mapSize_-object.y);
             if (newTile && next!=goal && issueMove(object,next[0],next[1]) && object.state==State::Walk) {
                 object.moveGoalActive=true;
@@ -17182,7 +17194,7 @@ void Game::beginExploreMovement(Object &object, float x, float y) {
     object.moveGoalActive=true;
     object.explorationRetryWait=0.f;
     // 4a4a30 consumes the initial search out of the ordinary ten-attempt budget.
-    const auto end=exploreMovementEndpoint(object,x,y);
+    const auto end=passableMovementEndpoint(object,x,y);
     object.explorationRetriesLeft=(end[0]!=x || end[1]!=y) ? 9 : -1;
     if (!issueMove(object,end[0],end[1])) object.moveGoalActive=false;
     object.explorationPathPending=object.state==State::Walk;
@@ -22488,7 +22500,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (!finishBlockedExploreApproach(o)) waitForExploreRetry(o);
                 return false;
             }
-            const auto end=exploreMovementEndpoint(o,x,y);
+            const auto end=passableMovementEndpoint(o,x,y);
             if (end==std::array<float,2>{o.x,o.y} && (end[0]!=x || end[1]!=y)) {
                 waitForExploreRetry(o);
             } else {

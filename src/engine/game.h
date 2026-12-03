@@ -775,6 +775,7 @@ public:
         Object *unit = findObject(id);
         return unit && issueUnloadOrder(*unit, x, y);
     }
+    const std::string &statusMessageForTesting() const { return statusMessage_; }
     bool unloadActiveForTesting(uint32_t id) const {
         const Object *unit = findObject(id);
         return unit && unit->unloadActive;
@@ -1139,7 +1140,6 @@ private:
         bool pendingBuildingDestruction = false;
         bool criticalGarrisonCleared = false;
         bool unloadActive = false;
-        float unloadX = 0, unloadY = 0, unloadRetry = 0;
         std::array<float,2> unloadTerrainTarget{};
         bool patrolActive = false;
         bool patrolTowardEnd = true;
@@ -1624,7 +1624,7 @@ private:
                    const Object *goalObject = nullptr, float clearance = 0.0f);
     bool issueExplore(Object &object,float x,float y,bool force);
     void beginExploreMovement(Object &object, float x, float y);
-    std::array<float,2> exploreMovementEndpoint(Object &object,float x,float y);
+    std::array<float,2> passableMovementEndpoint(Object &object,float x,float y,bool checkReachability=false);
     std::vector<std::array<float,2>> expandedExplorePocket(const Object &object,float x,float y,bool cappedOnly=false) const;
     LocalPocketSearch searchExplorePocket(const Object &object,float x,float y,bool exteriorApproach = false) const;
     std::unordered_set<int> occupiedPathTiles(const Object &mover, const Object *target=nullptr) const;
@@ -1969,6 +1969,7 @@ private:
     std::optional<std::array<float,2>> findTransportExit(const Object &unit,
         std::array<float,2> anchor,std::array<float,2> halfSize,
         const RmsZoneCache::Entry *regions=nullptr,int requestedZone=-1);
+    bool transportNearUnloadZone(const Object &transport,std::array<float,2> destination) const;
     void unloadTransport(Object &transport);
     void bailOutAssaultMech(Object &mech);
     size_t ejectGarrisoned(Object &building);

@@ -13,7 +13,7 @@ static void transportExitChecks(swgb::Assets &assets) {
         unit.x=x;unit.y=y;unit.garrisonedInId=container;
         return unit;
     };
-    const auto selectUnload=[](swgb::Game &game,uint32_t carrier,uint32_t seed=1) {
+    const auto selectUnload=[](swgb::Game &game,uint32_t carrier,uint32_t seed=1,uint32_t destination=0) {
         game.setClassicHud(true);
         game.setKeyboardMouseControls(true);
         check(game.lookAtObject(carrier) && game.selectObjectForTesting(carrier) &&
@@ -27,7 +27,7 @@ static void transportExitChecks(swgb::Assets &assets) {
         click.selectPressed=true;
         game.update(0,click);
         click={};
-        check(game.objectScreenPosition(carrier,960,544,click.pointerX,click.pointerY),"Locate the current transport berth");
+        check(game.objectScreenPosition(destination ? destination : carrier,960,544,click.pointerX,click.pointerY),"Locate the current transport berth");
         click.selectPressed=true;
         game.seedLegacyRandomForTesting(seed);
         game.update(0,click);
@@ -116,6 +116,91 @@ static void transportExitChecks(swgb::Assets &assets) {
         assertExit(game,10,.25f,15);
         assertExit(game,12,.25f,17);
         assertExit(game,11,0,16);
+    }
+    for (int civ=0;civ<8;++civ) {
+        swgb::Scenario scenario;
+        scenario.map.width=scenario.map.height=mapSize;
+        scenario.map.tiles.resize(mapSize*mapSize);
+        for (auto &tile:scenario.map.tiles) tile.terrain=22;
+        scenario.map.tiles[17*mapSize+13].terrain=0;
+        scenario.civilizations.fill(civ+1);
+        scenario.players[0].active=scenario.players[0].human=true;
+        scenario.players[0].civilization=civ+1;
+        scenario.playerSlotCount=1;
+        scenario.nextUnitId=40;
+        scenario.units={actor(1,airTransports[civ],13.5f,17.5f),actor(2,83,13.5f,17.5f,1)};
+        check(game.initScenario(scenario,&error),error.c_str());
+        int cannotDo=0;
+        game.setInterfaceSoundPlayer([&](int sound) { cannotDo+=sound==50303; });
+        selectUnload(game,1);
+        check(game.garrisonContainerForTesting(2)==1 && !game.unloadActiveForTesting(1) && cannotDo==1,
+              "Blocked original unload ends and sounds once with the passenger aboard");
+        const auto failure=assets.localizedString(3007);
+        check(game.statusMessageForTesting()==(failure.empty() ? "Too far away to unload." : failure),
+              "A fully blocked unload displays the original local failure message");
+        for (int y=46;y<55;++y) for (int x=13;x<22;++x) game.setTerrainForTesting(x,y,0);
+        for (int tick=0;tick<20;++tick) game.update(.075f,{});
+        check(game.garrisonContainerForTesting(2)==1 && cannotDo==1,
+              "Opening the landing area does not restart the failed unload");
+        selectUnload(game,1);
+        check(game.garrisonContainerForTesting(2)<0 && cannotDo==1,
+              "A fresh unload click releases the passenger after the landing area opens");
+        for (auto &tile:scenario.map.tiles) tile.terrain=0;
+        scenario.units={actor(1,airTransports[civ],13.5f,17.5f),actor(2,mechs[civ],13.5f,16.3f),
+                        actor(4,mechs[civ],13.5f,18.7f)};
+        check(game.initScenario(scenario,&error),error.c_str());
+        for (const int passenger:{2,4}) {
+            check(game.garrisonForTesting(passenger,1),"Assault Mech accepts an order to board the air transport");
+            for (int tick=0;tick<120 && game.garrisonContainerForTesting(passenger)<0;++tick) game.update(.075f,{});
+            check(game.garrisonContainerForTesting(passenger)==1,"Assault Mech boards the air transport");
+        }
+        for (int y=0;y<mapSize;++y) for (int x=0;x<mapSize;++x)
+            game.setTerrainForTesting(x,y,x==17 && y==49 ? 0 : 22);
+        selectUnload(game,1);
+        check(game.garrisonContainerForTesting(4)<0 && game.garrisonContainerForTesting(2)==1 &&
+              !game.unloadActiveForTesting(1) && cannotDo==2,
+              "With one open exit the mech unloads and the other passenger stays aboard");
+        const auto partial=assets.localizedString(3008);
+        check(game.statusMessageForTesting()==(partial.empty() ? "There is not enough room to unload all the units." : partial),
+              "A partially blocked unload displays the original local space message");
+        game.setInterfaceSoundPlayer({});
+        for (auto &tile:scenario.map.tiles) tile.terrain=0;
+        scenario.units={actor(1,airTransports[civ],13.5f,17.5f),actor(2,83,13.5f,17.5f,1),
+                        actor(3,83,13.5f,18.16f)};
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto berth=game.objectPosition(1);
+        selectUnload(game,1,1,3);
+        check(game.garrisonContainerForTesting(2)<0 && game.objectPosition(1)==berth,
+              "Original Unload uses the footprint plus 0.3 clearance at an adjacent land click");
+
+        // 4981f0 resolves (18,12) on this coast to original tile center (15.5,7.5)
+        // for the ship, and preserves the land click for the air transport.
+        for (int y=0;y<mapSize;++y) for (int x=0;x<mapSize;++x)
+            scenario.map.tiles[y*mapSize+x].terrain=x<16 ? 22 : 0;
+        for (const int carrier:{ships[civ],airTransports[civ]}) {
+            scenario.units={actor(1,carrier,8.5f,8.5f),actor(2,83,8.5f,8.5f,1),actor(3,83,18,12)};
+            check(game.initScenario(scenario,&error),error.c_str());
+            selectUnload(game,1,1,3);
+            check(game.unloadActiveForTesting(1) && game.garrisonContainerForTesting(2)==1,
+                  "A distant unload sends the loaded carrier toward its berth");
+            for (int tick=0;tick<300 && game.unloadActiveForTesting(1);++tick) game.update(.075f,{});
+            const auto arrival=game.objectPosition(1);
+            const bool sea=carrier==ships[civ];
+            check(!game.unloadActiveForTesting(1) &&
+                  std::hypot(arrival[0]-(sea ? 7.5f : 12.f),arrival[1]-(sea ? 48.5f : 46.f))<.8f,
+                  "Original terrain resolver chooses the movement berth for each carrier");
+        }
+
+        for (int y=0;y<mapSize;++y) for (int x=0;x<mapSize;++x)
+            scenario.map.tiles[y*mapSize+x].terrain=x<12 || x>=20 ? 22 : 0;
+        scenario.units={actor(1,ships[civ],8.5f,8.5f),actor(2,83,8.5f,8.5f,1),actor(3,83,23.5f,12)};
+        check(game.initScenario(scenario,&error),error.c_str());
+        selectUnload(game,1,1,3);
+        for (int tick=0;tick<300 && game.unloadActiveForTesting(1);++tick) game.update(.075f,{});
+        const auto nearCoast=game.objectPosition(1);
+        check(!game.unloadActiveForTesting(1) && game.garrisonContainerForTesting(2)<0 &&
+              std::hypot(nearCoast[0]-7.5f,nearCoast[1]-52.5f)<.8f,
+              "Clicking the far basin unloads the ship on the original reachable shore");
     }
     std::puts("PASS: stock transport unload coordinates, bailout pattern and nested carrier death turns across eight civilizations");
 }
