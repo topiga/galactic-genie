@@ -554,6 +554,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     players_[1].diplomacy[1] = 3;
     localPlayer_ = 1;
     mapSize_ = mapSize;
+    projectileContacts_.reset(mapSize_);
     generateTerrain(mapSize);
 
     initializeCivilizationRestrictions();
@@ -1326,6 +1327,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         }
     }
     mapSize_ = (int)scenario.map.width;
+    projectileContacts_.reset(mapSize_);
     terrain_.resize(scenario.map.tiles.size());
     // Rotate scenario world coordinates 90 degrees counterclockwise. Transforming
     // the source data keeps slope geometry, objects, facings, and art aligned.
@@ -2580,8 +2582,22 @@ void Game::rebuildObjectClassification() {
         classifyObject(index);
 }
 
+void Game::updateProjectileContactBody(size_t index) {
+    const auto &body=objects_[index];
+    if (!body.active || body.hidden || !body.unit->obstructionType || body.awaitingConstructionWork()) {
+        projectileContacts_.removeBody(index);
+        return;
+    }
+    const auto position=originalObjectPosition(body);
+    const auto &r=body.unit->collisionSize;
+    const int axis=assets_.dat().footprintAxesSwapped?1:0;
+    projectileContacts_.registerBody(index,{position[0]-r[axis],position[1]-r[1-axis],
+                                          position[0]+r[axis],position[1]+r[1-axis]});
+}
+
 void Game::classifyObject(size_t index) {
     if (index >= objects_.size()) return;
+    updateProjectileContactBody(index);
     const Object &object = objects_[index];
     if ((!object.active && !object.awaitingResourceRemoval()) || object.hidden)
         return;
@@ -5369,6 +5385,7 @@ bool Game::moveObjectForTesting(
     object->path.clear();
     object->state = State::Idle;
     object->moveGoalActive = false;
+    updateProjectileContactBody(size_t(object-objects_.data()));
     rebuildMobileOccupancy();
     return true;
 }
@@ -6015,11 +6032,11 @@ float Game::combatElevationMultiplier(const Object &source,const Object &target)
 }
 
 float Game::attackDamage(const Object &source,
-                       const Object &target) const {
+                       const Object &target,float strength) const {
     ensureUnitPrototypes(source.player);
     ensureUnitPrototypes(target.player);
     double damage=0;
-    const float grade=combatElevationMultiplier(source,target);
+    const float grade=combatElevationMultiplier(source,target)*strength;
     // Runtime types10..40 inherit base calculator5518f0, without armour or minimum damage.
     if (target.unit->type < dat::UT_Combatant) {
         for (const dat::AttackOrArmor &attack : source.unit->attacks)
@@ -10806,6 +10823,7 @@ void Game::updateGarrisoning(int player) {
             continue;
         }
         unit.hidden = true;
+        projectileContacts_.removeBody(size_t(&unit-objects_.data()));
         unit.selected = false;
         unit.garrisonedInId =
             (int32_t)building->spawnId;
@@ -10877,6 +10895,7 @@ bool Game::ejectGarrisonedUnit(
         return false;
     }
     unit.garrisonedInId = -1;
+    updateProjectileContactBody(size_t(&unit-objects_.data()));
     clearUnitCommandOrder(unit);
     unit.homeX = unit.targetX = unit.moveAnchorX =
         unit.x;
@@ -13830,6 +13849,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     }
     const bool wasStatic = object.unit->speed <= 0 || object.unit->type == dat::UT_Building;
     object.active = false;
+    projectileContacts_.removeBody(size_t(&object-objects_.data()));
     object.selected = false;
     object.state = State::Idle;
     object.path.clear();
@@ -14067,6 +14087,7 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     const float forward=source.unit->graphicDisplacement[1],side=source.unit->graphicDisplacement[0];
     Projectile projectile;
     projectile.unit=projectileUnit;
+    projectile.hitMode=projectileUnit->hitMode;
     projectile.player=source.player;
     projectile.x=source.x+std::cos(source.facing)*forward-std::sin(source.facing)*side;
     projectile.y=source.y+std::sin(source.facing)*forward+std::cos(source.facing)*side;
@@ -14082,6 +14103,7 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     // 4073a0 runs at action admission. The first scatter draw displaces
     // original X (decreasing native Y), the second original Y (native X).
     if (int(genieRandomDraw(legacyRandomState_))*100/32767>accuracy) {
+        if (!projectile.hitMode) projectile.hitMode=1;
         const float spread=source.unit->accuracyDispersion*std::hypot(aimX-projectile.x,aimY-projectile.y);
         const auto offset=[&]() {
             return double(genieRandomDraw(legacyRandomState_))*spread*(1.f/32767.f)-.5*spread;
@@ -14342,7 +14364,7 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
 
 // Action 8, 407840. Type zero retains the launch direction even when the
 // target moves or is removed. Type one updates its direction from a live target.
-bool Game::advanceTargetedProjectile(Projectile &shot,const Object *target,float dt,bool &hit) {
+bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,bool &hit,float &strength) {
     auto direction=shot.launchDirection;
     const int type=shot.unit->projectileType;
     const float step=type==3?1.f:dt*shot.unit->speed;
@@ -14361,11 +14383,52 @@ bool Game::advanceTargetedProjectile(Projectile &shot,const Object *target,float
     shot.travelled+=step;
     shot.distanceLeft-=step;
     hit=type==3 && target;
-    if (target && type!=3) {
-        const float z=elevationAt(target->x,target->y)+target->heightAboveGround;
-        const auto &body=target->unit->collisionSize,&bolt=shot.unit->collisionSize;
-        hit=z-shot.z>=-body[2] && z-shot.z<=bolt[2] &&
-            sweptFootprint(oldX,oldY,shot.x,shot.y,target->x,target->y,body[0]+bolt[0],body[1]+bolt[1],true);
+    if (type!=3) {
+        const auto &bolt=shot.unit->collisionSize;
+        const float radius=bolt[assets_.dat().footprintAxesSwapped?1:0];
+        if (bolt[0]>0 && bolt[1]>0) {
+            // 4b1dd0 caps the horizontal sweep before 49c030 filters by height.
+            // 5524b0 prepends the surviving bodies to the action's contact list.
+            std::array<size_t,25> bodies;
+            size_t count=0,intersections=0;
+            projectileContacts_.visit({mapSize_-std::max(oldY,shot.y)-radius,std::min(oldX,shot.x)-radius,
+                                       mapSize_-std::min(oldY,shot.y)+radius,std::max(oldX,shot.x)+radius},
+                [&](size_t index) {
+                    const Object &object=objects_[index];
+                    const auto &body=object.unit->collisionSize;
+                    if (object.active && !object.hidden &&
+                        sweptFootprint(oldX,oldY,shot.x,shot.y,object.x,object.y,
+                                       body[0]+radius,body[1]+radius,true)) {
+                        ++intersections;
+                        const float dz=elevationAt(object.x,object.y)+object.heightAboveGround-shot.z;
+                        if (dz>=-body[2] && dz<=bolt[2]) bodies[count++]=index;
+                    }
+                    return intersections<bodies.size();
+                });
+            while (count) {
+                Object &body=objects_[bodies[--count]];
+                if (shot.hitMode==0) {
+                    if (&body!=target) continue;
+                } else if (shot.hitMode==1) {
+                    if (body.player==shot.player || isFriendlyPlayer(shot.player,body.player) ||
+                        body.unit->type==dat::UT_Projectile) continue;
+                    if (&body!=target) {
+                        if ((!body.player && body.unit->type>15) ||
+                            body.unit->blastDefenseLevel<shot.unit->blastAttackLevel) continue;
+                        strength=.5f;
+                    }
+                } else if (shot.hitMode==2) {
+                    if (body.spawnId==shot.sourceId) continue;
+                    if (!body.player || body.player==shot.player) {
+                        target=nullptr;
+                        return true;
+                    }
+                } else continue;
+                target=&body;
+                hit=true;
+                break;
+            }
+        }
     }
     if (hit || type==3 || shot.x<0 || shot.y<0 || shot.x>=mapSize_ || shot.y>=mapSize_) return true;
     const float ground=elevationAt(shot.x,shot.y);
@@ -14373,7 +14436,8 @@ bool Game::advanceTargetedProjectile(Projectile &shot,const Object *target,float
         shot.z=ground;
         // 408026 admits an intended target whose footprint overlaps the
         // ground impact even when its height excluded it from the sweep.
-        if (target) hit=std::abs(shot.x-target->x)<target->unit->collisionSize[0]+shot.unit->collisionSize[0] &&
+        if (target && (shot.unit->hitMode!=1 || target->player!=shot.player))
+            hit=std::abs(shot.x-target->x)<target->unit->collisionSize[0]+shot.unit->collisionSize[0] &&
                         std::abs(shot.y-target->y)<target->unit->collisionSize[1]+shot.unit->collisionSize[1];
         return true;
     }
@@ -14389,7 +14453,8 @@ void Game::updateProjectiles(float dt) {
         if (target && !target->active) target=nullptr;
         const bool targeted=!projectile.groundAimed;
         bool sweptTarget=false;
-        if (targeted && !advanceTargetedProjectile(projectile,target,dt,sweptTarget)) {
+        float strength=1.f;
+        if (targeted && !advanceTargetedProjectile(projectile,target,dt,sweptTarget,strength)) {
             projectile.animTime+=dt;
             ++index;
             continue;
@@ -14427,14 +14492,14 @@ void Game::updateProjectiles(float dt) {
                     // Once the shooter dies, action 8 dispatches through the bolt itself.
                     const Object *source=findObject(landed.sourceId);
                     if (source && source->active && source->hitPoints>0.f) {
-                        impactDamage=attackDamage(*source,*target);
+                        impactDamage=attackDamage(*source,*target,strength);
                     } else {
                         Object bolt;
                         bolt.unit=landed.unit;
                         bolt.player=landed.player;
                         bolt.x=landed.x;
                         bolt.y=landed.y;
-                        impactDamage=attackDamage(bolt,*target);
+                        impactDamage=attackDamage(bolt,*target,strength);
                     }
                 }
                 damageObject(*target,impactDamage,landed.sourceId);
@@ -21416,6 +21481,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         const bool finalize = updateObject(index);
+        updateProjectileContactBody(index);
         if (!auxiliary) {
             auto &o=objects_[index];
             // 409870 publishes the movement obstruction flag after updating the actor's action.

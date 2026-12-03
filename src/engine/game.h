@@ -18,6 +18,7 @@
 #include "../core/genie_explore_search.h"
 
 #include "local_simulation_clock.h"
+#include "projectile_contact_grid.h"
 #include "local_command_queue.h"
 #include "tactical_command_queue.h"
 #include "assets.h"
@@ -1346,6 +1347,7 @@ private:
         std::array<float,3> launchDirection{};
         float distanceLeft=0,maximumTravel=0,travelled=0;
         float arcVelocity=0,arcAcceleration=0;
+        uint8_t hitMode=0;
         float targetZ = 0;
         float facing = 0;
         float animTime = 0;
@@ -1607,7 +1609,7 @@ private:
         float angle, float centerDistance,
         float &x, float &y) const;
     float attackRange(const Object &source, const Object &target) const;
-    float attackDamage(const Object &source, const Object &target) const;
+    float attackDamage(const Object &source, const Object &target,float strength=1.f) const;
     float combatElevationMultiplier(const Object &source,const Object &target) const;
     bool directMeleeConnects(const Object &source);
     int modifiedAttackAmount(
@@ -1909,7 +1911,7 @@ private:
     const dat::Unit *projectileUnitForTarget(
         const Object &source, const Object &target) const;
     void launchProjectile(const Object &source, const Object &target, float damage);
-    bool advanceTargetedProjectile(Projectile &shot,const Object *target,float dt,bool &hit);
+    bool advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,bool &hit,float &strength);
     void launchGroundProjectile(
         const Object &source,
         float targetX, float targetY);
@@ -2115,6 +2117,8 @@ private:
     std::vector<Object> objects_;
     std::array<GenieUpdateList,17> ownerUpdateLists_, ownerSleepLists_, ownerAuxiliaryLists_;
     std::unordered_map<uint32_t, size_t> objectIndices_;
+    ProjectileContactGrid projectileContacts_;
+    void updateProjectileContactBody(size_t index);
     std::vector<Projectile> projectiles_;
     std::vector<Remains> remains_;
     std::vector<uint32_t> mobileObjectIndices_;

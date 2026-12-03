@@ -3,6 +3,34 @@
 
 static void combatModifierChecks(swgb::Assets &assets) {
     {
+        swgb::ProjectileContactGrid grid;
+        grid.reset(32);
+        const auto place=[&](size_t id,float x,float y) {
+            grid.registerBody(id,{x-.2f,y-.2f,x+.2f,y+.2f});
+        };
+        const auto query=[&](float lo,float hi) {
+            std::vector<size_t> ids;
+            grid.visit({lo-.1f,14.9f,hi+.1f,15.1f},[&](size_t id) {ids.push_back(id);return true;});
+            return ids;
+        };
+        for (size_t id : {3,4,5}) place(id,11.f+.5f*(id-3),15);
+        place(2,13,15);
+        place(3,20,20);
+        check(query(10,13)==std::vector<size_t>({2,4,5}),"Leaving a contact cell moves its last body into the released slot");
+        place(3,11,15);
+        check(query(10,13)==std::vector<size_t>({2,4,5,3}),"Returning to the contact cell appends the body");
+        swgb::ProjectileContactGrid crossed;
+        crossed.reset(32);
+        for (size_t id : {3,4,5}) {
+            const float x=15.5f+.5f*(id-3);
+            crossed.registerBody(id,{x-.2f,14.8f,x+.2f,15.2f});
+        }
+        std::vector<size_t> order;
+        crossed.visit({14.9f,14.9f,17.1f,15.1f},[&](size_t id){order.push_back(id);return true;});
+        check(order==std::vector<size_t>({4,3,5}),"A straddling shape precedes the smaller cells on both sides");
+    }
+
+    {
         // Original 55bbc0/4449c0. A light turret does six damage to a
         // worker on level ground; its projectile must retain fractional HP.
         for (const int profile : {-2,-1,0,9}) {
@@ -119,6 +147,38 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         check(duel.objectHitPoints(3)==(accuracy?34.f:40.f),
                               "The inaccurate turret bolt passes the stationary worker at its scattered angle");
                     }
+                    // A missed turret roll changes the bolt to contact mode one. Two
+                    // overlapping workers are visited in reverse registration order.
+                    for (bool missed : {false,true}) for (bool friendly : {false,true}) {
+                        auto crowded=scene;
+                        crowded.players[0].diplomacy[2]=crowded.players[1].diplomacy[1]=3;
+                        for (int id : {4,5}) {
+                            auto bystander=crowded.units.back();
+                            bystander.player=friendly?1:2;
+                            bystander.spawnId=id;
+                            bystander.x=8.5f;
+                            crowded.units.push_back(bystander);
+                        }
+                        crowded.nextUnitId=6;
+                        check(duel.initScenario(crowded,&error),error.c_str());
+                        auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        const auto savedAccuracy=turret.accuracyPercent;
+                        const float savedDispersion=turret.accuracyDispersion;
+                        turret.accuracyPercent=missed?0:100;
+                        turret.accuracyDispersion=0;
+                        duel.setAmbientRandomForTesting(6000);
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        turret.accuracyPercent=savedAccuracy;
+                        turret.accuracyDispersion=savedDispersion;
+                        for (int tick=0;tick<7 && duel.projectileCountForTesting();++tick)
+                            duel.update(.075f,{});
+                        const bool intervenes=missed && !friendly;
+                        check(duel.objectHitPoints(4)==40.f && duel.objectHitPoints(5)==(intervenes?37.f:40.f)
+                              && duel.objectHitPoints(3)==(intervenes?40.f:34.f),
+                              "A missed bolt strikes the last registered enemy bystander for half damage");
+                    }
+                    // Mode-one contact checks the shooter's diplomacy toward the victim.
+                    scene.players[0].diplomacy[2]=3;
                     for (int projectileId : {511,1192,478,16}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
@@ -126,7 +186,8 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         turret.projectileUnitId=projectileId;
                         duel.releaseBuildingVolleyForTesting(2,3);
                         turret.projectileUnitId=saved;
-                        check(duel.projectileCountForTesting()==1 &&
+                        // Move the turret beyond acquisition range to isolate its first bolt.
+                        check(duel.projectileCountForTesting()==1 && duel.moveObjectForTesting(2,1.f,1.f) &&
                               duel.moveObjectForTesting(3,10.5f,14.5f),
                               "An airborne projectile has a laterally moving target");
                         for (int tick=0;tick<55 && duel.projectileCountForTesting();++tick)
