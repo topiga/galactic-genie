@@ -1600,6 +1600,12 @@ private:
     void applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> &orders);
     void issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,
                         FormationType formation = FormationType::Line,bool reform=false);
+    struct MovementOrderParts {
+        std::vector<std::vector<Object *>> groups;
+        std::vector<Object *> individuals;
+    };
+    MovementOrderParts partitionMovementOrder(const std::vector<Object *> &selection,
+        float targetX, float targetY, const Object *target, bool reform) const;
     void moveInFormation(const std::vector<Object *> &members,float targetX,float targetY,FormationType formation);
     bool findPath(const Object &object, float targetX, float targetY,
                   std::vector<std::array<float, 2>> &path,
@@ -1917,6 +1923,7 @@ private:
         FormationType formation=FormationType::Line;
     };
     Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target);
+    Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
     void commandAtScreen(float screenX, float screenY, int screenW, int screenH);
     void cycleSelectedAttackMode();

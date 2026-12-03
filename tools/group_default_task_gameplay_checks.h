@@ -44,8 +44,44 @@
         for(int i=0;i<60;++i)g.update(1.f/30,{});
         check(g.objectPosition(aa)[0]>12 && !g.attackTargetForTesting(aa),
               "Distant anti-air accompanies the attack without acquiring a ground target");
-        check(g.objectPosition(nearby)[0]==32 && g.objectPosition(nearby)[1]==12 &&
-              !g.attackTargetForTesting(nearby),"An anti-air member in range receives no movement or ground attack");
+        check(g.objectPosition(nearby)[0]>32 &&
+              !g.attackTargetForTesting(nearby),"An independent anti-air trooper approaches the ground object without acquiring an attack");
+    }
+    {
+        auto game=makeGame();auto &g=*game;
+        const auto aa=g.spawnObjectForTesting(1,702,1,32,12);
+        const auto target=g.spawnObjectForTesting(1,87,2,36,12);
+        g.setAttackModeForTesting(aa,3);
+        g.setAttackModeForTesting(target,3);
+        g.update(0,{});
+        const float initialHP=g.objectHitPoints(target);
+        check(g.issueGroupAttackForTesting({aa},target) && g.tacticalMovementStateForTesting(aa)==3 &&
+              g.objectTaskReferencesForTesting(target)==1,
+              "An individual no-task order installs a movement reference to the clicked building");
+        for (int i=0;i<240;++i) g.update(1.f/30,{});
+        check(g.objectPosition(aa)[0]>32 && g.objectPosition(aa)[0]<36 &&
+              !g.attackTargetForTesting(aa) && g.objectHitPoints(target)==initialHP &&
+              g.objectTaskReferencesForTesting(target)==0,
+              "The anti-air trooper finishes at the building footprint and releases its move reference");
+        g.moveObjectForTesting(aa,32,12);
+        g.issueGroupAttackForTesting({aa},target);
+        g.groupMoveForTesting({aa},16,12);
+        check(!g.objectTaskReferencesForTesting(target),"A new ground order releases the old object move");
+        const auto troop=g.spawnObjectForTesting(1,329,2,43,12);
+        g.setAttackModeForTesting(troop,3);
+        check(g.issueGroupAttackForTesting({aa},troop),"The same default action can track a moving ground unit");
+        g.update(.075f,{});
+        check(g.tacticalMovementStateForTesting(aa)==4,"An object-bound move starts toward its target");
+        g.moveObjectForTesting(troop,43.5f,12);
+        g.update(.075f,{});
+        check(g.tacticalMovementStateForTesting(aa)==4,"Exactly half a tile retains the original target snapshot");
+        g.moveObjectForTesting(troop,43.6f,12);
+        g.update(.075f,{});
+        check(g.tacticalMovementStateForTesting(aa)==3,"A larger displacement requests a new target snapshot");
+        g.damageObjectForTesting(troop,10000);
+        g.update(.075f,{});
+        check(g.tacticalMovementStateForTesting(aa)==-1 && !g.objectTaskReferencesForTesting(troop),
+              "A retired target releases the tracked action and reference");
     }
     {
         auto game=makeGame();auto &g=*game;

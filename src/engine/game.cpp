@@ -7859,6 +7859,7 @@ void Game::clearUnitCommandOrder(
     unit.herdWaitPosition.reset();
     unit.retainedGatherGraphic=-1;
     unit.pointMovement.cancel();
+    setTaskReference(unit.tacticalMovement.targetId,0);
     unit.tacticalMovement.cancel();
     unit.exploration.reset();
     unit.explorationChild.cancel();
@@ -12716,6 +12717,20 @@ void Game::commandAtScreen(float screenX, float screenY, int screenW, int screen
 }
 
 Game::Object *Game::issueGroupAttack(const std::vector<Object *> &selected,Object &target) {
+    if (selected.size() < 2) return issueAttackPacket(selected, target);
+    const auto parts = partitionMovementOrder(selected, target.x, target.y, &target, false);
+    Object *acknowledgement = nullptr;
+    auto dispatch = [&](const std::vector<Object *> &actors) {
+        Object *result = issueAttackPacket(actors, target);
+        if (!acknowledgement) acknowledgement = result;
+    };
+    for (const auto &group : parts.groups)
+        if (group.size() > 1) dispatch(group);
+    for (auto *actor : parts.individuals) dispatch({actor});
+    return acknowledgement;
+}
+
+Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Object &target) {
     Object *enemy=&target;
     struct ReservedAttackSlot {
         float x, y, radius;
@@ -12752,7 +12767,14 @@ Game::Object *Game::issueGroupAttack(const std::vector<Object *> &selected,Objec
     }
     if (!movers.empty() && (!attackers.empty() || !conversionTask)) {
         if (attackers.empty()) acknowledgement=movers.front();
-        issueGroupMove(std::move(movers),enemy->x,enemy->y);
+        if (selected.size()==1) {
+            // 409270/4092b0 falls back to 409160's object-bound move when no task matches.
+            Object &mover=*movers.front();
+            stopUnit(mover);
+            installPointMoveAction(mover,enemy->x,enemy->y,0.f,0);
+            setTaskReference(mover.tacticalMovement.targetId,enemy->spawnId);
+            if (objectEdgeDistance(mover,*enemy)<=.01f) mover.tacticalMovement.state=1;
+        } else issueGroupMove(std::move(movers),enemy->x,enemy->y);
     }
     float centroidX = 0, centroidY = 0;
     for (const Object *source : attackers) {
@@ -16901,22 +16923,15 @@ void Game::updateMarchGroups(float dt) {
     }
 }
 
-void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,
-                          FormationType formation,bool reform) {
-    std::vector<Object *> pending, nearby, independentTargets;
-    std::vector<std::vector<Object *>> groups;
+Game::MovementOrderParts Game::partitionMovementOrder(const std::vector<Object *> &selection,
+        float targetX, float targetY, const Object *target, bool reform) const {
+    MovementOrderParts result;
+    auto &groups = result.groups;
+    auto &independentTargets = result.individuals;
+    std::vector<Object *> pending, nearby;
     // 44fdc0 keeps selected members of an existing march together before testing new units.
     std::vector<uint32_t> previousGroups;
-    for (Object *object:targets) {
-        if (object->unit->cls==36) {
-            beginCannonTransform(*object);
-            continue;
-        }
-        object->rememberedAttackId=0;
-        if (object->hidden || object->unit->speed<=0) continue;
-        object->exploration.reset();
-        object->explorationChild.cancel();
-        object->pointMovement.begin(targetX,targetY);
+    for (Object *object : selection) {
         const bool stillMarching = object->marchGroupId &&
             std::any_of(marchGroups_.begin(), marchGroups_.end(), [&](const MarchGroup &group) {
                 return group.id == object->marchGroupId;
@@ -16931,9 +16946,13 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
         }
         const int cls=object->unit->cls;
         const auto position=originalObjectPosition(*object);
-        const double distance=geniePointFootprintDistance(position[0],position[1],mapSize_-targetY,targetX,
-            object->unit->collisionSize[1],object->unit->collisionSize[0]);
-        if (cls==58 || cls==1 || cls==14 || cls==2 || (!reform && distance<=std::max(10.f,object->unit->lineOfSight)))
+        const auto &half = object->unit->collisionSize;
+        const double distance = target
+            ? genieTargetDistance(object->x, object->y, half[0], half[1], targetX, targetY,
+                                  target->unit->collisionSize[0], target->unit->collisionSize[1])
+            : geniePointFootprintDistance(position[0], position[1], mapSize_ - targetY, targetX, half[1], half[0]);
+        if (cls==58 || cls==1 || cls==14 || cls==36 || cls==2 ||
+            (!reform && distance <= std::max(10.f, object->unit->lineOfSight)))
             nearby.push_back(object);
         else pending.push_back(object);
     }
@@ -16964,10 +16983,33 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
         pending.erase(std::remove_if(pending.begin(),pending.end(),[&](const auto *member){return near(center,member);}),pending.end());
         groups.push_back(std::move(group));
     }
+    return result;
+}
+
+void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,
+                          FormationType formation,bool reform) {
+    std::vector<Object *> movers;
+    for (Object *object : targets) {
+        if (object->unit->cls==36) {
+            beginCannonTransform(*object);
+            continue;
+        }
+        if (object->tacticalMovement.targetId) {
+            setTaskReference(object->tacticalMovement.targetId,0);
+            object->tacticalMovement.cancel();
+        }
+        object->rememberedAttackId=0;
+        if (object->hidden || object->unit->speed<=0) continue;
+        object->exploration.reset();
+        object->explorationChild.cancel();
+        object->pointMovement.begin(targetX,targetY);
+        movers.push_back(object);
+    }
+    const auto parts = partitionMovementOrder(movers, targetX, targetY, nullptr, reform);
     // 44adb0 issues formation orders before the individual action callbacks.
-    for (const auto &group:groups)
+    for (const auto &group:parts.groups)
         if (group.size()>1) moveInFormation(group,targetX,targetY,formation);
-    for (Object *object : independentTargets) {
+    for (Object *object : parts.individuals) {
         object->marchGroupId = 0;
         // A lone combat unit retains its individual route and collision-free destination.
         const int cls=object->unit->cls;

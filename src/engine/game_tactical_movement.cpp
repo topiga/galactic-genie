@@ -39,16 +39,42 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     const bool unset = action.destinationX == -1.f && action.destinationY == -1.f;
     const double distance=geniePointFootprintDistance(float(mapSize_)-object.y,object.x,unset ? -1.f : float(mapSize_)-action.destinationY,action.destinationX,
                                                        object.unit->collisionSize[1],object.unit->collisionSize[0]);
+    Object *target = action.targetId ? findObject(action.targetId) : nullptr;
+    if (action.targetId && (!target || target->resourceDeathState>=7 ||
+                            (!target->active && !target->resourceDeathState))) {
+        setTaskReference(action.targetId,0);
+        action.cancel();
+        object.pointMovement.cancel();
+        object.moveGoalActive=false;
+        object.path.clear();
+        object.state=State::Idle;
+        return true;
+    }
+    if (target && action.state==4 && (std::abs(action.destinationX-target->x)>.5f ||
+                                      std::abs(action.destinationY-target->y)>.5f)) {
+        // 40875b re-snapshots a tracked target on the next action update.
+        action.state=3;
+        return true;
+    }
     bool prepared=false;
-    const int outcome=action.update(distance,[&] {
+    const int outcome=action.update(target ? objectEdgeDistance(object,*target) : distance,[&] {
         object.moveGoalActive=true;
-        if (!unset) issueMove(object,action.destinationX,action.destinationY,nullptr,action.range);
+        if (target) {
+            action.destinationX=target->x;
+            action.destinationY=target->y;
+            if (!beginTargetApproach(object,*target,action.range)) return false;
+        } else if (!unset) issueMove(object,action.destinationX,action.destinationY,nullptr,action.range);
         object.pointMovement.status=GenieMovementStatus::Active;
         prepared=true;
         return true; // Original388 accepts the request before route solving, even for occupied endpoints.
     },[&] {
         // shortcut: Native solving is synchronous; expose its result after request acceptance until original path-service retries are ported.
         if(prepared)return 0;
+        if(target) {
+            if (objectEdgeDistance(object,*target)<=.01f) return 2;
+            if(object.state==State::Idle && object.pathIndex>=object.path.size()) return 1;
+            return 0;
+        }
         if (action.localRetryAt>=0.f) {
             if (gameTime_<action.localRetryAt) return 0;
             action.localRetryAt=-1.f;
@@ -84,7 +110,7 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     const int graphic=objectGraphic(object,*object.unit);
     if(graphic!=previousGraphic)resetObjectGraphicAnimation(object,graphic);
     if(outcome==1 || outcome==3) {
-        action.cancel();object.pointMovement.cancel();return true;
+        setTaskReference(action.targetId,0);action.cancel();object.pointMovement.cancel();return true;
     }
     return action.state!=4 || action.localRetryAt>=0.f;
 }

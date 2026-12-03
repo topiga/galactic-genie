@@ -28,6 +28,7 @@ struct GenieTacticalMovementAction {
     uint8_t state=3,priority=0;
     float destinationX=0,destinationY=0,range=0;
     uint16_t lastNotification=0;
+    uint32_t targetId=0;
     uint32_t bypassPeer=0;
     bool rangePath=false;
     uint8_t localRetriesLeft=9;
