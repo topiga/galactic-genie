@@ -15207,6 +15207,21 @@ void Game::updateRemains(float dt) {
         remains_.end());
 }
 
+bool Game::orientToward(Object &source, float x, float y) {
+    constexpr float pi=3.1415927410125732f, tau=6.2831854820251465f;
+    auto &orientation=source.orientation;
+    if (source.facing != orientation.angle-pi*.5f) {
+        orientation.angle=std::fmod(source.facing+pi*.5f,tau);
+        if (orientation.angle<0.f) orientation.angle+=tau;
+    }
+    const auto *graphic=assets_.dat().graphic(objectGraphic(source,*source.unit));
+    const auto result=genieOrientToward(orientation,float(mapSize_)-source.y,source.x,
+        float(mapSize_)-y,x,graphic?graphic->angleCount:0,source.unit->rotationSpeed,
+        uint32_t(std::llround(gameTime_*1000.)));
+    if (result.facetChanged) source.facing=orientation.angle-pi*.5f;
+    return result.ready;
+}
+
 void Game::beginAttackCycle(Object &source) {
     source.attackShotPending = true;
     source.attackCooldown = modifiedUnitAttribute(source, 10, source.unit->reloadTime);
@@ -15268,7 +15283,7 @@ void Game::updateAttackGround(
         source.attackGroundY - source.y;
     const float distance =
         std::sqrt(dx * dx + dy * dy);
-    if (distance > 0.0001f)
+    if (source.unit->type == dat::UT_Building && distance > 0.0001f)
         source.facing = std::atan2(dy, dx);
     const float maximumRange =
         std::max(
@@ -15284,6 +15299,11 @@ void Game::updateAttackGround(
         source.path.clear();
         source.pathIndex = 0;
         source.blockedTime = 0;
+        if (source.unit->type < dat::UT_Building && !source.attackShotPending &&
+            !orientToward(source,source.attackGroundX,source.attackGroundY)) {
+            source.state=State::Idle;
+            return;
+        }
         source.state =
             source.attackCooldown <= 0 ||
                     source.attackShotPending ||
@@ -15435,7 +15455,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
 
     float dx = target->x - source.x, dy = target->y - source.y;
     const float distance = std::sqrt(dx * dx + dy * dy);
-    if (distance > 0.0001f) source.facing = std::atan2(dy, dx);
+    if (source.unit->type == dat::UT_Building && distance > 0.0001f) source.facing = std::atan2(dy, dx);
     const float range = attackRange(source, *target);
     const bool buildingVolley = usesBuildingVolley(*source.unit);
     const float edgeGap = objectEdgeDistance(source,*target);
@@ -15466,6 +15486,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.blockedTime = 0;
         source.attackStallTime = 0;
         source.attackBestDistance = distance;
+        if (source.unit->type < dat::UT_Building && !source.attackShotPending &&
+            !orientToward(source,target->x,target->y)) {
+            source.state=State::Idle;
+            return;
+        }
         source.state =
             source.attackCooldown <= 0 ||
                     source.attackShotPending ||

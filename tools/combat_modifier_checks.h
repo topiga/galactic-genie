@@ -21,6 +21,39 @@ static void combatModifierChecks(swgb::Assets &assets) {
             scene.civilizations[0] = scene.players[0].civilization = civ;
             check(duel.initScenario(scene, &error), error.c_str());
             const auto &units = assets.dat().civs.at(civ).units;
+            const auto mech = std::find_if(units.begin(), units.end(), [civ](const auto &unit) {
+                return unit.exists && unit.civilization == civ && unit.name.rfind("UNIT-M3TR", 0) == 0;
+            });
+            check(mech != units.end() && mech->rotationSpeed == .1f, "Faction has its eight-direction assault mech");
+            for (const bool ground : {false,true}) {
+                const auto walker = duel.spawnObjectForTesting(civ, mech->id, 1, 13.f, 8.f);
+                if (ground) {
+                    check(duel.issueAttackGroundForTesting(walker, 6.f, 8.f), "Order the mech to bombard a point behind it");
+                } else {
+                    const auto rear = duel.spawnObjectForTesting(1, 70, 2, 6.f, 8.f);
+                    check(duel.issueAttackForTesting(walker, rear), "Order the mech to attack a prefab behind it");
+                }
+                duel.update(.05f, {});
+                check(duel.objectFacing(walker) == 0.f && !duel.attackShotPendingForTesting(walker) &&
+                      duel.projectilesLaunchedForTesting() == 0, "A rear target must wait for the first turn");
+                duel.update(.1f, {});
+                check(std::abs(duel.objectFacing(walker) + .7853982f) < .001f &&
+                      !duel.attackShotPendingForTesting(walker), "The mech turns one facet before starting its salvo");
+                // Original world updates at 200, 250, 300, 350, 400, 450 and 500 ms.
+                for (int facet : {1,2,2,3,3,3,4}) {
+                    duel.update(.05f, {});
+                    const float expected = -facet * .7853981634f;
+                    check(std::cos(duel.objectFacing(walker)-expected) > .99999f,
+                          "The mech follows the original turn clock through its rear arc");
+                    if (facet < 4)
+                        check(!duel.attackShotPendingForTesting(walker) && !duel.projectilesLaunchedForTesting(),
+                              "The mech holds its weapon until aligned");
+                }
+                for (int step=0; step<60 && !duel.projectilesLaunchedForTesting(); ++step) duel.update(.05f, {});
+                check(duel.projectilesLaunchedForTesting() > 0 && std::cos(duel.objectFacing(walker)) < -.99f,
+                      "The mech fires after completing its turn");
+                check(duel.initScenario(scene, &error), error.c_str());
+            }
             const auto padawan = std::find_if(units.begin(), units.end(), [civ](const auto &unit) {
                 return unit.exists && unit.civilization == civ && unit.name2 == "UNIT-JEDI2" && unit.cls == 50;
             });

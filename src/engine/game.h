@@ -1134,7 +1134,7 @@ private:
         float conversionRange = 0;
         float conversionLastSeenX = 0, conversionLastSeenY = 0;
         GenieConversionClock conversionClock;
-        GenieOrientation conversionOrientation;
+        GenieOrientation orientation;
         enum class ConversionPhase : uint8_t { None, Approach, Orient, Pulse };
         ConversionPhase conversionPhase = ConversionPhase::None;
         uint32_t guardTargetId = 0;
@@ -1959,6 +1959,7 @@ private:
     void updateAttack(Object &source, float dt, std::optional<bool> scheduledScan);
     void updateAttackGround(
         Object &source, float dt);
+    bool orientToward(Object &source, float x, float y);
     void beginAttackCycle(Object &source);
     bool attackReleaseReady(
         Object &source, float dt);

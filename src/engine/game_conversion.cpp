@@ -135,19 +135,10 @@ void Game::updateConversion(Object &source,float dt) {
         }
         source.path.clear();source.pathIndex=0;source.moveGoalActive=false;
         source.state=State::Convert;source.conversionPhase=Phase::Orient;
-        constexpr float pi=3.1415927410125732f,tau=6.2831854820251465f;
-        source.conversionOrientation.angle=std::fmod(source.facing+pi*.5f+tau,tau);
         return;
     }
     if (source.conversionPhase==Phase::Orient) {
-        constexpr float pi=3.1415927410125732f;
-        auto &orientation=source.conversionOrientation;
-        const auto *graphic=assets_.dat().graphic(objectGraphic(source,*source.unit));
-        const auto result=genieOrientToward(orientation,float(mapSize_)-source.y,source.x,
-            float(mapSize_)-target->y,target->x,graphic?graphic->angleCount:0,
-            source.unit->rotationSpeed,uint32_t(std::llround(gameTime_*1000.)));
-        if (result.facetChanged) source.facing=orientation.angle-pi*.5f;
-        if (!result.ready) return;
+        if (!orientToward(source,target->x,target->y)) return;
         source.conversionClock.beginPulse(modifiedUnitAttribute(source,10,source.unit->reloadTime));
         source.conversionPhase=Phase::Pulse;source.state=State::Convert;
         resetObjectGraphicAnimation(source,task->proceedingGraphic);
