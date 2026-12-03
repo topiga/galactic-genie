@@ -5870,10 +5870,14 @@ bool Game::isEnemy(const Object &source, const Object &target,bool includeNeutra
         target.unit->type < dat::UT_Combatant ||
         source.player == target.player)
         return false;
-    if (source.player <= 0)
-        return target.player > 0 && (isHostileGaiaAnimal(source) ||
-            (source.unit->cls == 60 && std::find(source.huntingAttackers.begin(), source.huntingAttackers.end(),
-                                               target.spawnId) != source.huntingAttackers.end()));
+    if (source.player <= 0) {
+        // Notification 699 removes a class-60 attacker from later searches.
+        // Its already selected retaliation target remains eligible for action 9.
+        return target.player > 0 && (isHostileGaiaAnimal(source) || (source.unit->cls == 60 &&
+            (includeNeutral || source.attackTargetId == target.spawnId ||
+             std::find(source.huntingAttackers.begin(),source.huntingAttackers.end(),target.spawnId) !=
+                 source.huntingAttackers.end())));
+    }
     if (target.player == 0 &&
         target.unit &&
         target.unit->name.rfind(

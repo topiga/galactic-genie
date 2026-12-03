@@ -138,6 +138,7 @@ static void releasedHuntAttackerChecks(swgb::Assets &assets) {
                 gather(tree,workerMaster==156 ? 123 : 218);
             if (departingAttacker==2)
                 check(game.issuePointMoveForTesting(trooper,25,20),"Order the trooper away from the hunt");
+            check(game.attackTargetForTesting(prey)==worker,"Releasing an attacker preserves the current retaliation");
             const bool trooperCloser=departingAttacker==2;
             check(game.stopUnitForTesting(prey) && game.moveObjectForTesting(prey,20,20) &&
                   game.moveObjectForTesting(worker,trooperCloser ? 16.9f : 18.75f,20) &&
@@ -149,6 +150,45 @@ static void releasedHuntAttackerChecks(swgb::Assets &assets) {
             check(game.attackTargetForTesting(prey)==(departingAttacker==1 ? trooper : worker),
                   "The predator drops the departing attacker from its next retaliation choice");
         }
+}
+
+static void wildPreyScenarioAttackChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (const int master : {822,1249,1364}) for (const bool explicitOrder : {false,true}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=1;
+        if (explicitOrder) {
+            ScenarioEffect order;
+            order.type=12;
+            order.fields.assign(23,-1);
+            order.fields[4]=1;
+            order.fields[5]=2;
+            order.selectedUnitIds={1};
+            ScenarioTrigger trigger;
+            trigger.enabled=true;
+            trigger.effects={order};
+            scene.triggers={trigger};
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto prey=game.spawnObjectForTesting(0,master,0,20,20);
+        const auto commandCenter=game.spawnObjectForTesting(1,109,1,23,20);
+        check(prey==1 && commandCenter==2,"Register the prey and the Command Center used in the scenario order");
+        game.setAttackModeForTesting(commandCenter,3);
+        const float initialHealth=game.objectHitPoints(commandCenter);
+        for (int step=0;step<80;++step) game.update(.075f,{});
+        check(game.attackTargetForTesting(prey)==(explicitOrder ? commandCenter : 0),
+              "Unprovoked wild prey only acquires the Command Center through a scenario attack order");
+        check(explicitOrder ? game.objectHitPoints(commandCenter)<initialHealth :
+                              game.objectHitPoints(commandCenter)==initialHealth,
+              "The explicit attack lands while an unordered animal leaves the building alone");
+    }
 }
 
 static void neutralLivestockHitChecks(swgb::Assets &assets) {
@@ -2553,6 +2593,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
     herdHitChecks(assets);
     releasedHuntAttackerChecks(assets);
+    wildPreyScenarioAttackChecks(assets);
     neutralLivestockHitChecks(assets);
     gatherLivestockWaitChecks(assets);
     auto &node=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(102);
