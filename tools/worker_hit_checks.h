@@ -57,8 +57,63 @@ static void workerScoutRaidChecks(swgb::Assets &assets) {
     std::puts("PASS: scout raids on idle, walking and sheltered workers before and after combat upgrades");
 }
 
+static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
+    enum Order { idle, march, completed };
+    for (bool human : {true,false}) for (Order order : {idle,march,completed}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(40*40);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=1;
+        for (size_t p=0; p<2; ++p) {
+            scene.players[p].active=true;
+            scene.players[p].human=p==1 || human;
+            scene.civilizations[p]=scene.players[p].civilization=1;
+            scene.players[p].diplomacy.fill(3);
+            scene.players[p].diplomacy[p+1]=0;
+        }
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto soldier=game.spawnObjectForTesting(1,329,1,16,16);
+        const auto worker=game.spawnObjectForTesting(1,83,2,15,16);
+        game.setAttackModeForTesting(soldier,3);
+        game.update(0,{});
+        if (order!=idle) {
+            if (human && order==march) {
+                game.setKeyboardMouseControls(true);
+                check(game.selectObjectForTesting(soldier),"Select the trooper for a normal move click");
+                game.lookAt(28,16);
+                swgb::InputState click;
+                click.screenW=960;click.screenH=544;click.pointerX=480;click.pointerY=250;click.commandPressed=true;
+                game.update(.05f,click);
+                check(game.pointMovementStatusForTesting(soldier)>=0,"The right-click entered an ordinary movement order");
+            } else {
+                check(game.issuePointMoveForTesting(soldier,order==completed?17:28,16),"Give the trooper an independent point order");
+            }
+            if (order==completed) {
+                for (int i=0;i<240 && game.pointMovementStatusForTesting(soldier)>=0;++i) game.update(.05f,{});
+                check(game.pointMovementStatusForTesting(soldier)<0,"Independent move retired before the control hit");
+                const auto at=game.objectPosition(soldier);
+                game.moveObjectForTesting(worker,at[0]-1.f,at[1]);
+            }
+        }
+        check(game.issueAttackForTesting(worker,soldier),"Worker directs an attack against the trooper");
+        game.setAttackModeForTesting(soldier,0);
+        const auto goal=game.pointMovementDestinationForTesting(soldier);
+        check(game.damageObjectForTesting(soldier,1,worker),"Resolve the worker's hit against the trooper");
+        const bool retaliates=!human || order!=march;
+        check((game.attackTargetForTesting(soldier)==worker)==retaliates,"Idle troops answer the worker while a human's active point order takes precedence");
+        if (!retaliates) {
+            check(game.pointMovementStatusForTesting(soldier)>=0 && game.pointMovementDestinationForTesting(soldier)==goal,
+                  "A worker hit preserves the trooper's original movement destination");
+        }
+    }
+    std::puts("PASS: human and computer troop orders when attacked by a worker");
+}
+
 [[gnu::noinline]] static void workerHitChecks(swgb::Assets &assets) {
     workerScoutRaidChecks(assets);
+    troopWorkerHitOrderChecks(assets);
     enum Case { idle, gathering, explicitAttack, superseded, workerAttacker, trooperRaid };
     for (bool human : {false,true}) for (Case order : {idle,gathering,explicitAttack,superseded,workerAttacker,trooperRaid}) {
         swgb::Scenario scenario;

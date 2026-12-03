@@ -463,7 +463,7 @@ public:
         uint32_t attackerId = 0);
     bool issuePointMoveForTesting(uint32_t id,float x,float y) {
         auto *o=findObject(id);if(!o || !o->active || x<0 || y<0 || x>=mapSize_ || y>=mapSize_)return false;
-        clearUnitCommandOrder(*o);issueGroupMove({o},x,y,selectedFormation_);return true;
+        clearUnitCommandOrder(*o);issueGroupMove({o},x,y,selectedFormation_,MoveOrder::PlayerPoint);return true;
     }
     bool restoreMovementRouteForTesting(uint32_t id,float x,float y,
                                         const std::vector<std::array<float,2>> &route,
@@ -1622,8 +1622,9 @@ private:
     bool issueTacticalMove(Object &object,const TacticalCommandQueue::Order &order);
     bool updateTacticalMovement(Object &object,int previousGraphic);
     void applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> &orders);
+    enum class MoveOrder { Internal, PlayerPoint, Reform };
     void issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,
-                        FormationType formation = FormationType::Line,bool reform=false);
+                        FormationType formation = FormationType::Line, MoveOrder order = MoveOrder::Internal);
     struct MovementOrderParts {
         std::vector<std::vector<Object *>> groups;
         std::vector<Object *> individuals;

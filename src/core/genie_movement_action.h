@@ -10,6 +10,7 @@ enum class GenieMovementStatus { Active, Completed, Failed };
 // movement-head-lifecycle-controls-v1-oracle-2026-11-17.json: 409800/406b60.
 struct GenieMovementAction {
     bool present = false;
+    bool independentPlayerOrder = false;
     GenieMovementStatus status = GenieMovementStatus::Active;
     // Native coordinates. Original getter1ac uses mapSize - destinationY.
     float destinationX = -1.f;
@@ -17,6 +18,7 @@ struct GenieMovementAction {
 
     void begin(float x, float y) {
         present = true;
+        independentPlayerOrder = false;
         status = GenieMovementStatus::Active;
         destinationX = x;
         destinationY = y;

@@ -6999,7 +6999,7 @@ void Game::applyFormation(FormationType formation) {
         issueGroupMove(
             std::move(formationUnits),
             destinationX, destinationY,
-            formation,true);
+            formation, MoveOrder::Reform);
     }
     });
 }
@@ -13211,7 +13211,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
         object->attackAutomatic = false;
     }
     playUnitAcknowledgement(*selected.front(), false);
-    issueGroupMove(selected, targetX, targetY, command.formation);
+    issueGroupMove(selected, targetX, targetY, command.formation, MoveOrder::PlayerPoint);
     if(memory) for(Object *unit:selected) if(canAttack(*unit) && isEnemy(*unit,*memory)) {
         unit->rememberedAttackId=memory->spawnId;
         unit->attackLastSeenX=command.x;unit->attackLastSeenY=command.y;
@@ -14690,6 +14690,10 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         }
         return;
     }
+    const bool humanTroop = object.player > 0 && players_[size_t(object.player - 1)].human &&
+        genieGenericTroopController(object.unit->cls);
+    // 41f56e keeps a human higher order on hit. Ordinary move 710 is distinct from waypoints 711/733.
+    if (humanTroop && object.pointMovement.independentPlayerOrder) return;
     if (conversionThreat) {
         // Original41f558: generic500 response respects human higher orders.
         // Native order adapter: idle/current attack correspond to -1/600;
@@ -14701,9 +14705,7 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         if (human && !object.attackTargetId && object.state!=State::Idle) return;
     }
     const uint32_t attackerId=attacker?attacker->spawnId:0;
-    const bool originalHit=object.player>0 && players_[size_t(object.player-1)].human &&
-        genieGenericTroopController(object.unit->cls) &&
-        (object.attackTargetId || object.state==State::Idle);
+    const bool originalHit=humanTroop && (object.attackTargetId || object.state==State::Idle);
     if (attacker && attacker->active &&
         isEnemy(object, *attacker) &&
         combatTargetVisible(object,*attacker) &&
@@ -17350,7 +17352,7 @@ Game::MovementOrderParts Game::partitionMovementOrder(const std::vector<Object *
 }
 
 void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,
-                          FormationType formation,bool reform) {
+                          FormationType formation, MoveOrder order) {
     std::vector<Object *> movers;
     for (Object *object : targets) {
         if (object->unit->cls==36) {
@@ -17368,7 +17370,7 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
         object->pointMovement.begin(targetX,targetY);
         movers.push_back(object);
     }
-    const auto parts = partitionMovementOrder(movers, targetX, targetY, nullptr, reform);
+    const auto parts = partitionMovementOrder(movers, targetX, targetY, nullptr, order == MoveOrder::Reform);
     // 44adb0 issues formation orders before the individual action callbacks.
     for (const auto &group:parts.groups)
         if (group.size()>1) moveInFormation(group,targetX,targetY,formation);
@@ -17406,6 +17408,10 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
         if (!issueMove(*object, targetX, targetY))
             object->moveGoalActive = false;
     }
+    // Opcode 3 records controller command 710 on the independent branch of 44b070.
+    if (order == MoveOrder::PlayerPoint)
+        for (auto *mover : parts.individuals)
+            mover->pointMovement.independentPlayerOrder = mover->pointMovement.present;
 }
 
 int Game::formationRank(const Object &object) {
@@ -18623,7 +18629,8 @@ void Game::groupMoveForTesting(const std::vector<uint32_t> &spawnIds,
     for (uint32_t id : spawnIds)
         if (Object *object = findObject(id)) targets.push_back(object);
     issueGroupMove(std::move(targets), x, y,
-                   formation < 0 ? selectedFormation_ : (FormationType)formation,formation>=0);
+                   formation < 0 ? selectedFormation_ : (FormationType)formation,
+                   formation < 0 ? MoveOrder::PlayerPoint : MoveOrder::Reform);
 }
 
 bool Game::selectObjectsForTesting(
