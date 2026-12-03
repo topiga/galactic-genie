@@ -630,7 +630,7 @@ public:
     int objectUnitId(uint32_t spawnId) const;
     size_t objectCountForTesting(
         int player, int unitId) const;
-    int objectAttackDamage(uint32_t sourceId,
+    float objectAttackDamage(uint32_t sourceId,
                            uint32_t targetId) const;
     bool objectSelected(uint32_t spawnId) const;
     std::vector<uint32_t> selectedObjectIds() const;
@@ -1344,7 +1344,7 @@ private:
         float animTime = 0;
         uint32_t targetId = 0;
         uint32_t sourceId = 0;
-        int damage = 0;
+        float damage = 0;
         // Garrison bolts are aimed at a scattered point near the target and
         // only hurt it if they land on it.
         bool groundAimed = false;
@@ -1417,7 +1417,7 @@ private:
     const dat::Unit *repairerUnit(const Object &worker) const;
     Object *objectAtScreenRaw(float screenX, float screenY, int screenW, int screenH, bool includeGatherables);
     void applyBlast(uint32_t sourceId, int sourcePlayer, float x, float y, uint32_t primaryId,
-                    float width, int level, int fallbackDamage);
+                    float width, int level, float fallbackDamage);
     float minimumRange(const Object &source) const;
     bool isLiveAnimal(const Object &object) const;
     int gatherClass(const Object &target) const {
@@ -1600,7 +1600,8 @@ private:
         float angle, float centerDistance,
         float &x, float &y) const;
     float attackRange(const Object &source, const Object &target) const;
-    int attackDamage(const Object &source, const Object &target) const;
+    float attackDamage(const Object &source, const Object &target) const;
+    float combatElevationMultiplier(const Object &source,const Object &target) const;
     bool directMeleeConnects(const Object &source);
     int modifiedAttackAmount(
         const Object &source,
@@ -1900,13 +1901,13 @@ private:
         const Object &source) const;
     const dat::Unit *projectileUnitForTarget(
         const Object &source, const Object &target) const;
-    void launchProjectile(const Object &source, const Object &target, int damage);
+    void launchProjectile(const Object &source, const Object &target, float damage);
     void launchGroundProjectile(
         const Object &source,
         float targetX, float targetY);
     void updateProjectiles(float dt);
     void updateRemains(float dt);
-    void damageObject(Object &object, int damage, uint32_t attackerId);
+    void damageObject(Object &object, float damage, uint32_t attackerId);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
     void killObject(Object &object, bool countKill = true, bool retainRemains = true);
     void objectScreenPosition(const Object &object, int screenW, int screenH,
@@ -1969,6 +1970,7 @@ private:
     void updateAiMilitaryTargets(int player,uint32_t budget,bool air=false);
     AiGroupTargetAdmission militaryTileFallback(const Object &mover,const Object &target,std::vector<int32_t> &blockers);
     std::array<int32_t,128> militaryWallScratch_{};
+    std::unordered_map<int,std::vector<std::pair<uint32_t,int>>> cliffsByTile_;
     uint32_t scenarioZeroAlias_=0;
     AiGroupTargetAdmission militaryTileStart(const Object &mover,const Object &target,float range) const;
     void queueAiMilitaryAttack(int player,const AiMilitaryGatherGroup &group,const Object &target);

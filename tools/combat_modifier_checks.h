@@ -2,6 +2,62 @@
 #pragma once
 
 static void combatModifierChecks(swgb::Assets &assets) {
+    {
+        // Original 55bbc0/4449c0. A light turret does six damage to a
+        // worker on level ground; its projectile must retain fractional HP.
+        for (const int profile : {-2,-1,0,9}) {
+            for (const bool reverse : {false,true}) {
+                swgb::Scenario scene;
+                scene.map.width=scene.map.height=24;
+                scene.map.tiles.resize(24*24);
+                scene.nextUnitId=4;
+                scene.playerSlotCount=2;
+                scene.civilizations.fill(1);
+                for (auto &player : scene.players) player.human=true;
+                scene.players[0].active=scene.players[1].active=true;
+                scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+                if (profile==-2) {
+                    for (int y=0;y<24;++y) for (int x=8;x<24;++x)
+                        scene.map.tiles[size_t(y)*24+x].elevation=1;
+                }
+                const auto place=[&](int owner,int master,uint32_t id,float x,float face) {
+                    swgb::ScenarioUnit object;
+                    object.player=owner; object.unitId=master; object.spawnId=id;
+                    object.x=x; object.y=7.5f; object.rotation=face; object.state=2;
+                    scene.units.push_back(object);
+                };
+                if (profile>=0) place(0,264,1,7.5f,float(profile));
+                place(1,79,2,reverse?9.5f:5.5f,0);
+                place(2,83,3,reverse?5.5f:9.5f,0);
+                swgb::Game duel(assets);
+                std::string error;
+                check(duel.initScenario(scene,&error),error.c_str());
+                const float expected=profile==-2?(reverse?7.5f:4.5f):
+                                     profile==0 && reverse?7.5f:6.f;
+                if (profile==-1 && !reverse) {
+                    auto &worker=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(2,83));
+                    const auto saved=worker.armours;
+                    const auto &turret=*duel.unitPrototypeForTesting(1,79);
+                    const int attackClass=turret.attacks.front().cls;
+                    worker.armours.push_back({int16_t(attackClass),100});
+                    const float first=duel.objectAttackDamage(2,3);
+                    worker.armours.push_back({int16_t(attackClass),-5});
+                    const float last=duel.objectAttackDamage(2,3);
+                    worker.armours=saved;
+                    check(last>first,"An attack uses the last matching armour entry");
+                }
+                const float health=duel.objectHitPoints(3);
+                check(duel.objectAttackDamage(2,3)==expected,
+                      "Directional cliff and ground elevation change the estimated turret damage");
+                duel.setAttackModeForTesting(3,3);
+                duel.queueAttackForTesting(2,3);
+                for (int tick=0;tick<200 && duel.objectHitPoints(3)==health;++tick)
+                    duel.update(.075f,{});
+                check(duel.objectHitPoints(3)==health-expected,
+                      "An original turret shot preserves uphill and downhill fractional hit points");
+            }
+        }
+    }
     swgb::Game game(assets); std::string error;
     check(game.init(0x5A17,64,&error,1,1),error.c_str());
     {
@@ -29,6 +85,10 @@ static void combatModifierChecks(swgb::Assets &assets) {
         for (int tick=28;tick<=32;++tick) duel.update(.075f,{});
         check(!duel.attackShotPendingForTesting(center),"The next standing animation crossing releases the reloaded shot");
     }
+    // Isolate the existing research/armour controls from the generated hill.
+    for (const int x : {10,12,16,20,24})
+        for (int dy=0;dy<2;++dy) for (int dx=0;dx<2;++dx)
+            game.setCornerElevationForTesting(x+dx,10+dy,0);
     const auto turret=game.spawnObjectForTesting(1,79,1,10.5f,10.5f);
     const auto infantry=game.spawnObjectForTesting(1,307,1,12.5f,10.5f);
     const auto troop=game.spawnObjectForTesting(1,307,2,16.5f,10.5f);

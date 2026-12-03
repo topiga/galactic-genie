@@ -16,6 +16,7 @@
 #include "../core/genie_gather.h"
 #include "../core/genie_target_selection.h"
 #include "game.h"
+#include "combat_height.h"
 #include "production_exit.h"
 #include "ai_conversion_eligibility.h"
 #include "../core/genie_visibility_stencil.h"
@@ -1071,6 +1072,24 @@ void Game::updateSkirmish(float dt) {
     }
     if (recruit) aiTrain(player, *recruit);
     if (matchTime_ >= 45) updateSkirmishArmy(player);
+}
+
+static int graphicFacet(float facing,int angles) {
+    float step = 2 * kPi / angles;
+    int a;
+    if (angles == 5) {
+        // Wall and fence rotations encode one of five connection shapes,
+        // rather than a world-space facing.
+        a = (int)std::lround(facing / step);
+    } else {
+        // World direction -> screen direction (iso projection), y grows downwards.
+        float sdx = (std::cos(facing) - std::sin(facing)) * 2.0f;
+        float sdy = (std::cos(facing) + std::sin(facing));
+        float theta = std::atan2(sdy, sdx);             // 0 = screen east
+        float rel = theta - kPi / 2;                    // 0 = screen south
+        a = (int)std::lround(rel / step);
+    }
+    return ((a % angles) + angles) % angles;
 }
 
 static float facingForGraphicFacet(uint8_t facet,int angleCount=12) {
@@ -2555,6 +2574,7 @@ void Game::rebuildObjectClassification() {
     mobileObjectIndices_.clear();
     combatObjectIndices_.clear();
     staticObstructionIndices_.clear();
+    cliffsByTile_.clear();
     staticObstructionCells_.assign((size_t)mapSize_ * mapSize_, {});
     for (size_t index = 0; index < objects_.size(); index++)
         classifyObject(index);
@@ -2565,6 +2585,12 @@ void Game::classifyObject(size_t index) {
     const Object &object = objects_[index];
     if ((!object.active && !object.awaitingResourceRemoval()) || object.hidden)
         return;
+    if (object.unit->cls==22) {
+        const auto *graphic=assets_.dat().graphic(object.unit->standingGraphic[0]);
+        const auto xy=originalObjectPosition(object);
+        const int facet=graphic?graphicFacet(object.facing,std::max<int>(1,graphic->angleCount)):0;
+        cliffsByTile_[int(xy[0])*mapSize_+int(xy[1])].emplace_back(uint32_t(index),facet);
+    }
     const dat::Unit *obstructionUnit = object.unit;
     if (object.active && object.draw && object.spawnId &&
         object.unit->type >= dat::UT_Combatant)
@@ -5428,7 +5454,7 @@ size_t Game::objectCountForTesting(
         });
 }
 
-int Game::objectAttackDamage(uint32_t sourceId,
+float Game::objectAttackDamage(uint32_t sourceId,
                              uint32_t targetId) const {
     const Object *source = findObject(sourceId);
     const Object *target = findObject(targetId);
@@ -5908,7 +5934,7 @@ int Game::modifiedArmourAmount(const Object &target,
         if (armour.cls == armourClass) {
             amount = armour.amount;
             present = true;
-            break;
+            // 4449c0 keeps the last matching entry in the target master.
         }
     if (target.player < 0 ||
         (size_t)target.player >= researchedTechs_.size())
@@ -5948,16 +5974,44 @@ bool Game::directMeleeConnects(const Object &source) {
     return modifiedUnitAttribute(source,11,unit.accuracyPercent)>0;
 }
 
-int Game::attackDamage(const Object &source,
+float Game::combatElevationMultiplier(const Object &source,const Object &target) const {
+    // 443e10 returns one for runtime types below 70. Creatable units and
+    // buildings use 55bbc0, which tests the actors' Z and directed cliff faces.
+    if (source.unit->type<dat::UT_Creatable) return 1.f;
+    const auto sourcePos=originalObjectPosition(source),targetPos=originalObjectPosition(target);
+    const auto faceAt=[&](int x,int y) {
+        if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return -1;
+        const auto found=cliffsByTile_.find(x*mapSize_+y);
+        if (found!=cliffsByTile_.end()) for (const auto &[index,face]:found->second)
+            if (objects_[index].active && !objects_[index].hidden && objects_[index].unit->cls==22) return face;
+        return -1;
+    };
+    return combatHeightMultiplier(sourcePos,elevationAt(source.x,source.y)+source.heightAboveGround,
+        targetPos,elevationAt(target.x,target.y)+target.heightAboveGround,!cliffsByTile_.empty(),faceAt);
+}
+
+float Game::attackDamage(const Object &source,
                        const Object &target) const {
     ensureUnitPrototypes(source.player);
     ensureUnitPrototypes(target.player);
-    int damage = 0;
+    double damage=0;
+    const float grade=combatElevationMultiplier(source,target);
     // Runtime types10..40 inherit base calculator5518f0, without armour or minimum damage.
     if (target.unit->type < dat::UT_Combatant) {
         for (const dat::AttackOrArmor &attack : source.unit->attacks)
             damage += modifiedAttackAmount(source, attack);
-        return damage;
+        return float(damage*grade);
+    }
+    float terrainFactor=1;
+    const int restriction=target.unit->defenseTerrainBonus;
+    if (restriction>=0 && size_t(restriction)<assets_.dat().terrainRestrictions.size()) {
+        const auto &row=assets_.dat().terrainRestrictions[size_t(restriction)].passableBuildableDmgMultiplier;
+        const auto p=originalObjectPosition(target);
+        const int col=int(p[0]),r=int(p[1]);
+        if (col>=0 && col<mapSize_ && r>=0 && r<mapSize_) {
+            const auto tid=terrain_[size_t(mapSize_-1-col)*mapSize_+r];
+            if (size_t(tid)<row.size()) terrainFactor=std::max(1.f,row[size_t(tid)]);
+        }
     }
     for (const dat::AttackOrArmor &attack :
          source.unit->attacks) {
@@ -5975,7 +6029,7 @@ int Game::attackDamage(const Object &source,
     }
     return source.unit->attacks.empty()
                ? 0
-               : std::max(1, damage);
+               : float(std::max(1.0,damage*terrainFactor*grade));
 }
 
 int Game::graphicSound(int graphicId) const {
@@ -10373,7 +10427,7 @@ void Game::updateGathering(Object &worker, float dt) {
                 worker.animTime = 0.f;
                 worker.initialFrame = uint16_t(worker.workAttack.frame);
                 if (step.hit) {
-                    const int damage = directMeleeConnects(job) ? attackDamage(job,*resource) : 0;
+                    const float damage = directMeleeConnects(job) ? attackDamage(job,*resource) : 0;
                     if (meleeSlaughter && damage>0) {
                         damageObject(*resource,damage,worker.spawnId);
                     } else if (damage > 0) {
@@ -10403,7 +10457,7 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.huntTimer += dt;
         if (worker.huntTimer >= 1.0f) {
             worker.huntTimer = 0.0f;
-            const int damage = std::max(3, attackDamage(worker, *resource));
+            const float damage = std::max(3.f, attackDamage(worker, *resource));
             damageObject(*resource, damage, worker.spawnId);
         }
         return;
@@ -13842,7 +13896,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     if (wasStatic && !object.retainsStaticObstruction()) rebuildAdjacency();
 }
 
-void Game::damageObject(Object &object, int damage, uint32_t attackerId) {
+void Game::damageObject(Object &object, float damage, uint32_t attackerId) {
     if (!object.active || (object.unit->cls == 1 && object.resourceDeathState && object.hitPoints <= 0.f)) return;
     setBuildingFrozen(object,false);
     if (damage <= 0) return;
@@ -13975,7 +14029,7 @@ const dat::Unit *Game::projectileUnitForTarget(
         projectileId);
 }
 
-void Game::launchProjectile(const Object &source, const Object &target, int damage) {
+void Game::launchProjectile(const Object &source, const Object &target, float damage) {
     const dat::Unit *projectileUnit =
         projectileUnitForTarget(source, target);
     if (!projectileUnit || projectileUnit->standingGraphic[0] < 0) {
@@ -14260,7 +14314,7 @@ void Game::updateProjectiles(float dt) {
         const float step = std::max(0.1f, projectile.unit->speed) * dt;
         projectile.animTime += dt;
         if (distance <= step || distance <= 0.0001f) {
-            const int damage = projectile.damage;
+            const float damage = projectile.damage;
             const bool groundAimed = projectile.groundAimed;
             const float hitX =
                 target ? destX - target->x : 0.0f;
@@ -14320,7 +14374,7 @@ void Game::updateProjectiles(float dt) {
 // only the target; lower levels also hit the attacker's own and allied
 // units (friendly fire), as with the original's artillery.
 void Game::applyBlast(uint32_t sourceId, int sourcePlayer, float x, float y, uint32_t primaryId,
-                      float width, int level, int fallbackDamage) {
+                      float width, int level, float fallbackDamage) {
     if (width <= 0 || level >= 3) return;
     const Object *source = findObject(sourceId);
     // The blast spreads from the struck object's footprint, not just its
@@ -14349,8 +14403,8 @@ void Game::applyBlast(uint32_t sourceId, int sourcePlayer, float x, float y, uin
     for (uint32_t id : victims) {
         Object *victim = findObject(id);
         if (!victim || !victim->active) continue;
-        const int damage = source && source->active ? attackDamage(*source, *victim) : fallbackDamage;
-        damageObject(*victim, std::max(1, damage), sourceId);
+        const float damage = source && source->active ? attackDamage(*source, *victim) : fallbackDamage;
+        damageObject(*victim, std::max(1.f, damage), sourceId);
     }
 }
 
@@ -14672,7 +14726,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             return;
         }
         if (attackReleaseReady(source,dt)) {
-            const int damage = attackDamage(source, *target);
+            const float damage = attackDamage(source, *target);
             if (buildingVolley) {
                 releaseBuildingVolley(source, *target);
             } else if (source.unit->projectileUnitId >= 0) {
@@ -22210,21 +22264,7 @@ static bool pickFrame(const dat::Graphic &g, size_t slpFrames, float facing, flo
                       size_t &frame, bool &flip) {
     int angles = std::max<int>(1, g.angleCount);
     int perAngle = std::max<int>(1, g.frameCount);
-    float step = 2 * kPi / angles;
-    int a;
-    if (angles == 5) {
-        // Wall and fence rotations encode one of five connection shapes,
-        // rather than a world-space facing.
-        a = (int)std::lround(facing / step);
-    } else {
-        // World direction -> screen direction (iso projection), y grows downwards.
-        float sdx = (std::cos(facing) - std::sin(facing)) * 2.0f;
-        float sdy = (std::cos(facing) + std::sin(facing));
-        float theta = std::atan2(sdy, sdx);             // 0 = screen east
-        float rel = theta - kPi / 2;                    // 0 = screen south
-        a = (int)std::lround(rel / step);
-    }
-    a = ((a % angles) + angles) % angles;
+    int a=graphicFacet(facing,angles);
     flip = false;
     int stored = g.mirroringMode ? angles / 2 + 1 : angles;
     if ((int)slpFrames < stored * perAngle) stored = std::max<int>(1, (int)slpFrames / perAngle);

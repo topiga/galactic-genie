@@ -13,6 +13,10 @@ static void baseObjectDamageChecks(swgb::Assets &assets) {
         worker.attacks={{999,int16_t(amount)}};
         swgb::Game game(assets);std::string error;
         check(game.init(7,64,&error,1,1),error.c_str());
+        // A level lane isolates the packet calculation from its height factor.
+        for (const int x : {10,12})
+            for (int dy=0;dy<2;++dy) for (int dx=0;dx<2;++dx)
+                game.setCornerElevationForTesting(x+dx,10+dy,0);
         const auto source=game.spawnObjectForTesting(1,123,1,10.5f,10.5f);
         for(const int type : {10,15,20,25,30,40}) {
             const auto &units=data.civs.at(0).units;
