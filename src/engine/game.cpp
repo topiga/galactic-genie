@@ -15174,6 +15174,8 @@ std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,co
 
 void Game::prepareProjectileFlight(Projectile &projectile,const Object *source,const Object *target,
                                    float initialX,float initialY) {
+    // 54fd20 floors a missile at the terrain under its muzzle before flight.
+    projectile.z=std::max(projectile.z,elevationAt(projectile.x,projectile.y));
     const auto [aimX,aimY]=aimProjectile(projectile,source,target,initialX,initialY);
     const float dx=aimX-projectile.x,dy=aimY-projectile.y,dz=projectile.targetZ-projectile.z;
     const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
