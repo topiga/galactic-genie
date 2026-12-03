@@ -2136,7 +2136,7 @@ private:
     void startAttackPursuit(Object &source,const Object &target);
     bool updateAttackPursuit(Object &source,const Object &target,float range,float edgeGap);
     int attackActionGraphic(const Object &source) const;
-    GenieWorkAttackConfig meleeAnimationConfig(const Object &source,int sprite) const;
+    GenieWorkAttackConfig attackAnimationConfig(const Object &source,int sprite) const;
     bool attackAnimationPlaying(
         const Object &source) const;
     const dat::Unit *projectileUnitForTarget(

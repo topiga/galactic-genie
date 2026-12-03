@@ -238,9 +238,11 @@ static void civilizationMeleeCycleChecks(swgb::Assets &assets) {
 }
 
 static void rangedEntryChecks(swgb::Assets &assets) {
-    // The TIE, Sail Barge and escort boat use three different firing sprites.
-    struct Trial { int unit; float facing; int secondShot; };
-    for (const Trial trial : {Trial{32,4.712389f,29}, Trial{522,4.712389f,56}, Trial{888,0.f,41}}) {
+    // Compare both static and animated firing sprites at original simulation step sizes.
+    struct Trial { int unit; float facing; int secondShot; int firstShot=2; float dt=.075f; };
+    for (const Trial trial : {Trial{32,4.712389f,29}, Trial{522,4.712389f,56}, Trial{888,0.f,41},
+                              Trial{883,4.712389f,36,9}, Trial{1317,4.712389f,115,27,.04f},
+                              Trial{560,4.712389f,20,6,.125f}}) {
         swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
         scene.playerSlotCount=2;scene.nextUnitId=100;scene.civilizations.fill(1);
         for (auto &p:scene.players) {p.civilization=1;p.human=true;}
@@ -252,8 +254,8 @@ static void rangedEntryChecks(swgb::Assets &assets) {
         const auto center=game.spawnObjectForTesting(1,109,2,20,16);
         check(game.issueGroupAttackForTesting({1},center),"Direct the ranged unit at the Command Center");
         for (int tick=1;tick<=trial.secondShot+1;++tick) {
-            game.update(.075f,{});
-            const size_t shots=(tick>=2)+(tick>=trial.secondShot);
+            game.update(trial.dt,{});
+            const size_t shots=(tick>=trial.firstShot)+(tick>=trial.secondShot);
             check(game.projectilesLaunchedForTesting()==shots,"Release on the original first and second shot updates");
         }
     }

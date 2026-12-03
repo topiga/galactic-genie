@@ -10924,7 +10924,7 @@ void Game::updateGathering(Object &worker, float dt) {
         job.player = worker.player;
         job.unit = &role.unit;
         job.privateJobPrototype = worker.privateJobPrototype;
-        const auto config=meleeAnimationConfig(job,job.unit->attackGraphic);
+        const auto config=attackAnimationConfig(job,job.unit->attackGraphic);
         if (supportsGenieWorkAttack(config)) {
             if (!resource->felled) {
                 if (resource->hitPoints < 1.f) {
@@ -16009,9 +16009,11 @@ void Game::beginAttackCycle(Object &source) {
     source.attackShotPending = true;
     source.attackCooldown = modifiedUnitAttribute(source, 10, source.unit->reloadTime);
     if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.f;
+    if (source.attackTargetId && source.unit->projectileUnitId>=0 && source.unit->type==dat::UT_Creatable)
+        source.workAttack={};
 }
 
-GenieWorkAttackConfig Game::meleeAnimationConfig(const Object &source,int sprite) const {
+GenieWorkAttackConfig Game::attackAnimationConfig(const Object &source,int sprite) const {
     const auto *graphic=assets_.dat().graphic(sprite);
     if (!graphic) return {};
     return {graphic->frameCount, graphic->frameDuration,
@@ -16026,7 +16028,7 @@ static bool usesMeleeAttackCycle(const dat::Unit &unit) {
 bool Game::attackReleaseReady(Object &source,float dt,bool facingReady) {
     if (source.attackTargetId && usesMeleeAttackCycle(*source.unit)) {
         const int sprite=attackActionGraphic(source);
-        const auto config=meleeAnimationConfig(source,sprite);
+        const auto config=attackAnimationConfig(source,sprite);
         if (supportsGenieWorkAttack(config)) {
             if (source.meleeCycleGraphic!=sprite) {
                 initializeGenieWorkAttackAtState7(config,source.workAttack);
@@ -16073,6 +16075,15 @@ bool Game::attackReleaseReady(Object &source,float dt,bool facingReady) {
         const int frame = projectile < 0 ? (source.unit->id == 1239 ? 0 : graphic->frameCount / 2)
                                          : source.unit->frameDelay;
         if (frame > 0) {
+            if (source.attackTargetId && source.unit->type==dat::UT_Creatable && projectile>=0) {
+                const auto config=attackAnimationConfig(source,attackActionGraphic(source));
+                if (source.animTime==0.f && supportsGenieWorkAttack(config)) return false;
+                const auto step=stepGenieWorkAttack(config,source.workAttack,dt,true,frame);
+                if (step.supported) {
+                    if (step.hit) source.attackShotPending=false;
+                    return step.hit;
+                }
+            }
             const int count = graphic->frameCount;
             const int previous = int(std::max(0.f, source.animTime - dt) / graphic->frameDuration);
             const int current = int(source.animTime / graphic->frameDuration);

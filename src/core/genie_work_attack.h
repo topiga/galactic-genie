@@ -38,8 +38,7 @@ inline bool supportsGenieWorkAttack(const GenieWorkAttackConfig& c) {
 }
 
 // This is the retained oracle's starting boundary, NOT command initialization.
-// Ordinary stationary melee only: target stays valid, in range and facing;
-// no projectile, master1239 exception, target death, or graphic replacement.
+// The caller owns target validation, the weapon release frame and graphic replacement.
 inline bool initializeGenieWorkAttackAtState7(const GenieWorkAttackConfig& c,
                                              GenieWorkAttackState& state) {
     if (!supportsGenieWorkAttack(c)) return false;
@@ -56,7 +55,7 @@ inline bool initializeGenieWorkAttackAtState7(const GenieWorkAttackConfig& c,
 // Unsupported input returns without changing state. The caller owns damage.
 inline GenieWorkAttackResult stepGenieWorkAttack(const GenieWorkAttackConfig& c,
                                                  GenieWorkAttackState& state,
-                                                 float dt, bool facingReady=true) {
+                                                 float dt, bool facingReady=true, int weaponFrame=-1) {
     if (!supportsGenieWorkAttack(c) || !std::isfinite(dt) || dt < 0.f ||
         (state.actionState != 6 && state.actionState != 7) ||
         state.frame < 0 || state.frame >= c.frameCount ||
@@ -110,7 +109,7 @@ inline GenieWorkAttackResult stepGenieWorkAttack(const GenieWorkAttackConfig& c,
             return {true, false};
         }
     }
-    const int releaseFrame = c.frameCount / 2;
+    const int releaseFrame = weaponFrame<0 ? c.frameCount/2 : weaponFrame;
     const bool crossed = next.frameAdvanced &&
         (next.cycleCompleted ||
          (next.frame >= releaseFrame && next.previousFrame < releaseFrame));
