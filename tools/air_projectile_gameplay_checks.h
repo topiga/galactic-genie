@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+static void airProjectileGameplayChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr int fighters[]{773,775,779,777,158,781,1525,1526};
+    constexpr int bombers[]{762,764,769,766,127,771,1523,1524};
+    enum class Evasion { Glance, Sidestep, Shelter };
+    struct Flight {
+        float victimDamage, neighbourDamage;
+        bool centerDamaged;
+        int updates;
+    };
+    const auto run=[&](int civ,int aircraft,int victimPrototype,Evasion evasion,bool lost) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        for (int i=0;i<2;++i) {
+            auto &player=scene.players[i];
+            player.active=player.human=true;
+            scene.civilizations[i]=player.civilization=i ? 1 : civ;
+            player.diplomacy.fill(3);
+            player.diplomacy[i+1]=0;
+        }
+        Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        game.seedLegacyRandomForTesting(1);
+        const auto center=game.spawnObjectForTesting(1,109,2,20,20);
+        const auto victim=game.spawnObjectForTesting(1,victimPrototype,2,20,22.1f);
+        const auto shooter=game.spawnObjectForTesting(civ,aircraft,1,20,victimPrototype==83 ? 22.85f : 23.6f);
+        const auto neighbour=game.spawnObjectForTesting(1,83,2,20.58f,22.1f);
+        game.setAttackModeForTesting(shooter,3);
+        game.setAttackModeForTesting(victim,3);
+        constexpr float step=.025f;
+        check(game.issueAttackForTesting(shooter,victim),"Order the stock aircraft to attack");
+        for (int tick=0;tick<120 && !game.projectilesLaunchedForTesting();++tick) game.update(step,{});
+        check(game.projectilesLaunchedForTesting()==1 && game.projectileCountForTesting()==1,
+              "The stock projectile is still in flight before the target reacts");
+        const float victimHp=game.objectHitPoints(victim),neighbourHp=game.objectHitPoints(neighbour);
+        const float centerHp=game.objectHitPoints(center);
+        if (evasion==Evasion::Shelter) {
+            check(game.garrisonForTesting(victim,center),"The targeted worker takes shelter during the flight");
+        } else {
+            check(game.moveObjectForTesting(victim,evasion==Evasion::Glance ? 20.25f : 20.65f,22.1f),
+                  "The exposed target moves sideways during the flight");
+        }
+        if (lost) {
+            check(game.selectObjectForTesting(shooter) && game.destroyLastSelectedForTesting(),
+                  "Delete the aircraft after its first weapon release");
+        } else check(game.stopUnitForTesting(shooter),"Stop the aircraft after its first weapon release");
+        int ticks=1;
+        while (ticks<120 && game.projectileCountForTesting()) {
+            game.update(step,{});
+            ++ticks;
+        }
+        check(!game.projectileCountForTesting(),"The projectile has completed its own flight");
+        if (evasion==Evasion::Shelter)
+            check(game.garrisonContainerForTesting(victim)==int(center),"The worker boarded before impact");
+        return Flight{victimHp-game.objectHitPoints(victim),neighbourHp-game.objectHitPoints(neighbour),
+                      game.objectHitPoints(center)<centerHp,ticks};
+    };
+    for (int civ=1;civ<=int(std::size(fighters));++civ) {
+        for (const auto evasion : {Evasion::Glance,Evasion::Sidestep,Evasion::Shelter}) {
+            const auto before=run(civ,fighters[civ-1],83,evasion,false);
+            const auto after=run(civ,fighters[civ-1],83,evasion,true);
+            check(before.updates==after.updates && before.victimDamage==after.victimDamage,
+                  "A lost fighter keeps its weapon damage and fixed heading through impact");
+            check(before.victimDamage==(evasion==Evasion::Glance ? 9.f : 0.f) &&
+                  !before.neighbourDamage && !after.neighbourDamage && !before.centerDamaged && !after.centerDamaged,
+                  "A fighter’s bolt hits only an exposed worker who stays in its path");
+        }
+        const auto bombing=run(civ,bombers[civ-1],83,Evasion::Shelter,false);
+        check(!bombing.victimDamage && !bombing.neighbourDamage && bombing.centerDamaged,
+              "A bomber’s ground splash reaches the shelter and leaves its passenger safe");
+    }
+    const auto fighter=run(1,773,775,Evasion::Glance,true);
+    check(fighter.victimDamage==19.f && !fighter.neighbourDamage,
+          "The same fighter payload reaches another aircraft in its flight path");
+    for (const auto evasion : {Evasion::Sidestep,Evasion::Shelter}) {
+        const auto glider=run(1,1273,83,evasion,true);
+        check(!glider.victimDamage && !glider.neighbourDamage && glider.updates==26,
+              "An Ewok Glider bomb keeps the smaller shooter blast radius after the glider is lost");
+    }
+    std::puts("PASS: fixed aircraft missile headings, shelter impact and payload after aircraft loss");
+}

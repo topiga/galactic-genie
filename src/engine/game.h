@@ -1439,6 +1439,7 @@ private:
         // 55c0c0 keeps the shooter ID for attribution but a secondary master
         // supplies its own attack and accuracy to action 8.
         bool usesProjectileAttack = false;
+        std::shared_ptr<const UnitPrototype> orphanedWeapon;
     };
 
     struct Remains {

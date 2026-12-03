@@ -14708,6 +14708,28 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     }
     const bool wasStatic = !object.isAttackMarker() &&
         (object.unit->speed <= 0 || object.unit->type == dat::UT_Building);
+    if (object.active && object.spawnId && flyingProjectiles_ &&
+        (object.unit->cls==43 || object.unit->cls==48)) {
+        // Action 8 clones the shooter's weapon when the missile loses its sender (49c1f0).
+        for (auto &shot : projectiles_) {
+            if (shot.life!=Projectile::Life::Flying || shot.sourceId!=object.spawnId ||
+                shot.usesProjectileAttack || shot.orphanedWeapon) continue;
+            auto weapon=std::make_shared<UnitPrototype>();
+            weapon->unit=*shot.unit;
+            weapon->unit.blastWidth=object.unit->blastWidth;
+            weapon->unit.blastAttackLevel=object.unit->blastAttackLevel;
+            weapon->unit.defenseTerrainBonus=object.unit->defenseTerrainBonus;
+            weapon->unit.attacks=object.unit->attacks;
+            for (size_t i=0;i<weapon->unit.attacks.size();++i)
+                weapon->unit.attacks[i].amount=combatRowAmount(object,object.unit->attacks[i],9);
+            weapon->commands=unitCommands(shot.player,shot.unit->id);
+            auto &effects=weapon->commands;
+            effects.erase(std::remove_if(effects.begin(),effects.end(),[](const auto &command) {
+                return command.c==9;
+            }),effects.end());
+            shot.orphanedWeapon=std::move(weapon);
+        }
+    }
     object.active = false;
     updateTileMembership(size_t(&object-objects_.data()));
     projectileContacts_.removeBody(size_t(&object-objects_.data()));
@@ -15470,7 +15492,8 @@ bool Game::updateProjectile(size_t index,float dt) {
     const Object *source=shot.usesProjectileAttack ? nullptr : findObject(shot.sourceId);
     Object bolt;
     if (!source || !source->active || source->hitPoints<=0.f) {
-        bolt.unit=shot.unit;
+        bolt.privatePrototype=shot.orphanedWeapon;
+        bolt.unit=bolt.privatePrototype ? &bolt.privatePrototype->unit : shot.unit;
         bolt.player=shot.player;
         bolt.x=shot.x;
         bolt.y=shot.y;
