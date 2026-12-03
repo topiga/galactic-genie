@@ -3228,9 +3228,10 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
                 const auto tiles=localPathTiles(a,b,mapSize_);
                 const LocalPathRect limit{float(tiles[0]),float(tiles[1]),float(tiles[2]+1),float(tiles[3]+1)};
                 const auto bounds=localObstacleBounds(scout,tiles,false);
-                // An open exploration leg can also connect two clear points within the same obstacle hull.
+                // An intermediate waypoint can leave the hull surrounding the start of this leg.
+                const bool canExitHull=clipped || i+1<coarse.size();
                 auto path=localObjectApproachPath(a,b,limit,scout.unit->collisionSize[0],bounds,
-                    {b[0],b[1],b[0],b[1]},0.f,{},clipped ? LocalApproachStart::Any : LocalApproachStart::ExteriorOrSharedHull).path;
+                    {b[0],b[1],b[0],b[1]},0.f,{},canExitHull ? LocalApproachStart::Any : LocalApproachStart::ExteriorOrSharedHull).path;
                 if (path.empty()) {
                     path=localExteriorPath(a,b,scout.unit->collisionSize[0],bounds);
                     Point previous=from;

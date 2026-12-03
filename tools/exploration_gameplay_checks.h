@@ -520,6 +520,26 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             }
         }
     }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // Two cliff faces and a forest share a hull around the scout's starting tile.
+        constexpr std::string_view rows[]{".......#","....####",".....###","....####",
+                                          "C..#####","...#####",".#######","C.###..."};
+        for (int y=0;y<8;++y) for (int x=0;x<8;++x) {
+            if (rows[y][x]!='.') field.spawnObjectForTesting(0,rows[y][x]=='C' ? 265 : 217,0,
+                                                           23.5f+y,43.5f-x);
+        }
+        const auto scout=field.spawnObjectForTesting(1,550,1,27,42);
+        check(field.issueExploreForTesting(scout,23,38,true),"Explore around a cliff at a forest edge");
+        bool exited=false;
+        for (int tick=0;tick<30;++tick) {
+            field.update(.075f,{});
+            const auto pose=field.objectPosition(scout);
+            if (std::hypot(pose[0]-25.749f,pose[1]-42.25f)<.0001f) exited=true;
+        }
+        check(exited,"The scout leaves the shared hull before reaching its next regional waypoint");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;
