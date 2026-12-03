@@ -1935,6 +1935,7 @@ private:
     bool findBuildingExit(
         const Object &building, const dat::Unit &unit,
         float &x, float &y, std::optional<std::array<float,2>> destination=std::nullopt) const;
+    bool canContextGarrison(const Object &unit, const Object &container) const;
     uint8_t garrisonCategory(const Object &unit) const;
     const std::vector<size_t> &garrisonSlots(uint32_t containerId) const;
     size_t garrisonedCount(const Object &building) const;

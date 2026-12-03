@@ -11010,19 +11010,23 @@ void Game::updateGathering(Object &worker, float dt) {
     }
 }
 
-uint8_t Game::garrisonCategory(
-    const Object &unit) const {
-    if (!unit.unit || unit.unit->flyMode != 0 ||
-        unit.unit->type == dat::UT_Building)
-        return 0;
+uint8_t Game::garrisonCategory(const Object &unit) const {
+    // The shelter-mask switch at 5f7b80 classifies the passenger's master.
     switch (unit.unit->cls) {
-    case 58: return 1; // workers
+    case 54:
+    case 58:
+    case 61: return 1;
+    case 44:
+    case 46:
     case 49:
-    case 52: return 2; // infantry
-    case 47: return 4; // mounted troopers
     case 50:
-    case 51: return 8; // Jedi/Sith
-    case 1: return 16; // livestock (Animal Nursery, garrison type 16)
+    case 52:
+    case 55: return 2;
+    case 47:
+    case 56: return 4;
+    case 28:
+    case 51: return 8;
+    case 1: return 16;
     default: return 0;
     }
 }
@@ -11043,24 +11047,22 @@ bool Game::hasAnyGarrisonTask(
     return false;
 }
 
-// The unit's own task list decides where it may garrison: action 3 with the
-// container's class (workers: 17 ships, 18 buildings, 53 assault mechs,
-// 59 air transports; nerfs: 18/17/59) or unit id.
 bool Game::hasGarrisonTask(const Object &unit, const Object &container) const {
     if (!unit.unit || !container.unit || unit.unit->id < 0 ||
         (size_t)unit.unit->id >= assets_.dat().unitHeaders.size())
         return false;
+    // The building branch uses class 18 for all shelters, including turrets.
+    const int targetClass = container.unit->type == dat::UT_Building ? 18 : container.unit->cls;
     for (const dat::Task &task : assets_.dat().unitHeaders[(size_t)unit.unit->id].tasks)
-        if (task.actionType == 3 &&
-            ((task.classId >= 0 && task.classId == container.unit->cls) ||
-             (task.unitId >= 0 && task.unitId == container.unit->id)))
+        if (task.actionType == 3 && task.classId == targetClass)
             return true;
     return false;
 }
 
 bool Game::isTransport(const Object &object) const {
     return object.unit && object.unit->type != dat::UT_Building &&
-           object.unit->speed > 0 && object.unit->garrisonCapacity > 0;
+           object.unit->speed > 0 && object.unit->garrisonCapacity > 0 &&
+           (object.unit->trait & 1);
 }
 
 bool Game::townBellShelter(const dat::Unit &unit) {
@@ -11070,22 +11072,25 @@ bool Game::townBellShelter(const dat::Unit &unit) {
 
 bool Game::canGarrison(const Object &unit,
                        const Object &building) const {
-    const uint8_t category =
-        garrisonCategory(unit);
     if (!unit.active || unit.hidden || !unit.unit || !building.active || !building.unit ||
-        building.hidden || building.underConstruction || unit.player != building.player ||
+        building.hidden || building.underConstruction ||
+        !isFriendlyPlayer(unit.player,building.player) || !isFriendlyPlayer(building.player,unit.player) ||
         unit.spawnId == building.spawnId || unit.unit->speed <= 0 ||
-        unit.unit->type == dat::UT_Building || building.unit->garrisonCapacity <= 0 ||
+        unit.unit->type != dat::UT_Creatable || building.unit->garrisonCapacity <= 0 ||
         unit.garrisonedInId >= 0)
         return false;
-    // Transports (assault mechs, air transports, transport ships) take any
-    // unit whose tasks allow boarding their class; transports can't nest.
     if (isTransport(building))
         return !isTransport(unit) && hasGarrisonTask(unit, building);
     return building.unit->type == dat::UT_Building &&
-           unit.unit->flyMode == 0 &&
-           category != 0 &&
-           (building.unit->garrisonType & category) != 0;
+           (building.unit->garrisonType & garrisonCategory(unit)) != 0 &&
+           hasGarrisonTask(unit, building);
+}
+
+bool Game::canContextGarrison(const Object &unit, const Object &container) const {
+    // At 5f7a7b the ordinary target selector uses the shelter mask only for
+    // livestock entering the first Animal Nursery. Transports use their task class.
+    return canGarrison(unit,container) &&
+           (isTransport(container) || (unit.unit->cls==1 && container.unit->id==319));
 }
 
 const std::vector<size_t> &Game::garrisonSlots(uint32_t containerId) const {
@@ -13303,20 +13308,11 @@ void Game::executeContextCommand(const ContextCommand &command) {
         }
     }
 
-    // Right-click on an own building or transport the selection can enter
-    // garrisons it (workers only board transports this way; on buildings
-    // their right-click means drop-off/repair).
-    if (friendly && friendly->player == localPlayer_ &&
-        friendly->unit->garrisonCapacity > 0) {
-        bool eligible = false;
-        for (Object *object : selected)
-            if (canGarrison(*object, *friendly) &&
-                (isTransport(*friendly) || !isWorker(*object)))
-                eligible = true;
-        if (eligible && issueGarrisonCommand(*friendly,selected)) {
-            flashCommandTarget(*friendly);
-            return;
-        }
+    if (friendly && std::any_of(selected.begin(),selected.end(),[&](const Object *unit) {
+            return canContextGarrison(*unit,*friendly);
+        }) && issueGarrisonCommand(*friendly,selected)) {
+        flashCommandTarget(*friendly);
+        return;
     }
 
     Object *enemy = live(command.enemy);
@@ -22926,7 +22922,8 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             objectAtScreen(in.pointerX, in.pointerY,
                            in.screenW, in.screenH);
         if (!building ||
-            building->player != localPlayer_ ||
+            !isFriendlyPlayer(localPlayer_,building->player) ||
+            !isFriendlyPlayer(building->player,localPlayer_) ||
             building->unit->garrisonCapacity == 0 ||
             building->underConstruction) {
             statusMessage_ =
@@ -23408,11 +23405,9 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 return false;
             }();
         bool garrisonable = false;
-        if (hovered && hovered->player == localPlayer_ &&
-            hovered->unit->garrisonCapacity > 0 &&
-            (!selectedWorker || isTransport(*hovered)))
+        if (hovered)
             for (const Object &object : objects_)
-                if (object.selected && isSelectable(object) && canGarrison(object, *hovered)) {
+                if (object.selected && isSelectable(object) && canContextGarrison(object,*hovered)) {
                     garrisonable = true;
                     break;
                 }
