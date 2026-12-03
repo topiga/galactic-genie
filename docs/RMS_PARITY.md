@@ -12344,3 +12344,24 @@ workers or other buildings can remain at victory. Local captures are in
 `seed2-stock-nightWildNotify522-2026-12-02`,
 `seed2-stock-nightCutter450-2026-12-02` and
 `dec2-night-integrated-matches/e1cd8a8`.
+
+The simultaneous 1958/2153 recording has 6,724 canonical checkpoints
+through 505,101 ms. Worker 1958 doubles back near (47.85, 16.0) at
+425 seconds. Native skips the return and reaches the crossing about a
+second early. At 446,527 ms Windows places 1958 at (36.7353, 26.2649)
+and native at (36.5000, 26.9200). Substituting only its observed poses
+recovers 2153's direction and subsequent wait. The final tree contact
+still ends one update early under that control. The local
+`seed2-stock-nightTimber452-2026-12-02` archive includes the raw Windows
+trace and 378 paired worker positions.
+
+| Map seed | Clone Campaigns | Galactic Genie `1ebc3b3` | First differing world/CRT pair |
+| --- | --- | --- | --- |
+| 2 | P3 at 1:05:10.134 | P3 at 1:08:39.832 | 7:28.103 |
+| 4 | P3 at 1:02:23.103 | P2 at 1:17:01.397 | 4:25.504 |
+
+Both runs used the original AI work budgets up to the Windows finish.
+On seed 2 P3's 5:25.311 captures of 2032 and 2033 and the loss
+of 2032 at 7:13.075 match. The loss of 2033 occurs 6.531 seconds later
+than in Windows. Both complete replay comparisons are archived under
+`dec2-night-integrated-matches/1ebc3b3`.
