@@ -8,6 +8,27 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint start{17.65f,81.8f},goal{14,82};
+        const LocalPathRect depot{12,80,16,84};
+        std::vector<LocalPathRect> crowd{
+            {16,81.5f,16.7f,82.2f},{17.1f,81.1f,17.5f,81.5f},{17.8f,81.6f,18.2f,82},
+            {16.8f,82.1f,17.2f,82.5f},{17.3f,82,17.7f,82.4f}
+        };
+        const auto search=[&] {
+            LocalSearchWindow window{{12.2f,79.2f,19.8f,84.8f},120};
+            return localObjectApproachPath(start,goal,window.bounds,.2f,crowd,depot,.1f,
+                                           {depot},LocalApproachStart::Any,{},&window);
+        };
+        const auto trapped=search();
+        check(trapped.exhausted && trapped.partial && trapped.path.size()==1 &&
+              std::hypot(trapped.path[0][0]-16.9f,trapped.path[0][1]-81.9f)<.00001f,
+              "A closed hull keeps its closest node while reporting the failed local approach");
+        crowd.pop_back();
+        const auto open=search();
+        check(!open.exhausted && !open.partial && !open.path.empty(),
+              "Opening an exit allows the same collector to reach the depot");
+    }
+    {
         const auto hull=localObstacleHull({{8,9,10,12},{10,11,12,13}});
         auto reversed=hull;
         std::reverse(reversed.begin(),reversed.end());

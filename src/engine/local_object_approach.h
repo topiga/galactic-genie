@@ -124,7 +124,12 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     bool returnedToStart=false;
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
-        if (exits.empty()) return interior;
+        if (exits.empty()) {
+            // 4aaa20 returns status 3 when the mover cannot leave its hull.
+            // Its best interior node may still be present in the output path.
+            if (interior.partial) interior.exhausted=true;
+            return interior;
+        }
         // 4abbef compares the closest exterior node with the interior search's partial endpoint.
         const auto *best=interior.partial ? &interior.path.back() : blockedWaypoint ? &start : nullptr;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,window,goalInsideObject,&returnedToStart);

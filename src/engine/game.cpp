@@ -3654,7 +3654,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
         auto &path=local.path;
         // A partial approach to the depot itself falls back to passable tiles.
         // An intermediate region leg keeps the following region waypoints.
-        if (touchingDepot && terminal==target && local.partial) {
+        const bool depotDelivery=mover.resourcePreparationState==kGatherDeliveryApproach && terminal==target;
+        if (depotDelivery && local.partial && (touchingDepot || local.exhausted)) {
             auto tiles=objectTileTurns(mover,*targetObject,{x,y},{int(mapSize_-target[1]),int(target[0])});
             if (!tiles.empty()) {
                 path=std::move(tiles);
