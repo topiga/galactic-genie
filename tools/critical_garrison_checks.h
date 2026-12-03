@@ -1,7 +1,106 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void workerBellGatherRecallChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (int civ=1;civ<=8;++civ) for (const auto &master:assets.dat().civs[civ].units) {
+        if (!master.exists || master.cls!=58 || !master.taskSwapGroup) continue;
+        for (const bool removed : {false,true}) {
+            Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(40*40);
+            scene.playerSlotCount=1;
+            scene.nextUnitId=1;
+            scene.players[0].active=scene.players[0].human=true;
+            scene.players[0].civilization=scene.civilizations[0]=civ;
+            if (removed) {
+                ScenarioCondition raised;
+                raised.type=8;
+                raised.fields.assign(6,-1);
+                raised.fields[0]=1;
+                raised.fields[1]=3;
+                raised.fields[5]=1;
+                ScenarioEffect remove;
+                remove.type=15;
+                remove.fields.assign(5,-1);
+                remove.fields[4]=1;
+                remove.selectedUnitIds={3};
+                ScenarioTrigger trigger;
+                trigger.enabled=true;
+                trigger.conditions={raised};
+                trigger.effects={remove};
+                scene.triggers={trigger};
+            }
+            Game game(assets);
+            std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto center=game.spawnObjectForTesting(civ,109,1,25,20);
+            const auto worker=game.spawnObjectForTesting(civ,master.id,1,18,20);
+            const auto tree=game.spawnObjectForTesting(0,349,0,15,20);
+            check(center==1 && worker==2 && tree==3,"Register the shelter, stock worker and gathering site");
+            game.setResourceForTesting(1,3,0);
+            game.setClassicHud(true);
+            game.setKeyboardMouseControls(true);
+            game.update(0,{});
+            InputState order;
+            order.commandPressed=true;
+            check(game.selectObjectForTesting(worker) && game.lookAtObject(tree) &&
+                  game.objectScreenPosition(tree,960,544,order.pointerX,order.pointerY),
+                  "Locate the pre-alarm resource");
+            game.update(0,order);
+            const int carbonJob=master.taskSwapGroup==1 ? 123 : 218;
+            check(game.aiGatherTargetForTesting(worker)==tree && game.activeJobForTesting(worker)==carbonJob,
+                  "The contextual order selects this worker group's own carbon specialist");
+            const auto site=game.objectPosition(tree);
+            game.setResourceForTesting(1,1,20.f);
+            if (removed && (master.id==156 || master.id==222)) {
+                for (int i=0;i<440 && game.objectCarriedAmount(worker)<.6f;++i) game.update(.075f,{});
+                check(game.objectCarriedAmount(worker)>=.6f,"Gather a real load before ringing the alarm");
+            } else {
+                check(game.setWorkerCargoForTesting(worker,1,removed ? 3.8f : 0.f),
+                      "Set the stock worker's pre-raid carbon load");
+            }
+            const float cargo=game.objectCarriedAmount(worker);
+            const auto ring=[&] {
+                check(game.selectObjectForTesting(center),"Select the Command Center for its town bell");
+                InputState click;
+                click.pointerX=click.boxStartX=108*1.2f;
+                click.pointerY=click.boxStartY=340+146*1.2f;
+                click.pointerPressed=click.pointerHeld=true;game.update(0,click);
+                click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
+            };
+            ring();
+            for (int i=0;i<320 && game.garrisonContainerForTesting(worker)<0;++i) game.update(.075f,{});
+            check(game.garrisonContainerForTesting(worker)==int32_t(center) && game.objectCarriedAmount(worker)==0.f &&
+                  game.resource(1,1)==20.f+std::round(cargo),
+                  "Board at the real bell order and credit the rounded load once");
+            if (removed) {
+                game.setResourceForTesting(1,3,1.f);
+                for (int i=0;i<80 && game.objectActive(tree);++i) game.update(.075f,{});
+                check(!game.objectActive(tree) && game.garrisonContainerForTesting(worker)==int32_t(center),
+                      "Remove the saved resource with a scenario effect while the worker is still sheltered");
+            }
+            ring();
+            check(game.garrisonContainerForTesting(worker)<0 && game.aiGatherTargetForTesting(worker)==(removed ? 0 : tree),
+                  "Release the bell and restore the live gathering target or its remembered point");
+            if (removed) {
+                const auto atSite=[&] {
+                    const auto actual=game.objectPosition(worker);
+                    return std::hypot(actual[0]-site[0],actual[1]-site[1])<.2f;
+                };
+                for (int i=0;i<440 && !atSite();++i) game.update(.075f,{});
+                check(atSite(),"The worker returns to the removed tree's position after the raid");
+            } else {
+                for (int i=0;i<440 && game.objectCarriedAmount(worker)<=0.f;++i) game.update(.075f,{});
+                check(game.objectCarriedAmount(worker)>0.f,"The worker resumes harvesting a surviving tree");
+            }
+        }
+    }
+    std::puts("PASS: original worker roles bank shelter cargo and recall surviving or removed gathering sites");
+}
+
 static void criticalGarrisonChecks(swgb::Assets &assets) {
+    workerBellGatherRecallChecks(assets);
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(40*40);

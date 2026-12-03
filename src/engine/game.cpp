@@ -11259,9 +11259,16 @@ bool Game::issueGarrisonOrder(Object &unit, Object &container) {
         if (routeFailed && !transport) return false;
     }
     Object::ShelteredWork work=unit.shelteredWork;
-    if(isWorker(unit) && !work.valid) {
+    if (isWorker(unit) && !work.valid) {
         work={unit.gatherTargetId,unit.constructionTargetId,unit.repairTargetId,unit.dropOffTargetId,
-              unit.moveGoalActive?unit.targetX:unit.x,unit.moveGoalActive?unit.targetY:unit.y,true,unit.manualDropOff};
+              unit.moveGoalActive ? unit.targetX : unit.x,unit.moveGoalActive ? unit.targetY : unit.y,true,unit.manualDropOff};
+        if (townBellShelter(*container.unit)) {
+            // 55f8b3 saves the work site's coordinates for ejection and for a missing object on recall.
+            if (const auto *resource=findObject(work.gather); resource && resource->active) {
+                work.x=resource->x;
+                work.y=resource->y;
+            }
+        }
     }
     clearUnitCommandOrder(unit);
     if (isBuilder(unit))
@@ -11738,6 +11745,11 @@ bool Game::returnWorkerToWork(Object &worker) {
     }
     target=findObject(work.dropOff);
     if(work.manualDropOff && target && issueDropOffCommand(worker,*target)) return true;
+    if (work.bellRecall && work.gather) {
+        // 55fac7 orders a point move when the saved work object is gone.
+        issueGroupMove({&worker},work.x,work.y,selectedFormation_,MoveOrder::PlayerPoint);
+        return true;
+    }
     worker.moveGoalActive=issueMove(worker,work.x,work.y);
     return true;
 }
