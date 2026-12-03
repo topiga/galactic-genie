@@ -3579,7 +3579,6 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     if (!gatherTravel && !pursuingLivestock && !directFeller && mover.retainedRegionGoals.empty()) return false;
     const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
     const bool herd=mover.herdMove==Object::HerdMove::Following;
-    const bool touchingDepot=mover.resourcePreparationState==kGatherDeliveryApproach && mover.pathGoalClearance==0.f;
     const auto physicalFrom=originalObjectPosition(mover,{x,y});
     const LocalPathPoint physicalAhead{physicalFrom[0]+(y-aheadY),physicalFrom[1]+(aheadX-x)};
     std::vector<uint32_t> contacts,overlap;
@@ -3731,10 +3730,10 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             if (!partial.path.empty()) local=std::move(partial);
         }
         auto &path=local.path;
-        // A partial approach to the depot itself falls back to passable tiles.
+        // An exhausted local search can return nodes with status 3; the depot child then tries tiles.
         // An intermediate region leg keeps the following region waypoints.
         const bool depotDelivery=mover.resourcePreparationState==kGatherDeliveryApproach && terminal==target;
-        if (depotDelivery && local.partial && (touchingDepot || local.exhausted)) {
+        if (depotDelivery && local.partial && local.exhausted) {
             auto tiles=objectTileTurns(mover,*targetObject,{x,y},{int(mapSize_-target[1]),int(target[0])});
             if (!tiles.empty()) {
                 path=std::move(tiles);

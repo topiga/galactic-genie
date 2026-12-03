@@ -593,6 +593,38 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int tick=0;tick<3;++tick) game.update(.075f,{});
         check(game.objectPosition(hunter)==hunterRoute.front(),"The hunter reaches the corner before taking the outgoing leg");
     }
+    {
+        auto clearing=scenario;
+        const int size=40;
+        clearing.map.width=clearing.map.height=size;
+        clearing.map.tiles.resize(size*size);
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return field.spawnObjectForTesting(owner,master,owner,y,size-x);
+        };
+        const auto home=place(1,109,20,20), tree=place(0,350,18.5f,24.5f);
+        const auto cutter=place(1,83,18.5f,24.f);
+        check(field.issueGatherForTesting(cutter,tree),"Assign a cutter outside the depot");
+        for (int tick=0;tick<2000 && !field.objectCarriedAmount(cutter);++tick) field.update(.075f,{});
+        check(field.objectCarriedAmount(cutter)>0 && field.setWorkerCargoForTesting(cutter,1,9.99f),
+              "Prepare the last carbon transfer");
+        field.update(.075f,{});
+        field.update(.075f,{});
+        // A herd occupies three sides of the depot.
+        for (int i=0;i<6;++i) place(1,833,17.65f,17.9f+i*.7f);
+        for (int i=0;i<6;++i) place(1,833,17.9f+i*.7f,22.35f);
+        for (int i=0;i<3;++i) place(1,833,22.3f,20.5f+i*.7f);
+        check(field.moveObjectForTesting(cutter,23.18f,size-18.16f) &&
+              field.restoreMovementRouteForTesting(cutter,20,20,{{23.39566f,size-18.696945f},{20,20}},home,0.f),
+              "Restore the carrier's approach to the occupied depot");
+        field.update(.075f,{});
+        place(1,83,18.6662f,22.976f);
+        for (int tick=0;tick<4;++tick) field.update(.075f,{});
+        const auto at=field.objectPosition(cutter);
+        check(std::hypot(size-at[1]-18.43765f,at[0]-23.29361f)<.001f,
+              "The carrier follows the partial local path after a worker enters its lane");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);
