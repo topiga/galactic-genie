@@ -56,7 +56,7 @@ static void herdHitChecks(swgb::Assets &assets) {
             const float sameHp=game.objectHitPoints(2), mixedHp=game.objectHitPoints(3), livestockHp=game.objectHitPoints(4);
             check(hp>0 && sameHp>0 && mixedHp>0 && livestockHp>0,"Load a stock herd in an authored scenario");
             game.setAttackModeForTesting(5,3);
-            for (int step=0;step<40;++step) game.update(.025f,{});
+            for (int step=0;step<41;++step) game.update(.025f,{});
             check(game.objectPlayer(1)==owner && game.objectPlayer(2)==owner &&
                   game.objectPlayer(3)==owner && game.objectPlayer(4)==2,
                   "Apply the scenario ownership for the game animals and livestock");

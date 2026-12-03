@@ -43,7 +43,7 @@ static void workerCombatRoleChecks(swgb::Assets &assets) {
                 for (int tick=0;tick<150 && !game.attackTargetForTesting(1);++tick) game.update(.075f,{});
                 check(game.stopUnitForTesting(target),"Stop the scout after its first hit");
             } else if (campaign) {
-                game.update(.075f,{});
+                game.update(1.01f,{});
             } else {
                 game.setClassicHud(true);game.setKeyboardMouseControls(true);
                 check(game.selectObjectForTesting(1) && game.lookAtObject(target),"Select the imported worker and locate its opponent");
@@ -101,7 +101,8 @@ static void scenarioTaskChecks(swgb::Assets &assets) {
         check(target==100,"The scenario order names the spawned target");
         if(site.id==199) check(game.damageObjectForTesting(target,20),"Damage the authored repair target");
         if(site.id==50) game.setObjectResourceForTesting(target,30);
-        game.update(.075f,{});
+        game.update(1.01f,{});
+        game.update(.075f,{}); // The next owner visit starts the assigned work.
         if(military) {
             check(game.attackTargetForTesting(1)==target && game.attackTargetForTesting(2)==target,
                   "Both campaign troopers attack the named hostile object");

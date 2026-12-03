@@ -487,7 +487,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     disabledTechs_ = {};
     disabledUnits_ = {};
     triggers_.clear();
-    triggerOrder_.clear();
+    triggerClock_ = 0.f;
     triggerRuntime_.clear();
     instructions_.clear();
     currentInstruction_.clear();
@@ -1315,10 +1315,12 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         resources_[(size_t)player][4] = players_[i].resources[4];
     }
     triggers_ = scenario.triggers;
-    triggerOrder_ = scenario.triggerOrder;
+    triggerClock_ = 0.f;
     triggerRuntime_.assign(triggers_.size(),{});
-    for (size_t i = 0; i < triggers_.size(); i++)
+    for (size_t i = 0; i < triggers_.size(); i++) {
         triggerRuntime_[i].enabled = triggers_[i].enabled;
+        triggerRuntime_[i].elapsed = triggers_[i].initialElapsed;
+    }
     instructions_.clear();
     currentInstruction_.clear();
     currentInstructionPlayer_ = -1;
@@ -18766,7 +18768,6 @@ void Game::setTriggerEnabled(int id, bool enabled) {
     if (enabled && !runtime.enabled) {
         runtime.enabled = true;
         runtime.fired = false;
-        runtime.elapsed = 0;
     } else if (!enabled) {
         runtime.enabled = false;
     }
@@ -18871,7 +18872,7 @@ void Game::queueInstruction(
     log("instruction: " + text);
 }
 
-bool Game::conditionMet(const ScenarioCondition &condition, float triggerElapsed) {
+bool Game::conditionMet(const ScenarioCondition &condition, int64_t triggerElapsed) {
     const int amount = triggerField(condition.fields, 0);
     const int attribute = triggerField(condition.fields, 1);
     const int unitObject = triggerField(condition.fields, 2);
@@ -18911,7 +18912,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, float triggerElapsed
     case 8:
         return resource(player, attribute) >= amount;
     case 10:
-        return triggerElapsed >= std::max(0, triggerField(condition.fields, 7));
+        return triggerElapsed >= triggerField(condition.fields, 7);
     case 11: {
         if (unitObject >= 0) {
             const Object *object = findObject((uint32_t)unitObject);
@@ -19285,61 +19286,30 @@ void Game::executeEffect(const ScenarioEffect &effect) {
 }
 
 void Game::updateTriggers(float dt) {
-    if (triggers_.empty()) return;
-    for (size_t i = 0; i < triggerRuntime_.size(); i++)
-        if (triggerRuntime_[i].enabled) triggerRuntime_[i].elapsed += dt;
-    std::vector<bool> firedThisUpdate(triggers_.size(), false);
-
-    std::vector<uint32_t> order = triggerOrder_;
-    if (order.size() != triggers_.size()) {
-        order.resize(triggers_.size());
-        for (size_t i = 0; i < order.size(); i++) order[i] = (uint32_t)i;
+    if (triggers_.empty() || dt <= 0.f) return;
+    // 5f5490 compares the unrounded x87 sum, then retains the fractional seconds.
+    const double elapsed = double(triggerClock_) + dt;
+    if (elapsed <= 1.) {
+        triggerClock_ = float(elapsed);
+        return;
     }
-
-    for (size_t pass = 0; pass <= triggers_.size(); pass++) {
-        bool firedAny = false;
-        for (uint32_t triggerId : order) {
-            if ((size_t)triggerId >= triggers_.size()) continue;
-            ScenarioTrigger &trigger = triggers_[(size_t)triggerId];
-            TriggerRuntime &runtime = triggerRuntime_[(size_t)triggerId];
-            if (!runtime.enabled || firedThisUpdate[(size_t)triggerId]) continue;
-
-            bool met = true;
-            if (trigger.conditionOrder.size() == trigger.conditions.size()) {
-                for (int32_t conditionId : trigger.conditionOrder) {
-                    if (conditionId < 0 || (size_t)conditionId >= trigger.conditions.size() ||
-                        !conditionMet(trigger.conditions[(size_t)conditionId], runtime.elapsed)) {
-                        met = false;
-                        break;
-                    }
-                }
-            } else {
-                for (const ScenarioCondition &condition : trigger.conditions)
-                    if (!conditionMet(condition, runtime.elapsed)) {
-                        met = false;
-                        break;
-                    }
-            }
-            if (!met) continue;
-
-            runtime.fired = true;
-            runtime.enabled = trigger.looping;
-            runtime.elapsed = 0;
-            firedThisUpdate[(size_t)triggerId] = true;
-            log("trigger " + std::to_string(triggerId) + " fired: " + trigger.name);
-
-            if (trigger.effectOrder.size() == trigger.effects.size()) {
-                for (int32_t effectId : trigger.effectOrder)
-                    if (effectId >= 0 && (size_t)effectId < trigger.effects.size())
-                        executeEffect(trigger.effects[(size_t)effectId]);
-            } else {
-                for (const ScenarioEffect &effect : trigger.effects) executeEffect(effect);
-            }
-            firedAny = true;
-        }
-        if (!firedAny) return;
+    const double seconds = std::floor(elapsed);
+    triggerClock_ = float(elapsed - seconds);
+    // 5f49e0 visits each stored record once. The parallel order arrays are for the editor.
+    for (size_t i = 0; i < triggers_.size(); ++i) {
+        auto &runtime = triggerRuntime_[i];
+        if (!runtime.enabled) continue;
+        runtime.elapsed += int64_t(seconds);
+        const auto &trigger = triggers_[i];
+        if (!std::all_of(trigger.conditions.begin(),trigger.conditions.end(),[&](const auto &condition) {
+                return conditionMet(condition,runtime.elapsed);
+            })) continue;
+        log("trigger " + std::to_string(i) + " fired: " + trigger.name);
+        for (const auto &effect : trigger.effects) executeEffect(effect);
+        runtime.fired = true;
+        runtime.elapsed = 0;
+        if (!trigger.looping) runtime.enabled = false;
     }
-    log("trigger cascade exceeded bounded execution passes");
 }
 
 int Game::playerColorBase(int player) const {
@@ -24278,7 +24248,6 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
 
     for (Object &object : objects_)
         if (object.active) object.flashTime = std::max(0.f,object.flashTime-dt);
-    updateTriggers(dt);
     flushHolocronDeathDrops();
     commandMarkerTime_ = std::max(0.0f, commandMarkerTime_ - dt);
     commandTargetTime_ = std::max(0.0f, commandTargetTime_ - dt);
@@ -24326,6 +24295,8 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     legacyRandomState_=auxiliaryRandom;
     actorOwnerSchedule_.finish(worldPlayerCount_+1);
     worldRandomCheckpoint_=genieRandomDraw(legacyRandomState_); // 61f9c1 stores world+90
+    // 6052ef runs after the owners, with the world's integer step converted at 61f70f.
+    updateTriggers(float(stepMilliseconds) * .001f);
 }
 
 // Picks the SLP frame for a graphic given a world-space facing and time.

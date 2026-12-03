@@ -14,7 +14,7 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     swgb::ScenarioCondition destroyed;destroyed.type=6;destroyed.fields.resize(4,-1);destroyed.fields[2]=0;destroyed.fields[3]=0;victory.conditions.push_back(destroyed);
     effect={};effect.type=13;effect.fields.resize(8,-1);effect.fields[7]=1;victory.effects.push_back(effect);
     swgb::ScenarioTrigger delayedDefeat=victory;
-    swgb::ScenarioCondition timer;timer.type=10;timer.fields.resize(8,-1);timer.fields[7]=1;
+    swgb::ScenarioCondition timer;timer.type=10;timer.fields.resize(8,-1);timer.fields[7]=3;
     delayedDefeat.conditions={timer};delayedDefeat.effects.front().fields[7]=2;
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
@@ -24,10 +24,10 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     check(game.garrisonContainerForTesting(1)==2,"Garrison reference to original ID0 follows the remap");
     check(scenario.units[0].spawnId==0&&scenario.units[1].garrisonedInId==0&&scenario.triggers[0].effects[0].selectedUnitIds[0]==0&&scenario.triggers[1].conditions[0].fields[3]==0,
           "Import normalization leaves source scenario untouched");
-    game.update(.2f,{});
+    game.update(1.01f,{});
     check(!game.objectActive(2) && game.objectRegisteredForTesting(2) && game.matchResult()<0,
           "Removed center waits for owner-list retirement before Destroy Object fires");
-    for (int i=0;i<5 && game.matchResult()<0;++i) game.update(0.f,{});
+    for (int i=0;i<30 && game.matchResult()<0;++i) game.update(.05f,{});
     check(!game.objectRegisteredForTesting(1), "Removing a garrisoned building retires its passenger");
     check(game.currentInstruction()==assets.localizedString(9004)+" Enter: main menu.",
           "Imported scenario immediately shows the localized match result");
@@ -44,8 +44,8 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     check(game.initScenario(sparse,&error)&&game.objectUnitId(4)==109&&game.garrisonContainerForTesting(5)==4,
           "A sparse scenario reuses an unreferenced editor ID for object zero");
     check(game.spawnObjectForTesting(1,83,1,5,5)==6,"A deleted-ID gap preserves the original first runtime ID");
-    game.update(.2f,{});
-    for (int i=0;i<5 && game.matchResult()<0;++i) game.update(0.f,{});
+    game.update(1.01f,{});
+    for (int i=0;i<30 && game.matchResult()<0;++i) game.update(.05f,{});
     scenario.units.push_back(center);
     check(!game.initScenario(scenario,&error),"Ambiguous duplicate zero IDs are rejected");
     scenario.units.pop_back();scenario.units[1].spawnId=uint32_t(std::numeric_limits<int32_t>::max());
@@ -96,11 +96,12 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     const auto firstExit = game.objectPosition(12), secondExit = game.objectPosition(11);
     check(firstExit != secondExit, "The first passenger occupies the preferred building exit");
     check(game.initScenario(drop, &error), error.c_str());
-    game.update(0, {});
+    game.update(1.01f, {});
     check(!game.garrisonedCount(10) && game.objectPosition(11) == secondExit &&
           game.objectPosition(12) == firstExit, "Buildings eject the roster backwards on the trigger visit");
     check(game.garrisonedCount(20) == 1 && !game.unloadActiveForTesting(20),
           "A campaign transport keeps its passenger while tactical command 721 awaits dispatch");
+    game.update(0, {}); // Flush the trigger-staged tactical order after the owners.
     game.update(0, {});
     check(game.unloadActiveForTesting(20), "Dispatch starts the campaign transport's unload order");
     for (int i = 0; i < 900 && game.garrisonedCount(20); ++i) game.update(.1f, {});
@@ -110,7 +111,7 @@ static void scenarioImportChecks(swgb::Assets &assets) {
           "The transport travels to the authored coordinates and releases its passenger");
     drop.triggers[0].effects[0].fields[14] = 0;
     check(game.initScenario(drop, &error), error.c_str());
-    game.update(0, {}); game.update(0, {});
+    game.update(1.01f, {}); game.update(0, {}); game.update(0, {});
     check(game.unloadActiveForTesting(20), "Original X zero is a valid unload destination on the map edge");
     for (int type : {14,15}) {
         drop.units.clear();
@@ -126,6 +127,7 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check(game.initScenario(drop,&error),error.c_str());
         const float livestockHealth=game.objectHitPoints(20);
         check(game.objectResourceAmount(20)>0.f,"Livestock control has food");
+        game.update(1.01f,{});
         for (int i=0;i<8;++i) game.update(.05f,{});
         const auto stats=game.combatStats();
         check(!stats.unitsKilled && !stats.attacksLanded,"Scripted deaths do not credit combat");
@@ -155,6 +157,7 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         game.setDiplomacyForTesting(2,1,3);
         game.setDiplomacyForTesting(1,2,3);
         const float before=game.objectHitPoints(11);
+        game.update(1.01f,{});
         game.update(.05f,{});
         check((game.objectHitPoints(11)<before)==(type==14),
               "Only Kill Object lets the explosive droid run its death blast");

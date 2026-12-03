@@ -121,13 +121,16 @@ static void objectSleepReferenceChecks(swgb::Assets &assets) {
         removed.update(.1f,{});
         check(removed.objectTaskReferencesForTesting(2)==2,"Trigger fixture owns parent and felling child");
         removed.update(1.f,{});
-        check(removed.objectActive(1)==(effectType==12) && removed.objectTaskReferencesForTesting(2)==0,
-              "Trigger move/kill/remove clears both worker gather references");
         if (effectType==14) {
-            check(removed.objectUpdateListForTesting(2)==0 && removed.objectPendingSleepForTesting(2),
-                  "The dying worker releases its tree after Gaia has already visited it");
+            check(removed.objectTaskReferencesForTesting(2)==2,
+                  "Kill Object leaves the worker's action for the next owner visit");
             removed.update(.1f,{});
         }
+        check(removed.objectActive(1)==(effectType==12) && removed.objectTaskReferencesForTesting(2)==0,
+              "Trigger move/kill/remove clears both worker gather references");
+        check(removed.objectUpdateListForTesting(2)==0 && removed.objectPendingSleepForTesting(2),
+              "The gather references are released after Gaia's visit");
+        removed.update(.1f,{});
         check(removed.objectUpdateListForTesting(2)==1 && !removed.objectPendingSleepForTesting(2),
               "Gaia moves the released tree to its sleeping list on its next visit");
     }

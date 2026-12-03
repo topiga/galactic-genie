@@ -43,6 +43,20 @@ int main(int argc,char**argv){if(argc<3)return 2;try{
      "Custom personality payload excludes legacy AI/city blobs and its terminating NUL");
  check(s.players[2].aiSource.empty()&&s.players[2].aiType==2&&s.players[3].aiType==255&&s.units.size()==5,
      "None and unknown AI type bytes remain distinct without changing later sections");
+ // The original editor fixture ends with a v1.6 manager, zero triggers and two empty file flags.
+ auto timed=body;
+ check(s.triggerSystemVersion==1.6 && s.triggers.empty() && timed.size()>=21,"Empty v1.6 trigger fixture");
+ const size_t countAt=timed.size()-12;
+ put(timed,countAt,1);
+ std::vector<uint8_t> header;
+ auto field=[&](uint32_t value){size_t pos=header.size();header.resize(pos+4);put(header,pos,value);};
+ field(2);header.push_back(0);field(70001);header.push_back(1);field(3);field(0xffffffffu);
+ field(0);field(0);field(0);field(0);field(0); // Description, name, effects, conditions, editor index.
+ timed.insert(timed.begin()+countAt+4,header.begin(),header.end());
+ check(s.load(pack(editor,timed),&error) && s.triggers.size()==1,"Read a serialized v1.6 trigger record");
+ const auto &trigger=s.triggers.front();
+ check(!trigger.enabled && trigger.objective && trigger.objectiveStringId==70001 &&
+       trigger.objectiveOrder==3 && trigger.initialElapsed==-1,"Retain status, objective and signed elapsed as distinct fields");
  auto withFiles=body;
  check(word(withFiles,withFiles.size()-8)==0 && word(withFiles,withFiles.size()-4)==0,"Editor fixture has no included files");
  put(withFiles,withFiles.size()-8,1);

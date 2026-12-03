@@ -70,6 +70,7 @@ struct ScenarioTrigger {
     bool objective = false;
     int32_t objectiveOrder = -1;
     int32_t objectiveStringId = -1;
+    int32_t initialElapsed = 0;
     std::string description;
     std::string name;
     std::vector<ScenarioEffect> effects;

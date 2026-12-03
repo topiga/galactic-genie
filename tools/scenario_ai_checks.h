@@ -58,7 +58,7 @@ static void scenarioAiChecks(swgb::Assets &assets) {
     computer.aiSource = observer;
     scenario.players[2] = computer;
     scenario.players[2].aiSource +=
-        "(defrule (game-time >= 1) => (acknowledge-event trigger 255) (disable-self))";
+        "(defrule (game-time >= 3) => (acknowledge-event trigger 255) (disable-self))";
     auto event = [](int id, int source) {
         swgb::ScenarioEffect effect;
         effect.type = 10;
@@ -76,7 +76,7 @@ static void scenarioAiChecks(swgb::Assets &assets) {
     signal.fields[15] = 0;
     reply.conditions = {signal};
     scenario.triggers = {send, reply};
-    auto evaluate = [&] { for (int i = 0; i < 40; ++i) game.update(0, {}); };
+    auto evaluate = [&] { for (int i = 0; i < 45; ++i) game.update(.05f, {}); };
     check(game.initScenario(scenario, &error, 3), error.c_str());
     evaluate();
     for (int owner : {2, 3})

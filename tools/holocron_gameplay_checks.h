@@ -117,9 +117,10 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         check(game.initScenario(setup,&error),error.c_str());
         game.setKeyboardMouseControls(true);
         const auto start=game.objectPosition(1);
+        if (scripted) game.update(1.f,{});
         const auto standing=game.objectGraphicForTesting(1);
         check(game.issuePointMoveForTesting(1,start[0]-5,start[1]),"Give the carrier an order to replace");
-        if (scripted) game.update(0.f,{});
+        if (scripted) game.update(.001f,{});
         else rightClick(game,1,2);
         const auto afterOrder=game.objectPosition(1);
         for (int i=0;i<80;++i) game.update(.1f,{});

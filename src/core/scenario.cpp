@@ -221,14 +221,14 @@ ScenarioCondition readCondition(ByteReader &reader) {
     return condition;
 }
 
-ScenarioTrigger readTrigger(ByteReader &reader) {
+ScenarioTrigger readTrigger(ByteReader &reader, double version) {
     ScenarioTrigger trigger;
-    trigger.enabled = reader.i32() != 0;
+    trigger.enabled = reader.i32() == 1;
     trigger.looping = reader.u8() != 0;
-    reader.i32();
+    trigger.objectiveStringId = reader.i32();
     trigger.objective = reader.u8() != 0;
     trigger.objectiveOrder = reader.i32();
-    trigger.objectiveStringId = reader.i32();
+    if (version >= 1.6) trigger.initialElapsed = reader.i32(); // 5f458f
     trigger.description = sizedString32(reader);
     trigger.name = sizedString32(reader);
 
@@ -257,7 +257,7 @@ void readTriggers(ByteReader &reader, Scenario &scenario) {
     if (triggerCount > (uint32_t)kMaxTriggerRecords)
         throw FormatError("invalid scenario trigger count");
     scenario.triggers.reserve(triggerCount);
-    for (uint32_t i = 0; i < triggerCount; i++) scenario.triggers.push_back(readTrigger(reader));
+    for (uint32_t i = 0; i < triggerCount; i++) scenario.triggers.push_back(readTrigger(reader,scenario.triggerSystemVersion));
     scenario.triggerOrder = reader.vec<uint32_t>(triggerCount);
 
     const int32_t filesIncluded = reader.i32();

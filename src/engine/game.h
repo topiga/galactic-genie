@@ -1495,7 +1495,7 @@ private:
     struct TriggerRuntime {
         bool enabled = false;
         bool fired = false;
-        float elapsed = 0;
+        int64_t elapsed = 0;
     };
 
     struct PathGridCache {
@@ -1672,7 +1672,7 @@ private:
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
-    bool conditionMet(const ScenarioCondition &condition, float triggerElapsed);
+    bool conditionMet(const ScenarioCondition &condition, int64_t triggerElapsed);
     void executeEffect(const ScenarioEffect &effect);
     void taskScenarioObject(Object &actor, Object &target);
     void approachTaskObject(Object &actor, Object &target);
@@ -2408,7 +2408,7 @@ private:
     std::array<std::set<int>, 17> disabledTechs_{};
     std::array<std::set<int>, 17> disabledUnits_{};
     std::vector<ScenarioTrigger> triggers_;
-    std::vector<uint32_t> triggerOrder_;
+    float triggerClock_ = 0.f;
     std::vector<TriggerRuntime> triggerRuntime_;
     std::deque<Instruction> instructions_;
     std::string currentInstruction_;
