@@ -79,7 +79,7 @@ struct LocalSearchWindow {
     bool clipped=false;
 };
 
-enum class LocalGoalExit { Complete, Trimmed, ReturnedToStart };
+enum class LocalGoalExit { Complete, ReachedRange, Trimmed, ReturnedToStart };
 
 inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, LocalPathPoint goal,
         float moverRadius, const std::vector<LocalPathRect> &bounds,
@@ -170,6 +170,7 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
             localHullContains(polygons[current.polygon],goal) &&
             clearSegment(current.pos,goal,bounds,moverRadius*.5f);
         if (reached || hit.polygon < 0 || canEnterGoal) {
+            if (reached && goalExit) *goalExit=LocalGoalExit::ReachedRange;
             return makePath(index,!reached);
         }
         // 4abc84 appends the stored interior route after smoothing the exterior route.

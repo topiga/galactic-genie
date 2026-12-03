@@ -573,6 +573,18 @@ static void localObjectApproachChecks() {
               "The animal compares interior travel costs after storing each ray endpoint");
     }
     {
+        const LocalPathPoint start{30.7652969f,84.6111221f},goal{30.7652969f,81.6111221f};
+        const LocalPathRect peer{30.1857529f,81.0174484f,31.1857529f,82.0174484f};
+        const std::vector<LocalPathRect> crowd{peer,{31.1636429f,84.0215912f,32.1636429f,85.0215912f}};
+        const LocalPathRect limits{28.5f,79.5f,32.5f,86.5f};
+        const auto point=localObjectApproachPath(start,goal,limits,.5f,crowd,
+                                                {goal[0],goal[1],goal[0],goal[1]},.5f);
+        const auto object=localObjectApproachPath(start,goal,limits,.5f,crowd,peer,.5f);
+        check(point.partial && !object.partial && point.path==object.path && point.path.size()==2 &&
+              point.path.back()==LocalPathPoint{31.6857529f,82.5174484f},
+              "Reaching a nearby actor completes an explicit object order and leaves a point order partial");
+    }
+    {
         const LocalPathPoint start{42.5246429f,31.8497677f},goal{40.5246429f,28.8497677f};
         const LocalPathRect target{goal[0],goal[1],goal[0],goal[1]};
         const LocalPathRect terrain{40,26,42,28};

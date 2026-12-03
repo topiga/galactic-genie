@@ -122,6 +122,11 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
             exteriorTarget.bounds=*box;
     }
     LocalGoalExit goalExit=LocalGoalExit::Complete;
+    // 4abab9 leaves a point order partial when its substitute obstacle came within range.
+    const auto stoppedShortOfPoint=[&] {
+        return pointTarget && (goalExit==LocalGoalExit::Trimmed ||
+            (goalExit==LocalGoalExit::ReachedRange && exteriorTarget.bounds!=target.bounds));
+    };
     if (origin) {
         auto exits=escapes(*origin,start,goal,true);
         if (exits.empty()) {
@@ -138,7 +143,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (goalExit==LocalGoalExit::ReturnedToStart) return {{},false,false,true};
         if (route.empty()) return interior;
         const auto end=route.back();
-        if ((pointTarget && goalExit==LocalGoalExit::Trimmed) ||
+        if (stoppedShortOfPoint() ||
             (end!=goal && !exteriorTarget.reached(end,moverRadius))) {
             // 4abded drops a partial chain that made no progress toward the requested waypoint.
             const auto distanceSquared=[&](LocalPathPoint p) {
@@ -183,8 +188,8 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
             clear(route[route.size()-3],goal))
             route.erase(route.end()-2);
         // A clipped entry must advance toward the blocked waypoint unless it reached the target.
-        const bool clippedPoint=pointTarget && goalExit==LocalGoalExit::Trimmed;
-        if (clippedPoint || (buriedApproach && !route.empty() && route.back()!=goal &&
+        const bool partialPoint=stoppedShortOfPoint();
+        if (partialPoint || (buriedApproach && !route.empty() && route.back()!=goal &&
                             !target.reached(route.back(),moverRadius))) {
             const auto distanceToGoal=[&](LocalPathPoint p) {
                 const float dx=p[0]-goal[0],dy=p[1]-goal[1];
@@ -194,7 +199,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         }
         // A regional waypoint outside its tracked object may be inside the
         // obstacle's clearance margin. A route ending short reports status 2.
-        const bool partial=clippedPoint ||
+        const bool partial=partialPoint ||
             (!pointTarget && !coversGoal(targetBounds) && !route.empty() &&
              route.back()!=goal && !target.reached(route.back(),moverRadius));
         return {std::move(route),false,partial};
