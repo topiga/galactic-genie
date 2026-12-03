@@ -8280,8 +8280,9 @@ void Game::updateUnitCommandOrder(
         }
         Object *enemy = nullptr;
         float bestDistance = 64.0f;
-        if (unit.attackMode !=
-            AttackMode::Passive)
+        if (unit.attackMode!=AttackMode::Passive && genieGenericTroopController(unit.unit->cls))
+            enemy=chooseCombatTarget(unit);
+        else if (unit.attackMode!=AttackMode::Passive)
             for (Object &candidate : objects_) {
                 if (!candidate.active ||
                     candidate.hidden ||
@@ -14365,6 +14366,10 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
             current->x,current->y,current->unit->collisionSize[0],current->unit->collisionSize[1])<=
             modifiedUnitAttribute(source,12,source.unit->maxRange)))queryIds.push_back(current->spawnId);
     if(hitAttacker && (!current || hitAttacker->spawnId!=current->spawnId))queryIds.push_back(hitAttacker->spawnId);
+    const Object *guarded=scored && source.guardTargetId ? findObject(source.guardTargetId) : nullptr;
+    if (guarded && (!guarded->active || guarded->hidden || guarded->player<=0 ||
+                    (guarded->unit->type!=dat::UT_Creatable && guarded->unit->type!=dat::UT_Building))) guarded=nullptr;
+    const int viewer=guarded ? guarded->player : source.player;
     if(scored && source.player>0) {
         static constexpr int classes[] = {5,6,7,8,9,10,11,12,13,14,15,16,17,18,32,33,34,35,36,37,38,39,40,
             43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,63,64,62,61};
@@ -14372,10 +14377,13 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         const auto &player=players_[size_t(source.player-1)];
         for(int owner=0;owner<=16;++owner)partitions[size_t(owner)]=genieDiplomacyPartition(source.player,owner,
             size_t(owner)<player.diplomacy.size()?player.diplomacy[size_t(owner)]:3);
-        const auto &origin=current?*current:source;
-        const auto groups=visibleTargets_.query(size_t(source.player-1),int(mapSize_-origin.y),int(origin.x),
-            genieTargetQueryRadius(unitSearchRadius(source),
-                modifiedUnitAttribute(source,1,source.unit->lineOfSight)),classes,partitions);
+        // Guard (701) queries the protected actor's own sight index and radius (419f14).
+        const auto &origin=guarded ? *guarded : current ? *current : source;
+        const int searchRadius=guarded
+            ? int(modifiedUnitAttribute(*guarded,1,guarded->unit->lineOfSight))
+            : genieTargetQueryRadius(unitSearchRadius(source),modifiedUnitAttribute(source,1,source.unit->lineOfSight));
+        const auto groups=visibleTargets_.query(size_t(viewer-1),int(mapSize_-origin.y),int(origin.x),
+                                                searchRadius,classes,partitions);
         for(int category=4;category>=(player.human?2:0);--category)
             for(const auto &record:groups[size_t(category)])
                 if((!current || record.id!=current->spawnId) && (!hitAttacker || record.id!=hitAttacker->spawnId))
@@ -14400,7 +14408,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
             (source.player > 0 &&
              isPassiveAnimal(candidate)) ||
             !isEnemy(source, candidate) ||
-            (!explicitRow && !combatTargetVisible(source,candidate)) ||
+            (!guarded && !combatTargetVisible(source,candidate)) ||
             !canAttackTarget(source, candidate)))
             continue;
         const float dx = candidate.x - source.x;
@@ -14414,10 +14422,10 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         if (scored) {
             const bool defendingPost = source.attackMode == AttackMode::Defensive && !source.patrolActive &&
                 !source.guardTargetId && !source.followTargetId && !source.marchGroupId;
-            if (!hitAttacker && (defendingPost || source.attackMode==AttackMode::StandGround) &&
+            if (!hitAttacker && (defendingPost || (!guarded && source.attackMode==AttackMode::StandGround)) &&
                 !withinTroopPostRange(source,candidate,defendingPost ? 5.f : .5f)) continue;
             if (!currentRow && !explicitRow && (source.player<=0 ||
-                visibleTargets_.slot(size_t(source.player-1),candidate.spawnId)==size_t(-1)))continue;
+                visibleTargets_.slot(size_t(viewer-1),candidate.spawnId)==size_t(-1)))continue;
             if (!currentRow && !explicitRow && std::any_of(source.targetExclusions.begin(), source.targetExclusions.end(),
                 [&](const auto &entry) { return entry.first == candidate.spawnId; })) continue;
             const float speed=effectiveSpeed(candidate);

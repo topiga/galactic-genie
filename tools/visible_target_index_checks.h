@@ -105,12 +105,50 @@ static void standGroundWorkerChecks(swgb::Assets &assets, swgb::Scenario scenari
     }
 }
 
+static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
+    std::string error;
+    scene.playerSlotCount=3;
+    scene.players[2].active=scene.players[2].human=true;
+    scene.players[2].civilization=1;
+    for (int civ=1;civ<=8;++civ) {
+        const auto &units=assets.dat().civs.at(civ).units;
+        const auto trooper=std::find_if(units.begin(),units.end(),[&](const auto &u) {
+            return u.exists && u.civilization==civ && u.name2=="UNIT-LASER2" &&
+                u.name.rfind("UNIT-TTRP",0)==0 && u.name.size()==10;
+        });
+        check(trooper!=units.end(),"Find the faction trooper for the Guard order");
+        scene.civilizations[0]=scene.players[0].civilization=civ;
+        for (int owner:{1,3}) for (int beyond:{0,1}) {
+            swgb::Game game(assets);
+            check(game.initScenario(scene,&error),error.c_str());
+            game.setDiplomacyForTesting(1,2,3);
+            game.setDiplomacyForTesting(2,1,3);
+            game.setDiplomacyForTesting(1,3,0);
+            game.setDiplomacyForTesting(3,1,0);
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,27.5f,28.5f);
+            const auto protectedWorker=game.spawnObjectForTesting(1,83,owner,28.5f,28.5f);
+            const int radius=int(game.unitAttributeForTesting(protectedWorker,1,assets.dat().civs.at(1).units.at(83).lineOfSight));
+            const float x=28.5f+radius+beyond;
+            const auto target=game.spawnObjectForTesting(1,83,2,x,28.5f);
+            game.spawnObjectForTesting(civ,83,1,x,31.5f);
+            game.spawnObjectForTesting(1,83,owner,x,26.f);
+            game.setAttackModeForTesting(escort,2);
+            game.setAttackModeForTesting(target,3);
+            game.update(0,{});
+            check(game.issueGuardForTesting(escort,protectedWorker),"Guard an owned or allied worker");
+            check(game.attackTargetForTesting(escort)==(beyond ? 0u : target),
+                  "Guard uses the protected worker's sight boundary, including in Stand Ground stance");
+        }
+    }
+}
+
 static void visibleTargetIndexGameplayChecks(swgb::Assets &assets) {
     swgb::Game game(assets);std::string error;swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
     scenario.nextUnitId=1;scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
     standGroundWorkerChecks(assets, scenario);
+    guardSightChecks(assets,scenario);
     check(game.initScenario(scenario,&error),error.c_str());
     game.setDiplomacyForTesting(1,2,3);game.setDiplomacyForTesting(2,1,3);
     const auto observer=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
