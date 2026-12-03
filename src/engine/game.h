@@ -1745,8 +1745,7 @@ private:
     bool drawableForViewer(const Object &object) const;
     bool concealedFrom(int viewer,const Object &target) const;
     bool canAimAtTarget(const Object &source,const Object &target) const;
-    bool canAttackTarget(
-        const Object &source, const Object &target) const;
+    bool canAttackTarget(const Object &source, const Object &target, bool explicitOrder=false) const;
     bool canAttackGround(
         const Object &source) const;
     bool selectedCanAttackGround() const;
@@ -1890,7 +1889,6 @@ private:
     bool isInspectable(const Object &object) const;
     bool isSelectable(const Object &object) const;
     bool hasSelectedUnit() const;
-    bool hasSelectedAttacker() const;
     void clearSelection();
     void selectObject(Object &object, bool first = false);
     void syncSelectionOrder();

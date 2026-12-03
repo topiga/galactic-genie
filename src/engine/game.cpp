@@ -5891,10 +5891,17 @@ bool Game::canAttack(const Object &object) const {
 // target the aircraft classes, most ground weapons reject them, and aircraft
 // can engage both layers. Assault Mechs 500/603 become dual-target only while
 // player attribute 31 is enabled.
-bool Game::canAttackTarget(
-    const Object &source, const Object &target) const {
-    if (!canAttack(source) || !source.unit || !target.unit)
-        return false;
+bool Game::canAttackTarget(const Object &source,const Object &target,bool explicitOrder) const {
+    if (!source.unit || !target.unit) return false;
+    if (!canAttack(source)) {
+        const auto &headers=assets_.dat().unitHeaders;
+        if (!explicitOrder || !source.active || source.unit->attackGraphic>=0 ||
+            source.unit->type!=dat::UT_Creatable || size_t(source.unit->id)>=headers.size()) return false;
+        const auto &tasks=headers[source.unit->id].tasks;
+        if (std::none_of(tasks.begin(),tasks.end(),[](const dat::Task &task) {
+                return task.actionType==7 && task.targetDiplomacy==5 && task.unitId<0 && task.classId<0;
+            })) return false;
+    }
     return canAimAtTarget(source,target);
 }
 
@@ -6441,12 +6448,6 @@ bool Game::hasSelectedUnit() const {
     return false;
 }
 
-bool Game::hasSelectedAttacker() const {
-    for (const Object &object : objects_)
-        if (object.selected && isSelectable(object) && canAttack(object)) return true;
-    return false;
-}
-
 void Game::clearSelection() {
     for (Object &object : objects_) object.selected = false;
     selectionOrder_.clear();
@@ -6655,6 +6656,7 @@ Game::Object *Game::gatherableAtScreen(
 Game::Object *Game::enemyAtScreen(float screenX, float screenY, int screenW, int screenH) {
     const std::vector<Object *> selected =
         selectedObjectsInOrder(true);
+    if (selected.empty()) return nullptr;
 
     Object *best = nullptr;
     float bestScore = std::numeric_limits<float>::max();
@@ -6666,8 +6668,7 @@ Game::Object *Game::enemyAtScreen(float screenX, float screenY, int screenW, int
                 [&](const Object *source) {
                     return source &&
                            isEnemy(*source, object) &&
-                           canAttackTarget(
-                               *source, object);
+                           canAttackTarget(*source,object,true);
                 });
         if (!eligible) continue;
         float objectX, objectY;
@@ -13223,7 +13224,7 @@ Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Obje
             if (!acknowledgement) acknowledgement=source;
             continue;
         }
-        if (canAttackTarget(*source,*enemy)) {
+        if (canAttackTarget(*source,*enemy,true)) {
             attackers.push_back(source);
         } else if (issueConversionCommand(*source,*enemy)) {
             conversionTask=true;
@@ -14186,10 +14187,9 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
         }
     }
     if (automatic && (source.conversionTargetId || source.holocronTargetId)) return;
-    if (!canAttackTarget(source,target) && issueConversionCommand(source,target)) return;
-    if (!isEnemy(source, target,!automatic) ||
-        !canAttackTarget(source, target))
-        return;
+    const bool acceptsAttack=canAttackTarget(source,target,!automatic);
+    if (!acceptsAttack && issueConversionCommand(source,target)) return;
+    if (!acceptsAttack || !isEnemy(source,target,!automatic)) return;
     if (isWorker(source)) {
         const auto *role=effectiveUnitForPlayer(source.player,workerTaskUnit(source,7));
         const auto *current=source.jobUnit ? source.jobUnit : source.unit;
@@ -16171,7 +16171,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
     if (!target || !isEnemy(source, *target,!source.attackAutomatic) ||
-        !canAttackTarget(source, *target)) {
+        !canAttackTarget(source,*target,!source.attackAutomatic)) {
         const bool returnToPost =
             source.attackAutomatic &&
             source.attackMode == AttackMode::Defensive;
@@ -16208,6 +16208,21 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             if (part.active && part.annexParentId==target->spawnId)
                 firingGap=std::min(firingGap,objectEdgeDistance(source,part));
         }
+    }
+    if (source.unit->type==dat::UT_Creatable && source.unit->attackGraphic<0 && !buildingVolley) {
+        // Action 9 keeps its target in state 7 without an attack sprite and resumes pursuit when it moves.
+        if (edgeGap<=reach) {
+            setTaskReference(source.attackChildReference,0);
+            source.path.clear();
+            source.pathIndex=0;
+            source.state=State::Idle;
+        } else if (source.state!=State::Walk || std::abs(source.targetX-target->x)>.5f ||
+                   std::abs(source.targetY-target->y)>.5f) {
+            if (beginTargetApproach(source,*target,maximumRange))
+                setTaskReference(source.attackChildReference,target->spawnId);
+            else finishAttack(source,false);
+        }
+        return;
     }
     const bool attackingAircraft=(source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source);
     if (source.attackRecovery==Object::AttackRecovery::Firing) {
@@ -24092,8 +24107,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 in.pointerX, in.pointerY, in.screenW, in.screenH);
         } else if (handleSelectionPanelClick(
                 in.pointerX, in.pointerY, in.screenW, in.screenH)) {
-        } else if (hasSelectedAttacker() &&
-            enemyAtScreen(in.pointerX, in.pointerY, in.screenW, in.screenH))
+        } else if (enemyAtScreen(in.pointerX, in.pointerY, in.screenW, in.screenH))
             commandAtScreen(in.pointerX, in.pointerY, in.screenW, in.screenH);
         else if (const auto *resource=gatherableAtScreen(in.pointerX,in.pointerY,in.screenW,in.screenH);
                  resource && std::any_of(objects_.begin(),objects_.end(),[&](const Object &actor) {
@@ -24231,7 +24245,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                                 *cursorWorker,
                                 *hovered)))
                       ? CursorMode::ContextWork
-                : hasSelectedAttacker() && enemyAtScreen(
+                : enemyAtScreen(
                       cursorX_, cursorY_,
                       in.screenW, in.screenH)
                       ? CursorMode::Attack

@@ -71,8 +71,44 @@ static void workerCombatRoleChecks(swgb::Assets &assets) {
     std::puts("PASS: stock civilian combat roles for ordinary and campaign attacks and scout counters across eight civilizations");
 }
 
+static void unarmedAttackOrderChecks(swgb::Assets &assets) {
+    for (int civ=1;civ<=8;++civ) for (int unit:{548,1581,1368}) {
+        if (unit==1368 && civ!=5) continue;
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;scene.nextUnitId=100;scene.civilizations.fill(civ);
+        for (auto &p:scene.players) {p.civilization=civ;p.human=true;}
+        scene.players[0].active=scene.players[1].active=true;
+        scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+        swgb::ScenarioEffect order;order.type=12;order.fields.assign(23,-1);order.fields[4]=1;
+        order.fields[5]=101;order.selectedUnitIds={100};
+        swgb::ScenarioTrigger trigger;trigger.enabled=true;trigger.effects={order};scene.triggers={trigger};
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto actor=game.spawnObjectForTesting(civ,unit,1,18,20);
+        const auto target=game.spawnObjectForTesting(civ,83,2,18.2f,20);
+        check(actor==100 && target==101,"Spawn the two actors addressed by the scenario");
+        const auto health=game.objectHitPoints(target);
+        for (int tick=0;tick<240;++tick) game.update(.075f,{});
+        check(game.attackTargetForTesting(actor)==target && game.objectHitPoints(target)==health,
+              "An unarmed attacker holds its visible target at contact without dealing damage");
+        const auto start=game.objectPosition(actor);
+        check(game.moveObjectForTesting(target,21,20),"Move the worker beyond contact");
+        for (int tick=0;tick<110;++tick) game.update(.075f,{});
+        check(game.objectPosition(actor)[0]>start[0]+1 && game.attackTargetForTesting(actor)==target &&
+              game.objectHitPoints(target)==health,"An unarmed attacker pursues the departing worker without striking it");
+        check(game.stopUnitForTesting(actor) && !game.attackTargetForTesting(actor),"Stop releases the unarmed attack");
+        game.setClassicHud(true);game.setKeyboardMouseControls(true);
+        check(game.moveObjectForTesting(target,24,20) && game.selectObjectForTesting(actor) && game.lookAtObject(target),
+              "Select the unarmed actor and locate its opponent");
+        swgb::InputState click;
+        check(game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),"Locate the hostile worker");
+        click.commandPressed=true;
+        game.update(.075f,click);
+        check(game.attackTargetForTesting(actor)==target,"Right-clicking the worker also installs an unarmed attack");
+    }
+}
 static void scenarioTaskChecks(swgb::Assets &assets) {
     workerCombatRoleChecks(assets);
+    unarmedAttackOrderChecks(assets);
     constexpr int troops[]{448,452,460,454,315,462,1556,1560};
     struct Site { int id, owner, roleA, roleB; };
     constexpr Site sites[]{
