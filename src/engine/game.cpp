@@ -16161,7 +16161,13 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     }
     const bool outsideVolley=visible && source.attackAutomatic && usesStandingVolleySprite(*source.unit) &&
         objectEdgeDistance(source,*target)>attackRange(source,*target);
-    if(target && (!visible || outsideVolley)) {
+    // Action 9 (401a47) rechecks visibility after the target changes position.
+    // Keep an explicit approach to a stationary building until it is in sight or in range.
+    const bool approachingKnownBuilding=target && !visible && !source.attackAutomatic &&
+        target->unit->type==dat::UT_Building && target->unit->speed<=0 &&
+        target->x==source.attackLastSeenX && target->y==source.attackLastSeenY &&
+        objectEdgeDistance(source,*target)>attackRange(source,*target);
+    if (target && ((!visible && !approachingKnownBuilding) || outsideVolley)) {
         if (source.attackAutomatic && usesStandingVolleySprite(*source.unit)) {
             if (outsideVolley && !source.attackShotPending && source.attackCooldown>0.f)
                 source.state=State::Idle;

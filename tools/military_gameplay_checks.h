@@ -18,6 +18,29 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
     Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
     {
+        auto approachScene=scenario;
+        for (size_t i=0;i<2;++i) {
+            approachScene.players[i].human=true;
+            approachScene.players[i].diplomacy.fill(3);
+            approachScene.players[i].diplomacy[i+1]=0;
+        }
+        Game march(assets);
+        check(march.initScenario(approachScene,&error),error.c_str());
+        march.setInitiallyExploredForTesting(false);
+        const auto trooper=march.spawnObjectForTesting(1,307,1,8,16);
+        const auto core=march.spawnObjectForTesting(1,12,2,18.5f,16.5f);
+        march.update(0,{});
+        check(trooper && core && !march.targetVisibleForTesting(1,core),"The power core starts beyond sight");
+        const auto initialHp=march.objectHitPoints(core);
+        check(march.issueAttackForTesting(trooper,core),"Order a deliberate attack on the power core");
+        march.update(.075f,{});
+        check(march.attackTargetForTesting(trooper)==core && march.objectHitPoints(core)==initialHp,
+              "The approach retains its out-of-sight building and does not fire");
+        for (int tick=0;tick<640 && march.objectHitPoints(core)==initialHp;++tick) march.update(.075f,{});
+        check(march.objectHitPoints(core)<initialHp && march.targetVisibleForTesting(1,core),
+              "The trooper hits the core after entering sight");
+    }
+    {
         Game wing(assets);check(wing.initScenario(scenario,&error),error.c_str());
         const auto bomber=wing.spawnObjectForTesting(1,762,2,20,20);
         const auto fighter=wing.spawnObjectForTesting(1,773,2,21,20);
