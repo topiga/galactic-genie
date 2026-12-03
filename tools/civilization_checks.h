@@ -34,6 +34,7 @@
 #include "target_command_queue_checks.h"
 #include "patrol_sight_checks.h"
 #include "scenario_task_checks.h"
+#include "wildlife_pursuit_checks.h"
 #include "object_animation_lifecycle_checks.h"
 #include "world_rng_checks.h"
 #include "local_simulation_clock_checks.h"
@@ -73,6 +74,7 @@
     patrolSightChecks(assets);
     scenarioPatrolChecks(assets);
     scenarioTaskChecks(assets);
+    wildlifePursuitChecks(assets);
     hudCommandQueueChecks(assets);
     playerUpdateOrderChecks(assets);
     localCommandQueueChecks();

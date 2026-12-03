@@ -766,6 +766,14 @@ public:
                issueAttackGround(
                    *object, x, y);
     }
+    int attackPursuitStateForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object ? int(object->attackPursuit.phase) : 0;
+    }
+    std::array<float,2> attackPursuitGoalForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object ? object->attackPursuit.goal : std::array<float,2>{};
+    }
     bool attackGroundActiveForTesting(
         uint32_t spawnId) const {
         const Object *object =
@@ -1137,6 +1145,12 @@ private:
         uint32_t moveGroupId = 0;
         uint8_t attackSlotRetries = 0;
         uint8_t moveSpreadRetries = 0;
+        struct AttackPursuit {
+            enum class Phase : uint8_t { None, Arrived=1, Planning=3, Following=4, Failed=13 };
+            Phase phase = Phase::None;
+            std::array<float,2> goal{};
+            int movingGraphic = -1;
+        } attackPursuit;
         bool attackChildRefresh = false;
         float homeX = 0, homeY = 0;
         float moveAnchorX = 0, moveAnchorY = 0;
@@ -2117,6 +2131,8 @@ private:
     bool orientToward(Object &source, float x, float y);
     void beginAttackCycle(Object &source);
     bool attackReleaseReady(Object &source,float dt,bool facingReady=true);
+    void startAttackPursuit(Object &source,const Object &target);
+    bool updateAttackPursuit(Object &source,const Object &target,float range,float edgeGap);
     int attackActionGraphic(const Object &source) const;
     GenieWorkAttackConfig meleeAnimationConfig(const Object &source,int sprite) const;
     bool attackAnimationPlaying(

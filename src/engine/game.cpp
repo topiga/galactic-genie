@@ -2362,6 +2362,7 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
             known.erase(std::remove(known.begin(),known.end(),source.spawnId),known.end());
         }
         setTaskReference(source.attackChildReference,0);
+        source.attackPursuit={};
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
         source.attackChildRefresh=false;
     }
@@ -7555,6 +7556,7 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         else if (visualUnit->walkingGraphic >= 0)
             gid = visualUnit->walkingGraphic;
     }
+    if (o.attackPursuit.movingGraphic>=0) return o.attackPursuit.movingGraphic;
     if (o.state == State::Attack) {
         const int graphic=attackActionGraphic(o);
         if (graphic>=0) gid=graphic;
@@ -14264,6 +14266,10 @@ bool Game::issueAttackGround(
     return true;
 }
 
+static bool usesExplicitPredatorPursuit(const dat::Unit &unit) {
+    return unit.cls==5 && unit.speed>0.f && unit.projectileUnitId<0;
+}
+
 void Game::issueAttack(Object &source, Object &target, float approachAngle,
                        bool automatic, float approachDistance, uint8_t priority) {
     if (source.unit->cls==34 && isEnemy(source,target)) {
@@ -14308,6 +14314,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.exploration.reset();
     source.explorationChild.cancel();
     setTaskReference(source.attackChildReference,0);
+    source.attackPursuit={};
     if (!automatic) {
         const int previousMeleeGraphic=source.meleeCycleGraphic;
         clearUnitCommandOrder(source);
@@ -14422,6 +14429,10 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.blockedTime = 0;
     source.state = State::Idle;
     source.wander = false;
+    // 4083d0 installs the target child during a new order. At contact that
+    // child has already completed and the normal parent entry handles it.
+    if (!automatic && usesExplicitPredatorPursuit(*source.unit) && objectEdgeDistance(source,target)>.01f)
+        startAttackPursuit(source,target);
 }
 
 float Game::automaticAcquisitionRadius(const Object &source) const {
@@ -16199,6 +16210,65 @@ void Game::approachLastAttackPoint(Object &source, const std::array<float,2> &go
     if (!source.moveGoalActive) source.pointMovement.cancel();
 }
 
+void Game::startAttackPursuit(Object &source,const Object &target) {
+    setTaskReference(source.attackChildReference,target.spawnId);
+    source.attackPursuit={Object::AttackPursuit::Phase::Planning,{target.x,target.y}};
+}
+
+bool Game::updateAttackPursuit(Object &source,const Object &target,float range,float edgeGap) {
+    using Phase = Object::AttackPursuit::Phase;
+    auto &pursuit=source.attackPursuit;
+    switch (pursuit.phase) {
+    case Phase::None:
+        return false;
+    case Phase::Arrived:
+        // Action 9 consumes child 1's result on the update after it is set.
+        setTaskReference(source.attackChildReference,0);
+        pursuit={};
+        return false;
+    case Phase::Failed:
+        finishAttack(source,false);
+        return true;
+    case Phase::Planning:
+        // 40855c checks the live footprint before it replaces the saved point.
+        if (edgeGap<=range) {
+            source.path.clear();
+            source.pathIndex=0;
+            pursuit.phase=Phase::Arrived;
+        } else {
+            pursuit.goal={target.x,target.y};
+            if (!beginTargetApproach(source,target,range)) {
+                pursuit.phase=Phase::Failed;
+                return true;
+            }
+            pursuit.phase=Phase::Following;
+            const auto &headers=assets_.dat().unitHeaders;
+            pursuit.movingGraphic=source.unit->walkingGraphic;
+            if (size_t(source.unit->id)<headers.size())
+                for (const auto &task:headers[source.unit->id].tasks)
+                    if (task.actionType==7 && task.movingGraphic>=0) {
+                        pursuit.movingGraphic=task.movingGraphic;
+                        break;
+                    }
+            resetObjectGraphicAnimation(source,pursuit.movingGraphic);
+        }
+        return true;
+    case Phase::Following:
+        // 40875b reacts to displacement before reading the route's result.
+        if (std::abs(pursuit.goal[0]-target.x)>.5f || std::abs(pursuit.goal[1]-target.y)>.5f) {
+            pursuit.phase=Phase::Planning;
+        } else if (edgeGap<=range || (!source.path.empty() && source.pathIndex==source.path.size())) {
+            source.path.clear();
+            source.pathIndex=0;
+            pursuit.phase=Phase::Arrived;
+        } else if (source.state!=State::Walk) {
+            pursuit.phase=Phase::Failed;
+        }
+        return true;
+    }
+    return false;
+}
+
 void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledScan) {
     source.attackCooldown = std::max(0.0f, source.attackCooldown - dt);
     if (source.volleyFired > 0) {
@@ -16367,6 +16437,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             modifiedUnitAttribute(
                 source, 12,
                 source.unit->maxRange));
+    if (updateAttackPursuit(source,*target,maximumRange,edgeGap)) return;
     // Action 9 admits a half-tile melee reach. Its separate target-movement
     // child (40174e, 4083d0) receives the unmodified range until it arrives.
     const float reach = source.attackChildReference ? std::max(maximumRange,.01f) :
@@ -16493,6 +16564,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
 
     source.attackShotPending = false;
     source.meleeCycleGraphic=-1;
+    if (!source.attackAutomatic && usesExplicitPredatorPursuit(*source.unit)) {
+        startAttackPursuit(source,*target);
+        return;
+    }
     // 5b2a10 admits its attack parent after the actor update. On the next
     // update child 1 installs a route to the target's current position.
     if (!source.player && source.unit->cls==5 && source.attackAutomatic) {
@@ -21562,8 +21637,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool predictRegionContact=regionalFeller || herdContact || buildingRegion || gatherTravel || carcassRegion;
         const bool gatherApproach=gatherTravel || o.resourcePreparationState==kFellingLocalApproach;
         const bool gatherContact=buildingRegion || gatherApproach;
+        const bool boundAttack=o.attackPursuit.phase!=Object::AttackPursuit::Phase::None;
         const uint32_t interactionTarget=o.holocronTargetId ? o.holocronTargetId :
-            o.trade ? o.tacticalMovement.targetId : 0;
+            o.trade ? o.tacticalMovement.targetId : boundAttack ? o.attackChildReference : 0;
         const bool footprintContact=herdContact || o.resourcePreparationState==kCarcassRegionApproach;
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             (o.unit->type == dat::UT_Building && o.unit->cls!=34))
@@ -22577,7 +22653,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                 waypoint!=LocalPathPoint{resource->x,resource->y})
                                 o.retainedRegionGoals.push_back({resource->x,resource->y});
                         }
-                        const bool pursuit=pursuingLivestock || (o.attackAutomatic && o.attackChildReference==o.pathGoalId);
+                        const bool pursuit=pursuingLivestock ||
+                            ((o.attackAutomatic || boundAttack) && o.attackChildReference==o.pathGoalId);
                         if ((o.resourcePreparationState==kFellingLocalApproach || gatherTravel || pursuit) &&
                             !o.retainedRegionGoals.empty()) {
                             const auto *target=findObject(o.pathGoalId);
@@ -23439,7 +23516,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool neutralPursuit=o.resourcePreparationState==kNeutralLivestockPursuit;
         const bool predatorPursuit=o.player==0 && o.unit->cls==5 && o.attackAutomatic &&
             o.attackChildReference && o.state==State::Walk;
-        if (predatorPursuit && o.pathCreatedAt==gameTime_) return false;
+        if ((predatorPursuit || o.attackPursuit.phase!=Object::AttackPursuit::Phase::None) &&
+            o.pathCreatedAt==gameTime_) return false;
         const bool finished = updateMovement(o,pursuedAnimal!=nullptr || neutralPursuit);
         if (predatorPursuit) {
             const Object *target=findObject(o.attackChildReference);
