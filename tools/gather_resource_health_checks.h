@@ -1,6 +1,87 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void herdHitChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (const int owner : {0, 2}) for (const bool human : {false,true})
+        for (const int preyMaster : {48,822,1249,1364}) {
+            Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(1600);
+            scene.nextUnitId=8;
+            scene.playerSlotCount=2;
+            for (int i=0;i<2;++i) {
+                auto &slot=scene.players[i];
+                slot.active=true;
+                slot.human=i ? human : !human;
+                scene.civilizations[i]=slot.civilization=1;
+                slot.diplomacy.fill(3);
+                slot.diplomacy[i+1]=0;
+            }
+            const auto place=[&](uint32_t id,int master,int player,float x,float y) {
+                ScenarioUnit unit;
+                unit.x=40-y;
+                unit.y=x;
+                unit.spawnId=id;
+                unit.unitId=master;
+                unit.player=player;
+                unit.state=2;
+                scene.units.push_back(unit);
+            };
+            const bool dangerous=preyMaster!=48;
+            place(1,preyMaster,0,20,20);
+            place(2,preyMaster,0,20,22);
+            place(3,dangerous ? 48 : 1249,0,17.5f,22);
+            place(4,833,2,21.5f,22.5f);
+            place(5,550,1,18,20);
+            place(6,83,2,22,22.5f);
+            place(7,83,1,16.5f,22.5f);
+            if (owner) {
+                ScenarioEffect assign;
+                assign.type=18;
+                assign.fields.resize(9,-1);
+                assign.fields[8]=owner;
+                assign.selectedUnitIds={1,2,3};
+                ScenarioTrigger trigger;
+                trigger.enabled=true;
+                trigger.effects.push_back(assign);
+                trigger.effectOrder={0};
+                scene.triggers.push_back(trigger);
+                scene.triggerOrder={0};
+            }
+            Game game(assets);
+            std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            const float hp=game.objectHitPoints(1);
+            const float sameHp=game.objectHitPoints(2), mixedHp=game.objectHitPoints(3), livestockHp=game.objectHitPoints(4);
+            check(hp>0 && sameHp>0 && mixedHp>0 && livestockHp>0,"Load a stock herd in an authored scenario");
+            game.setAttackModeForTesting(5,3);
+            for (int step=0;step<40;++step) game.update(.025f,{});
+            check(game.objectPlayer(1)==owner && game.objectPlayer(2)==owner &&
+                  game.objectPlayer(3)==owner && game.objectPlayer(4)==2,
+                  "Apply the scenario ownership for the game animals and livestock");
+            const auto docileBefore=game.objectPosition(dangerous ? 3 : 2);
+            const auto livestockBefore=game.objectPosition(4);
+            check(!game.attackTargetForTesting(1) && !game.attackTargetForTesting(2) &&
+                  !game.attackTargetForTesting(3),"Huntable animals leave the nearby scout and workers alone before a shot");
+            check(game.issueAttackForTesting(5,1),"Order the scout to shoot one member of the herd");
+            for (int step=0;step<100 && game.objectHitPoints(1)==hp;++step) game.update(.025f,{});
+            check(game.objectHitPoints(1)>0 && game.objectHitPoints(1)<hp &&
+                  game.projectilesLaunchedForTesting()>0,"A real projectile wounds the selected animal");
+            for (int step=0;step<12;++step) game.update(.025f,{});
+            check(dangerous ? game.attackTargetForTesting(1)==5 :
+                  (!game.attackTargetForTesting(1) && (game.tacticalMovementStateForTesting(1)>=0)==!owner),
+                  "The wounded animal selects its own retaliation or stance-appropriate escape");
+            check(game.objectHitPoints(2)==sameHp && game.objectHitPoints(3)==mixedHp &&
+                  game.objectHitPoints(4)==livestockHp &&
+                  !game.attackTargetForTesting(2) && !game.attackTargetForTesting(3) &&
+                  !game.attackTargetForTesting(4) &&
+                  game.objectPosition(dangerous ? 3 : 2)==docileBefore &&
+                  game.objectPosition(4)==livestockBefore,
+                  "The first shot leaves untouched animals out of the fight");
+        }
+}
+
 static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;
@@ -2334,6 +2415,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 }
 
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
+    herdHitChecks(assets);
     gatherLivestockWaitChecks(assets);
     auto &node=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(102);
     struct Restore {

@@ -2114,7 +2114,7 @@ private:
     void updateRemains(float dt);
     const Object &damageReceiver(const Object &hit) const;
     void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false);
-    void respondToHuntHit(Object &animal, uint32_t attackerId);
+    bool respondToHuntHit(Object &animal, uint32_t attackerId);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
     void destroyByOrder(Object &object,bool countKill);
     void killObject(Object &object, bool countKill = true, bool retainRemains = true);

@@ -2492,6 +2492,8 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
         else if (unit->cls == 2)
             object.attackMode = AttackMode::Passive;
     } else {
+        if (unit->cls == 4)
+            object.attackMode = AttackMode::Passive; // Class 4 retains the ActorAI stance from 418320.
         if (unit->type==dat::UT_Creatable && (unit->cls==50 || unit->cls==54))
             // The Jedi and medic constructors retain the first interval sampled by the base controller.
             object.idleAcquisition.threshold=object.idleAcquisition.initializeBase(legacyRandomState_);
@@ -14388,7 +14390,7 @@ bool Game::combatTargetVisible(const Object &source,const Object &target) const 
 
 void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
     // The large-game idle callback 5b2510 wanders. Only hits start its attack task.
-    if (source.player == 0 && source.unit->cls == 60) return;
+    if (source.unit->cls == 60) return;
     const bool patrolScan = source.patrolActive && source.player > 0 &&
         genieGenericTroopController(source.unit->cls);
     // At 419ae0 the worker table dispatches to 5b3dc0, which simply returns 5.
@@ -15048,19 +15050,22 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     playWorldUnitSound(object, soundId);
 }
 
-// The Gaia hunting controllers remember unique attackers in insertion order.
+// The hunting controllers remember unique attackers in insertion order.
 // Class 60 ranks them by footprint distance before checking the selected class.
-void Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
+bool Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
     auto &attackers = animal.huntingAttackers;
     if (std::find(attackers.begin(), attackers.end(), attackerId) == attackers.end())
         attackers.push_back(attackerId);
     if (animal.unit->cls==4) {
+        // 41dac0 applies the stance gate only to owned animals.
+        if (animal.player && (animal.attackMode == AttackMode::StandGround ||
+                              animal.attackMode == AttackMode::Passive)) return false;
         // 5b1ec0 forces a new escape from every surviving hit, including an active task 610.
         fleeFromThreats(animal,attackers);
-        return;
+        return true;
     }
     // 41c880 rejects a replacement while task 600 is running.
-    if (animal.attackTargetId) return;
+    if (animal.attackTargetId) return false;
     Object *nearest = nullptr;
     float bestDistance = std::numeric_limits<float>::max();
     for (const auto id : attackers) {
@@ -15072,18 +15077,18 @@ void Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
             bestDistance = distance;
         }
     }
-    if (!nearest) return;
+    if (!nearest) return false;
     const int cls = nearest->unit->cls;
     if (cls == 18 || cls == 9 || cls == 10 || cls == 32 || cls == 36 ||
-        !isEnemy(animal, *nearest) || !canAttackTarget(animal, *nearest)) return;
+        !isEnemy(animal, *nearest) || !canAttackTarget(animal, *nearest)) return false;
     clearUnitCommandOrder(animal);
     issueAttack(animal, *nearest, std::atan2(animal.y - nearest->y, animal.x - nearest->x), true);
     ++retaliationOrders_;
+    return false;
 }
 
 void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat) {
-    if (object.player==0 && !conversionThreat &&
-        (object.unit->cls==60 || (object.unit->cls==4 && object.unit->speed>0.f))) {
+    if (!conversionThreat && (object.unit->cls==60 || (object.unit->cls==4 && object.unit->speed>0.f))) {
         if (attacker) {
             object.pendingHuntHits.push_back(attacker->spawnId);
             wakeObject(object);
@@ -22589,8 +22594,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
             if(o.shelterUnderAttack)updateShelterAttackers(o);
-            fledOnHit=o.unit->cls==4 && !o.pendingHuntHits.empty();
-            for (const auto attackerId : o.pendingHuntHits) respondToHuntHit(o, attackerId);
+            for (const auto attackerId : o.pendingHuntHits) fledOnHit |= respondToHuntHit(o, attackerId);
             o.pendingHuntHits.clear();
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
             if (o.exploration && o.exploration->destinationRequestPending) {
@@ -22622,7 +22626,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.patrolScanRemainingMs -= std::min(o.patrolScanRemainingMs, delta);
             const bool idle = o.state == State::Idle;
             const bool livestock = o.unit->cls == 1;
-            const bool wildlife = !player && o.unit->cls == 60;
+            const bool wildlife = o.unit->cls == 60;
             const bool predator = !player && o.unit->cls == 5 && (stationaryPredator || o.idleAcquisition.threshold);
             // The capture return-home child walks while its actor command and task remain unset.
             const bool herdApproach = livestock && o.state == State::Walk &&
