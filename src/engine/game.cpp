@@ -8118,20 +8118,10 @@ const dat::Task *Game::healingTask(const Object &unit) const {
 }
 
 bool Game::canHeal(const Object &source, const Object &target) const {
-    if (&source == &target || !source.active || source.hidden || !healingTask(source) ||
-        !target.active || target.hidden || !target.unit || target.garrisonedInId >= 0 ||
-        !isFriendlyPlayer(source.player,target.player) || !combatTargetVisible(source,target) ||
-        target.hitPoints >= target.maxHitPoints - 0.001f) return false;
-    // Windows matrix: infantry, bounty hunters, scouts, Fambaa, heroes and Geonosians heal;
-    // buildings, power droids and droid infantry do not sustain healing.
-    const auto &unit=*target.unit;
-    switch (unit.cls) {
-    case 44: case 46: case 47: case 49: case 50: case 51: case 52:
-    case 54: case 55: case 56: case 57: case 58: case 63: case 64: break;
-    default: return false;
-    }
-    return !((unit.cls == 49 || unit.cls == 52 || unit.cls == 55) &&
-             (unit.civilization == 5 || unit.civilization == 8));
+    return &source != &target && source.active && !source.hidden && healingTask(source) &&
+        target.active && !target.hidden && !target.underConstruction && target.garrisonedInId < 0 &&
+        target.hitPoints < target.maxHitPoints && isFriendlyPlayer(target.player,source.player) &&
+        combatTargetVisible(source,target) && isBiological(target);
 }
 
 bool Game::issueHealCommand(Object &source, Object &target) {
@@ -8166,7 +8156,10 @@ void Game::updateHealing(Object &source, float dt) {
     }
     if (!source.healTargetId) return;
     auto *target=findObject(source.healTargetId);
-    if (!target || !canHeal(source,*target)) { stopUnit(source); return; }
+    // 569eab checks the healer's diplomacy once the patient has accepted the order.
+    if (!target || !target->active || target->hidden || target->garrisonedInId >= 0 ||
+        target->hitPoints < .5f || target->hitPoints >= target->maxHitPoints ||
+        !isFriendlyPlayer(source.player,target->player)) { stopUnit(source); return; }
     // 569d10 passes owner resource 90 to the move child. 56a030 lets an active
     // heal continue against a moving patient within half a tile of the two footprints.
     const float healRange=playerAttribute(source.player,90);
@@ -22790,9 +22783,10 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                     std::isfinite(targetX) && std::isfinite(targetY) && targetX>=0 && targetY>=0 &&
                     targetX<mapSize_ && targetY<mapSize_;
             if (command==UnitCommand::Convert) return clicked && canConvert(*actor,*clicked);
+            if (command==UnitCommand::Heal) return clicked && canHeal(*actor,*clicked);
             if (!clicked || !clicked->active || clicked->hidden || actor==clicked ||
                 !isFriendlyPlayer(actor->player,clicked->player)) return false;
-            return command!=UnitCommand::Heal || canHeal(*actor,*clicked);
+            return true;
         });
         if (valid) {
         unitCommandCursorActive_=false;
@@ -22840,7 +22834,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             Object *target = targetId?findObject(targetId):nullptr;
             if (target && target->active &&
                 !target->hidden &&
-                (command==UnitCommand::Convert || isFriendlyPlayer(
+                (command==UnitCommand::Convert || command==UnitCommand::Heal || isFriendlyPlayer(
                     localPlayer_,
                     target->player))) {
                 for (Object *unit : selected) {

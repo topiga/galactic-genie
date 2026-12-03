@@ -91,8 +91,28 @@ static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     check(!game.issueHealForTesting(medic,building),"Medic cannot repair buildings");
     check(!game.issueHealForTesting(medic,droid),"Converted droid infantry still require repair");
     check(!game.issueHealForTesting(medic,medic),"Medic cannot heal itself");
-    // Matrix classes; hero regeneration and some rare targets still need isolated runtime checks.
-    for (int id : {170,252,552,383,403,4,2,640,941}) {
+    for (int civ=1;civ<=8;++civ) {
+        swgb::Game patients(assets);
+        check(patients.init(0x5A17,64,&error,civ,civ),error.c_str());
+        const auto healer=patients.spawnObjectForTesting(civ,939,1,10.5f,10.5f);
+        for (int id : {13,83,293}) {
+            const auto patient=patients.spawnObjectForTesting(civ,id,1,11.5f,10.5f);
+            check(patient && patients.damageObjectForTesting(patient,5),"Wound worker or workboat");
+            const bool biological=civ==2 || civ==6 || civ==8;
+            check(patients.issueHealForTesting(healer,patient)==biological,"Heal follows the patient's civilization graphic");
+            const float hp=patients.objectHitPoints(patient);
+            patients.update(.125f,{});
+            check((patients.objectHitPoints(patient)>hp)==biological,"Accepted treatment restores worker or workboat HP");
+            patients.damageObjectForTesting(patient,100000);
+        }
+    }
+    for (int id : {550,939}) {
+        const auto machine=game.spawnObjectForTesting(1,id,1,11.5f,10.5f);
+        check(machine && game.damageObjectForTesting(machine,5) &&
+              !game.issueHealForTesting(medic,machine),"Mechanical scouts and medical droids require repair");
+        game.damageObjectForTesting(machine,100000);
+    }
+    for (int id : {170,252,552,383,403,4,2,640,941,630,735,754}) {
         const auto patient=game.spawnObjectForTesting(2,id,1,10.5f,11.5f);
         check(patient && game.damageObjectForTesting(patient,10),"Wound reference-matrix patient");
         const float before=game.objectHitPoints(patient);
@@ -162,11 +182,14 @@ static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     game.render(renderer,960,544);
     check(renderer.savePng("medic-healing.png"),"Render medic fixture with original assets");
     game.moveObjectForTesting(medic,10.5f,10.5f);
-    game.setDiplomacyForTesting(1,2,0);
+    game.setDiplomacyForTesting(1,2,3); game.setDiplomacyForTesting(2,1,0);
     const auto ally=game.spawnObjectForTesting(1,307,2,11.5f,12.5f);
     game.damageObjectForTesting(ally,10);
-    check(game.issueHealForTesting(medic,ally),"Medic accepts allied infantry");
-    game.setDiplomacyForTesting(1,2,3);
+    check(game.issueHealForTesting(medic,ally),"The wounded ally accepts treatment even with asymmetric diplomacy");
+    const float oneWay=game.objectHitPoints(ally);
+    game.update(.125f,{});
+    check(game.objectHitPoints(ally)==oneWay,"Treatment ends if the medic's owner regards the patient as hostile");
+    game.setDiplomacyForTesting(1,2,0); game.setDiplomacyForTesting(2,1,3);
     check(!game.issueHealForTesting(medic,ally),"Medic rejects enemy infantry");
     check(!game.canAttackTargetForTesting(medic,ally) && !game.issueAttackForTesting(medic,ally),
           "Medics cannot attack even when original DAT contains attack fields");
