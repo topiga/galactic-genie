@@ -16024,8 +16024,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
     }
     const bool attackingAircraft=(source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source);
-    // Original state 7 releases the committed shot before state 6 rechecks range.
-    if (((attackingAircraft || rangedTrooper) && source.attackShotPending) ||
+    const bool meleeFighter=(source.unit->cls==50 || source.unit->cls==56) &&
+        source.unit->projectileUnitId<0;
+    // Original state 7 releases the committed attack before state 6 rechecks range.
+    if (((attackingAircraft || rangedTrooper || meleeFighter) && source.attackShotPending) ||
         (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);

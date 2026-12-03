@@ -6,10 +6,13 @@ static constexpr int rangedMountedScouts[]{550,552,556,554,258,558,927,932};
 
 static void trooperWindupChecks(swgb::Assets &assets) {
     using namespace swgb;
+    constexpr int padawans[]{180,183,232,204,52,239,647,652};
+    constexpr int mountedMelee[]{359,361,376,370,289,378,1043,1047};
     constexpr float x=17.f,y=18.f,dt=.01f;
-    for (int civ=1;civ<=8;++civ) for (const auto *family : {rangedFootTroopers,rangedMountedScouts}) for (bool human : {false,true}) {
+    for (int civ=1;civ<=8;++civ) for (const auto *family : {rangedFootTroopers,rangedMountedScouts,padawans,mountedMelee}) for (bool human : {false,true}) {
         const int unit=family[civ-1];
         const auto &master=assets.dat().civs[civ].units[unit];
+        const bool melee=master.projectileUnitId<0;
         Scenario scene;
         scene.map.width=scene.map.height=40;
         scene.map.tiles.resize(1600);
@@ -27,22 +30,27 @@ static void trooperWindupChecks(swgb::Assets &assets) {
         std::string err;
         check(game.initScenario(scene,&err),err.c_str());
         game.seedLegacyRandomForTesting(1);
-        const float reach=master.maxRange+master.collisionSize[0]+assets.dat().civs[1].units[83].collisionSize[0];
+        const float reach=(melee ? .5f : master.maxRange)+master.collisionSize[0]+assets.dat().civs[1].units[83].collisionSize[0];
         const auto shooter=game.spawnObjectForTesting(civ,unit,1,x,y);
         const auto worker=game.spawnObjectForTesting(1,83,2,x+reach-.025f,y);
-        game.setAttackModeForTesting(shooter,0);
+        game.setAttackModeForTesting(shooter,melee ? (human ? 3 : 1) : 0);
         game.setAttackModeForTesting(worker,3);
-        check(game.issueAttackForTesting(shooter,worker),"Order the ranged trooper to attack the worker");
+        check(game.issueAttackForTesting(shooter,worker),"Order the unit to attack the worker");
         for (int tick=0;tick<200 && !game.attackShotPendingForTesting(shooter);++tick) game.update(dt,{});
-        check(game.attackShotPendingForTesting(shooter),"The ranged attack has entered weapon windup");
+        check(game.attackShotPendingForTesting(shooter),"The attack has entered weapon windup");
         check(game.issuePointMoveForTesting(worker,30,y),"Order the targeted worker to run away");
-        for (int tick=0;tick<120 && !game.projectilesLaunchedForTesting();++tick) game.update(dt,{});
+        const float workerHp=game.objectHitPoints(worker);
+        const auto released=[&] {
+            return melee ? game.objectHitPoints(worker)<workerHp : game.projectilesLaunchedForTesting()==1;
+        };
+        for (int tick=0;tick<120 && !released();++tick) game.update(dt,{});
         check(game.targetVisibleForTesting(1,worker) && game.objectPosition(worker)[0]-x>reach,
               "The fleeing worker is still visible outside weapon range");
-        check(game.projectilesLaunchedForTesting()==1 && game.objectPosition(shooter)==std::array<float,2>{x,y},
-              "The ranged trooper fires its committed shot in place before following the worker");
+        check(released() && game.objectPosition(shooter)==std::array<float,2>{x,y},
+              melee ? "The melee fighter completes its swing before pursuing the worker" :
+                      "The ranged trooper fires its committed shot before pursuing the worker");
     }
-    std::puts("PASS: all stock foot and mounted ranged troopers finish their shot at fleeing workers");
+    std::puts("PASS: stock ranged and melee fighters complete their committed attacks at fleeing workers");
 }
 
 static void trooperShelterChecks(swgb::Assets &assets) {
