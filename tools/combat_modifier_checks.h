@@ -53,6 +53,25 @@ static void combatModifierChecks(swgb::Assets &assets) {
             check(duel.issueAttackForTesting(attacker,post) && duel.attackTargetForTesting(attacker)==post,
                   "A single-target trooper retains the post as its physical target");
         }
+        for (float gapOffset:{-.005f,.005f}) {
+            check(duel.initScenario(engagement,&error),error.c_str());
+            const auto attacker=duel.spawnObjectForTesting(1,307,1,7.f,7.f);
+            duel.spawnObjectForTesting(1,83,1,13.f,8.f);
+            const auto target=duel.spawnObjectForTesting(2,83,2,14.f,7.f);
+            duel.setAttackModeForTesting(target,3);
+            check(duel.issueAttackForTesting(attacker,target),"The trooper pursues a distant worker");
+            duel.update(.075f,{});
+            const int refs=duel.objectTaskReferencesForTesting(target);
+            check(refs>=2,"Both the attack and its movement child refer to the worker");
+            const auto pos=duel.objectPosition(attacker);
+            const auto *weapon=duel.unitPrototypeForTesting(1,307);
+            const auto *body=duel.unitPrototypeForTesting(2,83);
+            const float distance=weapon->maxRange+weapon->collisionSize[0]+body->collisionSize[0]+gapOffset;
+            check(duel.moveObjectForTesting(target,pos[0]+distance,pos[1]),"The target crosses the weapon boundary");
+            duel.update(.001f,{});
+            check(duel.attackShotPendingForTesting(attacker)==(gapOffset<0),
+                  "An existing chase releases at the weapon range between footprints");
+        }
         for (const int master : {83,307}) {
             const bool melee = master==83;
             const auto *weapon = duel.unitPrototypeForTesting(1,master);
