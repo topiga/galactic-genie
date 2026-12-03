@@ -259,7 +259,38 @@ static void interruptedGarrisonVolleyChecks(swgb::Assets &assets) {
     std::puts("PASS: mixed garrison crew changes during volleys and airborne primary weapons after shooter loss");
 }
 
+static void mobileVolleyCadenceChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;scene.playerSlotCount=2;
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];slot.active=slot.human=true;
+        scene.civilizations[i]=slot.civilization=1;
+        slot.diplomacy[i?1:2]=3;
+    }
+    struct Replay { int unit; unsigned seed; std::vector<int> shotTicks; };
+    for (const Replay &run:std::array<Replay,4>{{
+        {1204,1,{4,8,12,26,30,34}}, {1204,6000,{4,4,8,22,22,26,40,40}},
+        {1314,1,{5,6,21,22,37,38}}, {1314,6000,{5,5,19,19,33,33}}
+    }}) {
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto source=game.spawnObjectForTesting(1,run.unit,1,20,20);
+        const auto target=game.spawnObjectForTesting(1,109,2,20,16);
+        game.setAttackModeForTesting(target,3);
+        check(game.issueAttackForTesting(source,target),"Order a mobile volley against a Command Center");
+        for (int tick=1;tick<=40;++tick) {
+            // The original 55be20 traces use the same burst draw for every release.
+            game.seedLegacyRandomForTesting(run.seed);
+            game.update(.075f,{});
+            const size_t expected=std::upper_bound(run.shotTicks.begin(),run.shotTicks.end(),tick)-run.shotTicks.begin();
+            check(game.projectilesLaunchedForTesting()==expected,
+                  "Mobile volleys follow the original partial-burst and whole-volley reload frames");
+        }
+    }
+    std::puts("PASS: Simon and ship mobile volleys on the original release frames");
+}
+
 static void combatModifierChecks(swgb::Assets &assets) {
+    mobileVolleyCadenceChecks(assets);
     interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
     mixedGarrisonFireChecks(assets);
