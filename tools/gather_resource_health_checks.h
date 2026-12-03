@@ -63,6 +63,40 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectPosition(prey)[1]>=16.75f && !game.attackTargetForTesting(prey),
               "Wounded flee-class animals run away even when their master has a weapon");
     }
+    for (int model:{48,1469,1471,1473,1475}) {
+        swgb::Scenario field=scenario;
+        field.map.width=field.map.height=40;
+        field.map.tiles.resize(1600);
+        field.playerSlotCount=2;
+        field.players[1].active=field.players[1].human=true;
+        field.players[1].civilization=1;
+        check(game.initScenario(field,&error),error.c_str());
+        const auto west=game.spawnObjectForTesting(1,83,1,13.7f,15.5f);
+        const auto south=game.spawnObjectForTesting(1,83,1,16.7f,13.1f);
+        const auto prey=game.spawnObjectForTesting(0,model,0,16.5f,15.5f);
+        const float health=game.objectHitPoints(prey);
+        check(west && south && prey && game.issueGatherForTesting(west,prey),"Order a worker to hunt Gaia prey");
+        for (int tick=0;tick<7;++tick) game.update(.075f,{});
+        const float firstHealth=game.objectHitPoints(prey);
+        const auto initialGoal=game.pointMovementDestinationForTesting(prey);
+        check(firstHealth<health && firstHealth>0.f && initialGoal[0]>16.5f &&
+              std::abs(initialGoal[1]-15.5f)<.00001f,"The first worker bolt starts a real escape away from the hunt");
+        check(game.issueGatherForTesting(south,prey),"A second hunter approaches from the side");
+        for (int tick=0;tick<20 && game.objectHitPoints(prey)==firstHealth;++tick) game.update(.075f,{});
+        check(game.objectHitPoints(prey)>0.f && game.objectHitPoints(prey)<firstHealth &&
+              game.projectilesLaunchedForTesting()==2,"The second worker bolt wounds the prey during its escape");
+        for (int tick=0;tick<8 && game.pointMovementDestinationForTesting(prey)==initialGoal;++tick) game.update(.075f,{});
+        const auto goal=game.pointMovementDestinationForTesting(prey);
+        const auto position=game.objectPosition(prey);
+        const auto first=game.objectPosition(west),second=game.objectPosition(south);
+        const float x=2.f*position[0]-first[0]-second[0],y=2.f*position[1]-first[1]-second[1];
+        const float length=std::hypot(x,y);
+        const float distance=2.f*assets.dat().civs[0].units[size_t(model)].speed;
+        check(game.tacticalMovementStateForTesting(prey)==3 && goal[1]>initialGoal[1] &&
+              std::abs(goal[0]-position[0]-x/length*distance)<.025f &&
+              std::abs(goal[1]-position[1]-y/length*distance)<.025f &&
+              !game.attackTargetForTesting(prey),"Gaia prey starts a fresh escape away from both real hunters");
+    }
     for (bool withLivestock : {false,true}) {
         swgb::Scenario depotScene=scenario;
         depotScene.map.width=depotScene.map.height=40;
@@ -118,12 +152,17 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto moving=game.objectPosition(prey);
         check(std::abs(moving[1]-16.5555f)<.00001f,"The first escape step uses the animal's movement speed");
         game.damageObjectForTesting(prey,1.f,hunter);
+        for (int tick=0;tick<8 && game.pointMovementDestinationForTesting(prey)==goal;++tick) game.update(.075f,{});
+        const float y=game.objectPosition(prey)[1];
+        const auto renewed=game.pointMovementDestinationForTesting(prey);
+        check(game.tacticalMovementStateForTesting(prey)==3 && y>moving[1] &&
+              std::abs(renewed[0]-goal[0])<.00001f && std::abs(renewed[1]-y-1.48f)<.00001f,
+              "A repeated hit starts a fresh escape from the position reached by the old movement child");
         game.update(.075f,{});
-        check(game.tacticalMovementStateForTesting(prey)==4 && game.pointMovementDestinationForTesting(prey)==goal &&
-              std::abs(game.objectPosition(prey)[1]-16.611f)<.00001f,"Further damage preserves the active escape order");
+        check(game.tacticalMovementStateForTesting(prey)==4,"The replacement escape is ready to walk");
         game.damageObjectForTesting(prey,5.f,hunter);
         game.update(.075f,{});
-        check(game.resourceDeathStateForTesting(prey)==4 && std::abs(game.objectPosition(prey)[1]-16.6665f)<.00001f,
+        check(game.resourceDeathStateForTesting(prey)==4 && std::abs(game.objectPosition(prey)[1]-y-.0555f)<.00001f,
               "A lethally hit moving animal finishes its admitted step before the death animation");
     }
     {

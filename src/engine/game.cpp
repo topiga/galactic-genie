@@ -2968,17 +2968,16 @@ std::pair<const Game::Object *,float> Game::livestockHome(const Object &animal) 
     return {home,objectEdgeDistance(animal,*home)};
 }
 
-void Game::fleePendingThreats(Object &actor) {
+void Game::fleeFromThreats(Object &actor,const std::vector<uint32_t> &attackers) {
     // ActorAI 41dac0 sums threats in original map coordinates before requesting task 610.
     const auto position=originalObjectPosition(actor);
     std::array<float,2> toward{};
-    for (const auto id:actor.escapeThreats) {
+    for (const auto id:attackers) {
         const auto *threat=findObject(id);
         if (!threat || !threat->active) continue;
         const auto p=originalObjectPosition(*threat);
         for (size_t axis=0;axis<2;++axis) toward[axis]+=p[axis]-position[axis];
     }
-    actor.escapeThreats.clear();
     issueEscapeMove(actor,toward,2.f*modifiedUnitAttribute(actor,5,actor.unit->speed));
 }
 
@@ -14740,8 +14739,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     if (counterScout && object.escapeThreats.empty()) {
         object.workerCounterTarget = attacker->spawnId;
         wakeObject(object);
-    } else if ((interruptible && !counterScout) || (attacker && object.player==0 && object.unit->cls==4 &&
-        object.unit->speed>0.f && !object.tacticalMovement.present)) {
+    } else if (interruptible && !counterScout) {
         auto &threats=object.escapeThreats;
         if (std::find(threats.begin(),threats.end(),attacker->spawnId)==threats.end())
             threats.push_back(attacker->spawnId);
@@ -14761,12 +14759,17 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     playWorldUnitSound(object, soundId);
 }
 
-// Class 60 uses ActorAI 5b2370. Message 500 adds the attacker before 41baa0
-// selects the closest object in insertion order. The class filter runs afterwards.
+// The Gaia hunting controllers remember unique attackers in insertion order.
+// Class 60 ranks them by footprint distance before checking the selected class.
 void Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
     auto &attackers = animal.huntingAttackers;
     if (std::find(attackers.begin(), attackers.end(), attackerId) == attackers.end())
         attackers.push_back(attackerId);
+    if (animal.unit->cls==4) {
+        // 5b1ec0 forces a new escape from every surviving hit, including an active task 610.
+        fleeFromThreats(animal,attackers);
+        return;
+    }
     // 41c880 rejects a replacement while task 600 is running.
     if (animal.attackTargetId) return;
     Object *nearest = nullptr;
@@ -14790,7 +14793,8 @@ void Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
 }
 
 void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat) {
-    if (object.player==0 && object.unit->cls==60 && !conversionThreat) {
+    if (object.player==0 && !conversionThreat &&
+        (object.unit->cls==60 || (object.unit->cls==4 && object.unit->speed>0.f))) {
         if (attacker) {
             object.pendingHuntHits.push_back(attacker->spawnId);
             wakeObject(object);
@@ -21987,7 +21991,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         };
         // 444da0 advances the action (409870) before polling ActorAI (419250).
         // Gaia wildlife can retire task 610 and run its overdue idle callback on this turn.
-        const bool wildlifeMove=tacticalAtStart && o.player==0 && o.unit->cls==60;
+        const bool wildlifeMove=tacticalAtStart && o.player==0 && (o.unit->cls==4 || o.unit->cls==60);
         const bool wildlifeStepFinished=wildlifeMove && advanceTactical();
         using HerdMove = Object::HerdMove;
         const bool preparingHerd = advanceHerdMovement(o,dt);
@@ -22046,6 +22050,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             updateAnimation(o);
             updateGathering(o,dt);
         }
+        bool fledOnHit=false;
         std::optional<bool> scheduledScan;
         if (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28)
             scheduledScan = false;
@@ -22058,6 +22063,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
             if(o.shelterUnderAttack)updateShelterAttackers(o);
+            fledOnHit=o.unit->cls==4 && !o.pendingHuntHits.empty();
             for (const auto attackerId : o.pendingHuntHits) respondToHuntHit(o, attackerId);
             o.pendingHuntHits.clear();
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
@@ -22187,10 +22193,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         if(!o.escapeThreats.empty()) {
-            fleePendingThreats(o);
+            fleeFromThreats(o,o.escapeThreats);
+            o.escapeThreats.clear();
             return false;
         }
-        if (wildlifeStepFinished) return false;
+        if (wildlifeStepFinished || fledOnHit) return false;
         if (o.holocronTargetId) {
             const auto childState=o.tacticalMovement.state;
             if (tacticalAtStart) {
