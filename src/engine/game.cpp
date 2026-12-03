@@ -6213,6 +6213,9 @@ bool Game::freeInteractionPoint(const Object &source, const Object &target,
 bool Game::withinInteractionRange(const Object &source,
                                   const Object &target,
                                   float clearance, float margin) const {
+    // A construction move accepts its work range between the two footprints.
+    if (source.constructionTargetId==target.spawnId && target.underConstruction)
+        return objectEdgeDistance(source,target)<=clearance+margin;
     const float dx = std::max(
         0.0f, std::abs(source.x - target.x) -
                   std::max(0.1f, target.unit->collisionSize[0]));

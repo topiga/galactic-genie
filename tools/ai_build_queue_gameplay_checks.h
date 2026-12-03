@@ -160,6 +160,27 @@
         check(std::abs(next[0]-start[0]-dx) < .00001f && std::abs(next[1]-start[1]-dy) < .00001f,
               "Builder follows the centerline or turns around the tree corner");
     }
+    {
+        swgb::Scenario clearing;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        clearing.nextUnitId=1;
+        clearing.playerSlotCount=1;
+        clearing.players[0].active=clearing.players[0].human=true;
+        clearing.civilizations.fill(1);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto builder=game.spawnObjectForTesting(1,83,1,43.f,77.7f);
+        const auto site=game.spawnFoundationForTesting(1,12,1,45.5f,74.5f,{builder});
+        for (int tick=0;tick<=52;++tick) game.update(.075f,{});
+        const auto arrival=game.objectPosition(builder);
+        check(site && game.objectGraphicForTesting(builder)==7066,
+              "The builder stands after reaching work range at the foundation corner");
+        game.update(.075f,{});
+        check(game.objectPosition(builder)==arrival && game.objectGraphicForTesting(builder)==10333,
+              "Construction starts from the corner reached by the movement child");
+        game.update(.075f,{});
+        check(game.objectHitPoints(site)>1.f,"The following update credits construction work");
+    }
     for (const int master : {68,562,70}) {
         swgb::Scenario clearing;
         clearing.map.width=clearing.map.height=32;
