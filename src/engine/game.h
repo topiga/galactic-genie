@@ -1638,6 +1638,8 @@ private:
         const Object &object) const;
     bool isEnemy(const Object &source, const Object &target) const;
     bool canAttack(const Object &object) const;
+    bool drawableForViewer(const Object &object) const;
+    bool concealedFrom(int viewer,const Object &target) const;
     bool canAimAtTarget(const Object &source,const Object &target) const;
     bool canAttackTarget(
         const Object &source, const Object &target) const;
@@ -2238,6 +2240,8 @@ private:
     std::optional<uint32_t> aiMapId_;
     AiSessionContextSettings aiSessionContext_;
     std::vector<uint16_t> powerTiles_;
+    std::vector<uint8_t> detectorTiles_;
+    std::array<uint8_t,9> detectorAllies_{};
     std::array<float,3> commodityRates_{1.f,1.f,1.3f};
     std::array<int,3> commodityDemand_{};
     std::array<std::unordered_map<uint32_t,std::array<float,4>>,17> pendingProduction_;

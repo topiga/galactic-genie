@@ -470,6 +470,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     aiMapId_.reset();
     aiSessionContext_={};
     powerTiles_.clear();
+    detectorTiles_.clear();
     commodityRates_ = {1.f,1.f,1.3f};
     commodityDemand_ = {};
     pendingProduction_ = {};
@@ -1274,6 +1275,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     aiSessionContext_={};
     aiSessionContext_.victory=scenario.victoryType;
     powerTiles_.clear();
+    detectorTiles_.clear();
     commodityRates_ = {1.f,1.f,1.3f};
     commodityDemand_ = {};
     pendingProduction_ = {};
@@ -5811,7 +5813,7 @@ bool Game::canAttackTarget(
 }
 
 bool Game::canAimAtTarget(const Object &source,const Object &target) const {
-    if (source.unit->cls == 4 || target.unit->id == 696 ||
+    if (concealedFrom(source.player,target) || source.unit->cls == 4 || target.unit->id == 696 ||
         target.unit->cls == 21 || target.unit->cls == 28)
         return false;
 
@@ -13304,8 +13306,14 @@ bool Game::playerSeesTarget(int viewer, const Object &target) const {
     return false;
 }
 
+// Original terrain draw 496ec6 calls object virtual50 (54ba60) before drawing.
+bool Game::drawableForViewer(const Object &object) const {
+    return object.unit && !(object.unit->trait&0x80) &&
+           (object.player==localPlayer_ || !concealedFrom(localPlayer_,object));
+}
+
 bool Game::objectVisible(const Object &object) const {
-    return object.active && !object.hidden && object.draw &&
+    return object.active && !object.hidden && object.draw && drawableForViewer(object) &&
            (object.player==localPlayer_ || worldSoundVisible(object.x,object.y));
 }
 
@@ -13321,7 +13329,7 @@ bool Game::renderPointVisible(float x,float y) const {
 }
 
 bool Game::renderObjectVisible(const Object &object) const {
-    return object.active && !object.hidden && object.draw &&
+    return object.active && !object.hidden && object.draw && drawableForViewer(object) &&
            (object.player==localPlayer_ || renderPointVisible(object.x,object.y));
 }
 
@@ -13437,12 +13445,12 @@ void Game::refreshVisibility() {
         return false;
     };
     for(auto &object:objects_) {
-        const bool visible=object.active && !object.hidden && object.draw &&
+        const bool visible=object.active && !object.hidden && object.draw && drawableForViewer(object) &&
             (object.player==localPlayer_ || sees(object.x,object.y));
         if(object.selected && !visible) object.selected=false;
         if(!object.active || object.hidden || !object.draw || !object.unit || object.unit->speed>0 ||
            object.unit->type==dat::UT_Projectile || object.player==localPlayer_) continue;
-        if(visible || (first && initiallyExplored_ && object.player==0)) {
+        if(visible || (first && initiallyExplored_ && object.player==0 && drawableForViewer(object))) {
             auto &memory=rememberedObjects_[object.spawnId];memory=object;
             memory.selected=false;memory.flashTime=0;
         }
@@ -23909,7 +23917,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
     // Original496e80 dispatches after terrain drawing; fog mode1 also permits explored terrain.
     std::vector<Object *> pendingFoundations;
     for (auto &object:objects_) {
-        if (object.pendingFoundation==255 || !object.active || object.hidden || !object.draw) continue;
+        if (object.pendingFoundation==255 || !object.active || object.hidden || !object.draw || !drawableForViewer(object)) continue;
         if (!renderObjectVisible(object) && !(object.unit->fogVisibility==1 && tileVisibility(int(object.x),int(std::ceil(object.y))-1)>0)) continue;
         const float cameraX=(camX_/kTileHalfW+camY_/kTileHalfH)*.5f;
         const float cameraY=(camY_/kTileHalfH-camX_/kTileHalfW)*.5f;
