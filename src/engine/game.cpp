@@ -6345,6 +6345,7 @@ bool Game::isInspectable(const Object &object) const {
     if (object.annexParentId)
         if (const Object *parent = findObject(object.annexParentId); parent && parent->active)
             return false;
+    if (object.unit->cls==28) return true;
     // Resources (trees, mines, bushes, animals, fish) can be clicked to see
     // what is left, like the original (pick requires only state < 7).
     if (object.resourceType >= 0 && object.resourceType <= 3 &&
@@ -7926,6 +7927,7 @@ void Game::clearUnitCommandOrder(
     setAttackTarget(unit, 0);
     setHealTarget(unit, 0);
     clearConversion(unit);
+    setTaskReference(unit.holocronTargetId,0);
     setTaskReference(unit.garrisonTargetId, 0);
     clearConstructionAssignment(unit);
     if (unit.state == State::Heal) unit.state = State::Idle;
@@ -13145,6 +13147,16 @@ void Game::executeContextCommand(const ContextCommand &command) {
     }
     Object *friendly = live(command.friendly);
     if (friendly) {
+        if (friendly->unit->cls==28) {
+            Object *acknowledgement=nullptr;
+            for (Object *object:selected)
+                if (issueHolocronPickup(*object,*friendly) && !acknowledgement) acknowledgement=object;
+            if (acknowledgement) {
+                playUnitAcknowledgement(*acknowledgement,false);
+                flashCommandTarget(*friendly);
+                return;
+            }
+        }
         Object *medic=nullptr;
         for (Object *object:selected)
             if (!(isTransport(*friendly) && canGarrison(*object,*friendly)) &&
@@ -13901,7 +13913,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
             return;
         }
     }
-    if (automatic && source.conversionTargetId) return;
+    if (automatic && (source.conversionTargetId || source.holocronTargetId)) return;
     if (!canAttackTarget(source,target) && issueConversionCommand(source,target)) return;
     if (!isEnemy(source, target) ||
         !canAttackTarget(source, target))
@@ -20740,7 +20752,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (goal && goal->active &&
                     (footprintContact ? resourceEdgeDistance(o.x-goal->x,o.y-goal->y,o.unit->collisionSize[0],o.unit->collisionSize[1],
                         goal->unit->collisionSize[0],goal->unit->collisionSize[1])<=0.f :
-                        withinInteractionRange(o,*goal,o.pathGoalClearance,o.constructionTargetId ? 0.f : .04f)) &&
+                        withinInteractionRange(o,*goal,o.pathGoalClearance,
+                            o.constructionTargetId ? 0.f : o.holocronTargetId ? .01f : .04f)) &&
                     !overlapsWorkingUnit(o, o.pathGoalId)) {
                     o.state = State::Idle;
                     o.stateTime = 1.5f + r01(rng_) * 5.0f;
@@ -20993,6 +21006,21 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             } else if (o.fellingMotion && (o.resourcePreparationState==kFellingDirectApproach ||
                                          o.resourcePreparationState==kFellingCornerApproach)) {
                 advanceGround();
+            }
+            const auto *relic=o.holocronTargetId && o.pathGoalId==o.holocronTargetId &&
+                o.pathGoalClearance==0.f ? findObject(o.holocronTargetId) : nullptr;
+            if (relic && relic->active) {
+                // The native Walk margin can block a zero-range child before actual footprint contact.
+                const auto &a=o.unit->collisionSize,&b=relic->unit->collisionSize;
+                const auto entry=footprintEntry({o.x,o.y},{nextX,nextY},{relic->x,relic->y},{a[0]+b[0],a[1]+b[1]});
+                if (entry) {
+                    const float x=o.x+*entry*(nextX-o.x),y=o.y+*entry*(nextY-o.y);
+                    if (segmentClear(o,o.x,o.y,x,y,nullptr,relic) && !unitBlockerAt(o,x,y,relic)) {
+                        setMovementPosition(o,x,y);
+                        o.facing=std::atan2(dy,dx);
+                        return false;
+                    }
+                }
             }
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
@@ -22032,7 +22060,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         }
                     }
                 } else if (scheduledScan.has_value()) {
-                    const bool canScan = actorIdle && !o.attackGroundActive;
+                    const bool canScan = actorIdle && !o.attackGroundActive && !o.holocronTargetId;
                     if (o.volleyExit!=Object::VolleyExit::None) {
                         // A failed attack requests a lookup before installing the last-seen point move.
                         scheduledScan=true;
@@ -22095,7 +22123,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         }
         if (wildlifeStepFinished) return false;
-        if (tacticalAtStart && !wildlifeMove && advanceTactical()) {
+        if (o.holocronTargetId) {
+            const auto childState=o.tacticalMovement.state;
+            if (tacticalAtStart) {
+                if (const auto *target=findObject(o.holocronTargetId);target && target->active)
+                    advanceTactical();
+            }
+            updateHolocronAction(o,dt,childState);
+        } else if (tacticalAtStart && !wildlifeMove && advanceTactical()) {
             if (o.workInterruptedByThreat && !o.tacticalMovement.present) resumeInterruptedWork(o);
             return false;
         }
@@ -22185,12 +22220,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.attackAutomatic = false;
             o.attackGroundActive = false;
             o.attackShotPending = false;
-        } else if (!o.healTargetId && !o.conversionTargetId) {
+        } else if (!o.healTargetId && !o.conversionTargetId && !o.holocronTargetId) {
             if (predatorAcquired) return false;
             updateAttack(o, dt, scheduledScan);
         }
         if (!o.active) return false;
-        if (preparingHerd || followingHerd || tacticalAtStart) return false;
+        if (preparingHerd || followingHerd || tacticalAtStart || o.holocronTargetId) return false;
         if (o.explorationChild.present && o.explorationRetryWait>0.f) {
             // 4a4818 retries on the frame the timer crosses zero; overshoot is discarded.
             o.explorationRetryWait=std::max(0.f,o.explorationRetryWait-dt);
@@ -23292,7 +23327,11 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         bool healable=false;
         if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
             if (!(isTransport(*hovered) && canGarrison(*unit,*hovered)) && canHeal(*unit,*hovered)) { healable=true; break; }
+        bool holocronPickup=false;
+        if (hovered && hovered->unit->cls==28) for (const Object *unit:selectedObjectsInOrder(true))
+            if (canPickUpHolocron(*unit,*hovered)) {holocronPickup=true;break;}
         cursorMode_ =
+            holocronPickup ? CursorMode::ContextWork :
             convertible ? CursorMode::Convert :
             healable ? CursorMode::Heal :
             garrisonable ? CursorMode::Garrison

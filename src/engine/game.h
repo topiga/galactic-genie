@@ -1142,6 +1142,10 @@ private:
         float patrolEndY = 0;
         uint32_t healTargetId = 0; // owned action target; change through setHealTarget
         uint32_t conversionTargetId = 0;
+        uint32_t holocronTargetId = 0;
+        enum class HolocronPhase { Approach, Ready, Retry };
+        HolocronPhase holocronPhase = HolocronPhase::Approach;
+        float holocronRetry = 0.f;
         std::vector<uint32_t> pendingConversionThreats;
         std::vector<uint32_t> escapeThreats;
         std::vector<uint32_t> pendingWorkerHelp, reportedWorkerAttackers;
@@ -1754,6 +1758,13 @@ private:
     void queueConversionThreat(Object &target,const Object &source);
     void drainConversionThreats(Object &target);
     void clearConversion(Object &source);
+    static int holocronCarrierUnitId(int prototype);
+    static int holocronUnladenUnitId(int prototype);
+    bool changeHolocronUnit(Object &source,int unitId);
+    bool canPickUpHolocron(const Object &source,const Object &target) const;
+    void beginHolocronApproach(Object &source,const Object &target,float range);
+    bool issueHolocronPickup(Object &source,Object &target);
+    void updateHolocronAction(Object &source,float dt,uint8_t childState);
     int buildingCommandIcon(const Object &building, BuildingCommand command) const;
     std::string buildingCommandTitle(const Object &building, BuildingCommand command) const;
     std::string buildingCommandHelp(const Object &building, BuildingCommand command) const;

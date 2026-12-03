@@ -16,6 +16,7 @@ static void check(bool value, const char *message) {
 #include "rubble_checks.h"
 #include "healing_checks.h"
 #include "conversion_gameplay_checks.h"
+#include "holocron_gameplay_checks.h"
 #include "conversion_threat_checks.h"
 #include "conversion_retaliation_checks.h"
 #include "worker_hit_checks.h"
@@ -629,6 +630,7 @@ int main(int argc, char **argv) {
         if(originalAi || duel) {originalAiMatches(assets,duel,duelSeed);return 0;}
         if(allCivilizations || conquestMatch) {civilizationMatches(assets,conquestMatch);return 0;}
         if(playerConquest) {swgb::Game game(assets);playerMatch(game,assets,renderer,true);return 0;}
+        holocronPickupGameplayChecks(assets);
         aiAndMovementChecks(assets);
         rmsPipelineChecks(assets,renderer,argv[1]);
         rmsWorkerChecks(assets,renderer);

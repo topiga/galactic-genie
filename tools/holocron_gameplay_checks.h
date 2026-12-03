@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+static void holocronPickupGameplayChecks(swgb::Assets &assets) {
+    // Stock Padawan/Apprentice, Knight, and Master pairs in civilisation order.
+    static constexpr int ranks[][3][2] = {
+        {{180,151},{44,36},{115,98}},
+        {{183,152},{61,39},{125,100}},
+        {{232,157},{74,41},{136,111}},
+        {{204,154},{62,40},{134,107}},
+        {{52,15},{97,22},{89,33}},
+        {{239,178},{77,42},{140,114}},
+        {{647,648},{1569,1565},{643,1564}},
+        {{652,649},{1567,1563},{645,1566}},
+    };
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    for (int i=0;i<2;++i) {
+        scene.players[i].active=scene.players[i].human=true;
+        scene.players[i].civilization=scene.civilizations[i]=1;
+    }
+    const auto rightClick=[](swgb::Game &game,uint32_t source,uint32_t target) {
+        check(game.selectObjectForTesting(source) && game.lookAtObject(target),"Select a Jedi and center the holocron");
+        swgb::InputState click;
+        click.screenW=960;click.screenH=544;click.commandPressed=true;
+        check(game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),"Locate the holocron in the viewport");
+        game.update(.125f,click);
+    };
+    for (int civ=1;civ<=8;++civ) {
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        for (const auto &rank:ranks[civ-1]) {
+            swgb::Game game(assets);std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            game.setKeyboardMouseControls(true);
+            const auto jedi=game.spawnObjectForTesting(civ,rank[0],1,13.5f,15.5f);
+            const auto relic=game.spawnObjectForTesting(0,285,0,17.5f,15.5f);
+            check(jedi && relic,"Spawn a stock Jedi and a Gaia holocron");
+            rightClick(game,jedi,relic);
+            check(game.objectTaskReferencesForTesting(relic)==2 && game.objectActive(relic) && game.objectUnitId(jedi)==rank[0],
+                  "Pick-up must first approach the holocron");
+            for (int i=0;i<200 && game.objectTaskReferencesForTesting(relic)>1;++i) game.update(.1f,{});
+            check(game.objectTaskReferencesForTesting(relic)==1 && game.objectActive(relic) &&
+                  game.damageObjectForTesting(jedi,20),"The movement child finishes before the pickup transforms its wounded actor");
+            const auto before=game.objectHitPoints(jedi);
+            for (int i=0;i<3 && game.objectActive(relic);++i) game.update(.1f,{});
+            check(!game.objectActive(relic) && game.objectActive(jedi) && game.objectUnitId(jedi)==rank[1] &&
+                  game.objectPlayer(jedi)==1,"Right-click consumes the holocron and changes the same Jedi to its stock carrier");
+            check(std::abs(game.objectHitPoints(jedi)-before)<.01f,"Pick-up preserves a Jedi's wounds");
+            check(game.objectTaskReferencesForTesting(relic)==0,"The picked-up object has no remaining task references");
+            const auto next=game.spawnObjectForTesting(0,285,0,20.5f,15.5f);
+            rightClick(game,jedi,next);
+            for (int i=0;i<110;++i) game.update(.1f,{});
+            check(game.objectActive(next) && game.objectUnitId(jedi)==rank[1],"An existing carrier cannot pick up a second holocron");
+        }
+    }
+    scene.players[0].civilization=scene.civilizations[0]=1;
+    {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto first=game.spawnObjectForTesting(1,180,1,13.5f,15.5f);
+        const auto second=game.spawnObjectForTesting(1,44,1,14.5f,16.5f);
+        const auto relic=game.spawnObjectForTesting(0,285,0,17.5f,15.5f);
+        check(first && second && relic,"Spawn competing Jedi and one holocron");
+        rightClick(game,first,relic);
+        check(game.objectTaskReferencesForTesting(relic)>0 && game.stopUnitForTesting(first) &&
+              game.objectTaskReferencesForTesting(relic)==0,"Stop clears the pending pickup and movement target");
+        rightClick(game,first,relic);
+        rightClick(game,second,relic);
+        for (int i=0;i<200;++i) game.update(.1f,{});
+        const int carrying=(game.objectUnitId(first)==151)+(game.objectUnitId(second)==36);
+        check(carrying==1 && !game.objectActive(relic) && game.objectTaskReferencesForTesting(relic)==0,
+              "A contested holocron can be picked up once");
+    }
+    for (const auto &hero : {std::array<int,2>{1075,609},std::array<int,2>{854,854}}) {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto source=game.spawnObjectForTesting(1,hero[0],1,11.5f,15.5f);
+        const auto relic=game.spawnObjectForTesting(0,285,0,20.5f,15.5f);
+        const auto spotter=game.spawnObjectForTesting(1,180,1,22.5f,17.5f);
+        check(source && relic && spotter,"Spawn a campaign hero and a distant holocron revealed by another Jedi");
+        rightClick(game,source,relic);
+        for (int i=0;i<150 && game.objectActive(relic);++i) game.update(.1f,{});
+        check(!game.objectActive(relic) && game.objectUnitId(source)==hero[1],
+              "Campaign pickups use the original carrier mapping even when it returns the same master");
+    }
+    std::puts("PASS: stock Jedi and Sith holocron pickup across eight civilisations, Stop, competing orders and campaign units");
+}
