@@ -107,3 +107,41 @@ static void patrolSightChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: original periodic moving Patrol sight scan, Move control, and route resumption across all civilizations");
 }
+
+static void scenarioPatrolChecks(swgb::Assets &assets) {
+    constexpr int side=40;
+    constexpr int troopers[]={448,452,460,454,315,462,1556,1560};
+    for (int civ=0;civ<=8;++civ) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=side;scene.map.tiles.resize(side*side);
+        scene.playerSlotCount=2;scene.nextUnitId=4;
+        for (int slot=0;slot<2;++slot) {
+            scene.players[slot].active=scene.players[slot].human=true;
+            scene.players[slot].civilization=scene.civilizations[slot]=civ?civ:1;
+        }
+        swgb::ScenarioUnit actor;
+        actor.unitId=civ?troopers[civ-1]:126;actor.player=civ?2:0;actor.state=2;
+        actor.spawnId=1;actor.x=12.f;actor.y=12.f;scene.units.push_back(actor);
+        actor.spawnId=2;actor.x=24.5f;actor.y=25.5f;scene.units.push_back(actor);
+        actor.spawnId=3;actor.unitId=109;actor.player=1;actor.x=5.5f;actor.y=31.5f;scene.units.push_back(actor);
+        swgb::ScenarioEffect order;
+        order.type=19;order.fields.assign(23,-1);order.fields[4]=1;
+        order.fields[14]=18;order.fields[15]=12;order.selectedUnitIds={1};
+        swgb::ScenarioTrigger trigger;trigger.enabled=true;auto locationOnly=order;
+        locationOnly.selectedUnitIds={2};locationOnly.fields[5]=3;
+        locationOnly.fields[14]=locationOnly.fields[15]=-1;
+        trigger.effects={order,locationOnly};
+        scene.triggers={trigger};
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        for (int i=0;i<30 && !game.patrolActiveForTesting(1);++i) game.update(.075f,{});
+        check(game.patrolActiveForTesting(1) && !game.patrolActiveForTesting(2),
+              "The authored Patrol Object effect starts the named unit's patrol");
+        int legs=0;
+        for (int tick=0;tick<1500 && legs<3;++tick) {
+            game.update(.075f,{});
+            const float originalX=side-game.objectPosition(1)[1];
+            if (legs%2==0 ? std::abs(originalX-18.f)<.06f : std::abs(originalX-12.f)<.06f) ++legs;
+        }
+        check(legs==3 && game.patrolActiveForTesting(1) && !game.patrolActiveForTesting(2),"The campaign unit reaches its endpoint, returns and patrols again");
+    }
+    std::puts("PASS: campaign Patrol Object moves the selected trooper or neutral animal out, back and out again");
+}

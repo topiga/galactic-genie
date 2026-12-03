@@ -18941,6 +18941,16 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         refreshAllAutomaticTechnologies();
         rebuildAdjacency();
         break;
+    case 19: { // Patrol Object
+        const int x=triggerField(effect.fields,14), y=triggerField(effect.fields,15);
+        if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) break;
+        const float targetX=float(y), targetY=float(mapSize_-x);
+        for (auto *unit:effectTargets(effect))
+            if (unit->active && !unit->hidden && unit->garrisonedInId<0 && unit->unit->speed>0 &&
+                admitsPatrolWaypoint(*unit,targetX,targetY))
+                issuePatrolOrder(*unit,targetX,targetY);
+        break;
+    }
     case 20:
         queueInstruction(
             effect.message,

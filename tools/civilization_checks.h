@@ -70,6 +70,7 @@
     targetCommandQueueChecks(assets);
     patrolWaypointChecks(assets);
     patrolSightChecks(assets);
+    scenarioPatrolChecks(assets);
     hudCommandQueueChecks(assets);
     playerUpdateOrderChecks(assets);
     localCommandQueueChecks();
