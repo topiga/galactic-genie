@@ -284,5 +284,32 @@ static void hitReselectionGameplayChecks(swgb::Assets &assets) {
         check(game.attackTargetForTesting(defender) == (trial.retaliates ? worker : 0),
               "Idle computer trooper retaliates only when the worker that hit it wins the mixed target search");
     }
+    for (bool human : {false,true}) for (int attackerOwner : {1,0}) {
+        swgb::Game game(assets);
+        std::string error;
+        auto explorationScene = scenario;
+        explorationScene.players[0].human = !human;
+        explorationScene.players[1].human = human;
+        check(game.initScenario(explorationScene,&error),error.c_str());
+        game.setDiplomacyForTesting(1,2,3);
+        game.setDiplomacyForTesting(2,1,3);
+        const auto scout = game.spawnObjectForTesting(1,550,2,28.f,40.5f);
+        const auto attacker = game.spawnObjectForTesting(attackerOwner,attackerOwner ? 307 : 1249,attackerOwner,27.f,42.5f);
+        check(scout && attacker && game.issueExploreForTesting(scout,37.f,40.5f,true),
+              "Install an original Explore order beside a live attacker");
+        const auto goal = game.explorationDestinationForTesting(scout);
+        const float health = game.objectHitPoints(scout);
+        check(game.targetVisibleForTesting(2,attacker),"The scout sees the attacker when struck");
+        game.damageObjectForTesting(scout,1,attacker);
+        const bool preservesExplore = human || attackerOwner > 0;
+        check(game.objectHitPoints(scout) < health &&
+              (game.attackTargetForTesting(scout) == (preservesExplore ? 0 : attacker)) &&
+              (game.explorationDestinationForTesting(scout) == goal) == preservesExplore,
+              "Hit preserves a human Explore and a computer Explore struck by a player");
+        if (preservesExplore) {
+            for (int tick=0;tick<5;++tick) game.update(.075f,{});
+            check(game.objectPosition(scout)[0] > 28.f,"The scout continues moving toward its original Explore goal");
+        }
+    }
     std::puts("PASS: hit candidate competition, static-current switch and preserved explicit-order boundary");
 }

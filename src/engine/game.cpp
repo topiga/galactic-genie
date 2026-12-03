@@ -15368,6 +15368,9 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
     }
     const bool playerTroop = object.player > 0 && genieGenericTroopController(object.unit->cls);
     const bool humanTroop = playerTroop && players_[size_t(object.player - 1)].human;
+    // On damage, 41f56e keeps a human Explore and 41f5d1 keeps a computer Explore against player fire.
+    if (!conversionThreat && playerTroop && object.exploration &&
+        (humanTroop || (attacker && attacker->player > 0))) return;
     // 41f56e keeps a human higher order on hit. Ordinary move 710 is distinct from waypoints 711/733.
     if (humanTroop && object.pointMovement.independentPlayerOrder) return;
     if (conversionThreat) {
