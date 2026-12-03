@@ -1533,7 +1533,8 @@ private:
         return target.carcassClass >= 0 ? target.carcassClass : (target.unit ? target.unit->cls : -1);
     }
     bool hasAnyGarrisonTask(const Object &unit) const;
-    bool hasGarrisonTask(const Object &unit, const Object &container) const;
+    const dat::Task *garrisonTask(const Object &unit, const Object &container) const;
+    std::optional<std::array<float,2>> boardingBeach(const Object &passenger,const Object &ship) const;
     bool isTransport(const Object &object) const;
     bool isFoodProcessingCenter(const Object &building) const;
     bool queueFarmReseed(const Object &building, const dat::Unit &farm);
@@ -2158,7 +2159,7 @@ private:
     std::optional<AiMilitaryGatherMember> aiGatherMember(int player,int32_t id,const std::array<float,3> &destination) const;
     void releaseSafeAiGarrisons(int player);
     bool reissueAiExploreDestination(Object &object);
-    bool explorePointAdmitted(const Object &object,int originalX,int originalY) const;
+    bool movementPointAdmitted(const Object &object,float originalX,float originalY) const;
     bool exploreLocalPathAvailable(const Object &object,int x,int y) const;
     bool explorePathAvailable(const Object &object,int x,int y);
     std::optional<AiMilitaryGroups> availableAiMilitaryGroups(int player,std::optional<int> requested,bool exploring=false,bool air=false);

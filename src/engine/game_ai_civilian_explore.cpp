@@ -50,7 +50,7 @@ bool Game::chooseLocalExploreDestination(Object &object,float commandX,float com
             const size_t native=size_t(mapSize_-1-a)*mapSize_+b;
             // Original615430 rejects both currently seen and remembered tiles.
             if((visibleTiles_[native]&mask) || (observedTiles_[native]&mask) || zones[index]!=zone)return false;
-            return explorePointAdmitted(object,a,b);
+            return movementPointAdmitted(object,a,b);
         },
         [&](int a,int b){return explorePathAvailable(object,a,b);},x,y);
     if(!found)return false;

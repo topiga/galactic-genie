@@ -10987,16 +10987,16 @@ bool Game::hasAnyGarrisonTask(
     return false;
 }
 
-bool Game::hasGarrisonTask(const Object &unit, const Object &container) const {
+const dat::Task *Game::garrisonTask(const Object &unit, const Object &container) const {
     if (!unit.unit || !container.unit || unit.unit->id < 0 ||
         (size_t)unit.unit->id >= assets_.dat().unitHeaders.size())
-        return false;
+        return nullptr;
     // The building branch uses class 18 for all shelters, including turrets.
     const int targetClass = container.unit->type == dat::UT_Building ? 18 : container.unit->cls;
     for (const dat::Task &task : assets_.dat().unitHeaders[(size_t)unit.unit->id].tasks)
         if (task.actionType == 3 && task.classId == targetClass)
-            return true;
-    return false;
+            return &task;
+    return nullptr;
 }
 
 bool Game::isTransport(const Object &object) const {
@@ -11020,10 +11020,10 @@ bool Game::canGarrison(const Object &unit,
         unit.garrisonedInId >= 0)
         return false;
     if (isTransport(building))
-        return hasGarrisonTask(unit, building);
+        return garrisonTask(unit, building);
     return building.unit->type == dat::UT_Building &&
            (building.unit->garrisonType & garrisonCategory(unit)) != 0 &&
-           hasGarrisonTask(unit, building);
+           garrisonTask(unit, building);
 }
 
 bool Game::canContextGarrison(const Object &unit, const Object &container) const {
@@ -11148,12 +11148,69 @@ bool Game::issueGarrisonCommand(Object &building, const std::vector<Object *> &s
     return false;
 }
 
+std::optional<LocalPathPoint> Game::boardingBeach(const Object &passenger,const Object &ship) const {
+    // 403a40 calls 4a2710 twice. Each scan samples the passenger-to-ship line
+    // every half tile on its longest axis, checking the footprint at the fractional sample before centering the returned tile.
+    const auto from=originalObjectPosition(passenger), to=originalObjectPosition(ship);
+    const int x0=int(from[0]), y0=int(from[1]);
+    const int dx=int(to[0])-x0, dy=int(to[1])-y0;
+    const int steps=2*std::max(std::abs(dx),std::abs(dy));
+    if (!steps) return {};
+    const float stepX=float(dx)/steps, stepY=float(dy)/steps;
+    for (const int terrain : {2,37}) {
+        float x=float(x0)-stepX,y=float(y0)-stepY;
+        int previousX=-1,previousY=-1;
+        for (int i=0;i<steps;++i) {
+            x+=stepX;
+            y+=stepY;
+            const int tx=int(x),ty=int(y);
+            if (tx==previousX && ty==previousY) continue;
+            previousX=tx;
+            previousY=ty;
+            if (tx>=0 && ty>=0 && tx<mapSize_ && ty<mapSize_ &&
+                terrainAt(ty,mapSize_-1-tx)==terrain && movementPointAdmitted(passenger,x,y))
+                return LocalPathPoint{ty+.5f,mapSize_-tx-.5f};
+        }
+    }
+    // With no admitted sample, an idle ship still comes to the passenger's own beach tile.
+    if (x0>=0 && y0>=0 && x0<mapSize_ && y0<mapSize_) {
+        const auto terrain=terrainAt(y0,mapSize_-1-x0);
+        if (terrain==2 || terrain==37) return LocalPathPoint{y0+.5f,mapSize_-x0-.5f};
+    }
+    return {};
+}
+
 bool Game::issueGarrisonOrder(Object &unit, Object &container) {
     if (!canGarrison(unit,container) || !hasGarrisonSpace(unit,container)) return false;
-    float targetX=0, targetY=0;
-    interactionPoint(unit,container,0.35f,targetX,targetY);
+    const auto *task=garrisonTask(unit,container);
+    const bool inRange=objectEdgeDistance(unit,container)<=task->workRange;
+    float targetX=0,targetY=0;
+    interactionPoint(unit,container,.35f,targetX,targetY);
+    std::optional<LocalPathPoint> meeting;
+    const bool ship=container.unit->cls==17;
+    if (ship && !inRange && container.state==State::Idle && !container.moveGoalActive && !container.unloadActive)
+        meeting=boardingBeach(unit,container);
+    const bool shipMoving=ship && container.state==State::Walk && container.pointMovement.present;
+    if (meeting || shipMoving) {
+        targetX=meeting ? (*meeting)[0] : container.pointMovement.destinationX;
+        targetY=meeting ? (*meeting)[1] : container.pointMovement.destinationY;
+    }
     Object route=unit;
-    if(!issueMove(route,targetX,targetY,&container,0.35f)) return false;
+    if (inRange) {
+        route.path.clear();
+        route.pathIndex=0;
+        route.state=State::Idle;
+    } else if (!issueMove(route,targetX,targetY,meeting || shipMoving ? nullptr : &container,.35f)) {
+        return false;
+    }
+    if (meeting) {
+        // 403450 issues a single point action directly to the ship.
+        stopUnit(container);
+        container.pointMovement.begin(targetX,targetY);
+        container.homeX=container.moveAnchorX=targetX;
+        container.homeY=container.moveAnchorY=targetY;
+        container.moveGoalActive=issueMove(container,targetX,targetY) && !container.path.empty();
+    }
     Object::ShelteredWork work=unit.shelteredWork;
     if(isWorker(unit) && !work.valid) {
         work={unit.gatherTargetId,unit.constructionTargetId,unit.repairTargetId,unit.dropOffTargetId,
@@ -11195,7 +11252,8 @@ void Game::updateGarrisoning(int player) {
             findObject(unit.garrisonTargetId);
         const bool available = building && canGarrison(unit,*building) &&
             hasGarrisonSpace(unit,*building);
-        const bool inRange=available && withinInteractionRange(unit,*building,0.75f);
+        // 403696 compares the gap between both rectangular footprints to the selected task.
+        const bool inRange=available && objectEdgeDistance(unit,*building)<=garrisonTask(unit,*building)->workRange;
         // 403750 credits a worker's current load before testing the destination's health.
         if (inRange && isWorker(unit) && building->unit->type==dat::UT_Building &&
             building->unit->cls!=9 && building->unit->cls!=10 && building->unit->id!=82 &&
@@ -11221,9 +11279,15 @@ void Game::updateGarrisoning(int player) {
             // Transports move: follow them until boarded.
             if (isTransport(*building) && !unit.moveGoalActive &&
                 unit.state != State::Walk) {
-                float targetX = 0.0f, targetY = 0.0f;
-                interactionPoint(unit, *building, 0.35f, targetX, targetY);
-                issueMove(unit, targetX, targetY, building, 0.35f);
+                if (building->unit->cls==17 && building->state==State::Walk && building->pointMovement.present) {
+                    const auto &move=building->pointMovement;
+                    if (std::hypot(unit.x-move.destinationX,unit.y-move.destinationY)>.35f)
+                        issueMove(unit,move.destinationX,move.destinationY,nullptr,.35f);
+                } else {
+                    float targetX=0,targetY=0;
+                    interactionPoint(unit,*building,.35f,targetX,targetY);
+                    issueMove(unit,targetX,targetY,building,.35f);
+                }
             }
             continue;
         }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "naval_boarding_checks.h"
 
 static void transportExitChecks(swgb::Assets &assets) {
+    navalBoardingChecks(assets);
     constexpr int mapSize=64;
     const int mechs[]={500,502,514,508,249,517,919,923};
     const int heavyMechs[]={603,622,626,624,277,629,989,991};
@@ -12,25 +14,6 @@ static void transportExitChecks(swgb::Assets &assets) {
         unit.spawnId=id;unit.unitId=prototype;unit.state=2;unit.player=1;
         unit.x=x;unit.y=y;unit.garrisonedInId=container;
         return unit;
-    };
-    const auto selectUnload=[](swgb::Game &game,uint32_t carrier,uint32_t seed=1,uint32_t destination=0) {
-        game.setClassicHud(true);
-        game.setKeyboardMouseControls(true);
-        check(game.lookAtObject(carrier) && game.selectObjectForTesting(carrier) &&
-              game.classicHudIconForTesting(13)==17,"Select a loaded stock carrier with the Unload button");
-        swgb::InputState click;
-        click.pointerX=click.boxStartX=68*1.2f;
-        click.pointerY=click.boxStartY=340+146*1.2f;
-        click.pointerPressed=click.pointerHeld=true;
-        game.update(0,click);
-        click.pointerPressed=click.pointerHeld=false;
-        click.selectPressed=true;
-        game.update(0,click);
-        click={};
-        check(game.objectScreenPosition(destination ? destination : carrier,960,544,click.pointerX,click.pointerY),"Locate the current transport berth");
-        click.selectPressed=true;
-        game.seedLegacyRandomForTesting(seed);
-        game.update(0,click);
     };
     const auto assertExit=[](swgb::Game &game,int id,float originalX,float originalY) {
         const auto xy=game.objectPosition(id);
@@ -61,7 +44,7 @@ static void transportExitChecks(swgb::Assets &assets) {
             check(game.initScenario(scenario,&error),error.c_str());
             if (carrier==ships[civ])
                 check(game.setTerrainForTesting(17,51,22),"Set the stock ship's shoreline berth");
-            selectUnload(game,1);
+            selectTransportUnload(game,1);
             assertExit(game,2,14.01f,17.06358528f);
             assertExit(game,4,14.72f,17.37232590f);
             check(game.garrisonContainerForTesting(3)==2,"Nested crew remains in the mech at the matching shore position");
@@ -69,7 +52,7 @@ static void transportExitChecks(swgb::Assets &assets) {
             check(game.initScenario(scenario,&error),error.c_str());
             check(game.setTerrainForTesting(17,49,22),"Block the first sampled exit on the shore");
             if (carrier==ships[civ]) game.setTerrainForTesting(17,51,22);
-            selectUnload(game,1,12345);
+            selectTransportUnload(game,1,12345);
             assertExit(game,2,13.17522240f,15.98999977f);
             assertExit(game,4,13.88522243f,16.20428467f);
             check(game.garrisonContainerForTesting(3)==2,"Retry placement leaves the mech crew aboard");
@@ -94,7 +77,7 @@ static void transportExitChecks(swgb::Assets &assets) {
                         actor(2,mech,13.995f,17,1),actor(3,83,13.995f,17,2)};
         check(game.initScenario(scenario,&error),error.c_str());
         for (int x=0;x<mapSize;++x) game.setTerrainForTesting(x,49,22);
-        selectUnload(game,1);
+        selectTransportUnload(game,1);
         assertExit(game,2,13.97487259f,18.01000023f);
         check(game.garrisonContainerForTesting(3)==2,"Unload rejects a nearby shore in a disconnected terrain zone");
 
@@ -132,7 +115,7 @@ static void transportExitChecks(swgb::Assets &assets) {
         check(game.initScenario(scenario,&error),error.c_str());
         int cannotDo=0;
         game.setInterfaceSoundPlayer([&](int sound) { cannotDo+=sound==50303; });
-        selectUnload(game,1);
+        selectTransportUnload(game,1);
         check(game.garrisonContainerForTesting(2)==1 && !game.unloadActiveForTesting(1) && cannotDo==1,
               "Blocked original unload ends and sounds once with the passenger aboard");
         const auto failure=assets.localizedString(3007);
@@ -142,7 +125,7 @@ static void transportExitChecks(swgb::Assets &assets) {
         for (int tick=0;tick<20;++tick) game.update(.075f,{});
         check(game.garrisonContainerForTesting(2)==1 && cannotDo==1,
               "Opening the landing area does not restart the failed unload");
-        selectUnload(game,1);
+        selectTransportUnload(game,1);
         check(game.garrisonContainerForTesting(2)<0 && cannotDo==1,
               "A fresh unload click releases the passenger after the landing area opens");
         for (int carrier:{ships[civ],airTransports[civ]}) for (bool imported:{false,true}) {
@@ -162,7 +145,7 @@ static void transportExitChecks(swgb::Assets &assets) {
             for (int y=0;y<mapSize;++y) for (int x=0;x<mapSize;++x)
                 game.setTerrainForTesting(x,y,x==17 && y==49 ? 0 : 22);
             const int warnings=cannotDo;
-            selectUnload(game,1);
+            selectTransportUnload(game,1);
             assertExit(game,4,14.51000023f,17.56358528f);
             check(game.garrisonContainerForTesting(2)==1 && !game.unloadActiveForTesting(1) && cannotDo==warnings+1,
                   imported ? "An imported passenger fills the only exit as soon as it lands" :
@@ -177,7 +160,7 @@ static void transportExitChecks(swgb::Assets &assets) {
                         actor(3,83,13.5f,18.16f)};
         check(game.initScenario(scenario,&error),error.c_str());
         const auto berth=game.objectPosition(1);
-        selectUnload(game,1,1,3);
+        selectTransportUnload(game,1,1,3);
         check(game.garrisonContainerForTesting(2)<0 && game.objectPosition(1)==berth,
               "Original Unload uses the footprint plus 0.3 clearance at an adjacent land click");
 
@@ -188,7 +171,7 @@ static void transportExitChecks(swgb::Assets &assets) {
         for (const int carrier:{ships[civ],airTransports[civ]}) {
             scenario.units={actor(1,carrier,8.5f,8.5f),actor(2,83,8.5f,8.5f,1),actor(3,83,18,12)};
             check(game.initScenario(scenario,&error),error.c_str());
-            selectUnload(game,1,1,3);
+            selectTransportUnload(game,1,1,3);
             check(game.unloadActiveForTesting(1) && game.garrisonContainerForTesting(2)==1,
                   "A distant unload sends the loaded carrier toward its berth");
             for (int tick=0;tick<300 && game.unloadActiveForTesting(1);++tick) game.update(.075f,{});
@@ -203,7 +186,7 @@ static void transportExitChecks(swgb::Assets &assets) {
             scenario.map.tiles[y*mapSize+x].terrain=x<12 || x>=20 ? 22 : 0;
         scenario.units={actor(1,ships[civ],8.5f,8.5f),actor(2,83,8.5f,8.5f,1),actor(3,83,23.5f,12)};
         check(game.initScenario(scenario,&error),error.c_str());
-        selectUnload(game,1,1,3);
+        selectTransportUnload(game,1,1,3);
         for (int tick=0;tick<300 && game.unloadActiveForTesting(1);++tick) game.update(.075f,{});
         const auto nearCoast=game.objectPosition(1);
         check(!game.unloadActiveForTesting(1) && game.garrisonContainerForTesting(2)<0 &&

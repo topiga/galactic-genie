@@ -203,7 +203,8 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         for (int i=0;i<2400 && int(game.garrisonedCount(center))<capacity-1;++i) game.update(.05f,{});
         check(int(game.garrisonedCount(center))==capacity-1,"One physical slot remains");
         const auto distant=game.spawnObjectForTesting(1,alarm ? 448 : 83,1,6,20);
-        const auto near=game.spawnObjectForTesting(1,83,1,23,20);
+        // Keep the near worker outside its one-tile boarding range while the alarm dispatches.
+        const auto near=game.spawnObjectForTesting(1,83,1,23.5f,20);
         check(game.garrisonForTesting(distant,center),"A distant unit starts toward the final vacancy");
         if (alarm) {
             const auto farWorker=game.spawnObjectForTesting(1,83,1,30,20);
