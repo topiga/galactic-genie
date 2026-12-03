@@ -22,7 +22,10 @@ build and test on Vita.
 | Pathfinding | Long-range routines at `0x4982f0`, `0x498820`, `0x4989f0`, `0x499010` | Partially verified and covered |
 | Unit information UI | Panel rows at `0x5d98a0`/`0x5db840`; resource rows at `0x5daf72` | Partially verified |
 | Workers | DAT class 58 and `UNIT-WORKER[A/B]1..11` task variants | Partially verified and covered |
-| Combat target eligibility | Attack-task validation at `0x5b9930`; class filter at `0x41c530`; DAT effect 129 | Verified and covered |
+| Combat target eligibility | Action 7 at `0x5b9995` calls the class filter at `0x41c530` | 58,996 visible-target class decisions match across all eight stock rosters. Walker Research also has separate regression coverage. |
+| Base weapon damage | Packed attack and armor rows at `0x4449c0` | 364,548 level-ground same-faction comparisons match at full and half damage, before shields or upgrades. |
+| Troop controllers | Class dispatch at `0x55d45e` and constructor at `0x5b6af0` | Checked all 65 shipped class IDs and the scan timers of 378 faction-specific unit records. |
+| Stand Ground and Defensive | Post eligibility at `0x5b6f50` and attack-action range at `0x40274d` and `0x402898` | Basic troopers from all eight factions fire from their posts. Separate controls cover the unassigned defender’s acquisition and pursuit boundaries. |
 | Building attack approach | DAT rectangular collision footprints; attack action and path goal state | Covered; exact original slot ordering remains open |
 | Attack Ground | Command-panel construction at `0x503aca`; opcode `0x6b`; DAT blast/projectile fields | Verified and covered |
 | Firing presentation | DAT attack graphic, frame delay, projectile totals, secondary projectile, and impact data | Partially verified and covered |
@@ -242,8 +245,19 @@ Attack-task validation at `0x5b9930` delegates action 7 to the class filter at
 damage classes alone. Target classes 43, 48, 59, 62, 63, and 64 are aircraft.
 Dedicated anti-air source classes 9, 16, 33, 40, and 55 can attack only those
 classes. Source classes 48, 57, 62, 63, and 64 can attack either layer; most
-other source classes reject aircraft. Source class 4, target unit 696, and
-target classes 21 and 28 are explicitly rejected.
+other armed source classes have a ground-only entry. Classes absent from the
+original table cannot use an ordinary attack task, even when their DAT record
+contains an attack animation. Source class 4, target unit 696, and target
+classes 21 and 28 are explicitly rejected.
+
+The December 3 comparison covers 1,204 stock faction and shared type-50/70
+records. A shared record counts once for each civilization that uses it.
+Each record was tested against one visible representative of every target
+class present, plus target 696. Base damage was tested between every pair
+of records in each civilization using the stock terrain-0 defense value.
+The local `unit-roster-2026-12-03` reference folder contains the inputs,
+native probes and executable comparisons. Target selection, diplomacy,
+stealth, hit probability and weapon release are separate behaviors.
 
 Units 500 and 603 are executable exceptions when player attribute 31 is
 positive. DAT technology 164, Walker Research, applies effect 129 command
