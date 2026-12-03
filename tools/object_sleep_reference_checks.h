@@ -121,8 +121,15 @@ static void objectSleepReferenceChecks(swgb::Assets &assets) {
         removed.update(.1f,{});
         check(removed.objectTaskReferencesForTesting(2)==2,"Trigger fixture owns parent and felling child");
         removed.update(1.f,{});
-        check(removed.objectActive(1)==(effectType==12) && removed.objectTaskReferencesForTesting(2)==0 &&
-              removed.objectUpdateListForTesting(2)==1,"Trigger move/kill/remove replaces the gather controller and releases its references");
+        check(removed.objectActive(1)==(effectType==12) && removed.objectTaskReferencesForTesting(2)==0,
+              "Trigger move/kill/remove clears both worker gather references");
+        if (effectType==14) {
+            check(removed.objectUpdateListForTesting(2)==0 && removed.objectPendingSleepForTesting(2),
+                  "The dying worker releases its tree after Gaia has already visited it");
+            removed.update(.1f,{});
+        }
+        check(removed.objectUpdateListForTesting(2)==1 && !removed.objectPendingSleepForTesting(2),
+              "Gaia moves the released tree to its sleeping list on its next visit");
     }
 
     // Exercise the type25 route using an animated prototype; no claim about its factory side effects.
