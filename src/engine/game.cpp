@@ -14448,7 +14448,13 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     const float absorbed = std::min(object.shieldPoints, damage);
     object.shieldPoints -= absorbed;
     object.hitPoints -= damage - absorbed;
-    if (object.hitPoints < 1.f) object.hitPoints = 0.f;
+    if (object.hitPoints < 1.f) {
+        object.hitPoints = 0.f;
+        // 55d3d0 discards animal resources on a lethal hit from a non-worker.
+        if (mobile && attacker && attacker->unit->cls!=58 &&
+            (foodAnimal || object.unit->cls==5 || object.unit->cls==60))
+            object.resourceAmount=0.f;
+    }
     // 55b240 enforces one HP of loss after the underlying shield and health update.
     if (mobile && previousHealth - object.hitPoints < 1.f)
         object.hitPoints = previousHealth - 1.f;
@@ -14461,7 +14467,6 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         if (foodAnimal && object.unit->type == dat::UT_Creatable &&
             object.resourceType == 0 && !object.unit->undeadMode && object.garrisonedInId < 0) {
             // 55b470 transfers the same dying animal to Gaia at impact.
-            if (attacker && attacker->unit->cls != 58) object.resourceAmount = 0.f;
             if (object.player != 0) transferObjectPrototype(object, 0);
             wakeObject(object);
             object.resourceDeathState = 2;
