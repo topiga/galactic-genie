@@ -548,6 +548,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     siegeProjectileChecks(assets);
     trooperWindupChecks(assets);
     trooperShelterChecks(assets);
+    shelteredArmyChecks(assets);
     militaryGameplayChecks(assets);groupDefaultTaskGameplayChecks(assets);automaticFormationChecks(assets);militaryAdmissionGameplayChecks(assets);militaryDifficultyGameplayChecks(assets);
     tacticalMovementChecks();tacticalMovementGameplayChecks(assets);
     explorationGameplayChecks(assets);

@@ -16134,7 +16134,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         updateShelteredAttackTarget(source, *target, visible)) return;
     if (target && target->garrisonedInId>=0 && source.player>0 && !source.patrolActive &&
         !source.guardTargetId && !source.followTargetId &&
-        (rangedTrooper || source.unit->cls==43 || source.unit->cls==48)) {
+        source.unit->type==dat::UT_Creatable && source.unit->speed>0 && genieGenericTroopController(source.unit->cls)) {
         // 507/600 clears idle fire. Computer Attack (700) searches before retrying its stored point.
         const bool automatic=source.attackAutomatic;
         const auto goal=source.attackOrderPoint;
@@ -16149,7 +16149,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             // 41c880 replaces the target while the controller keeps order 700.
             source.attackAutomatic=false;
             source.attackOrderPriority=priority;
-        } else if (source.attackMode!=AttackMode::StandGround) {
+        } else {
             source.moveAnchorX=goal[0];source.moveAnchorY=goal[1];
             source.moveGoalActive=issueMove(source,goal[0],goal[1]);
         }

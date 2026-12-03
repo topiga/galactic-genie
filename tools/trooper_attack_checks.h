@@ -102,3 +102,69 @@ static void trooperShelterChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: computer foot and mounted ranged troopers retarget as workers take shelter");
 }
+
+static void shelteredArmyChecks(swgb::Assets &assets) {
+    constexpr int assaultMechs[]{500,502,514,508,249,517,919,923};
+    constexpr int mountedTroopers[]{359,361,376,370,289,378,1043,1047};
+    for (int civ=1;civ<=8;++civ) for (const int *family:{assaultMechs,mountedTroopers,rangedFootTroopers})
+    for (bool human:{false,true}) for (int stance=0;stance<4;++stance) for (bool automatic:{false,true}) {
+        if (automatic && stance>=2) continue;
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=3;
+        for (int i=0;i<3;++i) {
+            auto &slot=scene.players[i];
+            slot.active=true;
+            slot.human=i>0 || human;
+            scene.civilizations[i]=slot.civilization=i ? 1 : civ;
+            slot.diplomacy.fill(0);
+        }
+        scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+        swgb::Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto attacker=game.spawnObjectForTesting(civ,family[civ-1],1,automatic && family==mountedTroopers ? 19.f : 16.f,18);
+        const auto center=game.spawnObjectForTesting(1,109,3,22,18);
+        const auto worker=game.spawnObjectForTesting(1,83,2,19.5f,18);
+        game.setAttackModeForTesting(attacker,stance);
+        game.setAttackModeForTesting(worker,3);
+        if (automatic) {
+            for (int tick=0;tick<800 && !game.attackTargetForTesting(attacker);++tick) game.update(.025f,{});
+            check(game.attackTargetForTesting(attacker)==worker,"The unit selects the exposed worker on an idle scan");
+        } else {
+            check(game.issueAttackForTesting(attacker,worker),"The unit accepts the explicit worker target");
+        }
+        const auto other=game.spawnObjectForTesting(1,83,2,16.45f,18.3f);
+        game.setAttackModeForTesting(other,3);
+        const auto board=[&](uint32_t passenger) {
+            check(game.garrisonForTesting(passenger,center),"The target accepts the allied Command Center");
+            for (int tick=0;tick<200 && game.garrisonContainerForTesting(passenger)<0;++tick)
+                game.update(.025f,{});
+            check(game.garrisonContainerForTesting(passenger)==int(center),"The targeted worker boards");
+            if (game.attackTargetForTesting(attacker)==passenger) game.update(.025f,{});
+        };
+        const auto orderedPoint=game.objectPosition(worker);
+        board(worker);
+        if (automatic) {
+            check(!game.attackTargetForTesting(attacker) && game.pointMovementStatusForTesting(attacker)<0,
+                  "An automatic attack clears on boarding before the next idle scan");
+        } else if (human) {
+            check(game.attackTargetForTesting(attacker)!=other && game.pointMovementStatusForTesting(attacker)>=0 &&
+                  game.pointMovementDestinationForTesting(attacker)==game.objectPosition(worker),
+                  "A human unit switches to the sheltered worker's coordinates");
+        } else if (stance==3) {
+            check(!game.attackTargetForTesting(attacker) && game.moveAnchorForTesting(attacker)==orderedPoint,
+                  "A passive computer unit retries its ordered point while an enemy remains exposed");
+        } else {
+            check(game.attackTargetForTesting(attacker)==other,
+                  "A computer unit immediately retargets the exposed worker");
+            const auto retryPoint=game.objectPosition(other);
+            board(other);
+            check(!game.attackTargetForTesting(attacker) && game.moveAnchorForTesting(attacker)==retryPoint,
+                  "A computer unit retries the replacement's ordered point after the last worker boards");
+        }
+    }
+    std::puts("PASS: human and computer shelter responses for mounted troopers, foot troopers and assault mechs across eight civilizations");
+}
