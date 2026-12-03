@@ -1915,6 +1915,8 @@ private:
     int taskCivilizationGraphic(int graphicId,int player) const;
     int civilizationGraphic(int graphicId, int player) const;
     bool isWorker(const Object &object) const;
+    bool isWorkboat(const Object &object) const;
+    bool isBuilder(const Object &object) const { return isWorker(object) || isWorkboat(object); }
     bool isPowerCore(const Object &object) const;
     bool isPowerSource(const Object &object) const;
     bool isShieldGenerator(const Object &object) const;

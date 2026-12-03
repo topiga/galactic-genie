@@ -96,6 +96,8 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 b.label=tab==ActionMenuTab::Economy?"Economic buildings":tab==ActionMenuTab::Military?"Military buildings":"Defensive buildings";
                 entries.push_back(b);
             }
+        } else if(isWorkboat(*subject)) {
+            units(ActionMenuTab::Economy,buildingOptions(*subject,ActionMenuTab::Economy));
         } else if(subject->unit->type==dat::UT_Building) {
             units(ActionMenuTab::Units,productionOptions(*subject));
             const auto technologies=researchOptions(*subject);
@@ -123,7 +125,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             const auto commands=unitCommands(*subject);
             for(size_t i=0;i<commands.size();++i) {
                 HudButton b; b.kind=HudButton::Action; b.tab=ActionMenuTab::Commands; b.option=i;
-                if(isWorker(*subject) && commands[i]!=UnitCommand::Stop) continue;
+                if(isBuilder(*subject) && commands[i]!=UnitCommand::Stop) continue;
                 if(canAttackGround(*subject) && commands[i]!=UnitCommand::Stop && commands[i]!=UnitCommand::AttackGround && commands[i]!=UnitCommand::Unload && commands[i]!=UnitCommand::DropHolocron) continue;
                 // 503055 sets the carried holocron's command in slot zero.
                 b.preferred=commands[i]==UnitCommand::DropHolocron?0:(commands[i]==UnitCommand::Unload || commands[i]==UnitCommand::Convert)?13:commands[i]==UnitCommand::Stop?3:commands[i]==UnitCommand::Guard?1:commands[i]==UnitCommand::Follow?2:0;
@@ -137,7 +139,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             if(hasAnyGarrisonTask(*subject)) {
                 HudButton b; b.kind=HudButton::Garrison; b.preferred=12; b.icon=int(kCommandGarrisonIcon); b.label="Garrison"; entries.push_back(b);
             }
-            if(isWorker(*subject)) {
+            if(isBuilder(*subject)) {
                 HudButton b; b.kind=HudButton::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label="Repair"; entries.push_back(b);
             }
         }

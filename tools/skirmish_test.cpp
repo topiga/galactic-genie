@@ -21,6 +21,7 @@ static void check(bool value, const char *message) {
 #include "conversion_gameplay_checks.h"
 #include "holocron_gameplay_checks.h"
 #include "trade_gameplay_checks.h"
+#include "trawler_work_checks.h"
 #include "fishing_gameplay_checks.h"
 #include "explosive_droid_checks.h"
 #include "holocron_drop_gameplay_checks.h"
@@ -595,6 +596,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     conversionGameplayChecks(assets,renderer);
     conversionThreatChecks(assets);
     conversionRetaliationChecks(assets);
+    trawlerWorkChecks(assets);
     workerHitChecks(assets);
     workerHelpChecks(assets);
     conversionOwnershipGameplayChecks(assets);

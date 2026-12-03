@@ -6736,12 +6736,9 @@ bool Game::handleSelectionPanelClick(float screenX, float screenY,
                        hasAnyGarrisonTask(*object);
             });
     const bool canEnterRepairMode =
-        std::any_of(
-            selected.begin(), selected.end(),
-            [&](const Object *object) {
-                return object &&
-                       isWorker(*object);
-            });
+        std::any_of(selected.begin(),selected.end(),[&](const Object *object) {
+            return object && isBuilder(*object);
+        });
     Object *selectedCommandUnit = nullptr;
     for (Object *object : selected)
         if (object && !unitCommands(*object).empty()) {
@@ -9046,15 +9043,15 @@ std::vector<const dat::Unit *> Game::buildingOptions(
     if (civilization < 0 ||
         (size_t)civilization >= assets_.dat().civs.size())
         return options;
+    const bool boat=isWorkboat(worker);
+    if (!boat && !isWorker(worker)) return options;
     for (const dat::Unit &unit :
          assets_.dat().civs[(size_t)civilization].units) {
-        // The original's worker page lists buildings trained at a worker
-        // (location 118, the builder variant). hideInEditor is an editor
-        // flag only: the gate (487) has it set but is buildable from TL2.
+        // 5032b7 requests producer 13 directly. Land workers instead share the builder's page.
         const dat::Unit *location =
             unit.trainLocationId >= 0 ? findUnit(civilization, unit.trainLocationId) : nullptr;
         if (!unit.exists || unit.type != dat::UT_Building ||
-            !location || location->cls != 58 || unit.disabled ||
+            !location || (boat ? location->id != worker.unit->id : location->cls != 58) || unit.disabled ||
             unit.heroMode || unit.buttonId == 0 ||
             !unitAvailable(worker.player, unit.id))
             continue;
@@ -9191,6 +9188,10 @@ std::string Game::ownershipLabel(int player) const {
     return relationship;
 }
 
+bool Game::isWorkboat(const Object &object) const {
+    return object.active && object.unit && object.unit->cls==14;
+}
+
 bool Game::isWorker(const Object &object) const {
     return object.active && object.unit &&
            object.unit->type >= dat::UT_Bird &&
@@ -9258,7 +9259,8 @@ void Game::updateShield(Object &object,float dt) {
 
 const dat::Unit *Game::builderUnit(
     const Object &worker) const {
-    if (!worker.unit) return nullptr;
+    if (isWorkboat(worker)) return worker.unit;
+    if (!isWorker(worker)) return nullptr;
     std::string name = worker.unit->name;
     if (name.size() >= 2 &&
         name.back() == '1' &&
@@ -9289,7 +9291,7 @@ int Game::builderWorkingGraphic(
         if (!task.pickForConstruction && task.actionType != 101) continue;
         // 5664d5 selects the working graphic for a farm and the proceeding graphic elsewhere.
         const int graphic = target && target->unit->id == 50 ? task.workingGraphic : task.proceedingGraphic;
-        if (graphic >= 0) return civilizationGraphic(graphic,worker.player);
+        if (graphic >= 0) return taskCivilizationGraphic(graphic,worker.player);
     }
     return -1;
 }
@@ -9306,9 +9308,8 @@ int Game::repairWorkingGraphic(
          assets_.dat()
              .unitHeaders[(size_t)repairer->id]
              .tasks)
-        if (task.actionType == 106 &&
-            task.proceedingGraphic >= 0)
-            return task.proceedingGraphic;
+        if (task.actionType == 106 && task.proceedingGraphic >= 0)
+            return taskCivilizationGraphic(task.proceedingGraphic,worker.player);
     return -1;
 }
 
@@ -9324,7 +9325,7 @@ bool Game::isGatherable(
 const dat::Unit *Game::gathererUnit(
     const Object &worker) const {
     if (!worker.unit) return nullptr;
-    if (worker.unit->cls == 14) return worker.unit;
+    if (isWorkboat(worker)) return worker.unit;
     int variant = -1;
     const Object *target =
         findObject(worker.gatherTargetId);
@@ -9507,6 +9508,11 @@ void Game::finishComputerBuilderTask(Object &worker) {
 bool Game::assignAutomaticWorkerTask(
     Object &worker,
     const Object &completedBuilding) {
+    // 56696d reissues the human builder's normal order to a singly referenced
+    // completed Seafood Harvester. stopUnit has just released its build reference.
+    if (isWorkboat(worker))
+        return completedBuilding.unit->id==199 && completedBuilding.taskReferences==0 &&
+               issueGatherCommand(worker,const_cast<Object &>(completedBuilding));
     if (!isWorker(worker) ||
         worker.player != completedBuilding.player)
         return false;
@@ -9578,7 +9584,7 @@ bool Game::assignAutomaticWorkerTask(
 bool Game::canGatherFrom(const Object &worker,const Object &resource) const {
     if (!worker.active || !worker.unit || !isGatherable(resource) ||
         (resource.player > 0 && resource.player != worker.player)) return false;
-    if (worker.unit->cls == 14) {
+    if (isWorkboat(worker)) {
         const auto *task=gatherTask(worker,*worker.unit,&resource);
         return task && task->resourceIn == 17;
     }
@@ -9706,7 +9712,7 @@ bool Game::depositAt(Object &worker, const Object &building) {
 
 bool Game::issueDropOffCommand(
     Object &worker, Object &building) {
-    if ((!isWorker(worker) && (!worker.unit || worker.unit->cls != 14)) || !hasCarry(worker) ||
+    if (!isBuilder(worker) || !hasCarry(worker) ||
         !building.active || building.hidden ||
         building.underConstruction ||
         building.player != worker.player ||
@@ -9769,7 +9775,7 @@ bool Game::isBiological(const Object &object) const {
 }
 
 bool Game::isRepairableBy(const Object &worker, const Object &target) const {
-    if (&worker == &target || worker.hidden || !isWorker(worker) ||
+    if (&worker == &target || worker.hidden ||
         !target.active || target.hidden || target.garrisonedInId >= 0 || !target.unit ||
         target.underConstruction || target.hitPoints >= target.maxHitPoints ||
         target.unit->id == 50 || target.unit->cls == 42 ||
@@ -9784,7 +9790,8 @@ bool Game::isRepairableBy(const Object &worker, const Object &target) const {
 }
 
 const dat::Unit *Game::repairerUnit(const Object &worker) const {
-    if (!worker.unit) return nullptr;
+    if (isWorkboat(worker)) return worker.unit;
+    if (!isWorker(worker)) return nullptr;
     std::string name = worker.unit->name;
     const auto suffix=name.find_last_not_of("0123456789");
     if (suffix==std::string::npos || suffix+1==name.size() || (name[suffix]!='A' && name[suffix]!='B'))
@@ -9798,7 +9805,7 @@ bool Game::issueRepairCommand(
     Object &worker, Object &target) {
     if (!isRepairableBy(worker, target))
         return false;
-    if(!prepareConvertedWorkerRole(worker,repairerUnit(worker)))return false;
+    if(isWorker(worker) && !prepareConvertedWorkerRole(worker,repairerUnit(worker)))return false;
     clearUnitCommandOrder(worker);
     clearConstructionAssignment(worker);
     setGatherTarget(worker, 0);
@@ -11714,7 +11721,7 @@ bool Game::openSelectedActionMenu() {
             [&](const Object *object) {
                 return object &&
                        object->player == localPlayer_ &&
-                       isWorker(*object);
+                       isBuilder(*object);
             }))
         return false;
     if (!subject || subject->player != localPlayer_)
@@ -11724,7 +11731,7 @@ bool Game::openSelectedActionMenu() {
         statusTime_ = 3.0f;
         return true;
     }
-    if (isWorker(*subject)) {
+    if (isBuilder(*subject)) {
         actionMenuTab_ = ActionMenuTab::Economy;
         if (buildingOptionIds(subject->spawnId).empty()) {
             statusMessage_ = "NO BUILDINGS AVAILABLE";
@@ -11748,7 +11755,7 @@ bool Game::openSelectedActionMenu() {
         !hasResearchTab(*subject) &&
         !subject->gate &&
         garrisonedCount(*subject) == 0 &&
-        (!isWorker(*subject) ||
+        (!isBuilder(*subject) ||
          buildingOptionIds(subject->spawnId).empty())) {
         return false;
     }
@@ -11853,7 +11860,7 @@ bool Game::handleActionMenuClick(float screenX, float screenY,
             return true;
         } else if (mobileCommands) {
             return true;
-        } else if (isWorker(*subject)) {
+        } else if (isBuilder(*subject)) {
             const int tab = std::max(
                 0, std::min(
                        2, (int)((screenX - kActionMenuX) /
@@ -11901,7 +11908,7 @@ bool Game::handleActionMenuClick(float screenX, float screenY,
                     dat::UT_Building
                 ? buildingCommands(*subject).size()
                 : unitCommands(*subject).size();
-    } else if (isWorker(*subject)) {
+    } else if (isBuilder(*subject)) {
         optionCount =
             buildingOptions(*subject, actionMenuTab_).size();
     } else if (actionMenuTab_ ==
@@ -11991,7 +11998,7 @@ bool Game::activateActionMenuOption(size_t optionIndex) {
         return true;
     }
 
-    if (isWorker(*subject)) {
+    if (isBuilder(*subject)) {
         const std::vector<const dat::Unit *> options =
             buildingOptions(*subject, actionMenuTab_);
         if (optionIndex >= options.size()) return true;
@@ -12253,14 +12260,14 @@ bool Game::approachFoundation(Object &worker, const Object &building, float rang
 
 bool Game::assignBuilder(Object &worker,
                          Object &building) {
-    if (!isWorker(worker) ||
+    if (!isBuilder(worker) ||
         !building.active ||
         !building.underConstruction ||
         building.player != worker.player)
         return false;
-    const auto *builder = effectiveUnitForPlayer(worker.player,builderUnit(worker));
+    const auto *builder = isWorkboat(worker) ? worker.unit : effectiveUnitForPlayer(worker.player,builderUnit(worker));
     const int previousRole = worker.jobUnit ? worker.jobUnit->id : worker.unit->id;
-    if(!prepareConvertedWorkerRole(worker,builder))return false;
+    if(isWorker(worker) && !prepareConvertedWorkerRole(worker,builder))return false;
     if (builder && builder->id != previousRole) {
         resetObjectGraphicAnimation(worker,builder->standingGraphic[0]);
         worker.jobUnit = builder;
@@ -12725,7 +12732,7 @@ bool Game::placeBuilding(float screenX, float screenY,
                          int screenW, int screenH) {
     if (!placementUnit_) return false;
     Object *worker = findObject(placementBuilderId_);
-    if (!worker || !isWorker(*worker)) {
+    if (!worker || !isBuilder(*worker)) {
         placementUnit_ = nullptr;
         placementBuilderId_ = 0;
         return true;
@@ -12771,8 +12778,7 @@ bool Game::placeBuildingWorld(float worldX, float worldY) {
     std::vector<uint32_t> builderIds;
     for (Object *selected :
          selectedObjectsInOrder(true))
-        if (selected &&
-            isWorker(*selected) &&
+        if (selected && isBuilder(*selected) &&
             selected->player == localPlayer_)
             builderIds.push_back(
                 selected->spawnId);
@@ -12894,6 +12900,12 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
                 approachFoundation(builder, building, builder.pathGoalClearance);
             if (working) {
                 if (builder.state != State::Build) {
+                    // 5661cf releases unsupported foundations after the trawler approaches.
+                    const int target=building.unit->id;
+                    if (builder.unit->id==13 && target!=199 && target!=1001 && target!=1576) {
+                        clearConstructionAssignment(builder);
+                        continue;
+                    }
                     if (building.awaitingConstructionWork() && firstWorkOverlapsOtherUnit(building,builder)) {
                         clearConstructionAssignment(builder);
                         continue;
@@ -13291,15 +13303,19 @@ void Game::executeContextCommand(const ContextCommand &command) {
     Object *resource = live(command.resource);
     if (resource) {
         Object *acknowledgement = nullptr;
-        for (Object *object : selected)
-            if (executeGatherOrder(
-                    *object, *resource) &&
-                !acknowledgement)
-                acknowledgement = object;
+        bool repairing=false;
+        for (Object *object : selected) {
+            // The trawler header's repair task wins a normal click on a damaged Fish Trap.
+            const bool repair=resource->unit->id==199 && isWorkboat(*object) && issueRepairCommand(*object,*resource);
+            if ((repair || executeGatherOrder(*object,*resource)) && !acknowledgement) {
+                acknowledgement=object;
+                repairing=repair;
+            }
+        }
         if (acknowledgement) {
-            playJobAcknowledgement(*acknowledgement, resource, false, false);
+            playJobAcknowledgement(*acknowledgement, resource, false, repairing);
             flashCommandTarget(*resource);
-            statusMessage_ = "GATHERING " +
+            statusMessage_ = (repairing ? "REPAIRING " : "GATHERING ") +
                 unitDisplayName(*resource->unit);
             statusTime_ = 2.0f;
             return;
@@ -13373,9 +13389,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
     if (friendly && friendly->underConstruction) {
         Object *acknowledgement = nullptr;
         for (Object *object : selected)
-            if (isWorker(*object) &&
-                object->player == friendly->player &&
-                assignBuilder(*object, *friendly) &&
+            if (assignBuilder(*object, *friendly) &&
                 !acknowledgement)
                 acknowledgement = object;
         if (acknowledgement) {
@@ -13430,6 +13444,10 @@ void Game::executeContextCommand(const ContextCommand &command) {
 void Game::playJobAcknowledgement(const Object &worker, const Object *target, bool build,
                                   bool repair) {
     if (!playUnitSound_) return;
+    if (isWorkboat(worker)) {
+        playUnitAcknowledgement(worker,false);
+        return;
+    }
     const bool variantB = worker.unit->name.size() >= 2 &&
                           worker.unit->name[worker.unit->name.size() - 2] == 'B';
     int a = -1, b = -1;
@@ -23025,7 +23043,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 ActionMenuTab::Commands &&
             subject->unit->type !=
                 dat::UT_Building) {
-        } else if (subject && isWorker(*subject)) {
+        } else if (subject && isBuilder(*subject)) {
             const int direction =
                 in.actionTabRight ? 1 : -1;
             int category =
@@ -23092,7 +23110,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                           .size()
                     : unitCommands(*subject)
                           .size();
-        else if (subject && isWorker(*subject))
+        else if (subject && isBuilder(*subject))
             optionCount =
                 buildingOptions(
                     *subject, actionMenuTab_).size();
@@ -23615,8 +23633,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             bool selectedWorker = false;
             const Object *repairWorker = nullptr;
             for (const Object &object : objects_)
-                if (object.selected &&
-                    isWorker(object)) {
+                if (object.selected && isBuilder(object)) {
                     selectedWorker = true;
                     repairWorker = &object;
                     break;
@@ -23697,7 +23714,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         const Object *cursorWorker = nullptr;
         bool canGather = false, dropOff = false;
         for (const Object *actor : selectedObjectsInOrder(true)) {
-            if (isWorker(*actor) && !cursorWorker) cursorWorker=actor;
+            if (isBuilder(*actor) && !cursorWorker) cursorWorker=actor;
             if (gatherable && canGatherFrom(*actor,*gatherable)) canGather=true;
             if (!hovered || !hasCarry(*actor) || hovered->player!=actor->player ||
                 hovered->unit->type!=dat::UT_Building || hovered->underConstruction) continue;
@@ -26289,7 +26306,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                       ActionMenuTab::Commands &&
                   subject->unit->type !=
                       dat::UT_Building) &&
-                isWorker(*subject);
+                isBuilder(*subject);
             const std::vector<const dat::Unit *> units =
                 worker
                     ? buildingOptions(*subject,
@@ -26944,7 +26961,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         Object *subject = findObject(actionMenuObjectId_);
         if (subject && subject->active) {
             const float invZoom = 1.0f / zoom_;
-            const bool worker = isWorker(*subject);
+            const bool worker = isBuilder(*subject);
             const std::vector<const dat::Unit *> units =
                 worker
                     ? buildingOptions(*subject,
