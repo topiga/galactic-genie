@@ -2378,14 +2378,6 @@ bool Game::transferConvertedObject(Object &object,int player) {
     if(!canTransferConvertedObject(object,player))return false;
     const bool building=object.unit->type==dat::UT_Building;
     const bool ejectOccupants=building || object.unit->cls==53;
-    std::vector<uint32_t> occupants;
-    if(ejectOccupants) {
-        for(const auto &passenger:objects_)
-            if(passenger.active && passenger.garrisonedInId==int32_t(object.spawnId))occupants.push_back(passenger.spawnId);
-        std::stable_sort(occupants.begin(),occupants.end(),[&](uint32_t a,uint32_t b) {
-            return findObject(a)->garrisonAdmission>findObject(b)->garrisonAdmission;
-        });
-    }
     // Original555c90 clears research actions and5577f0 refunds queued units to the OLD owner.
     if(building)while(!object.productionQueue.empty())cancelProductionItem(object,0,false);
     transferObjectPrototype(object, player);
@@ -2399,21 +2391,7 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.pendingConversionThreats.clear();
     // Original523→4205b3→actor224 clears actions/references and restores standing, retaining cargo.
     stopUnit(object);
-    if(ejectOccupants) {
-        // shortcut: Original reverse-entry ordering and failure policy use the existing native radial exit provider.
-        for(uint32_t id:occupants) {
-            auto *passenger=findObject(id);
-            if(!passenger || !passenger->active)continue;
-            if(!ejectGarrisonedUnit(object,*passenger,0) && !building)break;
-        }
-        for(uint32_t id:occupants) {
-            auto *passenger=findObject(id);
-            if(passenger && passenger->active && passenger->garrisonedInId==int32_t(object.spawnId)) {
-                passenger->garrisonedInId=-1;passenger->hidden=false;
-                killObject(*passenger,false);
-            }
-        }
-    }
+    if (ejectOccupants) evacuateGarrison(object,false);
     if(building) {
         // shortcut: Native annex ownership and building-service projections replace individual original service callbacks.
         for(auto &part:objects_)if(part.active && &part!=&object && part.annexParentId==object.spawnId)setObjectOwner(part,player);
@@ -11216,9 +11194,8 @@ bool Game::issueGarrisonCommand(Object &building, const std::vector<Object *> &s
         statusTime_ = 3.0f;
         return true;
     }
-    const size_t reserved =
-        garrisonedCount(building, true);
-    if (reserved >=
+    const size_t boarded = garrisonedCount(building, false);
+    if (boarded >=
         building.unit->garrisonCapacity)
         showCannotDo(
             isTransport(building)
@@ -11235,7 +11212,7 @@ bool Game::issueGarrisonCommand(Object &building, const std::vector<Object *> &s
 bool Game::issueGarrisonOrder(
     Object &unit, Object &container) {
     if (!canGarrison(unit, container) ||
-        garrisonedCount(container, true) >=
+        garrisonedCount(container, false) >=
             container.unit->garrisonCapacity)
         return false;
     float targetX=0, targetY=0;
@@ -11281,20 +11258,21 @@ void Game::updateGarrisoning(int player) {
             continue;
         Object *building =
             findObject(unit.garrisonTargetId);
-        if (!building ||
-            !canGarrison(unit, *building)) {
-            setTaskReference(unit.garrisonTargetId, 0);
+        const bool available = building && canGarrison(unit,*building) &&
+            garrisonedCount(*building,false)<building->unit->garrisonCapacity;
+        const bool inRange=available && withinInteractionRange(unit,*building,0.75f);
+        // 403530 cancels a lost/full target on the next action update; 403843 tests health at arrival.
+        const bool damaged=inRange && tooDamagedToBoard(*building);
+        if (!available || damaged) {
+            if (damaged && unit.player==localPlayer_) showCannotDo(3051,"BUILDING IS TOO DAMAGED TO GARRISON");
+            setTaskReference(unit.garrisonTargetId,0);
+            unit.path.clear();
+            unit.pathIndex=0;
+            unit.moveGoalActive=false;
+            unit.state=State::Idle;
             continue;
         }
-        if (garrisonedCount(*building, false) >=
-            building->unit->garrisonCapacity) {
-            setTaskReference(unit.garrisonTargetId, 0);
-            unit.moveGoalActive = false;
-            unit.state = State::Idle;
-            continue;
-        }
-        if (!withinInteractionRange(
-                unit, *building, 0.75f)) {
+        if (!inRange) {
             // Transports move: follow them until boarded.
             if (isTransport(*building) && !unit.moveGoalActive &&
                 unit.state != State::Walk) {
@@ -11304,6 +11282,7 @@ void Game::updateGarrisoning(int player) {
             }
             continue;
         }
+        building->criticalGarrisonCleared=false;
         unit.hidden = true;
         updateTileMembership(size_t(&unit-objects_.data()));
         projectileContacts_.removeBody(size_t(&unit-objects_.data()));
@@ -11500,6 +11479,36 @@ size_t Game::returnGarrisonedWorkers(Object &building,bool alarmOnly) {
         ++returned;
     }
     return returned;
+}
+
+bool Game::tooDamagedToBoard(const Object &building) {
+    return building.unit->type==dat::UT_Building &&
+           building.hitPoints<=double(.2f)*building.maxHitPoints;
+}
+
+void Game::evacuateGarrison(Object &container, bool preserveRecall) {
+    std::vector<Object *> occupants;
+    for (auto &unit:objects_) {
+        if (unit.active && unit.garrisonedInId==int32_t(container.spawnId)) occupants.push_back(&unit);
+    }
+    std::stable_sort(occupants.begin(),occupants.end(),[](const auto *a,const auto *b) {
+        return a->garrisonAdmission>b->garrisonAdmission;
+    });
+    for (auto *unit:occupants) {
+        const auto work=unit->shelteredWork;
+        if (ejectGarrisonedUnit(container,*unit,0)) {
+            if (preserveRecall && work.bellRecall && (!container.rallyActive || container.rallyTargetId==container.spawnId))
+                unit->shelteredWork=work;
+        } else if (container.unit->type!=dat::UT_Building) {
+            break; // A converted transport stops testing exits at the first failure.
+        }
+    }
+    // Both 555356 (critically damaged) and 555f0f (converted) detach and kill trapped occupants.
+    for (auto *unit:occupants) if (unit->active && unit->garrisonedInId==int32_t(container.spawnId)) {
+        unit->garrisonedInId=-1;
+        unit->hidden=false;
+        killObject(*unit,false);
+    }
 }
 
 size_t Game::ejectGarrisoned(Object &building) {
@@ -14446,7 +14455,9 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
         syncFarmTerrain(object, true);
     // Occupants: a destroyed building lets them out; a destroyed transport
     // takes its passengers with it.
-    if (object.unit->garrisonCapacity > 0 && object.active) {
+    if (object.unit->type==dat::UT_Building && object.unit->garrisonCapacity && object.active) {
+        evacuateGarrison(object,true);
+    } else if (object.unit->garrisonCapacity > 0 && object.active) {
         const bool transport = isTransport(object);
         if (!transport) ejectGarrisoned(object);
         for (Object &passenger : objects_)
@@ -21815,6 +21826,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 54ef00 retires a mobile left below one HP by the final 55b240 minimum.
             killObject(o);
             return false;
+        }
+        if (o.unit->type==dat::UT_Building && o.unit->garrisonCapacity && !o.underConstruction &&
+            o.unit->cls!=6 && o.unit->id!=70) {
+            const bool critical=tooDamagedToBoard(o);
+            if (critical && !o.criticalGarrisonCleared) evacuateGarrison(o,true);
+            o.criticalGarrisonCleared=critical;
         }
         // 55518b installs or removes a separate graphic on each completed building's owner turn.
         if (o.unit->cls==18 && !o.underConstruction && !o.resourceDeathState &&

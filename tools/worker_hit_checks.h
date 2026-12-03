@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "critical_garrison_checks.h"
 static void workerScoutRaidChecks(swgb::Assets &assets) {
     enum Job { idle, approachingTree, constructing, repairing, sheltering };
     for (Job job : {idle, approachingTree, constructing, repairing, sheltering}) for (int tech : {-1,63,64}) {
@@ -189,6 +190,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
 }
 
 [[gnu::noinline]] static void workerHitChecks(swgb::Assets &assets) {
+    criticalGarrisonChecks(assets);
     workerScoutRaidChecks(assets);
     workerShelterApproachChecks(assets);
     troopWorkerHitOrderChecks(assets);

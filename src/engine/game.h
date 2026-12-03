@@ -1130,6 +1130,7 @@ private:
                     bool(gatherTargetId || constructionTargetId || dropOffTargetId), manualDropOff};
         }
         bool alarmActive = false;
+        bool criticalGarrisonCleared = false;
         bool unloadActive = false;
         float unloadX = 0, unloadY = 0, unloadRetry = 0;
         bool patrolActive = false;
@@ -1932,6 +1933,8 @@ private:
         Object &building, Object &unit,
         size_t placementOffset = 0, std::optional<std::array<float,2>> destination=std::nullopt);
     size_t ejectGarrisoned(Object &building);
+    static bool tooDamagedToBoard(const Object &building);
+    void evacuateGarrison(Object &container, bool preserveRecall);
     void resumeInterruptedWork(Object &worker);
     bool returnWorkerToWork(Object &worker);
     size_t returnGarrisonedWorkers(Object &building,bool alarmOnly=false);
