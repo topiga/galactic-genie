@@ -16009,6 +16009,7 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
     const auto start=originalObjectPosition(mover,from);
     const LocalPathPoint goal{mapSize_-destination[1],destination[0]};
     const float radius=mover.unit->collisionSize[0];
+    if (!target && localPointWithinMoveRange(start,goal,radius,range)) return {};
     LocalPathRect targetBounds{goal[0],goal[1],goal[0],goal[1]};
     if (target) {
         const auto &half=target->unit->collisionSize;

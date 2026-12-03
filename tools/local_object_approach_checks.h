@@ -4,6 +4,10 @@
 
 static void localObjectApproachChecks() {
     using namespace swgb;
+    check(localPointWithinMoveRange({47.399334f,15.447873f},{47.469112f,15.345559f},.2f,.1f) &&
+          localPointWithinMoveRange({10,10},{10.25f,10},.125f,.125f) &&
+          !localPointWithinMoveRange({10,10},{std::nextafter(10.25f,11.f),10},.125f,.125f),
+          "An untracked point at or inside movement range needs no local search");
     const auto actor = [](float x, float y, float radius) -> LocalPathRect {
         return {x-radius, y-radius, x+radius, y+radius};
     };

@@ -7,6 +7,13 @@
 namespace swgb {
 enum class LocalApproachStart { Any, Exterior, ExteriorOrSharedHull };
 
+// 4aac07 tests the point before loading terrain or collecting nearby obstacles.
+inline bool localPointWithinMoveRange(LocalPathPoint start,LocalPathPoint goal,float radius,float range) {
+    const double dx=double(start[0])-goal[0], dy=double(start[1])-goal[1];
+    const double reach=double(radius)+range;
+    return dx*dx+dy*dy<=reach*reach;
+}
+
 // 4aaea9 queries the point with flag 0x20. A registered rectangle within
 // half the mover's radius becomes the range target of the exterior search.
 inline const LocalPathRect *localPointRangeObstacle(LocalPathPoint goal,float radius,
