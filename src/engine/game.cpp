@@ -14417,7 +14417,10 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         Object *object=findObject(id);
         if(!object)continue;
         Object &candidate=*object;
-        if (unitClass>=0 && candidate.unit->cls!=unitClass) continue;
+        const int targetClass=candidate.unit->cls;
+        if (unitClass>=0 && targetClass!=unitClass) continue;
+        // The ram controller at 5b83b9 only admits these classes for automatic attacks.
+        if (actorClass==35 && targetClass!=18 && (targetClass<6 || targetClass>10)) continue;
         // The predator's sight query publishes candidates before hunt-specific admission.
         if(recordsGaiaSight && candidate.player>0 && candidate.active && !candidate.hidden &&
             candidate.garrisonedInId<0 && candidate.unit->type>=dat::UT_Combatant) {

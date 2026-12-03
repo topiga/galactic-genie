@@ -117,6 +117,21 @@ static void targetSelectionGameplayChecks(swgb::Assets &assets) {
     for(int tick=0;tick<20 && !game.attackTargetForTesting(tiedActor);++tick)game.update(.1f,{});
     check(game.attackTargetForTesting(tiedActor)==first,
           "Equal candidate scores preserve native query order within one class and cell");
+    swgb::Game siege(assets);
+    check(siege.initScenario(scenario,&error),error.c_str());
+    siege.setDiplomacyForTesting(1,2,3);
+    siege.setDiplomacyForTesting(2,1,3);
+    const auto ram=siege.spawnObjectForTesting(1,231,1,27.5f,30.5f);
+    siege.spawnObjectForTesting(1,83,2,29.5f,30.5f);
+    const auto scout=siege.spawnObjectForTesting(1,550,2,29.5f,32.5f);
+    siege.setAttackModeForTesting(scout,3);
+    for(int tick=0;tick<20;++tick)siege.update(.1f,{});
+    check(ram && siege.attackTargetForTesting(ram)==0,
+          "Ram does not automatically pursue an enemy worker or scout");
+    const auto center=siege.spawnObjectForTesting(1,109,2,32.5f,30.5f);
+    for(int tick=0;tick<20 && !siege.attackTargetForTesting(ram);++tick)siege.update(.1f,{});
+    check(center && siege.attackTargetForTesting(ram)==center,
+          "Ram automatically pursues the Command Center past closer mobile targets");
     auto &troop=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(1).units.at(307);
     struct Restore {swgb::dat::Unit &unit,original;~Restore(){unit=std::move(original);}} restore{troop,troop};
     troop.maxRange=1;
