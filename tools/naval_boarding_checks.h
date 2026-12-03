@@ -103,11 +103,46 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         for (int i=0;i<600 && game.unloadActiveForTesting(1);++i) game.update(.075f,{});
         check(game.garrisonContainerForTesting(2)<0 && size-game.objectPosition(2)[1]<9,
               "A ship carrying the worker across the channel unloads on the opposite beach");
+        for (int y=0;y<size;++y) for (int x=0;x<size;++x)
+            scene.map.tiles[y*size+x].terrain=x==16 ? 2 : x<16 || (x>=18 && x<=21) ? 22 : 0;
+        scene.units={actor(1,ships[civ-1],10.5f,8.5f),actor(2,83,22.5f,8.5f)};
+        check(game.initScenario(scene,&err),err.c_str());
+        board();
+        check(game.pointMovementDestinationForTesting(1)==std::array<float,2>{8.5f,size-16.5f},
+              "Even if the passenger cannot reach the beach, the original action still sends the ship");
+        for (int i=0;i<600;++i) game.update(.075f,{});
+        check(game.garrisonContainerForTesting(2)<0 && size-game.objectPosition(2)[1]>=22 &&
+              size-game.objectPosition(1)[1]>15,"The ship reaches the isolated beach while the worker remains ashore");
+        constexpr int otherTransports[][3]={{1036,500,603},{1040,502,622},{1046,514,626},{1042,508,624},
+                                             {1038,249,277},{1044,517,629},{1521,919,989},{1522,923,991}};
+        for (const int carrier:otherTransports[civ-1]) {
+            for (auto &tile:scene.map.tiles) tile.terrain=0;
+            scene.units={actor(1,carrier,10.5f,8.5f),actor(2,83,16.75f,9.25f),actor(3,83,15.25f,12.25f)};
+            check(game.initScenario(scene,&err),err.c_str());
+            board();
+            const std::array<float,2> goal{9.5f,size-16.5f};
+            check(game.pointMovementDestinationForTesting(1)==goal,
+                  "An idle air transport or assault mech goes to the center of the passenger's tile");
+            board(3);
+            check(game.pointMovementDestinationForTesting(1)==goal,"A later passenger leaves the existing pickup order in place");
+            for (int i=0;i<600 && (game.garrisonContainerForTesting(2)<0 || game.garrisonContainerForTesting(3)<0);++i)
+                game.update(.075f,{});
+            check(game.garrisonContainerForTesting(2)==1 && game.garrisonContainerForTesting(3)==1,
+                  "Both workers board the arriving air transport or assault mech");
+            const int capacity=assets.dat().civs[civ].units[carrier].garrisonCapacity;
+            for (int i=0;i<capacity;++i) scene.units.push_back(actor(i+4,83,10.5f,8.5f,1));
+            check(game.initScenario(scene,&err),err.c_str());
+            const auto start=game.objectPosition(1);
+            board();
+            for (int i=0;i<100;++i) game.update(.075f,{});
+            check(game.objectPosition(1)==start && game.garrisonContainerForTesting(2)<0 && game.garrisonedCount(1)==capacity,
+                  "A full air transport or assault mech keeps its passengers and ignores the pickup");
+        }
         // At this separation the gap between rectangular footprints is 0.95 tiles.
         scene.units={actor(1,ships[civ-1],16,8),actor(2,83,17.65f,8)};
         check(game.initScenario(scene,&err),err.c_str());
         board();
         check(game.garrisonContainerForTesting(2)==1,"The one-tile stock boarding range admits the worker immediately");
     }
-    std::puts("PASS: original ship boarding rendezvous, occupied beaches, capacity and contact distances");
+    std::puts("PASS: original naval, air and mech boarding, occupied beaches, capacity and contact distances");
 }

@@ -11111,29 +11111,36 @@ bool Game::issueGarrisonOrder(Object &unit, Object &container) {
     float targetX=0,targetY=0;
     interactionPoint(unit,container,.35f,targetX,targetY);
     std::optional<LocalPathPoint> meeting;
-    const bool ship=container.unit->cls==17;
-    if (ship && !inRange && container.state==State::Idle && !container.moveGoalActive && !container.unloadActive)
-        meeting=boardingBeach(unit,container);
-    const bool shipMoving=ship && container.state==State::Walk && container.pointMovement.present;
-    if (meeting || shipMoving) {
+    const bool transport=isTransport(container);
+    if (transport && !inRange && container.state==State::Idle && !container.moveGoalActive && !container.unloadActive) {
+        if (container.unit->trait&2) {
+            meeting=boardingBeach(unit,container);
+        } else {
+            // 403c53 sends a carrier that does not require the coast to the passenger's tile center.
+            const auto from=originalObjectPosition(unit);
+            meeting=LocalPathPoint{float(int(from[1]))+.5f,mapSize_-int(from[0])-.5f};
+        }
+    }
+    const bool carrierMoving=transport && container.state==State::Walk && container.pointMovement.present;
+    if (meeting || carrierMoving) {
         targetX=meeting ? (*meeting)[0] : container.pointMovement.destinationX;
         targetY=meeting ? (*meeting)[1] : container.pointMovement.destinationY;
+    }
+    if (meeting) {
+        // 403450 sends the carrier independently of the passenger path result.
+        stopUnit(container);
+        container.pointMovement.begin(targetX,targetY);
+        container.homeX=container.moveAnchorX=targetX;
+        container.homeY=container.moveAnchorY=targetY;
+        container.moveGoalActive=issueMove(container,targetX,targetY) && !container.path.empty();
     }
     Object route=unit;
     if (inRange) {
         route.path.clear();
         route.pathIndex=0;
         route.state=State::Idle;
-    } else if (!issueMove(route,targetX,targetY,meeting || shipMoving ? nullptr : &container,.35f)) {
+    } else if (!issueMove(route,targetX,targetY,meeting || carrierMoving ? nullptr : &container,.35f)) {
         return false;
-    }
-    if (meeting) {
-        // 403450 issues a single point action directly to the ship.
-        stopUnit(container);
-        container.pointMovement.begin(targetX,targetY);
-        container.homeX=container.moveAnchorX=targetX;
-        container.homeY=container.moveAnchorY=targetY;
-        container.moveGoalActive=issueMove(container,targetX,targetY) && !container.path.empty();
     }
     Object::ShelteredWork work=unit.shelteredWork;
     if(isWorker(unit) && !work.valid) {
@@ -11203,7 +11210,7 @@ void Game::updateGarrisoning(int player) {
             // Transports move: follow them until boarded.
             if (isTransport(*building) && !unit.moveGoalActive &&
                 unit.state != State::Walk) {
-                if (building->unit->cls==17 && building->state==State::Walk && building->pointMovement.present) {
+                if (building->state==State::Walk && building->pointMovement.present) {
                     const auto &move=building->pointMovement;
                     if (std::hypot(unit.x-move.destinationX,unit.y-move.destinationY)>.35f)
                         issueMove(unit,move.destinationX,move.destinationY,nullptr,.35f);
