@@ -24109,31 +24109,9 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                 sx, sy, o.facing,
                 o.animTime, o.player, 0, 0, false,
                 viewW, viewH);
-        } else if (!remembered && isShieldGenerator(o) &&
-                   isPowered(o)) {
-            const int civilization =
-                civilizationForPlayer(o.player);
-            const bool secondTier =
-                o.unit->name.rfind(
-                    "BLDG-SHLDGEN2", 0) == 0;
-            int fieldGraphic = -1;
-            if (civilization >= 1 &&
-                civilization <= 6)
-                fieldGraphic =
-                    (secondTier ? 2799 : 2751) +
-                    civilization;
-            else if (civilization == 7 ||
-                     civilization == 8)
-                fieldGraphic =
-                    (secondTier ? 8003 : 7987) +
-                    (civilization - 7);
-            if (fieldGraphic >= 0)
-                drawGraphic(
-                    r, fieldGraphic,
-                    sx, sy, o.facing,
-                    o.animTime, o.player,
-                    0, 0, false,
-                    viewW, viewH);
+        } else if (!remembered && o.shieldFieldGraphic>=0) {
+            drawGraphic(r,o.shieldFieldGraphic,sx,sy,o.facing,o.animTime,o.player,
+                        0,0,false,viewW,viewH);
         }
 
         const float damagePercent =

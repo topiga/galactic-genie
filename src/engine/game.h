@@ -611,6 +611,10 @@ public:
         worker->carriedAmount=amount;worker->carriedResourceType=type;worker->lastGatherType=type;
         return true;
     }
+    int shieldFieldGraphicForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object ? object->shieldFieldGraphic : -1;
+    }
     int powerOverlayForTesting(uint32_t spawnId) const {
         const auto *object=findObject(spawnId);
         return object ? object->powerOverlay : -1;
@@ -1324,7 +1328,7 @@ private:
         bool pendingTransportLoss = false;
         int storedHolocrons = 0;
         uint32_t lastGarrisonUpdateMs = 0;
-        int powerOverlay = -1;
+        int powerOverlay = -1,shieldFieldGraphic = -1;
         float powerOverlayTime = 0;
         float powerOverlayDelay = 0;
         uint16_t powerOverlayFrame = 0;

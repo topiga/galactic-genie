@@ -44,13 +44,17 @@ void Game::refreshPowerFields() {
             [&](int x,int y){detectorTiles_[size_t(mapSize_-1-x)*mapSize_+y]|=uint8_t(bit);});
     }
     // 61f3b4 makes a second pass so generators see the completed power field.
-    for(const auto &source:objects_) {
+    for(auto &source:objects_) {
+        source.shieldFieldGraphic=-1;
         if(!source.unit || !source.active || source.underConstruction || source.resourceDeathState ||
            source.updateOwner<0 || source.updateList!=0 || source.player<1 || source.player>8)continue;
         const bool mobile=source.unit->cls==57;
         if(source.unit->id==335) {
             if(!isPowered(source,true))continue;
         } else if(!mobile || source.garrisonedInId>=0)continue;
+        // Stock high-detail single player selects the animated mobile ring at 61f4b5.
+        source.shieldFieldGraphic=mobile ? (assets_.dat().graphic(10284) ? 10284 : 5033) :
+                                          source.unit->garrisonGraphic;
         const float range=playerAttribute(source.player,mobile ? 29 : 24);
         if(!(range>=1.f))continue;
         const Object *center=source.garrisonedInId<0 ? &source : findObject(uint32_t(source.garrisonedInId));

@@ -97,6 +97,7 @@ static void powerGameplayChecks(swgb::Assets &assets) {
         const auto aircraft=spawn(field,32,1,25.5f,24.5f);
         field.setDiplomacyForTesting(2,1,3);
         field.update(.075f,{});
+        check(field.shieldFieldGraphicForTesting(generator)==10284,"The mobile generator displays its original animated ring");
         check(field.objectShielded(worker) && !field.objectShielded(outside),
               "A mobile shield covers its last stencil tile without a power core");
         check(field.objectShielded(ally) && !field.objectShielded(aircraft),
@@ -121,6 +122,20 @@ static void powerGameplayChecks(swgb::Assets &assets) {
         field.update(1.25f,{});
         check(beforeDrain>0.f && field.objectShieldPoints(passenger)<beforeDrain,
               "A sheltered worker loses shielding after its building leaves the field");
+    }
+
+    for(int civ=1;civ<=8;++civ) {
+        auto fieldScene=scenario;
+        fieldScene.civilizations[0]=fieldScene.players[0].civilization=civ;
+        Game field(assets);
+        check(field.initScenario(fieldScene,&error),error.c_str());
+        const auto generator=field.spawnObjectForTesting(civ,335,1,25.5f,25.5f);
+        field.update(.075f,{});
+        check(field.shieldFieldGraphicForTesting(generator)<0,"A generator without power has no shield overlay");
+        field.spawnObjectForTesting(1,12,2,26.5f,25.5f);
+        field.update(.075f,{});
+        check(field.shieldFieldGraphicForTesting(generator)==dat.civs[civ].units[335].garrisonGraphic,
+              "Allied power installs the original civilization-specific generator art");
     }
 
     int droidId=-1,transportId=-1;
