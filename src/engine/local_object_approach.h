@@ -203,7 +203,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
                 const float dx=p[0]-goal[0],dy=p[1]-goal[1];
                 return dx*dx+dy*dy;
             };
-            if (distanceToGoal(route.back())>=distanceToGoal(start)) return {{},true};
+            if (route.empty() || distanceToGoal(route.back())>=distanceToGoal(start)) return {{},true};
         }
         // A regional waypoint outside its tracked object may be inside the
         // obstacle's clearance margin. A route ending short reports status 2.

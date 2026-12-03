@@ -4,6 +4,15 @@
 
 static void localObjectApproachChecks() {
     using namespace swgb;
+    {
+        const LocalPathPoint start{31.5726166f,80.8043442f}, goal{30.5f,82.5f};
+        const LocalPathRect obstacle{30.0726166f,81.3043442f,31.0726166f,82.3043442f};
+        LocalSearchWindow window{{24.f,74.f,38.f,90.f},120};
+        const auto result=localObjectApproachPath(start,goal,window.bounds,.5f,{obstacle},
+            {goal[0],goal[1],goal[0],goal[1]},.5f,{},LocalApproachStart::Any,{},&window);
+        check(result.path.empty() && result.exhausted && !result.partial,
+              "A point search already within its substitute obstacle's range returns original status 3");
+    }
     check(localPointWithinMoveRange({47.399334f,15.447873f},{47.469112f,15.345559f},.2f,.1f) &&
           localPointWithinMoveRange({10,10},{10.25f,10},.125f,.125f) &&
           !localPointWithinMoveRange({10,10},{std::nextafter(10.25f,11.f),10},.125f,.125f),
