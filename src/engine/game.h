@@ -929,7 +929,7 @@ public:
         if(!object)return 0;
         ensureUnitPrototypes(object->player);
         for(const auto &attack:object->unit->attacks)
-            if(attack.cls==attackClass)return modifiedAttackAmount(*object,attack);
+            if(attack.cls==attackClass)return combatRowAmount(*object,attack,9);
         return 0;
     }
     int unitArmourForTesting(uint32_t id,int armourClass) const {
@@ -1685,9 +1685,7 @@ private:
     bool directDamageRoll(const Object &source);
     bool directMeleeConnects(const Object &source);
     int primaryAttackAmount(const Object &source) const;
-    int modifiedAttackAmount(
-        const Object &source,
-        const dat::AttackOrArmor &attack) const;
+    int combatRowAmount(const Object &object,const dat::AttackOrArmor &row,int attribute) const;
     int modifiedArmourAmount(const Object &target, int armourClass,
                              bool &present) const;
     bool technologyCommandApplies(

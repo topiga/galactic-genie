@@ -6105,81 +6105,37 @@ int Game::primaryAttackAmount(const Object &source) const {
     int current = 0;
     for (const auto &attack : source.unit->attacks)
         if (attack.cls == 3 || attack.cls == 4)
-            current = std::max(current, modifiedAttackAmount(source, attack));
+            current = std::max(current, combatRowAmount(source,attack,9));
     if (!current)
         for (const auto &attack : source.unit->attacks)
-            current = std::max(current, modifiedAttackAmount(source, attack));
+            current = std::max(current, combatRowAmount(source,attack,9));
     return current;
 }
 
-int Game::modifiedAttackAmount(
-    const Object &source,
-    const dat::AttackOrArmor &attack) const {
-    float amount = attack.amount;
-    if (source.player < 0 ||
-        (size_t)source.player >= researchedTechs_.size())
-        return attack.amount;
-    for (const auto &command:objectUnitCommands(source)) {
-            if (command.c != 9)
-                continue;
-            if (command.type != 0 && command.type != 4 && command.type != 5)
-                continue;
-            const int packed = (int)command.d;
-            if (((packed >> 8) & 0xFF) != attack.cls)
-                continue;
-            if (command.type == 5) {
-                // Original 0x489d20 keeps the float constant in x87 precision and rounds each command.
-                amount = float(std::trunc(double(amount)*(packed & 0xFF)*double(0.01f)+0.5));
-                continue;
-            }
-            const int value =
-                (int)(int8_t)(packed & 0xFF);
-            amount = command.type == 0
-                         ? (float)value
-                         : amount + value;
+int Game::combatRowAmount(const Object &object, const dat::AttackOrArmor &row, int attribute) const {
+    const auto &rows=attribute==9?object.unit->attacks:object.unit->armours;
+    int16_t amount=row.amount;
+    for (const auto &command:objectUnitCommands(object)) {
+        if (command.c!=attribute) continue;
+        const int packed=int(command.d), selector=(packed>>8)&255, value=packed&255;
+        // Set addresses a table slot. Add and multiply change the first existing class match.
+        if (command.type==0) {
+            if (size_t(selector)<rows.size() && &rows[size_t(selector)]==&row) amount=int16_t(value);
+            continue;
+        }
+        if (selector!=row.cls || std::any_of(rows.data(),&row,[&](const auto &earlier){return earlier.cls==row.cls;})) continue;
+        if (command.type==4) amount=truncateShort(amount+value);
+        if (command.type==5) amount=truncateShort(double(amount)*value*double(.01f)+.5);
     }
-    return (int)std::lround(amount);
+    return amount;
 }
 
-int Game::modifiedArmourAmount(const Object &target,
-                               int armourClass,
-                               bool &present) const {
-    float amount = target.unit->baseArmor;
-    present = false;
-    for (const dat::AttackOrArmor &armour :
-         target.unit->armours)
-        if (armour.cls == armourClass) {
-            amount = armour.amount;
-            present = true;
-            // 4449c0 keeps the last matching entry in the target master.
-        }
-    if (target.player < 0 ||
-        (size_t)target.player >= researchedTechs_.size())
-        return (int)std::lround(amount);
-    for (const auto &command:objectUnitCommands(target)) {
-            if (command.c != 8)
-                continue;
-            if (command.type != 0 && command.type != 4 && command.type != 5)
-                continue;
-            const int packed = (int)command.d;
-            if (((packed >> 8) & 0xFF) != armourClass)
-                continue;
-            if (command.type == 5) {
-                if (present)
-                    amount = float(std::trunc(double(amount)*(packed & 0xFF)*double(0.01f)+0.5));
-                continue;
-            }
-            const int value =
-                (int)(int8_t)(packed & 0xFF);
-            if (!present) {
-                amount = 0;
-                present = true;
-            }
-            amount = command.type == 0
-                         ? (float)value
-                         : amount + value;
-    }
-    return (int)std::lround(amount);
+int Game::modifiedArmourAmount(const Object &target,int armourClass,bool &present) const {
+    // 4449c0 reads the last matching row, including when a master has duplicates.
+    const auto &armours=target.unit->armours;
+    const auto row=std::find_if(armours.rbegin(),armours.rend(),[&](const auto &armour){return armour.cls==armourClass;});
+    present=row!=armours.rend();
+    return present?combatRowAmount(target,*row,8):target.unit->baseArmor;
 }
 
 // 444795 rolls once even for a guaranteed hit. A ranged attack that reaches
@@ -6237,7 +6193,7 @@ float Game::attackDamage(const Object &source,
     // Runtime types10..40 inherit base calculator5518f0, without armour or minimum damage.
     if (target.unit->type < dat::UT_Combatant) {
         for (const dat::AttackOrArmor &attack : source.unit->attacks)
-            damage += modifiedAttackAmount(source, attack);
+            damage += combatRowAmount(source,attack,9);
         return float(damage*grade);
     }
     float terrainFactor=1;
@@ -6258,7 +6214,7 @@ float Game::attackDamage(const Object &source,
             modifiedArmourAmount(target, attack.cls,
                                  armourPresent);
         const int attackAmount =
-            modifiedAttackAmount(source, attack);
+            combatRowAmount(source,attack,9);
         damage += std::max(
             attackAmount -
                 (armourPresent ? armour

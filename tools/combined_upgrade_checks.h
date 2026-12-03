@@ -49,6 +49,17 @@ static void combinedUpgradeChecks(swgb::Assets &assets) {
         check(game.researchTechnologyForTesting(1,174) && game.objectHitPoints(source)==c.hp,
               "Unrelated refresh does not replay upgrade/HP history");
     }
+    {
+        commands=restore.original;
+        check(game.init(0x5A17,64,&error,1,1),error.c_str());
+        const auto trooper=game.spawnObjectForTesting(1,307,1,12.5f,12.5f);
+        commands={{0,307,-1,9,200},{4,307,-1,9,21*256+200},{5,307,-1,9,21*256+50},
+                  {0,307,-1,8,2*256+128},{4,307,-1,8,14*256+200}};
+        game.invalidateUnitPrototypesForTesting();
+        check(game.researchTechnologyForTesting(1,501) && game.unitAttackForTesting(trooper,21)==200 &&
+              game.unitArmourForTesting(trooper,14)==328,
+              "Packed research sets an indexed row, then applies unsigned changes to its class");
+    }
     // Copy and reset history across every shared stat consumer, not only HP.
     commands=restore.original;
     check(game.init(0x5A17,64,&error,6,1),error.c_str());

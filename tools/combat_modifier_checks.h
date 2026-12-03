@@ -3,6 +3,18 @@
 
 static void combatModifierChecks(swgb::Assets &assets) {
     {
+        swgb::Game duel(assets);std::string setupError;
+        check(duel.init(0x5A17,64,&setupError,6,1),setupError.c_str());
+        const auto missileShip=duel.spawnObjectForTesting(6,926,1,18.5f,18.5f);
+        const auto watchpost=duel.spawnObjectForTesting(1,79,2,20.5f,18.5f);
+        check(missileShip && watchpost,"Place the Wookiee missile ship opposite an Imperial turret");
+        const int before=duel.objectAttackDamage(watchpost,missileShip);
+        check(duel.researchTechnologyForTesting(1,183),"Research Redesigned Specifications");
+        check(duel.unitArmourForTesting(missileShip,10)==1000 &&
+              before==4 && duel.objectAttackDamage(watchpost,missileShip)==3,
+              "Redesigned Specifications keeps the missile ship's missing armour class and its damage fallback");
+    }
+    {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=24;
         scene.map.tiles.resize(24*24);
