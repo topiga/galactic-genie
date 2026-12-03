@@ -6359,6 +6359,8 @@ bool Game::withinInteractionRange(const Object &source,
     // A construction move accepts its work range between the two footprints.
     if (source.constructionTargetId==target.spawnId && target.underConstruction)
         return objectEdgeDistance(source,target)<=clearance+margin;
+    if (source.healTargetId && source.healTargetId==target.spawnId)
+        return objectEdgeDistance(source,target)<=clearance;
     const float dx = std::max(
         0.0f, std::abs(source.x - target.x) -
                   std::max(0.1f, target.unit->collisionSize[0]));
@@ -8148,10 +8150,14 @@ void Game::updateHealing(Object &source, float dt) {
     if (!source.healTargetId) return;
     auto *target=findObject(source.healTargetId);
     if (!target || !canHeal(source,*target)) { stopUnit(source); return; }
-    const float range=std::max(0.1f,modifiedUnitAttribute(source,12,source.unit->maxRange));
-    if (!withinInteractionRange(source,*target,range)) {
-        if (source.state == State::Heal) source.state=State::Idle;
-        if (!source.moveGoalActive || source.path.empty()) approach(source,*target,range*0.8f);
+    // 569d10 passes owner resource 90 to the move child. 56a030 lets an active
+    // heal continue against a moving patient within half a tile of the two footprints.
+    const float healRange=playerAttribute(source.player,90);
+    const float range=healRange>0.f?healRange:.1f;
+    const bool healing=source.state==State::Heal;
+    if (objectEdgeDistance(source,*target)>(healing?std::max(.5f,range):range)) {
+        if (healing) source.state=State::Idle;
+        if (!source.moveGoalActive || source.path.empty()) approach(source,*target,range);
         return;
     }
     if (source.state != State::Heal) {

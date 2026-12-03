@@ -1,7 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void healingRangeChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(40*40);
+    scene.players[0].active=scene.players[0].human=true;
+    scene.players[0].civilization=scene.civilizations[0]=1;
+    scene.nextUnitId=1;
+    swgb::Game game(assets);std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+
+    const auto logray=game.spawnObjectForTesting(1,1256,1,6.5f,6.5f);
+    const auto distant=game.spawnObjectForTesting(1,307,1,7.7f,6.5f);
+    check(logray && distant && game.damageObjectForTesting(distant,20),"Logray healing fixture");
+    const float wounded=game.objectHitPoints(distant);
+    const auto lograyStart=game.objectPosition(logray);
+    check(game.issueHealForTesting(logray,distant),"Order Logray to heal the wounded infantry");
+    for (int tick=0;tick<5;++tick) game.update(.1f,{});
+    check(game.objectHitPoints(distant)>wounded && game.objectPosition(logray)==lograyStart,
+          "Logray starts healing in the owner's range despite having no weapon range");
+
+    const auto medic=game.spawnObjectForTesting(1,939,1,20.5f,20.5f);
+    const auto patient=game.spawnObjectForTesting(1,307,1,21.3f,20.5f);
+    check(medic && patient && game.damageObjectForTesting(patient,20) &&
+          game.issueHealForTesting(medic,patient),"Moving-patient healing fixture");
+    game.update(.1f,{});
+    float hp=game.objectHitPoints(patient);
+    const auto medicStart=game.objectPosition(medic);
+    check(game.moveObjectForTesting(patient,21.6f,21.6f),"Move patient diagonally within the two-footprint range");
+    game.update(.1f,{});
+    check(game.objectHitPoints(patient)>hp && game.objectPosition(medic)==medicStart,
+          "Healing continues when the patient moves inside the two-footprint range");
+    hp=game.objectHitPoints(patient);
+    check(game.moveObjectForTesting(patient,24.5f,20.5f),"Move the patient outside the healing range");
+    game.update(.1f,{});
+    check(game.objectHitPoints(patient)==hp,"Healing pauses when the moving patient leaves range");
+    for (int tick=0;tick<100 && game.objectHitPoints(patient)==hp;++tick) game.update(.1f,{});
+    check(game.objectHitPoints(patient)>hp && game.objectPosition(medic)!=medicStart,
+          "The medic catches up and resumes the same Heal order");
+}
+
 static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
+    healingRangeChecks(assets);
     swgb::Game game(assets); std::string error;
     check(game.init(0x5A17,64,&error,1,1),error.c_str());
     const auto medic=game.spawnObjectForTesting(1,939,1,10.5f,10.5f);
