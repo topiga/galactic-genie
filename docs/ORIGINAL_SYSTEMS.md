@@ -15,7 +15,7 @@ build and test on Vita.
 | Command cursors | `mcursors.shp` (`51000`), 19 frames | Verified and covered |
 | Gather points | Commands at `0x502580`/`0x5bcb30`; spawned-unit dispatch at `0x56e390` | Verified and covered |
 | Gates | State update at `0x558390`; placement at `0x60c100` | Verified and covered |
-| Shields and power | Coverage at `0x54bc40`, damage at `0x444820` and `0x55b240`, charge/drain at `0x54ed30` and `0x54ee70` | Original damage packets and shield ticks covered |
+| Shields and power | Coverage at `0x54bc40`, damage at `0x444820` and `0x55b240`, charge/drain at `0x54ed30` and `0x54ee70` | Coverage, charging and sprite selection checked for stationary and mobile generators, allied power, aircraft upgrades and sheltered passengers |
 | Garrison fire | Volley logic at `0x55be20`/`0x55c0c0` | Verified and covered |
 | Walls | Command executor at `0x5ba900`; preview at `0x5fc180` | Verified and covered |
 | Formations | Layout/update routines at `0x478e30`, `0x479760`, `0x47c280`, `0x47e780`, `0x480060` | Layout verified; automatic line/column switching remains open |
@@ -34,7 +34,7 @@ build and test on Vita.
 | Idle medic triage | Original visible-index scan at `0x5b4120` | 1,080 two-patient controls verify ownership priority, missing HP less distance, stable ties and skipping patients already assigned a medic. Native tests exercise the player commands and actual HP changes. |
 | Medic response to danger | Original idle medic controller at `0x5b43e0` | 552 human and computer decisions and 60 retreat probes cover combat distraction, enemy choice and withdrawal range. One visible hostile suspends computer triage until the next eligible scan. |
 | Evacuation and worker cargo | Original building update at `0x55530d`, exit search at `0x558810` and post-exit rally dispatch | Tests cover shelters at 20% HP, saved worker jobs, rally orders and enclosed exits. Workers can deliver cargo even when damage prevents entry. The stock turret and Fortress exceptions are covered. |
-| Guard orders | Actor sight at `0x419ee0` and troop target admission at `0x5b6e70` | Generic troop guards use the protected actor’s sight radius and owner index. The original query has 240 owned and allied controls. Field tests cover Stand Ground troopers guarding workers in every faction. |
+| Guard and Follow | Sight at `0x419ee0`, movement at `0x41dfa0` and `0x4210ac`, target picking at `0x619fb0` | Guard uses the protected unit’s sight and moves when their footprints separate by over 3.5 tiles. Follow accepts visible rivals and wildlife. The HUD controls exercise every faction. |
 | Passive recovery | Creatable update at `0x55a760` and rank lookup at `0x54b1d0` | All 1,204 stock character records have five paired HP and timer readings. The 141 Wookiee records were repeated after Self Regeneration. All 6,725 readings matched. Jedi Force charge and HP recovery also advance when movement ends. |
 | Boarding and nested transports | Task selector at `0x5f7a50`, capacity at `0x55c880` and unload at `0x552010` | Ordinary clicks and dedicated Garrison have 224 command trials across eight civilizations. Both sea and air transports count an Assault Mech and its passengers against capacity. Unloading the mech keeps its passengers aboard. |
 | Destruction on the owner's turn | Finished buildings and foundation object updates | A lethal hit leaves a building in the world until its owner's update. Native tests cover evacuation from the last Command Center, construction at zero or fractional HP, attack references, power and fog. |
@@ -93,7 +93,11 @@ the amount multiplier. The base civilizations recharge at a one-second
 interval. Shield drainage uses attribute 26 and first fires after the
 accumulated time exceeds one second. Both operations share the actor's
 accumulator. The original executable comparisons cover 480 damage packets
-and 320 charging and draining cases.
+and 320 charging and draining cases. A roster comparison checks 1,204
+civilization and character records inside and outside the generator field,
+with and without shielding attributes. A sheltered worker continues charging
+on its own turn. An active Gungan mobile generator uses graphic 10284 in the
+higher graphics setting and 5033 in the lower setting.
 
 ## AI scripts
 
@@ -244,7 +248,10 @@ Guard follows a friendly object, acquires threats around that object, and
 returns to it after combat. Packet 20 snapshots half the follower's effective
 line of sight. Task 612 compares both object footprints at `0x41dfa0` and
 requests movement when their separation exceeds that distance. A waiting
-follower resumes when its leader moves away. Stop clears movement,
+follower updates its destination once the leader moves more than one tile on
+either axis. A visible leader can enter shelter without breaking the order.
+When the leader disappears into fog the follower releases the movement
+reference. Guard resumes a 2.5-tile approach beyond a 3.5-tile separation. Stop clears movement,
 combat, work, garrison approach, patrol, guard, follow, and pending fire.
 Explicit replacement orders clear patrol/guard/follow; automatic stance
 attacks do not.
