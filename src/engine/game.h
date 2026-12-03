@@ -1618,6 +1618,7 @@ private:
     float attackRange(const Object &source, const Object &target) const;
     float attackDamage(const Object &source, const Object &target,float strength=1.f) const;
     float combatElevationMultiplier(const Object &source,const Object &target) const;
+    bool directDamageRoll(const Object &source);
     bool directMeleeConnects(const Object &source);
     int modifiedAttackAmount(
         const Object &source,

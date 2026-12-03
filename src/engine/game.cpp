@@ -6021,15 +6021,20 @@ int Game::modifiedArmourAmount(const Object &target,
     return (int)std::lround(amount);
 }
 
+// 444795 rolls once even for a guaranteed hit. A ranged attack that reaches
+// its victim skips the percentage threshold but still requires positive accuracy.
+bool Game::directDamageRoll(const Object &source) {
+    const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
+    const auto &unit=*source.unit;
+    const int accuracy=int(modifiedUnitAttribute(source,11,unit.accuracyPercent));
+    return accuracy>0 && (roll<=accuracy || modifiedUnitAttribute(source,16,unit.projectileUnitId)>=0);
+}
+
 bool Game::directMeleeConnects(const Object &source) {
     const auto &unit=*source.unit;
     // Splash, secondary projectiles and the self-destruct attack use other release callbacks.
     if (unit.blastWidth>0 || unit.secondaryProjectileUnit>=0 || unit.id==1239) return true;
-    // 444790 rolls even on a guaranteed hit. With no projectile the roll
-    // must pass the attacker's accuracy before the damage callback runs.
-    const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
-    const int accuracy=int(modifiedUnitAttribute(source,11,unit.accuracyPercent));
-    return accuracy>0 && roll<=accuracy;
+    return directDamageRoll(source);
 }
 
 float Game::combatElevationMultiplier(const Object &source,const Object &target) const {
@@ -14626,16 +14631,22 @@ bool Game::updateProjectile(size_t index,float dt) {
                 // Action 8 calls the shooter's damage callback on contact.
                 // Once the shooter dies, action 8 dispatches through the bolt itself.
                 const Object *source=landed.usesProjectileAttack ? nullptr : findObject(landed.sourceId);
-                if (source && source->active && source->hitPoints>0.f) {
-                    impactDamage=attackDamage(*source,*target,strength);
-                } else {
-                    Object bolt;
+                Object bolt;
+                if (!source || !source->active || source->hitPoints<=0.f) {
                     bolt.unit=landed.unit;
                     bolt.player=landed.player;
                     bolt.x=landed.x;
                     bolt.y=landed.y;
-                    impactDamage=attackDamage(bolt,*target,strength);
+                    source=&bolt;
                 }
+                bool admitted=true;
+                if (source->unit->blastWidth<=0) admitted=directDamageRoll(*source);
+                else if (source->unit->type>=dat::UT_Creatable && source->unit->maxRange<.99f) {
+                    // 55c2b0 also tries a separate direct packet for short-range blast weapons.
+                    const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
+                    admitted=roll<=modifiedUnitAttribute(*source,11,source->unit->accuracyPercent);
+                }
+                impactDamage=admitted ? attackDamage(*source,*target,strength) : 0.f;
             }
             damageObject(*target,impactDamage,landed.sourceId);
         }

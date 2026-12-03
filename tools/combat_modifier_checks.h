@@ -152,6 +152,19 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         check(!duel.objectRegisteredForTesting(4) && !duel.projectileCountForTesting(),
                               "An empty Command Center creates neither a sight actor nor a projectile");
                     }
+                    {
+                        check(duel.initScenario(scene,&error),error.c_str());
+                        auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        const auto saved=turret.accuracyPercent;
+                        turret.accuracyPercent=100;
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        turret.accuracyPercent=0;
+                        for (int tick=0;tick<80 && duel.projectileCountForTesting();++tick)
+                            duel.update(.075f,{});
+                        turret.accuracyPercent=saved;
+                        check(!duel.projectileCountForTesting() && duel.objectHitPoints(3)==40,
+                              "A bolt reaches the worker, but zero attacker accuracy rejects its impact packet");
+                    }
                     for (bool killShooter : {false,true}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
