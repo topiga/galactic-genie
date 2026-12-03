@@ -15657,6 +15657,34 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
     const bool visible=target && combatTargetVisible(source,*target);
+    if (visible && target->garrisonedInId >= 0 && !source.attackAutomatic &&
+        source.player > 0 && players_[size_t(source.player - 1)].human && source.unit->speed > 0) {
+        // 401d86 releases the occupied target and installs a coordinate child.
+        // 551546 has already moved the passenger to the host's center.
+        const std::array<float,2> goal{target->x,target->y};
+        const float range=std::max(.01f,modifiedUnitAttribute(source,12,source.unit->maxRange));
+        finishAttack(source,false);
+        source.volleyFired=0;
+        source.moveGoalActive=false;
+        source.pointMovement.begin(goal[0],goal[1]);
+        const float reach=range+source.unit->collisionSize[0];
+        const float dx=goal[0]-source.x,dy=goal[1]-source.y;
+        const float distance=std::hypot(dx,dy);
+        if (distance<=reach) {
+            source.pointMovement.complete();
+            return;
+        }
+        // Try the closest point at the child's allowed range. A blocked endpoint
+        // uses the ordinary tile search toward the occupied destination.
+        const float travel=(distance-reach)/distance;
+        const float x=source.x+dx*travel,y=source.y+dy*travel;
+        const bool endpointOpen=staticPassableAt(source,x,y);
+        source.moveAnchorX=endpointOpen ? x : goal[0];
+        source.moveAnchorY=endpointOpen ? y : goal[1];
+        source.moveGoalActive=issueMove(source,source.moveAnchorX,source.moveAnchorY);
+        if (!source.moveGoalActive) source.pointMovement.cancel();
+        return;
+    }
     const bool outsideVolley=visible && source.attackAutomatic && usesStandingVolleySprite(*source.unit) &&
         objectEdgeDistance(source,*target)>attackRange(source,*target);
     if(target && (!visible || outsideVolley)) {
