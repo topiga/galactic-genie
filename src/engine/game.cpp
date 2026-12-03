@@ -22151,11 +22151,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if ((pursuedAnimal || o.resourcePreparationState==kCarcassRegionApproach ||
              isGatherTravelPhase(o.resourcePreparationState) || o.resourcePreparationState==Object::LostTargetMove) &&
             o.pathCreatedAt==gameTime_) return false;
+        const bool livestockAttackWalk=attackPursuit && pursuedAnimal && pursuedAnimal->unit->cls==1;
         const bool gatherWalk=o.state==State::Walk &&
-            (o.resourcePreparationState==kFellingDirectApproach || o.resourcePreparationState==kFellingCornerApproach ||
+            (livestockAttackWalk || o.resourcePreparationState==kFellingDirectApproach ||
+             o.resourcePreparationState==kFellingCornerApproach ||
              o.resourcePreparationState==kFellingLocalApproach ||
              o.resourcePreparationState==kCarcassRegionApproach || o.resourcePreparationState==kGatherReturnApproach);
         const int walkingGraphic = (approachingFoundation || gatherWalk) ? objectGraphic(o,*o.unit) : -1;
+        const float walkingTime=o.animTime;
         const bool neutralPursuit=o.resourcePreparationState==kNeutralLivestockPursuit;
         const bool predatorPursuit=o.player==0 && o.unit->cls==5 && o.attackAutomatic &&
             o.attackChildReference && o.state==State::Walk;
@@ -22199,8 +22202,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (standing!=walking) resetObjectGraphicAnimation(o,standing);
             }
         }
-        if (gatherWalk && o.state==State::Idle && !o.path.empty() && o.pathIndex==o.path.size())
+        if (gatherWalk && o.state==State::Idle && !o.path.empty() && o.pathIndex==o.path.size()) {
             o.retainedGatherGraphic=walkingGraphic;
+            // Action 9 keeps the walk sprite and its frame until it consumes the movement result.
+            if (livestockAttackWalk) o.animTime=walkingTime;
+        }
         if (pursuedAnimal && pursuedAnimal->unit->cls==4) {
             if (objectEdgeDistance(o,*pursuedAnimal)<=o.pathGoalClearance) {
                 if (const auto *hunter=gathererUnit(o)) enterHuntFiringState(o,*hunter,*pursuedAnimal);

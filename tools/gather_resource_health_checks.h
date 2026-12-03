@@ -1015,6 +1015,27 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectHitPoints(prey)==0.f && std::abs(game.objectPosition(hunter)[1]-16.7f)<.0001f,
               "The contact keeps the hunter in its attack until the strike lands");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,83,1,16.f,17.8f);
+        const auto prey=game.spawnObjectForTesting(1,833,1,16.f,16.f);
+        check(game.issueGatherForTesting(hunter,prey),"Start the melee approach to an owned Bantha");
+        game.update(.075f,{});
+        game.update(.075f,{});
+        check(game.restoreMovementRouteForTesting(hunter,16.f,16.f,{{16.f,16.55f}},prey,0.f) &&
+              game.moveObjectForTesting(prey,16.f,15.78f),"The Bantha moves away from the child’s stored endpoint");
+        for (int tick=0;tick<20;++tick) game.update(.075f,{});
+        const float animation=game.objectAnimationForTesting(hunter)[0];
+        game.update(.075f,{});
+        const auto arrival=game.objectPosition(hunter);
+        check(std::abs(arrival[1]-16.55f)<.0001f && game.objectHitPoints(prey)==7.f &&
+              game.objectGraphicForTesting(hunter)==7060 &&
+              std::abs(game.objectAnimationForTesting(hunter)[0]-animation-.075f)<.0001f,
+              "The worker reaches the stored endpoint and keeps its walking frame through child completion");
+        game.update(.075f,{});
+        check(game.objectPosition(hunter)==arrival && game.objectGraphicForTesting(hunter)==7035,
+              "The following attack update switches from walking to the strike sprite");
+    }
     check(game.initScenario(scenario,&error),error.c_str());
     const auto shepherd=game.spawnObjectForTesting(1,293,1,21.f,16.55f);
     const auto bantha=game.spawnObjectForTesting(1,833,1,21.f,16.f);
