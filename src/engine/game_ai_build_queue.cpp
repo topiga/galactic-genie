@@ -96,9 +96,9 @@ uint32_t Game::nearestAiBuilder(int player,float x,float y) {
             const auto *role=worker->jobUnit?worker->jobUnit:worker->unit;
             candidate.prototype=role->id;
             candidate.carriedAmount=worker->carriedAmount;
-            // shortcut: Native action eligibility supplies the actor-AI callback;
-            // the original +7c->+28 order code is not represented. Do not invent
-            // a700-series order code from a600-series task identifier.
+            // Stock 55f650 assigns controller order 717 while approaching a shelter.
+            candidate.controllerType=worker->garrisonTargetId?717:0;
+            // Builder and repair eligibility still uses the native task references.
             candidate.hasController=!worker->hidden && worker->garrisonedInId<0 &&
                 isWorker(*worker) && !worker->constructionTargetId && !worker->repairTargetId;
         }
