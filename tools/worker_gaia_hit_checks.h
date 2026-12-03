@@ -1,6 +1,62 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+static void huntedAnimalCarcassChecks(swgb::Assets &assets) {
+    for (int prototype : {822,1249,1364,1365}) for (bool soldier : {false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=1;
+        for (int p=0; p<2; ++p) {
+            scene.players[p].active=scene.players[p].human=true;
+            scene.civilizations[p]=scene.players[p].civilization=1;
+        }
+        swgb::Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto animal=game.spawnObjectForTesting(0,prototype,0,20,20);
+        const auto killer=game.spawnObjectForTesting(1,soldier ? 448 : 83,1,18,20);
+        game.setAttackModeForTesting(killer,3);
+        const auto owned=game.spawnObjectForTesting(0,prototype,2,29,25);
+        game.update(.075f,{});
+        check(game.damageObjectForTesting(owned,2000,killer) && game.objectPlayer(owned)==2,
+              "A player-owned hunted animal keeps its owner at impact");
+        const float initialFood=game.objectResourceAmount(animal);
+        check(initialFood>0 && game.damageObjectForTesting(animal,2000,killer),"Apply a lethal hit to stocked wild game");
+        const float food=soldier ? 0.f : initialFood;
+        check(game.objectActive(animal) && game.objectHitPoints(animal)==0 &&
+              game.resourceDeathStateForTesting(animal)==2 && game.objectResourceAmount(animal)==food,
+              "The animal keeps its ID and the hunter preserves the meat at impact");
+        game.update(.075f,{});
+        check(game.resourceDeathStateForTesting(animal)==4 && game.objectResourceAmount(animal)==food,
+              "The first owner update starts the death animation on the original animal");
+        int tick=1;
+        while (tick<50 && game.resourceDeathStateForTesting(animal)==4) {
+            check(game.objectResourceAmount(animal)==food,"Meat stays fresh while the death animation plays");
+            game.update(.075f,{});
+            ++tick;
+        }
+        check(game.resourceDeathStateForTesting(animal)==5 && (prototype!=1249 || tick==20),
+              "The same animal reaches its final death frame before decay or retirement");
+        game.update(.075f,{});
+        if (soldier) {
+            check(!game.objectActive(animal) && game.resourceDeathStateForTesting(animal)==7,
+                  "Spoiled game retires on the following owner update");
+        } else {
+            const float decay=assets.dat().civs[0].units[prototype].resourceDecay;
+            check(game.objectActive(animal) && std::abs(game.objectResourceAmount(animal)-(food-.075f*decay))<.0001f,
+                  "Food decays on the original ID after the animation");
+            check(game.issueGatherForTesting(killer,animal),"Send the hunter back to the same animal");
+            for (int i=0; i<150 && game.workerCargoForTesting(killer)==0; ++i) game.update(.075f,{});
+            check(game.workerCargoForTesting(killer)>0 && game.aiGatherTargetForTesting(killer)==animal,
+                  "The hunter takes food from the original animal ID");
+        }
+    }
+    std::puts("PASS: original hunted animal IDs, death animations, spoilage, decay and food collection");
+}
+
 static void workerGaiaHitChecks(swgb::Assets &assets) {
+    huntedAnimalCarcassChecks(assets);
     enum Job { idle, carbon, repair, hunt };
     struct Raid { int unit, owner; Job job; bool combat; };
     const Raid raids[]={

@@ -14801,7 +14801,7 @@ void Game::requestWorkerHelp(Object &worker,Object &attacker) {
 
 void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket) {
     if (!object.active) return;
-    const bool foodAnimal = object.unit->cls == 1 || object.unit->cls == 4;
+    const bool foodAnimal = object.unit->cls==1 || isHuntPrey(*object.unit);
     if (foodAnimal && object.resourceDeathState && object.hitPoints <= 0.f) return;
     if (object.annexParentId) {
         const Object &receiver=damageReceiver(object);
@@ -14835,7 +14835,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         object.hitPoints = 0.f;
         // 55d3d0 discards animal resources on a lethal hit from a non-worker.
         if (mobile && attacker && attacker->unit->cls!=58 &&
-            (foodAnimal || object.unit->cls==5 || object.unit->cls==60))
+            (foodAnimal || object.unit->cls==5))
             object.resourceAmount=0.f;
     }
     // 55b240 enforces one HP of loss after the underlying shield and health update.
@@ -14860,8 +14860,8 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         }
         if (foodAnimal && object.unit->type == dat::UT_Creatable &&
             object.resourceType == 0 && !object.unit->undeadMode && object.garrisonedInId < 0) {
-            // 55b470 transfers the same dying animal to Gaia at impact.
-            if (object.player != 0) transferObjectPrototype(object, 0);
+            // 55b470 transfers class 1 livestock to Gaia. Hunted animals keep their owner and ID.
+            if (object.unit->cls==1 && object.player!=0) transferObjectPrototype(object, 0);
             wakeObject(object);
             object.resourceDeathState = 2;
             ++unitsKilled_;
@@ -22226,7 +22226,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
         }
-        if (o.resourceDeathState && (((o.unit->cls == 1 || o.unit->cls == 4) && o.unit->type == dat::UT_Creatable) ||
+        if (o.resourceDeathState && (((o.unit->cls==1 || isHuntPrey(*o.unit)) && o.unit->type==dat::UT_Creatable) ||
             (o.felled && o.unit->type == dat::UT_DeadFish))) {
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
             if (o.resourceDeathState == 2) {
