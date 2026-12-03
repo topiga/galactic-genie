@@ -6463,6 +6463,11 @@ void Game::screenToWorld(float screenX, float screenY, int screenW, int screenH,
     }
 }
 
+// Both small and large live game use the hunter's action 9 child (56a5e0).
+static bool isHuntPrey(const dat::Unit &unit) {
+    return unit.cls==4 || unit.cls==60;
+}
+
 bool Game::isLiveAnimal(const Object &object) const {
     return object.active && object.unit && object.carcassClass < 0 &&
            object.unit->type >= dat::UT_Combatant && object.unit->speed > 0 &&
@@ -10330,7 +10335,7 @@ void Game::updateGathering(Object &worker, float dt) {
     worker.lastGatherY = resource->y;
     const bool slaughteredLivestock = resource->unit->cls == 1 && resource->resourceDeathState >= 2 &&
         resource->hitPoints <= 0.f;
-    if (resource->unit->cls==4 && resource->resourceDeathState>=2 && worker.resourcePreparationState==12) {
+    if (isHuntPrey(*resource->unit) && resource->resourceDeathState>=2 && worker.resourcePreparationState==12) {
         finishAttackChild();
         return;
     }
@@ -10355,7 +10360,7 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.retainedRegionGoals.clear();
         worker.resourcePreparationState=4;
     }
-    if (task && task->actionType==110 && resource->unit->cls==4 && isLiveAnimal(*resource) &&
+    if (task && task->actionType==110 && isHuntPrey(*resource->unit) && isLiveAnimal(*resource) &&
         gatherer->projectileUnitId>=0 && role.unit.maxRange>0.f) {
         updateRangedHunt(worker,role,*resource);
         return;
@@ -10470,7 +10475,7 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     if (!inRange) {
         const bool livestockCarcass = slaughteredLivestock || resource->carcassClass == 1 ||
-            (resource->unit->cls==4 && resource->resourceDeathState>=2);
+            (isHuntPrey(*resource->unit) && resource->resourceDeathState>=2);
         if (livestockCarcass && worker.resourcePreparationState == kPostFellingMovePending)
             worker.resourcePreparationState = 4;
         else if (!ownedLivestock && !(livestockCarcass && worker.resourcePreparationState == 4))
@@ -22572,7 +22577,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             (attackPursuit || o.resourcePreparationState==4 || o.resourcePreparationState==kLivestockRepathPending) &&
             o.gatherTargetId && o.pathGoalId==o.gatherTargetId ? findObject(o.gatherTargetId) : nullptr;
         if (pursuedAnimal) {
-            const bool hunted=attackPursuit && pursuedAnimal->unit->cls==4;
+            const bool hunted=attackPursuit && isHuntPrey(*pursuedAnimal->unit);
             const bool herded=pursuedAnimal->unit->cls==1 && pursuedAnimal->player==o.player;
             if ((!hunted && !herded) || !isLiveAnimal(*pursuedAnimal)) pursuedAnimal=nullptr;
         }
@@ -22635,7 +22640,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // Action 9 keeps the walk sprite and its frame until it consumes the movement result.
             if (livestockAttackWalk) o.animTime=walkingTime;
         }
-        if (pursuedAnimal && pursuedAnimal->unit->cls==4) {
+        if (pursuedAnimal && isHuntPrey(*pursuedAnimal->unit)) {
             if (objectEdgeDistance(o,*pursuedAnimal)<=o.pathGoalClearance) {
                 if (const auto *hunter=gathererUnit(o)) enterHuntFiringState(o,*hunter,*pursuedAnimal);
             } else if (std::abs(o.targetX-pursuedAnimal->x)>.5f || std::abs(o.targetY-pursuedAnimal->y)>.5f) {

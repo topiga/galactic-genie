@@ -2,6 +2,36 @@
 #pragma once
 #include "critical_garrison_checks.h"
 #include "occupied_attack_target_checks.h"
+
+static void huntedAnimalWeaponChecks(swgb::Assets &assets) {
+    for (int prototype : {822,1249,1364,1365}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.playerSlotCount=1;
+        scene.nextUnitId=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.civilizations[0]=scene.players[0].civilization=1;
+        swgb::Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,83,1,16,15);
+        const auto prey=game.spawnObjectForTesting(0,prototype,0,22.2f,15);
+        const float initialHp=game.objectHitPoints(prey);
+        game.update(.025f,{});
+        check(game.issueGatherForTesting(hunter,prey),"Order the worker to hunt live game");
+        for (int i=0; i<300 && !game.projectilesLaunchedForTesting(); ++i) game.update(.025f,{});
+        check(game.firstProjectileUnitForTesting()==363 && game.objectHitPoints(prey)==initialHp,
+              "The hunter approaches and releases its stock bolt before the prey takes damage");
+        const auto from=game.objectPosition(hunter), to=game.objectPosition(prey);
+        check(std::hypot(to[0]-from[0],to[1]-from[1])>2.f && from[0]>16.f,
+              "Both small and big game admit the ranged attack after an approach");
+        for (int i=0; i<40 && game.objectHitPoints(prey)==initialHp; ++i) game.update(.025f,{});
+        check(game.objectHitPoints(prey)<initialHp,"The bolt reaches the hunted animal");
+    }
+    std::puts("PASS: ranged hunter approach and blaster impact for small game and all stock big-game prototypes");
+}
+
 static void workerScoutRaidChecks(swgb::Assets &assets) {
     enum Job { idle, approachingTree, constructing, repairing, sheltering };
     for (Job job : {idle, approachingTree, constructing, repairing, sheltering}) for (int tech : {-1,63,64}) {
@@ -192,6 +222,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
 
 [[gnu::noinline]] static void workerHitChecks(swgb::Assets &assets) {
     criticalGarrisonChecks(assets);
+    huntedAnimalWeaponChecks(assets);
     occupiedAttackTargetChecks(assets);
     workerScoutRaidChecks(assets);
     workerShelterApproachChecks(assets);
