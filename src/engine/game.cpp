@@ -14429,10 +14429,13 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.blockedTime = 0;
     source.state = State::Idle;
     source.wander = false;
-    // 4083d0 installs the target child during a new order. At contact that
-    // child has already completed and the normal parent entry handles it.
-    if (!automatic && usesExplicitPredatorPursuit(*source.unit) && objectEdgeDistance(source,target)>.01f)
-        startAttackPursuit(source,target);
+    // A distant order binds its movement child before the first actor update.
+    // Close orders keep the attack parent's ordinary melee reach.
+    if (!automatic && usesExplicitPredatorPursuit(*source.unit)) {
+        const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
+        const float reach=range<=.1f ? range+.5f : range;
+        if (objectEdgeDistance(source,target)>reach) startAttackPursuit(source,target);
+    }
 }
 
 float Game::automaticAcquisitionRadius(const Object &source) const {
