@@ -22,6 +22,7 @@ struct AiMilitaryAdmissionOperation {
     bool create=false;
     int32_t id=-1;
     int type=0,desired=0;
+    int32_t firstMember=-1;
 };
 struct AiMilitaryAdmissionPlan {
     std::vector<AiMilitaryAdmissionOperation> operations;
@@ -33,8 +34,9 @@ struct AiMilitaryAdmissionPlan {
 // Deleting a group releases membership only: original5acee0 sends no Stop command.
 inline std::optional<AiMilitaryAdmissionPlan> planAiMilitaryAdmission(
         std::vector<AiMilitaryAdmissionGroup> groups,const AiMilitaryAdmissionSettings &settings,
-        int32_t nextId,uint32_t randomState) {
-    if(settings.soldiers<0 || settings.bombers<0 || settings.exploreMinimum<=0 || settings.exploreMaximumGroups<0 ||
+        int32_t nextId,uint32_t randomState,
+        const std::vector<int32_t> &freeTransports={},int escorts=0) {
+    if(escorts<0 || escorts==std::numeric_limits<int>::max() || settings.soldiers<0 || settings.bombers<0 || settings.exploreMinimum<=0 || settings.exploreMaximumGroups<0 ||
        settings.attackMinimum<=0 || settings.attackMaximum<0 || settings.attackMaximumGroups<0 ||
        settings.attackRandomness<0 || settings.attackRandomness==std::numeric_limits<int>::max() || nextId<0)
         return std::nullopt;
@@ -57,13 +59,15 @@ inline std::optional<AiMilitaryAdmissionPlan> planAiMilitaryAdmission(
     const int64_t remaining=int64_t(settings.soldiers)+settings.bombers-int64_t(wantedExplore)*settings.exploreMinimum;
     const int wantedAttack=remaining>0?int(std::min<int64_t>(settings.attackMaximumGroups,
         (remaining+settings.attackMinimum-1)/settings.attackMinimum)):0;
-    const auto create=[&](int type,int desired)->bool {
+    const auto create=[&](int type,int desired,int32_t firstMember=-1)->bool {
         if(plan.nextId==std::numeric_limits<int32_t>::max())return false;
         const int32_t id=plan.nextId++;
-        plan.operations.push_back({true,id,type,desired});
-        groups.push_back({id,type,1,0,32});
+        plan.operations.push_back({true,id,type,desired,firstMember});
+        groups.push_back({id,type,firstMember<0?1:0,firstMember<0?0:1,32});
         return true;
     };
+    if(settings.air)for(int32_t transport:freeTransports)
+        if(!create(110,1+escorts,transport))return std::nullopt;
     for(int n=count(exploreType);n<wantedExplore;++n)
         if(!create(exploreType,settings.exploreMinimum))return std::nullopt;
     while(count(exploreType)>wantedExplore) {

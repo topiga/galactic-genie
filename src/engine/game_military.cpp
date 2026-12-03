@@ -144,23 +144,37 @@ void Game::reconcileAiMilitaryGroups(int player,bool air) {
         state.strategicNumbers.at(43),state.strategicNumbers.at(42),
         state.strategicNumbers.at(minimum),state.strategicNumbers.at(maximum),
         state.strategicNumbers.at(groups),state.strategicNumbers.at(98)};
+    std::vector<int32_t> freeTransports;
     if(air) {
         settings.air=true;settings.soldiers=0;
         // 59fa80 keeps bombers separate from aircraft available for exploration.
         for(const auto &actor:objects_) {
             if(!actor.active || actor.player!=player || !actor.unit || (actor.unit->trait&2))continue;
             const int cls=actor.unit->cls;
-            if(cls==43)++settings.bombers;
+            if(cls==59) {
+                const int32_t id=int32_t(actor.spawnId);
+                const bool assigned=std::any_of(state.militaryGroups.begin(),state.militaryGroups.end(),[&](const auto &group) {
+                    return std::find(group.members.begin(),group.members.end(),id)!=group.members.end();
+                });
+                if(!assigned)freeTransports.push_back(id);
+            } else if(cls==43)++settings.bombers;
             else if(cls==48 || cls==62 || cls==63 || cls==64)++settings.soldiers;
         }
     }
     // The separate original type112 source registry is still unrepresented.
-    const auto plan=planAiMilitaryAdmission(std::move(existing),settings,state.nextMilitaryGroup,legacyRandomState_);
+    const auto plan=planAiMilitaryAdmission(std::move(existing),settings,state.nextMilitaryGroup,legacyRandomState_,
+        freeTransports,air?state.strategicNumbers.at(66):0);
     if(!plan)return;
     for(const auto &operation:plan->operations) {
         if(operation.create) {
             AiMilitaryGatherGroup group{operation.id,1,operation.desired,{}};
             group.type=operation.type;
+            if(operation.firstMember>=0) {
+                const auto *actor=findObject(uint32_t(operation.firstMember));
+                group.members.push_back(operation.firstMember);
+                group.state=0;group.destination={actor->x,actor->y,actor->heightAboveGround};
+                group.lastMemberAdded=uint32_t(std::llround(gameTime_*1000.0));
+            }
             state.militaryGroups.push_back(std::move(group));
         } else {
             // Original5acee0 releases the registry entry without stopping members.

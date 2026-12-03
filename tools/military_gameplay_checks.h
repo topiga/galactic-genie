@@ -45,6 +45,24 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
         wing.runAiMilitaryPhaseForTesting(2,12);
         check(scoutWing->initialized,"Air planning issues the first exploration order");
     }
+    {
+        Game transport(assets);check(transport.initScenario(scenario,&error),error.c_str());
+        const auto &units=assets.dat().civs.at(1).units;
+        const auto master=std::find_if(units.begin(),units.end(),[](const auto &u){return u.cls==59 && !(u.trait&2);});
+        check(master!=units.end(),"Find an air transport in Clone Campaigns");
+        const auto carrier=transport.spawnObjectForTesting(1,master->id,2,20,20);
+        check(carrier && transport.loadAiSourceForTesting(2,"transport-group",R"(
+(defrule (true) => (set-strategic-number sn-desired-number-transport-escorts 2) (disable-self)))",{},&error),
+              "Register a transport with a two-escort request");
+        transport.update(0,{});
+        for(int pass=0;pass<2;++pass)transport.runAiMilitaryPhaseForTesting(2,1);
+        const auto &groups=transport.militaryGroupsForTesting(2);
+        const auto team=std::find_if(groups.begin(),groups.end(),[](const auto &g){return g.type==110;});
+        check(team!=groups.end() && team->members==std::vector<int32_t>{int32_t(carrier)} && team->desiredCount==3 &&
+              team->destination==std::array<float,3>{20,20,transport.objectHeightForTesting(carrier)} &&
+              std::count_if(groups.begin(),groups.end(),[](const auto &g){return g.type==110;})==1,
+              "An unassigned transport starts one group at its position and reserves itself plus its escorts");
+    }
     for(int count:{1,2}) {
         Game explorer(assets);check(explorer.initScenario(scenario,&error),error.c_str());
         const auto home=explorer.spawnObjectForTesting(1,109,2,30,30);
