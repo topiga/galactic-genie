@@ -10754,7 +10754,11 @@ bool Game::findProductionExit(
     candidate.player=building.player;
     candidate.x=building.x;
     candidate.y=building.y;
+    const auto &extent=building.unit->collisionSize;
     const auto canPlace=[&](float originalX,float originalY) {
+        // A newborn cannot use the movement exception for leaving an overlap.
+        if (std::abs(originalX-(mapSize_-building.y))<extent[1]+unit.collisionSize[1] &&
+            std::abs(originalY-building.x)<extent[0]+unit.collisionSize[0]) return false;
         return positionPassable(candidate,originalY,mapSize_-originalX,true);
     };
     const auto registered=[&](const Object &object,int tileX,int tileY) {
@@ -10776,7 +10780,6 @@ bool Game::findProductionExit(
     std::optional<std::array<float,2>> rally;
     if (building.rallyActive && building.rallyTargetId!=building.spawnId)
         rally=std::array<float,2>{mapSize_-building.rallyY,building.rallyX};
-    const auto &extent=building.unit->collisionSize;
     const auto slot=productionExit({mapSize_-building.y,building.x},{extent[1],extent[0]},
         {unit.collisionSize[1],unit.collisionSize[0]},rally,canPlace,hasWall,occupancy);
     if (!slot) return false;

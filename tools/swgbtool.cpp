@@ -3856,6 +3856,18 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
         g.lookAtObject(center);
         shot(g,"_production_exits");
 
+        Game cornerGame(assets);
+        if (!cornerGame.initScenario(scenario,&err)) { fprintf(stderr,"%s\n",err.c_str()); return 1; }
+        const auto cornerCenter=cornerGame.spawnObjectForTesting(1,109,1,20.f,20.f);
+        cornerGame.spawnObjectForTesting(1,83,1,22.5f,22.5f);
+        const auto lastBlocker=cornerGame.spawnObjectForTesting(1,83,1,22.f,22.5f);
+        cornerGame.queueUnitForTesting(cornerCenter,83);
+        for (int tick=0;tick<30 && !cornerGame.objectActive(lastBlocker+1);++tick)
+            cornerGame.update(.075f,{});
+        report("production-corner-footprint",
+            cornerGame.objectActive(lastBlocker+1) && cornerGame.objectPosition(lastBlocker+1)==Point{22.5f,22.f},
+            "two occupied exterior slots leave the next worker outside the Command Center corner");
+
         const auto corner=productionExit({47,13},{2,2},{.2f,.2f},std::nullopt,
             [](float,float){return true;},[](int x,int y){return (x==44 && y==14) || (x==45 && y==15);},
             [](int,int){return 0u;});
