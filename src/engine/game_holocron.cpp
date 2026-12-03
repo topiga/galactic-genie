@@ -42,19 +42,27 @@ bool Game::changeHolocronUnit(Object &source,int unitId) {
     return true;
 }
 
-bool Game::canPickUpHolocron(const Object &source,const Object &target) const {
+const dat::Task *Game::holocronTask(const Object &source,const Object &target) const {
     if (!source.active || source.hidden || source.garrisonedInId>=0 ||
-        !target.active || target.hidden || target.resourceDeathState>=7 || target.unit->cls!=28)
-        return false;
+        !target.active || target.hidden || target.resourceDeathState>=7) return nullptr;
+    const bool pickup=target.unit->cls==28;
+    if (!pickup && target.unit->id!=104) return nullptr;
     const int id=source.unit->id;
-    const int carrier=holocronCarrierUnitId(id);
-    if (!findUnit(civilizationForPlayer(source.player),carrier) ||
-        size_t(id)>=assets_.dat().unitHeaders.size()) return false;
+    const int next=pickup ? holocronCarrierUnitId(id) : holocronUnladenUnitId(id);
+    if (!findUnit(civilizationForPlayer(source.player),next) || size_t(id)>=assets_.dat().unitHeaders.size()) return nullptr;
     const auto &tasks=assets_.dat().unitHeaders[size_t(id)].tasks;
-    return std::any_of(tasks.begin(),tasks.end(),[&](const dat::Task &task) {
-        return task.actionType==132 && (task.unitId<0 || task.unitId==target.unit->id) &&
-               (task.classId<0 || task.classId==target.unit->cls);
-    });
+    for (const auto &task:tasks)
+        if (task.actionType==(pickup ? 132 : 136) && (task.unitId<0 || task.unitId==target.unit->id) &&
+            (task.classId<0 || task.classId==target.unit->cls)) return &task;
+    return nullptr;
+}
+
+const dat::Task *Game::holocronOrderTask(const Object &source,const Object &target) const {
+    if (target.unit->id==104 && target.player>0) {
+        if (source.player==target.player && target.underConstruction) return nullptr;
+        if (!isFriendlyPlayer(source.player,target.player) || !isFriendlyPlayer(target.player,source.player)) return nullptr;
+    }
+    return holocronTask(source,target);
 }
 
 void Game::beginHolocronApproach(Object &source,const Object &target,float range) {
@@ -64,20 +72,21 @@ void Game::beginHolocronApproach(Object &source,const Object &target,float range
     setTaskReference(source.tacticalMovement.targetId,target.spawnId);
 }
 
-bool Game::issueHolocronPickup(Object &source,Object &target) {
-    if (!canPickUpHolocron(source,target)) return false;
+bool Game::issueHolocronOrder(Object &source,Object &target) {
+    const auto *task=holocronOrderTask(source,target);
+    if (!task) return false;
     stopUnit(source);
     setTaskReference(source.holocronTargetId,target.spawnId);
-    // 56ea30 installs the same target-bound move child as 4082c0. Action 132 has zero work range.
-    beginHolocronApproach(source,target,0.f);
+    beginHolocronApproach(source,target,task->workRange);
     return true;
 }
 
-void Game::updateHolocronAction(Object &source,float dt,uint8_t childState) {
+bool Game::updateHolocronAction(Object &source,float dt,uint8_t childState) {
     Object *target=findObject(source.holocronTargetId);
-    if (!target || !canPickUpHolocron(source,*target)) {
+    const auto *task=target ? holocronTask(source,*target) : nullptr;
+    if (!task) {
         stopUnit(source);
-        return;
+        return false;
     }
     using Phase=Object::HolocronPhase;
     switch (source.holocronPhase) {
@@ -91,10 +100,11 @@ void Game::updateHolocronAction(Object &source,float dt,uint8_t childState) {
     case Phase::Retry: {
         const double remaining=double(source.holocronRetry)+dt;
         source.holocronRetry=float(remaining);
-        if (remaining>0.) beginHolocronApproach(source,*target,0.f);
+        if (remaining>0.) beginHolocronApproach(source,*target,task->workRange);
         break;
     }
     case Phase::Ready: {
+        if (task->actionType==136) return !target->underConstruction && target->resourceDeathState==0;
         stopUnit(source);
         // Original virtual e0 retires it immediately without a death sprite or kill credit.
         target->dyingSoundPlayed=true;
@@ -103,5 +113,24 @@ void Game::updateHolocronAction(Object &source,float dt,uint8_t childState) {
         break;
     }
     }
+    return false;
+}
+
+void Game::finishHolocronReturn(size_t carrierIndex) {
+    // 56dcba creates a Gaia object, boards it, then switches the same carrier back to its unladen master.
+    const auto templeId=objects_[carrierIndex].holocronTargetId;
+    const Object *host=findObject(templeId);
+    const bool space=garrisonedCount(*host)<host->unit->garrisonCapacity;
+    const auto &source=objects_[carrierIndex];
+    // 551410 checks capacity after creation. A full temple leaves the new holocron on the ground.
+    if (!spawnGaiaHolocron(source.x,source.y,source.heightAboveGround,space ? int32_t(templeId) : -1)) return;
+    if (space) {
+        Object &temple=*findObject(templeId);
+        recordStoredHolocron(temple,1);
+        temple.criticalGarrisonCleared=false;
+    }
+    Object &carrier=objects_[carrierIndex];
+    stopUnit(carrier);
+    changeHolocronUnit(carrier,holocronUnladenUnitId(carrier.unit->id));
 }
 } // namespace swgb

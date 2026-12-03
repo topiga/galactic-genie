@@ -54,6 +54,16 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
             rightClick(game,jedi,next);
             for (int i=0;i<110;++i) game.update(.1f,{});
             check(game.objectActive(next) && game.objectUnitId(jedi)==rank[1],"An existing carrier cannot pick up a second holocron");
+            const int hostOwner=rank[0]==ranks[civ-1][1][0] ? 2 : 1;
+            const auto temple=game.spawnObjectForTesting(hostOwner==1 ? civ : 1,104,hostOwner,22.5f,19.5f);
+            rightClick(game,jedi,temple);
+            for (int i=0;i<220 && game.objectUnitId(jedi)==rank[1];++i) game.update(.1f,{});
+            check(game.objectUnitId(jedi)==rank[0] && game.garrisonContainerForTesting(jedi)<0 &&
+                  game.objectTaskReferencesForTesting(temple)==0,"Returning the holocron releases its task and leaves the Jedi outside");
+            check(game.garrisonedCount(temple)==1 && game.resource(hostOwner,7)==1,
+                  "Returning to an owned or allied temple credits its owner");
+            game.update(1.f,{});
+            check(game.resource(hostOwner,100)>0,"The deposited holocron earns Nova in its new temple");
         }
     }
     scene.players[0].civilization=scene.civilizations[0]=1;
@@ -88,5 +98,45 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         check(!game.objectActive(relic) && game.objectUnitId(source)==hero[1],
               "Campaign pickups use the original carrier mapping even when it returns the same master");
     }
-    std::puts("PASS: stock Jedi and Sith holocron pickup across eight civilisations, Stop, competing orders and campaign units");
+    for (const int held : {9,10}) {
+        auto setup=scene;
+        swgb::ScenarioUnit temple;
+        temple.spawnId=12; temple.player=1; temple.unitId=104; temple.state=2;
+        temple.x=temple.y=20.5f;
+        setup.units={temple};
+        for (int i=0;i<held;++i) {
+            auto relic=temple;
+            relic.spawnId=30+i; relic.player=0; relic.unitId=285; relic.garrisonedInId=12;
+            setup.units.push_back(relic);
+        }
+        setup.nextUnitId=50;
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(setup,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto carrier=game.spawnObjectForTesting(1,36,1,16.5f,20.5f);
+        rightClick(game,carrier,temple.spawnId);
+        for (int i=0;i<150 && game.objectUnitId(carrier)==36;++i) game.update(.1f,{});
+        const auto newRelic=carrier+1;
+        check(game.objectUnitId(carrier)==44 && game.objectActive(newRelic) &&
+              game.objectPlayer(newRelic)==0 && game.objectUnitId(newRelic)==285,
+              "A carrier restores its normal form and creates a new Gaia holocron at the temple");
+        check(game.garrisonedCount(temple.spawnId)==10 && game.resource(1,7)==10 &&
+              game.garrisonContainerForTesting(newRelic)==(held==9 ? 12 : -1),
+              "A full temple leaves the returned holocron outside while a spare slot admits it");
+    }
+    for (const auto diplomacy : {std::array<int,2>{3,3},std::array<int,2>{0,3},std::array<int,2>{1,0}}) {
+        auto setup=scene;
+        setup.players[0].diplomacy[2]=diplomacy[0];
+        setup.players[1].diplomacy[1]=diplomacy[1];
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(setup,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto carrier=game.spawnObjectForTesting(1,36,1,15.5f,20.5f);
+        const auto temple=game.spawnObjectForTesting(1,104,2,20.5f,20.5f);
+        rightClick(game,carrier,temple);
+        for(int i=0;i<100;++i) game.update(.1f,{});
+        check(game.objectUnitId(carrier)==36 && game.garrisonedCount(temple)==0,
+              "Returning a holocron requires an owned or mutually allied player temple");
+    }
+    std::puts("PASS: stock Jedi and Sith holocron pickup and temple returns across eight civilizations, competing orders, full temples and campaign units");
 }

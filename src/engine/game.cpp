@@ -13197,10 +13197,10 @@ void Game::executeContextCommand(const ContextCommand &command) {
     }
     Object *friendly = live(command.friendly);
     if (friendly) {
-        if (friendly->unit->cls==28) {
+        if (friendly->unit->cls==28 || friendly->unit->id==104) {
             Object *acknowledgement=nullptr;
             for (Object *object:selected)
-                if (issueHolocronPickup(*object,*friendly) && !acknowledgement) acknowledgement=object;
+                if (issueHolocronOrder(*object,*friendly) && !acknowledgement) acknowledgement=object;
             if (acknowledgement) {
                 playUnitAcknowledgement(*acknowledgement,false);
                 flashCommandTarget(*friendly);
@@ -21865,6 +21865,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     };
     struct DeadCreation { const dat::Unit *unit; int owner; float x, y, amount, facing; };
     std::optional<DeadCreation> pendingDead;
+    bool returnHolocron=false;
     const auto retireResource=[&](Object &source) {
         const auto *dead=source.player==0 ? findUnit(0,source.unit->deadUnitId) : nullptr;
         const auto *graphic=dead ? assets_.dat().graphic(dead->standingGraphic[0]) : nullptr;
@@ -22196,7 +22197,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (const auto *target=findObject(o.holocronTargetId);target && target->active)
                     advanceTactical();
             }
-            updateHolocronAction(o,dt,childState);
+            returnHolocron=updateHolocronAction(o,dt,childState);
         } else if (tacticalAtStart && !wildlifeMove && advanceTactical()) {
             if (o.workInterruptedByThreat && !o.tacticalMovement.present) resumeInterruptedWork(o);
             return false;
@@ -22506,6 +22507,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         const auto before=std::array{objects_[index].x,objects_[index].y};
         const bool finalize = updateObject(index);
+        if (returnHolocron) {
+            finishHolocronReturn(index);
+            returnHolocron=false;
+        }
         updateProjectileContactBody(index);
         if (!auxiliary) {
             auto &o=objects_[index];
@@ -23394,11 +23399,11 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         bool healable=false;
         if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
             if (!(isTransport(*hovered) && canGarrison(*unit,*hovered)) && canHeal(*unit,*hovered)) { healable=true; break; }
-        bool holocronPickup=false;
-        if (hovered && hovered->unit->cls==28) for (const Object *unit:selectedObjectsInOrder(true))
-            if (canPickUpHolocron(*unit,*hovered)) {holocronPickup=true;break;}
+        bool holocronOrder=false;
+        if (hovered && (hovered->unit->cls==28 || hovered->unit->id==104)) for (const Object *unit:selectedObjectsInOrder(true))
+            if (holocronOrderTask(*unit,*hovered)) {holocronOrder=true;break;}
         cursorMode_ =
-            holocronPickup ? CursorMode::ContextWork :
+            holocronOrder ? CursorMode::ContextWork :
             convertible ? CursorMode::Convert :
             healable ? CursorMode::Heal :
             garrisonable ? CursorMode::Garrison

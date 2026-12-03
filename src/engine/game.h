@@ -1767,10 +1767,12 @@ private:
     void flushHolocronDeathDrops();
     void dropCarriedHolocron(Object &source);
     bool changeHolocronUnit(Object &source,int unitId);
-    bool canPickUpHolocron(const Object &source,const Object &target) const;
+    const dat::Task *holocronTask(const Object &source,const Object &target) const;
+    const dat::Task *holocronOrderTask(const Object &source,const Object &target) const;
     void beginHolocronApproach(Object &source,const Object &target,float range);
-    bool issueHolocronPickup(Object &source,Object &target);
-    void updateHolocronAction(Object &source,float dt,uint8_t childState);
+    bool issueHolocronOrder(Object &source,Object &target);
+    void finishHolocronReturn(size_t carrierIndex);
+    bool updateHolocronAction(Object &source,float dt,uint8_t childState);
     int buildingCommandIcon(const Object &building, BuildingCommand command) const;
     std::string buildingCommandTitle(const Object &building, BuildingCommand command) const;
     std::string buildingCommandHelp(const Object &building, BuildingCommand command) const;
