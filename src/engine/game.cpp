@@ -9788,43 +9788,33 @@ bool Game::isFriendlyPlayer(
                0;
 }
 
-bool Game::isRepairableBy(
-    const Object &worker, const Object &target,
-    bool requireDamage) const {
-    if (!isWorker(worker) || !target.active ||
-        target.hidden || !target.unit ||
-        target.underConstruction ||
-        !isFriendlyPlayer(
-            worker.player, target.player) ||
-        (requireDamage &&
-         target.hitPoints >=
-             target.maxHitPoints - 0.001f))
+bool Game::isBiological(const Object &object) const {
+    if (!object.unit) return false;
+    const auto &unit = *object.unit;
+    // 54b9e0 resolves the standing sprite for workers and workboats, including captured units.
+    if (unit.cls == 58 || unit.cls == 14) {
+        if (const auto *graphic = assets_.dat().graphic(unit.standingGraphic[0]);
+            graphic && !graphic->name.empty()) {
+            const char suffix = graphic->name.back();
+            return suffix == '2' || suffix == '6' || suffix == '8';
+        }
+    }
+    return (unit.trait & 0x20) != 0;
+}
+
+bool Game::isRepairableBy(const Object &worker, const Object &target) const {
+    if (&worker == &target || worker.hidden || !isWorker(worker) ||
+        !target.active || target.hidden || target.garrisonedInId >= 0 || !target.unit ||
+        target.underConstruction || target.hitPoints >= target.maxHitPoints ||
+        target.unit->id == 50 || target.unit->cls == 42 ||
+        !isFriendlyPlayer(target.player, worker.player) || isBiological(target))
         return false;
-    if (target.unit->type == dat::UT_Building)
-        return true;
-    // Units: the repairer variant's repair tasks (action 106) list the
-    // mechanical classes it can fix (11-17 mechs/ships, 37-40 ...). The old
-    // check read action 3, which is garrison.
-    const dat::Unit *repairer = repairerUnit(worker);
-    if (!repairer || repairer->id < 0 ||
-        (size_t)repairer->id >= assets_.dat().unitHeaders.size())
-        return false;
-    for (const dat::Task &task :
-         assets_.dat().unitHeaders[(size_t)repairer->id].tasks)
-        if (task.actionType == 106 && task.classId >= 0 &&
-            task.classId == target.unit->cls)
-            return true;
-    // Trade Federation and Confederacy infantry masters are droids. They
-    // share class 52 with organic troops, so the unit master's civilization
-    // tag, not the owning player's civilization, distinguishes repair from
-    // healing (and remains correct after conversion).
-    if (target.unit->cls == 52 &&
-        (target.unit->civilization == 5 ||
-         target.unit->civilization == 8))
-        return true;
-    // Clone Campaigns classes missing from that list: assault mechs (53)
-    // and air transports (59) are mechanical too.
-    return target.unit->cls == 53 || target.unit->cls == 59;
+    const auto *role = repairerUnit(worker);
+    if (!role || role->id < 0 || size_t(role->id) >= assets_.dat().unitHeaders.size()) return false;
+    const auto &tasks = assets_.dat().unitHeaders[role->id].tasks;
+    return std::any_of(tasks.begin(), tasks.end(), [&](const dat::Task &task) {
+        return task.actionType == 106 && (task.classId <= 0 || task.classId == target.unit->cls);
+    });
 }
 
 const dat::Unit *Game::repairerUnit(const Object &worker) const {
@@ -9869,11 +9859,10 @@ void Game::updateRepairing(float dt,int player) {
             continue;
         Object *target =
             findObject(worker.repairTargetId);
-        if (!target ||
-            !isRepairableBy(
-                worker, *target, false) ||
-            target->hitPoints >=
-                target->maxHitPoints - 0.001f) {
+        // Action 106 checks the worker owner's diplomacy once the target has been acquired.
+        if (!target || !target->active || target->hidden || target->underConstruction ||
+            target->hitPoints < 0.5f || target->hitPoints >= target->maxHitPoints ||
+            (target->player != 0 && !isFriendlyPlayer(worker.player, target->player))) {
             setTaskReference(worker.repairTargetId, 0);
             worker.moveGoalActive = false;
             worker.path.clear();
@@ -13133,8 +13122,8 @@ void Game::executeContextCommand(const ContextCommand &command) {
         }
         Object *acknowledgement = nullptr;
         for (Object *object : selected)
-            if (issueRepairCommand(
-                    *object, *friendly) &&
+            if (!(isTransport(*friendly) && canGarrison(*object, *friendly)) &&
+                issueRepairCommand(*object, *friendly) &&
                 !acknowledgement)
                 acknowledgement = object;
         if (acknowledgement) {

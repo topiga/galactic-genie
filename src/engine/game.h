@@ -1890,10 +1890,8 @@ private:
     void updateGathering(Object &worker, float dt);
     bool isFriendlyPlayer(int sourcePlayer,
                           int targetPlayer) const;
-    bool isRepairableBy(
-        const Object &worker,
-        const Object &target,
-        bool requireDamage = true) const;
+    bool isBiological(const Object &object) const;
+    bool isRepairableBy(const Object &worker, const Object &target) const;
     bool issueRepairCommand(
         Object &worker, Object &target);
     void updateRepairing(float dt,int player);

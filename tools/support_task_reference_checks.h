@@ -1,7 +1,76 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void workerRepairAdmissionChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width = scene.map.height = 24;
+    scene.map.tiles.resize(24 * 24);
+    scene.nextUnitId = 1;
+    scene.playerSlotCount = 2;
+    for (int p = 0; p < 2; ++p) {
+        scene.players[p].active = scene.players[p].human = true;
+        scene.civilizations[p] = scene.players[p].civilization = 1;
+    }
+    struct Target { int civ, id; bool repair; };
+    for (const Target target : {Target{1,83,true}, {2,83,false}, {6,293,false},
+                                {7,83,true}, {8,83,false}, {1,13,true}, {2,13,false},
+                                {5,292,true}, {5,301,true}, {1,448,false}, {1,939,true},
+                                {1,1229,true}, {1,434,false}, {1,26,true}, {1,50,false}, {1,1021,false}}) {
+        scene.civilizations[1] = scene.players[1].civilization = target.civ;
+        swgb::Game game(assets); std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setDiplomacyForTesting(1,2,0);
+        game.setDiplomacyForTesting(2,1,0);
+        for (int res = 0; res < 4; ++res) game.setResourceForTesting(1,res,100);
+        const auto worker = game.spawnObjectForTesting(1,83,1,11,12);
+        const auto patient = game.spawnObjectForTesting(target.civ,target.id,2,12,12);
+        check(!game.issueRepairForTesting(worker,patient),"Full-health targets decline repair");
+        check(game.damageObjectForTesting(patient,10),"Damage stock repair target");
+        const float hp = game.objectHitPoints(patient);
+        check(game.issueRepairForTesting(worker,patient) == target.repair,"Stock repairer selects the original target class and appearance");
+        game.update(.125f,{});
+        check((game.objectHitPoints(patient) > hp) == target.repair,"Accepted stock repair jobs restore HP on the worker update");
+        if (target.id == 83 && target.civ == 2) {
+            check(game.transferObjectForTesting(patient,1) && !game.issueRepairForTesting(worker,patient),"A captured Gungan worker retains its biological appearance");
+        }
+    }
+    scene.civilizations[1] = scene.players[1].civilization = 1;
+    swgb::Game game(assets); std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    for (int res = 0; res < 4; ++res) game.setResourceForTesting(1,res,100);
+    const auto worker = game.spawnObjectForTesting(1,293,1,10,12);
+    const auto center = game.spawnObjectForTesting(1,109,2,12,12);
+    const auto patient = game.spawnObjectForTesting(1,83,2,11,12);
+    game.setDiplomacyForTesting(1,2,0);
+    game.setDiplomacyForTesting(2,1,3);
+    check(game.damageObjectForTesting(worker,10) && !game.issueRepairForTesting(worker,worker),"A wounded mechanical worker cannot repair itself");
+    check(game.damageObjectForTesting(patient,10) && !game.issueRepairForTesting(worker,patient),"A target whose owner opposes repair declines it");
+    game.setDiplomacyForTesting(1,2,3);
+    game.setDiplomacyForTesting(2,1,0);
+    const float hp = game.objectHitPoints(patient);
+    check(game.issueRepairForTesting(worker,patient),"The target owner's stance admits the repair order");
+    game.update(.125f,{});
+    check(!game.repairTargetForTesting(worker) && game.objectHitPoints(patient)==hp,"The repair action cancels when the worker owner opposes the target");
+    game.setDiplomacyForTesting(1,2,0);
+    check(game.garrisonForTesting(patient,center),"Board a damaged mechanical worker");
+    for (int i=0; i<10 && game.garrisonContainerForTesting(patient)<0; ++i) game.update(.1f,{});
+    check(game.garrisonContainerForTesting(patient)==int32_t(center) && !game.issueRepairForTesting(worker,patient),"Boarded workers decline repair");
+    const auto transport = game.spawnObjectForTesting(1,1036,1,17,17);
+    check(game.damageObjectForTesting(transport,20) && game.issueRepairForTesting(worker,transport),"Explicit repair accepts a damaged air transport");
+    game.stopUnitForTesting(worker);
+    game.setKeyboardMouseControls(true);
+    check(game.selectObjectForTesting(worker) && game.lookAtObject(transport),"Select the worker and center the target transport");
+    swgb::InputState click;
+    click.screenW=960; click.screenH=544; click.commandPressed=true;
+    check(game.objectScreenPosition(transport,960,544,click.pointerX,click.pointerY),"Locate the transport in the game viewport");
+    game.update(.125f,click);
+    for (int i=0; i<180 && game.garrisonContainerForTesting(worker)<0; ++i) game.update(.1f,{});
+    check(game.garrisonContainerForTesting(worker)==int32_t(transport) && !game.repairTargetForTesting(worker),"A normal right-click boards the damaged transport");
+    std::puts("PASS: stock repair targets, worker and workboat appearance, directed diplomacy and garrisoned units");
+}
+
 static void supportTaskReferenceChecks(swgb::Assets &assets) {
+    workerRepairAdmissionChecks(assets);
     {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=24;
