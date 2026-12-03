@@ -3046,8 +3046,11 @@ std::pair<const Game::Object *,float> Game::livestockHome(const Object &animal) 
     return {home,objectEdgeDistance(animal,*home)};
 }
 
-void Game::fleeFromThreats(Object &actor,const std::vector<uint32_t> &attackers) {
-    // ActorAI 41dac0 sums threats in original map coordinates before requesting task 610.
+bool Game::fleeFromThreats(Object &actor,const std::vector<uint32_t> &attackers) {
+    // ActorAI 41dac0 checks the stance of owned units before requesting task 610.
+    if (actor.player && (actor.attackMode==AttackMode::StandGround ||
+                         actor.attackMode==AttackMode::Passive)) return false;
+    // The escape vector sums threats in original map coordinates.
     const auto position=originalObjectPosition(actor);
     std::array<float,2> toward{};
     for (const auto id:attackers) {
@@ -3057,6 +3060,7 @@ void Game::fleeFromThreats(Object &actor,const std::vector<uint32_t> &attackers)
         for (size_t axis=0;axis<2;++axis) toward[axis]+=p[axis]-position[axis];
     }
     issueEscapeMove(actor,toward,2.f*modifiedUnitAttribute(actor,5,actor.unit->speed));
+    return true;
 }
 
 void Game::issueEscapeMove(Object &actor, std::array<float,2> toward, float distance) {
@@ -15351,12 +15355,8 @@ bool Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
             animal.pointMovement.present || animal.tacticalMovement.present) return false;
     }
     if (livestock || animal.unit->cls == 4) {
-        // 41dac0 applies the stance gate only to owned animals.
-        if (animal.player && (animal.attackMode == AttackMode::StandGround ||
-                              animal.attackMode == AttackMode::Passive)) return false;
         // 5b1ec0 forces a new escape from every surviving hit, including an active task 610.
-        fleeFromThreats(animal,attackers);
-        return true;
+        return fleeFromThreats(animal,attackers);
     }
     // 41c880 rejects a replacement while task 600 is running.
     if (animal.attackTargetId) return false;

@@ -1,7 +1,58 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void workerFirstHitStanceChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr int troopers[]{448,452,460,454,315,462,1556,1560};
+    for (int civilization=1;civilization<=8;++civilization)
+        for (const bool gathering : {false,true})
+            for (int stance=0;stance<4;++stance) {
+                Scenario field;
+                field.map.width=field.map.height=40;
+                field.map.tiles.resize(1600);
+                field.nextUnitId=100;
+                field.playerSlotCount=field.enabledPlayerCount=2;
+                for (int player=0;player<2;++player) {
+                    auto &owner=field.players[player];
+                    owner.active=owner.human=true;
+                    field.civilizations[player]=owner.civilization=civilization;
+                    owner.diplomacy.fill(3);
+                    owner.diplomacy[player+1]=0;
+                }
+                Game game(assets);
+                std::string error;
+                check(game.initScenario(field,&error),error.c_str());
+                const auto worker=game.spawnObjectForTesting(civilization,gathering ? 156 : 83,1,20,20);
+                const auto trooper=game.spawnObjectForTesting(civilization,troopers[civilization-1],2,18,20);
+                const auto tree=gathering ? game.spawnObjectForTesting(0,349,0,20.5f,20) : 0;
+                game.setAttackModeForTesting(worker,stance);
+                game.setAttackModeForTesting(trooper,3);
+                if (gathering)
+                    check(game.issueGatherForTesting(worker,tree),"The worker begins an ordinary tree order");
+                const float health=game.objectHitPoints(worker);
+                const auto advance=[&] {game.update(.025f,{});};
+                check(game.issueAttackForTesting(trooper,worker),"A stock trooper attacks the worker");
+                for (int tick=0;tick<120 && game.objectHitPoints(worker)==health;++tick) advance();
+                check(game.objectHitPoints(worker)<health && game.projectilesLaunchedForTesting()==1,
+                      "The worker takes damage from one projectile");
+                const auto position=game.objectPosition(worker);
+                for (int tick=0;tick<8;++tick) advance();
+                check(game.projectilesLaunchedForTesting()==1,"The reaction completes before any second shot");
+                if (stance<2) {
+                    check(game.pointMovementStatusForTesting(worker)>=0 &&
+                          game.pointMovementDestinationForTesting(worker)[0]>position[0]+1.f,
+                          "Aggressive and Defensive workers flee from their first hit");
+                } else {
+                    check(game.pointMovementStatusForTesting(worker)<0 && game.objectPosition(worker)==position,
+                          "Stand Ground and Passive workers hold position after a first hit");
+                    if (gathering)
+                        check(game.objectGatheringTarget(worker,tree),"A stationary worker keeps the same gathering site");
+                }
+            }
+}
+
 static void workerRaidFlightChecks(swgb::Assets &assets) {
+    workerFirstHitStanceChecks(assets);
     using namespace swgb;
     constexpr int troops[]{448,452,460,454,315,462,1556,1560};
     for (int civ=1;civ<=8;++civ) for (int role : {156,222}) for (bool release : {false,true}) {

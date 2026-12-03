@@ -1621,7 +1621,7 @@ private:
                                                          float &endX, float &endY) const;
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);
-    void fleeFromThreats(Object &actor,const std::vector<uint32_t> &attackers);
+    bool fleeFromThreats(Object &actor,const std::vector<uint32_t> &attackers);
     void issueEscapeMove(Object &actor, std::array<float,2> toward, float distance);
     void requestWorkerHelp(Object &worker,Object &attacker);
     bool advanceHerdMovement(Object &animal, float dt);
