@@ -12276,3 +12276,31 @@ This transfer occurred after the recorded Windows work schedule ended.
 The source-pinned run and both original ownership traces are archived
 locally under `seed2-automatic-jedi-2026-12-02` and
 `seed2-stock-nightJedi474-2026-12-02`.
+
+### Seed 2 forest approach and tree graphics
+
+At 385,468 ms worker 2153 starts at (44.5, 15.5). The original coarse
+search ends at (35.5, 25.5), adjacent to tree 533. Its tile search
+inserts the turn at (35.5, 24.5). Previously the native worker walked
+directly toward the tree and struck 975 ms early. With the regional
+route, the first hit occurs at 403,640 ms. All 115 paired samples agree
+on the worker graphic and tree HP, with maximum position error under
+0.00090 tile. A separate seed 4 control is unchanged for 2,661 updates.
+
+At 409,646 ms tree 533 has zero HP. On the following Gaia update the
+original selects dying graphic 5141 for this type-30 tree and draws once
+at return address 423747. Worker 2153 then selects standing graphic
+7258 on P2's turn. The native run with both corrections matches 5,478
+consecutive world and CRT checkpoints through 411,525 ms. At 411,600 ms
+the original selects standing graphic 5140 and then dying graphic 5141
+for tree 1635. Native selects only 5141. The source of that additional
+standing graphic is still under investigation.
+
+The full seed 2 run on 2b47789 plus the forest route ended with P3 winning
+at 1:12:16.150, versus P3 at 1:05:10.134 on Windows. The separate build
+on ea0a234 plus the tree sprite correction ended with P2 winning at
+1:00:01.596. The builds include intervening simulation changes. These
+outcomes do not isolate the effect of the tree sprite. Local raw captures
+are under `seed2-stock-nightWorker2153-2026-12-02` and
+`seed2-stock-nightWorker412b-2026-12-02`, with paired checkpoints and
+full matches under `seed2-2153-tree533-2026-12-02`.
