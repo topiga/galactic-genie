@@ -14383,13 +14383,20 @@ void Game::updateRemains(float dt) {
 
 bool Game::attackReleaseReady(
     Object &source, float dt) {
+    const bool standingVolley=usesStandingVolleySprite(*source.unit);
+    if (source.attackCooldown>0.f && (!standingVolley || !source.attackShotPending)) return false;
+    const auto reload=[&] {
+        source.attackCooldown=std::max(0.1f,modifiedUnitAttribute(source,10,source.unit->reloadTime));
+    };
     if (!source.attackShotPending) {
         source.attackShotPending = true;
-        if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.0f;
+        // 4018a4 starts the reload timer before the standing sprite reaches its release frame.
+        if (standingVolley) reload();
+        else source.animTime = 0.0f;
     }
     // 402167 uses half of the standing sprite's frames when the weapon has no attack sprite.
     // 4242c0 accepts either a crossing of that frame or the start of the next cycle.
-    if (usesStandingVolleySprite(*source.unit) && source.unit->id!=1239) {
+    if (standingVolley && source.unit->id!=1239) {
         const auto *graphic=assets_.dat().graphic(source.unit->standingGraphic[0]);
         if (graphic && graphic->frameCount>1 && graphic->frameDuration>0) {
             const int count=graphic->frameCount;
@@ -14413,6 +14420,7 @@ bool Game::attackReleaseReady(
     if (source.animTime + 0.0001f <
         releaseTime)
         return false;
+    if (!standingVolley) reload();
     source.attackShotPending = false;
     return true;
 }
@@ -14469,18 +14477,11 @@ void Game::updateAttackGround(
                     attackAnimationPlaying(source)
                 ? State::Attack
                 : State::Idle;
-        if (source.attackCooldown <= 0 &&
-            attackReleaseReady(source,dt)) {
+        if (attackReleaseReady(source,dt)) {
             launchGroundProjectile(
                 source,
                 source.attackGroundX,
                 source.attackGroundY);
-            source.attackCooldown =
-                std::max(
-                    0.1f,
-                    modifiedUnitAttribute(
-                        source, 10,
-                        source.unit->reloadTime));
         }
         return;
     }
@@ -14664,8 +14665,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             }
             return;
         }
-        if (source.attackCooldown <= 0 &&
-            attackReleaseReady(source,dt)) {
+        if (attackReleaseReady(source,dt)) {
             const int damage = attackDamage(source, *target);
             if (buildingVolley) {
                 releaseBuildingVolley(source, *target);
@@ -14704,10 +14704,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                     applyBlast(source.spawnId, source.player, tx, ty, targetId,
                                source.unit->blastWidth, source.unit->blastAttackLevel, damage);
             }
-            source.attackCooldown = std::max(
-                0.1f, modifiedUnitAttribute(
-                          source, 10,
-                          source.unit->reloadTime));
             if (!target->active) {
                 const bool returnToPost =
                     source.attackAutomatic &&

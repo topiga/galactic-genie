@@ -24,6 +24,10 @@ static void combatModifierChecks(swgb::Assets &assets) {
         check(duel.attackShotPendingForTesting(center),"The building keeps its shot pending before the midpoint");
         duel.update(.075f,{});
         check(!duel.attackShotPendingForTesting(center),"The building releases its volley at the standing sprite midpoint");
+        for (int tick=11;tick<28;++tick) duel.update(.075f,{});
+        check(duel.attackShotPendingForTesting(center),"Reload completes two seconds after the building prepared its first shot");
+        for (int tick=28;tick<=32;++tick) duel.update(.075f,{});
+        check(!duel.attackShotPendingForTesting(center),"The next standing animation crossing releases the reloaded shot");
     }
     const auto turret=game.spawnObjectForTesting(1,79,1,10.5f,10.5f);
     const auto infantry=game.spawnObjectForTesting(1,307,1,12.5f,10.5f);
