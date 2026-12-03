@@ -52,6 +52,32 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               std::abs(stopped[1]-83.801514f)<.00001f,
               "The hunter gathers from the exact corner of the animal's expanded footprint");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,32.f-x);
+        };
+        const auto north=place(833,15.f,12.f), south=place(833,17.f,19.f);
+        game.damageObjectForTesting(north,100);
+        game.damageObjectForTesting(south,100);
+        game.update(.075f,{});
+        place(109,16.f,16.f);
+        const auto outward=place(293,16.25f,18.75f);
+        const auto returning=place(293,15.75f,11.5f);
+        const auto trailing=place(293,15.875f,12.625f);
+        check(game.issueGatherForTesting(outward,north),"First hunter leaves the depot");
+        for (int tick=0;tick<6;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(returning,south),"Second hunter approaches the opposite carcass");
+        for (int tick=6;tick<11;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(trailing,south),"Third hunter joins the same lane");
+        for (int tick=11;tick<=107;++tick) game.update(.075f,{});
+        const auto held=game.objectPosition(trailing), first=game.objectPosition(outward);
+        for (int tick=108;tick<=112;++tick) game.update(.075f,{});
+        check(game.objectPosition(trailing)==held && game.objectPosition(outward)!=first,
+              "A new crossing contact refreshes the wait of the hunter already yielding");
+        game.update(.075f,{});
+        check(game.objectPosition(trailing)!=held,"The hunter resumes when the refreshed wait expires");
+    }
     for (float homeX : {8.f, 17.f, 0.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");
