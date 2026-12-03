@@ -106,9 +106,65 @@ static void unarmedAttackOrderChecks(swgb::Assets &assets) {
         check(game.attackTargetForTesting(actor)==target,"Right-clicking the worker also installs an unarmed attack");
     }
 }
+static void lavaAttackChecks(swgb::Assets &assets) {
+    for (int civ=1;civ<=8;++civ) for (int owner:{0,1}) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;scene.nextUnitId=100;scene.civilizations.fill(civ);
+        for (auto &p:scene.players) {p.civilization=civ;p.human=true;}
+        scene.players[0].active=scene.players[1].active=true;
+        scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+        swgb::ScenarioEffect order;order.type=12;order.fields.assign(23,-1);
+        order.fields[4]=1;order.fields[5]=102;order.selectedUnitIds={100};
+        swgb::ScenarioTrigger trigger;trigger.enabled=true;trigger.effects={order};
+        if (owner) scene.triggers={trigger};
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto lava=game.spawnObjectForTesting(owner?civ:0,696,owner,20,20);
+        const auto enemy=game.spawnObjectForTesting(civ,109,2,20.2f,20);
+        game.setAttackModeForTesting(lava,3);
+        if (owner) {
+            const auto friendly=game.spawnObjectForTesting(civ,83,1,20.2f,20);
+            const float hp=game.objectHitPoints(friendly);
+            check(lava==100 && friendly==102 && game.issueGroupAttackForTesting({lava},enemy),
+                  "Start the lava attack before the scenario redirects it");
+            for (int t=0;t<27 && game.attackTargetForTesting(lava)!=friendly;++t) game.update(.075f,{});
+            check(game.attackTargetForTesting(lava)==friendly,"An explicit friendly object replaces the lava's attack");
+            game.update(.075f,{});
+            check(!game.attackTargetForTesting(lava) && game.objectHitPoints(friendly)==hp,
+                  "The next actor update releases the friendly target unharmed");
+        } else {
+            const float start=game.objectHitPoints(enemy);
+            check(game.issueGroupAttackForTesting({lava},enemy),"Direct the Gaia hazard at the nearby Command Center");
+            for (int tick=1;tick<=55;++tick) {
+                game.update(.075f,{});
+                check(game.objectHitPoints(enemy)==start-21*(1+(tick-1)/27),
+                      "The hazard strikes on updates 1, 28 and 55 using the task's attack sprite");
+                if (tick==1) check(game.objectGraphicForTesting(lava)==10233,"The hazard displays its authored attack sprite");
+            }
+        }
+    }
+}
+
+static void campaignPredatorGraphicChecks(swgb::Assets &assets) {
+    for (int id:{1459,1461,1463,1465,1467}) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.playerSlotCount=1;scene.nextUnitId=100;scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;scene.civilizations.fill(1);
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto animal=game.spawnObjectForTesting(0,id,0,20,20);
+        const auto center=game.spawnObjectForTesting(1,109,1,20.2f,20);
+        const float initial=game.objectHitPoints(center);
+        check(game.issueGroupAttackForTesting({animal},center),"Direct the Gaia predator at the Command Center");
+        for (int tick=0;tick<14 && game.objectHitPoints(center)==initial;++tick) game.update(.075f,{});
+        check(game.objectHitPoints(center)==initial-1 && game.objectGraphicForTesting(animal)==71,
+              "Campaign predators strike with the sprite authored in their attack task");
+    }
+}
+
 static void scenarioTaskChecks(swgb::Assets &assets) {
     workerCombatRoleChecks(assets);
     unarmedAttackOrderChecks(assets);
+    lavaAttackChecks(assets);
+    campaignPredatorGraphicChecks(assets);
     constexpr int troops[]{448,452,460,454,315,462,1556,1560};
     struct Site { int id, owner, roleA, roleB; };
     constexpr Site sites[]{
@@ -168,6 +224,14 @@ static void scenarioTaskChecks(swgb::Assets &assets) {
         for(int tick=0;tick<18;++tick)game.update(.075f,{});
         if(stance==1)check(!game.attackTargetForTesting(1) && game.objectHitPoints(2)==initial,
                            "A neutral worker in sight survives before the authored order");
+        if (stance==1) {
+            game.setClassicHud(true);game.setKeyboardMouseControls(true);
+            swgb::InputState click;
+            check(game.selectObjectForTesting(1) && game.lookAtObject(2) &&
+                  game.objectScreenPosition(2,960,544,click.pointerX,click.pointerY),"Locate the neutral worker");
+            click.commandPressed=true;game.update(.075f,click);
+            check(game.attackTargetForTesting(1)==2,"A player can explicitly attack a visible neutral worker");
+        }
         for(int tick=0;tick<70;++tick)game.update(.075f,{});
         if(stance==0)check(game.objectHitPoints(2)==initial && game.objectPosition(1)!=start,
                            "The trooper approaches a friendly worker without hurting it");

@@ -1746,6 +1746,7 @@ private:
     bool isHostileGaiaAnimal(
         const Object &object) const;
     bool isEnemy(const Object &source, const Object &target, bool includeNeutral=false) const;
+    bool hasFriendlyAttackTask(const Object &actor,const Object &target) const;
     bool canAttack(const Object &object) const;
     bool drawableForViewer(const Object &object) const;
     bool concealedFrom(int viewer,const Object &target) const;
@@ -2109,6 +2110,7 @@ private:
     void beginAttackCycle(Object &source);
     bool attackReleaseReady(
         Object &source, float dt);
+    int attackActionGraphic(const Object &source) const;
     bool attackAnimationPlaying(
         const Object &source) const;
     const dat::Unit *projectileUnitForTarget(

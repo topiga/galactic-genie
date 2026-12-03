@@ -5889,6 +5889,19 @@ bool Game::isEnemy(const Object &source, const Object &target,bool includeNeutra
     return stance==3 || (includeNeutral && target.player>0 && stance==1);
 }
 
+bool Game::hasFriendlyAttackTask(const Object &actor,const Object &target) const {
+    const auto &headers=assets_.dat().unitHeaders;
+    if (&actor==&target || !target.active || target.hidden || target.garrisonedInId>=0 ||
+        target.resourceDeathState>=3 || !target.unit->combatLevel || size_t(actor.unit->id)>=headers.size() ||
+        (actor.player!=target.player && !isFriendlyPlayer(actor.player,target.player))) return false;
+    const auto &tasks=headers[actor.unit->id].tasks;
+    // The guard task takes precedence over unrestricted targeting on a friendly object (5f82ef).
+    return std::none_of(tasks.begin(),tasks.end(),[](const dat::Task &t) {return t.actionType==13;}) &&
+           std::any_of(tasks.begin(),tasks.end(),[](const dat::Task &t) {
+               return t.actionType==7 && t.enableTargeting && !t.targetDiplomacy;
+           });
+}
+
 bool Game::canAttack(const Object &object) const {
     if (!object.active || object.unit->type < dat::UT_Combatant || healingTask(object))
         return false;
@@ -6683,8 +6696,8 @@ Game::Object *Game::enemyAtScreen(float screenX, float screenY, int screenW, int
                 selected.begin(), selected.end(),
                 [&](const Object *source) {
                     return source &&
-                           isEnemy(*source, object) &&
-                           canAttackTarget(*source,object,true);
+                           ((isEnemy(*source,object,true) && canAttackTarget(*source,object,true)) ||
+                            hasFriendlyAttackTask(*source,object));
                 });
         if (!eligible) continue;
         float objectX, objectY;
@@ -7528,9 +7541,11 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         else if (visualUnit->walkingGraphic >= 0)
             gid = visualUnit->walkingGraphic;
     }
-    if ((o.state == State::Attack || o.state == State::Heal) &&
-        base.attackGraphic >= 0)
-        gid = base.attackGraphic;
+    if (o.state == State::Attack) {
+        const int graphic=attackActionGraphic(o);
+        if (graphic>=0) gid=graphic;
+    } else if (o.state==State::Heal && base.attackGraphic>=0)
+        gid=base.attackGraphic;
     if (o.state==State::Convert) {
         const auto *task=conversionTask(o);
         if (task) {
@@ -13235,7 +13250,14 @@ Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Obje
     std::vector<Object *> movers;
     bool conversionTask=false;
     for (Object *source : selected) {
-        if (!isEnemy(*source,*enemy,true)) continue;
+        if (!isEnemy(*source,*enemy,true)) {
+            if (hasFriendlyAttackTask(*source,*enemy)) {
+                stopUnit(*source);
+                setAttackTarget(*source,enemy->spawnId);
+                if (!acknowledgement) acknowledgement=source;
+            }
+            continue;
+        }
         if (source->unit->cls==34 && beginCannonTransform(*source,enemy)) {
             if (!acknowledgement) acknowledgement=source;
             continue;
@@ -15884,11 +15906,18 @@ bool Game::attackReleaseReady(Object &source, float dt) {
     return true;
 }
 
+int Game::attackActionGraphic(const Object &source) const {
+    // Action 9 uses its task's proceeding sprite in state 7 (401201, 4018f6).
+    const auto &headers=assets_.dat().unitHeaders;
+    if (source.attackTargetId && size_t(source.unit->id)<headers.size())
+        for (const auto &task:headers[source.unit->id].tasks)
+            if (task.actionType==7 && task.proceedingGraphic>=0) return task.proceedingGraphic;
+    return source.unit->attackGraphic;
+}
+
 bool Game::attackAnimationPlaying(
     const Object &source) const {
-    const dat::Graphic *attackGraphic =
-        assets_.dat().graphic(
-            source.unit->attackGraphic);
+    const auto *attackGraphic=assets_.dat().graphic(attackActionGraphic(source));
     if (!attackGraphic ||
         attackGraphic->frameCount <= 0 ||
         attackGraphic->frameDuration <= 0)
@@ -19004,7 +19033,7 @@ void Game::taskScenarioObject(Object &actor, Object &target) {
     if (issueTradeOrder(actor,target) || issueHolocronOrder(actor,target)) return;
     if (canContextGarrison(actor,target) && issueGarrisonOrder(actor,target)) return;
     if (issueHealCommand(actor,target) || issueDropOffCommand(actor,target) || issueRepairCommand(actor,target)) return;
-    if (isEnemy(actor,target,true)) {
+    if (isEnemy(actor,target,true) || hasFriendlyAttackTask(actor,target)) {
         issueAttackPacket({&actor},target);
         return;
     }
