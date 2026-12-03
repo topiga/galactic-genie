@@ -193,6 +193,9 @@ static void supportTaskReferenceChecks(swgb::Assets &assets) {
     check(destroyed && game.objectTaskReferencesForTesting(destroyed)==1 &&
           game.damageObjectForTesting(destroyed,100000),"Destroy a referenced foundation");
     game.update(.1f,{});
+    check(!game.objectActive(destroyed) && game.objectTaskReferencesForTesting(destroyed)==1,
+          "The builder retains its assigned foundation across its death turn");
+    game.update(.1f,{});
     check(game.objectTaskReferencesForTesting(destroyed)==0,
           "Invalid construction target cancels builder action and releases its reference");
     const auto wall=game.spawnFoundationForTesting(1,72,1,80.f,60.f,{});
