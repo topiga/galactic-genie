@@ -16,6 +16,13 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         game.setClassicHud(true);
         return game.spawnObjectForTesting(1,109,1,20,20);
     };
+    const auto ring=[](swgb::Game &game,uint32_t center) {
+        check(game.selectObjectForTesting(center),"Select the Command Center for the town bell");
+        swgb::InputState click;
+        click.pointerX=click.boxStartX=108*1.2f;click.pointerY=click.boxStartY=340+146*1.2f;
+        click.pointerPressed=click.pointerHeld=true;game.update(0,click);
+        click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
+    };
     for (bool lethal : {false,true}) for (bool blocked : {false,true}) {
         swgb::Game game(assets);
         const auto center=init(game);
@@ -24,13 +31,7 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         const auto other=game.spawnObjectForTesting(1,83,1,24,20);
         game.update(0,{});
         check(game.issueGatherForTesting(worker,tree) && game.selectObjectForTesting(center),"Recall a worker with a tree assignment");
-        const auto bell=[&] {
-            swgb::InputState click;
-            click.pointerX=click.boxStartX=108*1.2f;click.pointerY=click.boxStartY=340+146*1.2f;
-            click.pointerPressed=click.pointerHeld=true;game.update(0,click);
-            click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
-        };
-        bell();
+        ring(game,center);
         for (int i=0;i<600 && game.garrisonedCount(center)<2;++i) game.update(.05f,{});
         check(game.garrisonedCount(center)==2,"Both workers shelter before the attack");
         const auto hp=game.objectHitPoints(center);
@@ -46,7 +47,7 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         check(game.objectActive(worker)!=blocked && game.objectActive(other)!=blocked,"The workers survive a usable exit and die when all exits fail");
         if (!blocked && !lethal) {
             check(!game.aiGatherTargetForTesting(worker),"The emergency exit does not immediately dispatch work");
-            bell();
+            ring(game,center);
             check(game.aiGatherTargetForTesting(worker)==tree,"Ending the alarm restores the evacuated worker's original tree");
             const auto late=game.spawnObjectForTesting(1,83,1,14,20);
             const auto start=game.objectPosition(late);
@@ -59,24 +60,36 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         }
     }
 
-    swgb::Game game(assets);
-    const auto center=init(game);
-    const int capacity=assets.dat().civs[1].units[109].garrisonCapacity;
-    for (int i=0;i<capacity-1;++i) {
-        const auto unit=game.spawnObjectForTesting(1,83,1,23,23);
-        check(game.garrisonForTesting(unit,center),"Fill all but the last Command Center slot");
+    for (bool alarm : {false,true}) {
+        swgb::Game game(assets);
+        const auto center=init(game);
+        const int capacity=assets.dat().civs[1].units[109].garrisonCapacity;
+        for (int i=0;i<capacity-1;++i) {
+            const auto unit=game.spawnObjectForTesting(1,83,1,23,23);
+            check(game.garrisonForTesting(unit,center),"Fill all but the last Command Center slot");
+        }
+        for (int i=0;i<2400 && int(game.garrisonedCount(center))<capacity-1;++i) game.update(.05f,{});
+        check(int(game.garrisonedCount(center))==capacity-1,"One physical slot remains");
+        const auto distant=game.spawnObjectForTesting(1,alarm ? 448 : 83,1,6,20);
+        const auto near=game.spawnObjectForTesting(1,83,1,23,20);
+        check(game.garrisonForTesting(distant,center),"A distant unit starts toward the final vacancy");
+        if (alarm) {
+            const auto farWorker=game.spawnObjectForTesting(1,83,1,30,20);
+            const auto tree=game.spawnObjectForTesting(0,349,0,31,20);
+            check(game.issueGatherForTesting(near,tree) && game.issueGatherForTesting(farWorker,tree),"Give the nearby and distant workers separate orders");
+            ring(game,center);
+            check(game.objectTaskReferencesForTesting(center)==2 && !game.aiGatherTargetForTesting(near) &&
+                  game.aiGatherTargetForTesting(farWorker)==tree,"The alarm assigns its one physical vacancy to the nearest worker despite the incoming trooper");
+        } else {
+            check(game.garrisonForTesting(near,center),"A second direct order can approach the same vacancy");
+        }
+        for (int i=0;i<360 && game.garrisonContainerForTesting(near)<0;++i) game.update(.05f,{});
+        game.update(.1f,{});
+        check(game.garrisonContainerForTesting(near)==int32_t(center) && game.garrisonContainerForTesting(distant)<0 &&
+              game.objectTaskReferencesForTesting(center)==0,"First arrival boards and the distant unit cancels its approach");
+        const auto stopped=game.objectPosition(distant);
+        for (int i=0;i<40;++i) game.update(.05f,{});
+        check(game.objectPosition(distant)==stopped,"The rejected unit stops short of the full Command Center");
     }
-    for (int i=0;i<2400 && int(game.garrisonedCount(center))<capacity-1;++i) game.update(.05f,{});
-    check(int(game.garrisonedCount(center))==capacity-1,"One physical slot remains");
-    const auto distant=game.spawnObjectForTesting(1,83,1,6,20);
-    const auto near=game.spawnObjectForTesting(1,83,1,23,20);
-    check(game.garrisonForTesting(distant,center) && game.garrisonForTesting(near,center),"Two independent workers can approach the last slot");
-    for (int i=0;i<360 && game.garrisonContainerForTesting(near)<0;++i) game.update(.05f,{});
-    game.update(.1f,{});
-    check(game.garrisonContainerForTesting(near)==int32_t(center) && game.garrisonContainerForTesting(distant)<0 &&
-          game.objectTaskReferencesForTesting(center)==0,"First arrival boards and the other worker cancels its approach");
-    const auto stopped=game.objectPosition(distant);
-    for (int i=0;i<40;++i) game.update(.05f,{});
-    check(game.objectPosition(distant)==stopped,"The rejected worker stops short of the full Command Center");
     std::puts("PASS: emergency building evacuation, alarm job recovery and competing shelter arrivals");
 }

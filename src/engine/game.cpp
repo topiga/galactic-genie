@@ -5115,7 +5115,7 @@ size_t Game::gateCount() const {
 
 size_t Game::garrisonedCount(uint32_t spawnId) const {
     const Object *building = findObject(spawnId);
-    return building ? garrisonedCount(*building, false) : 0;
+    return building ? garrisonedCount(*building) : 0;
 }
 
 bool Game::objectActive(uint32_t spawnId) const {
@@ -7784,7 +7784,7 @@ std::vector<Game::UnitCommand> Game::unitCommands(
     if (canAttackGround(unit))
         commands.push_back(
             UnitCommand::AttackGround);
-    if (isTransport(unit) && garrisonedCount(unit, false) > 0)
+    if (isTransport(unit) && garrisonedCount(unit) > 0)
         commands.push_back(UnitCommand::Unload);
     return commands;
 }
@@ -7970,7 +7970,7 @@ void Game::stopUnit(Object &unit) {
 
 bool Game::issueUnloadOrder(Object &unit, float x, float y) {
     if (!unit.active || unit.hidden || !isTransport(unit) ||
-        garrisonedCount(unit, false) == 0 ||
+        garrisonedCount(unit) == 0 ||
         !std::isfinite(x) || !std::isfinite(y) ||
         x < 0 || y < 0 || x >= mapSize_ || y >= mapSize_)
         return false;
@@ -8200,7 +8200,7 @@ void Game::updateUnitCommandOrder(
             issueAttack(unit,*target,std::atan2(unit.y-target->y,unit.x-target->x));
     }
     if (unit.unloadActive) {
-        if (garrisonedCount(unit, false) == 0) {
+        if (garrisonedCount(unit) == 0) {
             unit.unloadActive = false;
             return;
         }
@@ -8216,7 +8216,7 @@ void Game::updateUnitCommandOrder(
             unit.pathIndex = 0;
             unit.state = State::Idle;
             ejectGarrisoned(unit);
-            unit.unloadActive = garrisonedCount(unit, false) > 0;
+            unit.unloadActive = garrisonedCount(unit) > 0;
         } else if (unit.state == State::Idle || !unit.moveGoalActive) {
             unit.moveGoalActive = issueMove(unit, unit.unloadX, unit.unloadY);
         }
@@ -11048,18 +11048,10 @@ bool Game::canGarrison(const Object &unit,
            (building.unit->garrisonType & category) != 0;
 }
 
-size_t Game::garrisonedCount(
-    const Object &building, bool includeIncoming) const {
-    size_t count = 0;
-    for (const Object &object : objects_)
-        if (object.active &&
-            (object.garrisonedInId ==
-                 (int32_t)building.spawnId ||
-             (includeIncoming &&
-              object.garrisonTargetId ==
-                  building.spawnId)))
-            count++;
-    return count;
+size_t Game::garrisonedCount(const Object &building) const {
+    return std::count_if(objects_.begin(),objects_.end(),[&](const Object &unit) {
+        return unit.active && unit.garrisonedInId==int32_t(building.spawnId);
+    });
 }
 
 float Game::animalNurseryFoodRate(
@@ -11150,7 +11142,7 @@ bool Game::issueGarrisonCommand(Object &building, const std::vector<Object *> &s
         statusTime_ = 3.0f;
         return true;
     }
-    const size_t boarded = garrisonedCount(building, false);
+    const size_t boarded = garrisonedCount(building);
     if (boarded >=
         building.unit->garrisonCapacity)
         showCannotDo(
@@ -11168,7 +11160,7 @@ bool Game::issueGarrisonCommand(Object &building, const std::vector<Object *> &s
 bool Game::issueGarrisonOrder(
     Object &unit, Object &container) {
     if (!canGarrison(unit, container) ||
-        garrisonedCount(container, false) >=
+        garrisonedCount(container) >=
             container.unit->garrisonCapacity)
         return false;
     float targetX=0, targetY=0;
@@ -11215,7 +11207,7 @@ void Game::updateGarrisoning(int player) {
         Object *building =
             findObject(unit.garrisonTargetId);
         const bool available = building && canGarrison(unit,*building) &&
-            garrisonedCount(*building,false)<building->unit->garrisonCapacity;
+            garrisonedCount(*building)<building->unit->garrisonCapacity;
         const bool inRange=available && withinInteractionRange(unit,*building,0.75f);
         // 403530 cancels a lost/full target on the next action update; 403843 tests health at arrival.
         const bool damaged=inRange && tooDamagedToBoard(*building);
@@ -11353,20 +11345,32 @@ void Game::toggleAlarm(Object &building, bool enable) {
     auto shelterOrder=[](const Object *o) {return o->unit->id==109?0:o->unit->cls==10?1:o->unit->cls==9?2:3;};
     std::stable_sort(shelters.begin(),shelters.end(),[&](const Object *a,const Object *b) {return shelterOrder(a)<shelterOrder(b);});
     if(enable) {
-        // Original 0x5d50a0 prioritizes squared tile-distance bands 5,10,...625.
-        for(int limit=5;limit<=625;limit+=5) for(auto &worker:objects_) {
-            if(!worker.active || worker.hidden || worker.player!=building.player || !isWorker(worker) ||
-                worker.shelteredWork.bellRecall || worker.garrisonTargetId || !inRange(worker)) continue;
-            Object *nearest=nullptr; int best=limit+1;
-            const auto from=tile(worker);
-            for(auto *shelter:shelters) {
-                const auto to=tile(*shelter);
+        // 5d51d1 snapshots physical vacancies. Only this alarm's assignments consume its slots.
+        std::vector<int> slots;
+        for (auto *shelter:shelters)
+            slots.push_back(int(shelter->unit->garrisonCapacity)-int(garrisonedCount(*shelter)));
+        std::vector<Object *> workers;
+        for (auto &worker:objects_) {
+            if (isWorker(worker) && worker.player==building.player && !worker.hidden &&
+                worker.garrisonedInId<0 && inRange(worker)) workers.push_back(&worker);
+        }
+        // 5d52a5 prioritizes squared tile-distance bands 5,10,...625, then worker list order.
+        for (int limit=5;limit<=625;limit+=5) for (auto *&worker:workers) {
+            if (!worker) continue;
+            const auto from=tile(*worker);
+            size_t nearest=shelters.size();
+            int best=limit+1;
+            for (size_t i=0;i<shelters.size();++i) {
+                if (slots[i]<=0 || !canGarrison(*worker,*shelters[i])) continue;
+                const auto to=tile(*shelters[i]);
                 const int dx=from[0]-to[0],dy=from[1]-to[1];
                 const int distance=dx*dx+dy*dy;
-                if(distance<best && canGarrison(worker,*shelter) &&
-                    garrisonedCount(*shelter,true)<shelter->unit->garrisonCapacity) {nearest=shelter;best=distance;}
+                if (distance<best) {nearest=i;best=distance;}
             }
-            if(nearest) issueGarrisonOrder(worker,*nearest);
+            if (nearest==shelters.size()) continue;
+            issueGarrisonOrder(*worker,*shelters[nearest]);
+            --slots[nearest];
+            worker=nullptr;
         }
     } else {
         for(auto *shelter:shelters) returnGarrisonedWorkers(*shelter,true);
@@ -11551,7 +11555,7 @@ bool Game::openSelectedActionMenu() {
             return true;
         }
     } else if (subject->gate ||
-               (isTransport(*subject) && garrisonedCount(*subject, false) > 0)) {
+               (isTransport(*subject) && garrisonedCount(*subject) > 0)) {
         actionMenuTab_ = ActionMenuTab::Commands;
     } else if (subject->unit->type == dat::UT_Building) {
         actionMenuTab_ =
@@ -11566,7 +11570,7 @@ bool Game::openSelectedActionMenu() {
     if (productionOptions(*subject).empty() &&
         !hasResearchTab(*subject) &&
         !subject->gate &&
-        garrisonedCount(*subject, false) == 0 &&
+        garrisonedCount(*subject) == 0 &&
         (!isWorker(*subject) ||
          buildingOptionIds(subject->spawnId).empty())) {
         return false;
@@ -18551,7 +18555,7 @@ std::string Game::describeObjectForTesting(uint32_t spawnId) const {
     snprintf(buffer, sizeof buffer, " gather=%u carry=%.1f goalObj=%u build=%u detour=%.2f wait=%.2f farm=%.2f/%d atk=%u cd=%.2f volley=%d garrison=%zu",
              o->gatherTargetId, o->carriedAmount, o->pathGoalId, o->constructionTargetId, o->detourTime, o->approachRetry,
              o->farmMoveTime, (int)o->farmMoveActive, o->attackTargetId, o->attackCooldown,
-             o->volleyFired, garrisonedCount(*o, false));
+             o->volleyFired, garrisonedCount(*o));
     text += buffer;
     for (uint32_t index : staticObstructionIndices_) {
         const Object &other = objects_[(size_t)index];
@@ -19104,7 +19108,7 @@ bool Game::evaluateAiFactValue(
             if (nursery.player == player && nursery.active && !nursery.underConstruction &&
                 nursery.unit && nursery.unit->id == 319)
                 value = std::max(0, value + nursery.unit->garrisonCapacity -
-                                     int(garrisonedCount(nursery, false)));
+                                     int(garrisonedCount(nursery)));
         }
         return true;
     }
@@ -22871,7 +22875,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         const bool valid=std::any_of(actors.begin(),actors.end(),[&](const Object *actor) {
             if (command==UnitCommand::Patrol) return true;
             if (command==UnitCommand::Unload)
-                return isTransport(*actor) && garrisonedCount(*actor,false)>0 &&
+                return isTransport(*actor) && garrisonedCount(*actor)>0 &&
                     std::isfinite(targetX) && std::isfinite(targetY) && targetX>=0 && targetY>=0 &&
                     targetX<mapSize_ && targetY<mapSize_;
             if (command==UnitCommand::Convert) return clicked && canConvert(*actor,*clicked);
@@ -23791,7 +23795,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             drawGraphic(r,o.powerOverlay,sx,sy,graphicFacing,o.powerOverlayTime,o.player,
                         o.powerOverlayFrame,0,false,viewW,viewH,-1,90);
         else if (!remembered && o.unit->type == dat::UT_Building && o.unit->garrisonGraphic >= 0 &&
-            o.unit->id != 319 && !o.underConstruction && garrisonedCount(o, false) > 0)
+            o.unit->id != 319 && !o.underConstruction && garrisonedCount(o) > 0)
             drawGraphic(r, o.unit->garrisonGraphic, sx, sy, graphicFacing, o.animTime,
                         o.player, 0, 0, false, viewW, viewH, -1, 90);
         if (!remembered && isPowerSource(o) &&
@@ -24924,7 +24928,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             if (canAttack(*panelObject) && std::max(baseRange, range) > 0.99f)
                 statRows.push_back({6, plus((int)baseRange, (int)std::lround(range)), 43026});
             if (panelObject->player == localPlayer_ && unit.garrisonCapacity > 0)
-                statRows.push_back({4, std::to_string(garrisonedCount(*panelObject, false)) + "/" +
+                statRows.push_back({4, std::to_string(garrisonedCount(*panelObject)) + "/" +
                                            std::to_string(unit.garrisonCapacity), 43028});
             const float nurseryRate =
                 animalNurseryFoodRate(
@@ -25032,8 +25036,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             panelObject->unit->garrisonCapacity > 0 && panelMixedUnits)
             status +=
                 "  GARRISON " +
-                std::to_string(garrisonedCount(
-                    *panelObject, false)) +
+                std::to_string(garrisonedCount(*panelObject)) +
                 "/" +
                 std::to_string(
                     panelObject->unit
@@ -25517,8 +25520,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                     hasResearchTab(*panelObject);
                 const bool hasCommands =
                     panelObject->gate ||
-                    garrisonedCount(
-                        *panelObject, false) > 0;
+                    garrisonedCount(*panelObject) > 0;
                 if (hasProduction || hasCommands) {
                     drawBitmapText(
                         r,
@@ -26692,9 +26694,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                                            : "Lock Gate")
                                     : "Eject All (" +
                                           std::to_string(
-                                              garrisonedCount(
-                                                  *subject,
-                                                  false)) +
+                                              garrisonedCount(*subject)) +
                                           ")";
                 if (name.size() > 20) name.resize(20);
                 drawBitmapText(

@@ -850,12 +850,12 @@ int main(int argc, char **argv) {
         for(int i=0;i<15;++i) {
             const auto troop=game.spawnObjectForTesting(1,game.objectUnitId(11),1,centerPosition[0]+3,centerPosition[1]+3);
             shelteredTroops.push_back(troop);
-            check(game.garrisonForTesting(troop,center),"Reserve all shelter spaces");
+            check(game.garrisonForTesting(troop,center),"Send one trooper for each shelter space");
         }
-        game.selectObjectForTesting(center); hudClick(108,146);
-        check(game.objectGatheringTarget(6,resourceNode),"Full shelter does not discard worker job");
         for(int i=0;i<2400 && game.garrisonedCount(center)<15;++i) game.update(1.f/30,{});
         check(game.garrisonedCount(center)==15,"Full original garrison layout fixture");
+        game.selectObjectForTesting(center); hudClick(108,146);
+        check(game.objectGatheringTarget(6,resourceNode),"Full shelter does not discard worker job");
         hudClick(404,144);
         check(game.garrisonContainerForTesting(shelteredTroops.front())<0 && game.garrisonedCount(center)==14,"Compressed three-row grid maps oldest roster entry to bottom-right");
         hudClick(310,62);

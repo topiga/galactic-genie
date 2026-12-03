@@ -112,7 +112,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 HudButton b; b.kind=HudButton::Action; b.tab=ActionMenuTab::Commands; b.option=i;
                 b.preferred=commands[i]==BuildingCommand::Alarm?14:commands[i]==BuildingCommand::ReturnToWork?11:commands[i]==BuildingCommand::ToggleGate?0:commands[i]==BuildingCommand::Eject?12:13;
                 if(commands[i]==BuildingCommand::RemoveGatherPoint) continue;
-                if(commands[i]==BuildingCommand::Eject && garrisonedCount(*subject,false)==0) continue;
+                if(commands[i]==BuildingCommand::Eject && garrisonedCount(*subject)==0) continue;
                 if(commands[i]==BuildingCommand::CannonGround) b.preferred=2;
                 if(commands[i]==BuildingCommand::Pack) b.preferred=1;
                 if(commands[i]==BuildingCommand::Deploy) b.preferred=0;

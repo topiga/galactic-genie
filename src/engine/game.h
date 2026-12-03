@@ -1917,8 +1917,7 @@ private:
         const Object &building, const dat::Unit &unit,
         float &x, float &y, std::optional<std::array<float,2>> destination=std::nullopt) const;
     uint8_t garrisonCategory(const Object &unit) const;
-    size_t garrisonedCount(const Object &building,
-                           bool includeIncoming) const;
+    size_t garrisonedCount(const Object &building) const;
     float animalNurseryFoodRate(
         const Object &nursery) const;
     bool issueGarrisonCommand(Object &building);

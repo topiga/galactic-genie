@@ -118,7 +118,7 @@ void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
         objectEdgeDistance(*shelter,attacker)>modifiedUnitAttribute(*shelter,12,shelter->unit->maxRange)-.5f ||
         !canAttackTarget(*shelter,attacker)) return;
 
-    const int space=std::clamp(int(shelter->unit->garrisonCapacity)-int(garrisonedCount(*shelter,false)),1,20);
+    const int space=std::clamp(int(shelter->unit->garrisonCapacity)-int(garrisonedCount(*shelter)),1,20);
     std::vector<uint32_t> selected;
     for(int id:ai.economy.civilianIds) {
         const auto *worker=findObject(uint32_t(id));
