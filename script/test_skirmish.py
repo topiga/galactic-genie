@@ -11,9 +11,10 @@ game = Path(os.environ['SWGB_GAME_DIR']).resolve()
 build.mkdir(parents=True, exist_ok=True)
 core = re.search(r'set\(SWGB_CORE_SOURCES\s+(.*?)\)', (root/'CMakeLists.txt').read_text(), re.S).group(1).split()
 sources = ['tools/skirmish_test.cpp', *core, 'src/render/soft_renderer.cpp']
+# The combined fixture puts several ASan-instrumented games on the test process stack.
 command = ['xcrun', 'clang++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined',
-           '-fno-sanitize-recover=all', *[str(root/p) for p in sources], '-lz', '-o', str(build/'skirmish-test')]
+           '-fno-sanitize-recover=all', '-Wl,-stack_size,0x4000000', *[str(root/p) for p in sources], '-lz', '-o', str(build/'skirmish-test')]
 with (build/'test-build.log').open('w') as log:
-    subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=180, check=True)
+    subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=1800, check=True)
 # Full RMS reference cases and sanitizer matches exceed the old smoke-test limit.
 subprocess.run([str(build/'skirmish-test'), str(game/'Data')], cwd=build, timeout=1800, check=True)

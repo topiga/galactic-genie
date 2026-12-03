@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../src/engine/ai_military_scheduler.h"
+#include "../src/engine/ai_military_admission.h"
 #include "../src/core/genie_explore_records.h"
 
 static void aiMilitarySchedulerChecks() {
