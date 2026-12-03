@@ -170,6 +170,23 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
                       "The follower picks up the same leader again after arrival");
             }
         }
+        for (float offset:{-.03125f,.03125f}) {
+            swgb::Game game(assets);
+            check(game.initScenario(scene,&error),error.c_str());
+            game.setDiplomacyForTesting(1,2,3);
+            game.setDiplomacyForTesting(2,1,3);
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,16.f,24.f);
+            const auto &worker=assets.dat().civs.at(1).units.at(83);
+            const float edge=16.f+game.unitAttributeForTesting(escort,12,trooper->maxRange)+5.f+worker.collisionSize[0];
+            const auto leader=game.spawnObjectForTesting(1,83,1,edge,26.f);
+            const auto enemy=game.spawnObjectForTesting(1,83,2,edge+offset,24.f);
+            game.setAttackModeForTesting(escort,1);
+            game.setAttackModeForTesting(enemy,3);
+            game.update(0,{});
+            check(game.issueGuardForTesting(escort,leader),"Set a defensive guard beside a visible enemy");
+            check(game.attackTargetForTesting(escort)==(offset<0 ? enemy : 0u),
+                  "A defensive guard checks weapon range plus five from its post to the enemy footprint");
+        }
         for (int owner:{1,3}) for (int beyond:{0,1}) {
             swgb::Game game(assets);
             check(game.initScenario(scene,&error),error.c_str());

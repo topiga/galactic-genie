@@ -14437,8 +14437,8 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         }
         if (!scored && distanceSquared > bestDistanceSquared) continue;
         if (scored) {
-            const bool defendingPost = source.attackMode == AttackMode::Defensive && !source.patrolActive &&
-                !source.guardTargetId && !source.followTargetId && !source.marchGroupId;
+            const bool defendingPost = source.attackMode == AttackMode::Defensive &&
+                !source.patrolActive && !source.marchGroupId;
             if (!hitAttacker && (defendingPost || (!guarded && source.attackMode==AttackMode::StandGround)) &&
                 !withinTroopPostRange(source,candidate,defendingPost ? 5.f : .5f)) continue;
             if (!currentRow && !explicitRow && (source.player<=0 ||
