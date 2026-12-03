@@ -89,6 +89,8 @@ constexpr uint8_t kGatherFailedOrder = 21;
 constexpr uint8_t kGatherReissuePending = 22;
 constexpr uint8_t kGatherDeliveryFailed = 28;
 constexpr uint8_t kGatherDeliveryDelay = 29;
+constexpr uint8_t kFieldReturnToCenter = 242;
+constexpr uint8_t kFieldOccupiedWait = 243;
 constexpr uint8_t kGatherReturnPending = 15;
 constexpr uint8_t kGatherReturnApproach = 16;
 constexpr uint8_t kFellingLocalApproach = 17;
@@ -10116,6 +10118,20 @@ void Game::updateRangedHunt(Object &worker,const UnitPrototype &role,Object &ani
 }
 
 void Game::updateGathering(Object &worker, float dt) {
+    if (worker.resourcePreparationState==kFieldOccupiedWait || worker.resourcePreparationState==kFieldReturnToCenter) {
+        if (worker.resourcePreparationState==kFieldOccupiedWait) {
+            worker.fieldWork.elapsed+=dt;
+            if (worker.fieldWork.elapsed<=0.f) return;
+            if (worker.fieldWork.started && issueMove(worker,worker.lastGatherX,worker.lastGatherY)) {
+                worker.resourcePreparationState=kFieldReturnToCenter;
+                return;
+            }
+        } else if (worker.state==State::Walk) return;
+        setGatherTarget(worker,0);
+        setDropOffTarget(worker,0);
+        worker.resourcePreparationState=0;
+        return;
+    }
     if (worker.resourcePreparationState==kGatherDeliveryFailed || worker.resourcePreparationState==kGatherDeliveryDelay)
         return;
     if (worker.resourcePreparationState==Object::gatherOrderReleasePending) {
@@ -10417,7 +10433,16 @@ void Game::updateGathering(Object &worker, float dt) {
             return;
         }
         if (worker.resourcePreparationState==6) {
+            // 405421 tests live task references when the gatherer arrives at each work position.
+            if ((resource->unit->id==50 || resource->unit->id==199) && resource->taskReferences>1) {
+                worker.resourcePreparationState=kFieldOccupiedWait;
+                worker.state=State::Idle;
+                work.elapsed=-1.f;
+                return;
+            }
+            if (!orientToward(worker,resource->x,resource->y)) return;
             worker.resourcePreparationState=7;
+            work.started=true;
             work.elapsed=0.f;
             return;
         }
@@ -10736,9 +10761,8 @@ void Game::updateGathering(Object &worker, float dt) {
     worker.state = State::Gather;
     worker.path.clear();
     worker.moveGoalActive = false;
-    worker.facing = std::atan2(
-        resource->y - worker.y,
-        resource->x - worker.x);
+    if (!field)
+        worker.facing=std::atan2(resource->y-worker.y,resource->x-worker.x);
     if (!isLiveAnimal(*resource) && task && task->actionType == 110) {
         if (worker.resourcePreparationState == 4 ||
             (completedResourceApproach && resource->resourceDeathState == 3)) {

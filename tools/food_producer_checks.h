@@ -107,3 +107,44 @@ static void fieldWorkChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: farm and seafood gatherers visit four original work positions per load across eight civilizations");
 }
+
+static void contestedFieldChecks(swgb::Assets &assets) {
+    for (int civ=1;civ<=8;++civ) for (bool boat:{false,true}) for (bool alreadyWorking:{false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        for (auto &tile:scene.map.tiles) tile.terrain=boat ? 22 : 0;
+        scene.nextUnitId=1;scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto field=game.spawnObjectForTesting(civ,boat?199:50,1,25.5f,25.5f);
+        const auto actor=game.spawnObjectForTesting(civ,boat?13:83,1,24.f,26.f);
+        const auto other=game.spawnObjectForTesting(civ,boat?13:293,1,2.5f,2.5f);
+        game.update(.075f,{});
+        game.setObjectResourceForTesting(field,15.f);
+        check(game.issueGatherForTesting(actor,field),"Claim the field or harvester");
+        if (alreadyWorking) {
+            for (int i=0;i<200 && game.objectCarriedAmount(actor)==0;++i) game.update(.075f,{});
+            check(game.objectCarriedAmount(actor)>0,"The initial gatherer has started its load");
+        }
+        check(game.issueGatherForTesting(other,field) && game.objectTaskReferencesForTesting(field)==2,
+              "Two ordinary gather orders hold the same producer");
+        int ticks=0;
+        while (ticks<400 && game.aiGatherTargetForTesting(actor)==field) {
+            game.update(.075f,{});++ticks;
+        }
+        check(ticks>=14 && game.aiGatherTargetForTesting(actor)==0 && game.aiGatherTargetForTesting(other)==field,
+              "A gatherer arriving at a claimed field waits before releasing its order");
+        check(game.objectTaskReferencesForTesting(field)==1,"The distant gatherer's claim survives");
+        if (alreadyWorking) {
+            const auto p=game.objectPosition(actor);
+            check(std::hypot(p[0]-25.5f,p[1]-25.5f)<=.1f && game.objectCarriedAmount(actor)>0,
+                  "A gatherer who has worked returns to the producer's center, keeping the partial load");
+        } else check(game.objectCarriedAmount(actor)==0,"A contested first arrival collects no food");
+        game.groupMoveForTesting({actor},31.5f,25.5f);
+        for (int i=0;i<900 && game.objectCarriedAmount(other)==0;++i) game.update(.075f,{});
+        check(game.objectCarriedAmount(other)>0,"The surviving claimant harvests after the field is free");
+    }
+    std::puts("PASS: contested farms and harvesters retain the original claimant references, work state and cargo");
+}

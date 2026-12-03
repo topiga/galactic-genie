@@ -663,6 +663,7 @@ int main(int argc, char **argv) {
         fishingGameplayChecks(assets);
         foodProducerChecks(assets);
         fieldWorkChecks(assets);
+        contestedFieldChecks(assets);
         explosiveDroidChecks(assets);
         holocronDropGameplayChecks(assets,renderer);
         aiAndMovementChecks(assets);
