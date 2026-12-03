@@ -2450,9 +2450,9 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
                object, 0, unit->hitPoints)));
     for (const dat::ResourceStorage &storage :
          unit->resourceStorages)
-        if (storage.type >= 0 && storage.type <= 3 &&
+        if (((storage.type >= 0 && storage.type <= 3) || storage.type == 17) &&
             storage.amount > 0) {
-            object.resourceType = storage.type;
+            object.resourceType = storage.type == 17 ? 0 : storage.type;
             object.resourceAmount = storage.amount;
             break;
         }
@@ -6002,6 +6002,7 @@ float Game::modifiedUnitAttribute(const Object &object, int attribute, float bas
 }
 
 const Game::UnitPrototype &Game::workerRolePrototype(const Object &worker, const dat::Unit &role) const {
+    if (worker.privatePrototype && &worker.privatePrototype->unit == &role) return *worker.privatePrototype;
     if (worker.privateJobPrototype && worker.privateJobPrototype->unit.id == role.id)
         return *worker.privateJobPrototype;
     ensureUnitPrototypes(worker.player);
@@ -6476,8 +6477,12 @@ bool Game::isLiveAnimal(const Object &object) const {
            object.hitPoints > 0.0f;
 }
 
+static bool isLandFarm(const dat::Unit &unit) {
+    return unit.type == dat::UT_Building && unit.cls == 7 && unit.resourceStorages[0].type != 17;
+}
+
 bool Game::isFlatFootprint(const Object &object) const {
-    return object.unit && object.unit->cls == 7 && object.unit->type == dat::UT_Building;
+    return object.unit && isLandFarm(*object.unit);
 }
 
 bool Game::footprintContainsScreen(const Object &object, float screenX, float screenY,
@@ -7430,7 +7435,8 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                     gid = task->actionType == 110 && visualUnit->cls == 58
                         ? civilizationGraphic(task->workingGraphic, o.player) : task->workingGraphic;
                 else if (task->proceedingGraphic >= 0)
-                    gid = task->proceedingGraphic;
+                    gid = task->actionType == 5 && (visualUnit->cls == 14 || visualUnit->cls == 58)
+                        ? taskCivilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
             }
         }
     }
@@ -8634,7 +8640,7 @@ void Game::sendToGatherPoint(Object &building, Object &unit) {
     if (target && (!target->active || (target->player!=unit.player && !combatTargetVisible(unit,*target)))) target = nullptr;
     if (target && issueGarrisonOrder(unit, *target))
         return;
-    if (target && isWorker(unit) && isGatherable(*target) && issueGatherCommand(unit, *target))
+    if (target && issueGatherCommand(unit, *target))
         return;
     if (target && target->player != unit.player &&
         isEnemy(unit, *target) &&
@@ -8776,7 +8782,7 @@ bool Game::queueUnitForTesting(uint32_t buildingId, int unitId) {
                                       unitId)
                                 : nullptr;
     if (!building || !unit) return false;
-    if (unit->cls == 7) return queueFarmReseed(*building, *unit);
+    if (isLandFarm(*unit)) return queueFarmReseed(*building, *unit);
     ProductionItem item;
     item.unit = unit;
     item.duration = 0.1f;
@@ -9112,6 +9118,14 @@ char Game::factionAbbreviation(int civilization) const {
                : '?';
 }
 
+int Game::taskCivilizationGraphic(int graphicId,int player) const {
+    // The gather action indexes the sprite table even when the base sprite already has an SLP.
+    const auto *base=assets_.dat().graphic(graphicId);
+    if (!base) return graphicId;
+    const int index=base->id+civilizationForPlayer(player);
+    return assets_.dat().graphic(index) ? index : graphicId;
+}
+
 int Game::civilizationGraphic(int graphicId,
                               int player) const {
     const dat::Graphic *graphic =
@@ -9310,6 +9324,7 @@ bool Game::isGatherable(
 const dat::Unit *Game::gathererUnit(
     const Object &worker) const {
     if (!worker.unit) return nullptr;
+    if (worker.unit->cls == 14) return worker.unit;
     int variant = -1;
     const Object *target =
         findObject(worker.gatherTargetId);
@@ -9322,7 +9337,11 @@ const dat::Unit *Game::gathererUnit(
         case 3:
         case 4:
         case 60: variant = 7; break; // hunter (action 110 on classes 4/60/3)
-        case 7: variant = 3; break; // farm -> farmer (UNIT-WORKERA3)
+        case 7: if (!isLandFarm(*target->unit)) return nullptr;
+                variant = 3; break; // farm -> farmer (UNIT-WORKERA3)
+        case 23:
+        case 24:
+        case 25: variant = 4; break; // shore fisher
         case 27: variant = 5; break;
         case 29: variant = 6; break;
         case 30: variant = 9; break;
@@ -9357,13 +9376,12 @@ const dat::Unit *Game::gathererUnit(
 
 const dat::Task *Game::gatherTask(
     const Object &worker,
-    const dat::Unit &gatherer) const {
+    const dat::Unit &gatherer, const Object *target) const {
     if (gatherer.id < 0 ||
         (size_t)gatherer.id >=
             assets_.dat().unitHeaders.size())
         return nullptr;
-    const Object *target =
-        findObject(worker.gatherTargetId);
+    if (!target) target=findObject(worker.gatherTargetId);
     const int targetClass =
         target && target->unit
             ? gatherClass(*target)
@@ -9375,6 +9393,8 @@ const dat::Task *Game::gatherTask(
         if (task.actionType != 5 &&
             task.actionType != 110)
             continue;
+        if (task.unitId >= 0 && (!target || !target->unit || target->unit->id != task.unitId))
+            continue;
         if (targetClass >= 0 &&
             task.classId >= 0 &&
             task.classId != targetClass)
@@ -9382,8 +9402,7 @@ const dat::Task *Game::gatherTask(
         if (targetClass < 0 &&
             worker.carriedResourceType >= 0 &&
             task.resourceIn >= 0 &&
-            task.resourceIn !=
-                worker.carriedResourceType)
+            (task.resourceIn == 17 ? 0 : task.resourceIn) != worker.carriedResourceType)
             continue;
         return &task;
     }
@@ -9437,7 +9456,7 @@ bool Game::buildingAcceptsResource(
     if (!building.unit ||
         building.unit->type != dat::UT_Building)
         return false;
-    if (building.unit->name.rfind(
+    if (gatherer.cls == 58 && building.unit->name.rfind(
             "BLDG-MAIN", 0) == 0)
         return true;
     // Upgrades (effect type 3) keep the drop site: the original swaps the
@@ -9557,13 +9576,18 @@ bool Game::assignAutomaticWorkerTask(
 }
 
 bool Game::canGatherFrom(const Object &worker,const Object &resource) const {
-    return isWorker(worker) && isGatherable(resource) &&
-           (resource.player<=0 || resource.player==worker.player);
+    if (!worker.active || !worker.unit || !isGatherable(resource) ||
+        (resource.player > 0 && resource.player != worker.player)) return false;
+    if (worker.unit->cls == 14) {
+        const auto *task=gatherTask(worker,*worker.unit,&resource);
+        return task && task->resourceIn == 17;
+    }
+    return isWorker(worker) && (resource.unit->cls != 7 || isLandFarm(*resource.unit));
 }
 
 bool Game::queueAiGatherCommand(Object &worker,Object &resource) {
     if (!canGatherFrom(worker,resource)) return false;
-    if (worker.privatePrototype) {
+    if (worker.privatePrototype && isWorker(worker)) {
         Object probe=worker;
         probe.gatherTargetId=resource.spawnId;
         if (!prepareConvertedWorkerRole(probe,gathererUnit(probe))) return false;
@@ -9590,7 +9614,7 @@ bool Game::executeGatherOrder(Object &worker,Object &resource) {
 bool Game::issueGatherCommand(
     Object &worker, Object &resource) {
     if (!canGatherFrom(worker,resource)) return false;
-    if(worker.privatePrototype) {
+    if(worker.privatePrototype && isWorker(worker)) {
         Object probe=worker;probe.gatherTargetId=resource.spawnId;
         if(!prepareConvertedWorkerRole(worker,gathererUnit(probe)))return false;
     }
@@ -9614,7 +9638,7 @@ bool Game::issueGatherCommand(
     setDropOffTarget(worker, 0);
     worker.manualDropOff = false;
     worker.farmMoveTime =
-        resource.unit->cls == 7 ? 1.0f : 0.0f;
+        isLandFarm(*resource.unit) ? 1.0f : 0.0f;
     worker.farmMoveActive = false;
     worker.wander = false;
     worker.moveGoalActive = false;
@@ -9682,7 +9706,7 @@ bool Game::depositAt(Object &worker, const Object &building) {
 
 bool Game::issueDropOffCommand(
     Object &worker, Object &building) {
-    if (!isWorker(worker) || !hasCarry(worker) ||
+    if ((!isWorker(worker) && (!worker.unit || worker.unit->cls != 14)) || !hasCarry(worker) ||
         !building.active || building.hidden ||
         building.underConstruction ||
         building.player != worker.player ||
@@ -9918,8 +9942,7 @@ Game::Object *Game::replacementGatherTarget(const Object &worker,const Object &d
             if (tried.size()>=100 || attempts>=30) return nullptr;
             tried.push_back(id);
             auto *candidate=findObject(id);
-            if (!candidate || !isGatherable(*candidate) || candidate->garrisonedInId>=0 ||
-                (candidate->player>0 && candidate->player!=worker.player)) continue;
+            if (!candidate || !canGatherFrom(worker,*candidate) || candidate->garrisonedInId>=0) continue;
             ++attempts;
             if (group==0 && candidate->taskReferences>=2) continue;
             std::vector<std::array<float,2>> path;
@@ -9942,10 +9965,7 @@ Game::Object *Game::nextResourceLike(const Object &worker, const dat::Unit &curr
     float bestDistance =
         std::numeric_limits<float>::max();
     for (Object &candidate : objects_) {
-        if (!candidate.active || !isGatherable(candidate) || candidate.resourceAmount <= 0.001f)
-            continue;
-        if (candidate.player > 0 &&
-            candidate.player != worker.player)
+        if (!canGatherFrom(worker,candidate) || candidate.resourceAmount <= 0.001f)
             continue;
         if (failedApproach && candidate.spawnId == worker.gatherTargetId) continue;
         Object probe = worker;
@@ -10650,8 +10670,7 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     if (worker.resourcePreparationState != 12 && worker.resourcePreparationState != 4)
         setGatherChildTarget(worker,0);
-    const bool farming =
-        resource->unit->cls == 7;
+    const bool farming = isLandFarm(*resource->unit);
     if (!farming) {
         worker.farmMoveActive = false;
         worker.farmMoveTime = 0.0f;
@@ -10893,7 +10912,7 @@ void Game::updateGathering(Object &worker, float dt) {
         (capacity-worker.carriedAmount<.1f || resource->resourceAmount<=0.f))
         scheduleDelivery();
     if (resource->resourceAmount <= 0.001f) {
-        if (resource->unit->cls == 7 && resource->player > 0 &&
+        if (isLandFarm(*resource->unit) && resource->player > 0 &&
             reseedQueue_[(size_t)resource->player] > 0) {
             // A queued (prepaid) farm: the field turns back into a
             // foundation and its farmer rebuilds it, then farms again.
@@ -12075,7 +12094,7 @@ void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId,boo
         const auto found=std::find_if(options.begin(),options.end(),[unitId](const dat::Unit *u){return u->id==unitId;});
         if (found==options.end()) return;
         unit=*found;
-        if (unit->cls==7) {queueFarmReseed(*subject,*unit);return;}
+        if (isLandFarm(*unit)) {queueFarmReseed(*subject,*unit);return;}
     }
     if (subject->productionQueue.size()>=5) {
         if (!computer) showCannotDo(3088,"PRODUCTION QUEUE FULL");
@@ -14583,6 +14602,7 @@ float Game::playerAttribute(int player, int attribute) const {
 // finished farm TERR-FARM and an exhausted one TERR-FARMDEAD; Gungans use
 // their own set (FARMBUILD1G / FARMG / FARMDEADG).
 void Game::syncFarmTerrain(Object &farm, bool dying) {
+    if (!isLandFarm(*farm.unit)) return;
     const bool gungan = civilizationForPlayer(farm.player) == 2;
     int stage = farm.underConstruction ? 0 : 1;
     if (dying) stage = farm.underConstruction ? -2 : 2;
@@ -23581,16 +23601,10 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         } else if (hasSelectedAttacker() &&
             enemyAtScreen(in.pointerX, in.pointerY, in.screenW, in.screenH))
             commandAtScreen(in.pointerX, in.pointerY, in.screenW, in.screenH);
-        else if (
-            gatherableAtScreen(
-                in.pointerX, in.pointerY,
-                in.screenW, in.screenH) &&
-            std::any_of(
-                objects_.begin(), objects_.end(),
-                [&](const Object &object) {
-                    return object.selected &&
-                           isWorker(object);
-                }))
+        else if (const auto *resource=gatherableAtScreen(in.pointerX,in.pointerY,in.screenW,in.screenH);
+                 resource && std::any_of(objects_.begin(),objects_.end(),[&](const Object &actor) {
+                     return actor.selected && canGatherFrom(actor,*resource);
+                 }))
             commandAtScreen(
                 in.pointerX, in.pointerY,
                 in.screenW, in.screenH);
@@ -23680,30 +23694,17 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             gatherableAtScreen(
                 cursorX_, cursorY_,
                 in.screenW, in.screenH);
-        bool selectedWorker = false;
         const Object *cursorWorker = nullptr;
-        for (const Object &object : objects_)
-            if (object.selected &&
-                isWorker(object)) {
-                selectedWorker = true;
-                cursorWorker = &object;
-                break;
-            }
-        // Carrying workers over a drop site that takes their load get the
-        // same green ellipse (help 3723 "drop off resources").
-        const bool dropOff =
-            cursorWorker && hovered && hasCarry(*cursorWorker) &&
-            hovered->player == cursorWorker->player &&
-            hovered->unit->type == dat::UT_Building && !hovered->underConstruction &&
-            [&] {
-                for (int type = 0; type < 4; type++)
-                    if (((cursorWorker->carriedResourceType == type &&
-                          cursorWorker->carriedAmount > 0.001f) ||
-                         cursorWorker->stash[(size_t)type] > 0.001f) &&
-                        siteAcceptsType(*cursorWorker, *hovered, type))
-                        return true;
-                return false;
-            }();
+        bool canGather = false, dropOff = false;
+        for (const Object *actor : selectedObjectsInOrder(true)) {
+            if (isWorker(*actor) && !cursorWorker) cursorWorker=actor;
+            if (gatherable && canGatherFrom(*actor,*gatherable)) canGather=true;
+            if (!hovered || !hasCarry(*actor) || hovered->player!=actor->player ||
+                hovered->unit->type!=dat::UT_Building || hovered->underConstruction) continue;
+            for (int type=0;type<4;++type)
+                if (((actor->carriedResourceType==type && actor->carriedAmount>.001f) || actor->stash[type]>.001f) &&
+                    siteAcceptsType(*actor,*hovered,type)) dropOff=true;
+        }
         bool garrisonable = false;
         if (hovered)
             for (const Object &object : objects_)
@@ -23728,9 +23729,9 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             convertible ? CursorMode::Convert :
             healable ? CursorMode::Heal :
             garrisonable ? CursorMode::Garrison
-            : (selectedWorker && gatherable) || dropOff
+            : canGather || dropOff
                 ? CursorMode::ContextWork
-                : selectedWorker && hovered &&
+                : cursorWorker && hovered &&
                           (hovered->underConstruction ||
                            (cursorWorker &&
                             isRepairableBy(
@@ -24740,7 +24741,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         }
         // Farms have no visible standing SLP: the finished field is terrain.
         // Keep their complete 1.5 x 1.5 placement footprint visible.
-        if (placementUnit_->cls == 7) {
+        if (isLandFarm(*placementUnit_)) {
             const float halfX = std::max(
                 0.5f,
                 placementUnit_->clearanceSize[0] > 0.0f
@@ -25406,8 +25407,13 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                                     resourceHelp[panelObject->resourceType]});
             }
         }
-        if (!panelMixedUnits && panelObject->trade && panelObject->carriedResourceType==3)
-            statRows.push_back({3,std::to_string(int(std::lround(panelObject->carriedAmount))),43203});
+        if (!panelMixedUnits && panelObject->unit->interfaceKind == 9) {
+            const float food=panelObject->carriedResourceType == 0 ? panelObject->carriedAmount : 0.f;
+            statRows.push_back({2,std::to_string(int(std::lround(food))),43029});
+        }
+        if (!panelMixedUnits && panelObject->unit->interfaceKind == 5 && panelObject->carriedResourceType==3 &&
+            panelObject->carriedAmount>0.f)
+            statRows.push_back({3,std::to_string(int(std::lround(panelObject->carriedAmount))),43030});
         if (!panelMixedUnits &&
             isWorker(*panelObject) &&
             hasCarry(*panelObject)) {

@@ -1912,6 +1912,7 @@ private:
     std::string ownershipLabel(int player) const;
     std::string factionName(int civilization) const;
     char factionAbbreviation(int civilization) const;
+    int taskCivilizationGraphic(int graphicId,int player) const;
     int civilizationGraphic(int graphicId, int player) const;
     bool isWorker(const Object &object) const;
     bool isPowerCore(const Object &object) const;
@@ -1934,7 +1935,7 @@ private:
         const Object &worker) const;
     const dat::Task *gatherTask(
         const Object &worker,
-        const dat::Unit &gatherer) const;
+        const dat::Unit &gatherer, const Object *target=nullptr) const;
     bool canGatherFrom(const Object &worker,const Object &resource) const;
     bool executeGatherOrder(Object &worker,Object &resource);
     bool queueAiGatherCommand(Object &worker,Object &resource);

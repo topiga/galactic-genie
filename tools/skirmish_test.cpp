@@ -21,6 +21,7 @@ static void check(bool value, const char *message) {
 #include "conversion_gameplay_checks.h"
 #include "holocron_gameplay_checks.h"
 #include "trade_gameplay_checks.h"
+#include "fishing_gameplay_checks.h"
 #include "explosive_droid_checks.h"
 #include "holocron_drop_gameplay_checks.h"
 #include "conversion_threat_checks.h"
@@ -649,6 +650,7 @@ int main(int argc, char **argv) {
         if(playerConquest) {swgb::Game game(assets);playerMatch(game,assets,renderer,true);return 0;}
         holocronPickupGameplayChecks(assets);
         tradeGameplayChecks(assets);
+        fishingGameplayChecks(assets);
         explosiveDroidChecks(assets);
         holocronDropGameplayChecks(assets,renderer);
         aiAndMovementChecks(assets);
