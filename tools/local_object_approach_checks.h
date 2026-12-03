@@ -22,8 +22,23 @@ static void localObjectApproachChecks() {
         const auto shortRoute=search(0.f), inRange=search(.5f);
         check(shortRoute.partial && !shortRoute.path.empty() && shortRoute.path.back()!=goal,
               "A clipped regional waypoint outside depot reach reports partial progress");
-        check(!inRange.partial && inRange.path==shortRoute.path,
-              "The same endpoint completes the approach when it reaches the tracked depot");
+        check(inRange.partial && inRange.path==shortRoute.path,
+              "Trimming a blocked final segment retains partial status within depot range");
+    }
+    {
+        const LocalPathPoint start{66.5f,8.5f},goal{67.5f,11.5f};
+        const LocalPathRect depot{67,12,71,16};
+        const std::vector<LocalPathRect> herd{
+            {65.6146164f,9.90501118f,66.3146133f,10.6050119f},
+            {67.0269089f,10.5105371f,67.7269058f,11.2105379f},
+            {67.2310257f,11.2850542f,67.9310226f,11.985055f}
+        };
+        LocalSearchWindow window{{64.35f,6.35f,70.65f,13.65f},120};
+        const auto route=localObjectApproachPath(start,goal,window.bounds,.35f,herd,depot,0.f,
+                {{65,8,66,9},{68,10,69,11},{67,12,70,14}},LocalApproachStart::Any,{},&window);
+        check(route.partial && route.path.size()==2 &&
+              std::hypot(route.path.back()[0]-66.8532867f,route.path.back()[1]-11.7678785f)<.00001f,
+              "A herd route trimmed by a neighboring animal keeps its last reachable depot approach");
     }
     {
         const LocalPathPoint start{16.34f,79.08f},goal{16.31f,81.84f};
