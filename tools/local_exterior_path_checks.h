@@ -14,6 +14,13 @@ static void localExteriorPathChecks() {
               "A clipped herd route recognizes its own final local destination at the depot face");
     }
     {
+        // The next predicted step decides whether a yielding worker has already reached its turn.
+        check(swgb::GenieGroundMotion::passesWaypoint({45.8205948f,16.1360817f},
+                  {45.8310585f,16.1358852f},{45.7710686f,16.1370125f}),
+              "A cutter just short of its corner corrects to the waypoint when its wait expires");
+        check(!swgb::GenieGroundMotion::passesWaypoint({10.932999f,79.896118f},
+                  {10.969948f,79.911415f},{10.914515f,79.888451f}),
+              "The carrier retains the incoming leg when its following prediction is still nearer");
         swgb::GenieGroundMotion worker;
         worker.destination={-1.f,0.f};
         worker.turnTowardDestination(6.29f);

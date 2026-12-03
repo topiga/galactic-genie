@@ -4123,6 +4123,13 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
     if (isGatherTravelPhase(worker.resourcePreparationState) && worker.pathIndex<worker.path.size()) {
         const float step=dt*modifiedUnitAttribute(worker,5,worker.unit->speed);
         auto point=worker.path[worker.pathIndex];
+        if (worker.regionStepAdmitted && !worker.explorationWaypointSnap && worker.pathIndex+1<worker.path.size()) {
+            const float dx=point[0]-worker.x,dy=point[1]-worker.y,length=std::hypot(dx,dy);
+            if (length>0.f && length<=step) {
+                const LocalPathPoint prediction{worker.x+step*dx/length,worker.y+step*dy/length};
+                worker.explorationWaypointSnap=GenieGroundMotion::passesWaypoint(point,{worker.x,worker.y},prediction);
+            }
+        }
         if (worker.explorationWaypointSnap && (worker.x!=point[0] || worker.y!=point[1])) {
             setMovementPosition(worker,point[0],point[1]);
             worker.lastWaypointMoveAt=gameTime_;
@@ -19925,12 +19932,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
             if (correctedLeg && dist>step && step>0 && dist<=2.f*step) {
-                const float predictedX=nextX+dx*scale, predictedY=nextY+dy*scale;
-                const float leftX=waypoint[0]-nextX, leftY=waypoint[1]-nextY;
-                if (std::hypot(waypoint[0]-predictedX,waypoint[1]-predictedY) <= std::hypot(leftX,leftY))
-                    markExplorePoint=true;
-                else
+                const LocalPathPoint prediction{nextX+dx*scale,nextY+dy*scale};
+                if (GenieGroundMotion::passesWaypoint(waypoint,{nextX,nextY},prediction))
                     snapExplorePoint=true;
+                else
+                    markExplorePoint=true;
             }
             const auto scoutLocalBlocker=[&](float x,float y,const Object *peer) {
                 if (!exploreLeg || !peer) return peer;

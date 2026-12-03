@@ -29,6 +29,12 @@ struct GenieGroundMotion {
         return length ? Point{float(x/length),float(y/length)} : Point{};
     }
 
+    // 4a63f0 compares the integrated point and the subsequent prediction with the same waypoint.
+    static bool passesWaypoint(const Point &waypoint,const Point &integrated,const Point &prediction) {
+        return std::hypot(waypoint[0]-prediction[0],waypoint[1]-prediction[1]) >
+               std::hypot(waypoint[0]-integrated[0],waypoint[1]-integrated[1]);
+    }
+
     Point predictTowardDestination(float step) const {
         const auto direction=normalized(destination[0]-position[0],destination[1]-position[1]);
         return {position[0]+direction[0]*step,position[1]+direction[1]*step};
