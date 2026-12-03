@@ -152,6 +152,77 @@ static void releasedHuntAttackerChecks(swgb::Assets &assets) {
         }
 }
 
+static void releasedDocileHuntAttackerChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (const int workerMaster : {156,222}) for (const int trooperOwner : {1,2})
+        for (const bool leaveHunt : {false,true}) {
+            Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(1600);
+            scene.nextUnitId=1;
+            scene.playerSlotCount=2;
+            for (int i=0;i<2;++i) {
+                auto &slot=scene.players[i];
+                slot.active=slot.human=true;
+                scene.civilizations[i]=slot.civilization=1;
+                slot.diplomacy.fill(3);
+                slot.diplomacy[i+1]=0;
+            }
+            Game game(assets);
+            std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto animal=game.spawnObjectForTesting(0,48,0,20,20);
+            const auto herd=game.spawnObjectForTesting(0,48,0,23.5f,18);
+            const auto worker=game.spawnObjectForTesting(1,workerMaster,1,18.75f,20);
+            const auto trooper=game.spawnObjectForTesting(1,448,trooperOwner,20,23);
+            const auto tree=game.spawnObjectForTesting(0,349,0,18.5f,21.5f);
+            check(animal && herd && worker && trooper && tree,"Create a stock passive hunt with two attackers");
+            game.setAttackModeForTesting(trooper,3);
+            game.setKeyboardMouseControls(true);
+            game.update(.075f,{});
+            check(game.selectObjectForTesting(worker),"Select the stock worker");
+            const auto gather=[&](uint32_t target,int job) {
+                InputState click;
+                click.commandPressed=true;
+                check(game.lookAtObject(target) &&
+                      game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),
+                      "Locate the resource for the worker order");
+                game.update(.075f,click);
+                check(game.activeJobForTesting(worker)==job,"The worker takes the requested job");
+            };
+            gather(animal,workerMaster==156 ? 122 : 216);
+            const auto waitForEscape=[&](std::array<float,2> oldGoal, size_t launched) {
+                const float hp=game.objectHitPoints(animal);
+                for (int step=0;step<110 && game.pointMovementDestinationForTesting(animal)==oldGoal;++step)
+                    game.update(.025f,{});
+                const auto goal=game.pointMovementDestinationForTesting(animal);
+                check(goal!=oldGoal && game.objectHitPoints(animal)<hp &&
+                      game.projectilesLaunchedForTesting()==launched,"A stock projectile wounds the animal and changes its flee destination");
+                return goal;
+            };
+            const auto firstGoal=waitForEscape(game.pointMovementDestinationForTesting(animal),1);
+            if (leaveHunt) gather(tree,workerMaster==156 ? 123 : 218);
+            check(game.issueAttackForTesting(trooper,animal),"The trooper orders a second ranged attack");
+            const auto newGoal=waitForEscape(firstGoal,2);
+            const auto origin=game.objectPosition(animal);
+            const auto soldierPosition=game.objectPosition(trooper);
+            const auto workerPosition=game.objectPosition(worker);
+            float dx=origin[0]-soldierPosition[0];
+            float dy=origin[1]-soldierPosition[1];
+            if (!leaveHunt) {
+                dx+=origin[0]-workerPosition[0];
+                dy+=origin[1]-workerPosition[1];
+            }
+            const float length=std::hypot(dx,dy);
+            check(std::hypot(newGoal[0]-origin[0]-1.6f*dx/length,
+                             newGoal[1]-origin[1]-1.6f*dy/length)<.13f,
+                  "The animal flees from the attackers still remembered after the worker's order");
+            check(game.objectHitPoints(herd)==game.objectMaxHitPoints(herd) &&
+                  !game.attackTargetForTesting(herd) && game.pointMovementStatusForTesting(herd)<0,
+                  "The untouched herd member leaves both attackers alone");
+        }
+}
+
 static void wildPreyScenarioAttackChecks(swgb::Assets &assets) {
     using namespace swgb;
     for (const int master : {822,1249,1364}) for (const bool explicitOrder : {false,true}) {
@@ -2593,6 +2664,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
     herdHitChecks(assets);
     releasedHuntAttackerChecks(assets);
+    releasedDocileHuntAttackerChecks(assets);
     wildPreyScenarioAttackChecks(assets);
     neutralLivestockHitChecks(assets);
     gatherLivestockWaitChecks(assets);

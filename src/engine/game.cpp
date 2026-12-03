@@ -2340,7 +2340,7 @@ void Game::setTaskReference(uint32_t &slot, uint32_t target) {
 }
 
 void Game::queueHuntAttackerRelease(Object &prey, uint32_t attackerId) {
-    if (prey.unit->cls != 60) return;
+    if (prey.unit->cls!=4 && prey.unit->cls!=60) return;
     // Original notification 699 removes the attacker on the prey owner's update.
     prey.pendingHuntEvents.push_back({attackerId, true});
     wakeObject(prey);
