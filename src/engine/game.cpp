@@ -3311,8 +3311,12 @@ std::unordered_set<int> Game::occupiedPathTiles(const Object &mover, const Objec
 std::vector<std::array<float,2>> Game::pointTileWaypoints(const Object &mover,
         std::array<float,2> from,std::array<float,2> to) {
     const auto occupied=occupiedPathTiles(mover);
-    const auto turns=tilePointRoute(coarsePathGrid(mover),int(mapSize_-from[1]),int(from[0]),
-        int(mapSize_-to[1]),int(to[0]),[&](int x,int y){return occupied.count(x*mapSize_+y)!=0;});
+    const int sx=int(mapSize_-from[1]),sy=int(from[0]);
+    const int tx=int(mapSize_-to[1]),ty=int(to[0]);
+    const auto blocked=[&](int x,int y){return occupied.count(x*mapSize_+y)!=0;};
+    const auto turns=isAirUnit(mover)
+        ? openPointRoute(mapSize_,sx,sy,tx,ty,[&](int x,int y){return !blocked(x,y);})
+        : tilePointRoute(coarsePathGrid(mover),sx,sy,tx,ty,blocked);
     std::vector<std::array<float,2>> route;
     for (auto tile:turns) route.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
     return route;
@@ -17480,8 +17484,23 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
     }
     const bool openPoint=!goalObject && staticPassableAt(object,targetX,targetY);
     const bool clearPoint=openPoint && segmentClear(object,object.x,object.y,targetX,targetY);
-    const bool explorePath=!goalObject && object.explorationChild.present && !isAirUnit(object) &&
-        (!clearPoint || object.moveBestDistance>5.f) && installExplorePath(object,targetX,targetY,!openPoint);
+    bool explorePath=false;
+    if (!goalObject && object.explorationChild.present) {
+        if (isAirUnit(object)) {
+            // 4a53d7 sends long aircraft scout legs through the occupied air tiles.
+            if (object.moveBestDistance>10.f) {
+                auto route=exploreTileLeg(object,{object.x,object.y},{targetX,targetY});
+                if (!route.empty()) {
+                    object.targetX=route.back()[0];
+                    object.targetY=route.back()[1];
+                    object.path=std::move(route);
+                    explorePath=true;
+                }
+            }
+        } else if (!clearPoint || object.moveBestDistance>5.f) {
+            explorePath=installExplorePath(object,targetX,targetY,!openPoint);
+        }
+    }
     if (wildlifePoint && !wildlifePath) {
         const auto *occupied=openPoint ? nullptr : staticObjectAtPoint(object,targetX,targetY);
         if (clearPoint || occupied) wildlifePath=refineWildlifePointPath(object,{targetX,targetY},occupied);

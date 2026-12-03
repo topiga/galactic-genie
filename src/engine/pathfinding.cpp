@@ -116,8 +116,9 @@ std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int 
 
 } // namespace
 
-std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty) {
-    return tileRoute(size, sx, sy, tx, ty, {tx,ty,tx,ty});
+std::vector<std::array<int, 2>> openPointRoute(int size, int sx, int sy, int tx, int ty,
+                                               const std::function<bool(int,int)> &passable) {
+    return tileRoute(size, sx, sy, tx, ty, {tx,ty,tx,ty}, passable);
 }
 
 std::vector<std::array<int, 2>> tilePointRoute(const CoarsePathGrid &grid, int sx, int sy,
