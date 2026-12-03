@@ -145,6 +145,26 @@
             }
         }
     }
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=120;
+        scene.map.tiles.resize(120*120);
+        scene.nextUnitId=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.civilizations.fill(1);
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(scene,&error),error.c_str());
+        const auto builder=field.spawnObjectForTesting(1,83,1,11.2213459f,120.f-66.8334808f);
+        field.spawnObjectForTesting(0,833,0,10.6364756f,120.f-66.3040619f);
+        check(field.spawnFoundationForTesting(1,70,1,10.f,60.f,{builder}),
+              "Assign the builder across a regional boundary beside the livestock");
+        field.update(.075f,{});
+        field.update(.075f,{});
+        const auto position=field.objectPosition(builder);
+        check(std::hypot(120.f-position[1]-66.7753067f,position[0]-11.2360458f)<.0001f,
+              "The builder starts along the tangent around the livestock toward the regional waypoint");
+    }
     for (bool tree : {false, true}) {
         reset();
         if (tree) check(game.spawnObjectForTesting(0,350,0,42.5f,16.5f), "Place builder route obstruction");

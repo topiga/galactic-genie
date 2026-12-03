@@ -16356,7 +16356,9 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         }
         // 4aa650 tries the tangent around a single admitted obstruction before searching the hull.
         const bool pointMove=!target && mover.tacticalMovement.present && !blockedWaypoint;
-        if (first && (pointMove || ((target || mover.resourcePreparationState==Object::LostTargetMove) &&
+        const bool foundationLeg=target && target->underConstruction && excluded==target &&
+            destination!=LocalPathPoint{target->x,target->y};
+        if (first && (pointMove || foundationLeg || ((target || mover.resourcePreparationState==Object::LostTargetMove) &&
                                     excluded==target && !contacts.empty()))) {
             // A movement sweep can touch a peer while the narrower planning ray still clears the leg.
             if (mover.resourcePreparationState==kGatherDeliveryApproach && target &&
