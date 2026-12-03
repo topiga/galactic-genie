@@ -282,6 +282,10 @@ public:
         const Object *o = findObject(spawnId);
         return o ? o->facing : 0.0f;
     }
+    int activeJobForTesting(uint32_t id) const {
+        const auto *worker=findObject(id);
+        return worker && worker->unit ? (worker->jobUnit ? worker->jobUnit : worker->unit)->id : -1;
+    }
     int objectGraphicForTesting(uint32_t id) const {
         const Object *o = findObject(id);
         return o && o->unit ? objectGraphic(*o, *o->unit) : -1;
@@ -1523,6 +1527,7 @@ private:
     void bindBuildingAnnex(Object &part,uint32_t parentId,size_t slot=GenieUpdateList::npos);
     Object *findObject(uint32_t spawnId);
     bool isFlatFootprint(const Object &object) const;
+    const dat::Unit *workerTaskUnit(const Object &worker,int action,int targetClass=-1,int targetId=-1) const;
     const dat::Unit *repairerUnit(const Object &worker) const;
     enum class PickMode { Inspect, Gather, Follow };
     Object *objectAtScreenRaw(float screenX, float screenY, int screenW, int screenH, PickMode mode);
@@ -1763,7 +1768,7 @@ private:
     Object *nextResourceLike(const Object &worker, const dat::Unit &currentGatherer, bool failedApproach = false);
     // Job acknowledgement: the original plays the attack sound (master
     // +0x120) of the worker's task variant (forager, lumberjack, miner...).
-    void playJobAcknowledgement(const Object &worker, const Object *target, bool build,
+    void playJobAcknowledgement(const Object &worker, bool build,
                                 bool repair);
     // Original rollover help (FUN_004d1520): creation/description string
     // + 20000 with <cost>/<hp>/<attack>/... tags expanded. Returns the body

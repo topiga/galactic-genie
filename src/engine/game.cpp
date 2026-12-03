@@ -9273,24 +9273,34 @@ void Game::updateShield(Object &object,float dt) {
     if(!covered && object.shieldPoints<=0.f)object.maxShieldPoints=0.f;
 }
 
-const dat::Unit *Game::builderUnit(
-    const Object &worker) const {
+const dat::Unit *Game::workerTaskUnit(const Object &worker,int action,int targetClass,int targetId) const {
     if (isWorkboat(worker)) return worker.unit;
     if (!isWorker(worker)) return nullptr;
-    std::string name = worker.unit->name;
-    if (name.size() >= 2 &&
-        name.back() == '1' &&
-        (name[name.size() - 2] == 'A' ||
-         name[name.size() - 2] == 'B')) {
-        name.back() = '2';
-        if (const dat::Unit *builder =
-                findUnit(
-                    civilizationForPlayer(worker.player),
-                    name))
-            return builder;
-    }
-    return findUnit(
-        civilizationForPlayer(worker.player), 118);
+    const auto *current=worker.jobUnit ? worker.jobUnit : worker.unit;
+    const auto &headers=assets_.dat().unitHeaders;
+    const auto matches=[&](const dat::Unit &unit) {
+        if (unit.id<0 || size_t(unit.id)>=headers.size()) return false;
+        for (const auto &task:headers[unit.id].tasks) {
+            if (task.actionType!=action) continue;
+            if (task.unitId>=0 && task.unitId!=targetId) continue;
+            if (targetClass>=0 && task.classId>=0 && task.classId!=targetClass) continue;
+            return true;
+        }
+        return false;
+    };
+    if (matches(*current)) return current;
+    // 4092b0 checks the current master first, then its owner's same-group masters in ID order.
+    if (!current->taskSwapGroup) return nullptr;
+    const int civ=civilizationForPlayer(worker.player);
+    if (civ<0 || size_t(civ)>=assets_.dat().civs.size()) return nullptr;
+    for (const auto &unit:assets_.dat().civs[civ].units)
+        if (unit.exists && unit.cls==current->cls && unit.type==current->type &&
+            unit.taskSwapGroup==current->taskSwapGroup && matches(unit)) return &unit;
+    return nullptr;
+}
+
+const dat::Unit *Game::builderUnit(const Object &worker) const {
+    return workerTaskUnit(worker,101);
 }
 
 int Game::builderWorkingGraphic(
@@ -9342,53 +9352,22 @@ const dat::Unit *Game::gathererUnit(
     const Object &worker) const {
     if (!worker.unit) return nullptr;
     if (isWorkboat(worker)) return worker.unit;
-    int variant = -1;
-    const Object *target =
-        findObject(worker.gatherTargetId);
+    const Object *target=findObject(worker.gatherTargetId);
     if (!target && worker.gatherTargetId && worker.jobUnit &&
         isGatherTravelPhase(worker.resourcePreparationState))
         return worker.jobUnit;
-    if (target && target->unit) {
-        switch (gatherClass(*target)) {
-        case 1: variant = 11; break;
-        case 3:
-        case 4:
-        case 60: variant = 7; break; // hunter (action 110 on classes 4/60/3)
-        case 7: if (!isLandFarm(*target->unit)) return nullptr;
-                variant = 3; break; // farm -> farmer (UNIT-WORKERA3)
-        case 23:
-        case 24:
-        case 25: variant = 4; break; // shore fisher
-        case 27: variant = 5; break;
-        case 29: variant = 6; break;
-        case 30: variant = 9; break;
-        case 31: variant = 8; break;
-        default: break;
-        }
+    int targetClass=target && target->unit ? gatherClass(*target) : -1;
+    const int targetId=target && target->unit ? target->unit->id : -1;
+    if (targetClass<0) {
+        // A drop-off order can outlive its target. Select the specialist for the held resource.
+        constexpr int carriedClasses[]={27,31,30,29};
+        const int carry=carryTypeForSite(worker);
+        if (carry<0 || carry>=4) return nullptr;
+        targetClass=carriedClasses[carry];
     }
-    if (variant < 0) {
-        switch (carryTypeForSite(worker)) {
-        case 0: variant = 5; break;
-        case 1: variant = 8; break;
-        case 2: variant = 9; break;
-        case 3: variant = 6; break;
-        default: break;
-        }
-    }
-    if (variant < 0) return nullptr;
-    std::string name = worker.unit->name;
-    if (name.size() < 2 ||
-        name.back() != '1' ||
-        (name[name.size() - 2] != 'A' &&
-         name[name.size() - 2] != 'B'))
-        return nullptr;
-    name.back() = (char)('0' + variant);
-    if (variant >= 10) {
-        name.pop_back();
-        name += std::to_string(variant);
-    }
-    return findUnit(
-        civilizationForPlayer(worker.player), name);
+    const bool prepare=targetClass==1 || targetClass==3 || targetClass==4 ||
+                       targetClass==60 || targetClass==31;
+    return workerTaskUnit(worker,prepare ? 110 : 5,targetClass,targetId);
 }
 
 const dat::Task *Game::gatherTask(
@@ -9810,15 +9789,7 @@ bool Game::isRepairableBy(const Object &worker, const Object &target) const {
 }
 
 const dat::Unit *Game::repairerUnit(const Object &worker) const {
-    if (isWorkboat(worker)) return worker.unit;
-    if (!isWorker(worker)) return nullptr;
-    std::string name = worker.unit->name;
-    const auto suffix=name.find_last_not_of("0123456789");
-    if (suffix==std::string::npos || suffix+1==name.size() || (name[suffix]!='A' && name[suffix]!='B'))
-        return nullptr;
-    name.resize(suffix+1);
-    name += "10";
-    return findUnit(civilizationForPlayer(worker.player), name);
+    return workerTaskUnit(worker,106);
 }
 
 bool Game::issueRepairCommand(
@@ -12604,7 +12575,7 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
         if (worker && building && assignBuilder(*worker, *building) && !acknowledgement)
             acknowledgement = worker;
     }
-    if (acknowledgement) playJobAcknowledgement(*acknowledgement, nullptr, true, false);
+    if (acknowledgement) playJobAcknowledgement(*acknowledgement, true, false);
     statusMessage_ = outOfMoney ? "NOT ENOUGH RESOURCES FOR THE WHOLE WALL" : "CONSTRUCTION STARTED";
     statusTime_ = 2.0f;
     return true;
@@ -12864,7 +12835,7 @@ bool Game::placeBuildingWorld(float worldX, float worldY) {
             acknowledgement = worker;
     }
     if (acknowledgement)
-        playJobAcknowledgement(*acknowledgement, building, true, false);
+        playJobAcknowledgement(*acknowledgement, true, false);
     placementUnit_ = nullptr;
     placementBuilderId_ = 0;
     statusMessage_ = "CONSTRUCTION STARTED";
@@ -13367,7 +13338,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
             }
         }
         if (acknowledgement) {
-            playJobAcknowledgement(*acknowledgement, resource, false, repairing);
+            playJobAcknowledgement(*acknowledgement, false, repairing);
             flashCommandTarget(*resource);
             statusMessage_ = (repairing ? "REPAIRING " : "GATHERING ") +
                 unitDisplayName(*resource->unit);
@@ -13430,7 +13401,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
                 !acknowledgement)
                 acknowledgement = object;
         if (acknowledgement) {
-            playJobAcknowledgement(*acknowledgement, friendly, false, true);
+            playJobAcknowledgement(*acknowledgement, false, true);
             flashCommandTarget(*friendly);
             statusMessage_ =
                 "REPAIRING " +
@@ -13447,7 +13418,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
                 !acknowledgement)
                 acknowledgement = object;
         if (acknowledgement) {
-            playJobAcknowledgement(*acknowledgement, friendly, true, false);
+            playJobAcknowledgement(*acknowledgement, true, false);
             flashCommandTarget(*friendly);
             statusMessage_ = "CONSTRUCTION RESUMED";
             statusTime_ = 2.0f;
@@ -13495,33 +13466,14 @@ void Game::executeContextCommand(const ContextCommand &command) {
     commandMarkerTime_ = 0.65f;
 }
 
-void Game::playJobAcknowledgement(const Object &worker, const Object *target, bool build,
+void Game::playJobAcknowledgement(const Object &worker, bool build,
                                   bool repair) {
     if (!playUnitSound_) return;
     if (isWorkboat(worker)) {
         playUnitAcknowledgement(worker,false);
         return;
     }
-    const bool variantB = worker.unit->name.size() >= 2 &&
-                          worker.unit->name[worker.unit->name.size() - 2] == 'B';
-    int a = -1, b = -1;
-    if (build) { a = 118; b = 212; }
-    else if (repair) { a = 156; b = 222; }
-    else if (target && target->unit) {
-        switch (target->unit->cls) {
-        case 27: a = 120; b = 354; break;               // forager
-        case 3: case 4: case 60: a = 122; b = 216; break; // hunter
-        case 31: a = 123; b = 218; break;               // carbon
-        case 30: a = 124; b = 220; break;               // ore
-        case 29: a = 579; b = 581; break;               // nova
-        case 23: case 24: case 25: a = 56; b = 57; break; // fish (shore)
-        case 1: a = 592; b = 590; break;                // herder
-        default: break;
-        }
-        if (target->unit->id == 50 || target->unit->id == 199) { a = 259; b = 214; } // farm
-    }
-    const dat::Unit *variant =
-        a >= 0 ? findUnit(civilizationForPlayer(worker.player), variantB ? b : a) : nullptr;
+    const auto *variant=build ? builderUnit(worker) : repair ? repairerUnit(worker) : gathererUnit(worker);
     if (variant && variant->attackSound >= 0) {
         playUnitSound_(variant->attackSound, civilizationForPlayer(worker.player));
         return;
