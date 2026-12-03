@@ -17,6 +17,7 @@ static void check(bool value, const char *message) {
 #include "healing_checks.h"
 #include "garrison_admission_checks.h"
 #include "nested_transport_checks.h"
+#include "transport_exit_checks.h"
 #include "conversion_gameplay_checks.h"
 #include "holocron_gameplay_checks.h"
 #include "holocron_drop_gameplay_checks.h"
@@ -582,6 +583,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     healingChecks(assets,renderer);
     garrisonAdmissionChecks(assets);
     nestedTransportChecks(assets);
+    transportExitChecks(assets);
     conversionGameplayChecks(assets,renderer);
     conversionThreatChecks(assets);
     conversionRetaliationChecks(assets);

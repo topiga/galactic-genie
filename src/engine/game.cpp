@@ -8009,6 +8009,7 @@ bool Game::issueUnloadOrder(Object &unit, float x, float y) {
     unit.pathGoalClearance = 0;
     unit.blockedTime = unit.detourTime = unit.moveSpeedLimit = 0;
     unit.state = route.state;
+    unit.unloadTerrainTarget={x,y};
     unit.unloadX = destination[0];
     unit.unloadY = destination[1];
     unit.moveGoalActive = !unit.path.empty();
@@ -8250,11 +8251,7 @@ void Game::updateUnitCommandOrder(
             unit.path.clear();
             unit.pathIndex = 0;
             unit.state = State::Idle;
-            // 552010 starts at the last direct slot and stops on a blocked exit.
-            const auto slots=garrisonSlots(unit.spawnId);
-            size_t placement=0;
-            for (auto slot=slots.rbegin();slot!=slots.rend();++slot,++placement)
-                if (!ejectGarrisonedUnit(unit,objects_[*slot],placement)) break;
+            unloadTransport(unit);
             unit.unloadActive = garrisonedCount(unit) > 0;
         } else if (unit.state == State::Idle || !unit.moveGoalActive) {
             unit.moveGoalActive = issueMove(unit, unit.unloadX, unit.unloadY);
@@ -11341,6 +11338,13 @@ bool Game::ejectGarrisonedUnit(
             return false;
         }
     }
+    finishGarrisonEjection(building,unit,destination);
+    return true;
+}
+
+void Game::finishGarrisonEjection(Object &building,Object &unit,
+        std::optional<std::array<float,2>> destination) {
+    unit.hidden=false;
     detachFromGarrison(unit);
     updateTileMembership(size_t(&unit-objects_.data()));
     updateProjectileContactBody(size_t(&unit-objects_.data()));
@@ -11359,7 +11363,113 @@ bool Game::ejectGarrisonedUnit(
         sendToGatherPoint(building,unit);
     playWorldUnitSound(
         building, assets_.dat().ungarrisonSound);
-    return true;
+}
+
+std::optional<LocalPathPoint> Game::findTransportExit(const Object &unit,LocalPathPoint anchor,
+        LocalPathPoint halfSize,const RmsZoneCache::Entry *regions,int requestedZone) {
+    // 552180 places along one original-map side, drawing the side and position separately.
+    float dx=float(double(halfSize[0])+unit.unit->collisionSize[0]+.01f);
+    float dy=float(double(halfSize[1])+unit.unit->collisionSize[1]+.01f);
+    constexpr float randomScale=1.f/32767.f;
+    std::optional<LocalPathPoint> point;
+    for (int attempt=0;attempt<50;++attempt) {
+        const int side=int(4*genieRandomDraw(legacyRandomState_)/32767);
+        if (side<4) {
+            const int axis=side/2;
+            const int cross=1-axis;
+            const int sample=genieRandomDraw(legacyRandomState_);
+            point=anchor;
+            (*point)[axis]=float(double(anchor[axis])+((side&1)?-1:1)*(axis==0?dx:dy));
+            (*point)[cross]=float(double(anchor[cross])-halfSize[cross]+double(sample)*(2.f*halfSize[cross])*randomScale);
+        }
+        if (!point || (*point)[0]<0 || (*point)[1]<0 || (*point)[0]>=mapSize_ || (*point)[1]>=mapSize_) continue;
+        const auto candidate=projectPathWaypoint(*point,nullptr);
+        const auto zone=regions ? regions->zones.tiles[size_t((*point)[1])*mapSize_+int((*point)[0])] : 0;
+        const bool accessible=!regions || requestedZone<0 || zone==requestedZone ||
+            (requestedZone<int(regions->zones.count) && regions->adjacency.contact[requestedZone*regions->zones.count+zone]);
+        if (accessible && positionPassable(unit,candidate[0],candidate[1],true)) return candidate;
+        if (attempt>8 && dx<4.f && dy<4.f) {
+            dx+=.1f;
+            dy+=.1f;
+        }
+    }
+    return {};
+}
+
+void Game::unloadTransport(Object &transport) {
+    // 552010 unloads the direct roster backwards. Each successful placement becomes
+    // the first anchor for the next passenger, with previous anchors kept as fallbacks.
+    struct Anchor { LocalPathPoint center,halfSize; };
+    const auto anchorOf=[&](const Object &object) {
+        return Anchor{originalObjectPosition(object),{object.unit->collisionSize[0],object.unit->collisionSize[1]}};
+    };
+    const auto slots=garrisonSlots(transport.spawnId);
+    if (slots.empty()) return;
+    std::vector<Anchor> anchors{anchorOf(transport)};
+    // 40a31a takes the requested zoning from the first passenger. Candidate
+    // terrain must share or touch that zone in its own movement restriction.
+    std::vector<uint8_t> originalTerrain(terrain_.size());
+    for (int y=0;y<mapSize_;++y) for (int x=0;x<mapSize_;++x)
+        originalTerrain[size_t(y)*mapSize_+x]=terrain_[size_t(mapSize_-1-x)*mapSize_+y];
+    RmsZoneCache zones;
+    const auto regionsOf=[&](const Object &passenger) -> const RmsZoneCache::Entry * {
+        const auto &restrictions=assets_.dat().terrainRestrictions;
+        const int restriction=passenger.unit->terrainRestriction;
+        if (restriction<0 || size_t(restriction)>=restrictions.size()) return nullptr;
+        uint32_t index;
+        return zones.lookup(mapSize_,originalTerrain,restrictions[restriction].passableBuildableDmgMultiplier,index)
+            ? zones.entry(index) : nullptr;
+    };
+    int requestedZone=-1;
+    if (const auto *regions=regionsOf(objects_[slots.front()])) {
+        const auto target=transport.unloadTerrainTarget;
+        const int x=std::clamp(int(mapSize_-target[1]),0,mapSize_-1);
+        const int y=std::clamp(int(target[0]),0,mapSize_-1);
+        requestedZone=regions->zones.tiles[size_t(y)*mapSize_+x];
+    }
+    for (auto slot=slots.rbegin();slot!=slots.rend();++slot) {
+        auto &unit=objects_[*slot];
+        const auto *regions=regionsOf(unit);
+        std::optional<LocalPathPoint> exit;
+        for (auto anchor=anchors.rbegin();anchor!=anchors.rend() && !exit;++anchor)
+            exit=findTransportExit(unit,anchor->center,anchor->halfSize,regions,requestedZone);
+        if (!exit) break;
+        unit.x=(*exit)[0];
+        unit.y=(*exit)[1];
+        finishGarrisonEjection(transport,unit,{});
+        if (anchors.size()<29) anchors.push_back(anchorOf(unit));
+    }
+}
+
+void Game::bailOutAssaultMech(Object &mech) {
+    // 55ae74 removes the first slot, which swaps in the current last slot.
+    // The first ten placements use fixed offsets around the dying mech.
+    const std::array<LocalPathPoint,10> offsets{{
+        {0,-1},{0,1},{-1,0},{1,0},{-1,-1},{1,-1},{1,1},{-1,1},{-1.5f,0},{1.5f,0}
+    }};
+    const auto center=originalObjectPosition(mech);
+    const LocalPathPoint halfSize{mech.unit->collisionSize[0],mech.unit->collisionSize[1]};
+    for (size_t i=0;garrisonedCount(mech)>0;++i) {
+        auto &passenger=objects_[garrisonSlots(mech.spawnId).front()];
+        std::optional<LocalPathPoint> exit;
+        if (i<offsets.size()) {
+            const auto offset=offsets[i];
+            const float dx=std::abs(offset[0])==1.5f ? offset[0] : offset[0]*(halfSize[0]+.5f);
+            const float dy=offset[1]*(halfSize[1]+.5f);
+            const float x=center[0]+dx;
+            // 55afb3 treats original X=-1 as placement failure; the movement setter clamps other map-edge coordinates.
+            if (x!=-1.f) {
+                const float bound=mapSize_-.001f;
+                exit=projectPathWaypoint({std::clamp(x,0.f,bound),std::clamp(center[1]+dy,0.f,bound)},nullptr);
+            }
+        } else {
+            exit=findTransportExit(passenger,center,halfSize);
+        }
+        if (!exit) break;
+        passenger.x=(*exit)[0];
+        passenger.y=(*exit)[1];
+        finishGarrisonEjection(mech,passenger,{});
+    }
 }
 
 void Game::toggleAlarm(Object &building, bool enable) {
@@ -14476,12 +14586,20 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
         evacuateGarrison(object,true);
     } else if (object.unit->garrisonCapacity > 0 && object.active) {
         const bool transport = isTransport(object);
-        if (!transport || (object.unit->cls==53 && !wasContained)) ejectGarrisoned(object);
-        for (Object &passenger : objects_)
-            if (passenger.active && passenger.garrisonedInId == (int32_t)object.spawnId) {
-                passenger.hidden = false;
-                killObject(passenger, false);
+        if (!transport) ejectGarrisoned(object);
+        else if (object.unit->cls==53 && !wasContained) bailOutAssaultMech(object);
+        const auto slots=garrisonSlots(object.spawnId);
+        for (size_t slot:slots) {
+            Object &passenger=objects_[slot];
+            if (transport) {
+                // 54f1a4 checks the dead container when the passenger is visited.
+                passenger.pendingTransportLoss=true;
+                wakeObject(passenger);
+            } else {
+                passenger.hidden=false;
+                killObject(passenger,false);
             }
+        }
     }
     const bool wasStatic = !object.isAttackMarker() &&
         (object.unit->speed <= 0 || object.unit->type == dat::UT_Building);
@@ -14674,6 +14792,10 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
         if (object.unit->type==dat::UT_Building) {
             object.pendingBuildingDestruction=true;
+            wakeObject(object);
+            return;
+        }
+        if (isTransport(object)) {
             wakeObject(object);
             return;
         }
@@ -21893,7 +22015,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return true;
         }
         if (!o.active) return false;
-        if (o.unit->type == dat::UT_Creatable && o.hitPoints > 0.f && o.hitPoints < 1.f) {
+        if (o.pendingTransportLoss) {
+            o.pendingTransportLoss=false;
+            o.hitPoints=0.f;
+            killObject(o,false,false);
+            return false;
+        }
+        if (o.unit->type == dat::UT_Creatable && o.hitPoints < 1.f &&
+            (o.hitPoints>0.f || isTransport(o))) {
             // 54ef00 retires a mobile left below one HP by the final 55b240 minimum.
             killObject(o);
             return false;

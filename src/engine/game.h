@@ -1136,6 +1136,7 @@ private:
         bool criticalGarrisonCleared = false;
         bool unloadActive = false;
         float unloadX = 0, unloadY = 0, unloadRetry = 0;
+        std::array<float,2> unloadTerrainTarget{};
         bool patrolActive = false;
         bool patrolTowardEnd = true;
         float patrolStartX = 0;
@@ -1320,6 +1321,7 @@ private:
         uint32_t garrisonTargetId = 0;
         uint32_t spawnId = 0;
         int32_t garrisonedInId = -1;
+        bool pendingTransportLoss = false;
         int storedHolocrons = 0;
         uint32_t lastGarrisonUpdateMs = 0;
         int powerOverlay = -1;
@@ -1958,6 +1960,13 @@ private:
     bool ejectGarrisonedUnit(
         Object &building, Object &unit,
         size_t placementOffset = 0, std::optional<std::array<float,2>> destination=std::nullopt);
+    void finishGarrisonEjection(Object &container,Object &unit,
+        std::optional<std::array<float,2>> destination);
+    std::optional<std::array<float,2>> findTransportExit(const Object &unit,
+        std::array<float,2> anchor,std::array<float,2> halfSize,
+        const RmsZoneCache::Entry *regions=nullptr,int requestedZone=-1);
+    void unloadTransport(Object &transport);
+    void bailOutAssaultMech(Object &mech);
     size_t ejectGarrisoned(Object &building);
     static bool tooDamagedToBoard(const Object &building);
     void evacuateGarrison(Object &container, bool preserveRecall);

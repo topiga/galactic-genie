@@ -126,6 +126,7 @@ static void nestedTransportChecks(swgb::Assets &assets) {
         board(groundCrew,loneMech);
         check(game.damageObjectForTesting(loneMech,game.objectHitPoints(loneMech)+1),
               "Lethal combat damage destroys an uncontained assault mech");
+        game.update(0,{});
         check(game.objectActive(groundCrew) && game.garrisonContainerForTesting(groundCrew)<0,
               "Crew escapes an uncontained assault mech on open ground");
     }
