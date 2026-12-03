@@ -117,13 +117,32 @@ static void neutralLivestockHitChecks(swgb::Assets &assets) {
         check(game.initScenario(scene,&error),error.c_str());
         game.setAttackModeForTesting(3,3);
         check(game.issueAttackForTesting(3,1),"Order a stock probe droid to shoot one livestock animal");
-        for (int step=0;step<100 && game.objectHitPoints(1)==7;++step) game.update(.025f,{});
-        for (int step=0;step<12;++step) game.update(.025f,{});
+        for (int step=0;step<100 && game.objectHitPoints(1)==7;++step) {
+            uint32_t expected=game.worldCheckpointForTesting().value();
+            game.update(.025f,{});
+            if (!owner && game.objectHitPoints(1)<7) {
+                genieRandomDraw(expected); // Projectile hit roll keeps the full CRT state.
+                for (int draw=0;draw<5;++draw) expected=genieRandomDraw(expected);
+                // The impact's owner notification reseeds before the owner and world-tail draws.
+                check(game.worldCheckpointForTesting()==expected,"The neutral livestock impact uses the original owner notification seed");
+            }
+        }
+        bool observedEscape=false;
+        for (int step=0;step<12;++step) {
+            uint32_t expected=game.worldCheckpointForTesting().value();
+            game.update(.025f,{});
+            if (!owner && !observedEscape && game.tacticalMovementStateForTesting(1)>=0) {
+                observedEscape=true;
+                for (int draw=0;draw<7;++draw) expected=genieRandomDraw(expected);
+                // The hit notification and two livestock queries precede owner updates and the world-tail draws.
+                check(game.worldCheckpointForTesting()==expected,"Gaia reseeds after the hit notification and both queries when livestock starts fleeing");
+            }
+        }
         check(game.projectilesLaunchedForTesting()==1 && game.objectHitPoints(1)==4 &&
               game.objectPlayer(1)==owner,"The probe bolt wounds the animal without changing ownership");
         const auto goal=game.pointMovementDestinationForTesting(1);
         check(owner ? game.objectPosition(1)==std::array<float,2>{20,20} :
-              std::abs(goal[0]-21.4f)<.001f && std::abs(goal[1]-20.f)<.001f && game.objectPosition(1)[0]>20,
+              observedEscape && std::abs(goal[0]-21.4f)<.001f && std::abs(goal[1]-20.f)<.001f && game.objectPosition(1)[0]>20,
               "A wounded neutral animal flees 1.4 tiles from the shot while owned livestock stays");
         check(game.objectPlayer(2)==owner && game.objectHitPoints(2)==7 &&
               game.objectPosition(2)==std::array<float,2>{20,24},"The neighboring livestock animal stays in place");

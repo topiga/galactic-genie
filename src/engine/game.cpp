@@ -2313,9 +2313,9 @@ void Game::setTaskReference(uint32_t &slot, uint32_t target) {
 void Game::setAttackTarget(Object &source, uint32_t target) {
     if (source.attackTargetId != target) {
         source.attackRecovery=Object::AttackRecovery::None;
-        if (auto *old=findObject(source.attackTargetId); old && !old->reportedWorkerAttackers.empty()) {
+        if (auto *old=findObject(source.attackTargetId)) {
             // The released target receives 699 and removes this attacker (42072f).
-            auto &known=old->reportedWorkerAttackers;
+            auto &known=old->unit->cls == 1 ? old->huntingAttackers : old->reportedWorkerAttackers;
             known.erase(std::remove(known.begin(),known.end(),source.spawnId),known.end());
         }
         setTaskReference(source.attackChildReference,0);
@@ -14970,8 +14970,11 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     object.flashTime = std::max(object.flashTime, 0.15f);
     attacksLanded_++;
     // 4448f1 skips immediate owner message 530 for same-owner damage.
-    if (!attacker || attacker->player != object.player)
+    if (!attacker || attacker->player != object.player) {
+        if (attacker && !object.player && object.unit->cls == 1 && object.hitPoints > 0.f)
+            legacyRandomState_ = genieRandomDraw(legacyRandomState_); // Gaia's 5d2fda owner wrapper.
         notifyAiAttackMemory(object, attacker);
+    }
     if(attacker)recordShelterAttacker(object,attackerId);
     if (object.hitPoints <= 0) {
         // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
@@ -15056,12 +15059,16 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
 // Class 60 ranks them by footprint distance before checking the selected class.
 bool Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
     auto &attackers = animal.huntingAttackers;
-    if (std::find(attackers.begin(), attackers.end(), attackerId) == attackers.end())
+    const bool firstHit = std::find(attackers.begin(), attackers.end(), attackerId) == attackers.end();
+    if (firstHit)
         attackers.push_back(attackerId);
     const bool livestock = animal.unit->cls == 1;
     if (livestock) {
         if (animal.player) return false;
-        // Generic event 500 performs one 419ee0 lookup before the idle fallback.
+        legacyRandomState_ = genieRandomDraw(legacyRandomState_); // Owner notification 513.
+        // Gaia's generic controller queries assistance for a newly remembered attacker,
+        // then searches for a target before deciding whether to flee.
+        if (firstHit) legacyRandomState_ = genieRandomDraw(legacyRandomState_);
         legacyRandomState_ = genieRandomDraw(legacyRandomState_);
         if (animal.state != State::Idle || animal.attackTargetId || animal.moveGoalActive ||
             animal.pointMovement.present || animal.tacticalMovement.present) return false;
