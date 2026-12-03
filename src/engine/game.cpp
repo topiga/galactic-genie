@@ -15486,6 +15486,9 @@ std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,co
 
 void Game::prepareProjectileFlight(Projectile &projectile,const Object *source,const Object *target,
                                    float initialX,float initialY) {
+    // The missile constructs its standing sprite before action 8 draws for accuracy.
+    if (const auto *sprite=assets_.dat().graphic(projectile.unit->standingGraphic[0]))
+        genieScenarioGraphicConstructorRandom(legacyRandomState_,sprite->sequenceType,sprite->angleCount);
     // 54fd20 floors a missile at the terrain under its muzzle before flight.
     projectile.z=std::max(projectile.z,elevationAt(projectile.x,projectile.y));
     const auto [aimX,aimY]=aimProjectile(projectile,source,target,initialX,initialY);

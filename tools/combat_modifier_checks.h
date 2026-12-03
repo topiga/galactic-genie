@@ -289,7 +289,66 @@ static void mobileVolleyCadenceChecks(swgb::Assets &assets) {
     std::puts("PASS: Simon and ship mobile volleys on the original release frames");
 }
 
+static void projectileAccuracyChecks(swgb::Assets &assets) {
+    struct Trial {
+        int civ, shooter, victim;
+        float distance;
+        unsigned seed;
+        int damage, impactVisit;
+        bool moving=false;
+    };
+    const Trial trials[] = {
+        {2,452,83,3,45,8,10},
+        {2,452,83,3,6000,0,0,true},
+        {1,983,83,7,6000,0,0},
+        {1,448,83,3,45,0,0},
+        {1,773,1036,3,6000,14,5},
+    };
+    for (const auto &trial : trials) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(trial.civ);
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=slot.human=true;
+            slot.civilization=trial.civ;
+            slot.diplomacy[i?1:2]=3;
+        }
+        swgb::Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto shooter=game.spawnObjectForTesting(trial.civ,trial.shooter,1,20,20);
+        const auto victim=game.spawnObjectForTesting(trial.civ,trial.victim,2,20,20-trial.distance);
+        game.setAttackModeForTesting(shooter,3);
+        game.setAttackModeForTesting(victim,3);
+        check(game.issueAttackForTesting(shooter,victim),"Issue the targeted attack");
+        const auto hp=game.objectHitPoints(victim);
+        bool launched=false;
+        int hit=0;
+        for (int tick=1;tick<=80;++tick) {
+            if (tick==1 && trial.moving)
+                check(game.issuePointMoveForTesting(victim,21.5f,20.5f-trial.distance),"Move the worker across the shot");
+            if (!launched) game.seedLegacyRandomForTesting(trial.seed);
+            game.update(.075f,{});
+            launched=game.projectilesLaunchedForTesting()>0;
+            if (game.objectHitPoints(victim)!=hp) {
+                hit=tick;
+                break;
+            }
+            if (launched && !game.projectileCountForTesting()) break;
+        }
+        check(launched && (hit || !game.projectileCountForTesting()),"Resolve the projectile before checking damage");
+        check(hit==trial.impactVisit && hp-game.objectHitPoints(victim)==trial.damage,
+              "The projectile's seeded accuracy, impact visit and damage match the original");
+    }
+    std::puts("PASS: original projectile construction and accuracy against stationary and moving units");
+}
+
 static void combatModifierChecks(swgb::Assets &assets) {
+    projectileAccuracyChecks(assets);
     mobileVolleyCadenceChecks(assets);
     interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
@@ -827,10 +886,12 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         const auto cannon=duel.spawnObjectForTesting(1,468,1,7.5f,7.5f);
                         const auto building=duel.spawnObjectForTesting(1,targetMaster,2,12.5f,7.5f);
-                        uint32_t expectedState=6000;
+                        uint32_t expectedState=45;
                         duel.setAmbientRandomForTesting(expectedState);
                         swgb::genieRandomDraw(expectedState); // Firing slot.
-                        swgb::genieRandomDraw(expectedState); // Roll between 15 and 80 percent.
+                        // Projectile 371 chooses its facet, base frame and animated phase.
+                        for (int draw=0;draw<3;++draw) swgb::genieRandomDraw(expectedState);
+                        swgb::genieRandomDraw(expectedState); // 43 percent, between the two accuracy thresholds.
                         if (targetMaster==70) {
                             swgb::genieRandomDraw(expectedState);
                             swgb::genieRandomDraw(expectedState);
