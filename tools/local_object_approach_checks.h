@@ -8,6 +8,22 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint start{5.7f,13.79f},goal{10,16};
+        const LocalPathRect depot{8,14,12,18};
+        const std::vector<LocalPathRect> crowd{
+            {7.55f,13.38f,7.95f,13.78f},{9.65f,13.29f,10.35f,13.99f},{5,14,6,15},
+            {7.31f,15.18f,8.01f,15.88f},{7.34f,15.88f,8.04f,16.58f},
+            {7.59f,17.96f,8.29f,18.66f},{9.18f,18,9.88f,18.7f}
+        };
+        LocalSearchWindow window{{3.2f,11.2f,12.8f,18.8f},32};
+        const auto result=localObjectApproachPath(start,goal,window.bounds,.2f,crowd,depot,0.f,
+                                                  {depot,{5,14,6,15}},LocalApproachStart::Any,{},&window);
+        check(window.clipped && result.partial && result.path.size()==2 &&
+              std::hypot(result.path[0][0]-6.2f,result.path[0][1]-13.8f)<.001f &&
+              std::hypot(result.path[1][0]-7.11f,result.path[1][1]-16.08f)<.001f,
+              "The worker advances to the closest reachable corner when its depot search cannot widen");
+    }
+    {
         const LocalPathPoint goal{52.5f,17.5f},exit{52.2171555f,17.2171574f};
         const LocalPathRect stump{53,17,54,18};
         const std::vector<LocalPathRect> neighbor{{52.5400047f,17.2999992f,52.9400063f,17.7000008f}};
