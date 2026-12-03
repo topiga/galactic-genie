@@ -83,6 +83,25 @@ static void medicPatientPriorityChecks(swgb::Assets &assets) {
         scene.players[i].active=scene.players[i].human=true;
         scene.players[i].civilization=scene.civilizations[i]=1;
     }
+    scene.players[0].civilization=scene.civilizations[0]=2;
+    {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto medic=game.spawnObjectForTesting(2,939,1,16.f,15.f);
+        const auto transport=game.spawnObjectForTesting(2,839,1,17.f,15.f);
+        check(game.damageObjectForTesting(transport,20) && game.issueHealForTesting(medic,transport),
+              "Explicit Heal treats the living Gungan transport");
+        game.stopUnitForTesting(medic);
+        game.setKeyboardMouseControls(true);
+        check(game.selectObjectForTesting(medic) && game.lookAtObject(transport),"Select the medic near the Gungan transport");
+        swgb::InputState click;
+        click.screenW=960;click.screenH=544;click.commandPressed=true;
+        check(game.objectScreenPosition(transport,960,544,click.pointerX,click.pointerY),"Locate the Gungan transport");
+        game.update(.125f,click);
+        for (int i=0;i<80 && game.garrisonContainerForTesting(medic)<0;++i) game.update(.1f,{});
+        check(game.garrisonContainerForTesting(medic)==int32_t(transport),"A normal medic right-click boards the living transport");
+    }
+    scene.players[0].civilization=scene.civilizations[0]=1;
     struct Pair {int otherOwner,otherDistance,nearWound,otherWound;bool chooseOther;};
     for (auto pair : {Pair{1,4,4,20,true},{2,4,4,20,false},{1,4,8,11,false},{1,6,4,20,false}}) {
         swgb::Game game(assets);std::string error;

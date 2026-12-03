@@ -13100,7 +13100,8 @@ void Game::executeContextCommand(const ContextCommand &command) {
     if (friendly) {
         Object *medic=nullptr;
         for (Object *object:selected)
-            if (issueHealCommand(*object,*friendly) && !medic) medic=object;
+            if (!(isTransport(*friendly) && canGarrison(*object,*friendly)) &&
+                issueHealCommand(*object,*friendly) && !medic) medic=object;
         if (medic) {
             playUnitAcknowledgement(*medic,false);
             flashCommandTarget(*friendly);
@@ -23172,7 +23173,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             if (!canAttackTarget(*unit,*hovered) && canConvert(*unit,*hovered)) {convertible=true;break;}
         bool healable=false;
         if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
-            if (canHeal(*unit,*hovered)) { healable=true; break; }
+            if (!(isTransport(*hovered) && canGarrison(*unit,*hovered)) && canHeal(*unit,*hovered)) { healable=true; break; }
         cursorMode_ =
             convertible ? CursorMode::Convert :
             healable ? CursorMode::Heal :
