@@ -1350,6 +1350,8 @@ private:
         uint32_t dropOffTargetId = 0;
         uint32_t repairTargetId = 0; // owned action target
         uint32_t garrisonTargetId = 0;
+        // 403668 retries immediately once, then waits one second after each failed approach.
+        std::optional<float> garrisonRetryDelay;
         uint32_t spawnId = 0;
         int32_t garrisonedInId = -1;
         bool pendingTransportLoss = false;
@@ -1534,6 +1536,7 @@ private:
     bool hasAnyGarrisonTask(const Object &unit) const;
     const dat::Task *garrisonTask(const Object &unit, const Object &container) const;
     std::optional<std::array<float,2>> boardingBeach(const Object &passenger,const Object &ship) const;
+    std::optional<std::array<float,2>> orderCarrierPickup(const Object &passenger,Object &carrier);
     bool isTransport(const Object &object) const;
     bool isFoodProcessingCenter(const Object &building) const;
     bool queueFarmReseed(const Object &building, const dat::Unit &farm);
@@ -1998,7 +2001,7 @@ private:
     bool issueGarrisonCommand(Object &building, const std::vector<Object *> &selected);
     bool issueGarrisonOrder(
         Object &unit, Object &container);
-    void updateGarrisoning(int player);
+    void updateGarrisoning(int player,float dt);
     void updateGarrisonClock(Object &host);
     void healGarrisonPassenger(Object &passenger,float amount);
     bool payRepairFraction(int player,const std::array<dat::ResourceCost,3> &costs,float fraction);

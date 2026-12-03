@@ -105,14 +105,43 @@ static void navalBoardingChecks(swgb::Assets &assets) {
               "A ship carrying the worker across the channel unloads on the opposite beach");
         for (int y=0;y<size;++y) for (int x=0;x<size;++x)
             scene.map.tiles[y*size+x].terrain=x==16 ? 2 : x<16 || (x>=18 && x<=21) ? 22 : 0;
-        scene.units={actor(1,ships[civ-1],10.5f,8.5f),actor(2,83,22.5f,8.5f)};
+        scene.units={actor(1,ships[civ-1],10.5f,8.5f),actor(2,83,22.5f,8.5f),actor(3,83,23.5f,9.5f)};
         check(game.initScenario(scene,&err),err.c_str());
         board();
+        board(3);
         check(game.pointMovementDestinationForTesting(1)==std::array<float,2>{8.5f,size-16.5f},
               "Even if the passenger cannot reach the beach, the original action still sends the ship");
+        for (int i=0;i<3;++i) game.update(.075f,{});
+        const auto before=game.objectPosition(2);
+        const auto passage=[&](int terrain) {
+            for (int x=18;x<=21;++x) for (int y=7;y<=9;++y)
+                game.setTerrainForTesting(y,size-1-x,terrain);
+        };
+        passage(0);
+        for (int i=0;i<4;++i) game.update(.075f,{});
+        check(game.objectPosition(2)==before,"The original one-second retry wait outlasts a briefly clear passage");
+        passage(22);
         for (int i=0;i<600;++i) game.update(.075f,{});
         check(game.garrisonContainerForTesting(2)<0 && size-game.objectPosition(2)[1]>=22 &&
               size-game.objectPosition(1)[1]>15,"The ship reaches the isolated beach while the worker remains ashore");
+        check(game.stopUnitForTesting(3),"Cancel the second passenger's boarding order");
+        const auto stopped=game.objectPosition(3);
+        passage(0);
+        for (int i=0;i<600 && game.garrisonContainerForTesting(2)<0;++i) game.update(.075f,{});
+        check(game.garrisonContainerForTesting(2)==1,
+              "A waiting passenger retries boarding when the obstructed route opens");
+        check(game.garrisonContainerForTesting(3)<0 && game.objectPosition(3)==stopped,
+              "A stopped worker stays ashore after the same route opens");
+        for (int y=0;y<size;++y) scene.map.tiles[y*size+17].terrain=2;
+        scene.units={actor(1,ships[civ-1],10.5f,8.5f),actor(2,83,22.5f,8.5f),actor(3,83,17.5f,8.f)};
+        check(game.initScenario(scene,&err),err.c_str());
+        board();
+        for (int i=0;i<600;++i) game.update(.075f,{});
+        check(size-game.objectPosition(1)[1]<17,"The occupied beach initially sends the ship to the other site");
+        check(game.damageObjectForTesting(3,1000),"Remove the worker occupying the near beach");
+        for (int i=0;i<200;++i) game.update(.075f,{});
+        check(size-game.objectPosition(1)[1]>16.9f && game.garrisonContainerForTesting(2)<0,
+              "Rechecking the beach brings the waiting ship to the newly clear landing site");
         constexpr int otherTransports[][3]={{1036,500,603},{1040,502,622},{1046,514,626},{1042,508,624},
                                              {1038,249,277},{1044,517,629},{1521,919,989},{1522,923,991}};
         for (const int carrier:otherTransports[civ-1]) {

@@ -11128,43 +11128,52 @@ std::optional<LocalPathPoint> Game::boardingBeach(const Object &passenger,const 
     return {};
 }
 
+std::optional<LocalPathPoint> Game::orderCarrierPickup(const Object &passenger,Object &carrier) {
+    if (carrier.state==State::Walk && carrier.pointMovement.present)
+        return LocalPathPoint{carrier.pointMovement.destinationX,carrier.pointMovement.destinationY};
+    if (carrier.state!=State::Idle || carrier.moveGoalActive || carrier.unloadActive) return {};
+    std::optional<LocalPathPoint> meeting;
+    if (carrier.unit->trait&2) {
+        meeting=boardingBeach(passenger,carrier);
+    } else {
+        // 403c53 sends a carrier that does not require the coast to the passenger's tile center.
+        const auto from=originalObjectPosition(passenger);
+        meeting=LocalPathPoint{float(int(from[1]))+.5f,mapSize_-int(from[0])-.5f};
+    }
+    if (meeting) {
+        // 403450 issues the carrier order before the passenger gets a path result.
+        const auto [x,y]=*meeting;
+        stopUnit(carrier);
+        carrier.pointMovement.begin(x,y);
+        carrier.homeX=carrier.moveAnchorX=x;
+        carrier.homeY=carrier.moveAnchorY=y;
+        carrier.moveGoalActive=issueMove(carrier,x,y) && !carrier.path.empty();
+    }
+    return meeting;
+}
+
 bool Game::issueGarrisonOrder(Object &unit, Object &container) {
     if (!canGarrison(unit,container) || !hasGarrisonSpace(unit,container)) return false;
     const auto *task=garrisonTask(unit,container);
     const bool inRange=objectEdgeDistance(unit,container)<=task->workRange;
-    float targetX=0,targetY=0;
-    interactionPoint(unit,container,.35f,targetX,targetY);
-    std::optional<LocalPathPoint> meeting;
     const bool transport=isTransport(container);
-    if (transport && !inRange && container.state==State::Idle && !container.moveGoalActive && !container.unloadActive) {
-        if (container.unit->trait&2) {
-            meeting=boardingBeach(unit,container);
-        } else {
-            // 403c53 sends a carrier that does not require the coast to the passenger's tile center.
-            const auto from=originalObjectPosition(unit);
-            meeting=LocalPathPoint{float(int(from[1]))+.5f,mapSize_-int(from[0])-.5f};
-        }
-    }
-    const bool carrierMoving=transport && container.state==State::Walk && container.pointMovement.present;
-    if (meeting || carrierMoving) {
-        targetX=meeting ? (*meeting)[0] : container.pointMovement.destinationX;
-        targetY=meeting ? (*meeting)[1] : container.pointMovement.destinationY;
-    }
+    const auto meeting=transport && !inRange ? orderCarrierPickup(unit,container) : std::nullopt;
+    float targetX=0,targetY=0;
     if (meeting) {
-        // 403450 sends the carrier independently of the passenger path result.
-        stopUnit(container);
-        container.pointMovement.begin(targetX,targetY);
-        container.homeX=container.moveAnchorX=targetX;
-        container.homeY=container.moveAnchorY=targetY;
-        container.moveGoalActive=issueMove(container,targetX,targetY) && !container.path.empty();
+        targetX=(*meeting)[0];
+        targetY=(*meeting)[1];
+    } else {
+        interactionPoint(unit,container,.35f,targetX,targetY);
     }
     Object route=unit;
+    bool routeFailed=false;
     if (inRange) {
         route.path.clear();
         route.pathIndex=0;
         route.state=State::Idle;
-    } else if (!issueMove(route,targetX,targetY,meeting || carrierMoving ? nullptr : &container,.35f)) {
-        return false;
+    } else {
+        routeFailed=!issueMove(route,targetX,targetY,meeting ? nullptr : &container,.35f);
+        if (routeFailed && !transport) return false;
     }
     Object::ShelteredWork work=unit.shelteredWork;
     if(isWorker(unit) && !work.valid) {
@@ -11182,6 +11191,7 @@ bool Game::issueGarrisonOrder(Object &unit, Object &container) {
     unit.attackGroundActive = false;
     unit.attackShotPending = false;
     setTaskReference(unit.garrisonTargetId, container.spawnId);
+    unit.garrisonRetryDelay=routeFailed ? std::optional<float>(0.f) : std::nullopt;
     unit.moveGoalActive = false;
     unit.moveGroupId = 0;
     unit.moveSpeedLimit = 0.0f;
@@ -11196,7 +11206,7 @@ bool Game::issueGarrisonOrder(Object &unit, Object &container) {
     return true;
 }
 
-void Game::updateGarrisoning(int player) {
+void Game::updateGarrisoning(int player,float dt) {
     bool changed = false;
     for (Object &unit : objects_) {
         if(unit.player!=player)continue;
@@ -11234,15 +11244,22 @@ void Game::updateGarrisoning(int player) {
             // Transports move: follow them until boarded.
             if (isTransport(*building) && !unit.moveGoalActive &&
                 unit.state != State::Walk) {
-                if (building->state==State::Walk && building->pointMovement.present) {
-                    const auto &move=building->pointMovement;
-                    if (std::hypot(unit.x-move.destinationX,unit.y-move.destinationY)>.35f)
-                        issueMove(unit,move.destinationX,move.destinationY,nullptr,.35f);
+                auto &retry=unit.garrisonRetryDelay;
+                if (retry && *retry>0.f) {
+                    *retry-=dt;
+                    if (*retry>0.f) continue;
+                }
+                bool routeFailed=false;
+                if (const auto meeting=orderCarrierPickup(unit,*building)) {
+                    const auto [x,y]=*meeting;
+                    if (std::hypot(unit.x-x,unit.y-y)>.35f) routeFailed=!issueMove(unit,x,y,nullptr,.35f);
+                    else retry=1.f; // A completed child outside boarding range enters the same wait.
                 } else {
                     float targetX=0,targetY=0;
                     interactionPoint(unit,*building,.35f,targetX,targetY);
-                    issueMove(unit,targetX,targetY,building,.35f);
+                    routeFailed=!issueMove(unit,targetX,targetY,building,.35f);
                 }
+                if (routeFailed) retry=retry ? 1.f : 0.f;
             }
             continue;
         }
@@ -23920,7 +23937,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         auto completions = updateConstructionAndDecay(dt,int(player));
         updatePlayerObjects(dt,int(player),false,std::move(completions));
         flushHolocronDeathDrops();
-        updateGarrisoning(int(player));
+        updateGarrisoning(int(player),dt);
         if(player)updateAi(int(player),dt);
         // Original61f8cb flushes AI staging after each owner; local dispatch precedes the next traversal.
         tacticalCommands_.flush(localCommands_,[this](const auto &orders){applyTacticalCommands(orders);});
