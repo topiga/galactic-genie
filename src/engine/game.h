@@ -1892,7 +1892,7 @@ private:
     bool isPowered(const Object &building,bool includeAllies=false) const;
     size_t fieldTile(const Object &object) const;
     bool isShielded(const Object &object) const;
-    void updateShields(float dt,int player);
+    void updateShield(Object &object,float dt);
     const dat::Unit *builderUnit(
         const Object &worker) const;
     int builderWorkingGraphic(

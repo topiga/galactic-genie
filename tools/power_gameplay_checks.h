@@ -101,6 +101,14 @@ static void powerGameplayChecks(swgb::Assets &assets) {
               "A mobile shield covers its last stencil tile without a power core");
         check(field.objectShielded(ally) && !field.objectShielded(aircraft),
               "A generator protects an ally's worker while an aircraft requires its own shielding");
+        const auto shelter=spawn(field,109,1,24.5f,29.5f);
+        const auto passenger=spawn(field,83,1,24.5f,28.5f);
+        check(field.garrisonForTesting(passenger,shelter),"Order a worker into a covered Command Center");
+        for(int tick=0;tick<100 && field.garrisonContainerForTesting(passenger)<0;++tick)field.update(.075f,{});
+        check(field.garrisonContainerForTesting(passenger)==int32_t(shelter),"Worker reaches the covered Command Center");
+        const float initial=field.objectShieldPoints(passenger);
+        field.update(1.f,{});
+        check(field.objectShieldPoints(passenger)==initial+2.f,"Workers continue charging shields inside a protected building");
         field.setDiplomacyForTesting(1,2,3);
         field.setDiplomacyForTesting(2,1,0);
         field.update(.075f,{});
@@ -109,6 +117,10 @@ static void powerGameplayChecks(swgb::Assets &assets) {
               "Moving a generator leaves the current world's shield tiles available");
         field.update(.075f,{});
         check(!field.objectShielded(worker),"The next world update moves the mobile shield field");
+        const float beforeDrain=field.objectShieldPoints(passenger);
+        field.update(1.25f,{});
+        check(beforeDrain>0.f && field.objectShieldPoints(passenger)<beforeDrain,
+              "A sheltered worker loses shielding after its building leaves the field");
     }
 
     int droidId=-1,transportId=-1;

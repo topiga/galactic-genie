@@ -9190,54 +9190,42 @@ bool Game::isShieldGenerator(
                 "BLDG-SHLD", 0) == 0);
 }
 
-void Game::updateShields(float dt,int player) {
-    const float period = playerAttribute(player, 25);
-    const float multiplier = playerAttribute(player, 10);
-    const float drain = playerAttribute(player, 26);
-    for (Object &object : objects_) {
-        if (object.player!=player)continue;
-        if (!object.active || object.hidden ||
-            object.underConstruction || !object.unit) {
-            object.shieldPoints = 0;
-            object.maxShieldPoints = 0;
-            continue;
-        }
-        const bool shielded = isShielded(object);
-        if (shielded) object.maxShieldPoints = object.maxHitPoints;
-        object.shieldPoints = std::min(object.shieldPoints,object.maxShieldPoints);
-        if (!shielded || object.shieldPoints > object.maxHitPoints) {
-            // 54ee70 shares the recharge clock but drains only after a full second has passed.
-            if (drain > 0.f && object.shieldPoints > 0.f) {
-                object.shieldUpdateTime += dt;
-                while (object.shieldUpdateTime > 1.f) {
-                    object.shieldUpdateTime -= 1.f;
-                    object.shieldPoints -= drain;
-                    if (object.shieldPoints < 0.f) {
-                        object.shieldPoints = 0.f;
-                        break;
-                    }
-                }
-            }
-            if (!shielded && object.shieldPoints <= 0.f)
-                object.maxShieldPoints = 0.f;
-            continue;
-        }
-        // 54ed30 takes a discrete step at the owner's recharge period.
-        if (period <= 0.f) continue;
-        object.shieldUpdateTime += dt;
-        while (object.shieldUpdateTime >= period) {
-            object.shieldUpdateTime -= period;
-            const float shields = object.shieldPoints;
-            const float points = shields >= 4000.f ? 20.f : shields >= 3000.f ? 16.f :
-                                 shields >= 2000.f ? 12.f : shields >= 1000.f ? 8.f :
-                                 shields >= 100.f ? 4.f : 2.f;
-            object.shieldPoints += points * (multiplier > 0.f ? multiplier : 1.f);
-            if (object.shieldPoints >= object.maxShieldPoints) {
-                object.shieldPoints = object.maxShieldPoints;
+void Game::updateShield(Object &object,float dt) {
+    const bool covered=isShielded(object);
+    if(covered)object.maxShieldPoints=object.maxHitPoints;
+    if(covered && object.shieldPoints<=object.maxHitPoints) {
+        const float period=playerAttribute(object.player,25);
+        if(period<=0.f)return;
+        // The first comparison uses the x87 sum before rounding the stored timer.
+        const double elapsed=double(object.shieldUpdateTime)+dt;
+        object.shieldUpdateTime=float(elapsed);
+        if(elapsed<period)return;
+        const float multiplier=playerAttribute(object.player,10);
+        do {
+            object.shieldUpdateTime-=period;
+            const float hp=object.shieldPoints;
+            const float points=hp>=4000.f ? 20.f : hp>=3000.f ? 16.f : hp>=2000.f ? 12.f :
+                               hp>=1000.f ? 8.f : hp>=100.f ? 4.f : 2.f;
+            const double next=hp+double(points)*(multiplier>0.f ? multiplier : 1.f);
+            object.shieldPoints=float(std::min(double(object.maxHitPoints),next));
+            if(next>=object.maxHitPoints)break;
+        } while(object.shieldUpdateTime>=period);
+    } else if(object.shieldPoints>0.f) {
+        const float drain=playerAttribute(object.player,26);
+        if(drain<=0.f)return;
+        const double elapsed=double(object.shieldUpdateTime)+dt;
+        object.shieldUpdateTime=float(elapsed);
+        if(elapsed<=1.)return;
+        do {
+            object.shieldUpdateTime-=1.f;
+            object.shieldPoints-=drain;
+            if(object.shieldPoints<0.f) {
+                object.shieldPoints=0.f;
                 break;
             }
-        }
+        } while(object.shieldUpdateTime>1.f);
     }
+    if(!covered && object.shieldPoints<=0.f)object.maxShieldPoints=0.f;
 }
 
 const dat::Unit *Game::builderUnit(
@@ -20469,7 +20457,6 @@ void Game::updateBuildingProduction(Object &building, float dt) {
 
 Game::FoundationCompletions Game::updateConstructionAndDecay(float dt,int player) {
     auto completions = updateConstruction(dt,player);
-    updateShields(dt,player);
     rebuildMobileOccupancy();
     updateRepairing(dt,player);
     // Gate logic, following the original (battlegrounds_x1.exe 0x558390):
@@ -22015,6 +22002,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return true;
         }
         if (!o.active) return false;
+        // 54ef3c runs on the actor's turn, before the contained-passenger branch.
+        if (!o.underConstruction && !o.resourceDeathState && (!o.hidden || o.garrisonedInId>=0))
+            updateShield(o,dt);
         if (o.pendingTransportLoss) {
             o.pendingTransportLoss=false;
             o.hitPoints=0.f;
