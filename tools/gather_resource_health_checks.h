@@ -54,6 +54,15 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int tick=0;tick<600 && game.objectHitPoints(hunter)==initialHealth;++tick) game.update(.075f,{});
         check(game.objectHitPoints(hunter)<initialHealth,"Large game strikes the worker who hunts it");
     }
+    for (int preyMaster : {48,1469,1471,1473}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto prey=game.spawnObjectForTesting(0,preyMaster,0,16.5f,16.5f);
+        const auto shooter=game.spawnObjectForTesting(1,307,1,16.5f,13.5f);
+        check(game.damageObjectForTesting(prey,1.f,shooter),"Wound a flee-class animal with an attack graphic");
+        for (int tick=0;tick<36 && game.objectPosition(prey)[1]<16.75f;++tick) game.update(.075f,{});
+        check(game.objectPosition(prey)[1]>=16.75f && !game.attackTargetForTesting(prey),
+              "Wounded flee-class animals run away even when their master has a weapon");
+    }
     for (bool withLivestock : {false,true}) {
         swgb::Scenario depotScene=scenario;
         depotScene.map.width=depotScene.map.height=40;

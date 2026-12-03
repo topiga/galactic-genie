@@ -14504,7 +14504,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         !object.repairTargetId && !object.tacticalMovement.present && !object.pointMovement.present &&
         !object.exploration && (object.state==State::Idle || object.gatherTargetId || object.dropOffTargetId);
     if (workerEscapes || (attacker && object.player==0 && object.unit->cls==4 &&
-        object.unit->speed>0.f && !object.tacticalMovement.present && !canAttack(object))) {
+        object.unit->speed>0.f && !object.tacticalMovement.present)) {
         auto &threats=object.escapeThreats;
         if (std::find(threats.begin(),threats.end(),attacker->spawnId)==threats.end())
             threats.push_back(attacker->spawnId);
