@@ -184,8 +184,55 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
             game.setAttackModeForTesting(enemy,3);
             game.update(0,{});
             check(game.issueGuardForTesting(escort,leader),"Set a defensive guard beside a visible enemy");
+            game.update(.075f,{});
             check(game.attackTargetForTesting(escort)==(offset<0 ? enemy : 0u),
                   "A defensive guard checks weapon range plus five from its post to the enemy footprint");
+        }
+        for(float offset:{-.03125f,.03125f}) {
+            swgb::Game game(assets);
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,16.f,24.f);
+            const auto &worker=assets.dat().civs.at(1).units.at(83);
+            const float edge=3.5f+trooper->collisionSize[0]+worker.collisionSize[0];
+            const auto leader=game.spawnObjectForTesting(1,83,1,16.f+edge+offset,24.f);
+            check(game.issueGuardForTesting(escort,leader) && game.tacticalMovementStateForTesting(escort)<0,
+                  "A Guard packet stores the order before the actor starts its approach");
+            for(int tick=0;tick<4;++tick)game.update(.075f,{});
+            check((game.tacticalMovementStateForTesting(escort)>=0)==(offset>0) &&
+                  game.objectTaskReferencesForTesting(leader)==(offset>0 ? 1u : 0u),
+                  "Guard movement starts beyond 3.5 footprint tiles and retains the protected object");
+            if(offset>0) {
+                for(int tick=0;tick<70;++tick)game.update(.075f,{});
+                const auto a=game.objectPosition(escort),b=game.objectPosition(leader);
+                check(std::abs(std::hypot(a[0]-b[0],a[1]-b[1])-(edge-1.f))<.1f &&
+                      !game.objectTaskReferencesForTesting(leader),"A moving guard stops 2.5 footprint tiles from the leader");
+                game.setDiplomacyForTesting(1,2,3);
+                game.setDiplomacyForTesting(2,1,3);
+                game.moveObjectForTesting(leader,a[0]+5.5f,a[1]);
+                for(int tick=0;tick<5 && !game.objectTaskReferencesForTesting(leader);++tick)game.update(.075f,{});
+                check(game.objectTaskReferencesForTesting(leader)==1,"The guard resumes approaching its moving leader");
+                const auto threat=game.spawnObjectForTesting(1,83,2,a[0]+2.5f,a[1]);
+                game.setAttackModeForTesting(threat,3);
+                for(int tick=0;tick<8 && !game.attackTargetForTesting(escort);++tick)game.update(.075f,{});
+                check(game.attackTargetForTesting(escort)==threat && game.guardTargetForTesting(escort)==leader &&
+                      !game.objectTaskReferencesForTesting(leader),"Engaging a threat releases the guard's movement reference");
+            }
+        }
+        {
+            swgb::Game game(assets);
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,16.f,24.f);
+            const auto leader=game.spawnObjectForTesting(1,83,1,26.f,24.f);
+            const auto shelter=game.spawnObjectForTesting(1,109,1,27.5f,24.f);
+            check(game.issueGuardForTesting(escort,leader) && game.garrisonForTesting(leader,shelter),
+                  "Guard a worker as it enters a Command Center");
+            for(int tick=0;tick<150 && game.garrisonContainerForTesting(leader)<0;++tick)game.update(.075f,{});
+            game.update(.075f,{});
+            check(game.garrisonContainerForTesting(leader)==int32_t(shelter) &&
+                  game.guardTargetForTesting(escort)==leader,"The guard keeps its order when its worker takes shelter");
+            const auto cargo=game.spawnObjectForTesting(civ,931,1,15.f,28.f);
+            check(!game.issueGuardForTesting(cargo,leader) && game.issueFollowForTesting(cargo,escort),
+                  "The cargo ship can Follow a friendly unit and refuses Guard");
         }
         for (int owner:{1,3}) for (int beyond:{0,1}) {
             swgb::Game game(assets);
@@ -194,10 +241,10 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
             game.setDiplomacyForTesting(2,1,3);
             game.setDiplomacyForTesting(1,3,0);
             game.setDiplomacyForTesting(3,1,0);
-            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,27.5f,28.5f);
             const auto protectedWorker=game.spawnObjectForTesting(1,83,owner,28.5f,28.5f);
             const int radius=int(game.unitAttributeForTesting(protectedWorker,1,assets.dat().civs.at(1).units.at(83).lineOfSight));
             const float x=28.5f+radius+beyond;
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,x-1.f,28.5f);
             const auto target=game.spawnObjectForTesting(1,83,2,x,28.5f);
             game.spawnObjectForTesting(civ,83,1,x,31.5f);
             game.spawnObjectForTesting(1,83,owner,x,26.f);
@@ -205,6 +252,7 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
             game.setAttackModeForTesting(target,3);
             game.update(0,{});
             check(game.issueGuardForTesting(escort,protectedWorker),"Guard an owned or allied worker");
+            game.update(.075f,{});
             check(game.attackTargetForTesting(escort)==(beyond ? 0u : target),
                   "Guard uses the protected worker's sight boundary, including in Stand Ground stance");
             check(game.stopUnitForTesting(escort),"Release the guarded worker");

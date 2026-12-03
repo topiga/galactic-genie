@@ -8256,15 +8256,20 @@ void Game::updateUnitCommandOrder(
         unit.attackGroundActive)
         return;
 
+    const auto approach=[&](const Object &target,float range,float margin) {
+        if(unit.tacticalMovement.present || objectEdgeDistance(unit,target)<=range+margin)return;
+        installPointMoveAction(unit,target.x,target.y,range,0);
+        setTaskReference(unit.tacticalMovement.targetId,target.spawnId);
+    };
     if (unit.guardTargetId != 0) {
         Object *guarded =
             findObject(unit.guardTargetId);
-        if (!guarded || !guarded->active ||
-            guarded->hidden ||
+        if (!guarded || !guarded->active || guarded->resourceDeathState ||
+            (guarded->hidden && guarded->garrisonedInId<0) ||
             !isFriendlyPlayer(
                 unit.player,
                 guarded->player)) {
-            unit.guardTargetId = 0;
+            stopUnit(unit);
             return;
         }
         Object *enemy = nullptr;
@@ -8305,18 +8310,8 @@ void Game::updateUnitCommandOrder(
                 true);
             return;
         }
-        const float dx =
-            guarded->x - unit.x;
-        const float dy =
-            guarded->y - unit.y;
-        if (dx * dx + dy * dy > 12.25f &&
-            (unit.state == State::Idle ||
-             !unit.moveGoalActive)) {
-            issueMove(
-                unit, guarded->x,
-                guarded->y, guarded, 2.5f);
-            unit.wander = false;
-        }
+        // Task 601 allows one additional tile before starting the next guarded approach.
+        approach(*guarded,2.5f,1.f);
         return;
     }
 
@@ -8328,13 +8323,10 @@ void Game::updateUnitCommandOrder(
             !isFriendlyPlayer(
                 unit.player,
                 followed->player)) {
-            unit.followTargetId = 0;
+            stopUnit(unit);
             return;
         }
-        if (!unit.tacticalMovement.present && objectEdgeDistance(unit,*followed)>unit.followRange) {
-            installPointMoveAction(unit,followed->x,followed->y,unit.followRange,0);
-            setTaskReference(unit.tacticalMovement.targetId,followed->spawnId);
-        }
+        approach(*followed,unit.followRange,0.f);
         return;
     }
 
@@ -14031,6 +14023,10 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
         !canAttackTarget(source, target))
         return;
     source.rememberedAttackId=0;
+    if(source.guardTargetId && source.tacticalMovement.targetId==source.guardTargetId) {
+        setTaskReference(source.tacticalMovement.targetId,0);
+        source.tacticalMovement.cancel();
+    }
     source.pointMovement.cancel();
     source.exploration.reset();
     source.explorationChild.cancel();
@@ -18877,39 +18873,31 @@ bool Game::issuePatrolForTesting(
     return unit->moveGoalActive;
 }
 
-bool Game::issueGuardForTesting(
-    uint32_t spawnId,
-    uint32_t targetId) {
-    Object *unit = findObject(spawnId);
-    Object *target = findObject(targetId);
-    if (!unit || !target ||
-        unit == target ||
-        !isFriendlyPlayer(
-            unit->player,
-            target->player) ||
-        unitCommands(*unit).empty())
+bool Game::issueEscortOrder(Object &unit,const Object &target,UnitCommand command) {
+    if (&unit==&target || !isFriendlyPlayer(unit.player,target.player) || unitCommands(unit).empty())
         return false;
-    clearUnitCommandOrder(*unit);
-    unit->guardTargetId = targetId;
-    updateUnitCommandOrder(*unit, 0.0f);
+    if (command==UnitCommand::Guard && unit.unit->id==931)return false; // 41ecf9 excludes the cargo ship.
+    stopUnit(unit);
+    if(command==UnitCommand::Guard)unit.guardTargetId=target.spawnId;
+    else {
+        unit.followTargetId=target.spawnId;
+        // Packet 20 snapshots half the follower's sight and task 612 checks spacing immediately.
+        unit.followRange=.5f*modifiedUnitAttribute(unit,1,unit.unit->lineOfSight);
+        updateUnitCommandOrder(unit,0.f);
+    }
     return true;
 }
 
-bool Game::issueFollowOrder(Object &unit,const Object &target) {
-    if (&unit==&target || !isFriendlyPlayer(unit.player,target.player) || unitCommands(unit).empty())
-        return false;
-    stopUnit(unit);
-    unit.followTargetId=target.spawnId;
-    // Packet 20 snapshots half the follower's sight before task 612 checks both footprints.
-    unit.followRange=.5f*modifiedUnitAttribute(unit,1,unit.unit->lineOfSight);
-    updateUnitCommandOrder(unit,0.f);
-    return true;
+bool Game::issueGuardForTesting(uint32_t spawnId,uint32_t targetId) {
+    Object *unit=findObject(spawnId);
+    const Object *target=findObject(targetId);
+    return unit && target && issueEscortOrder(*unit,*target,UnitCommand::Guard);
 }
 
 bool Game::issueFollowForTesting(uint32_t spawnId,uint32_t targetId) {
     Object *unit=findObject(spawnId);
     const Object *target=findObject(targetId);
-    return unit && target && issueFollowOrder(*unit,*target);
+    return unit && target && issueEscortOrder(*unit,*target,UnitCommand::Follow);
 }
 
 bool Game::stopUnitForTesting(
@@ -23266,15 +23254,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                         }
                         continue;
                     }
-                    if (command==UnitCommand::Follow) {
-                        if (!issueFollowOrder(*unit,*target)) continue;
-                    } else {
-                        clearUnitCommandOrder(*unit);
-                        unit->attackGroundActive=false;
-                        unit->moveGoalActive=false;
-                        unit->guardTargetId=target->spawnId;
-                        updateUnitCommandOrder(*unit,0.f);
-                    }
+                    if (!issueEscortOrder(*unit,*target,command))continue;
                     if (!acknowledgement)
                         acknowledgement = unit;
                     issued = true;

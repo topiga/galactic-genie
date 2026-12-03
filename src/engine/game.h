@@ -1751,7 +1751,7 @@ private:
     bool issueUnloadOrder(Object &unit, float x, float y);
     void clearUnitCommandOrder(Object &unit, bool preserveGather = false);
     void stopUnit(Object &unit);
-    bool issueFollowOrder(Object &unit,const Object &target);
+    bool issueEscortOrder(Object &unit,const Object &target,UnitCommand command);
     void updateUnitCommandOrder(Object &unit, float dt);
     void setHealTarget(Object &healer, uint32_t targetId);
     const dat::Task *healingTask(const Object &unit) const;
