@@ -303,6 +303,23 @@ instead of looping for the whole reload interval. Mobile units with
 Artillery therefore launches projectile 656 followed by 369; the existing
 building/garrison volley path remains separately sequenced.
 
+Object-targeted primary shots use action 8. At admission, `0x4073a0`
+rolls an integer percentage against the shooter's accuracy. A miss takes two
+further random draws for a spread proportional to horizontal distance. At
+`0x407510` and `0x407840`, 66 of the 69 distinct Clone Campaigns projectile
+masters retain their launch direction, two steer toward a live target and
+one crosses to its target in a single update. An asset-backed turret test
+moves a worker sideways after launch and checks all three behaviors.
+
+The damage calculation uses actor height and directional cliff faces
+(`0x55bbc0` and `0x55da10`). A Light Turret deals 6 damage to a worker on
+level ground, 7.5 from above and 4.5 from below in the original comparison.
+Scenario import preserves each cliff's original facing, including values
+above seven. The tests cover fractional health, facing, and the last
+matching armor class at `0x4449c0`. Remaining comparisons cover missed
+shots striking bystanders, projectile update order within each owner, and
+the ground-target and secondary garrison flight controllers.
+
 Engine contract:
 
 - Every unit with original blast-projectile eligibility shows command icon 60
