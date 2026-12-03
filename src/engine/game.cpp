@@ -21936,13 +21936,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         };
         // Original 0x55a760 runs both branches in order, sharing the retained timer.
         if (o.unit->heroMode) recover(2.f);
-        constexpr std::array<int,8> masterCopies = {115,125,136,134,89,140,643,645};
-        constexpr std::array<int,16> masterHeroes = {
-            1077,1085,1082,1084,1080,725,728,731,747,753,761,770,778,784,806,792};
-        const bool master =
-            std::find(masterCopies.begin(),masterCopies.end(),o.unit->copyId) != masterCopies.end() ||
-            std::find(masterHeroes.begin(),masterHeroes.end(),o.unit->id) != masterHeroes.end();
-        if (master) recover(playerAttribute(o.player,49));
+        if (aiConversionSourceVirtual34(o.unit->id,o.unit->copyId)) recover(playerAttribute(o.player,49));
         else if (o.unit->trait & 0x20) recover(playerAttribute(o.player,96));
     };
     const auto updateObject = [&](size_t index) {
@@ -22032,6 +22026,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (o.resourceDeathState == 4) o.animTime += dt;
             return false;
         }
+        // 55a760 recharges a living Jedi before its base action can complete or spend Force.
+        if (o.unit->type==dat::UT_Creatable && o.unit->cls==50 && !o.resourceDeathState)
+            o.conversionCharge=genieConversionCharge(o.conversionCharge,playerAttribute(o.player,35),dt);
         const bool tacticalAtStart = o.tacticalMovement.present;
         bool predatorAcquired = false;
         const auto advanceTactical = [&] {

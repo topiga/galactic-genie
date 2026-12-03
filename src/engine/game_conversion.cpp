@@ -105,9 +105,6 @@ bool Game::issueConversionCommand(Object &source,Object &target) {
 }
 
 void Game::updateConversion(Object &source,float dt) {
-    if (source.unit->type==dat::UT_Creatable && source.unit->cls==50)
-        source.conversionCharge=genieConversionCharge(source.conversionCharge,
-            playerAttribute(source.player,35),dt);
     if (!source.conversionTargetId) return;
     auto *target=findObject(source.conversionTargetId);
     const auto *task=conversionTask(source);

@@ -150,8 +150,12 @@
     check(!g.issueConversionForTesting(jedi,other),"An exhausted Jedi cannot start another conversion");
     g.updatePaused(20,{});
     check(g.conversionChargeForTesting(jedi)==0,"Force recovery also freezes while paused");
-    for(int i=0;i<30;++i)g.update(1.f/30,{});
-    check(g.conversionChargeForTesting(jedi)>0,"Force recovers during ordinary simulation updates");
+    const auto pos=g.objectPosition(jedi);
+    check(g.queueTacticalMoveForTesting(jedi,pos[0],pos[1],1.f),"Queue a completed move for the exhausted Jedi");
+    const float rate=g.playerAttributeForTesting(1,35);
+    for(int tick=0;tick<4;++tick)g.update(.25f,{});
+    check(rate>0 && g.tacticalMovementStateForTesting(jedi)==-1 && g.conversionChargeForTesting(jedi)==rate,
+          "The Jedi recharges on every actor update while its movement ends");
     const auto fresh=g.spawnObjectForTesting(1,115,1,23,21);
     g.setAttackModeForTesting(fresh,3);g.update(0,{});
     check(g.issueConversionForTesting(fresh,other),"Start another conversion for interruption checks");
