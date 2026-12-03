@@ -41,8 +41,43 @@ static void healingRangeChecks(swgb::Assets &assets) {
           "The medic catches up and resumes the same Heal order");
 }
 
+static void healingAssignmentChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(40*40);
+    scene.players[0].active=scene.players[0].human=true;
+    scene.players[0].civilization=scene.civilizations[0]=1;
+    scene.nextUnitId=1;
+    swgb::Game game(assets);std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+
+    const auto medic=game.spawnObjectForTesting(1,939,1,10.5f,10.f);
+    const auto idleMedic=game.spawnObjectForTesting(1,939,1,10.5f,11.f);
+    const auto first=game.spawnObjectForTesting(1,307,1,11.f,10.6f);
+    const auto second=game.spawnObjectForTesting(1,307,1,10.5f,12.25f);
+    check(medic && idleMedic && first && second && game.damageObjectForTesting(first,24) &&
+          game.damageObjectForTesting(second,24),"Two patients wounded near two medics");
+    const auto healingGains=[&](float firstExpected, float secondExpected) {
+        const float firstHp=game.objectHitPoints(first),secondHp=game.objectHitPoints(second);
+        for (int tick=0;tick<10;++tick) game.update(.1f,{});
+        return std::abs(game.objectHitPoints(first)-firstHp-firstExpected)<.02f &&
+               std::abs(game.objectHitPoints(second)-secondHp-secondExpected)<.02f;
+    };
+    check(game.issueHealForTesting(medic,first) && healingGains(2.f,2.f),
+          "An idle medic skips the closer patient already assigned a medic and treats the other casualty");
+    check(game.issueHealForTesting(idleMedic,first) && game.issueHealForTesting(idleMedic,first) &&
+          healingGains(6.f,0.f),"Two explicitly assigned medics heal 3 HP per second each after a repeated order");
+    check(game.moveObjectForTesting(idleMedic,17.f,11.f) && healingGains(3.f,0.f),
+          "The medic still approaching a patient counts toward the healing rate");
+    check(game.moveObjectForTesting(idleMedic,10.5f,11.f) && game.issueHealForTesting(idleMedic,second) &&
+          healingGains(2.f,2.f),"Retargeting moves the healing assignment to the new patient");
+    check(game.issueHealForTesting(idleMedic,first) && game.damageObjectForTesting(medic,10000) &&
+          healingGains(2.f,0.f),"A medic's death releases their assignment during the remaining Heal order");
+}
+
 static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     healingRangeChecks(assets);
+    healingAssignmentChecks(assets);
     swgb::Game game(assets); std::string error;
     check(game.init(0x5A17,64,&error,1,1),error.c_str());
     const auto medic=game.spawnObjectForTesting(1,939,1,10.5f,10.5f);

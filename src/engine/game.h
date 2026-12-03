@@ -1125,7 +1125,7 @@ private:
         float patrolStartY = 0;
         float patrolEndX = 0;
         float patrolEndY = 0;
-        uint32_t healTargetId = 0; // owned action target; change through setTaskReference
+        uint32_t healTargetId = 0; // owned action target; change through setHealTarget
         uint32_t conversionTargetId = 0;
         std::vector<uint32_t> pendingConversionThreats;
         std::vector<uint32_t> escapeThreats;
@@ -1184,6 +1184,7 @@ private:
         uint32_t gatherChildReference = 0;
         uint32_t gatherPursuitReference = 0;
         uint8_t taskReferences = 0;
+        uint8_t healingAssignments = 0;
         uint8_t updateList = 0; // actual membership: primary, sleep, auxiliary
         bool buildingFrozen = false;
         bool sleepRequested = false;
@@ -1719,6 +1720,7 @@ private:
     void clearUnitCommandOrder(Object &unit, bool preserveGather = false);
     void stopUnit(Object &unit);
     void updateUnitCommandOrder(Object &unit, float dt);
+    void setHealTarget(Object &healer, uint32_t targetId);
     const dat::Task *healingTask(const Object &unit) const;
     bool canHeal(const Object &source, const Object &target) const;
     bool issueHealCommand(Object &source, Object &target);

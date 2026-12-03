@@ -7960,7 +7960,7 @@ void Game::clearUnitCommandOrder(
         unit.animTime = 0.f;
     }
     setAttackTarget(unit, 0);
-    setTaskReference(unit.healTargetId, 0);
+    setHealTarget(unit, 0);
     clearConversion(unit);
     setTaskReference(unit.garrisonTargetId, 0);
     clearConstructionAssignment(unit);
@@ -8099,6 +8099,14 @@ void Game::executeUnitCommand(
         kInterfaceButtonSound);
 }
 
+void Game::setHealTarget(Object &healer, uint32_t targetId) {
+    if (healer.healTargetId == targetId) return;
+    // Action 105 counts registered healers separately from ordinary target references.
+    if (auto *old = findObject(healer.healTargetId)) --old->healingAssignments;
+    setTaskReference(healer.healTargetId, targetId);
+    if (auto *next = findObject(targetId)) ++next->healingAssignments;
+}
+
 const dat::Task *Game::healingTask(const Object &unit) const {
     if (!unit.unit || unit.unit->id < 0 ||
         size_t(unit.unit->id) >= assets_.dat().unitHeaders.size()) return nullptr;
@@ -8127,13 +8135,16 @@ bool Game::canHeal(const Object &source, const Object &target) const {
 bool Game::issueHealCommand(Object &source, Object &target) {
     if (!canHeal(source,target)) return false;
     stopUnit(source);
-    setTaskReference(source.healTargetId, target.spawnId);
+    setHealTarget(source, target.spawnId);
     return true;
 }
 
 void Game::updateHealing(Object &source, float dt) {
     const auto *task=healingTask(source);
-    if (!task || !source.active || source.hidden || source.garrisonedInId >= 0) return;
+    if (!task || !source.active || source.hidden || source.garrisonedInId >= 0) {
+        if (source.healTargetId) setHealTarget(source,0);
+        return;
+    }
     if (!source.healTargetId && source.state == State::Idle && !source.moveGoalActive &&
         !source.guardTargetId && !source.followTargetId && !source.patrolActive &&
         !source.garrisonTargetId && !source.unloadActive && !source.attackTargetId) {
@@ -8143,7 +8154,11 @@ void Game::updateHealing(Object &source, float dt) {
         for (auto &candidate:objects_) {
             const float dx=candidate.x-source.x, dy=candidate.y-source.y;
             const float distance=dx*dx+dy*dy;
-            if (distance<best && canHeal(source,candidate)) { nearest=&candidate; best=distance; }
+            // 5b41f0 leaves an assigned patient to their existing medics during automatic selection.
+            if (distance<best && !candidate.healingAssignments && canHeal(source,candidate)) {
+                nearest=&candidate;
+                best=distance;
+            }
         }
         if (nearest) issueHealCommand(source,*nearest);
     }
@@ -8168,9 +8183,11 @@ void Game::updateHealing(Object &source, float dt) {
     source.facing=std::atan2(target->y-source.y,target->x-source.x);
     source.moveGoalActive=false;
     source.path.clear();
+    // 56a0da increases each medic's rate by half for every additional assignment.
+    const float assistance=1.f+.5f*std::max(0,int(target->healingAssignments)-1);
     target->hitPoints=std::min(target->maxHitPoints,target->hitPoints +
         dt*std::max(0.f,task->workValue1*source.unit->workRate*
-                   playerAttribute(source.player,89)));
+                   playerAttribute(source.player,89))*assistance);
 }
 
 void Game::updateUnitCommandOrder(
