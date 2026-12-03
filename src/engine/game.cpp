@@ -2949,6 +2949,49 @@ std::pair<const Game::Object *,float> Game::livestockHome(const Object &animal) 
     return {home,objectEdgeDistance(animal,*home)};
 }
 
+void Game::fleeWildlifeThreats(Object &animal) {
+    // ActorAI 41dac0 sums threats in original map coordinates before requesting task 610.
+    const auto position=originalObjectPosition(animal);
+    std::array<float,2> toward{};
+    for (const auto id:animal.wildlifeThreats) {
+        const auto *threat=findObject(id);
+        if (!threat || !threat->active) continue;
+        const auto p=originalObjectPosition(*threat);
+        for (size_t axis=0;axis<2;++axis) toward[axis]+=p[axis]-position[axis];
+    }
+    animal.wildlifeThreats.clear();
+    float length=std::sqrt(toward[0]*toward[0]+toward[1]*toward[1]);
+    if (length<1.e-7f) {
+        for (auto &v:toward) v=float(genieRandomDraw(legacyRandomState_))*(2.f/32767.f)-1.f;
+        length=std::sqrt(toward[0]*toward[0]+toward[1]*toward[1]);
+    }
+    const float distance=2.f*modifiedUnitAttribute(animal,5,animal.unit->speed);
+    const auto clampAxis=[&](float v){return v<0.f ? 0.f : v>=mapSize_ ? float(mapSize_-1) : v;};
+    std::array<float,2> goal;
+    for (size_t axis=0;axis<2;++axis)
+        goal[axis]=clampAxis(position[axis]-toward[axis]/length*distance);
+    // 41d530 perturbs a rejected point in X, then Y, and dispatches the last candidate.
+    for (int attempt=0;attempt<5;++attempt) {
+        // 4a1b30 queries registered rectangular obstructions with the mover radius.
+        const float radius=animal.unit->collisionSize[0];
+        const bool occupied=std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),[&](uint32_t index) {
+            const auto &peer=objects_[index];
+            if (&peer==&animal || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
+                peer.unit->collisionSize[2]<=0 || isAirUnit(animal)!=isAirUnit(peer)) return false;
+            const auto center=originalObjectPosition(peer);
+            const auto &half=peer.unit->collisionSize;
+            return localRectContains(originalSweepBounds(center[0],center[1],{half[0],half[1]},{radius,radius}),goal);
+        });
+        if (!occupied && staticPassableAt(animal,goal[1],mapSize_-goal[0])) break;
+        for (auto &axis:goal) {
+            const int sign=(genieRandomDraw(legacyRandomState_)&1) ? 1 : -1;
+            axis=clampAxis(axis+float(sign*int(genieRandomDraw(legacyRandomState_)&3)));
+        }
+    }
+    stopUnit(animal);
+    installPointMoveAction(animal,goal[1],mapSize_-goal[0],0.f,1);
+}
+
 void Game::updateWildlifeWander(Object &animal) {
     const auto destination = genieWildlifeDestination(animal.x, animal.y, animal.homeX, animal.homeY,
                                                       legacyRandomState_);
@@ -14361,7 +14404,15 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         return;
     }
 
-    respondToAttackThreat(object,attacker,false);
+    if (attacker && object.player==0 && object.unit->cls==4 && object.unit->speed>0.f &&
+        !object.tacticalMovement.present && !canAttack(object)) {
+        auto &threats=object.wildlifeThreats;
+        if (std::find(threats.begin(),threats.end(),attacker->spawnId)==threats.end())
+            threats.push_back(attacker->spawnId);
+        wakeObject(object);
+    } else {
+        respondToAttackThreat(object,attacker,false);
+    }
 
     int soundId = object.unit->damageSound;
     const float currentDamage =
@@ -20496,7 +20547,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // Preserve the physical position between updates on open intermediate legs.
             const bool walkingWorkLeg=(gatherTravel || foundation) && !targetCorner && o.pathIndex+1<o.path.size() &&
                                         !snapExplorePoint && dist>step;
-            const bool wildlifePointLeg=o.tacticalMovement.present && o.player==0 && o.unit->cls==60 &&
+            const bool wildlifePointLeg=o.tacticalMovement.present && o.player==0 && (o.unit->cls==60 || o.unit->cls==4) &&
                 o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{o.targetX,o.targetY} && !snapExplorePoint;
             if (wildlifePointLeg) {
                 const auto destination=originalMotionWaypoints(o).second;
@@ -21406,7 +21457,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
             if (o.resourceDeathState == 2) {
                 // Its owner commits the admitted displacement before retiring the dying animal's action.
-                if (o.herdMove==Object::HerdMove::DepotPrediction) integrateSharedDepotStep(o,dt);
+                if (o.unit->cls==4 && o.tacticalMovement.present && o.state==State::Walk) updateMovement(o);
+                else if (o.herdMove==Object::HerdMove::DepotPrediction) integrateSharedDepotStep(o,dt);
                 else if (o.herdMove==Object::HerdMove::Following && o.state==State::Walk &&
                          o.herdDepotMotion && o.movingObstruction &&
                          !o.waypointYieldTo && o.pathIndex<o.path.size()) {
@@ -21622,6 +21674,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
+        if(!o.wildlifeThreats.empty()) {
+            fleeWildlifeThreats(o);
+            return false;
+        }
         if (wildlifeStepFinished || (tacticalAtStart && !wildlifeMove && advanceTactical())) return false;
         o.pointMovement.retire();
         if (o.resourceDeathState == 2) {

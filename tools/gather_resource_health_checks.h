@@ -29,6 +29,42 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,14.5f);
+        const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
+        check(hunter && prey && game.damageObjectForTesting(prey,1.f,hunter),"A surviving Eopie receives a threat");
+        check(game.tacticalMovementStateForTesting(prey)==-1,"Damage leaves the escape order to the animal's owner update");
+        game.update(.075f,{});
+        const auto goal=game.pointMovementDestinationForTesting(prey);
+        check(game.tacticalMovementStateForTesting(prey)==3 && std::abs(goal[0]-16.5f)<.00001f &&
+              std::abs(goal[1]-17.98f)<.00001f,"The animal requests two seconds of travel directly away from its attacker");
+        game.update(.075f,{});
+        check(game.tacticalMovementStateForTesting(prey)==4 && game.objectPosition(prey)[1]==16.5f,
+              "The animal turns to its destination before taking a step");
+        game.update(.075f,{});
+        const auto moving=game.objectPosition(prey);
+        check(std::abs(moving[1]-16.5555f)<.00001f,"The first escape step uses the animal's movement speed");
+        game.damageObjectForTesting(prey,1.f,hunter);
+        game.update(.075f,{});
+        check(game.tacticalMovementStateForTesting(prey)==4 && game.pointMovementDestinationForTesting(prey)==goal &&
+              std::abs(game.objectPosition(prey)[1]-16.611f)<.00001f,"Further damage preserves the active escape order");
+        game.damageObjectForTesting(prey,5.f,hunter);
+        game.update(.075f,{});
+        check(game.resourceDeathStateForTesting(prey)==4 && std::abs(game.objectPosition(prey)[1]-16.6665f)<.00001f,
+              "A lethally hit moving animal finishes its admitted step before the death animation");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,14.5f);
+        const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
+        const auto neighbor=game.spawnObjectForTesting(0,1365,0,17.06f,18.55f);
+        check(hunter && prey && neighbor && game.damageObjectForTesting(prey,1.f,hunter),"Place another Eopie at the corner of the requested escape point");
+        game.update(.075f,{});
+        const auto goal=game.pointMovementDestinationForTesting(prey);
+        check(game.tacticalMovementStateForTesting(prey)==3 && (std::abs(goal[0]-16.5f)>.5f || std::abs(goal[1]-17.98f)>.5f),
+              "The animal displaces an escape destination that overlaps another animal's rectangular footprint");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,17.5f);
         const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
         check(hunter && prey && game.damageObjectForTesting(prey,5.f,hunter),"A hunter kills an Eopie");
