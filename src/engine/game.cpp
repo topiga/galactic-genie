@@ -2335,12 +2335,20 @@ void Game::setTaskReference(uint32_t &slot, uint32_t target) {
     }
 }
 
+void Game::queueHuntAttackerRelease(Object &prey, uint32_t attackerId) {
+    if (prey.unit->cls != 60) return;
+    // Original notification 699 removes the attacker on the prey owner's update.
+    prey.pendingHuntEvents.push_back({attackerId, true});
+    wakeObject(prey);
+}
+
 void Game::setAttackTarget(Object &source, uint32_t target) {
+    Object *oldTarget = nullptr;
     if (source.attackTargetId != target) {
         source.attackRecovery=Object::AttackRecovery::None;
-        if (auto *old=findObject(source.attackTargetId)) {
-            // The released target receives 699 and removes this attacker (42072f).
-            auto &known=old->unit->cls == 1 ? old->huntingAttackers : old->reportedWorkerAttackers;
+        oldTarget=findObject(source.attackTargetId);
+        if (oldTarget) {
+            auto &known=oldTarget->unit->cls == 1 ? oldTarget->huntingAttackers : oldTarget->reportedWorkerAttackers;
             known.erase(std::remove(known.begin(),known.end(),source.spawnId),known.end());
         }
         setTaskReference(source.attackChildReference,0);
@@ -2348,11 +2356,15 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         source.attackChildRefresh=false;
     }
     setTaskReference(source.attackTargetId,target);
+    if (oldTarget) queueHuntAttackerRelease(*oldTarget,source.spawnId);
 }
 
 void Game::setGatherChildTarget(Object &worker, uint32_t target) {
+    Object *oldTarget = nullptr;
+    if (worker.gatherChildReference!=target) oldTarget=findObject(worker.gatherChildReference);
     if (worker.gatherChildReference!=target || !target) setTaskReference(worker.gatherPursuitReference,0);
     setTaskReference(worker.gatherChildReference,target);
+    if (oldTarget) queueHuntAttackerRelease(*oldTarget,worker.spawnId);
 }
 
 void Game::setGatherTarget(Object &worker, uint32_t target) {
@@ -2428,7 +2440,7 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.huntingAttackers.clear();
     object.shelterAttackers.clear();
     object.shelterUnderAttack=false;
-    object.pendingHuntHits.clear();
+    object.pendingHuntEvents.clear();
     object.pendingConversionThreats.clear();
     // Original523→4205b3→actor224 clears actions/references and restores standing, retaining cargo.
     stopUnit(object);
@@ -15255,7 +15267,7 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
     if (!conversionThreat && (neutralLivestock || object.unit->cls == 60 ||
                               (object.unit->cls == 4 && object.unit->speed > 0.f))) {
         if (attacker) {
-            object.pendingHuntHits.push_back(attacker->spawnId);
+            object.pendingHuntEvents.push_back({attacker->spawnId, false});
             wakeObject(object);
         }
         return;
@@ -22931,8 +22943,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
             if(o.shelterUnderAttack)updateShelterAttackers(o);
-            for (const auto attackerId : o.pendingHuntHits) fledOnHit |= respondToHuntHit(o, attackerId);
-            o.pendingHuntHits.clear();
+            for (const auto event : o.pendingHuntEvents) {
+                if (event.released) {
+                    auto &attackers = o.huntingAttackers;
+                    attackers.erase(std::remove(attackers.begin(),attackers.end(),event.attackerId),attackers.end());
+                } else fledOnHit |= respondToHuntHit(o,event.attackerId);
+            }
+            o.pendingHuntEvents.clear();
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
             if (o.exploration && o.exploration->destinationRequestPending) {
                 o.exploration->destinationRequestPending = false;

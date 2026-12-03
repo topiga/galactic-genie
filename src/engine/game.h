@@ -1254,7 +1254,11 @@ private:
         std::vector<uint32_t> huntingAttackers;
         std::vector<uint32_t> shelterAttackers;
         bool shelterUnderAttack = false;
-        std::vector<uint32_t> pendingHuntHits;
+        struct HuntEvent {
+            uint32_t attackerId;
+            bool released;
+        };
+        std::vector<HuntEvent> pendingHuntEvents;
         uint32_t attackChildReference = 0;
         uint32_t gatherPrimaryReference = 0;
         uint32_t gatherSecondaryReference = 0;
@@ -1533,6 +1537,7 @@ private:
     void setTaskReference(uint32_t &slot, uint32_t target);
     bool beginCannonTransform(Object &cannon, Object *target = nullptr);
     bool updateCannonTransform(Object &cannon, float dt);
+    void queueHuntAttackerRelease(Object &prey, uint32_t attackerId);
     void setAttackTarget(Object &source, uint32_t target);
     void setGatherChildTarget(Object &worker, uint32_t target);
     void setGatherTarget(Object &worker, uint32_t target);

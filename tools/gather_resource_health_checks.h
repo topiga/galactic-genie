@@ -82,6 +82,75 @@ static void herdHitChecks(swgb::Assets &assets) {
         }
 }
 
+static void releasedHuntAttackerChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (const int trooperOwner : {1,2}) for (const int workerMaster : {156,222})
+        for (const int departingAttacker : {0,1,2}) {
+            Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(1600);
+            scene.nextUnitId=1;
+            scene.playerSlotCount=2;
+            for (int i=0;i<2;++i) {
+                auto &slot=scene.players[i];
+                slot.active=slot.human=true;
+                scene.civilizations[i]=slot.civilization=1;
+                slot.diplomacy.fill(3);
+                slot.diplomacy[i+1]=0;
+            }
+            Game game(assets);
+            std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto prey=game.spawnObjectForTesting(0,1249,0,20,20);
+            const auto worker=game.spawnObjectForTesting(1,workerMaster,1,18.75f,20);
+            const auto trooper=game.spawnObjectForTesting(1,448,trooperOwner,23.1f,20);
+            const auto tree=game.spawnObjectForTesting(0,349,0,17.5f,18);
+            check(prey && worker && trooper && tree,"Create a stock predator, worker and trooper");
+            game.setAttackModeForTesting(trooper,3);
+            game.setKeyboardMouseControls(true);
+            game.update(.075f,{});
+            check(game.selectObjectForTesting(worker),"Select the stock worker");
+            const auto gather=[&](uint32_t target,int job) {
+                InputState click;
+                click.commandPressed=true;
+                check(game.lookAtObject(target) &&
+                      game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),
+                      "Locate the resource for the worker order");
+                game.update(.075f,click);
+                check(game.activeJobForTesting(worker)==job,"The worker switches to the selected stock job");
+            };
+            gather(prey,workerMaster==156 ? 122 : 216);
+            const auto waitForWound=[&](float damage, size_t launched) {
+                const float hp=game.objectHitPoints(prey);
+                for (int step=0;step<90 && game.objectHitPoints(prey)==hp;++step)
+                    game.update(.025f,{});
+                check(game.objectHitPoints(prey)==hp-damage && game.projectilesLaunchedForTesting()==launched,
+                      "The ordered attacker wounds the predator with a stock projectile");
+            };
+            waitForWound(1,1);
+            for (int step=0;step<12 && !game.attackTargetForTesting(prey);++step) game.update(.025f,{});
+            check(game.attackTargetForTesting(prey)==worker,"The predator retaliates against the first hunter");
+            check(game.issueAttackForTesting(trooper,prey),"Order the trooper to attack the same predator");
+            waitForWound(8,2);
+            for (int step=0;step<12;++step) game.update(.025f,{});
+            check(game.attackTargetForTesting(prey)==worker,"The second hit leaves the ongoing retaliation in place");
+            if (departingAttacker==1)
+                gather(tree,workerMaster==156 ? 123 : 218);
+            if (departingAttacker==2)
+                check(game.issuePointMoveForTesting(trooper,25,20),"Order the trooper away from the hunt");
+            const bool trooperCloser=departingAttacker==2;
+            check(game.stopUnitForTesting(prey) && game.moveObjectForTesting(prey,20,20) &&
+                  game.moveObjectForTesting(worker,trooperCloser ? 16.9f : 18.75f,20) &&
+                  game.moveObjectForTesting(trooper,trooperCloser ? 21.25f : 23.1f,20),
+                  "Reset the predator's retaliation with the departing attacker closer");
+            check(game.damageObjectForTesting(prey,1,trooperCloser ? worker : trooper),
+                  "The remaining attacker wounds the predator again");
+            for (int step=0;step<12 && !game.attackTargetForTesting(prey);++step) game.update(.025f,{});
+            check(game.attackTargetForTesting(prey)==(departingAttacker==1 ? trooper : worker),
+                  "The predator drops the departing attacker from its next retaliation choice");
+        }
+}
+
 static void neutralLivestockHitChecks(swgb::Assets &assets) {
     using namespace swgb;
     for (const int master : {594,833}) for (const int owner : {0,2}) for (const bool human : {false,true}) {
@@ -2483,6 +2552,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
     herdHitChecks(assets);
+    releasedHuntAttackerChecks(assets);
     neutralLivestockHitChecks(assets);
     gatherLivestockWaitChecks(assets);
     auto &node=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(102);
