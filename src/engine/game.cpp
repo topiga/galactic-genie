@@ -16096,7 +16096,9 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
                 tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
         }
         // 4aa650 tries the tangent around a single admitted obstruction before searching the hull.
-        if (first && (target || mover.resourcePreparationState==Object::LostTargetMove) && excluded==target && !contacts.empty()) {
+        const bool pointMove=!target && mover.tacticalMovement.present && !blockedWaypoint;
+        if (first && (pointMove || ((target || mover.resourcePreparationState==Object::LostTargetMove) &&
+                                    excluded==target && !contacts.empty()))) {
             auto bounds=objects;
             bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
             if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {

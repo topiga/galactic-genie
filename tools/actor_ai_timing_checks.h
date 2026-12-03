@@ -182,6 +182,24 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         swgb::Game field(assets);
         std::string error;
         check(field.initScenario(clearing,&error),error.c_str());
+        field.spawnObjectForTesting(1,562,1,11.f,32.f-11.f);
+        const auto animal=field.spawnObjectForTesting(0,1249,0,12.834923f,32.f-10.267628f);
+        check(field.queueTacticalMoveForTesting(animal,9.834923f,32.f-8.267628f,.5f),
+              "Start a wildlife point order across the processor corner");
+        bool tookTangent=false;
+        for (int tick=0;tick<6 && !tookTangent;++tick) {
+            field.update(.075f,{});
+            for (const auto &m:field.movingObjects()) if (m.spawnId==animal)
+                tookTangent=std::hypot(32.f-m.waypointY-9.234955f,m.waypointX-12.176697f)<.001f;
+        }
+        check(tookTangent,"A short wildlife point order rounds the processor on its measured tangent");
+    }
+    {
+        auto clearing=scenario;
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        std::string error;
+        check(field.initScenario(clearing,&error),error.c_str());
         field.spawnObjectForTesting(1,562,1,11,32.f-9.f);
         const auto animal=field.spawnObjectForTesting(0,1249,0,10.950451f,32.f-7.652138f);
         check(field.queueTacticalMoveForTesting(animal,13.5f,32.f-9.5f,.5f),"Start wildlife at the processor's edge");
