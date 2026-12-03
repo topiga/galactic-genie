@@ -1206,6 +1206,7 @@ private:
         float patrolEndX = 0;
         float patrolEndY = 0;
         uint32_t healTargetId = 0; // owned action target; change through setHealTarget
+        bool healApproachRefresh = false;
         uint32_t conversionTargetId = 0;
         struct TradeRoute {
             const dat::Task *task=nullptr;

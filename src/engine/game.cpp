@@ -8275,6 +8275,7 @@ void Game::setHealTarget(Object &healer, uint32_t targetId) {
     // Action 105 counts registered healers separately from ordinary target references.
     if (auto *old = findObject(healer.healTargetId)) --old->healingAssignments;
     setTaskReference(healer.healTargetId, targetId);
+    healer.healApproachRefresh=false;
     if (auto *next = findObject(targetId)) ++next->healingAssignments;
 }
 
@@ -8375,22 +8376,37 @@ void Game::updateHealing(Object &source, float dt) {
     const float range=healRange>0.f?healRange:.1f;
     const bool healing=source.state==State::Heal;
     if (objectEdgeDistance(source,*target)>(healing?std::max(.5f,range):range)) {
-        // 56a086 leaves the displaced patient registered while treatment pauses.
-        if (target->garrisonedInId>=0) {
+        const bool following=source.state==State::Walk && source.pathGoalId==target->spawnId &&
+                             source.pathIndex<source.path.size();
+        if (target->garrisonedInId>=0 && !following) {
+            // 56a086 holds the registered passenger after an active heal goes out of range.
             source.state=State::Idle;
             source.moveGoalActive=false;
             source.path.clear();
+            source.healApproachRefresh=false;
+            return;
+        }
+        if (healing && (source.targetX!=target->x || source.targetY!=target->y)) {
+            // An exposed patient walking out of an active heal ends that assignment.
+            stopUnit(source);
             return;
         }
         if (healing) source.state=State::Idle;
-        if (!source.moveGoalActive || source.path.empty()) approach(source,*target,range);
+        // 569d5d installs a move child bound to the patient. Boarding keeps a child already in motion.
+        if (!following && source.approachRetry<=0.f) {
+            source.healApproachRefresh=false;
+            if (!beginTargetApproach(source,*target,range)) source.approachRetry=.5f;
+        }
         return;
     }
+    source.healApproachRefresh=false;
     if (source.state != State::Heal) {
         source.animTime=0;
         playWorldUnitSound(source,source.unit->attackSound);
     }
     source.state=State::Heal;
+    source.targetX=target->x;
+    source.targetY=target->y;
     source.facing=std::atan2(target->y-source.y,target->x-source.x);
     source.moveGoalActive=false;
     source.path.clear();
@@ -23742,6 +23758,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (resource && (gatherClass(*resource)==31 || o.resourcePreparationState==kNeutralLivestockPursuit ||
                 (resource->unit->cls==1 && resource->player==o.player && o.resourcePreparationState==12))) return false;
         }
+        const auto *healingPatient=o.state==State::Walk && o.healTargetId && o.pathGoalId==o.healTargetId ?
+            findObject(o.healTargetId) : nullptr;
+        if (healingPatient && o.pathCreatedAt==gameTime_) return false;
         const bool approachingFoundation = o.constructionTargetId && o.state == State::Walk;
         const bool exploring = o.state == State::Walk && o.explorationChild.present;
         const bool attackPursuit=o.resourcePreparationState==12 && o.workAttack.actionState==4;
@@ -23770,6 +23789,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if ((predatorPursuit || o.attackPursuit.phase!=Object::AttackPursuit::Phase::None) &&
             o.pathCreatedAt==gameTime_) return false;
         const bool finished = updateMovement(o,pursuedAnimal!=nullptr || neutralPursuit);
+        if (healingPatient) {
+            if (o.healApproachRefresh) {
+                o.healApproachRefresh=false;
+                // Child state 3 refreshes its destination after the old leg advances.
+                if (beginTargetApproach(o,*healingPatient,o.pathGoalClearance)) return false;
+            } else if (std::abs(o.targetX-healingPatient->x)>.5f || std::abs(o.targetY-healingPatient->y)>.5f) {
+                o.healApproachRefresh=true;
+            }
+        }
         if (predatorPursuit) {
             const Object *target=findObject(o.attackChildReference);
             if (target) {

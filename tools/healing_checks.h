@@ -1,6 +1,83 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void movingPatientHealingChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr int medics[]{939,941,945,943,167,947,996,1005};
+    constexpr int patients[]{448,452,460,454,724,462,1556,724};
+    constexpr int troopers[]{448,452,460,454,315,462,1556,1560};
+    constexpr int transports[]{1036,1040,1046,1042,1038,1044,1521,1522};
+    enum class Situation { Moving, Boarding, LeavingTreatment };
+    for (int civilization=1;civilization<=8;++civilization) {
+        for (const bool computer : {false,true})
+        for (const auto situation : {Situation::Moving,Situation::Boarding,Situation::LeavingTreatment}) {
+            const int defender=computer ? 2 : 1;
+            const int attacker=3-defender;
+            Scenario field;
+            field.map.width=field.map.height=40;
+            field.map.tiles.resize(1600);
+            field.playerSlotCount=field.enabledPlayerCount=2;
+            field.nextUnitId=100;
+            for (int player=1;player<=2;++player) {
+                auto &owner=field.players[player-1];
+                owner.active=true;
+                owner.human=!computer || player==attacker;
+                field.civilizations[player-1]=owner.civilization=civilization;
+                owner.diplomacy.fill(3);
+                owner.diplomacy[player]=0;
+            }
+            Game game(assets);
+            std::string error;
+            check(game.initScenario(field,&error),error.c_str());
+            const float contact=situation==Situation::LeavingTreatment ? 20.55f : 23.f;
+            const auto medic=game.spawnObjectForTesting(civilization,medics[civilization-1],defender,20,contact);
+            const auto patient=game.spawnObjectForTesting(civilization,patients[civilization-1],defender,20,20);
+            const auto trooper=game.spawnObjectForTesting(civilization,troopers[civilization-1],attacker,20,18);
+            game.setAttackModeForTesting(patient,3);
+            game.setAttackModeForTesting(trooper,3);
+            const auto advance=[&] {game.update(.075f,{});};
+            check(game.issueAttackForTesting(trooper,patient),"An enemy trooper fires on the patient");
+            const auto health=game.objectHitPoints(patient);
+            for (int tick=0;tick<55 && game.objectHitPoints(patient)==health;++tick) advance();
+            check(game.objectHitPoints(patient)<health && game.projectilesLaunchedForTesting()==1,
+                  "A real projectile wounds the soldier before treatment");
+            check(game.stopUnitForTesting(trooper) && game.issueHealForTesting(medic,patient),
+                  "The medic takes an ordinary Heal order after the first shot");
+            const auto wounded=game.objectHitPoints(patient);
+            if (situation==Situation::LeavingTreatment) {
+                for (int tick=0;tick<16 && game.objectHitPoints(patient)==wounded;++tick) advance();
+                check(game.objectHitPoints(patient)>wounded && game.issuePointMoveForTesting(patient,26,20),
+                      "The exposed patient walks away from active treatment");
+                const auto position=game.objectPosition(medic);
+                for (int tick=0;tick<70 && game.objectTaskReferencesForTesting(patient);++tick) advance();
+                check(game.objectTaskReferencesForTesting(patient)==0 && game.objectPosition(medic)==position &&
+                      game.objectHitPoints(patient)<health,
+                      "An active heal releases its out-of-range exposed patient before any new treatment");
+                continue;
+            }
+
+            for (int tick=0;tick<10 && game.objectPosition(medic)[1]>22.85f;++tick) advance();
+            if (situation==Situation::Boarding) {
+                const auto transport=game.spawnObjectForTesting(civilization,transports[civilization-1],defender,20.3f,20);
+                check(game.garrisonForTesting(patient,transport),"The patient boards during the medic's approach");
+                for (int tick=0;tick<100 && game.objectHitPoints(patient)==wounded;++tick) advance();
+                check(game.garrisonContainerForTesting(patient)==int(transport) &&
+                      game.objectHitPoints(patient)>wounded && game.objectPosition(medic)[1]<22.f,
+                      "Boarding preserves the approach and treatment begins aboard the transport");
+                continue;
+            }
+
+            const auto origin=game.objectPosition(medic);
+            check(origin[1]<23 && game.issuePointMoveForTesting(patient,26,20),
+                  "The patient starts a perpendicular Move during the medic's approach");
+            for (int tick=0;tick<70 && game.objectPosition(patient)[0]<21.f;++tick) advance();
+            check(game.objectPosition(patient)[0]>=21.f && game.objectTaskReferencesForTesting(patient)>0 &&
+                  game.objectPosition(medic)[0]>origin[0]+.03f,
+                  "The medic turns toward the moving patient before reaching the first approach point");
+        }
+    }
+}
+
 static void healingRangeChecks(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
@@ -35,10 +112,11 @@ static void healingRangeChecks(swgb::Assets &assets) {
     hp=game.objectHitPoints(patient);
     check(game.moveObjectForTesting(patient,24.5f,20.5f),"Move the patient outside the healing range");
     game.update(.1f,{});
-    check(game.objectHitPoints(patient)==hp,"Healing pauses when the moving patient leaves range");
+    check(game.objectHitPoints(patient)==hp && game.objectTaskReferencesForTesting(patient)==0,
+          "The existing Heal order ends when the exposed patient moves out of range");
     for (int tick=0;tick<100 && game.objectHitPoints(patient)==hp;++tick) game.update(.1f,{});
     check(game.objectHitPoints(patient)>hp && game.objectPosition(medic)!=medicStart,
-          "The medic catches up and resumes the same Heal order");
+          "The idle medic finds the wounded patient and approaches to treat it again");
 }
 
 static void boardedPatientHealingChecks(swgb::Assets &assets) {
@@ -216,6 +294,7 @@ static void medicPatientPriorityChecks(swgb::Assets &assets) {
 }
 
 static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
+    movingPatientHealingChecks(assets);
     healingRangeChecks(assets);
     boardedPatientHealingChecks(assets);
     healingAssignmentChecks(assets);
