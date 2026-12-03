@@ -21425,8 +21425,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     const LocalPathPoint half{o.unit->collisionSize[0]+gatherGoal->unit->collisionSize[0],
                                               o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]};
                     const bool nextIsDepot=depotDelivery && o.path[o.pathIndex+1]==center;
-                    if ((!depotDelivery && !footprintEntry(prediction,end,center,half)) ||
-                        (nextIsDepot && hasOtherMobileContact(o,end[0],end[1],gatherGoal))) {
+                    const bool directBlocked=hasOtherMobileContact(o,end[0],end[1],gatherGoal);
+                    if ((!depotDelivery && !directBlocked && !footprintEntry(prediction,end,center,half)) ||
+                        (nextIsDepot && directBlocked)) {
                         o.pathIndex=o.path.size()-1;
                         o.explorationWaypointSnap=false;
                         return false;

@@ -300,6 +300,34 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The cutter takes the clear step toward the stump after the tangent hits its corner");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        const auto stump=place(0,350,65.5f,8.5f),helper=place(1,83,65.5f,7.75f);
+        check(game.issueGatherForTesting(helper,stump),"Fell the tree beside the occupied approach");
+        for (int tick=0;tick<800 && !game.objectFelled(stump);++tick) game.update(.075f,{});
+        check(game.objectFelled(stump) && game.stopUnitForTesting(helper) &&
+              game.moveObjectForTesting(helper,5.f,5.f),"Clear the worker who felled the tree");
+        place(1,83,65.5f,9.25999832f);
+        const auto cutter=place(1,83,65.90000153f,12.f);
+        check(game.setWorkerCargoForTesting(cutter,1,3.3f) && game.issueGatherForTesting(cutter,stump),
+              "Send a cutter carrying timber to the stump");
+        game.update(.075f,{});
+        const float side=120.f-65.90000153f;
+        check(game.moveObjectForTesting(cutter,9.31999874f,side) &&
+              game.restoreMovementRouteForTesting(cutter,8.5f,54.5f,
+                  {{8.85999870f,side},{8.5f,54.5f}},stump,0.f),
+              "Restore the tangent around the worker already gathering from the stump");
+        for (int tick=0;tick<4;++tick) game.update(.075f,{});
+        check(game.physicalPositionForTesting(cutter)==std::array<float,2>{65.90000153f,9.25999832f} &&
+              game.objectCarriedAmount(cutter)>3.3f,
+              "When the direct step hits a peer, the returning cutter gathers from the tangent");
+    }
+    {
         swgb::Scenario field;
         field.map.width=field.map.height=40;
         field.map.tiles.resize(40*40);
