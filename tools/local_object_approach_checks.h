@@ -8,6 +8,28 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        const LocalPathPoint start{16.34f,79.08f},goal{16.31f,81.84f};
+        const LocalPathRect target{15.96f,81.49f,16.66f,82.19f};
+        std::vector<LocalPathRect> crowd{
+            {16.53f,78.91f,16.93f,79.31f},{15.96f,80.84f,16.66f,81.54f},
+            {16.77f,81.66f,17.17f,82.06f},{16.79f,82.14f,17.19f,82.54f}
+        };
+        const auto search=[&] {
+            LocalSearchWindow window{{14.2f,77.2f,18.8f,83.8f},120};
+            return localObjectApproachPath(start,goal,window.bounds,.2f,crowd,target,.1f,
+                                           {{14,80,16,84}},LocalApproachStart::Any,{},&window);
+        };
+        const auto approach=search();
+        check(approach.partial && approach.path.size()==3 &&
+              std::hypot(approach.path.front()[0]-16.329f,approach.path.front()[1]-79.51f)<.00002f &&
+              std::hypot(approach.path.back()[0]-17.39f,approach.path.back()[1]-81.94f)<.00002f,
+              "The bounded search keeps the closest approach to an object in a separate hull");
+        crowd.erase(crowd.begin());
+        const auto direct=search();
+        check(!direct.partial && !direct.path.empty(),
+              "A collector outside the first hull can complete the approach");
+    }
+    {
         const LocalPathPoint start{17.65f,81.8f},goal{14,82};
         const LocalPathRect depot{12,80,16,84};
         std::vector<LocalPathRect> crowd{

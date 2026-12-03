@@ -131,7 +131,9 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
             return interior;
         }
         // 4abbef compares the closest exterior node with the interior search's partial endpoint.
-        const auto *best=interior.partial ? &interior.path.back() : blockedWaypoint ? &start : nullptr;
+        // A capped search between disconnected hulls keeps the nearest visited waypoint.
+        const bool otherTargetHull=window && !pointTarget && destination && origin!=destination;
+        const auto *best=interior.partial ? &interior.path.back() : (blockedWaypoint || otherTargetHull) ? &start : nullptr;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,exits,&exteriorTarget,best,goalExits,window,goalInsideObject,&returnedToStart);
         if (returnedToStart) return {{},false,false,true};
         if (route.empty()) return interior;
