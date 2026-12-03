@@ -183,9 +183,11 @@ static void targetSelectionGameplayChecks(swgb::Assets &assets) {
     const auto distant=pursuit.spawnObjectForTesting(1,307,2,30.5f,40.5f);
     const auto hitter=pursuit.spawnObjectForTesting(1,307,2,28.f,40.5f);
     check(pursuit.issueAttackForTesting(pursuer,distant,true),"Automatic pursuit before a different attacker hits");
+    check(pursuit.objectTaskReferencesForTesting(distant)==2,
+          "The attack action and its movement child both reference the distant target");
     pursuit.damageObjectForTesting(pursuer,1,hitter);
-    check(pursuit.attackTargetForTesting(pursuer)==distant && pursuit.objectTaskReferencesForTesting(distant)==1 &&
-          pursuit.objectTaskReferencesForTesting(hitter)==0,"Human troop retains ordinary current target outside weapon range when hit");
+    check(pursuit.attackTargetForTesting(pursuer)==distant && pursuit.objectTaskReferencesForTesting(distant)==2 &&
+          pursuit.objectTaskReferencesForTesting(hitter)==0,"Human troop retains both references to the distant target when hit");
     auto &special=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(1).units.at(72);
     Restore restoreSpecial{special,special};special.cls=6;
     swgb::Game exception(assets);
