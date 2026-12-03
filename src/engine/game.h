@@ -1620,6 +1620,7 @@ private:
     bool integrateYieldedGatherStep(Object &worker,float dt);
     bool resumeGatherMovement(Object &worker,const Object *peer,float dt);
     bool gatherPointOccupied(const Object &worker, const Object &peer) const;
+    bool canReachLocalForage(const Object &worker,const Object &resource) const;
     bool beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast=true,const Object *admittedPeer=nullptr);
     bool beginCarcassRegionApproach(Object &worker,const Object &carcass,float range);
     bool installCarcassRegionLeg(Object &worker,const Object &carcass,

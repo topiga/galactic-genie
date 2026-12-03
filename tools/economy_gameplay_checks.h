@@ -57,6 +57,29 @@ static void economyGameplayChecks(swgb::Assets &assets) {
         check(field.objectPosition(herd)==settled && field.objectPosition(runner)[1]<settled[1]-1.f,
               "The worker passes without displacing livestock from its depot");
     }
+    {
+        auto forageScenario=scenario;
+        const auto place=[&](int owner,int master,float x,float y) {
+            swgb::ScenarioUnit object;
+            object.player=uint8_t(owner);object.unitId=uint16_t(master);object.state=2;
+            object.x=x;object.y=y;object.spawnId=forageScenario.nextUnitId++;
+            forageScenario.units.push_back(object);
+            return object.spawnId;
+        };
+        place(1,109,47,13);
+        const auto worker=place(1,83,49.25f,13.6f);
+        place(0,349,50,13.3f);
+        const auto forage=place(0,59,45,16);
+        place(0,59,44,16);
+        place(0,59,46,16);
+        check(game.initScenario(forageScenario,&error),error.c_str());
+        check(game.issueGatherForTesting(worker,forage),"Order the worker to gather forage past the Command Center");
+        advance(120);
+        const auto position=game.objectPosition(worker);
+        check(game.aiGatherTargetForTesting(worker)==forage && game.workerCargoForTesting(worker)>0 &&
+              std::abs(position[0]-15.25821f)<.03f && std::abs(position[1]-(64.f-44.81455f))<.03f,
+              "Forage uses the local route around the center when no coarse route reaches the berries");
+    }
     initialize(false);
     {
         const auto place=[&](int owner,int master,float x,float y) {

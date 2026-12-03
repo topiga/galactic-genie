@@ -4416,6 +4416,14 @@ bool Game::gatherPointOccupied(const Object &worker,const Object &peer) const {
         std::abs(worker.targetY-peer.y)<worker.unit->collisionSize[1]+peer.unit->collisionSize[1];
 }
 
+bool Game::canReachLocalForage(const Object &worker,const Object &resource) const {
+    if (gatherClass(resource)!=27 ||
+        std::hypot(worker.x-resource.x,worker.y-resource.y)>5.f) return false;
+    const auto result=localContactPath(worker,{worker.x,worker.y},{resource.x,resource.y},
+                                       &resource,0.f,{},&resource);
+    return !result.partial && !result.path.empty();
+}
+
 bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_t phase,float range,bool tryFast,const Object *admittedPeer) {
     // Child state 3 completes within range before installing the walking graphic (40856b).
     if (objectEdgeDistance(worker,target)<=range) {
@@ -10700,7 +10708,12 @@ void Game::updateGathering(Object &worker, float dt) {
                 return;
             }
         }
-        if (!approach(worker, *resource, workRange) && task && task->actionType == 110 &&
+        const bool approaching=approach(worker,*resource,workRange);
+        // The forage child uses its DAT work range and local collision edges.
+        if (!approaching && task && task->actionType==5 && gatherClass(*resource)==27 &&
+            std::hypot(worker.x-resource->x,worker.y-resource->y)<=5.f &&
+            beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange,false)) return;
+        if (!approaching && task && task->actionType == 110 &&
             gatherClass(*resource) == 31 && resource->resourceDeathState < 3) {
             // Failed felling movement requests a drop site (56b5a2 -> 56a637).
             // Use the native continuation search for the next accessible work site.
