@@ -15355,8 +15355,8 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         }
         return;
     }
-    const bool humanTroop = object.player > 0 && players_[size_t(object.player - 1)].human &&
-        genieGenericTroopController(object.unit->cls);
+    const bool playerTroop = object.player > 0 && genieGenericTroopController(object.unit->cls);
+    const bool humanTroop = playerTroop && players_[size_t(object.player - 1)].human;
     // 41f56e keeps a human higher order on hit. Ordinary move 710 is distinct from waypoints 711/733.
     if (humanTroop && object.pointMovement.independentPlayerOrder) return;
     if (conversionThreat) {
@@ -15370,7 +15370,10 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         if (human && !object.attackTargetId && object.state!=State::Idle) return;
     }
     const uint32_t attackerId=attacker?attacker->spawnId:0;
-    const bool originalHit=humanTroop && (object.attackTargetId || object.state==State::Idle);
+    const bool idleComputerTroop = playerTroop && !humanTroop && object.state == State::Idle &&
+        !object.attackTargetId && !object.moveGoalActive && !object.pointMovement.present;
+    // 41f678 ranks the explicit hitter alongside visible enemies even for an idle computer troop.
+    const bool originalHit = idleComputerTroop || (humanTroop && (object.attackTargetId || object.state == State::Idle));
     if (attacker && attacker->active &&
         isEnemy(object, *attacker) &&
         combatTargetVisible(object,*attacker) &&

@@ -262,5 +262,27 @@ static void hitReselectionGameplayChecks(swgb::Assets &assets) {
         check(game.attackTargetForTesting(actor)==(mobileCount==4?current:attacker),
               "Native hit selector retains four mobile records but ranks at five");
     }
+    struct IdleComputerHitCase { float workerDistance, militaryDistance; bool retaliates; };
+    for (auto trial : {IdleComputerHitCase{4.f,1.5f,false}, {1.5f,4.f,true}, {4.f,0.f,true}}) {
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scenario,&error),error.c_str());
+        game.setDiplomacyForTesting(1,2,3);
+        game.setDiplomacyForTesting(2,1,3);
+        const auto defender = game.spawnObjectForTesting(1,307,2,27.f,40.5f);
+        const auto worker = game.spawnObjectForTesting(1,83,1,27.f + trial.workerDistance,40.5f);
+        const auto turret = game.spawnObjectForTesting(1,236,1,27.f,43.5f);
+        const auto core = game.spawnObjectForTesting(1,12,1,27.f,37.f);
+        if (trial.militaryDistance > 0) {
+            const auto military = game.spawnObjectForTesting(1,307,1,27.f - trial.militaryDistance,40.5f);
+            check(military && game.targetVisibleForTesting(2,military),"Idle computer hit fixture has a visible military target");
+        }
+        check(defender && worker && turret && core && game.targetVisibleForTesting(2,worker),
+              "Idle computer hit fixture has a worker, Anti-Air Turret and Power Core");
+        game.visibleTargetsForTesting(2,52);
+        game.damageObjectForTesting(defender,1,worker);
+        check(game.attackTargetForTesting(defender) == (trial.retaliates ? worker : 0),
+              "Idle computer trooper retaliates only when the worker that hit it wins the mixed target search");
+    }
     std::puts("PASS: hit candidate competition, static-current switch and preserved explicit-order boundary");
 }
