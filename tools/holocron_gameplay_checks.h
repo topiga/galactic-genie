@@ -120,6 +120,8 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         check(game.objectUnitId(carrier)==44 && game.objectActive(newRelic) &&
               game.objectPlayer(newRelic)==0 && game.objectUnitId(newRelic)==285,
               "A carrier restores its normal form and creates a new Gaia holocron at the temple");
+        check(game.objectPosition(newRelic)==game.objectPosition(held==9 ? temple.spawnId : carrier),
+              "A boarded holocron moves to temple coordinates while a refused one keeps the carrier coordinates");
         check(game.garrisonedCount(temple.spawnId)==10 && game.resource(1,7)==10 &&
               game.garrisonContainerForTesting(newRelic)==(held==9 ? 12 : -1),
               "A full temple leaves the returned holocron outside while a spare slot admits it");

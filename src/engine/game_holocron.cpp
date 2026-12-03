@@ -123,9 +123,13 @@ void Game::finishHolocronReturn(size_t carrierIndex) {
     const bool space=garrisonedCount(*host)<host->unit->garrisonCapacity;
     const auto &source=objects_[carrierIndex];
     // 551410 checks capacity after creation. A full temple leaves the new holocron on the ground.
-    if (!spawnGaiaHolocron(source.x,source.y,source.heightAboveGround,space ? int32_t(templeId) : -1)) return;
+    auto *relic=spawnGaiaHolocron(source.x,source.y,source.heightAboveGround,space ? int32_t(templeId) : -1);
+    if (!relic) return;
     if (space) {
         Object &temple=*findObject(templeId);
+        // 551546 moves admitted passengers to the host without changing the new object's height.
+        relic->x=relic->homeX=temple.x;
+        relic->y=relic->homeY=temple.y;
         recordStoredHolocron(temple,1);
         temple.criticalGarrisonCleared=false;
     }
