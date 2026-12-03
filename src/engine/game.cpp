@@ -9828,10 +9828,10 @@ bool Game::isRepairableBy(
 const dat::Unit *Game::repairerUnit(const Object &worker) const {
     if (!worker.unit) return nullptr;
     std::string name = worker.unit->name;
-    if (name.size() < 2 || name.back() != '1' ||
-        (name[name.size() - 2] != 'A' && name[name.size() - 2] != 'B'))
+    const auto suffix=name.find_last_not_of("0123456789");
+    if (suffix==std::string::npos || suffix+1==name.size() || (name[suffix]!='A' && name[suffix]!='B'))
         return nullptr;
-    name.pop_back();
+    name.resize(suffix+1);
     name += "10";
     return findUnit(civilizationForPlayer(worker.player), name);
 }
@@ -9897,44 +9897,45 @@ void Game::updateRepairing(float dt,int player) {
         worker.moveGoalActive = false;
         worker.path.clear();
 
-        const dat::Unit *repairer =
-            repairerUnit(worker);
-        float repaired =
-            std::min(
-                target->maxHitPoints -
-                    target->hitPoints,
-                dt *
-                    std::max(
-                        0.1f,
-                        repairer
-                            ? repairer->workRate
-                            : worker.unit
-                                  ->workRate));
-        for (const dat::ResourceCost &cost :
-             unitCosts(target->player,*target->unit)) {
-            if (!cost.flag || cost.type < 0 ||
-                cost.amount <= 0)
-                continue;
-            const float perHitPoint =
-                cost.amount * 0.5f /
-                std::max(
-                    1.0f,
-                    target->maxHitPoints);
-            const auto resourceIt =
-                resources_[(size_t)worker.player]
-                    .find(cost.type);
-            const float available =
-                resourceIt ==
-                        resources_[(size_t)worker.player]
-                            .end()
-                    ? 0.0f
-                    : resourceIt->second;
-            if (perHitPoint > 0)
-                repaired = std::min(
-                    repaired,
-                    available / perHitPoint);
+        float workRate=modifiedUnitAttribute(worker,13,worker.unit->workRate);
+        if (const auto *repairer=repairerUnit(worker); repairer && size_t(repairer->id)<assets_.dat().unitHeaders.size()) {
+            const auto &role=workerRolePrototype(worker,*repairer);
+            workRate=applyAttributeEffects(role.unit.workRate,13,role.commands);
+            for (const auto &task:assets_.dat().unitHeaders[repairer->id].tasks) {
+                if (task.actionType!=106 || (task.classId>=0 && task.classId!=target->unit->cls)) continue;
+                workRate*=task.workValue1;
+                break;
+            }
         }
-        if (repaired <= 0.0001f) {
+        const auto &unit=*target->unit;
+        const size_t helpers=std::count_if(objects_.begin(),objects_.end(),[&](const Object &other) {
+            return &other!=&worker && other.active && other.state==State::Repair &&
+                   other.repairTargetId==target->spawnId;
+        });
+        float work=dt*workRate*(1.f+.5f*helpers);
+        // Action 106 sends a quarter pulse to mobile units and both cannon forms.
+        if (unit.type==dat::UT_Creatable || unit.cls==34 || unit.cls==36) work*=.25f;
+        const float repaired=std::min(target->maxHitPoints-target->hitPoints,work);
+        const float fraction=repaired/(2.f*target->maxHitPoints);
+        // Creatable virtual 3f4 bills mechanical/air targets and restores other units directly.
+        const bool paidUnit=(unit.trait&2) || unit.cls==53 || unit.cls==43 || unit.cls==62 ||
+            unit.cls==48 || unit.cls==63 || unit.cls==64 || unit.cls==59 || unit.cls==32 ||
+            unit.cls==35 || unit.cls==34 || unit.cls==36 || unit.cls==33;
+        const bool buildingCharge=unit.type==dat::UT_Building && unit.cls!=34 && unit.cls!=36;
+        const auto costs=unitCosts(worker.player,unit);
+        // 5545f0 pays for a building before calling 55e0b0, which can charge again.
+        int charges=int(buildingCharge)+int(paidUnit && unit.type>=dat::UT_Creatable);
+        while (charges>0) {
+            if (std::any_of(costs.begin(),costs.end(),[&](const auto &cost) {
+                return cost.type>=0 && cost.type!=4 && cost.amount>0 &&
+                       resource(worker.player,cost.type)<fraction*cost.amount;
+            })) break;
+            for (const auto &cost:costs)
+                if (cost.flag && cost.type>=0)
+                    resources_[size_t(worker.player)][cost.type]-=fraction*cost.amount;
+            --charges;
+        }
+        if (charges) {
             setTaskReference(worker.repairTargetId, 0);
             worker.state = State::Idle;
             worker.animTime = 0;
@@ -9944,18 +9945,6 @@ void Game::updateRepairing(float dt,int player) {
             playInterfaceFeedback(
                 kInterfaceCannotDoSound);
             continue;
-        }
-        for (const dat::ResourceCost &cost :
-             unitCosts(target->player,*target->unit)) {
-            if (!cost.flag || cost.type < 0 ||
-                cost.amount <= 0)
-                continue;
-            resources_[(size_t)worker.player]
-                      [cost.type] -=
-                repaired * cost.amount * 0.5f /
-                std::max(
-                    1.0f,
-                    target->maxHitPoints);
         }
         target->hitPoints = std::min(
             target->maxHitPoints,

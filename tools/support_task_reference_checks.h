@@ -2,6 +2,53 @@
 #pragma once
 
 static void supportTaskReferenceChecks(swgb::Assets &assets) {
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=24;
+        scene.map.tiles.resize(24*24);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.civilizations[0]=scene.players[0].civilization=1;
+        for (const int id : {70,500,169,468,309,1001}) {
+            scene.civilizations[0]=scene.players[0].civilization=id==1001?2:1;
+            swgb::Game game(assets); std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto target=game.spawnObjectForTesting(id==309?5:scene.civilizations[0],id,1,12,12);
+            const auto first=game.spawnObjectForTesting(1,83,1,11,12);
+            const auto second=game.spawnObjectForTesting(1,222,1,13,12);
+            for (int res=0;res<4;++res) game.setResourceForTesting(1,res,100);
+            check(game.damageObjectForTesting(target,20) && game.issueRepairForTesting(first,target),"Start one repairer");
+            const float hp=game.objectHitPoints(target);
+            game.update(.125f,{});
+            const float step=id==70 || id==1001 ? 1.5f : .375f;
+            check(std::abs(game.objectHitPoints(target)-hp-step)<.001f,"Mobile repairs use a quarter of the building work rate");
+            check(game.issueRepairForTesting(second,target),"Start a second repairer");
+            game.update(.125f,{});
+            const float together=game.objectHitPoints(target);
+            game.update(.125f,{});
+            check(std::abs(game.objectHitPoints(target)-together-3.f*step)<.001f,"Two working repairers each receive half an extra work rate");
+            check(game.stopUnitForTesting(second),"Interrupt one repairer");
+            const float before=game.objectHitPoints(target);
+            game.update(.125f,{});
+            check(std::abs(game.objectHitPoints(target)-before-step)<.001f,"An interrupted repairer ceases helping the other worker");
+            for (int res=0;res<4;++res) game.setResourceForTesting(1,res,.0001f);
+            const float waterCharge=1.5f*25.f/1600.f;
+            if (id==1001) game.setResourceForTesting(1,1,1.5f*waterCharge);
+            const float starved=game.objectHitPoints(target);
+            game.update(.125f,{});
+            if (id==309) {
+                check(std::abs(game.objectHitPoints(target)-starved-step)<.001f && game.resource(1,1)==.0001f,
+                      "The worker can restore droid infantry with an empty resource bank");
+            } else if (id==1001) {
+                check(game.objectHitPoints(target)==starved && std::abs(game.resource(1,1)-.5f*waterCharge)<.000001f && !game.repairTargetForTesting(first),
+                      "Underwater prefabs debit the building installment before the second charge fails");
+            } else {
+                check(game.objectHitPoints(target)==starved && game.resource(1,1)==.0001f &&
+                      !game.repairTargetForTesting(first),"Unaffordable repair work releases the order and preserves the resource balance");
+            }
+        }
+    }
     swgb::Game game(assets);std::string error;
     check(game.init(7,96,&error,1,1),error.c_str());
     const auto worker=game.spawnObjectForTesting(1,83,1,27.f,40.5f);
