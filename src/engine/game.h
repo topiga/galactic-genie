@@ -2145,7 +2145,7 @@ private:
                                       float aimX,float aimY);
     void prepareProjectileFlight(Projectile &shot,const Object *source,const Object *target,float aimX,float aimY);
     enum class ProjectileStep { Flying, Expired, GroundContact, ObjectContact };
-    ProjectileStep advanceProjectile(Projectile &shot,Object *&target,float dt,float &strength);
+    ProjectileStep advanceProjectile(Projectile &shot,const Object *source,Object *&target,float dt,float &strength);
     float groundShotHeight(float x,float y) const;
     void registerProjectile(Projectile shot);
     bool updateProjectile(size_t index,float dt);

@@ -15017,28 +15017,6 @@ void Game::killObject(Object &object, bool countKill, DeathMode mode) {
     }
     const bool wasStatic = !object.isAttackMarker() &&
         (object.unit->speed <= 0 || object.unit->type == dat::UT_Building);
-    if (object.active && object.spawnId && flyingProjectiles_ &&
-        (object.unit->cls==43 || object.unit->cls==48)) {
-        // Action 8 clones the shooter's weapon when the missile loses its sender (49c1f0).
-        for (auto &shot : projectiles_) {
-            if (shot.life!=Projectile::Life::Flying || shot.sourceId!=object.spawnId ||
-                shot.usesProjectileAttack || shot.orphanedWeapon) continue;
-            auto weapon=std::make_shared<UnitPrototype>();
-            weapon->unit=*shot.unit;
-            weapon->unit.blastWidth=object.unit->blastWidth;
-            weapon->unit.blastAttackLevel=object.unit->blastAttackLevel;
-            weapon->unit.defenseTerrainBonus=object.unit->defenseTerrainBonus;
-            weapon->unit.attacks=object.unit->attacks;
-            for (size_t i=0;i<weapon->unit.attacks.size();++i)
-                weapon->unit.attacks[i].amount=combatRowAmount(object,object.unit->attacks[i],9);
-            weapon->commands=unitCommands(shot.player,shot.unit->id);
-            auto &effects=weapon->commands;
-            effects.erase(std::remove_if(effects.begin(),effects.end(),[](const auto &command) {
-                return command.c==9;
-            }),effects.end());
-            shot.orphanedWeapon=std::move(weapon);
-        }
-    }
     object.active = false;
     updateTileMembership(size_t(&object-objects_.data()));
     projectileContacts_.removeBody(size_t(&object-objects_.data()));
@@ -15668,13 +15646,11 @@ void Game::launchVolleyBolt(Object &source,const Object *target,float x,float y)
 
 // Action 8, 407840. Type zero retains the launch direction even when the
 // target moves or is removed. Type one updates its direction from a live target.
-Game::ProjectileStep Game::advanceProjectile(Projectile &shot,Object *&target,float dt,float &strength) {
+Game::ProjectileStep Game::advanceProjectile(Projectile &shot,const Object *source,Object *&target,float dt,float &strength) {
     auto direction=shot.launchDirection;
     const int type=shot.unit->projectileType;
     const float step=type==3?1.f:dt*shot.unit->speed;
     if (type==1 && target) {
-        const Object *source=shot.usesProjectileAttack ? nullptr : findObject(shot.sourceId);
-        if (source && (!source->active || source->hitPoints<=0)) source=nullptr;
         const auto aim=aimProjectile(shot,source,target,target->x,target->y);
         direction={aim[0]-shot.x,aim[1]-shot.y,
                    elevationAt(target->x,target->y)+target->heightAboveGround+target->unit->collisionSize[2]/3.f-shot.z};
@@ -15849,18 +15825,43 @@ bool Game::updateProjectile(size_t index,float dt) {
     case Life::Removed: return true;
     case Life::Flying: break;
     }
-    Object *target = findObject(shot.targetId);
-    if (target && !target->active) target=nullptr;
+    // Action 8 looks up both references, then tests their death states (550ad0)
+    // before tracking or collision. A lethal hit can precede the owner's death turn.
+    const auto dying=[](const Object &object) {
+        return !object.active || (object.resourceDeathState>=3 && object.resourceDeathState!=6);
+    };
+    Object *target=findObject(shot.targetId);
+    if (!target || dying(*target)) {
+        target=nullptr;
+        shot.targetId=0;
+    }
+    const Object *source=shot.usesProjectileAttack || shot.orphanedWeapon ? nullptr : findObject(shot.sourceId);
+    if (source && dying(*source)) {
+        // 49c1f0 gives a primary missile the dying sender's weapon, retaining
+        // the missile's own accuracy and elevation calculation.
+        auto weapon=std::make_shared<UnitPrototype>(UnitPrototype{*shot.unit,unitCommands(shot.player,shot.unit->id)});
+        weapon->unit.blastWidth=source->unit->blastWidth;
+        weapon->unit.blastAttackLevel=source->unit->blastAttackLevel;
+        weapon->unit.defenseTerrainBonus=source->unit->defenseTerrainBonus;
+        weapon->unit.attacks=source->unit->attacks;
+        for (size_t i=0;i<weapon->unit.attacks.size();++i)
+            weapon->unit.attacks[i].amount=combatRowAmount(*source,source->unit->attacks[i],9);
+        auto &effects=weapon->commands;
+        effects.erase(std::remove_if(effects.begin(),effects.end(),[](const auto &command) {
+            return command.c==9;
+        }),effects.end());
+        shot.orphanedWeapon=std::move(weapon);
+        source=nullptr;
+    }
     float strength=1.f;
-    const auto step=advanceProjectile(shot,target,dt,strength);
+    const auto step=advanceProjectile(shot,source,target,dt,strength);
     shot.animTime+=dt;
     if (step==ProjectileStep::Flying) return false;
     shot.life=Projectile::Life::Impact;
     --flyingProjectiles_;
     if (step==ProjectileStep::Expired) return false;
-    const Object *source=shot.usesProjectileAttack ? nullptr : findObject(shot.sourceId);
     Object bolt;
-    if (!source || !source->active || source->hitPoints<=0.f) {
+    if (!source) {
         bolt.privatePrototype=shot.orphanedWeapon;
         bolt.unit=bolt.privatePrototype ? &bolt.privatePrototype->unit : shot.unit;
         bolt.player=shot.player;

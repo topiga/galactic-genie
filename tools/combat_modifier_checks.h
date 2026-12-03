@@ -143,7 +143,84 @@ static void flyingMeleeHeightChecks(swgb::Assets &assets) {
     std::puts("PASS: terrain-relative flight heights and Geonosian melee strikes");
 }
 
+static void interruptedGarrisonVolleyChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;scene.playerSlotCount=2;
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];slot.active=slot.human=true;
+        scene.civilizations[i]=slot.civilization=1;
+        slot.diplomacy.fill(0);
+    }
+    const auto board=[](swgb::Game &game,uint32_t unit,uint32_t host) {
+        check(game.garrisonForTesting(unit,host),"Order the crew member aboard");
+        game.update(0,{});
+        check(game.garrisonContainerForTesting(unit)==int(host),"The crew member entered before the next burst");
+    };
+    enum Change { unchanged, join, leave, empty };
+    for (Change change:{unchanged,join,leave,empty}) {
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto host=game.spawnObjectForTesting(1,109,1,16,16);
+        const auto target=game.spawnObjectForTesting(1,109,2,23,16);
+        const auto worker=game.spawnObjectForTesting(1,83,1,17,16);
+        const auto a=game.spawnObjectForTesting(1,448,1,17,16),b=game.spawnObjectForTesting(1,448,1,17,16);
+        const auto extra=game.spawnObjectForTesting(1,83,1,17,16);
+        for (auto id:{worker,a,b}) board(game,id,host);
+        game.setAttackModeForTesting(host,3);game.setAttackModeForTesting(target,3);
+        game.setAmbientRandomForTesting(6000);
+        check(game.releaseBuildingVolleyForTesting(host,target) && game.projectilesLaunchedForTesting()==1,
+              "The opening Command Center burst releases one bolt with further slots pending");
+        if (change==join) board(game,extra,host);
+        if (change==leave || change==empty)
+            check(game.ejectGarrisonedUnitForTesting(host,worker),"Unload the worker between bursts");
+        if (change==empty)
+            for (auto id:{a,b}) check(game.ejectGarrisonedUnitForTesting(host,id),"Empty the remaining seats");
+        int bursts=0;
+        while (game.releaseBuildingVolleyForTesting(host,target)) check(++bursts<12,"Finish this volley");
+        const int expected[]{4,5,3,1};
+        check(game.projectilesLaunchedForTesting()==size_t(expected[change]),
+              "A running volley uses the current crew without recalling bolts already airborne");
+    }
+    for (auto [id,damage]:{std::pair{79,6},std::pair{234,8},std::pair{235,10},std::pair{82,13}}) {
+        for (bool lost:{false,true}) {
+            swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+            const auto host=game.spawnObjectForTesting(1,id,1,16,16);
+            const auto target=game.spawnObjectForTesting(1,83,2,20,16);
+            game.setAttackModeForTesting(host,3);game.setAttackModeForTesting(target,3);
+            game.setDiplomacyForTesting(1,2,3);
+            game.setAmbientRandomForTesting(6000);
+            game.releaseBuildingVolleyForTesting(host,target);
+            check(game.projectileCountForTesting()==1,"A primary bolt is airborne");
+            const auto hp=game.objectHitPoints(target);
+            if (lost) check(game.damageObjectForTesting(host,game.objectHitPoints(host)+1),"Destroy the firing building");
+            for (int tick=0;tick<200 && game.projectileCountForTesting();++tick) game.update(.025f,{});
+            check(hp-game.objectHitPoints(target)==damage,"An airborne primary bolt retains its turret or Fortress weapon after loss");
+        }
+    }
+    for (const int hostId:{79,109}) for (bool killTarget:{false,true}) {
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto host=game.spawnObjectForTesting(1,hostId,1,16,16);
+        const auto target=game.spawnObjectForTesting(1,83,2,20,16);
+        if (hostId==109) board(game,game.spawnObjectForTesting(1,83,1,17,16),host);
+        game.setAttackModeForTesting(host,3);game.setAttackModeForTesting(target,3);
+        game.setDiplomacyForTesting(1,2,3);
+        game.setAmbientRandomForTesting(6000);
+        game.releaseBuildingVolleyForTesting(host,target);
+        check(game.projectileCountForTesting()==1,"The projectile has left the defended building");
+        if (killTarget) check(game.damageObjectForTesting(target,game.objectHitPoints(target)+1),"Remove the original target in flight");
+        else check(game.damageObjectForTesting(host,game.objectHitPoints(host)+1),"Destroy the sender in flight");
+        const auto replacement=killTarget?game.spawnObjectForTesting(1,83,2,20,16):target;
+        game.setAttackModeForTesting(replacement,3);
+        const auto hp=game.objectHitPoints(replacement);
+        for (int tick=0;tick<200 && game.projectileCountForTesting();++tick) game.update(.025f,{});
+        const float damage=hostId==109 ? (killTarget?2.5f:5.f) : (killTarget?0.f:6.f);
+        check(hp-game.objectHitPoints(replacement)==damage,
+              "An untargeted turret bolt misses the replacement while a scattered garrison bolt hits at half strength");
+    }
+    std::puts("PASS: mixed garrison crew changes during volleys and airborne primary weapons after shooter loss");
+}
+
 static void combatModifierChecks(swgb::Assets &assets) {
+    interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
     mixedGarrisonFireChecks(assets);
     {
