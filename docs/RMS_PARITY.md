@@ -12310,3 +12310,37 @@ outcomes do not isolate the effect of the tree sprite. Local raw captures
 are under `seed2-stock-nightWorker2153-2026-12-02` and
 `seed2-stock-nightWorker412b-2026-12-02`, with paired checkpoints and
 full matches under `seed2-2153-tree533-2026-12-02`.
+
+### Seed 2 wildlife and returning woodcutters
+
+At 423,163 ms the original point search for animal 2047 selects animal
+2048 as its obstacle. It visits two vertices and returns the starting
+point and one corner. The move ends at 426,990 ms. Build `caa9aba`
+restores this route and matches 5,917 consecutive world and CRT pairs
+through 444,500 ms. A second original search with four obstacles and a
+clipped endpoint verifies the same range check on a longer route.
+
+Animal 2046 then walks diagonally across open ground. From the recorded
+starting pose, integration in the original axes reproduces all 38
+binary32 positions. At 444,575 ms its footprint remains 0.500102 tiles
+from the destination, just outside its half-tile stopping range. It
+stands one update later. Build `e1cd8a8` matches 5,964 consecutive
+world and CRT pairs through 448,027 ms. Both wildlife corrections left
+all 7,989 sampled seed 4 updates through 600,084 ms unchanged in their
+respective same-source comparisons.
+
+The next discrepancy affects worker 2153 returning to tree 533. In
+the native trace, moving worker 1958 triggers a new path at 446,527 ms.
+The original continues straight on the following update, waits later on
+the return leg, and switches to standing at 448,103 ms. Suppressing
+the initial contact alone restores the direction but starts work early.
+
+In the complete `e1cd8a8` seed 2 replay, P3 won at 1:20:01.654.
+Windows P3 won at 1:05:10.134. The measured Windows AI work schedule
+ends at the original victory. Native uses the host clock thereafter.
+The reference scenarios record Command Center elimination, so surviving
+workers or other buildings can remain at victory. Local captures are in
+`seed2-stock-nightBuried520-2026-12-02`,
+`seed2-stock-nightWildNotify522-2026-12-02`,
+`seed2-stock-nightCutter450-2026-12-02` and
+`dec2-night-integrated-matches/e1cd8a8`.
