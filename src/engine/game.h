@@ -453,7 +453,7 @@ public:
     bool setConstructionProgressForTesting(
         uint32_t spawnId, float progress);
     bool damageObjectForTesting(
-        uint32_t spawnId, int damage,
+        uint32_t spawnId, float damage,
         uint32_t attackerId = 0);
     bool issuePointMoveForTesting(uint32_t id,float x,float y) {
         auto *o=findObject(id);if(!o || !o->active || x<0 || y<0 || x>=mapSize_ || y>=mapSize_)return false;
@@ -1934,7 +1934,7 @@ private:
     void removeOwnerSlot(int owner,uint8_t list,size_t slot);
 
     void updateRemains(float dt);
-    void damageObject(Object &object, float damage, uint32_t attackerId);
+    void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
     void killObject(Object &object, bool countKill = true, bool retainRemains = true);
     void objectScreenPosition(const Object &object, int screenW, int screenH,

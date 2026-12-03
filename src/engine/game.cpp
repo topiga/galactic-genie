@@ -5408,7 +5408,7 @@ bool Game::setConstructionProgressForTesting(
 }
 
 bool Game::damageObjectForTesting(
-    uint32_t spawnId, int damage,
+    uint32_t spawnId, float damage,
     uint32_t attackerId) {
     Object *object = findObject(spawnId);
     if (!object) return false;
@@ -14021,10 +14021,12 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     if (wasStatic && !object.retainsStaticObstruction()) rebuildAdjacency();
 }
 
-void Game::damageObject(Object &object, float damage, uint32_t attackerId) {
+void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket) {
     if (!object.active || (object.unit->cls == 1 && object.resourceDeathState && object.hitPoints <= 0.f)) return;
     setBuildingFrozen(object,false);
-    if (damage <= 0) return;
+    const bool mobile = object.unit->type == dat::UT_Creatable;
+    if (damage < 0.f || (damage == 0.f && (!attackPacket || !mobile)) ||
+        (mobile && object.hitPoints < 1.f)) return;
     Object *attacker = findObject(attackerId);
     if (object.player == localPlayer_ &&
         attacker && attacker->active &&
@@ -14038,18 +14040,14 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId) {
     }
     const float previousDamage =
         100.0f * (1.0f - object.hitPoints / std::max(1.0f, object.maxHitPoints));
-    float hitPointDamage = (float)damage;
-    if (object.shieldPoints > 0) {
-        const float absorbed =
-            std::min(object.shieldPoints,
-                     hitPointDamage);
-        object.shieldPoints -= absorbed;
-        hitPointDamage -= absorbed;
-        if (object.unit->type != dat::UT_Building)
-            hitPointDamage += 1.0f;
-    }
-    object.hitPoints = std::max(
-        0.0f, object.hitPoints - hitPointDamage);
+    const float previousHealth = object.hitPoints;
+    const float absorbed = std::min(object.shieldPoints, damage);
+    object.shieldPoints -= absorbed;
+    object.hitPoints -= damage - absorbed;
+    if (object.hitPoints < 1.f) object.hitPoints = 0.f;
+    // 55b240 enforces one HP of loss after the underlying shield and health update.
+    if (mobile && previousHealth - object.hitPoints < 1.f)
+        object.hitPoints = previousHealth - 1.f;
     object.flashTime = std::max(object.flashTime, 0.15f);
     attacksLanded_++;
     // 4448f1 skips immediate owner message 530 for same-owner damage.
@@ -14558,7 +14556,7 @@ void Game::applyContactDamage(const Object &source,uint32_t attackerId,Object *t
         const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
         if (roll>modifiedUnitAttribute(source,11,source.unit->accuracyPercent)) return;
     } else if (!target || !directDamageRoll(source)) return;
-    damageObject(*target,attackDamage(source,*target,strength),attackerId);
+    damageObject(*target,attackDamage(source,*target,strength),attackerId,true);
 }
 
 void Game::applyBlast(const Object &source,uint32_t attackerId,float x,float y,
@@ -14588,7 +14586,7 @@ void Game::applyBlast(const Object &source,uint32_t attackerId,float x,float y,
             if (dx*dx+dy*dy>=width*width) continue;
             const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
             if (roll<=modifiedUnitAttribute(source,11,master.accuracyPercent))
-                damageObject(body,attackDamage(source,body),attackerId);
+                damageObject(body,attackDamage(source,body),attackerId,true);
         }
     }
 }
@@ -20965,6 +20963,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return true;
         }
         if (!o.active) return false;
+        if (o.unit->type == dat::UT_Creatable && o.hitPoints > 0.f && o.hitPoints < 1.f) {
+            // 54ef00 retires a mobile left below one HP by the final 55b240 minimum.
+            killObject(o);
+            return false;
+        }
         // 55518b installs or removes a separate graphic on each completed building's owner turn.
         if (o.unit->cls==18 && !o.underConstruction && !o.resourceDeathState &&
             o.unit->id!=12 && o.unit->id!=82 && o.unit->id!=109 && o.unit->id!=335) {

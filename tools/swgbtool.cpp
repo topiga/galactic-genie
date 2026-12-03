@@ -2384,8 +2384,7 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
     systems.damageObjectForTesting(
         shieldWorkerId, 50);
     const float expectedOverflow =
-        50.0f -
-        workerShieldBeforeOverflow + 1.0f;
+        std::max(1.0f, 50.0f - workerShieldBeforeOverflow);
     const bool shieldOverflowDamagedHealth =
         systems.objectShieldPoints(
             shieldWorkerId) == 0 &&

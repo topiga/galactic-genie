@@ -265,6 +265,9 @@ static void combatModifierChecks(swgb::Assets &assets) {
                     for (bool killShooter : {false,true}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        auto &bolt=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,turret.projectileUnitId));
+                        const auto savedAccuracy=bolt.accuracyPercent;
+                        bolt.accuracyPercent=100; // Exercise the admitted empty attack packet.
                         const auto savedAttacks=turret.attacks;
                         duel.releaseBuildingVolleyForTesting(2,3);
                         check(duel.projectileCountForTesting()==1,"The turret launched before its attack changed");
@@ -274,9 +277,10 @@ static void combatModifierChecks(swgb::Assets &assets) {
                             for (auto &entry:turret.attacks)
                                 if (entry.amount>0) entry.amount+=2;
                         }
-                        const float impactDamage=killShooter?0.f:duel.objectAttackDamage(2,3);
+                        const float impactDamage=killShooter?1.f:duel.objectAttackDamage(2,3);
                         for (int tick=0;tick<80 && duel.projectileCountForTesting();++tick)
                             duel.update(.075f,{});
+                        bolt.accuracyPercent=savedAccuracy;
                         turret.attacks=savedAttacks;
                         check(impactDamage!=6.f && duel.objectHitPoints(3)==40.f-impactDamage,
                               "Impact uses current attack values or the surviving bolt's own attack table");
