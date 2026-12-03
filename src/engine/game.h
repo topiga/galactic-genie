@@ -1936,6 +1936,7 @@ private:
     void removeOwnerSlot(int owner,uint8_t list,size_t slot);
 
     void updateRemains(float dt);
+    const Object &damageReceiver(const Object &hit) const;
     void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
     void killObject(Object &object, bool countKill = true, bool retainRemains = true);

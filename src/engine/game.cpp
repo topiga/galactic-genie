@@ -6098,12 +6098,26 @@ float Game::combatElevationMultiplier(const Object &source,const Object &target)
         targetPos,elevationAt(target.x,target.y)+target.heightAboveGround,!cliffsByTile_.empty(),faceAt);
 }
 
+const Game::Object &Game::damageReceiver(const Object &hit) const {
+    const Object *receiver=&hit;
+    for (size_t depth=0;receiver->unit->type==dat::UT_Building && receiver->annexParentId; ++depth) {
+        if (depth>=objects_.size()) return hit;
+        const Object *parent=findObject(receiver->annexParentId);
+        if (!parent || !parent->active || parent==receiver) break;
+        if (parent==&hit) return hit;
+        receiver=parent;
+    }
+    return *receiver;
+}
+
 float Game::attackDamage(const Object &source,
-                       const Object &target,float strength) const {
+                       const Object &hit,float strength) const {
+    const Object &target=damageReceiver(hit);
     ensureUnitPrototypes(source.player);
     ensureUnitPrototypes(target.player);
     double damage=0;
-    const float grade=combatElevationMultiplier(source,target)*strength;
+    // 556820 forwards the packet after the shooter has computed its grade at the point of impact.
+    const float grade=combatElevationMultiplier(source,hit)*strength;
     // Runtime types10..40 inherit base calculator5518f0, without armour or minimum damage.
     if (target.unit->type < dat::UT_Combatant) {
         for (const dat::AttackOrArmor &attack : source.unit->attacks)
@@ -13430,6 +13444,14 @@ bool Game::issueAttackGround(
 
 void Game::issueAttack(Object &source, Object &target, float approachAngle,
                        bool automatic, float approachDistance) {
+    if (source.unit->blastWidth>0.f && target.annexParentId) {
+        const auto &receiver=damageReceiver(target);
+        if (&receiver!=&target) {
+            // 401198 targets the attached building's parent before constructing the blast attack.
+            issueAttack(source,*findObject(receiver.spawnId),approachAngle,automatic,approachDistance);
+            return;
+        }
+    }
     if (automatic && source.conversionTargetId) return;
     if (!canAttackTarget(source,target) && issueConversionCommand(source,target)) return;
     if (!isEnemy(source, target) ||
@@ -14047,6 +14069,13 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
 
 void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket) {
     if (!object.active || (object.unit->cls == 1 && object.resourceDeathState && object.hitPoints <= 0.f)) return;
+    if (object.annexParentId) {
+        const Object &receiver=damageReceiver(object);
+        if (&receiver!=&object) {
+            damageObject(*findObject(receiver.spawnId),damage,attackerId,attackPacket);
+            return;
+        }
+    }
     setBuildingFrozen(object,false);
     const bool mobile = object.unit->type == dat::UT_Creatable;
     if (damage < 0.f || (damage == 0.f && (!attackPacket || !mobile)) ||

@@ -31,6 +31,28 @@ static void combatModifierChecks(swgb::Assets &assets) {
                       "The original firing range includes the two live gate posts");
             }
         }
+        {
+            check(duel.initScenario(engagement,&error),error.c_str());
+            const auto attacker=duel.spawnObjectForTesting(1,307,1,5,5);
+            const auto gate=duel.spawnObjectForTesting(2,64,2,10,5);
+            const auto post=duel.spawnObjectForTesting(2,81,2,10,6.5f);
+            check(duel.linkAnnexForTesting(post,gate),"Attach the test gate post");
+            auto &weapon=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,307));
+            auto &center=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(2,64));
+            auto &part=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(2,81));
+            const auto attacks=weapon.attacks, armor=center.armours, postArmor=part.armours;
+            weapon.attacks={{4,10}};center.armours={{4,2}};part.armours={{4,9}};
+            const float hp=duel.objectHitPoints(gate),postHp=duel.objectHitPoints(post);
+            duel.resolveContactForTesting(attacker,post,10,6.5f);
+            weapon.attacks=attacks;center.armours=armor;part.armours=postArmor;
+            check(duel.objectHitPoints(gate)==hp-8.f && duel.objectHitPoints(post)==postHp,
+                  "A gate-post impact applies the parent's armor and health");
+            const auto cannon=duel.spawnObjectForTesting(1,192,1,3,5);
+            check(duel.issueAttackForTesting(cannon,post) && duel.attackTargetForTesting(cannon)==gate,
+                  "An artillery order against an attached gate post targets its parent");
+            check(duel.issueAttackForTesting(attacker,post) && duel.attackTargetForTesting(attacker)==post,
+                  "A single-target trooper retains the post as its physical target");
+        }
         for (const int master : {83,307}) {
             const bool melee = master==83;
             const auto *weapon = duel.unitPrototypeForTesting(1,master);
