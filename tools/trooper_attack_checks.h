@@ -125,7 +125,11 @@ static void shelteredArmyChecks(swgb::Assets &assets) {
         swgb::Game game(assets);
         std::string err;
         check(game.initScenario(scene,&err),err.c_str());
-        const auto attacker=game.spawnObjectForTesting(civ,family[civ-1],1,automatic && family==mountedTroopers ? 19.f : 16.f,18);
+        const bool assaultMech = family == assaultMechs;
+        // Keep both workers outside the Assault Mech's minimum range so the
+        // shelter transition determines which attack order is retained.
+        const float attackerX = assaultMech ? 15.f : automatic && family==mountedTroopers ? 19.f : 16.f;
+        const auto attacker=game.spawnObjectForTesting(civ,family[civ-1],1,attackerX,18);
         const auto center=game.spawnObjectForTesting(1,109,3,22,18);
         const auto worker=game.spawnObjectForTesting(1,83,2,19.5f,18);
         game.setAttackModeForTesting(attacker,stance);
@@ -136,7 +140,8 @@ static void shelteredArmyChecks(swgb::Assets &assets) {
         } else {
             check(game.issueAttackForTesting(attacker,worker),"The unit accepts the explicit worker target");
         }
-        const auto other=game.spawnObjectForTesting(1,83,2,16.45f,18.3f);
+        const auto other=game.spawnObjectForTesting(1,83,2,assaultMech ? 19.5f : 16.45f,
+                                                     assaultMech ? 17.2f : 18.3f);
         game.setAttackModeForTesting(other,3);
         const auto board=[&](uint32_t passenger) {
             check(game.garrisonForTesting(passenger,center),"The target accepts the allied Command Center");
