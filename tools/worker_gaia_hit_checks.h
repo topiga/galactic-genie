@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 static void huntedAnimalCarcassChecks(swgb::Assets &assets) {
-    for (int prototype : {822,1249,1364,1365}) for (bool soldier : {false,true}) {
+    struct Case { int prototype; float step; int finalFrameTurn; };
+    // Four registered stock animals, using 50, 75, 100, 125 and 200 ms owner updates.
+    const Case cases[] = {{822,.05f,19},{822,.075f,13},{822,.1f,10},{822,.125f,9},{822,.2f,6},
+                          {1249,.05f,29},{1249,.075f,20},{1249,.1f,15},{1249,.125f,13},{1249,.2f,8},
+                          {1364,.05f,21},{1364,.075f,15},{1364,.1f,11},{1364,.125f,9},{1364,.2f,6},
+                          {1365,.05f,23},{1365,.075f,16},{1365,.1f,12},{1365,.125f,10},{1365,.2f,7}};
+    for (const auto &[prototype,step,finalFrameTurn] : cases) for (bool soldier : {false,true}) {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=40;
         scene.map.tiles.resize(1600);
@@ -18,7 +24,7 @@ static void huntedAnimalCarcassChecks(swgb::Assets &assets) {
         const auto killer=game.spawnObjectForTesting(1,soldier ? 448 : 83,1,18,20);
         game.setAttackModeForTesting(killer,3);
         const auto owned=game.spawnObjectForTesting(0,prototype,2,29,25);
-        game.update(.075f,{});
+        game.update(step,{});
         check(game.damageObjectForTesting(owned,2000,killer) && game.objectPlayer(owned)==2,
               "A player-owned hunted animal keeps its owner at impact");
         const float initialFood=game.objectResourceAmount(animal);
@@ -27,28 +33,29 @@ static void huntedAnimalCarcassChecks(swgb::Assets &assets) {
         check(game.objectActive(animal) && game.objectHitPoints(animal)==0 &&
               game.resourceDeathStateForTesting(animal)==2 && game.objectResourceAmount(animal)==food,
               "The animal keeps its ID and the hunter preserves the meat at impact");
-        game.update(.075f,{});
+        game.update(step,{});
         check(game.resourceDeathStateForTesting(animal)==4 && game.objectResourceAmount(animal)==food,
               "The first owner update starts the death animation on the original animal");
         int tick=1;
         while (tick<50 && game.resourceDeathStateForTesting(animal)==4) {
             check(game.objectResourceAmount(animal)==food,"Meat stays fresh while the death animation plays");
-            game.update(.075f,{});
+            game.update(step,{});
             ++tick;
         }
-        check(game.resourceDeathStateForTesting(animal)==5 && (prototype!=1249 || tick==20),
+        check(game.resourceDeathStateForTesting(animal)==5 && tick==finalFrameTurn,
               "The same animal reaches its final death frame before decay or retirement");
-        game.update(.075f,{});
+        game.update(step,{});
         if (soldier) {
             check(!game.objectActive(animal) && game.resourceDeathStateForTesting(animal)==7,
                   "Spoiled game retires on the following owner update");
         } else {
             const float decay=assets.dat().civs[0].units[prototype].resourceDecay;
-            check(game.objectActive(animal) && std::abs(game.objectResourceAmount(animal)-(food-.075f*decay))<.0001f,
+            check(game.objectActive(animal) && std::abs(game.objectResourceAmount(animal)-(food-step*decay))<.0001f,
                   "Food decays on the original ID after the animation");
             check(game.issueGatherForTesting(killer,animal),"Send the hunter back to the same animal");
-            for (int i=0; i<150 && game.workerCargoForTesting(killer)==0; ++i) game.update(.075f,{});
-            check(game.workerCargoForTesting(killer)>0 && game.aiGatherTargetForTesting(killer)==animal,
+            for (int i=0; i<150 && game.workerCargoForTesting(killer)==0; ++i) game.update(step,{});
+            check(std::abs(game.workerCargoForTesting(killer)-.41f*step)<1e-6f &&
+                  game.aiGatherTargetForTesting(killer)==animal,
                   "The hunter takes food from the original animal ID");
         }
     }

@@ -101,6 +101,7 @@ constexpr uint8_t kNeutralLivestockPursuit = 18;
 constexpr uint8_t kPostFellingMovePending = 5;
 constexpr uint8_t kPostFellingStepPending = 8;
 constexpr uint8_t kSequenceAnimated = 0x1;
+constexpr uint8_t kSequenceStopAtEnd = 0x8;
 constexpr int kCursorSlp = 51000;
 // mcursors.shp frames, verified against captures from the original game:
 // 0 normal/move, 3 contextual repair/build/farm/resource, 4 attack ground,
@@ -22270,13 +22271,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.state = State::Idle;
                 o.resourceDeathState = dying ? 4 : 5;
                 resetObjectGraphicAnimation(o, o.unit->dyingGraphic);
+                if (dying && (dying->sequenceType & kSequenceAnimated) &&
+                    (dying->sequenceType & kSequenceStopAtEnd) && dying->frameDuration>0.f &&
+                    dying->frameCount>0 && dying->replayDelay==0.f) {
+                    o.resourceDeathFrame=static_cast<int16_t>(std::lround(o.animTime/dying->frameDuration));
+                    o.animTime=0.f;
+                }
                 const int sound = o.unit->dyingSound >= 0 ? o.unit->dyingSound : graphicSound(o.unit->dyingGraphic);
                 playWorldUnitSound(o, sound);
                 o.dyingSoundPlayed = true;
             } else if (o.resourceDeathState == 4) {
                 // 422cd0 checks whether the dying sprite finished before advancing its clock.
                 if (!dying || !(dying->sequenceType & kSequenceAnimated) ||
-                    ((dying->sequenceType & 8) && o.animTime >= dying->frameCount * dying->frameDuration))
+                    (o.resourceDeathFrame>=0 ? o.resourceDeathFrame>=dying->frameCount :
+                     ((dying->sequenceType & kSequenceStopAtEnd) && o.animTime >= dying->frameCount * dying->frameDuration)))
                     o.resourceDeathState = 5;
             } else if (o.resourceDeathState == 5) {
                 if (o.resourceAmount <= 0.f) {
@@ -22286,7 +22294,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.resourceAmount = std::max(0.f, float(double(o.resourceAmount) - double(dt)*o.unit->resourceDecay));
                 }
             }
-            if (o.resourceDeathState == 4) o.animTime += dt;
+            if (o.resourceDeathState==4) {
+                o.animTime+=dt;
+                // 423ef0 keeps only the fractional time left after each frame crossing.
+                if (o.resourceDeathFrame>=0 && o.animTime>=dying->frameDuration) {
+                    const int steps=static_cast<int>(std::min<float>(dying->frameCount,o.animTime/dying->frameDuration));
+                    o.animTime-=steps*dying->frameDuration;
+                    o.resourceDeathFrame=std::min<int>(dying->frameCount,o.resourceDeathFrame+steps);
+                }
+            }
             return false;
         }
         // 55a760 recharges a living Jedi before its base action can complete or spend Force.
@@ -24181,7 +24197,13 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         int gid = objectGraphic(o,*o.unit);
         gid = civilizationGraphic(gid, o.player);
         float graphicTime = o.animTime;
-        if (o.resourceDeathState == 4 || o.resourceDeathState == 5) {
+        int graphicFrame = o.initialFrame;
+        if (o.resourceDeathFrame>=0) {
+            if (const auto *dying=assets_.dat().graphic(gid)) {
+                graphicFrame=std::min<int>(o.resourceDeathFrame,dying->frameCount-1);
+                graphicTime=0.f;
+            }
+        } else if (o.resourceDeathState == 4 || o.resourceDeathState == 5) {
             if (const auto *dying = assets_.dat().graphic(gid); dying && (dying->sequenceType & 8))
                 graphicTime = std::min(graphicTime, std::max(0, dying->frameCount - 1) * dying->frameDuration);
         }
@@ -24221,7 +24243,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         }
         drawGraphic(
             r, gid, sx, sy, graphicFacing, graphicTime,
-            o.player, o.initialFrame, 0,
+            o.player, graphicFrame, 0,
             o.drawShadows && !overview, viewW, viewH,
             -1, 0, -1000000000.0f, o.spawnId,
             o.player > 0 &&

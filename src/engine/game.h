@@ -1238,6 +1238,7 @@ private:
         size_t updateSlot = GenieUpdateList::npos;
         size_t mapTile = GenieUpdateList::npos, tileMemberSlot = GenieUpdateList::npos;
         uint8_t resourceDeathState = 0;
+        int16_t resourceDeathFrame = -1; // Per-frame sprite clock for a dying resource.
         bool fellingPending = false;
         bool dyingSoundPlayed = false;
         bool felled = false; // carbon tree cut down, still holding resources
