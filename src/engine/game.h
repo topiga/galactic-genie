@@ -1309,6 +1309,7 @@ private:
         int16_t retainedGatherGraphic = -1;
         std::optional<GenieGroundMotion> fellingMotion;
         GenieWorkAttackState workAttack;
+        int meleeCycleGraphic = -1;
         float damageSoundTime = 0.0f; // next fire/damage graphic sound
         uint8_t pendingFoundation = 255; // Deferred original RMS building terrain.
         int farmStage = -1; // farm terrain applied: 0 build, 1 grown, 2 dead
@@ -2111,6 +2112,7 @@ private:
     bool attackReleaseReady(
         Object &source, float dt);
     int attackActionGraphic(const Object &source) const;
+    GenieWorkAttackConfig meleeAnimationConfig(const Object &source,int sprite) const;
     bool attackAnimationPlaying(
         const Object &source) const;
     const dat::Unit *projectileUnitForTarget(

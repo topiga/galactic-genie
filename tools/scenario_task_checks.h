@@ -144,19 +144,66 @@ static void lavaAttackChecks(swgb::Assets &assets) {
     }
 }
 
-static void campaignPredatorGraphicChecks(swgb::Assets &assets) {
-    for (int id:{1459,1461,1463,1465,1467}) {
+static void wildlifeAttackCycleChecks(swgb::Assets &assets) {
+    struct Trial { int unit, sprite, damage, hits[3]; };
+    // First three contacts from the original owner updates at 75 ms.
+    const Trial trials[]={
+        {126,71,1,{7,29,58}},
+        {812,85,1,{6,32,57}},
+        {822,32,4,{8,33,58}},
+        {998,66,1,{9,32,62}},
+        {1033,13,1,{9,32,62}},
+        {1129,52,1,{8,33,58}},
+        {1197,37,1,{11,29,56}},
+        {1249,18,4,{8,29,57}},
+        {1250,42,1,{7,32,57}},
+        {1251,90,1,{6,29,56}},
+        {1252,95,1,{7,32,57}},
+        {1364,76,8,{7,30,58}},
+        {1459,71,1,{7,29,58}},
+        {1461,71,1,{7,29,58}},
+        {1463,71,1,{7,29,58}},
+        {1465,71,1,{6,28,57}},
+        {1467,71,1,{7,29,58}}
+    };
+    for (const auto &trial:trials) {
         swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
         scene.playerSlotCount=1;scene.nextUnitId=100;scene.players[0].active=scene.players[0].human=true;
         scene.players[0].civilization=1;scene.civilizations.fill(1);
         swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
-        const auto animal=game.spawnObjectForTesting(0,id,0,20,20);
+        const auto animal=game.spawnObjectForTesting(0,trial.unit,0,20,20);
         const auto center=game.spawnObjectForTesting(1,109,1,20.2f,20);
+        float hp=game.objectHitPoints(center);
+        check(game.issueGroupAttackForTesting({animal},center),"Direct the wild animal at the Command Center");
+        for (int tick=1;tick<=trial.hits[2];++tick) {
+            game.update(.075f,{});
+            if (std::find(std::begin(trial.hits),std::end(trial.hits),tick)!=std::end(trial.hits)) {
+                hp-=trial.damage;
+                check(game.objectGraphicForTesting(animal)==trial.sprite,"The animal uses the original strike sprite");
+            }
+            check(game.objectHitPoints(center)==hp,"The animal strikes on the original updates across reloads");
+        }
+    }
+    for (bool replace:{false,true}) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.playerSlotCount=1;scene.nextUnitId=100;scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;scene.civilizations.fill(1);
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto animal=game.spawnObjectForTesting(0,1459,0,20,20);
+        const auto center=game.spawnObjectForTesting(1,109,1,20.2f,20);
+        const auto second=game.spawnObjectForTesting(1,109,1,20.25f,20);
         const float initial=game.objectHitPoints(center);
-        check(game.issueGroupAttackForTesting({animal},center),"Direct the Gaia predator at the Command Center");
-        for (int tick=0;tick<14 && game.objectHitPoints(center)==initial;++tick) game.update(.075f,{});
-        check(game.objectHitPoints(center)==initial-1 && game.objectGraphicForTesting(animal)==71,
-              "Campaign predators strike with the sprite authored in their attack task");
+        check(game.issueGroupAttackForTesting({animal},center),"Start the Acklay's wind-up");
+        for (int tick=1;tick<=30;++tick) {
+            if (tick==4) {
+                if (replace) check(game.issueGroupAttackForTesting({animal},second),"Replace the pending Acklay attack");
+                else check(game.moveObjectForTesting(center,26.2f,20),"Move the original target away during wind-up");
+            }
+            game.update(.075f,{});
+            check(game.objectHitPoints(center)==initial-(!replace && tick>=7) &&
+                  game.objectHitPoints(second)==initial-(replace && tick>=29),
+                  "A departing target takes the committed hit; a replacement waits for the next reloaded swing");
+        }
     }
 }
 
@@ -164,7 +211,7 @@ static void scenarioTaskChecks(swgb::Assets &assets) {
     workerCombatRoleChecks(assets);
     unarmedAttackOrderChecks(assets);
     lavaAttackChecks(assets);
-    campaignPredatorGraphicChecks(assets);
+    wildlifeAttackCycleChecks(assets);
     constexpr int troops[]{448,452,460,454,315,462,1556,1560};
     struct Site { int id, owner, roleA, roleB; };
     constexpr Site sites[]{

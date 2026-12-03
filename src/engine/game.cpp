@@ -2346,6 +2346,12 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
     Object *oldTarget = nullptr;
     if (source.attackTargetId != target) {
         source.attackRecovery=Object::AttackRecovery::None;
+        if (!target) source.meleeCycleGraphic=-1;
+        else if (source.meleeCycleGraphic>=0) {
+            // A replacement target cancels the pending hit while the same sprite keeps playing.
+            source.workAttack.actionState=6;
+            source.workAttack.pendingHit=false;
+        }
         oldTarget=findObject(source.attackTargetId);
         if (oldTarget) {
             auto &known=oldTarget->unit->cls == 1 ? oldTarget->huntingAttackers : oldTarget->reportedWorkerAttackers;
@@ -10874,12 +10880,7 @@ void Game::updateGathering(Object &worker, float dt) {
         job.player = worker.player;
         job.unit = &role.unit;
         job.privateJobPrototype = worker.privateJobPrototype;
-        const dat::Graphic *graphic = assets_.dat().graphic(job.unit->attackGraphic);
-        const GenieWorkAttackConfig config = graphic
-            ? GenieWorkAttackConfig{graphic->frameCount, graphic->frameDuration,
-                modifiedUnitAttribute(job, 10, job.unit->reloadTime),
-                unsigned(graphic->sequenceType), graphic->speedMultiplier, graphic->replayDelay}
-            : GenieWorkAttackConfig{};
+        const auto config=meleeAnimationConfig(job,job.unit->attackGraphic);
         if (supportsGenieWorkAttack(config)) {
             if (!resource->felled) {
                 if (resource->hitPoints < 1.f) {
@@ -14266,8 +14267,11 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.exploration.reset();
     source.explorationChild.cancel();
     setTaskReference(source.attackChildReference,0);
-    if (!automatic)
+    if (!automatic) {
+        const int previousMeleeGraphic=source.meleeCycleGraphic;
         clearUnitCommandOrder(source);
+        source.meleeCycleGraphic=previousMeleeGraphic;
+    }
     setGatherTarget(source, 0);
     setDropOffTarget(source, 0);
     if (approachDistance <= 0) {
@@ -15894,7 +15898,48 @@ void Game::beginAttackCycle(Object &source) {
     if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.f;
 }
 
+GenieWorkAttackConfig Game::meleeAnimationConfig(const Object &source,int sprite) const {
+    const auto *graphic=assets_.dat().graphic(sprite);
+    if (!graphic) return {};
+    return {graphic->frameCount, graphic->frameDuration,
+            modifiedUnitAttribute(source,10,source.unit->reloadTime), unsigned(graphic->sequenceType),
+            graphic->speedMultiplier,graphic->replayDelay};
+}
+
+static bool usesAnimalMelee(const dat::Unit &unit) {
+    return (unit.cls==5 || unit.cls==60) && unit.projectileUnitId<0;
+}
+
 bool Game::attackReleaseReady(Object &source, float dt) {
+    if (source.attackTargetId && usesAnimalMelee(*source.unit)) {
+        const int sprite=attackActionGraphic(source);
+        const auto config=meleeAnimationConfig(source,sprite);
+        if (supportsGenieWorkAttack(config)) {
+            if (source.meleeCycleGraphic!=sprite) {
+                initializeGenieWorkAttackAtState7(config,source.workAttack);
+                source.meleeCycleGraphic=sprite;
+                source.animTime=0.f;
+                source.initialFrame=0;
+                if (source.attackCooldown>0.f) {
+                    source.workAttack.actionState=6;
+                    source.workAttack.pendingHit=false;
+                    source.workAttack.reloadRemaining=source.attackCooldown;
+                } else source.attackCooldown=config.reloadTime;
+                source.attackShotPending=source.workAttack.pendingHit;
+                if (source.unit->speed>0.f) return false;
+            }
+            const auto step=stepGenieWorkAttack(config,source.workAttack,dt);
+            if (step.supported) {
+                source.state=State::Attack;
+                source.attackCooldown=source.workAttack.reloadRemaining;
+                source.attackShotPending=source.workAttack.pendingHit;
+                source.initialFrame=uint16_t(source.workAttack.frame);
+                source.animTime=source.workAttack.frameRemainder;
+                return step.hit;
+            }
+        }
+        source.meleeCycleGraphic=-1;
+    }
     if (!source.attackShotPending) {
         if (source.attackCooldown > 0.f) return false;
         beginAttackCycle(source);
@@ -16305,7 +16350,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     const bool meleeFighter=(source.unit->cls==50 || source.unit->cls==56) &&
         source.unit->projectileUnitId<0;
     // Original state 7 releases the committed attack before state 6 rechecks range.
-    if (((attackingAircraft || rangedTrooper || meleeFighter) && source.attackShotPending) ||
+    const bool committedMelee=source.meleeCycleGraphic>=0 && source.workAttack.actionState==7;
+    if (committedMelee || ((attackingAircraft || rangedTrooper || meleeFighter) && source.attackShotPending) ||
         (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);
@@ -16315,7 +16361,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.blockedTime = 0;
         source.attackStallTime = 0;
         source.attackBestDistance = distance;
-        if (source.unit->type < dat::UT_Building && !source.attackShotPending &&
+        if (source.unit->type < dat::UT_Building && !source.attackShotPending && !committedMelee &&
             !orientToward(source,target->x,target->y)) {
             source.state=State::Idle;
             return;
@@ -16326,7 +16372,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                     attackAnimationPlaying(source)
                 ? State::Attack
                 : State::Idle;
-        if (completedPursuit || (source.attackRecovery==Object::AttackRecovery::Reloading && source.attackCooldown<=0.f)) {
+        if ((completedPursuit && !usesAnimalMelee(*source.unit)) ||
+            (source.attackRecovery==Object::AttackRecovery::Reloading && source.attackCooldown<=0.f)) {
             // Original entry6 may enter7 now, but entry7 cannot deliver a hit.
             if (source.attackCooldown <= 0) beginAttackCycle(source);
             return;
@@ -16345,7 +16392,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             } else if (source.unit->projectileUnitId>=0) {
                 launchProjectile(source,target,target->x,target->y);
             } else {
-                const int soundId = graphicSound(source.unit->attackGraphic);
+                const int soundId = graphicSound(attackActionGraphic(source));
                 playWorldUnitSound(source, soundId);
                 const float tx = target->x, ty = target->y;
                 if (source.unit->blastWidth>0)
@@ -16381,6 +16428,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     }
 
     source.attackShotPending = false;
+    source.meleeCycleGraphic=-1;
     // 5b2a10 admits its attack parent after the actor update. On the next
     // update child 1 installs a route to the target's current position.
     if (!source.player && source.unit->cls==5 && source.attackAutomatic) {
