@@ -1140,6 +1140,7 @@ private:
         }
         bool alarmActive = false;
         bool pendingBuildingDestruction = false;
+        bool countDroidDeath = true;
         bool criticalGarrisonCleared = false;
         bool unloadActive = false;
         std::array<float,2> unloadTerrainTarget{};
@@ -2075,6 +2076,7 @@ private:
     void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false);
     void respondToHuntHit(Object &animal, uint32_t attackerId);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
+    void destroyByOrder(Object &object,bool countKill);
     void killObject(Object &object, bool countKill = true, bool retainRemains = true);
     void objectScreenPosition(const Object &object, int screenW, int screenH,
                               float &screenX, float &screenY) const;

@@ -11657,7 +11657,7 @@ bool Game::destroyLastSelected() {
                     addResource(object->player,cost.type,cost.amount*remaining);
             cancelAiBuildRequest(*object);
         }
-        killObject(*object);
+        destroyByOrder(*object,true);
         statusMessage_ = "DESTROYED " + name;
         statusTime_ = 2.0f;
         syncSelectionOrder();
@@ -14620,6 +14620,17 @@ void Game::syncFarmTerrain(Object &farm, bool dying) {
     farm.farmStage = stage;
 }
 
+void Game::destroyByOrder(Object &object,bool countKill) {
+    if (object.unit->id==1239) {
+        // Command 106 uses the same zero-HP callback as a droid's attack.
+        if (object.hitPoints>=1.f) object.countDroidDeath=countKill;
+        object.hitPoints=0.f;
+        wakeObject(object);
+    } else {
+        killObject(object,countKill);
+    }
+}
+
 void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     if (object.active && object.unit->cls==51) {
         // 55ade8 emits a neutral holocron at the dying carrier's position.
@@ -14854,7 +14865,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
             wakeObject(object);
             return;
         }
-        if (isTransport(object)) {
+        if (isTransport(object) || object.unit->id==1239) {
             wakeObject(object);
             return;
         }
@@ -15887,6 +15898,12 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             return;
         }
         if (attackReleaseReady(source,dt)) {
+            if (source.unit->id==1239) {
+                // 55be48 creates the owner's sight marker and leaves the blast for the next update.
+                queueAttackMarker(source,source);
+                destroyByOrder(source,false);
+                return;
+            }
             const float damage = attackDamage(source, *target);
             if (buildingVolley || (source.unit->type>=dat::UT_Creatable && source.unit->projectileUnitId>=0)) {
                 releaseVolley(source,target,target->x,target->y);
@@ -19992,7 +20009,7 @@ bool Game::aiDeleteObject(int player,const std::string &symbol,bool unitAction) 
         if(!object || !object->active || object->player!=player || !object->unit)return;
         const int cls=object->unit->cls;
         if(cls==1 || cls==21 || cls==28)return; // 55b210 protects livestock and holocrons
-        killObject(*object,false);
+        destroyByOrder(*object,false);
         rebuildMobileOccupancy();
     });
 }
@@ -22191,6 +22208,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.pendingTransportLoss=false;
             o.hitPoints=0.f;
             killObject(o,false,false);
+            return false;
+        }
+        if (o.unit->id==1239 && o.hitPoints<1.f && !o.resourceDeathState) {
+            // 55a869 detonates on the Explosive Droid's owner turn, regardless of the lethal hit's source.
+            applyBlast(o,o.spawnId,o.x,o.y,nullptr,nullptr);
+            killObject(o,o.countDroidDeath);
             return false;
         }
         if (o.unit->type == dat::UT_Creatable && o.hitPoints < 1.f &&
