@@ -3078,11 +3078,11 @@ void Game::pruneCoarsePath(const Object &mover,std::vector<std::array<float,2>> 
                 const auto &other=objects_[index];
                 if (&other==&mover || !other.active || other.hidden || other.garrisonedInId>=0 ||
                     isAirUnit(mover)!=isAirUnit(other) || other.unit->collisionSize[2]<=0) return false;
-                // 4a03c0's sweep excludes moving obstructions from its shortcut test.
+                // 4a03c0 retains the turn if the shortcut touches a stationary footprint.
                 if (other.movingObstruction) return false;
                 return sweptFootprint(a[0],a[1],b[0],b[1],other.x,other.y,
                     mover.unit->collisionSize[0]+other.unit->collisionSize[0],
-                    mover.unit->collisionSize[1]+other.unit->collisionSize[1]);
+                    mover.unit->collisionSize[1]+other.unit->collisionSize[1],true);
             });
         if (obstructed) ++i;
         else path.erase(path.begin()+i-1); // 4a03c0 retests the shortened path at the same index.

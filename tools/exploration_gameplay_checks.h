@@ -888,6 +888,27 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
               "The capped search completes exploration at the tile center");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        for (bool touches:{true,false}) {
+            swgb::Game field(assets);
+            check(field.initScenario(clearing,&error),error.c_str());
+            const float predatorX=touches ? 71.5f : 71.51f;
+            field.spawnObjectForTesting(0,1251,0,54.5f,120.f-predatorX);
+            const auto scout=field.spawnObjectForTesting(1,550,1,57.f,52.f);
+            check(field.issueExploreForTesting(scout,53.f,48.f,true),"Scout accepts the waypoint beside a predator");
+            field.update(.075f,{});
+            field.update(.075f,{});
+            const auto point=field.physicalPositionForTesting(scout);
+            const auto expected=touches ? std::array<float,2>{68.1556396f,56.9066200f}
+                                        : std::array<float,2>{68.1283417f,56.8716583f};
+            check(std::hypot(point[0]-expected[0],point[1]-expected[1])<.00002f,
+                  touches ? "Contact at a predator's corner retains the regional turn"
+                          : "A clear sweep bypasses the regional turn");
+        }
+    }
+    {
         swgb::Game forest(assets);
         check(forest.initScenario(scenario,&error),error.c_str());
         forest.spawnObjectForTesting(0,217,0,36.5f,33.5f);
