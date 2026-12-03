@@ -47,6 +47,7 @@ static void check(bool value, const char *message) {
 #include "ai_build_escrow_checks.h"
 #include "ai_build_admission_gameplay_checks.h"
 #include "ai_raid_shelter_gameplay_checks.h"
+#include "worker_projectile_warning_checks.h"
 #include "ai_build_queue_gameplay_checks.h"
 #include "dropsite_fact_gameplay_checks.h"
 #include "military_admission_gameplay_checks.h"
@@ -672,6 +673,7 @@ int main(int argc, char **argv) {
         rmsWorkerChecks(assets,renderer);
         gameplayIntegrationChecks(assets,renderer);
         aiRaidShelterChecks(assets);
+        workerProjectileWarningChecks(assets);
         swgb::Game game(assets);
         check(game.initSkirmish(0x5A17, &error), error.c_str());
         check(game.commandCenterId(1) && game.commandCenterId(2), "Both objectives must exist");

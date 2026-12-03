@@ -1183,6 +1183,7 @@ private:
         std::vector<uint32_t> pendingConversionThreats;
         std::vector<uint32_t> escapeThreats;
         std::vector<uint32_t> pendingWorkerHelp, reportedWorkerAttackers;
+        std::vector<uint32_t> pendingWorkerProjectileWarnings;
         uint32_t workerCounterTarget = 0;
         bool workInterruptedByThreat = false;
         bool workerHadMotion = false;
@@ -1397,6 +1398,7 @@ private:
         std::optional<uint32_t> explorationRevisitTime;
         std::array<AiAttackMemoryQuarter,16> explorationQuarters{};
         std::vector<uint32_t> processedAttackMemoryVictims;
+        uint8_t missileDodgeSuppression = 100;
         std::unordered_map<int32_t,size_t> militaryKnownSlots;
         std::vector<int32_t> militarySoldiers;
         std::vector<int32_t> militaryHomes;

@@ -2011,6 +2011,7 @@ bool Game::loadAiScript(
     state.nextBuildRequestSequence=aiPlayers_[size_t(player)].nextBuildRequestSequence;
     state.buildPositions=std::move(aiPlayers_[size_t(player)].buildPositions);
     state.lastTrainingProducer=aiPlayers_[size_t(player)].lastTrainingProducer;
+    state.missileDodgeSuppression=aiPlayers_[size_t(player)].missileDodgeSuppression;
     state.explorationRevisitTime = aiPlayers_[size_t(player)].explorationRevisitTime;
     state.economy.foodRefreshTime = aiPlayers_[size_t(player)].economy.foodRefreshTime;
     state.loaded = true;
@@ -2051,6 +2052,7 @@ bool Game::loadAiSourceForTesting(
     state.nextBuildRequestSequence=aiPlayers_[size_t(player)].nextBuildRequestSequence;
     state.buildPositions=std::move(aiPlayers_[size_t(player)].buildPositions);
     state.lastTrainingProducer=aiPlayers_[size_t(player)].lastTrainingProducer;
+    state.missileDodgeSuppression=aiPlayers_[size_t(player)].missileDodgeSuppression;
     state.explorationRevisitTime = aiPlayers_[size_t(player)].explorationRevisitTime;
     state.economy.foodRefreshTime = aiPlayers_[size_t(player)].economy.foodRefreshTime;
     state.loaded = true;
@@ -2396,6 +2398,7 @@ bool Game::transferConvertedObject(Object &object,int player) {
     // Original421f50 discards deferred notifications before the new-owner523 action reset.
     object.reportedWorkerAttackers.clear();
     object.pendingWorkerHelp.clear();
+    object.pendingWorkerProjectileWarnings.clear();
     object.huntingAttackers.clear();
     object.shelterAttackers.clear();
     object.shelterUnderAttack=false;
@@ -20339,6 +20342,19 @@ bool Game::executeAiAction(
         state.goals[goal] = value;
         return true;
     }
+    if (name == "set-difficulty-parameter" && action.children.size()==3) {
+        const auto &symbol=action.children[1].value;
+        bool known=false;
+        const int parameter=resolveAiValue(player,state,symbol,known);
+        if (normalizeAiSymbol(symbol)=="ability-to-dodge-missiles" || (known && parameter==0)) {
+            const int value=resolveAiValue(player,state,action.children[2].value,known);
+            if (!known) return false;
+            // Command 103/11 stores the low byte of the PER value at owner +242c.
+            return localCommands_.enqueue([this,player,value] {
+                aiPlayers_[size_t(player)].missileDodgeSuppression=uint8_t(value);
+            });
+        }
+    }
     if (name == "set-strategic-number" &&
         action.children.size() == 3) {
         bool known = false;
@@ -22719,6 +22735,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
+        if (!o.pendingWorkerProjectileWarnings.empty()) {
+            const auto suppression=aiPlayers_[size_t(o.player)].missileDodgeSuppression;
+            for (const auto id:o.pendingWorkerProjectileWarnings) {
+                // Computer worker event 527 rolls at 5b335a, then may send owner 513.
+                if (genieRandomDraw(legacyRandomState_)*100/32767>=suppression)
+                    notifyAiAttackMemory(o,findObject(id));
+            }
+            o.pendingWorkerProjectileWarnings.clear();
+        }
         if (!o.pendingWorkerHelp.empty()) {
             for (const auto id:o.pendingWorkerHelp) {
                 auto *attacker=findObject(id);

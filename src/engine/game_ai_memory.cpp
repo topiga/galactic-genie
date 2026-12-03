@@ -17,9 +17,8 @@ void Game::notifyAiAttackMemory(Object &victim,const Object *attacker) {
         ~Restore(){stream=seed;}
     } restore{legacyRandomState_,genieRandomDraw(legacyRandomState_)};
     auto &state=aiPlayers_[size_t(victim.player)];
-    // shortcut: Native loaded AI is the MainAI-presence adapter. Original
-    // queued actor500/527 dispatch and specialized actor emission remain
-    // separate from this native post-damage callback; no full timing claim.
+    // Native loaded AI stands in for MainAI presence. Worker warnings reach
+    // this callback on their actor turn; physical hits use post-damage dispatch.
     // Sourceless damage sends owner530 with attacker -1 and has no actor500.
     if(!attacker || !attacker->unit || !state.loaded)return;
     updateAiExplorationInformation(victim.player);
@@ -143,9 +142,17 @@ void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
 
 void Game::warnSheltersOfProjectile(const Object &source,const Object *target,float x,float y) {
     if(modifiedUnitAttribute(source,12,source.unit->maxRange)<=1.f)return;
+    const auto warn=[&](Object &victim) {
+        if (victim.player<=0 || players_[size_t(victim.player-1)].human) return;
+        if (victim.active && victim.hitPoints>=1 && isWorker(victim)) {
+            victim.pendingWorkerProjectileWarnings.push_back(source.spawnId);
+            wakeObject(victim);
+        }
+        recordShelterAttacker(victim,source.spawnId);
+    };
     if(target) {
         // Targeted projectile creation at 44436a sends 527 to its computer-owned victim.
-        if(auto *victim=findObject(target->spawnId))recordShelterAttacker(*victim,source.spawnId);
+        if(auto *victim=findObject(target->spawnId))warn(*victim);
         return;
     }
     // Ground fire at 44454c scans an exclusive tile rectangle padded by two units.
@@ -159,7 +166,7 @@ void Game::warnSheltersOfProjectile(const Object &source,const Object *target,fl
         for(size_t i=0;i<tile.size();++i) {
             auto &o=objects_[tile[i]];
             if(&o!=&source && source.unit->blastAttackLevel<=o.unit->blastDefenseLevel)
-                recordShelterAttacker(o,source.spawnId);
+                warn(o);
         }
     }
 }
