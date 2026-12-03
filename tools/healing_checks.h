@@ -80,6 +80,15 @@ static void boardedPatientHealingChecks(swgb::Assets &assets) {
         const auto secondMedic=game.spawnObjectForTesting(civ,medics[i],1,18.f,20.f);
         check(!game.issueHealForTesting(secondMedic,patient) && game.objectTaskReferencesForTesting(patient)==1,
               "A second medic cannot start a new Heal order on the contained patient");
+        const auto medicPosition=game.objectPosition(medic);
+        check(game.issuePointMoveForTesting(transport,23.f,20.f),"Fly the boarded patient outside Heal range");
+        for (int tick=0;tick<80 && game.objectPosition(patient)[0]<22.9f;++tick) game.update(.125f,{});
+        check(game.objectPosition(patient)[0]>=22.9f,"The patient travels with the transport");
+        const float displaced=game.objectHitPoints(patient);
+        for (int tick=0;tick<10;++tick) game.update(.125f,{});
+        check(game.objectPosition(medic)==medicPosition && game.objectHitPoints(patient)==displaced &&
+              game.objectTaskReferencesForTesting(patient)==1,
+              "The medic keeps its assignment and stays put while the passenger is outside reach");
         check(game.damageObjectForTesting(transport,game.objectHitPoints(transport)+1),"Destroy the patient's transport");
         for (int tick=0;tick<8 && (game.objectActive(patient) || game.objectTaskReferencesForTesting(patient));++tick)
             game.update(.125f,{});

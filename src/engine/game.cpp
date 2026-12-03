@@ -8286,6 +8286,13 @@ void Game::updateHealing(Object &source, float dt) {
     const float range=healRange>0.f?healRange:.1f;
     const bool healing=source.state==State::Heal;
     if (objectEdgeDistance(source,*target)>(healing?std::max(.5f,range):range)) {
+        // 56a086 leaves the displaced patient registered while treatment pauses.
+        if (target->garrisonedInId>=0) {
+            source.state=State::Idle;
+            source.moveGoalActive=false;
+            source.path.clear();
+            return;
+        }
         if (healing) source.state=State::Idle;
         if (!source.moveGoalActive || source.path.empty()) approach(source,*target,range);
         return;
