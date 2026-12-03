@@ -113,6 +113,10 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 b.preferred=commands[i]==BuildingCommand::Alarm?14:commands[i]==BuildingCommand::ReturnToWork?11:commands[i]==BuildingCommand::ToggleGate?0:commands[i]==BuildingCommand::Eject?12:13;
                 if(commands[i]==BuildingCommand::RemoveGatherPoint) continue;
                 if(commands[i]==BuildingCommand::Eject && garrisonedCount(*subject,false)==0) continue;
+                if(commands[i]==BuildingCommand::CannonGround) b.preferred=2;
+                if(commands[i]==BuildingCommand::Pack) b.preferred=1;
+                if(commands[i]==BuildingCommand::Deploy) b.preferred=0;
+                if(commands[i]==BuildingCommand::CancelTransform) continue;
                 b.icon=buildingCommandIcon(*subject,commands[i]); b.label=buildingCommandTitle(*subject,commands[i]); entries.push_back(b);
             }
         } else {
@@ -228,7 +232,9 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
             }
         } else if(selected.size()==1 && x>=185 && x<435 && y>=123 && y<162) {
             const size_t index=size_t((x-185)/48);
-            if(allowOrders && index<subject->productionQueue.size()) enqueueProductionCancellation(*subject,index);
+            if(allowOrders && index==0 && subject->cannonTransformWork>=0.f)
+                executeBuildingCommand(*subject,BuildingCommand::CancelTransform);
+            else if(allowOrders && index<subject->productionQueue.size()) enqueueProductionCancellation(*subject,index);
         } else {
             const int slot=layout.slot(in.pointerX,in.pointerY);
             if(slot>=0) {
@@ -389,6 +395,13 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             }
         }
     }
+    if(selected.size()==1 && subject->player==localPlayer_ && subject->cannonTransformWork>=0.f) {
+        // Original 5dbf36 puts the active packing/deployment icon in the selected object's work panel.
+        rect(185,123,43,39,5,12,20);
+        icon(50721,subject->unit->cls==34?13:12,187,124,34);
+        const float fraction=subject->cannonTransformWork/std::max(1,int(subject->unit->trainTime));
+        rect(185,163,43*std::clamp(fraction,0.f,1.f),3,50,190,240);
+    }
     if(selected.size()==1 && subject->player==localPlayer_) for(size_t i=0;i<std::min(size_t(5),subject->productionQueue.size());++i) {
         const auto &item=subject->productionQueue[i];
         rect(185+i*48,123,43,39,5,12,20);
@@ -404,6 +417,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const ClassicGarrisonLayout garrison(members.size(),!subject->productionQueue.empty());
         const float x=cursorX_/layout.scale,y=(cursorY_-layout.top)/layout.scale;
         const int index=garrison.hit(x,y);
+        if(subject->cannonTransformWork>=0.f && x>=185 && x<228 && y>=123 && y<162)
+            hoverLabel=buildingCommandHelp(*subject,BuildingCommand::CancelTransform);
         if(index>=0) {
                 const auto *member=members[index];
                 hoverLabel=unitDisplayName(*member->unit)+"  "+std::to_string(int(member->hitPoints))+"/"+std::to_string(int(member->maxHitPoints));

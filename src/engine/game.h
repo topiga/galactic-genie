@@ -1041,6 +1041,9 @@ private:
         float facing = 0; // radians, 0 = +x world axis
         State state = State::Idle;
         float animTime = 0;
+        float cannonTransformWork = -1.f;
+        bool cannonAwaitingDeployment = false;
+        uint32_t cannonTarget = 0;
         float initialIdleDelay = 0;
         float stateTime = 0;
         float targetX = 0, targetY = 0;
@@ -1421,6 +1424,8 @@ private:
     void wakeObject(Object &object);
     void setBuildingFrozen(Object &object, bool frozen);
     void setTaskReference(uint32_t &slot, uint32_t target);
+    bool beginCannonTransform(Object &cannon, Object *target = nullptr);
+    bool updateCannonTransform(Object &cannon, float dt);
     void setAttackTarget(Object &source, uint32_t target);
     void setGatherChildTarget(Object &worker, uint32_t target);
     void setGatherTarget(Object &worker, uint32_t target);
@@ -1608,6 +1613,7 @@ private:
         const Object &object) const;
     bool isEnemy(const Object &source, const Object &target) const;
     bool canAttack(const Object &object) const;
+    bool canAimAtTarget(const Object &source,const Object &target) const;
     bool canAttackTarget(
         const Object &source, const Object &target) const;
     bool canAttackGround(
@@ -1667,7 +1673,7 @@ private:
     int garrisonVolleySize(const Object &building) const;
     void releaseVolley(Object &source,const Object *target,float x,float y);
     void launchVolleyBolt(Object &source,const Object *target,float x,float y);
-    enum class BuildingCommand : uint8_t { Eject, ToggleGate, SetGatherPoint, RemoveGatherPoint, Alarm, ReturnToWork };
+    enum class BuildingCommand : uint8_t { Eject, ToggleGate, SetGatherPoint, RemoveGatherPoint, Alarm, ReturnToWork, Pack, Deploy, CannonGround, CancelTransform };
     std::vector<BuildingCommand> buildingCommands(const Object &building) const;
     std::vector<UnitCommand> unitCommands(const Object &unit) const;
     int unitCommandIcon(UnitCommand command) const;

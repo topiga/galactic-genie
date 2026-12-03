@@ -17,6 +17,61 @@ static void combatModifierChecks(swgb::Assets &assets) {
         auto engagement=scene;
         engagement.players[0].diplomacy[2]=engagement.players[1].diplomacy[1]=3;
         {
+            check(duel.initScenario(engagement,&error),error.c_str());
+            const auto cannon=duel.spawnObjectForTesting(1,169,1,7.5f,7.5f);
+            duel.setClassicHud(true);
+            duel.setKeyboardMouseControls(true);
+            check(duel.selectObjectForTesting(cannon) && duel.classicHudIconForTesting(0)==13,
+                  "A packed cannon offers Deploy in the original command slot");
+            auto clickAt=[&](float x,float y) {
+                swgb::InputState input;
+                input.pointerX=input.boxStartX=x*1.2f;
+                input.pointerY=input.boxStartY=340+y*1.2f;
+                input.pointerPressed=input.pointerHeld=true;
+                duel.update(0,input);
+                input.pointerPressed=input.pointerHeld=false;
+                input.selectPressed=true;
+                duel.update(0,input);
+            };
+            auto click=[&](size_t slot) {clickAt(20+float(slot%4)*42,20+float(slot/4)*42);};
+            check(duel.damageObjectForTesting(cannon,60.f),"Damage the traveling cannon");
+            click(0);
+            check(duel.objectGraphicForTesting(cannon)==332,
+                  "Deploy starts the packed cannon's construction animation");
+            for (int i=0;i<148;++i) duel.update(.075f,{});
+            check(duel.objectUnitId(cannon)==169,"The cannon remains packed until its final work update");
+            duel.update(.075f,{});
+            check(duel.objectUnitId(cannon)==468 && std::abs(duel.objectHitPoints(cannon)-90.f)<.001f,
+                  "Deploy replaces the prototype on the same living cannon");
+            check(duel.classicHudIconForTesting(1)==12 && duel.classicHudIconForTesting(2)==60,
+                  "A deployed cannon offers Pack and Attack Ground in their original slots");
+            click(1);
+            for (int i=0;i<148;++i) duel.update(.075f,{});
+            check(duel.objectUnitId(cannon)==468,"Pack also accumulates 149 work updates");
+            duel.update(.075f,{});
+            check(duel.objectUnitId(cannon)==169,"Pack restores the traveling cannon");
+            click(0);
+            duel.update(.075f,{});
+            clickAt(200,140);
+            for (int i=0;i<160;++i) duel.update(.075f,{});
+            check(duel.objectUnitId(cannon)==169 && duel.classicHudIconForTesting(0)==13,
+                  "Cancel preserves the packed cannon and restores its command");
+            const auto enemy=duel.spawnObjectForTesting(2,109,2,18.5f,7.5f);
+            check(duel.issueGroupAttackForTesting({cannon},enemy),"A packed cannon accepts an enemy target");
+            for (int i=0;i<151;++i) duel.update(.075f,{});
+            check(duel.objectUnitId(cannon)==468 && duel.attackTargetForTesting(cannon)==enemy,
+                  "Targeted deployment retains the original enemy for the attack action");
+            check(duel.issuePointMoveForTesting(cannon,3.5f,7.5f),"A move request starts packing a deployed cannon");
+            for (int i=0;i<149;++i) duel.update(.075f,{});
+            check(duel.objectUnitId(cannon)==169,"The deployed weapon finishes packing for travel");
+            const auto distant=duel.spawnObjectForTesting(1,169,1,1.5f,1.5f);
+            const auto farEnemy=duel.spawnObjectForTesting(2,109,2,21.5f,21.5f);
+            check(duel.issueGroupAttackForTesting({distant},farEnemy),"Accept the distant cannon target");
+            for(int i=0;i<600 && duel.objectUnitId(distant)==169;++i) duel.update(.075f,{});
+            check(duel.objectUnitId(distant)==468 && duel.objectPosition(distant)[0]>2.5f,
+                  "A packed cannon travels into weapon range before deploying");
+        }
+        {
             auto gateScene=engagement;
             swgb::ScenarioUnit gate;
             gate.unitId=64;gate.spawnId=21;gate.player=2;gate.state=2;gate.x=gate.y=12.f;

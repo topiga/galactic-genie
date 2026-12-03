@@ -2667,7 +2667,7 @@ void Game::classifyObject(size_t index) {
         combatObjectIndices_.push_back((uint32_t)index);
     const bool mobile =
         object.unit->speed > 0 &&
-        object.unit->type != dat::UT_Building;
+        (object.unit->type != dat::UT_Building || object.unit->cls==34);
     if (mobile) {
         mobileObjectIndices_.push_back((uint32_t)index);
         return;
@@ -5726,6 +5726,10 @@ bool Game::canAttackTarget(
     const Object &source, const Object &target) const {
     if (!canAttack(source) || !source.unit || !target.unit)
         return false;
+    return canAimAtTarget(source,target);
+}
+
+bool Game::canAimAtTarget(const Object &source,const Object &target) const {
     if (source.unit->cls == 4 || target.unit->id == 696 ||
         target.unit->cls == 21 || target.unit->cls == 28)
         return false;
@@ -5768,8 +5772,8 @@ bool Game::canAttackTarget(
 bool Game::canAttackGround(
     const Object &source) const {
     if (!canAttack(source) || !source.unit ||
-        source.unit->type == dat::UT_Building ||
-        source.unit->blastWidth <= 0.0f)
+        (source.unit->type == dat::UT_Building && source.unit->cls!=36) ||
+        (source.unit->cls!=36 && source.unit->blastWidth<=0.f))
         return false;
     const int projectileId =
         (int)std::lround(
@@ -7255,6 +7259,8 @@ const dat::Unit *Game::effectiveUnitForPlayer(int player,const dat::Unit *unit) 
 int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
     if ((o.resourceDeathState == 4 || o.resourceDeathState == 5) && base.dyingGraphic >= 0)
         return base.dyingGraphic;
+    if (o.cannonTransformWork>=0 && !o.cannonAwaitingDeployment && base.constructionGraphic>=0)
+        return base.constructionGraphic;
     if (o.state==State::Idle && o.gatherTargetId && o.retainedGatherGraphic>=0) return o.retainedGatherGraphic;
     const dat::Unit *visualUnit =
         o.state == State::Build
@@ -7661,6 +7667,14 @@ bool Game::canSetGatherPoint(const Object &building) const {
 
 std::vector<Game::BuildingCommand> Game::buildingCommands(const Object &building) const {
     std::vector<BuildingCommand> commands;
+    if (!building.underConstruction && (building.unit->cls==34 || building.unit->cls==36)) {
+        if (building.cannonTransformWork>=0.f) return {BuildingCommand::CancelTransform};
+        if (building.unit->transformUnit>=0) {
+            commands.push_back(building.unit->cls==34 ? BuildingCommand::Deploy : BuildingCommand::Pack);
+            if (canAttackGround(building)) commands.push_back(BuildingCommand::CannonGround);
+            return commands;
+        }
+    }
     if (building.gate) commands.push_back(BuildingCommand::ToggleGate);
     else if (building.unit->garrisonCapacity > 0) commands.push_back(BuildingCommand::Eject);
     if (canSetGatherPoint(building)) {
@@ -7814,6 +7828,9 @@ std::string Game::unitCommandHelp(
 
 void Game::clearUnitCommandOrder(
     Object &unit, bool preserveGather) {
+    unit.cannonTransformWork=-1.f;
+    unit.cannonAwaitingDeployment=false;
+    setTaskReference(unit.cannonTarget,0);
     unit.volleyExit=Object::VolleyExit::None;
     unit.herdMove = Object::HerdMove::None;
     unit.herdActionInstalled = false;
@@ -8205,6 +8222,10 @@ void Game::updateUnitCommandOrder(
 
 int Game::buildingCommandIcon(const Object &building, BuildingCommand command) const {
     switch (command) {
+    case BuildingCommand::CannonGround: return 60;
+    case BuildingCommand::Pack: return 12;
+    case BuildingCommand::Deploy: return 13;
+    case BuildingCommand::CancelTransform: return 0;
     case BuildingCommand::Alarm: return building.alarmActive?61:49;
     case BuildingCommand::ReturnToWork: return 64;
     case BuildingCommand::ToggleGate:
@@ -8227,6 +8248,10 @@ std::string Game::buildingCommandTitle(const Object &building, BuildingCommand c
         return title;
     };
     switch (command) {
+    case BuildingCommand::CannonGround: return unitCommandTitle(UnitCommand::AttackGround);
+    case BuildingCommand::Pack: return text(40055,"Pack");
+    case BuildingCommand::Deploy: return text(40056,"Deploy");
+    case BuildingCommand::CancelTransform: return text(19240,"Cancel");
     case BuildingCommand::Alarm: return text(41111,"Town Bell");
     case BuildingCommand::ReturnToWork: return text(41015,"Return to Work");
     case BuildingCommand::ToggleGate:
@@ -8246,6 +8271,10 @@ std::string Game::buildingCommandHelp(const Object &building, BuildingCommand co
         return split == std::string::npos ? value : value.substr(split + 1);
     };
     switch (command) {
+    case BuildingCommand::CannonGround: return unitCommandHelp(UnitCommand::AttackGround);
+    case BuildingCommand::Pack: return help(41055,"Pack the cannon for travel.");
+    case BuildingCommand::Deploy: return help(41056,"Deploy the cannon to fire.");
+    case BuildingCommand::CancelTransform: return help(building.unit->cls==34?42102:42101,"Stop changing the cannon configuration.");
     case BuildingCommand::Alarm: return help(41111,"Shelter nearby workers or send them back to work.");
     case BuildingCommand::ReturnToWork: return help(41015,"Return sheltered workers to their previous jobs.");
     case BuildingCommand::ToggleGate:
@@ -8260,7 +8289,76 @@ std::string Game::buildingCommandHelp(const Object &building, BuildingCommand co
     return "Ejects every garrisoned unit from this building.";
 }
 
+bool Game::beginCannonTransform(Object &cannon,Object *target) {
+    const auto &unit=*cannon.unit;
+    if (cannon.cannonTransformWork>=0.f) return true;
+    if (!cannon.active || cannon.underConstruction || cannon.garrisonedInId>=0 ||
+        (target && !canAimAtTarget(cannon,*target)) ||
+        (unit.cls!=34 && unit.cls!=36) ||
+        !findUnit(civilizationForPlayer(cannon.player),unit.transformUnit)) return false;
+    stopUnit(cannon);
+    setBuildingFrozen(cannon,false);
+    if (target) {
+        const auto *deployed=effectiveUnitForPlayer(cannon.player,findUnit(civilizationForPlayer(cannon.player),unit.transformUnit));
+        if (objectEdgeDistance(cannon,*target)>deployed->maxRange &&
+            !beginTargetApproach(cannon,*target,deployed->maxRange)) return false;
+        setTaskReference(cannon.cannonTarget,target->spawnId);
+    }
+    cannon.cannonTransformWork=0.f;
+    cannon.cannonAwaitingDeployment=unit.cls==34;
+    if (!cannon.cannonAwaitingDeployment)
+        resetObjectGraphicAnimation(cannon,objectGraphic(cannon,unit));
+    return true;
+}
+
+bool Game::updateCannonTransform(Object &cannon,float dt) {
+    if (cannon.cannonTransformWork<0.f) return false;
+    const auto *next=effectiveUnitForPlayer(cannon.player,
+        findUnit(civilizationForPlayer(cannon.player),cannon.unit->transformUnit));
+    if (!next) {stopUnit(cannon);return false;}
+    Object *target=findObject(cannon.cannonTarget);
+    if (target && (!target->active || target->hitPoints<=0.f)) {
+        setTaskReference(cannon.cannonTarget,0);
+        target=nullptr;
+    }
+    if (cannon.cannonAwaitingDeployment) {
+        // Action 125 runs its movement child before starting the deployment animation.
+        if (target && objectEdgeDistance(cannon,*target)>next->maxRange) {
+            if (cannon.state!=State::Walk) stopUnit(cannon);
+            return false;
+        }
+        cannon.path.clear();
+        cannon.pathIndex=0;
+        cannon.moveGoalActive=false;
+        cannon.state=State::Idle;
+        cannon.cannonAwaitingDeployment=false;
+        resetObjectGraphicAnimation(cannon,objectGraphic(cannon,*cannon.unit));
+        return true;
+    }
+    // Both actions accumulate work in a float and compare the unrounded sum to train time.
+    const double progress=double(cannon.cannonTransformWork)+double(dt)*modifiedUnitAttribute(cannon,13,cannon.unit->workRate);
+    cannon.cannonTransformWork=float(progress);
+    if (progress<cannon.unit->trainTime) return true;
+    const double healthRatio=cannon.maxHitPoints>0.f ? double(cannon.hitPoints)/cannon.maxHitPoints : 0.;
+    cannon.privatePrototype.reset();
+    cannon.unit=next;
+    cannon.maxHitPoints=modifiedUnitAttribute(cannon,0,next->hitPoints);
+    cannon.hitPoints=float((healthRatio+1e-7f)*cannon.maxHitPoints);
+    cannon.cannonTransformWork=-1.f;
+    setTaskReference(cannon.cannonTarget,0);
+    resetObjectGraphicAnimation(cannon,objectGraphic(cannon,*next));
+    pathGridCache_.clear();
+    rebuildObjectClassification();
+    rebuildMobileOccupancy();
+    if (target && isEnemy(cannon,*target)) queueTacticalAttack(cannon,*target);
+    return true;
+}
+
 void Game::executeBuildingCommand(Object &building, BuildingCommand command) {
+    if (command==BuildingCommand::CannonGround) {
+        executeUnitCommand(UnitCommand::AttackGround);
+        return;
+    }
     if (command==BuildingCommand::SetGatherPoint) {
         attackGroundCursorActive_ = false;
         gatherPointBuildingId_ = building.spawnId;
@@ -8282,6 +8380,17 @@ void Game::executeBuildingCommand(Object &building, BuildingCommand command) {
     if (!subject || !subject->active || subject->player!=owner) return;
     Object &building=*subject;
     switch (command) {
+    case BuildingCommand::Pack:
+    case BuildingCommand::Deploy:
+    case BuildingCommand::CancelTransform:
+        for (auto *unit:actors) if (unit->player==owner) {
+            if (command==BuildingCommand::CancelTransform) {
+                if (unit->cannonTransformWork>=0.f) stopUnit(*unit);
+            } else if (unit->unit->cls==(command==BuildingCommand::Pack?36:34)) {
+                beginCannonTransform(*unit);
+            }
+        }
+        break;
     case BuildingCommand::Alarm: {
         for (auto *object:actors) {
             if (object->unit->id!=109 || object->underConstruction) continue;
@@ -8298,6 +8407,7 @@ void Game::executeBuildingCommand(Object &building, BuildingCommand command) {
     case BuildingCommand::ToggleGate:
         setGateLocked(building, locked);
         break;
+    case BuildingCommand::CannonGround:
     case BuildingCommand::SetGatherPoint: break;
     case BuildingCommand::RemoveGatherPoint:
         building.rallyActive = false;
@@ -12518,6 +12628,10 @@ Game::Object *Game::issueGroupAttack(const std::vector<Object *> &selected,Objec
     bool conversionTask=false;
     for (Object *source : selected) {
         if (!isEnemy(*source,*enemy)) continue;
+        if (source->unit->cls==34 && beginCannonTransform(*source,enemy)) {
+            if (!acknowledgement) acknowledgement=source;
+            continue;
+        }
         if (canAttackTarget(*source,*enemy)) {
             attackers.push_back(source);
         } else if (issueConversionCommand(*source,*enemy)) {
@@ -13444,6 +13558,10 @@ bool Game::issueAttackGround(
 
 void Game::issueAttack(Object &source, Object &target, float approachAngle,
                        bool automatic, float approachDistance) {
+    if (source.unit->cls==34 && isEnemy(source,target)) {
+        beginCannonTransform(source,&target);
+        return;
+    }
     if (source.unit->blastWidth>0.f && target.annexParentId) {
         const auto &receiver=damageReceiver(target);
         if (&receiver!=&target) {
@@ -16677,6 +16795,11 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
     float candidateCentroidY = 0;
     size_t candidateCount = 0;
     for (Object *object : targets) {
+        if (object->unit->cls==36) {
+            // The original movement dispatcher first packs the deployed weapon.
+            beginCannonTransform(*object);
+            continue;
+        }
         object->rememberedAttackId=0;
         if (object->hidden || object->unit->speed <= 0)
             continue;
@@ -19779,7 +19902,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool gatherContact=buildingRegion || gatherApproach;
         const bool footprintContact=herdContact || o.resourcePreparationState==kCarcassRegionApproach;
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
-            o.unit->type == dat::UT_Building)
+            (o.unit->type == dat::UT_Building && o.unit->cls!=34))
             return false;
         const auto atClippedResourceRegion=[&](LocalPathPoint reached) {
             return o.resourcePreparationState==kGatherReturnApproach && o.gatherRouteClipped &&
@@ -21347,6 +21470,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (o.state == State::Build) resetObjectGraphicAnimation(o,o.pendingBuildGraphic);
             o.pendingBuildGraphic = -1;
         }
+        if (updateCannonTransform(o,dt)) return false;
         if (!gatherAtStart) updateGathering(o,dt);
         o.approachRetry = std::max(0.0f, o.approachRetry - dt);
         updateUnitCommandOrder(o, dt);
