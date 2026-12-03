@@ -120,6 +120,27 @@ static void combatModifierChecks(swgb::Assets &assets) {
                         duel.releaseBuildingVolleyForTesting(2,3);
                         check(duel.objectUnitId(5)==112 && duel.objectPlayer(5)==2 && aroundShooter()==97,
                               "A later shot receives a fresh world ID and reveals the shooter again");
+                        // The original 55c0c0 secondary factory passes no shooter to action 8.
+                        auto garrison=scene;
+                        garrison.units.front().unitId=109;
+                        garrison.units.back().x=12.5f;
+                        garrison.players[0].diplomacy[2]=garrison.players[1].diplomacy[1]=1;
+                        check(duel.initScenario(garrison,&error),error.c_str());
+                        auto &center=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,109));
+                        auto &bolt=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,54));
+                        const auto savedCount=center.totalProjectiles;
+                        const auto savedAttack=bolt.attacks;
+                        center.totalProjectiles=3;
+                        duel.setAmbientRandomForTesting(6000);
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        center.totalProjectiles=savedCount;
+                        check(duel.firstProjectileUnitForTesting()==54,"The Command Center fires its actual secondary bolt");
+                        const float before=duel.objectHitPoints(3);
+                        for (auto &entry:bolt.attacks) if (entry.amount>0) entry.amount+=11;
+                        for (int i=0;i<60 && duel.projectileCountForTesting();++i) duel.update(.075f,{});
+                        bolt.attacks=savedAttack;
+                        check(duel.objectHitPoints(3)<=before-11.f,
+                              "A secondary bolt applies its own attack table at impact");
                         remote.units.front().unitId=468; // Class-36 deployed heavy weapon.
                         check(duel.initScenario(remote,&error),error.c_str());
                         duel.releaseBuildingVolleyForTesting(2,3);
@@ -352,12 +373,11 @@ static void combatModifierChecks(swgb::Assets &assets) {
     expected = 6000;
     game.setAmbientRandomForTesting(expected);
     const auto firstRoll = swgb::genieRandomDraw(expected);
-    swgb::genieRandomDraw(expected);
-    swgb::genieRandomDraw(expected);
+    for (int draw=0;draw<3;++draw) swgb::genieRandomDraw(expected); // X/Y spread and action 8 aim.
     game.releaseBuildingVolleyForTesting(commandCenter,troop);
     const bool firstBurst = game.projectilesLaunchedForTesting()==shots+1 &&
                             game.legacyRandomForTesting()==expected;
-    for (int draw=0; draw<3; ++draw) swgb::genieRandomDraw(expected);
+    for (int draw=0; draw<4; ++draw) swgb::genieRandomDraw(expected);
     game.releaseBuildingVolleyForTesting(commandCenter,troop);
     centerMaster.totalProjectiles = previousVolley;
     check(firstRoll>16383 && firstRoll<32767 && firstBurst &&

@@ -14111,14 +14111,12 @@ const dat::Unit *Game::projectileUnitForTarget(
         playerAttribute(source.player, 31) >
             0.0f)
         projectileId = 992;
-    return findUnit(
-        civilizationForPlayer(source.player),
-        projectileId);
+    return effectiveUnitForPlayer(source.player,findUnit(civilizationForPlayer(source.player),projectileId));
 }
 
 // 4073a0 resamples aim on admission and on each live-target tracking step.
-std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,const Object &target) {
-    float aimX=target.x,aimY=target.y;
+std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,const Object &target,
+                                        float aimX,float aimY) {
     const int targetClass=target.unit->cls;
     const int originalX=assets_.dat().footprintAxesSwapped?1:0;
     const bool smallTarget=target.unit->collisionSize[originalX]<1.f &&
@@ -14137,6 +14135,26 @@ std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,co
         aimX+=offset();
     }
     return {aimX,aimY};
+}
+
+void Game::prepareProjectileFlight(Projectile &projectile,const Object *source,const Object &target,
+                                   float initialX,float initialY) {
+    const auto [aimX,aimY]=aimProjectile(projectile,source,target,initialX,initialY);
+    const float dx=aimX-projectile.x,dy=aimY-projectile.y,dz=projectile.targetZ-projectile.z;
+    const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
+    projectile.distanceLeft=distance;
+    if (projectile.unit->projectileType==3) {
+        projectile.launchDirection={dx,dy,dz};
+    } else if (distance>0) {
+        projectile.launchDirection={dx/distance,dy/distance,dz/distance};
+    }
+    const float arc=projectile.unit->projectileArc;
+    if (arc!=0 && distance>0 && projectile.unit->speed>0) {
+        const float halfTime=.5f*distance/projectile.unit->speed;
+        const float scaled=arc>0?-distance*arc:arc*distance*distance;
+        projectile.arcAcceleration=2.f*scaled/(halfTime*halfTime);
+        projectile.arcVelocity=-projectile.arcAcceleration*halfTime;
+    }
 }
 
 void Game::launchProjectile(const Object &source, const Object &target, float damage) {
@@ -14159,23 +14177,8 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     projectile.y=source.y+std::sin(source.facing)*forward+std::cos(source.facing)*side;
     projectile.z=elevationAt(source.x,source.y)+source.heightAboveGround+source.unit->graphicDisplacement[2];
     projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+target.unit->collisionSize[2]/3.f;
-    const auto [aimX,aimY]=aimProjectile(projectile,&source,target);
-    const float dx=aimX-projectile.x,dy=aimY-projectile.y,dz=projectile.targetZ-projectile.z;
-    const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
-    projectile.distanceLeft=distance;
+    prepareProjectileFlight(projectile,&source,target,target.x,target.y);
     projectile.maximumTravel=attackRange(source,target)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+2.f;
-    if (projectileUnit->projectileType==3) {
-        projectile.launchDirection={dx,dy,dz};
-    } else if (distance>0) {
-        projectile.launchDirection={dx/distance,dy/distance,dz/distance};
-    }
-    const float arc=projectileUnit->projectileArc;
-    if (arc!=0 && distance>0 && projectileUnit->speed>0) {
-        const float halfTime=.5f*distance/projectileUnit->speed;
-        const float scaled=arc>0?-distance*arc:arc*distance*distance;
-        projectile.arcAcceleration=2.f*scaled/(halfTime*halfTime);
-        projectile.arcVelocity=-projectile.arcAcceleration*halfTime;
-    }
     projectile.facing = source.facing;
     projectile.targetId = target.spawnId;
     projectile.sourceId = source.spawnId;
@@ -14373,44 +14376,35 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
     const float ox = (genieRandomDraw(legacyRandomState_) / 32767.f - 0.5f) * area[0];
     const float oy = (genieRandomDraw(legacyRandomState_) / 32767.f - 0.5f) * area[1];
     const int civilization = civilizationForPlayer(source.player);
-    const dat::Unit *projectileUnit =
-        findUnit(civilization, source.unit->secondaryProjectileUnit);
-    if (!projectileUnit) projectileUnit = findUnit(civilization, source.unit->projectileUnitId);
-    if (!projectileUnit || projectileUnit->standingGraphic[0] < 0) return;
-    int damage = 0;
-    for (const dat::AttackOrArmor &attack : projectileUnit->attacks) {
-        bool armourPresent = false;
-        const int armour = modifiedArmourAmount(target, attack.cls, armourPresent);
-        damage += std::max(attack.amount - (armourPresent ? armour : target.unit->baseArmor), 0);
-    }
+    const auto *secondary=effectiveUnitForPlayer(source.player,findUnit(civilization,source.unit->secondaryProjectileUnit));
+    const auto *unit=secondary ? secondary : effectiveUnitForPlayer(source.player,findUnit(civilization,source.unit->projectileUnitId));
+    if (!unit || unit->standingGraphic[0]<0) return;
     Projectile projectile;
-    projectile.unit = projectileUnit;
-    projectile.player = source.player;
-    const float facing = std::atan2(target.y - source.y, target.x - source.x);
-    const float sx = (area[2] > 0 ? oy / area[2] : 0) + source.unit->graphicDisplacement[1];
-    const float sy = (area[2] > 0 ? ox / area[2] : 0) + source.unit->graphicDisplacement[0];
-    projectile.x = source.x + std::cos(facing) * sx - std::sin(facing) * sy;
-    projectile.y = source.y + std::sin(facing) * sx + std::cos(facing) * sy;
-    projectile.z = std::max(0.0f, source.unit->graphicDisplacement[2]);
-    projectile.targetZ = std::max(0.2f, std::min(1.5f, target.unit->outlineSize[2] * 0.5f));
-    projectile.facing = facing;
-    projectile.targetId = target.spawnId;
-    projectile.sourceId = source.spawnId;
-    projectile.damage = std::max(1, damage);
-    projectile.groundAimed = true;
-    projectile.aimX = target.x + std::cos(facing) * oy - std::sin(facing) * ox;
-    projectile.aimY = target.y + std::sin(facing) * oy + std::cos(facing) * ox;
-    projectile.blastWidth =
-        std::max(
-            source.unit->blastWidth,
-            projectileUnit->blastWidth);
-    projectile.blastLevel =
-        source.unit->blastWidth > 0
-            ? source.unit->blastAttackLevel
-            : projectileUnit->blastAttackLevel;
+    projectile.unit=unit;
+    projectile.hitMode=unit->hitMode;
+    projectile.usesProjectileAttack=secondary!=nullptr;
+    projectile.player=source.player;
+    projectile.sourceId=source.spawnId;
+    projectile.targetId=target.spawnId;
+    projectile.facing=source.facing;
+    const float cosFacing=std::cos(source.facing),sinFacing=std::sin(source.facing);
+    const float forward=(area[2]>0 ? oy/area[2] : 0)+source.unit->graphicDisplacement[1];
+    const float side=(area[2]>0 ? ox/area[2] : 0)+source.unit->graphicDisplacement[0];
+    projectile.x=source.x+cosFacing*forward-sinFacing*side;
+    projectile.y=source.y+sinFacing*forward+cosFacing*side;
+    projectile.z=elevationAt(source.x,source.y)+source.heightAboveGround+source.unit->graphicDisplacement[2];
+    // 55be20 passes half the target height; 4073a0 adds its normal third on admission.
+    projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+
+                       target.unit->collisionSize[2]*(.5f+1.f/3.f);
+    prepareProjectileFlight(projectile,secondary?nullptr:&source,target,
+        target.x+cosFacing*oy-sinFacing*ox,target.y+sinFacing*oy+cosFacing*ox);
+    projectile.maximumTravel=attackRange(source,target)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+6.f;
+    const auto &attackMaster=secondary ? *unit : *source.unit;
+    projectile.blastWidth=attackMaster.blastWidth;
+    projectile.blastLevel=attackMaster.blastAttackLevel;
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
-    playWorldUnitSound(source, graphicSound(projectileUnit->standingGraphic[0]));
+    playWorldUnitSound(source, graphicSound(unit->standingGraphic[0]));
 }
 
 // Action 8, 407840. Type zero retains the launch direction even when the
@@ -14420,9 +14414,9 @@ bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,b
     const int type=shot.unit->projectileType;
     const float step=type==3?1.f:dt*shot.unit->speed;
     if (type==1 && target) {
-        const Object *source=findObject(shot.sourceId);
+        const Object *source=shot.usesProjectileAttack ? nullptr : findObject(shot.sourceId);
         if (source && (!source->active || source->hitPoints<=0)) source=nullptr;
-        const auto aim=aimProjectile(shot,source,*target);
+        const auto aim=aimProjectile(shot,source,*target,target->x,target->y);
         direction={aim[0]-shot.x,aim[1]-shot.y,
                    elevationAt(target->x,target->y)+target->heightAboveGround+target->unit->collisionSize[2]/3.f-shot.z};
         shot.distanceLeft=std::sqrt(direction[0]*direction[0]+direction[1]*direction[1]+direction[2]*direction[2]);
@@ -14631,7 +14625,7 @@ bool Game::updateProjectile(size_t index,float dt) {
             if (targeted) {
                 // Action 8 calls the shooter's damage callback on contact.
                 // Once the shooter dies, action 8 dispatches through the bolt itself.
-                const Object *source=findObject(landed.sourceId);
+                const Object *source=landed.usesProjectileAttack ? nullptr : findObject(landed.sourceId);
                 if (source && source->active && source->hitPoints>0.f) {
                     impactDamage=attackDamage(*source,*target,strength);
                 } else {

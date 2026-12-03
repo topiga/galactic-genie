@@ -1359,8 +1359,9 @@ private:
         uint32_t targetId = 0;
         uint32_t sourceId = 0;
         float damage = 0;
-        // Garrison bolts are aimed at a scattered point near the target and
-        // only hurt it if they land on it.
+        // 55c0c0 keeps the shooter ID for attribution but a secondary master
+        // supplies its own attack and accuracy to action 8.
+        bool usesProjectileAttack = false;
         bool groundAimed = false;
         float aimX = 0, aimY = 0;
         float blastWidth = 0;   // splash radius (attacker or projectile)
@@ -1918,7 +1919,9 @@ private:
     const dat::Unit *projectileUnitForTarget(
         const Object &source, const Object &target) const;
     void launchProjectile(const Object &source, const Object &target, float damage);
-    std::array<float,2> aimProjectile(Projectile &shot,const Object *source,const Object &target);
+    std::array<float,2> aimProjectile(Projectile &shot,const Object *source,const Object &target,
+                                      float aimX,float aimY);
+    void prepareProjectileFlight(Projectile &shot,const Object *source,const Object &target,float aimX,float aimY);
     bool advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,bool &hit,float &strength);
     void launchGroundProjectile(
         const Object &source,
