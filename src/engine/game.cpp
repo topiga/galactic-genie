@@ -6361,7 +6361,7 @@ bool Game::withinInteractionRange(const Object &source,
     // A construction move accepts its work range between the two footprints.
     if (source.constructionTargetId==target.spawnId && target.underConstruction)
         return objectEdgeDistance(source,target)<=clearance+margin;
-    if (source.healTargetId && source.healTargetId==target.spawnId)
+    if (target.spawnId && (source.healTargetId==target.spawnId || source.conversionTargetId==target.spawnId))
         return objectEdgeDistance(source,target)<=clearance;
     const float dx = std::max(
         0.0f, std::abs(source.x - target.x) -

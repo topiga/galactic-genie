@@ -8,6 +8,32 @@
         auto &player=scenario.players[index];player.active=index<2;player.human=true;player.civilization=1;
         player.diplomacy.fill(3);if(index<2)player.diplomacy[index+1]=0;
     }
+    for (int civ=1;civ<=8;++civ) {
+        auto duel=scenario;
+        duel.civilizations[0]=duel.players[0].civilization=civ;
+        const auto &units=assets.dat().civs[civ].units;
+        const auto master=std::find_if(units.begin(),units.end(),[civ](const auto &u) {
+            return u.exists && u.civilization==civ && u.name2=="UNIT-JEDI4";
+        });
+        check(master!=units.end(),"Faction has a master Force user");
+        for (const bool diagonal : {false,true}) {
+            swgb::Game match(assets);std::string reason;
+            check(match.initScenario(duel,&reason),reason.c_str());
+            const auto knight=match.spawnObjectForTesting(civ,master->id,1,20,20);
+            const float range=match.playerAttributeForTesting(1,5);
+            const float reach=master->collisionSize[0]+assets.dat().civs[1].units[83].collisionSize[0];
+            const float offset=diagonal ? reach+range/std::sqrt(2.f)-.005f : reach+range+.025f;
+            const auto target=match.spawnObjectForTesting(1,83,2,20+offset,diagonal?20+offset:20);
+            match.spawnObjectForTesting(civ,83,1,20+offset,diagonal?22+offset:22);
+            match.setAttackModeForTesting(knight,3);
+            match.update(0,{});
+            check(match.issueConversionForTesting(knight,target),"Order conversion at the edge of its range");
+            for (int step=0;step<6;++step) match.update(.075f,{});
+            const auto position=match.objectPosition(knight);
+            check((position[0]==20.f && position[1]==20.f)==diagonal,
+                  "The Jedi converts across the two footprint corners and steps toward a target just outside axial reach");
+        }
+    }
     for(bool human:{false,true}) {
         auto empty=scenario;
         empty.playerSlotCount=1;
