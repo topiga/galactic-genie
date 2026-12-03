@@ -6897,7 +6897,7 @@ void Game::applyFormation(FormationType formation) {
         issueGroupMove(
             std::move(formationUnits),
             destinationX, destinationY,
-            formation);
+            formation,true);
     }
     });
 }
@@ -16811,62 +16811,79 @@ void Game::updateMarchGroups(float dt) {
 }
 
 void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,
-                          FormationType formation) {
-    struct ReservedDestination {
-        float x, y, radius;
-    };
-    auto movesIndependently = [](const Object &object) {
-        const int unitClass = object.unit->cls;
-        return unitClass == 14 || unitClass == 45 ||
-               unitClass == 58 ||
-               object.unit->name.find("WORKER") !=
-                   std::string::npos ||
-               object.unit->name2.find("WORKER") !=
-                   std::string::npos;
-    };
-    std::vector<Object *> formationTargets;
-    std::vector<Object *> independentTargets;
-    formationTargets.reserve(targets.size());
-    independentTargets.reserve(targets.size());
-    float candidateCentroidX = 0;
-    float candidateCentroidY = 0;
-    size_t candidateCount = 0;
-    for (Object *object : targets) {
+                          FormationType formation,bool reform) {
+    std::vector<Object *> pending, nearby, independentTargets;
+    std::vector<std::vector<Object *>> groups;
+    // 44fdc0 keeps selected members of an existing march together before testing new units.
+    std::vector<uint32_t> previousGroups;
+    for (Object *object:targets) {
         if (object->unit->cls==36) {
-            // The original movement dispatcher first packs the deployed weapon.
             beginCannonTransform(*object);
             continue;
         }
         object->rememberedAttackId=0;
-        if (object->hidden || object->unit->speed <= 0)
-            continue;
-        object->exploration.reset();object->explorationChild.cancel();
+        if (object->hidden || object->unit->speed<=0) continue;
+        object->exploration.reset();
+        object->explorationChild.cancel();
         object->pointMovement.begin(targetX,targetY);
-        if (movesIndependently(*object)) {
-            independentTargets.push_back(object);
+        const bool stillMarching = object->marchGroupId &&
+            std::any_of(marchGroups_.begin(), marchGroups_.end(), [&](const MarchGroup &group) {
+                return group.id == object->marchGroupId;
+            });
+        if (stillMarching) {
+            auto at=std::find(previousGroups.begin(),previousGroups.end(),object->marchGroupId);
+            if (at==previousGroups.end()) {
+                previousGroups.push_back(object->marchGroupId);
+                groups.push_back({object});
+            } else groups[size_t(at-previousGroups.begin())].push_back(object);
             continue;
         }
-        formationTargets.push_back(object);
-        candidateCentroidX += object->x;
-        candidateCentroidY += object->y;
-        candidateCount++;
+        const int cls=object->unit->cls;
+        const auto position=originalObjectPosition(*object);
+        const double distance=geniePointFootprintDistance(position[0],position[1],mapSize_-targetY,targetX,
+            object->unit->collisionSize[1],object->unit->collisionSize[0]);
+        if (cls==58 || cls==1 || cls==14 || cls==2 || (!reform && distance<=std::max(10.f,object->unit->lineOfSight)))
+            nearby.push_back(object);
+        else pending.push_back(object);
     }
-    if (candidateCount > 1) {
-        candidateCentroidX /= candidateCount;
-        candidateCentroidY /= candidateCount;
-        std::vector<Object *> cohesive;
-        cohesive.reserve(formationTargets.size());
-        for (Object *object : formationTargets) {
-            const float dx = object->x - candidateCentroidX;
-            const float dy = object->y - candidateCentroidY;
-            if (dx * dx + dy * dy > 100.0f)
-                independentTargets.push_back(object);
-            else
-                cohesive.push_back(object);
+    for (const auto &group:groups)
+        if (group.size()==1) independentTargets.push_back(group.front());
+    independentTargets.insert(independentTargets.end(), nearby.begin(), nearby.end());
+    // 450274 chooses the first member with the most compatible neighbors within seven tiles.
+    // Its members come from the original packet order, even when the center was not first.
+    const auto near = [](const Object *a, const Object *b) {
+        const float dx = a->x - b->x;
+        const float dy = a->y - b->y;
+        return ((a->unit->trait ^ b->unit->trait) & 2) == 0 &&
+               double(dx) * dx + double(dy) * dy <= 49.0;
+    };
+    while (!pending.empty()) {
+        Object *center=nullptr;
+        size_t best=0;
+        for (auto *candidate:pending) {
+            const size_t count=std::count_if(pending.begin(),pending.end(),[&](const auto *member){return near(candidate,member);});
+            if (count>best) {center=candidate;best=count;}
         }
-        formationTargets = std::move(cohesive);
+        if (best==1) {
+            independentTargets.insert(independentTargets.end(),pending.begin(),pending.end());
+            break;
+        }
+        std::vector<Object *> group{center};
+        for (auto *member:pending) if (member!=center && near(center,member)) group.push_back(member);
+        pending.erase(std::remove_if(pending.begin(),pending.end(),[&](const auto *member){return near(center,member);}),pending.end());
+        groups.push_back(std::move(group));
     }
+    // 44adb0 issues formation orders before the individual action callbacks.
+    for (const auto &group:groups)
+        if (group.size()>1) moveInFormation(group,targetX,targetY,formation);
     for (Object *object : independentTargets) {
+        object->marchGroupId = 0;
+        // A lone combat unit retains its individual route and collision-free destination.
+        const int cls=object->unit->cls;
+        if (cls!=14 && cls!=45 && !isWorker(*object)) {
+            moveInFormation({object},targetX,targetY,formation);
+            continue;
+        }
         setAttackTarget(*object, 0);
         object->attackAutomatic = false;
         object->attackGroundActive = false;
@@ -16893,8 +16910,11 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
         if (!issueMove(*object, targetX, targetY))
             object->moveGoalActive = false;
     }
-    if (formationTargets.empty()) return;
+}
 
+void Game::moveInFormation(const std::vector<Object *> &formationTargets,float targetX,float targetY,
+                           FormationType formation) {
+    struct ReservedDestination {float x,y,radius;};
     std::vector<ReservedDestination> reserved;
     reserved.reserve(formationTargets.size());
     const uint32_t moveGroupId = nextMoveGroupId_++;
@@ -18104,7 +18124,7 @@ void Game::groupMoveForTesting(const std::vector<uint32_t> &spawnIds,
     for (uint32_t id : spawnIds)
         if (Object *object = findObject(id)) targets.push_back(object);
     issueGroupMove(std::move(targets), x, y,
-                   formation < 0 ? selectedFormation_ : (FormationType)formation);
+                   formation < 0 ? selectedFormation_ : (FormationType)formation,formation>=0);
 }
 
 bool Game::selectObjectsForTesting(

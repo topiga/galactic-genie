@@ -269,6 +269,9 @@ public:
     size_t projectilesLaunchedForTesting() const { return projectilesLaunched_; }
     // Mean distance of marching members from their moving slots (-1 if no
     // group is marching).
+    uint32_t marchGroupForTesting(uint32_t id) const {
+        const auto *actor=findObject(id);return actor?actor->marchGroupId:0;
+    }
     float marchShapeErrorForTesting() const;
     // Drags a wall of unitId from tile (x1,y1) to (x2,y2) for the worker;
     // returns the new foundation ids.
@@ -1596,7 +1599,8 @@ private:
     bool updateTacticalMovement(Object &object,int previousGraphic);
     void applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> &orders);
     void issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,
-                        FormationType formation = FormationType::Line);
+                        FormationType formation = FormationType::Line,bool reform=false);
+    void moveInFormation(const std::vector<Object *> &members,float targetX,float targetY,FormationType formation);
     bool findPath(const Object &object, float targetX, float targetY,
                   std::vector<std::array<float, 2>> &path,
                   const Object *goalObject = nullptr, float clearance = 0.0f,

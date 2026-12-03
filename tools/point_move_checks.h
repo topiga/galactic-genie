@@ -43,5 +43,24 @@ static void pointMoveChecks(swgb::Assets &assets) {
     check(a && b,"Formation point-move fixtures");
     game.groupMoveForTesting({a,b},25,20);
     check(moving(a) && moving(b),"Formation destinations retain their separate movement path");
+    {
+        swgb::Game squads(assets);check(squads.initScenario(scenario,&error),error.c_str());
+        std::vector<uint32_t> ids;
+        for (auto position:std::array<std::array<float,2>,6>{{{3,3},{21,3},{4,3},{22,3},{13,26},{14,26}}})
+            ids.push_back(squads.spawnObjectForTesting(1,307,1,position[0],position[1]));
+        squads.groupMoveForTesting(ids,13,28);
+        const auto west=squads.marchGroupForTesting(ids[0]),east=squads.marchGroupForTesting(ids[1]);
+        check(west && east && west!=east && west==squads.marchGroupForTesting(ids[2]) &&
+              east==squads.marchGroupForTesting(ids[3]),"One ground order keeps the two distant squads in separate formations");
+        check(!squads.marchGroupForTesting(ids[4]) && !squads.marchGroupForTesting(ids[5]),
+              "Troops already within ten tiles of the destination move individually");
+        squads.groupMoveForTesting({ids[0], ids[2]}, 3, 10);
+        check(squads.marchGroupForTesting(ids[0]) &&
+              squads.marchGroupForTesting(ids[0]) == squads.marchGroupForTesting(ids[2]),
+              "A second nearby order keeps the selected members of an existing march together");
+        squads.groupMoveForTesting({ids[0]}, 13, 28);
+        check(!squads.marchGroupForTesting(ids[0]),
+              "An individually reordered unit leaves its previous march");
+    }
     std::puts("PASS: independent initial point-action footprint completion, cancellation and formation isolation");
 }
