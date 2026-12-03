@@ -119,9 +119,10 @@ void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
 
     const int space=std::clamp(int(shelter->unit->garrisonCapacity)-int(garrisonedCount(*shelter)),1,20);
     std::vector<uint32_t> selected;
+    // Stock 5b1040 counts already-boarded workers toward the roster limit.
     for(int id:ai.economy.civilianIds) {
         const auto *worker=findObject(uint32_t(id));
-        if(!worker || !worker->active || worker->hidden || worker->hitPoints<=0 || !isWorker(*worker) ||
+        if(!worker || !worker->active || worker->hitPoints<=0 || !isWorker(*worker) ||
             worker->player!=victim.player || objectEdgeDistance(*worker,*shelter)>8.f) continue;
         // Stock 5b1040 lets a task-600 attacker shelter when command 700 has priority at most 50.
         if(worker->attackTargetId && worker->attackOrderPriority>50)continue;

@@ -1,7 +1,114 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void twoRaiderShelterChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr int troopers[]={448,452,460,454,315,462,1556,1560};
+    enum class Roster { BoardedFirst, ExposedFirst, Human };
+    for (int civilization=1;civilization<=8;++civilization)
+        for (const auto roster : {Roster::BoardedFirst,Roster::ExposedFirst,Roster::Human}) {
+            Scenario field;
+            field.map.width=field.map.height=64;
+            field.map.tiles.resize(64*64);
+            field.playerSlotCount=field.enabledPlayerCount=2;
+            for (int i=0;i<2;++i) {
+                auto &player=field.players[i];
+                player.active=true;
+                player.human=i==0 || roster==Roster::Human;
+                field.civilizations[i]=player.civilization=civilization;
+                player.diplomacy.fill(3);
+                player.diplomacy[i+1]=0;
+            }
+            const auto place=[&](uint32_t id,int master,int owner,float x,float y,int container=-1) {
+                ScenarioUnit unit;
+                unit.x=64-y;
+                unit.y=x;
+                unit.spawnId=id;
+                unit.unitId=master;
+                unit.player=owner;
+                unit.state=2;
+                unit.garrisonedInId=container;
+                field.units.push_back(unit);
+            };
+            constexpr uint32_t full=1,partial=2,firstWorker=3,secondWorker=4,firstTrooper=6,secondTrooper=7;
+            constexpr uint32_t firstTree=8,secondTree=9,neighborTree=10,neighbor=5;
+            place(full,109,2,25,25);
+            place(partial,109,2,37,25);
+            const auto reserve=[&] {
+                for (uint32_t i=0;i<15;++i) place(11+i,156,2,25,25,full);
+                for (uint32_t i=0;i<14;++i) place(26+i,156,2,37,25,partial);
+            };
+            if (roster==Roster::BoardedFirst) reserve();
+            place(firstWorker,156,2,26,22);
+            place(secondWorker,156,2,36,22);
+            place(neighbor,156,2,39,22);
+            if (roster!=Roster::BoardedFirst) reserve();
+            place(firstTrooper,troopers[civilization-1],1,27,20);
+            place(secondTrooper,troopers[civilization-1],1,35,20);
+            place(firstTree,349,0,26.5f,22);
+            place(secondTree,349,0,36.5f,22);
+            place(neighborTree,349,0,39.5f,22);
+            field.nextUnitId=40;
+
+            Game game(assets);
+            std::string error;
+            check(game.initScenario(field,&error),error.c_str());
+            if (roster!=Roster::Human)
+                check(game.loadAiSourceForTesting(2,"raid","",{},&error),error.c_str());
+            for (const uint32_t id : {full,partial,firstTrooper,secondTrooper}) game.setAttackModeForTesting(id,3);
+            check(game.garrisonedCount(full)==15 && game.garrisonedCount(partial)==14,
+                  "Only the second Command Center starts with a free physical slot");
+            check(game.issueGatherForTesting(firstWorker,firstTree) &&
+                  game.issueGatherForTesting(secondWorker,secondTree) &&
+                  game.issueGatherForTesting(neighbor,neighborTree),"The three civilians begin woodcutting");
+            check(game.issueAttackForTesting(firstTrooper,firstWorker) &&
+                  game.issueAttackForTesting(secondTrooper,secondWorker),"Two troopers open a raid on different workers");
+            const bool boards=roster==Roster::ExposedFirst;
+            const auto firstHp=game.objectHitPoints(firstWorker);
+            const auto secondHp=game.objectHitPoints(secondWorker);
+            const auto advance=[&] {game.update(.075f,{});};
+            for (int tick=0;tick<65;++tick) {
+                advance();
+                if (game.objectHitPoints(firstWorker)<firstHp &&
+                    (boards ? game.garrisonedCount(partial)==15 : game.objectHitPoints(secondWorker)<secondHp)) break;
+            }
+            check(game.projectilesLaunchedForTesting()>=2 && game.objectHitPoints(firstWorker)<firstHp,
+                  "Both troopers fire and at least one hits an exposed woodcutter");
+            check(game.garrisonedCount(full)==15 && game.aiGatherTargetForTesting(neighbor)==neighborTree,
+                  "The full shelter stays full and the untouched neighbor keeps working");
+            check(game.garrisonedCount(partial)==(boards?15u:14u) &&
+                  game.garrisonContainerForTesting(secondWorker)==(boards?int(partial):-1),
+                  "The original registration order determines whether an exposed worker takes the last slot");
+            if (roster==Roster::BoardedFirst)
+                check(game.objectHitPoints(secondWorker)<secondHp &&
+                      game.aiGatherTargetForTesting(firstWorker)==firstTree &&
+                      game.aiGatherTargetForTesting(secondWorker)==secondTree,
+                      "Both hit workers keep gathering when earlier registered civilians consume the shelter orders");
+            if (roster==Roster::Human) {
+                check(game.objectHitPoints(secondWorker)<secondHp &&
+                      game.pointMovementStatusForTesting(firstWorker)>=0 &&
+                      game.pointMovementStatusForTesting(secondWorker)>=0,
+                      "Human workers flee the two hits without automatically boarding either center");
+                continue;
+            }
+
+            // The surviving shooter stays visible and in range of the partially occupied center.
+            check(game.stopUnitForTesting(firstTrooper) && game.stopUnitForTesting(secondTrooper) &&
+                  game.moveObjectForTesting(firstTrooper,10,10),"The first trooper withdraws");
+            for (int tick=0;tick<430 && game.garrisonedCount(full)>0;++tick) advance();
+            check(!game.garrisonedCount(full) && game.garrisonedCount(partial)==(boards?15u:14u),
+                  "Only the full shelter can release its occupants while the second trooper remains");
+            check(game.moveObjectForTesting(secondTrooper,52,10),"The second trooper withdraws alive");
+            for (int tick=0;tick<430 && game.garrisonedCount(partial)>0;++tick) advance();
+            check(!game.garrisonedCount(partial),"The second shelter releases its occupants after the last threat leaves");
+            if (boards)
+                check(game.aiGatherTargetForTesting(secondWorker)==0,
+                      "Ordinary AI ejection leaves no automatic recall to the previous tree");
+        }
+}
+
 static void aiRaidShelterChecks(swgb::Assets &assets) {
+    twoRaiderShelterChecks(assets);
     using namespace swgb;
     Game game(assets);
     std::string error;
