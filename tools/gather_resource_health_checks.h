@@ -21,6 +21,39 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.objectResourceAmount(gameAnimal)==(killerMaster==216 ? food : 0.f),
               "A hunter preserves the large animal's food and a trooper destroys it");
     }
+    for (int attackerMaster : {216,307}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto animal=game.spawnObjectForTesting(0,1249,0,16.5f,16.5f);
+        const auto attacker=game.spawnObjectForTesting(1,attackerMaster,1,16.5f,14.5f);
+        const auto closer=game.spawnObjectForTesting(1,83,1,16.5f,15.5f);
+        for (int tick=0;tick<20;++tick) game.update(.075f,{});
+        check(!game.attackTargetForTesting(animal),"Large game leaves nearby workers alone before being hit");
+        check(game.damageObjectForTesting(animal,1.f,attacker),"Wound a large huntable animal");
+        for (int tick=0;tick<12 && !game.attackTargetForTesting(animal);++tick) game.update(.075f,{});
+        check(game.attackTargetForTesting(animal)==attacker,"Large game counterattacks the hunter or trooper that wounded it");
+        check(game.damageObjectForTesting(animal,1.f,closer),"Wound the animal with a second worker");
+        for (int tick=0;tick<4;++tick) game.update(.075f,{});
+        check(game.attackTargetForTesting(animal)==attacker,"Large game finishes its current attack when a closer worker hits it");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto cc=game.spawnObjectForTesting(1,109,1,14.f,14.f);
+        const auto animal=game.spawnObjectForTesting(0,1249,0,17.f,14.f);
+        const auto hunter=game.spawnObjectForTesting(1,216,1,21.f,14.f);
+        check(game.damageObjectForTesting(animal,1.f,cc) && game.damageObjectForTesting(animal,1.f,hunter),
+              "Wound the animal from the Command Center and a more distant hunter");
+        for (int tick=0;tick<8;++tick) game.update(.075f,{});
+        check(!game.attackTargetForTesting(animal),"Large game filters the nearest attacker after ranking candidates");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,83,1,16.5f,14.5f);
+        const auto animal=game.spawnObjectForTesting(0,1249,0,16.5f,16.5f);
+        const float initialHealth=game.objectHitPoints(hunter);
+        check(game.issueGatherForTesting(hunter,animal),"Order a worker to hunt large game");
+        for (int tick=0;tick<600 && game.objectHitPoints(hunter)==initialHealth;++tick) game.update(.075f,{});
+        check(game.objectHitPoints(hunter)<initialHealth,"Large game strikes the worker who hunts it");
+    }
     for (bool withLivestock : {false,true}) {
         swgb::Scenario depotScene=scenario;
         depotScene.map.width=depotScene.map.height=40;

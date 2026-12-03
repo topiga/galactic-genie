@@ -2377,6 +2377,8 @@ bool Game::transferConvertedObject(Object &object,int player) {
     if(building)while(!object.productionQueue.empty())cancelProductionItem(object,0,false);
     transferObjectPrototype(object, player);
     // Original421f50 discards deferred notifications before the new-owner523 action reset.
+    object.huntingAttackers.clear();
+    object.pendingHuntHits.clear();
     object.pendingConversionThreats.clear();
     // Original523→4205b3→actor224 clears actions/references and restores standing, retaining cargo.
     stopUnit(object);
@@ -5760,8 +5762,9 @@ bool Game::isEnemy(const Object &source, const Object &target) const {
         source.player == target.player)
         return false;
     if (source.player <= 0)
-        return isHostileGaiaAnimal(source) &&
-               target.player > 0;
+        return target.player > 0 && (isHostileGaiaAnimal(source) ||
+            (source.unit->cls == 60 && std::find(source.huntingAttackers.begin(), source.huntingAttackers.end(),
+                                               target.spawnId) != source.huntingAttackers.end()));
     if (target.player == 0 &&
         target.unit &&
         target.unit->name.rfind(
@@ -14050,6 +14053,8 @@ bool Game::combatTargetVisible(const Object &source,const Object &target) const 
 }
 
 void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
+    // The large-game idle callback 5b2510 wanders. Only hits start its attack task.
+    if (source.player == 0 && source.unit->cls == 60) return;
     if (!canAttack(source) || source.attackTargetId || source.unloadActive ||
         source.attackMode == AttackMode::Passive || source.state != State::Idle ||
         source.moveGoalActive || source.pointMovement.present || source.exploration ||
@@ -14488,7 +14493,42 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     playWorldUnitSound(object, soundId);
 }
 
+// Class 60 uses ActorAI 5b2370. Message 500 adds the attacker before 41baa0
+// selects the closest object in insertion order. The class filter runs afterwards.
+void Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
+    auto &attackers = animal.huntingAttackers;
+    if (std::find(attackers.begin(), attackers.end(), attackerId) == attackers.end())
+        attackers.push_back(attackerId);
+    // 41c880 rejects a replacement while task 600 is running.
+    if (animal.attackTargetId) return;
+    Object *nearest = nullptr;
+    float bestDistance = std::numeric_limits<float>::max();
+    for (const auto id : attackers) {
+        Object *candidate = findObject(id);
+        if (!candidate || !candidate->active) continue;
+        const float distance = objectEdgeDistance(animal, *candidate);
+        if (distance < bestDistance) {
+            nearest = candidate;
+            bestDistance = distance;
+        }
+    }
+    if (!nearest) return;
+    const int cls = nearest->unit->cls;
+    if (cls == 18 || cls == 9 || cls == 10 || cls == 32 || cls == 36 ||
+        !isEnemy(animal, *nearest) || !canAttackTarget(animal, *nearest)) return;
+    clearUnitCommandOrder(animal);
+    issueAttack(animal, *nearest, std::atan2(animal.y - nearest->y, animal.x - nearest->x), true);
+    ++retaliationOrders_;
+}
+
 void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat) {
+    if (object.player==0 && object.unit->cls==60 && !conversionThreat) {
+        if (attacker) {
+            object.pendingHuntHits.push_back(attacker->spawnId);
+            wakeObject(object);
+        }
+        return;
+    }
     if (conversionThreat) {
         // Original41f558: generic500 response respects human higher orders.
         // Native order adapter: idle/current attack correspond to -1/600;
@@ -21675,6 +21715,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
+            for (const auto attackerId : o.pendingHuntHits) respondToHuntHit(o, attackerId);
+            o.pendingHuntHits.clear();
             // 419806 drains actor event 510. Its forwarded 514/605 precedes the secondary idle timer.
             if (o.exploration && o.exploration->destinationRequestPending) {
                 o.exploration->destinationRequestPending = false;

@@ -1168,6 +1168,8 @@ private:
         float gateCloseTimer = 0;
         enum class PredatorSnapshot : uint8_t { Current, Refresh, AwaitOwner };
         PredatorSnapshot predatorSnapshot = PredatorSnapshot::Current;
+        std::vector<uint32_t> huntingAttackers;
+        std::vector<uint32_t> pendingHuntHits;
         uint32_t attackChildReference = 0;
         uint32_t gatherPrimaryReference = 0;
         uint32_t gatherSecondaryReference = 0;
@@ -1967,6 +1969,7 @@ private:
     void updateRemains(float dt);
     const Object &damageReceiver(const Object &hit) const;
     void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false);
+    void respondToHuntHit(Object &animal, uint32_t attackerId);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
     void killObject(Object &object, bool countKill = true, bool retainRemains = true);
     void objectScreenPosition(const Object &object, int screenW, int screenH,
