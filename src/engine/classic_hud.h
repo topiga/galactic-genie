@@ -124,8 +124,9 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             for(size_t i=0;i<commands.size();++i) {
                 HudButton b; b.kind=HudButton::Action; b.tab=ActionMenuTab::Commands; b.option=i;
                 if(isWorker(*subject) && commands[i]!=UnitCommand::Stop) continue;
-                if(canAttackGround(*subject) && commands[i]!=UnitCommand::Stop && commands[i]!=UnitCommand::AttackGround && commands[i]!=UnitCommand::Unload) continue;
-                b.preferred=(commands[i]==UnitCommand::Unload || commands[i]==UnitCommand::Convert)?13:commands[i]==UnitCommand::Stop?3:commands[i]==UnitCommand::Guard?1:commands[i]==UnitCommand::Follow?2:0;
+                if(canAttackGround(*subject) && commands[i]!=UnitCommand::Stop && commands[i]!=UnitCommand::AttackGround && commands[i]!=UnitCommand::Unload && commands[i]!=UnitCommand::DropHolocron) continue;
+                // 503055 sets the carried holocron's command in slot zero.
+                b.preferred=commands[i]==UnitCommand::DropHolocron?0:(commands[i]==UnitCommand::Unload || commands[i]==UnitCommand::Convert)?13:commands[i]==UnitCommand::Stop?3:commands[i]==UnitCommand::Guard?1:commands[i]==UnitCommand::Follow?2:0;
                 b.icon=unitCommandIcon(commands[i]); b.label=unitCommandTitle(commands[i]); entries.push_back(b);
             }
             if(!isWorker(*subject) && canAttack(*subject)) for(size_t i=0;i<4;++i) {

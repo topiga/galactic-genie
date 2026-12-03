@@ -540,6 +540,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     remains_.clear();
     reseedQueue_ = {};
     pendingCarcasses_.clear();
+    holocronDeathDrops_.clear();
     combatObjectIndices_.clear();
     combatObjectCells_.clear();
     mobileObjectCells_.clear();
@@ -1324,6 +1325,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     remains_.clear();
     reseedQueue_ = {};
     pendingCarcasses_.clear();
+    holocronDeathDrops_.clear();
     combatObjectIndices_.clear();
     combatObjectCells_.clear();
     mobileObjectCells_.clear();
@@ -7795,6 +7797,7 @@ std::vector<Game::UnitCommand> Game::unitCommands(
             UnitCommand::AttackGround);
     if (isTransport(unit) && garrisonedCount(unit) > 0)
         commands.push_back(UnitCommand::Unload);
+    if (unit.unit->cls==51) commands.push_back(UnitCommand::DropHolocron);
     return commands;
 }
 
@@ -7804,6 +7807,7 @@ int Game::unitCommandIcon(
     case UnitCommand::Heal: return 15;
     case UnitCommand::Convert: return 14;
     case UnitCommand::Unload: return 17;
+    case UnitCommand::DropHolocron: return 16;
     case UnitCommand::Stop: return 3;
     case UnitCommand::Patrol: return 6;
     case UnitCommand::Guard: return 7;
@@ -7819,6 +7823,10 @@ std::string Game::unitCommandTitle(
     int languageId = 4105;
     const char *fallback = "Stop";
     switch (command) {
+    case UnitCommand::DropHolocron:
+        languageId = 41106;
+        fallback = "Drop Holocron";
+        break;
     case UnitCommand::Unload:
         languageId = 4107;
         fallback = "Unload";
@@ -7851,9 +7859,12 @@ std::string Game::unitCommandTitle(
     }
     const std::string &localized =
         assets_.localizedString(languageId);
-    return localized.empty()
-               ? std::string(fallback)
-               : localized;
+    if (localized.empty()) return fallback;
+    if (command!=UnitCommand::DropHolocron) return localized;
+    auto title=localized.substr(0,localized.find('\n'));
+    for (size_t tag=title.find("<b>");tag!=std::string::npos;tag=title.find("<b>")) title.erase(tag,3);
+    const auto last=title.find_last_not_of(" \r\t");
+    return last==std::string::npos ? fallback : title.substr(0,last+1);
 }
 
 std::string Game::unitCommandHelp(
@@ -7862,6 +7873,10 @@ std::string Game::unitCommandHelp(
     const char *fallback =
         "Stops the selected units.";
     switch (command) {
+    case UnitCommand::DropHolocron:
+        languageId = 41106;
+        fallback = "Drop the carried holocron.";
+        break;
     case UnitCommand::Unload:
         languageId = 4907;
         fallback = "Unload the units from this transport at a selected location.";
@@ -8023,6 +8038,20 @@ void Game::enqueueSelectedCommand(bool mobileOnly,
 
 void Game::executeUnitCommand(
     UnitCommand command) {
+    if (command == UnitCommand::DropHolocron) {
+        // HUD action 159 sends opcode 126 for the primary selection only.
+        const auto selected=selectedObjectsInOrder(true);
+        if (!selected.empty()) {
+            const uint32_t actorId=selected.front()->spawnId;
+            const int player=localPlayer_;
+            localCommands_.enqueue([this,actorId,player] {
+                if (auto *actor=findObject(actorId);actor && actor->player==player)
+                    dropCarriedHolocron(*actor);
+            });
+        }
+        playInterfaceFeedback(kInterfaceButtonSound);
+        return;
+    }
     if (command == UnitCommand::Stop) {
         enqueueSelectedCommand(true,[this](const std::vector<Object *> &selected) {
         Object *acknowledgement = nullptr;
@@ -14455,6 +14484,11 @@ void Game::syncFarmTerrain(Object &farm, bool dying) {
 }
 
 void Game::killObject(Object &object, bool countKill, bool retainRemains) {
+    if (object.active && object.unit->cls==51) {
+        // 55ade8 emits a neutral holocron at the dying carrier's position.
+        // Object storage cannot grow while death callers hold references.
+        holocronDeathDrops_.push_back({object.x,object.y,object.heightAboveGround});
+    }
     detachFromGarrison(object);
     setBuildingFrozen(object,false);
     wakeObject(object);
@@ -23395,6 +23429,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     for (Object &object : objects_)
         if (object.active) object.flashTime = std::max(0.f,object.flashTime-dt);
     updateTriggers(dt);
+    flushHolocronDeathDrops();
     commandMarkerTime_ = std::max(0.0f, commandMarkerTime_ - dt);
     commandTargetTime_ = std::max(0.0f, commandTargetTime_ - dt);
     animClock_ = std::fmod(animClock_ + dt, 3600.0f);
@@ -23420,6 +23455,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         rebuildMobileOccupancy();
         auto completions = updateConstructionAndDecay(dt,int(player));
         updatePlayerObjects(dt,int(player),false,std::move(completions));
+        flushHolocronDeathDrops();
         updateGarrisoning(int(player));
         if(player)updateAi(int(player),dt);
         // Original61f8cb flushes AI staging after each owner; local dispatch precedes the next traversal.

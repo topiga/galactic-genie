@@ -1034,6 +1034,7 @@ private:
         Follow,
         AttackGround,
         Unload,
+        DropHolocron,
     };
 
     struct ProductionItem {
@@ -1762,6 +1763,9 @@ private:
     void clearConversion(Object &source);
     static int holocronCarrierUnitId(int prototype);
     static int holocronUnladenUnitId(int prototype);
+    Object *spawnGaiaHolocron(float x,float y,float height,int32_t garrison=-1);
+    void flushHolocronDeathDrops();
+    void dropCarriedHolocron(Object &source);
     bool changeHolocronUnit(Object &source,int unitId);
     bool canPickUpHolocron(const Object &source,const Object &target) const;
     void beginHolocronApproach(Object &source,const Object &target,float range);
@@ -2387,6 +2391,7 @@ private:
         uint32_t animalId = 0;
     };
     std::vector<PendingCarcass> pendingCarcasses_;
+    std::vector<std::array<float,3>> holocronDeathDrops_;
     float lastSelectionX_ = 0, lastSelectionY_ = 0;
     int lastSelectionUnitId_ = -1;
     std::vector<uint32_t> selectionOrder_;
