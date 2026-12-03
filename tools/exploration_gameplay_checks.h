@@ -884,6 +884,24 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(tookBypass && forest.objectPosition(scout)==std::array<float,2>{38.5f,36.5f},
               "The short local bypass clears the second tree using half the scout radius");
     }
+    {
+        swgb::Game border(assets);
+        swgb::Scenario map;
+        map.nextUnitId=1;
+        map.playerSlotCount=2;
+        map.civilizations.fill(1);
+        map.map.width=map.map.height=40;
+        map.map.tiles.assign(40*40,{});
+        check(border.initScenario(map,&error),error.c_str());
+        const auto scout=border.spawnObjectForTesting(1,550,1,7.5f,6.5f);
+        for (int y=8;y<15;++y) border.spawnObjectForTesting(0,217,0,3.5f,y+.5f);
+        border.spawnObjectForTesting(0,217,0,7.5f,7.5f);
+        check(border.issueExploreForTesting(scout,0.f,31.f,true),"Scout follows a regional order to the map boundary");
+        for (int tick=0;tick<6;++tick) border.update(.075f,{});
+        const auto position=border.objectPosition(scout);
+        check(std::hypot(position[0]-6.77837f,position[1]-6.89985f)<.0001f,
+              "The first regional leg curves around the tree while the boundary destination remains pending");
+    }
     for (bool transposed : {false,true}) {
         swgb::Game edge(assets);
         check(edge.initScenario(scenario,&error),error.c_str());

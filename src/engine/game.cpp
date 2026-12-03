@@ -3325,8 +3325,16 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
             probe.y=from[1];
             if (blockedEnd) {
                 auto partial=searchExplorePocket(probe,to[0],to[1],true);
-                if (partial.path.empty()) return false;
-                result.insert(result.end(),partial.path.begin(),partial.path.end());
+                if (partial.path.empty()) {
+                    // A remote waypoint on the map boundary keeps its earlier regional legs.
+                    // Refine the blocked endpoint when the scout enters its final region.
+                    const float radius=collisionRadius(scout);
+                    const float limit=std::nextafter(float(mapSize_)-radius,0.f);
+                    const Point interior{std::clamp(to[0],radius,limit),
+                                         std::clamp(to[1],radius,limit)};
+                    if (i==1 || interior==to || !staticPassableAt(scout,interior[0],interior[1])) return false;
+                    result.push_back(to);
+                } else result.insert(result.end(),partial.path.begin(),partial.path.end());
                 break;
             }
             std::vector<Point> local;
