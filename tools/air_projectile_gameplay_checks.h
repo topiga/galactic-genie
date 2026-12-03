@@ -39,7 +39,11 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
         game.setAttackModeForTesting(victim,3);
         constexpr float step=.025f;
         check(game.issueAttackForTesting(shooter,victim),"Order the stock aircraft to attack");
-        for (int tick=0;tick<120 && !game.projectilesLaunchedForTesting();++tick) game.update(step,{});
+        for (int tick=0;tick<120 && !game.projectilesLaunchedForTesting();++tick) {
+            // The original bystander control starts with a scattered shot. Choose that accuracy roll at release.
+            if (airNeighbour && game.attackShotPendingForTesting(shooter)) game.seedLegacyRandomForTesting(30000);
+            game.update(step,{});
+        }
         check(game.projectilesLaunchedForTesting()==1 && game.projectileCountForTesting()==1,
               "The stock projectile is still in flight before the target reacts");
         const float victimHp=game.objectHitPoints(victim),neighbourHp=game.objectHitPoints(neighbour);

@@ -2349,7 +2349,7 @@ void Game::queueHuntAttackerRelease(Object &prey, uint32_t attackerId) {
 void Game::setAttackTarget(Object &source, uint32_t target) {
     Object *oldTarget = nullptr;
     if (source.attackTargetId != target) {
-        source.attackRecovery=Object::AttackRecovery::None;
+        source.attackRecovery=target ? Object::AttackRecovery::Starting : Object::AttackRecovery::None;
         if (!target) {
             source.attackCommandActive = false;
             source.meleeCycleGraphic = -1;
@@ -14410,7 +14410,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
         source.homeY = source.y;
     }
     setAttackTarget(source, target.spawnId);
-    source.attackRecovery=Object::AttackRecovery::None;
+    source.attackRecovery=Object::AttackRecovery::Starting;
     source.attackLastSeenX=target.x;source.attackLastSeenY=target.y;
     source.attackOrderPoint={target.x,target.y};
     source.attackGroundActive = false;
@@ -16030,13 +16030,18 @@ bool Game::attackReleaseReady(Object &source,float dt,bool facingReady) {
     if (!facingReady) return false;
     if (!source.attackShotPending) {
         if (source.attackCooldown > 0.f) return false;
+        const bool entering=source.attackRecovery==Object::AttackRecovery::Starting;
         beginAttackCycle(source);
-        if (source.unit->id==1239 && source.attackTargetId) return false;
+        // Action 9 enters its firing state on this update. An active sprite can fire again on reload.
+        if (source.attackTargetId && (source.unit->id==1239 ||
+            (entering && source.unit->type==dat::UT_Creatable && source.unit->projectileUnitId>=0))) return false;
     }
 
     // 40214f chooses the current sprite's midpoint for melee and the action's frame delay for projectiles.
     const auto *graphic = assets_.dat().graphic(objectGraphic(source, *source.unit));
-    if (graphic && graphic->frameCount > 0 && graphic->frameDuration > 0.f) {
+    // The static sprite controller (423b10) accepts every requested frame.
+    if (graphic && (!source.attackTargetId || (graphic->sequenceType&1)) &&
+        graphic->frameCount > 0 && graphic->frameDuration > 0.f) {
         const int projectile = int(modifiedUnitAttribute(source, 16, source.unit->projectileUnitId));
         const int frame = projectile < 0 ? (source.unit->id == 1239 ? 0 : graphic->frameCount / 2)
                                          : source.unit->frameDelay;
@@ -16537,7 +16542,9 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 destroyByOrder(source,false);
                 return;
             }
-            if (attackingAircraft) source.attackRecovery=Object::AttackRecovery::Firing;
+            const auto *firingSprite=assets_.dat().graphic(attackActionGraphic(source));
+            if (attackingAircraft || (source.unit->type==dat::UT_Creatable && source.unit->projectileUnitId>=0 &&
+                firingSprite && !(firingSprite->sequenceType&1))) source.attackRecovery=Object::AttackRecovery::Firing;
             const float damage = attackDamage(source, *target);
             if (buildingVolley || (source.unit->type>=dat::UT_Creatable && source.unit->projectileUnitId>=0)) {
                 releaseVolley(source,target,target->x,target->y);
