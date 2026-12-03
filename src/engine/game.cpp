@@ -11624,6 +11624,10 @@ bool Game::returnWorkerToWork(Object &worker) {
     }
     stopUnit(worker);
     if(!work.valid) return true;
+    if (work.pointMove) {
+        issueGroupMove({&worker},work.x,work.y,selectedFormation_,MoveOrder::PlayerPoint);
+        return true;
+    }
     auto *target=findObject(work.build);
     if(target && assignBuilder(worker,*target)) return true;
     target=findObject(work.repair);
@@ -15001,8 +15005,9 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         object.pendingWorkerHelp.push_back(attacker->spawnId);
         wakeObject(object);
     }
-    // 5b35ab ignores a hit during garrison order 717 only while the worker has velocity.
-    const bool interruptibleJob = object.garrisonTargetId ? !object.workerHadMotion :
+    // 5b35ab protects commands 710 (Move) and 717 (Garrison) while the worker has velocity.
+    const bool independentMove=object.pointMovement.independentPlayerOrder;
+    const bool interruptibleJob = (object.garrisonTargetId || independentMove) ? !object.workerHadMotion :
         object.gatherTargetId || object.dropOffTargetId || object.constructionTargetId ||
         (object.state == State::Idle && !object.moveGoalActive);
     // A hunter already striking class 60 prey (gather action 12) keeps that hunt through Gaia hits.
@@ -15011,7 +15016,8 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     const bool interruptible = workerThreat && !computerWorker && !keepsHunt && !object.attackTargetId &&
         !object.hidden && object.garrisonedInId < 0 && interruptibleJob &&
         !object.repairTargetId && !object.exploration &&
-        !object.tacticalMovement.present && !object.pointMovement.present && !object.workerCounterTarget;
+        !object.tacticalMovement.present && (!object.pointMovement.present || independentMove) &&
+        !object.workerCounterTarget;
     // 5b3658 compares a base scout's current attack and melee armour against its displayed values.
     bool counters = gaiaHit && !isSarlaccOrLava(*attacker->unit);
     if (interruptible && !gaiaHit && attacker->unit->cls == 47 && attacker->unit->id == attacker->unit->copyId) {

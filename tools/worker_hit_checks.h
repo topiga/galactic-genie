@@ -3,6 +3,7 @@
 #include "critical_garrison_checks.h"
 #include "occupied_attack_target_checks.h"
 #include "worker_gaia_hit_checks.h"
+#include "worker_melee_order_checks.h"
 
 static void huntedAnimalWeaponChecks(swgb::Assets &assets) {
     for (int prototype : {822,1249,1364,1365}) {
@@ -226,6 +227,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
     huntedAnimalWeaponChecks(assets);
     occupiedAttackTargetChecks(assets);
     workerGaiaHitChecks(assets);
+    workerMeleeOrderChecks(assets);
     workerScoutRaidChecks(assets);
     workerShelterApproachChecks(assets);
     troopWorkerHitOrderChecks(assets);

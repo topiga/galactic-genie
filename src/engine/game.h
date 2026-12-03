@@ -1147,11 +1147,20 @@ private:
             float x=0, y=0;
             bool valid=false, manualDropOff=false, bellRecall=false;
             uint32_t shelter=0;
+            bool pointMove=false;
         } shelteredWork;
         ShelteredWork interruptedWorkOrder() const {
             if (garrisonTargetId) {
                 auto work=shelteredWork;
                 work.shelter=garrisonTargetId;
+                return work;
+            }
+            if (pointMovement.independentPlayerOrder) {
+                ShelteredWork work;
+                work.x=pointMovement.destinationX;
+                work.y=pointMovement.destinationY;
+                work.valid=true;
+                work.pointMove=true;
                 return work;
             }
             return {gatherTargetId, constructionTargetId, 0, dropOffTargetId, x, y,
