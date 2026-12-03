@@ -12293,8 +12293,14 @@ at return address 423747. Worker 2153 then selects standing graphic
 7258 on P2's turn. The native run with both corrections matches 5,478
 consecutive world and CRT checkpoints through 411,525 ms. At 411,600 ms
 the original selects standing graphic 5140 and then dying graphic 5141
-for tree 1635. Native selects only 5141. The source of that additional
-standing graphic is still under investigation.
+for tree 1635. P2 previously saw this tree and lost sight of it. The
+original creates P2's remembered standing tree before selecting the dying
+graphic for the live tree. The observer test at 550880 and the sprite
+copy at 46fbf0 were checked against 512 visibility combinations and 16
+constructor cases in the original executable. Tree 533 has no eligible
+observer. With the shared correction, build 28d3eac matches 5,683
+consecutive world and CRT checkpoints through 426,915 ms. Its first
+different pair occurs at 426,990 ms.
 
 The full seed 2 run on 2b47789 plus the forest route ended with P3 winning
 at 1:12:16.150, versus P3 at 1:05:10.134 on Windows. The separate build
