@@ -20494,9 +20494,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool predictedContact=footprintContact && o.regionRetryAt<0.f && staticOk && !blocker &&
                     ((o.pathIndex+1==o.path.size() && dist<=2.f*step) || inWorkRange);
                 std::array<float,2> prediction{o.x,o.y}, predictedEnd=prediction;
-                if (gatherGoal && dist>step) {
-                    predictedEnd={o.x+dx/dist*step,o.y+dy/dist*step};
-                    if (markExplorePoint && o.pathIndex+1<o.path.size()) {
+                const bool correctedGatherCorner=gatherGoal && snapExplorePoint && o.pathIndex+1<o.path.size();
+                if (gatherGoal && (dist>step || correctedGatherCorner)) {
+                    if (dist>0.f) predictedEnd={o.x+dx/dist*step,o.y+dy/dist*step};
+                    if ((markExplorePoint || correctedGatherCorner) && o.pathIndex+1<o.path.size()) {
                         const auto next=o.path[o.pathIndex+1];
                         const float nx=next[0]-waypoint[0],ny=next[1]-waypoint[1];
                         const float length=std::hypot(nx,ny);
@@ -20508,7 +20509,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 // On a target corner, 4a63f0 tests the incoming ray before it can
                 // complete the child on the outgoing leg. Rounding can clear the corner.
-                const bool incomingCornerClear=targetCorner && groundStep && markExplorePoint &&
+                const bool incomingCornerClear=gatherGoal && o.pathGoalClearance==0.f && o.pathIndex+1<o.path.size() &&
+                    groundStep && markExplorePoint &&
                     localRectSegmentClear(groundStep->position,groundStep->predictTowardDestination(step),
                                           targetBounds,0.f,false);
                 const auto hitsGatherTarget=[&] {
@@ -20519,7 +20521,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                               {mapSize_-gatherGoal->y,gatherGoal->x},{half[1],half[0]});
                     return footprintEntry(prediction,predictedEnd,{gatherGoal->x,gatherGoal->y},half);
                 };
-                const bool nextHitsTarget=!incomingCornerClear && gatherGoal && o.pathGoalClearance==0.f && dist>step &&
+                const bool nextHitsTarget=!incomingCornerClear && gatherGoal && o.pathGoalClearance==0.f && (dist>step || correctedGatherCorner) &&
                     hitsGatherTarget() &&
                     !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
                 const auto gatherDistance=[&] {

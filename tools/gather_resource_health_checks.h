@@ -108,6 +108,37 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
                       "The first admitted movement returns to the regional waypoint");
         }
     }
+    {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,14,82);
+        const auto stump=place(0,350,20.5f,85.5f), helper=place(1,83,20.5f,84.75f);
+        check(game.issueGatherForTesting(helper,stump),"Fell the tree beside the approach corner");
+        for (int tick=0;tick<800 && !game.objectFelled(stump);++tick) game.update(.075f,{});
+        check(game.objectFelled(stump) && game.stopUnitForTesting(helper) &&
+              game.moveObjectForTesting(helper,78.f,108.f),"Clear the approach to the felled tree");
+        const auto cutter=place(1,83,18.5f,84.95f);
+        check(game.setWorkerCargoForTesting(cutter,1,3.3f) && game.issueGatherForTesting(cutter,stump),
+              "Send a cutter carrying timber to the stump");
+        game.update(.075f,{});
+        check(game.moveObjectForTesting(cutter,84.9520721f,120.f-19.6421871f) &&
+              game.restoreMovementRouteForTesting(cutter,85.5f,99.5f,
+                  {{84.9343109f,120.f-19.7439766f},{85.5f,98.5f},{85.5f,99.5f}},stump,0.f),
+              "Restore a route whose outgoing segment crosses the stump");
+        game.update(.075f,{});
+        const auto approach=game.physicalPositionForTesting(cutter);
+        check(std::hypot(approach[0]-19.7012939f,approach[1]-84.9417572f)<.00002f,
+              "The cutter advances along the clear incoming segment before the turn");
+        game.update(.075f,{});
+        const auto stopped=game.physicalPositionForTesting(cutter);
+        check(std::hypot(stopped[0]-19.7439766f,stopped[1]-84.9343109f)<.00002f,
+              "Contact on the outgoing segment stops the cutter at the corner");
+    }
     for (float homeX : {8.f, 17.f, 0.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");
