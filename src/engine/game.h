@@ -1108,7 +1108,7 @@ private:
         struct ShelteredWork {
             uint32_t gather=0, build=0, repair=0, dropOff=0;
             float x=0, y=0;
-            bool valid=false, manualDropOff=false, alarm=false;
+            bool valid=false, manualDropOff=false, bellRecall=false;
         } shelteredWork;
         bool alarmActive = false;
         bool unloadActive = false;
@@ -1898,7 +1898,7 @@ private:
         size_t placementOffset = 0);
     size_t ejectGarrisoned(Object &building);
     bool returnWorkerToWork(Object &worker);
-    size_t returnGarrisonedWorkers(Object &building);
+    size_t returnGarrisonedWorkers(Object &building,bool alarmOnly=false);
     void toggleAlarm(Object &building, bool enable);
     bool destroyLastSelected();
     void setGateLocked(Object &gate, bool locked);

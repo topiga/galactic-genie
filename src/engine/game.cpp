@@ -10982,6 +10982,11 @@ bool Game::isTransport(const Object &object) const {
            object.unit->speed > 0 && object.unit->garrisonCapacity > 0;
 }
 
+static bool townBellShelter(const dat::Unit &unit) {
+    return unit.type==dat::UT_Building &&
+        (unit.id==109 || unit.id==82 || unit.cls==9 || unit.cls==10);
+}
+
 bool Game::canGarrison(const Object &unit,
                        const Object &building) const {
     const uint8_t category =
@@ -11154,6 +11159,7 @@ bool Game::issueGarrisonOrder(
     unit.blockedTime=route.blockedTime; unit.detourTime=route.detourTime;
     unit.state=route.state; unit.animTime=route.animTime;
     unit.wander = false;
+    work.bellRecall=isWorker(unit) && townBellShelter(*container.unit);
     unit.shelteredWork=work;
     return true;
 }
@@ -11292,8 +11298,7 @@ void Game::toggleAlarm(Object &building, bool enable) {
     };
     std::vector<Object *> shelters;
     for(auto &o:objects_) if(o.active && !o.hidden && !o.underConstruction && o.player==building.player &&
-        o.unit && o.unit->type==dat::UT_Building && inRange(o) &&
-        (o.unit->id==109 || o.unit->id==82 || o.unit->cls==9 || o.unit->cls==10)) {
+        o.unit && townBellShelter(*o.unit) && inRange(o)) {
         o.alarmActive=enable; shelters.push_back(&o);
     }
     auto shelterOrder=[](const Object *o) {return o->unit->id==109?0:o->unit->cls==10?1:o->unit->cls==9?2:3;};
@@ -11302,7 +11307,7 @@ void Game::toggleAlarm(Object &building, bool enable) {
         // Original 0x5d50a0 prioritizes squared tile-distance bands 5,10,...625.
         for(int limit=5;limit<=625;limit+=5) for(auto &worker:objects_) {
             if(!worker.active || worker.hidden || worker.player!=building.player || !isWorker(worker) ||
-                worker.shelteredWork.alarm || worker.garrisonTargetId || !inRange(worker)) continue;
+                worker.shelteredWork.bellRecall || worker.garrisonTargetId || !inRange(worker)) continue;
             Object *nearest=nullptr; int best=limit+1;
             const auto from=tile(worker);
             for(auto *shelter:shelters) {
@@ -11312,15 +11317,13 @@ void Game::toggleAlarm(Object &building, bool enable) {
                 if(distance<best && canGarrison(worker,*shelter) &&
                     garrisonedCount(*shelter,true)<shelter->unit->garrisonCapacity) {nearest=shelter;best=distance;}
             }
-            if(nearest && issueGarrisonOrder(worker,*nearest)) worker.shelteredWork.alarm=true;
+            if(nearest) issueGarrisonOrder(worker,*nearest);
         }
     } else {
-        for(auto &worker:objects_) if(worker.active && worker.player==building.player && worker.shelteredWork.alarm) {
-            const bool inside=std::any_of(shelters.begin(),shelters.end(),[&](const Object *shelter) {
-                return worker.garrisonedInId==int32_t(shelter->spawnId);
-            });
-            if(inside || (worker.garrisonedInId<0 && inRange(worker))) returnWorkerToWork(worker);
-        }
+        for(auto *shelter:shelters) returnGarrisonedWorkers(*shelter,true);
+        for(auto &worker:objects_) if(worker.active && worker.player==building.player &&
+            worker.shelteredWork.bellRecall && worker.garrisonedInId<0 && inRange(worker))
+            returnWorkerToWork(worker);
     }
     for(const auto *shelter:shelters) {
         if(!worldSoundVisible(shelter->x,shelter->y)) continue;
@@ -11359,11 +11362,20 @@ bool Game::returnWorkerToWork(Object &worker) {
     return true;
 }
 
-size_t Game::returnGarrisonedWorkers(Object &building) {
-    size_t returned=0;
+size_t Game::returnGarrisonedWorkers(Object &building,bool alarmOnly) {
+    std::vector<Object *> occupants;
     for(auto &worker:objects_) if(worker.active && worker.player==building.player &&
-        worker.garrisonedInId==int32_t(building.spawnId) && isWorker(worker)) {
-        if(returnWorkerToWork(worker)) ++returned;
+        worker.garrisonedInId==int32_t(building.spawnId) && isWorker(worker) &&
+        (!alarmOnly || worker.shelteredWork.bellRecall)) occupants.push_back(&worker);
+
+    // 5d56b0 and 5d5420 walk the passenger list backwards and stop at the first blocked exit.
+    std::sort(occupants.begin(),occupants.end(),[](const Object *a,const Object *b) {
+        return a->garrisonAdmission>b->garrisonAdmission;
+    });
+    size_t returned=0;
+    for(auto *worker:occupants) {
+        if(!returnWorkerToWork(*worker)) break;
+        ++returned;
     }
     return returned;
 }
@@ -14431,13 +14443,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     const float absorbed = std::min(object.shieldPoints, damage);
     object.shieldPoints -= absorbed;
     object.hitPoints -= damage - absorbed;
-    if (object.hitPoints < 1.f) {
-        object.hitPoints = 0.f;
-        // 55d3d0 discards animal resources on a lethal hit from a non-worker.
-        if (mobile && attacker && attacker->unit->cls!=58 &&
-            (foodAnimal || object.unit->cls==5 || object.unit->cls==60))
-            object.resourceAmount=0.f;
-    }
+    if (object.hitPoints < 1.f) object.hitPoints = 0.f;
     // 55b240 enforces one HP of loss after the underlying shield and health update.
     if (mobile && previousHealth - object.hitPoints < 1.f)
         object.hitPoints = previousHealth - 1.f;
@@ -14450,6 +14456,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         if (foodAnimal && object.unit->type == dat::UT_Creatable &&
             object.resourceType == 0 && !object.unit->undeadMode && object.garrisonedInId < 0) {
             // 55b470 transfers the same dying animal to Gaia at impact.
+            if (attacker && attacker->unit->cls != 58) object.resourceAmount = 0.f;
             if (object.player != 0) transferObjectPrototype(object, 0);
             wakeObject(object);
             object.resourceDeathState = 2;

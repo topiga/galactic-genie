@@ -749,6 +749,31 @@ int main(int argc, char **argv) {
         hudClick(149,105);
         check(game.garrisonContainerForTesting(6)<0 && !game.objectGatheringTarget(6,resourceNode),"Exhausted job target falls back safely on return");
         check(game.initSkirmish(0x5A17,&error),error.c_str());
+        const auto shelter=game.objectPosition(center);
+        game.lookAt(shelter[0],shelter[1]);
+        game.selectObjectForTesting(center);
+        for(uint32_t worker:{6u,7u}) {
+            check(game.garrisonForTesting(worker,center),"Return order fixture accepts worker");
+            for(int i=0;i<1200 && game.garrisonContainerForTesting(worker)<0;++i) game.update(1.f/30,{});
+            check(game.garrisonContainerForTesting(worker)==int32_t(center),"Return order fixture boards each worker separately");
+        }
+        bool lastBoardedLeftFirst=false;
+        game.setUnitSoundPlayer([&](int sound,int) {
+            if(sound==assets.dat().ungarrisonSound && game.garrisonedCount(center)==1)
+                lastBoardedLeftFirst=game.garrisonContainerForTesting(7)<0 && game.garrisonContainerForTesting(6)==int32_t(center);
+        });
+        hudClick(149,105);
+        game.setUnitSoundPlayer({});
+        check(lastBoardedLeftFirst && game.garrisonedCount(center)==0,"Return to work releases the last boarded worker first");
+        check(game.issueGatherForTesting(6,resourceNode) && game.garrisonForTesting(6,center),
+              "Manual shelter saves gather order for bell recall");
+        for(int i=0;i<1200 && game.garrisonContainerForTesting(6)<0;++i) game.update(1.f/30,{});
+        check(game.garrisonContainerForTesting(6)==int32_t(center),"Manual worker has boarded before bell rings");
+        hudClick(108,146);
+        hudClick(108,146);
+        check(game.garrisonContainerForTesting(6)<0 && game.objectGatheringTarget(6,resourceNode),
+              "Recalling the bell returns manually sheltered workers to their jobs");
+        check(game.initSkirmish(0x5A17,&error),error.c_str());
         check(game.issueGatherForTesting(6,resourceNode),"Capacity fixture gatherer");
         const auto centerPosition=game.objectPosition(center);
         std::vector<uint32_t> shelteredTroops;
