@@ -16507,8 +16507,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.unit->projectileUnitId<0;
     // Original state 7 releases the committed attack before state 6 rechecks range.
     const bool committedMelee=source.meleeCycleGraphic>=0 && source.workAttack.actionState==7;
-    if (committedMelee || ((attackingAircraft || rangedTrooper || meleeFighter) && source.attackShotPending) ||
-        (firingGap <= reach && edgeGap >= minimumRange(source))) {
+    const bool committedShot = source.attackShotPending &&
+        (attackingAircraft || rangedTrooper || meleeFighter ||
+         (source.unit->projectileUnitId>=0 && edgeGap<minimumRange(source)));
+    if (committedMelee || committedShot || (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);
         source.attackChildRefresh=false;

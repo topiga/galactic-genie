@@ -69,3 +69,55 @@ static void siegeProjectileChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: assault mech minimum and maximum footprint ranges and low-muzzle splash");
 }
+
+static void siegeWindupChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr float x=17.f,y=18.f,dt=.025f;
+    for (bool human : {false,true}) for (bool targetDies : {false,true}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=true;
+            slot.human=i || human;
+            scene.civilizations[i]=slot.civilization=1;
+            slot.diplomacy.fill(3);
+            slot.diplomacy[i+1]=0;
+        }
+        Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto mech=game.spawnObjectForTesting(1,485,1,x,y);
+        const auto target=game.spawnObjectForTesting(1,469,2,x+2.6f,y);
+        game.setAttackModeForTesting(target,3);
+        check(game.issueAttackForTesting(mech,target),"Order the Assault Mech to attack a target beyond minimum range");
+        for (int tick=0;tick<120 && !game.attackShotPendingForTesting(mech);++tick) game.update(dt,{});
+        check(game.attackShotPendingForTesting(mech) && !game.projectilesLaunchedForTesting(),
+              "The Assault Mech has started a firing cycle with an unreleased shot");
+        if (targetDies) {
+            check(game.damageObjectForTesting(target,1000),"Kill the target during the Assault Mech's windup");
+            for (int tick=0;tick<60;++tick) game.update(dt,{});
+            check(!game.objectActive(target) && !game.attackTargetForTesting(mech) &&
+                  !game.attackShotPendingForTesting(mech) && !game.projectilesLaunchedForTesting(),
+                  "Losing the target cancels the unreleased shot");
+            continue;
+        }
+        check(game.issuePointMoveForTesting(target,x+1.f,y),
+              "The live target moves toward the Assault Mech during windup");
+        constexpr float minimumCenter=2.f+.25f+.25f;
+        for (int tick=0;tick<40 && game.objectPosition(target)[0]-x>=minimumCenter;++tick) game.update(dt,{});
+        check(game.objectPosition(target)[0]-x<minimumCenter && !game.projectilesLaunchedForTesting(),
+              "The target enters minimum range before the pending release");
+        for (int tick=0;tick<80 && !game.projectilesLaunchedForTesting();++tick) game.update(dt,{});
+        check(game.projectilesLaunchedForTesting()==1 && game.objectPosition(mech)==std::array<float,2>{x,y},
+              "The Assault Mech releases its committed shot in place after the target enters minimum range");
+        for (int tick=0;tick<210;++tick) game.update(dt,{});
+        check(game.objectActive(target) && game.attackTargetForTesting(mech)==target &&
+              game.projectilesLaunchedForTesting()==1 && game.objectPosition(mech)==std::array<float,2>{x,y},
+              "No new firing cycle starts while the surviving target remains below minimum range");
+    }
+    std::puts("PASS: Assault Mech committed shot within minimum range and cancellation on target death");
+}
