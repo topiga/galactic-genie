@@ -11,6 +11,7 @@ enum class GenieMovementStatus { Active, Completed, Failed };
 struct GenieMovementAction {
     enum class Flight { None, Plan, Turn, Moving };
     Flight flight = Flight::None;
+    int pathWaitVisits = 0;
     bool present = false;
     bool independentPlayerOrder = false;
     GenieMovementStatus status = GenieMovementStatus::Active;
@@ -20,6 +21,7 @@ struct GenieMovementAction {
 
     void begin(float x, float y) {
         flight = Flight::None;
+        pathWaitVisits = 0;
         present = true;
         independentPlayerOrder = false;
         status = GenieMovementStatus::Active;

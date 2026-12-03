@@ -69,15 +69,15 @@ static void movementActionGameplayChecks(swgb::Assets &assets) {
     const auto move=[&] { return game.issuePointMoveForTesting(aircraft,31.f,28.f); };
     check(move() && game.objectGraphicForTesting(aircraft)==5638,"Independent aircraft retains its standing sprite at command time");
     game.updatePaused(1,{});
-    for(int visit=1;visit<=20;++visit) {
+    for(int visit=1;visit<=19;++visit) {
         game.update(.075f,{});
         const auto pos=game.objectPosition(aircraft);
-        if(visit<=2) check(pos==origin && game.objectGraphicForTesting(aircraft)==5641,
-                          "Aircraft plans and turns on separate owner visits");
-        if(visit==3) check(std::abs(pos[0]-(origin[0]-.027328491f))<.00001f &&
+        if(visit==1) check(pos==origin && game.objectGraphicForTesting(aircraft)==5641,
+                          "Aircraft turns on its first admitted owner visit");
+        if(visit==2) check(std::abs(pos[0]-(origin[0]-.027328491f))<.00001f &&
                            std::abs(pos[1]-(origin[1]-.245986938f))<.00001f,
                            "Aircraft first displacement uses the installed physical heading");
-        if(visit==19) check(game.pointMovementStatusForTesting(aircraft)==0 &&
+        if(visit==18) check(game.pointMovementStatusForTesting(aircraft)==0 &&
                             std::abs(pos[1]-(origin[1]-4.181777954f))<.00002f,
                             "Single aircraft follows its direct route until the last correction");
     }
@@ -95,5 +95,19 @@ static void movementActionGameplayChecks(swgb::Assets &assets) {
     game.update(.075f,{});
     check(game.pointMovementStatusForTesting(aircraft)==-1 && game.objectPosition(aircraft)==std::array<float,2>{31.f,28.f},
           "Stop during a turn cancels the prepared flight");
+    std::array<uint32_t,8> transports{};
+    for(int i=0;i<8;++i) {
+        const float x=8.f+4.f*i;
+        transports[i]=game.spawnObjectForTesting(1,1036,1,x,12.f);
+        check(game.issuePointMoveForTesting(transports[i],x,17.f),"Issue independent transport order");
+    }
+    game.update(.075f,{});
+    game.update(.075f,{});
+    for(int i=0;i<8;++i)
+        check((game.objectPosition(transports[i])[1]>12.f)==(i<6),
+              "The owner's first six independent flights translate while later requests wait");
+    game.update(.075f,{});
+    check(game.objectPosition(transports[6])[1]>12.f && game.objectPosition(transports[7])[1]>12.f,
+          "Waiting transports use the next owner visit's path slots");
     std::puts("PASS: native point movement attachment, pause, completion, retirement and Stop");
 }

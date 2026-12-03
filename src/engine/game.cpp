@@ -21758,13 +21758,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         using Flight=GenieMovementAction::Flight;
         auto &flight=o.pointMovement.flight;
-        // An independent flight plans on its first owner visit, turns on its second, then translates.
+        // An independent flight switches to its moving sprite before asking for a path slot.
         if (flight==Flight::Plan) {
             const float dx=o.pointMovement.destinationX-o.x,dy=o.pointMovement.destinationY-o.y;
             if (std::abs(dx)<=o.unit->collisionSize[0] && std::abs(dy)<=o.unit->collisionSize[1]) {
                 o.path.clear();o.pathIndex=0;
                 o.state=State::Idle;o.moveGoalActive=false;
                 o.pointMovement.complete();
+                return false;
             } else if (o.pathIndex<o.path.size()) {
                 const bool changed=o.state!=State::Walk;
                 o.state=State::Walk;
@@ -21772,14 +21773,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 flight=Flight::Turn;
             } else {
                 o.pointMovement.fail();
+                return false;
             }
-            return false;
         }
         if (flight==Flight::Turn) {
             if (o.pathIndex>=o.path.size()) {
                 o.pointMovement.fail();
                 return false;
             }
+            // 4a49b9 asks the owner for a slot. Priority above ten can proceed even on a busy visit.
+            auto &slots=pathAttemptsLeft_[o.player];
+            if (slots) --slots;
+            else if (o.pointMovement.pathWaitVisits++ <= 10) return false;
             auto &motion=o.fellingMotion;
             if (!motion) motion.emplace();
             motion->position=originalObjectPosition(o);
