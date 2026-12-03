@@ -3136,7 +3136,11 @@ void Game::refineExploreWaypoint(Object &scout,bool requestPath) {
     }
     if (requestPath && !scout.retainedRegionGoals.empty()) {
         const auto goal=scout.retainedRegionGoals.front();
-        if (goal==scout.path[scout.pathIndex] && std::hypot(goal[0]-scout.x,goal[1]-scout.y)>10.f) {
+        // The short planner cannot place the scout footprint on an outer edge.
+        const float radius=collisionRadius(scout);
+        const bool atBorder=goal[0]<radius || goal[1]<radius ||
+                            goal[0]>mapSize_-radius || goal[1]>mapSize_-radius;
+        if (goal==scout.path[scout.pathIndex] && (atBorder || std::hypot(goal[0]-scout.x,goal[1]-scout.y)>10.f)) {
             const auto tilePath=exploreTileLeg(scout,{scout.x,scout.y},goal);
             if (tilePath.empty()) {
                 scout.path.clear();

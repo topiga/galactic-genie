@@ -901,6 +901,9 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         const auto position=border.objectPosition(scout);
         check(std::hypot(position[0]-6.77837f,position[1]-6.89985f)<.0001f,
               "The first regional leg curves around the tree while the boundary destination remains pending");
+        for (int tick=6;tick<240;++tick) border.update(.075f,{});
+        check(border.objectPosition(scout)==std::array<float,2>{.5f,30.5f},
+              "The final regional leg reaches the last passable tile center beside the boundary");
     }
     for (bool transposed : {false,true}) {
         swgb::Game edge(assets);
