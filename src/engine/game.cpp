@@ -15887,7 +15887,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 firingGap=std::min(firingGap,objectEdgeDistance(source,part));
         }
     }
-    if (firingGap <= reach && edgeGap >= minimumRange(source)) {
+    const bool attackingAircraft=(source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source);
+    // Original state 7 releases the committed shot before state 6 rechecks range.
+    if ((attackingAircraft && source.attackShotPending) ||
+        (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);
         source.attackChildRefresh=false;
@@ -15972,7 +15975,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         return;
     }
-    if ((source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source) &&
+    if (attackingAircraft &&
         target->unit->speed>0.f && edgeGap>=minimumRange(source) &&
         (!source.attackChildReference || source.pathGoalId==target->spawnId)) {
         // The target movement child snapshots the live center (408731).

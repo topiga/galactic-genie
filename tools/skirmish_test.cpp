@@ -60,6 +60,7 @@ static void check(bool value, const char *message) {
 #include "tactical_movement_checks.h"
 #include "military_gameplay_checks.h"
 #include "air_shelter_gameplay_checks.h"
+#include "air_windup_checks.h"
 #include "group_default_task_gameplay_checks.h"
 #include "automatic_formation_checks.h"
 #include "explore_spiral_checks.h"
@@ -516,6 +517,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     actorAiTimingChecks(assets);
     exploreActionChecks();exploreSearchChecks();tacticalExploreQueueChecks();exploreSpiralChecks();
     airShelterGameplayChecks(assets);
+    airWindupChecks(assets);
     militaryGameplayChecks(assets);groupDefaultTaskGameplayChecks(assets);automaticFormationChecks(assets);militaryAdmissionGameplayChecks(assets);militaryDifficultyGameplayChecks(assets);
     tacticalMovementChecks();tacticalMovementGameplayChecks(assets);
     explorationGameplayChecks(assets);
