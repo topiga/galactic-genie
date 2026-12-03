@@ -179,6 +179,27 @@ static void combatModifierChecks(swgb::Assets &assets) {
                     }
                     // Mode-one contact checks the shooter's diplomacy toward the victim.
                     scene.players[0].diplomacy[2]=3;
+                    for (bool scatterAfterLaunch : {false,true}) {
+                        check(duel.initScenario(scene,&error),error.c_str());
+                        auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        const auto savedProjectile=turret.projectileUnitId;
+                        const auto savedAccuracy=turret.accuracyPercent;
+                        const float savedDispersion=turret.accuracyDispersion;
+                        turret.projectileUnitId=1192;
+                        turret.accuracyPercent=100;
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        check(duel.moveObjectForTesting(2,1.f,1.f),"Isolate the tracking bolt from subsequent volleys");
+                        if (scatterAfterLaunch) {
+                            turret.accuracyPercent=0;
+                            turret.accuracyDispersion=10.f;
+                        }
+                        for (int tick=0;tick<18;++tick) duel.update(.075f,{});
+                        turret.projectileUnitId=savedProjectile;
+                        turret.accuracyPercent=savedAccuracy;
+                        turret.accuracyDispersion=savedDispersion;
+                        check(duel.objectHitPoints(3)==(scatterAfterLaunch?40.f:34.f),
+                              "A tracking bolt resamples the surviving shooter's accuracy on each live target update");
+                    }
                     for (int projectileId : {511,1192,478,16}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));

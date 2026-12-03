@@ -1911,6 +1911,7 @@ private:
     const dat::Unit *projectileUnitForTarget(
         const Object &source, const Object &target) const;
     void launchProjectile(const Object &source, const Object &target, float damage);
+    std::array<float,2> aimProjectile(Projectile &shot,const Object *source,const Object &target);
     bool advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,bool &hit,float &strength);
     void launchGroundProjectile(
         const Object &source,

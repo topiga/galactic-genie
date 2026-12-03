@@ -14073,6 +14073,29 @@ const dat::Unit *Game::projectileUnitForTarget(
         projectileId);
 }
 
+// 4073a0 resamples aim on admission and on each live-target tracking step.
+std::array<float,2> Game::aimProjectile(Projectile &shot,const Object *source,const Object &target) {
+    float aimX=target.x,aimY=target.y;
+    const int targetClass=target.unit->cls;
+    const int originalX=assets_.dat().footprintAxesSwapped?1:0;
+    const bool smallTarget=target.unit->collisionSize[originalX]<1.f &&
+        (targetClass==6 || targetClass==10 || targetClass==9 || targetClass==18);
+    const int accuracy=source && source->unit->cls==36 && smallTarget?80:
+        (source?int(modifiedUnitAttribute(*source,11,source->unit->accuracyPercent)):shot.unit->accuracyPercent);
+    // The first scatter draw displaces original X (decreasing native Y),
+    // the second original Y (native X).
+    if (int(genieRandomDraw(legacyRandomState_))*100/32767>accuracy) {
+        if (!shot.hitMode) shot.hitMode=1;
+        const float spread=(source?source->unit:shot.unit)->accuracyDispersion*std::hypot(aimX-shot.x,aimY-shot.y);
+        const auto offset=[&]() {
+            return double(genieRandomDraw(legacyRandomState_))*spread*(1.f/32767.f)-.5*spread;
+        };
+        aimY-=offset();
+        aimX+=offset();
+    }
+    return {aimX,aimY};
+}
+
 void Game::launchProjectile(const Object &source, const Object &target, float damage) {
     const dat::Unit *projectileUnit =
         projectileUnitForTarget(source, target);
@@ -14093,24 +14116,7 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     projectile.y=source.y+std::sin(source.facing)*forward+std::cos(source.facing)*side;
     projectile.z=elevationAt(source.x,source.y)+source.heightAboveGround+source.unit->graphicDisplacement[2];
     projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+target.unit->collisionSize[2]/3.f;
-    float aimX=target.x,aimY=target.y;
-    const int targetClass=target.unit->cls;
-    const int originalX=assets_.dat().footprintAxesSwapped?1:0;
-    const bool smallTarget=target.unit->collisionSize[originalX]<1.f &&
-        (targetClass==6 || targetClass==10 || targetClass==9 || targetClass==18);
-    const int accuracy=source.unit->cls==36 && smallTarget?80:
-        int(modifiedUnitAttribute(source,11,source.unit->accuracyPercent));
-    // 4073a0 runs at action admission. The first scatter draw displaces
-    // original X (decreasing native Y), the second original Y (native X).
-    if (int(genieRandomDraw(legacyRandomState_))*100/32767>accuracy) {
-        if (!projectile.hitMode) projectile.hitMode=1;
-        const float spread=source.unit->accuracyDispersion*std::hypot(aimX-projectile.x,aimY-projectile.y);
-        const auto offset=[&]() {
-            return double(genieRandomDraw(legacyRandomState_))*spread*(1.f/32767.f)-.5*spread;
-        };
-        aimY-=offset();
-        aimX+=offset();
-    }
+    const auto [aimX,aimY]=aimProjectile(projectile,&source,target);
     const float dx=aimX-projectile.x,dy=aimY-projectile.y,dz=projectile.targetZ-projectile.z;
     const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
     projectile.distanceLeft=distance;
@@ -14369,7 +14375,10 @@ bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,b
     const int type=shot.unit->projectileType;
     const float step=type==3?1.f:dt*shot.unit->speed;
     if (type==1 && target) {
-        direction={target->x-shot.x,target->y-shot.y,
+        const Object *source=findObject(shot.sourceId);
+        if (source && (!source->active || source->hitPoints<=0)) source=nullptr;
+        const auto aim=aimProjectile(shot,source,*target);
+        direction={aim[0]-shot.x,aim[1]-shot.y,
                    elevationAt(target->x,target->y)+target->heightAboveGround+target->unit->collisionSize[2]/3.f-shot.z};
         shot.distanceLeft=std::sqrt(direction[0]*direction[0]+direction[1]*direction[1]+direction[2]*direction[2]);
         if (shot.distanceLeft>0) for (float &component:direction) component/=shot.distanceLeft;
