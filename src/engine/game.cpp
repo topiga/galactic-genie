@@ -7995,7 +7995,7 @@ void Game::clearUnitCommandOrder(
 
 void Game::stopUnit(Object &unit) {
     const int previousGraphic = unit.unit ? objectGraphic(unit, *unit.unit) : -1;
-    if (isWorker(unit))
+    if (isBuilder(unit))
         clearConstructionAssignment(unit);
     clearUnitCommandOrder(unit);
     setGatherTarget(unit, 0);
@@ -11158,7 +11158,7 @@ bool Game::issueGarrisonOrder(Object &unit, Object &container) {
               unit.moveGoalActive?unit.targetX:unit.x,unit.moveGoalActive?unit.targetY:unit.y,true,unit.manualDropOff};
     }
     clearUnitCommandOrder(unit);
-    if (isWorker(unit))
+    if (isBuilder(unit))
         clearConstructionAssignment(unit);
     setGatherTarget(unit, 0);
     setDropOffTarget(unit, 0);
@@ -13173,7 +13173,7 @@ Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Obje
     std::vector<ReservedAttackSlot> reserved;
     reserved.reserve(attackers.size());
     for (Object *source : attackers) {
-        if (isWorker(*source))
+        if (isBuilder(*source))
             clearConstructionAssignment(*source);
         const float sourceRadius = collisionRadius(*source);
         const float contact =
@@ -13423,7 +13423,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
     const Object *memory=remembered==rememberedObjects_.end()?nullptr:&remembered->second;
     for (Object *object : selected) {
         clearUnitCommandOrder(*object);
-        if (isWorker(*object))
+        if (isBuilder(*object))
             clearConstructionAssignment(*object);
         setGatherTarget(*object,0);
         setDropOffTarget(*object,0);

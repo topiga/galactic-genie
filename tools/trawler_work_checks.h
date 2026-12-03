@@ -64,6 +64,15 @@ static void trawlerWorkChecks(swgb::Assets &assets) {
         }
         check(std::abs(hp-(1+.075f*.43f*3.57f))<.001f && game.objectGraphicForTesting(boat)==10316+civ,
               "Construction uses the Trawler task rate and civilization-specific working sprite");
+        click(1.2f*146,364);
+        check(!game.objectBuildingTarget(boat,built),"The Stop button cancels naval construction");
+        for (int i=0;i<5;++i) game.update(.075f,{});
+        check(game.objectHitPoints(built)==hp && game.lookAtObject(built),"A stopped Trawler earns no more progress");
+        swgb::InputState resume;
+        check(game.objectScreenPosition(built,960,544,resume.pointerX,resume.pointerY),"Locate the unfinished naval building");
+        resume.commandPressed=true;
+        game.update(.075f,resume);
+        check(game.objectBuildingTarget(boat,built),"Right-clicking the foundation resumes construction");
         while (!game.underConstructionObjectIds().empty() && ticks++<1100) game.update(.075f,{});
         check(game.underConstructionObjectIds().empty() && game.objectHitPoints(built)==50 &&
               game.objectUnitId(boat)==13,"The Trawler completes its Seafood Harvester");
