@@ -11024,7 +11024,7 @@ bool Game::isTransport(const Object &object) const {
            object.unit->speed > 0 && object.unit->garrisonCapacity > 0;
 }
 
-static bool townBellShelter(const dat::Unit &unit) {
+bool Game::townBellShelter(const dat::Unit &unit) {
     return unit.type==dat::UT_Building &&
         (unit.id==109 || unit.id==82 || unit.cls==9 || unit.cls==10);
 }
@@ -13832,7 +13832,7 @@ bool Game::issueAttackGround(
 }
 
 void Game::issueAttack(Object &source, Object &target, float approachAngle,
-                       bool automatic, float approachDistance) {
+                       bool automatic, float approachDistance, uint8_t priority) {
     if (source.unit->cls==34 && isEnemy(source,target)) {
         beginCannonTransform(source,&target);
         return;
@@ -13841,7 +13841,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
         const auto &receiver=damageReceiver(target);
         if (&receiver!=&target) {
             // 401198 targets the attached building's parent before constructing the blast attack.
-            issueAttack(source,*findObject(receiver.spawnId),approachAngle,automatic,approachDistance);
+            issueAttack(source,*findObject(receiver.spawnId),approachAngle,automatic,approachDistance,priority);
             return;
         }
     }
@@ -13952,6 +13952,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.moveGroupId = 0;
     source.moveSpeedLimit = 0;
     source.attackAutomatic = automatic;
+    source.attackOrderPriority = automatic ? 0 : priority;
     source.path.clear();
     source.pathIndex = 0;
     source.blockedTime = 0;
@@ -16484,7 +16485,7 @@ void Game::applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> 
             auto *target=findObject(uint32_t(order.target));
             if(target && target->active && !target->hidden) {
                 actor->attackMode=AttackMode::Aggressive;
-                issueAttack(*actor,*target,std::atan2(actor->y-target->y,actor->x-target->x));
+                issueAttack(*actor,*target,std::atan2(actor->y-target->y,actor->x-target->x),false,0,50);
             }
         } else if(order.command==724)issueTacticalMove(*actor,order);
         else if(order.command==705)issueExplore(*actor,order.x,order.y,true);
@@ -19968,6 +19969,7 @@ void Game::updateAi(int player,float dt) {
             if(phase==15)resumeAiConstruction(player);
             if(phase==17 || (phase==18 && state.buildSearch.grid))
                 updateAiBuildRequests(player,true,start,budget);
+            if(phase==19)releaseAiShelteredWorkers(player);
             if(phase==22)surveyAiWallSegment(player);
             return phase!=18 || !state.buildSearch.grid;
         },[&] {

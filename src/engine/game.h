@@ -1106,6 +1106,7 @@ private:
         float moveAnchorX = 0, moveAnchorY = 0;
         AttackMode attackMode = AttackMode::Aggressive;
         bool attackAutomatic = false;
+        uint8_t attackOrderPriority = 100;
         bool attackShotPending = false;
         bool attackGroundActive = false;
         float attackGroundX = 0;
@@ -1329,6 +1330,7 @@ private:
         int evaluatingRule=-1;
         std::unordered_map<int,MatchedPlayer> matchedPlayers;
         std::vector<KnownMilitaryObject> militaryKnownObjects;
+        std::vector<uint32_t> raidShelters;
         std::vector<uint8_t> explorationInformation, explorationObserved;
         std::optional<uint32_t> explorationRevisitTime;
         std::array<AiAttackMemoryQuarter,16> explorationQuarters{};
@@ -1889,6 +1891,7 @@ private:
     bool issueRepairCommand(
         Object &worker, Object &target);
     void updateRepairing(float dt,int player);
+    static bool townBellShelter(const dat::Unit &unit);
     bool canGarrison(const Object &unit,
                      const Object &building) const;
     bool findBuildingExit(
@@ -1946,7 +1949,7 @@ private:
     void setSelectedAttackMode(AttackMode mode);
     void issueAttack(Object &source, Object &target, float approachAngle,
                      bool automatic = false,
-                     float approachDistance = 0);
+                     float approachDistance = 0, uint8_t priority = 100);
     void acquireAutomaticTarget(Object &source,bool predatorSearch=false);
     bool withinTroopPostRange(const Object &source,const Object &target,float allowance) const;
     Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr,int unitClass=-1);
@@ -2035,6 +2038,10 @@ private:
     void updateAiExplorationInformation(int player);
     void updateAiExplorationRevisit(int player);
     void notifyAiAttackMemory(Object &victim,const Object *attacker);
+    void shelterAiWorkers(const Object &victim,const Object &attacker);
+    const Object *aiTownCenter(int player) const;
+    std::optional<AiMilitaryGatherMember> aiGatherMember(int player,int32_t id,const std::array<float,3> &destination) const;
+    void releaseAiShelteredWorkers(int player);
     bool reissueAiExploreDestination(Object &object);
     bool explorePointAdmitted(const Object &object,int originalX,int originalY) const;
     bool exploreLocalPathAvailable(const Object &object,int x,int y) const;

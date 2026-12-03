@@ -657,6 +657,17 @@ bool Game::updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,b
     });
 }
 
+std::optional<AiMilitaryGatherMember> Game::aiGatherMember(int player,int32_t id,const std::array<float,3> &destination) const {
+    const auto *object=findObject(uint32_t(id));
+    if(!object || !object->active || object->player!=player || object->hidden || object->garrisonedInId>=0)return std::nullopt;
+    // shortcut: Native head-state mapping replaces original controller task/command metadata.
+    const int task=object->tacticalMovement.present || object->pointMovement.present?610:
+        object->exploration?605:object->conversionTargetId?604:object->attackTargetId?600:object->state==State::Idle?-1:0;
+    const double distance=geniePointFootprintDistance(float(mapSize_)-object->y,object->x,
+        destination[1] == -1.f ? -1.f : float(mapSize_)-destination[1],destination[0],object->unit->collisionSize[1],object->unit->collisionSize[0]);
+    return AiMilitaryGatherMember{distance,task,task==-1?-1:0};
+}
+
 bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t budget) {
     auto &state=aiPlayers_[size_t(player)];
     if (phase==0 || phase==1) {
@@ -671,16 +682,7 @@ bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t bud
         return updateAiMilitaryTargets(player,started,budget,phase==12);
     }
     const auto number=[&](int key) {return state.strategicNumbers.at(key);};
-    const auto lookup=[&](int32_t id,const std::array<float,3> &destination)->std::optional<AiMilitaryGatherMember> {
-        const auto *object=findObject(uint32_t(id));
-        if(!object || !object->active || object->player!=player || object->hidden || object->garrisonedInId>=0)return std::nullopt;
-        // shortcut: Native head-state mapping replaces original controller task/command metadata.
-        const int task=object->tacticalMovement.present || object->pointMovement.present?610:
-            object->exploration?605:object->conversionTargetId?604:object->attackTargetId?600:object->state==State::Idle?-1:0;
-        const double distance=geniePointFootprintDistance(float(mapSize_)-object->y,object->x,
-            destination[1] == -1.f ? -1.f : float(mapSize_)-destination[1],destination[0],object->unit->collisionSize[1],object->unit->collisionSize[0]);
-        return AiMilitaryGatherMember{distance,task,task==-1?-1:0};
-    };
+    const auto lookup=[&](int32_t id,const std::array<float,3> &destination){return aiGatherMember(player,id,destination);};
     std::map<int,std::vector<uint8_t>> zones;
     const auto deficitRegions=[&](const AiMilitaryGatherGroup &group)->std::optional<bool> {
         const auto member=std::find_if(group.members.begin(),group.members.end(),[](int32_t id){return id>=0;});
