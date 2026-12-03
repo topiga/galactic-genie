@@ -137,7 +137,7 @@ static void workerShelterApproachChecks(swgb::Assets &assets) {
 
 static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
     enum Order { idle, march, completed };
-    for (bool human : {true,false}) for (Order order : {idle,march,completed}) {
+    for (int troop : {448,329}) for (bool human : {true,false}) for (Order order : {idle,march,completed}) {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=40;
         scene.map.tiles.resize(40*40);
@@ -152,7 +152,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
         }
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scene,&error),error.c_str());
-        const auto soldier=game.spawnObjectForTesting(1,329,1,16,16);
+        const auto soldier=game.spawnObjectForTesting(1,troop,1,16,16);
         const auto worker=game.spawnObjectForTesting(1,83,2,15,16);
         game.setAttackModeForTesting(soldier,3);
         game.update(0,{});
@@ -186,7 +186,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
                   "A worker hit preserves the trooper's original movement destination");
         }
     }
-    std::puts("PASS: human and computer troop orders when attacked by a worker");
+    std::puts("PASS: human and computer foot and elite mounted trooper orders when attacked by a worker");
 }
 
 [[gnu::noinline]] static void workerHitChecks(swgb::Assets &assets) {
@@ -194,8 +194,8 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
     workerScoutRaidChecks(assets);
     workerShelterApproachChecks(assets);
     troopWorkerHitOrderChecks(assets);
-    enum Case { idle, gathering, explicitAttack, superseded, workerAttacker, trooperRaid };
-    for (bool human : {false,true}) for (Case order : {idle,gathering,explicitAttack,superseded,workerAttacker,trooperRaid}) {
+    enum Case { idle, gathering, explicitAttack, superseded, workerAttacker, trooperRaid, mountedRaid };
+    for (bool human : {false,true}) for (Case order : {idle,gathering,explicitAttack,superseded,workerAttacker,trooperRaid,mountedRaid}) {
         swgb::Scenario scenario;
         scenario.map.width=scenario.map.height=64;
         scenario.map.tiles.resize(64*64);
@@ -213,9 +213,11 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
         std::string error;
         check(game->initScenario(scenario,&error),error.c_str());
         const auto worker=game->spawnObjectForTesting(1,83,1,25,20);
-        // An enemy worker can also be the attacker.
-        const auto attacker=game->spawnObjectForTesting(1,order==workerAttacker ? 83 : 329,2,22,20);
-        const auto other=game->spawnObjectForTesting(1,329,2,25,17);
+        // Stock Imperial foot trooper (448), elite mounted trooper (329), or worker.
+        const int unit=order==workerAttacker ? 83 : order==mountedRaid ? 329 : 448;
+        const bool combatRaid=order==trooperRaid || order==mountedRaid;
+        const auto attacker=game->spawnObjectForTesting(1,unit,2,22,20);
+        const auto other=game->spawnObjectForTesting(1,448,2,25,17);
         const auto tree=game->spawnObjectForTesting(0,349,0,25,25);
         check(worker && attacker && other && tree,"Create trooper raid fixture");
         game->setAttackModeForTesting(attacker,3);
@@ -224,7 +226,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
         if (order==gathering) check(game->issueGatherForTesting(worker,tree),"Order worker to gather");
         if (order==explicitAttack) check(game->issueAttackForTesting(worker,other),"Order worker to attack a different trooper");
         const auto retaliations=game->combatStats().retaliationOrders;
-        if (order==trooperRaid) {
+        if (combatRaid) {
             const float hp=game->objectHitPoints(worker);
             check(game->issueAttackForTesting(attacker,worker),"Trooper targets the worker in combat");
             for (int i=0;i<600 && game->objectHitPoints(worker)==hp;++i) game->update(1.f/30,{});
@@ -243,7 +245,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
         } else if (human && order!=explicitAttack) {
             const auto goal=game->pointMovementDestinationForTesting(worker);
             check(game->pointMovementStatusForTesting(worker)>=0 && goal[0]>25 &&
-                  (order==trooperRaid || goal[1]==20),
+                  (combatRaid || goal[1]==20),
                   "Human worker escapes away from the attacking trooper");
             if (order==gathering) {
                 check(!game->aiGatherTargetForTesting(worker),"Escape interrupts gathering");
