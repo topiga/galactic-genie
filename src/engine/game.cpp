@@ -11416,6 +11416,12 @@ void Game::toggleAlarm(Object &building, bool enable) {
     }
 }
 
+void Game::resumeInterruptedWork(Object &worker) {
+    auto *shelter=findObject(worker.shelteredWork.shelter);
+    worker.shelteredWork.shelter=0;
+    if (!shelter || !issueGarrisonOrder(worker,*shelter)) returnWorkerToWork(worker);
+}
+
 bool Game::returnWorkerToWork(Object &worker) {
     const auto work=worker.shelteredWork;
     if(!worker.active || !isWorker(worker)) return false;
@@ -14036,7 +14042,7 @@ void Game::finishAttack(Object &source, bool returnToPost) {
     source.state = State::Idle;
     source.animTime = 0;
     if (source.workInterruptedByThreat) {
-        returnWorkerToWork(source);
+        resumeInterruptedWork(source);
         return;
     }
     if (!returnToPost || source.unit->speed <= 0 ||
@@ -14629,12 +14635,14 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         object.pendingWorkerHelp.push_back(attacker->spawnId);
         wakeObject(object);
     }
-    const bool working = object.gatherTargetId || object.dropOffTargetId || object.constructionTargetId;
+    // 5b35ab ignores a hit during garrison order 717 only while the worker has velocity.
+    const bool interruptibleJob = object.garrisonTargetId ? !object.workerHadMotion :
+        object.gatherTargetId || object.dropOffTargetId || object.constructionTargetId ||
+        (object.state == State::Idle && !object.moveGoalActive);
     const bool interruptible = ownedEnemyHit && !computerWorker && !object.attackTargetId &&
-        !object.hidden && object.garrisonedInId < 0 && !object.garrisonTargetId &&
+        !object.hidden && object.garrisonedInId < 0 && interruptibleJob &&
         !object.repairTargetId && !object.exploration &&
-        !object.tacticalMovement.present && !object.pointMovement.present && !object.workerCounterTarget &&
-        (working || (object.state == State::Idle && !object.moveGoalActive));
+        !object.tacticalMovement.present && !object.pointMovement.present && !object.workerCounterTarget;
     // 5b3658 compares a base scout's current attack and melee armour against its displayed values.
     bool counterScout = false;
     if (interruptible && attacker->unit->cls == 47 && attacker->unit->id == attacker->unit->copyId) {
@@ -22037,7 +22045,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (wildlifeStepFinished) return false;
         if (tacticalAtStart && !wildlifeMove && advanceTactical()) {
-            if (o.workInterruptedByThreat && !o.tacticalMovement.present) returnWorkerToWork(o);
+            if (o.workInterruptedByThreat && !o.tacticalMovement.present) resumeInterruptedWork(o);
             return false;
         }
         o.pointMovement.retire();
@@ -22343,10 +22351,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 break;
             }
         }
+        const auto before=std::array{objects_[index].x,objects_[index].y};
         const bool finalize = updateObject(index);
         updateProjectileContactBody(index);
         if (!auxiliary) {
             auto &o=objects_[index];
+            if (dt>0 && isWorker(o)) o.workerHadMotion=o.x!=before[0] || o.y!=before[1];
             // 409870 publishes the movement obstruction flag after updating the actor's action.
             o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
                 o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;

@@ -1118,8 +1118,14 @@ private:
             uint32_t gather=0, build=0, repair=0, dropOff=0;
             float x=0, y=0;
             bool valid=false, manualDropOff=false, bellRecall=false;
+            uint32_t shelter=0;
         } shelteredWork;
         ShelteredWork interruptedWorkOrder() const {
+            if (garrisonTargetId) {
+                auto work=shelteredWork;
+                work.shelter=garrisonTargetId;
+                return work;
+            }
             return {gatherTargetId, constructionTargetId, 0, dropOffTargetId, x, y,
                     bool(gatherTargetId || constructionTargetId || dropOffTargetId), manualDropOff};
         }
@@ -1139,6 +1145,7 @@ private:
         std::vector<uint32_t> pendingWorkerHelp, reportedWorkerAttackers;
         uint32_t workerCounterTarget = 0;
         bool workInterruptedByThreat = false;
+        bool workerHadMotion = false;
         float conversionCharge = 100;
         float conversionRange = 0;
         float conversionLastSeenX = 0, conversionLastSeenY = 0;
@@ -1923,6 +1930,7 @@ private:
         Object &building, Object &unit,
         size_t placementOffset = 0, std::optional<std::array<float,2>> destination=std::nullopt);
     size_t ejectGarrisoned(Object &building);
+    void resumeInterruptedWork(Object &worker);
     bool returnWorkerToWork(Object &worker);
     size_t returnGarrisonedWorkers(Object &building,bool alarmOnly=false);
     void toggleAlarm(Object &building, bool enable);

@@ -81,6 +81,59 @@ static void workerScoutRaidChecks(swgb::Assets &assets) {
     std::puts("PASS: scout raids on idle, gathering, building, repairing and sheltered workers before and after combat upgrades");
 }
 
+static void workerShelterApproachChecks(swgb::Assets &assets) {
+    for (bool moving : {false,true}) for (bool upgraded : {false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(40*40);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=1;
+        for (size_t p=0; p<2; ++p) {
+            scene.players[p].active=scene.players[p].human=true;
+            scene.civilizations[p]=scene.players[p].civilization=1;
+            scene.players[p].diplomacy.fill(3);
+            scene.players[p].diplomacy[p+1]=0;
+        }
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        if (upgraded) check(game.researchTechnologyForTesting(2,63),"Apply enemy scout attack upgrade");
+        const auto center=game.spawnObjectForTesting(1,109,1,25,20);
+        const auto worker=game.spawnObjectForTesting(1,83,1,15,20);
+        const auto scout=game.spawnObjectForTesting(1,550,2,13,20);
+        const auto tree=game.spawnObjectForTesting(0,349,0,12,23);
+        game.setAttackModeForTesting(scout,3);
+        game.setClassicHud(true);
+        game.setKeyboardMouseControls(true);
+        game.update(0,{});
+        check(game.issueGatherForTesting(worker,tree),"Assign a tree before ringing the town bell");
+        check(game.selectObjectForTesting(center),"Select the Command Center");
+        auto bell=[&] {
+            swgb::InputState click;
+            click.pointerX=click.boxStartX=108*1.2f;click.pointerY=click.boxStartY=340+146*1.2f;
+            click.pointerPressed=click.pointerHeld=true;game.update(0,click);
+            click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
+        };
+        bell();
+        check(game.alarmActiveForTesting(center) && !game.aiGatherTargetForTesting(worker),"The bell replaces tree work with a shelter order");
+        const auto start=game.objectPosition(worker);
+        if (moving) {
+            for (int i=0;i<120 && game.objectPosition(worker)==start;++i) game.update(.05f,{});
+            check(game.objectPosition(worker)!=start && game.garrisonContainerForTesting(worker)<0,"The recalled worker has started walking");
+        }
+        check(game.damageObjectForTesting(worker,1,scout),"Scout attacks the worker on the way to shelter");
+        game.update(0,{});
+        check((game.attackTargetForTesting(worker)==scout)==(!moving && !upgraded),"Only the stationary worker counterattacks the base scout");
+        check((game.pointMovementStatusForTesting(worker)>=0)==(!moving && upgraded),"Only the stationary worker flees from an upgraded scout");
+        if (!moving && !upgraded) check(game.damageObjectForTesting(scout,10000),"End the worker's counterattack");
+        for (int i=0;i<600 && game.garrisonContainerForTesting(worker)<0;++i) game.update(.05f,{});
+        check(game.garrisonContainerForTesting(worker)==int32_t(center),"The recalled worker boards its original shelter");
+        bell();
+        check(game.garrisonContainerForTesting(worker)<0 && game.aiGatherTargetForTesting(worker)==tree,
+              "Releasing the alarm restores the tree assignment even after an interrupted shelter order");
+    }
+    std::puts("PASS: under-fire town bell recall before and after the worker starts moving");
+}
+
 static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
     enum Order { idle, march, completed };
     for (bool human : {true,false}) for (Order order : {idle,march,completed}) {
@@ -137,6 +190,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
 
 [[gnu::noinline]] static void workerHitChecks(swgb::Assets &assets) {
     workerScoutRaidChecks(assets);
+    workerShelterApproachChecks(assets);
     troopWorkerHitOrderChecks(assets);
     enum Case { idle, gathering, explicitAttack, superseded, workerAttacker, trooperRaid };
     for (bool human : {false,true}) for (Case order : {idle,gathering,explicitAttack,superseded,workerAttacker,trooperRaid}) {
