@@ -12,6 +12,11 @@ static void localExteriorPathChecks() {
         check(localEnd.endsOnFootprint(entry,120.f) && !longerLeg.endsOnFootprint(entry,120.f) &&
               !projectedTurn.endsOnFootprint(entry,120.f) && !localEnd.endsOnFootprint({11.5f,52.5f},120.f),
               "A clipped herd route recognizes its own final local destination at the depot face");
+        const swgb::GenieGroundMotion::Point corner{15.610119820f,81.1354599f};
+        const swgb::GenieGroundMotion::Point projected{corner[1],120.f-corner[0]};
+        const auto clipped=swgb::GenieSteeringWaypoint::clip({{projected,corner}},entry,projected,120.f);
+        check(120.f-projected[1]!=corner[0] && clipped.originalDestination==corner && clipped.waypoint==entry,
+              "Clipping a local corner keeps its original steering coordinates");
     }
     {
         // The next predicted step decides whether a yielding worker has already reached its turn.

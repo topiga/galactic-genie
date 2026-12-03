@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 namespace swgb {
 
@@ -11,6 +12,16 @@ struct GenieSteeringWaypoint {
     std::array<float,2> waypoint;
     std::array<float,2> originalDestination;
     bool clipped = false;
+
+    static GenieSteeringWaypoint clip(const std::vector<GenieSteeringWaypoint> &route,
+                                      std::array<float,2> end,std::array<float,2> requested,float mapSize) {
+        const auto previous=std::find_if(route.rbegin(),route.rend(),[&](const auto &point){
+            return point.waypoint==requested;
+        });
+        const auto destination=previous==route.rend() ? std::array<float,2>{mapSize-requested[1],requested[0]} :
+                                                        previous->originalDestination;
+        return {end,destination,true};
+    }
 
     bool endsOnFootprint(const std::array<float,2> &lastWaypoint, float mapSize) const {
         return clipped && waypoint==lastWaypoint &&

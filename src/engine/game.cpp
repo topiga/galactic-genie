@@ -3828,7 +3828,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             }
             if (goal==target && (mover.resourcePreparationState==kCarcassRegionApproach ||
                 mover.herdMove==Object::HerdMove::RetryDepot))
-                path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true);
+                path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,true,herd ? &pathSteering : nullptr);
             else if (path.empty() && !localSearchExhausted && !toFoundation && (goal==target || herd)) {
                 const LocalPathPoint start{mapSize_-y,x},end{mapSize_-goal[1],goal[0]};
                 const auto bounds=localObstacleBounds(mover,localPathTiles(start,end,mapSize_),true,0.f,targetObject,nullptr,contacts);
@@ -3844,7 +3844,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                 }
             }
             if (path.empty() && !localSearchExhausted)
-                path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts);
+                path=localObjectMovePath(mover,previous,goal,*targetObject,mover.pathGoalClearance,contacts,false,herd ? &pathSteering : nullptr);
             // A tile search that consists only of the occupied start tile consumes this regional waypoint.
             if (path.empty() && mover.retainedRegionGoals.size()>1 && mover.resourcePreparationState==kCarcassRegionApproach &&
                 int(mapSize_-y)==int(mapSize_-goal[1]) && int(x)==int(goal[0])) {
@@ -3906,7 +3906,7 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             const auto next=path[i];
             if (auto t=footprintEntry(previous,next,target,half)) {
                 path[i]={previous[0]+*t*(next[0]-previous[0]),previous[1]+*t*(next[1]-previous[1])};
-                if (herd) pathSteering.push_back({path[i],{mapSize_-next[1],next[0]},true});
+                if (herd) pathSteering.push_back(GenieSteeringWaypoint::clip(pathSteering,path[i],next,mapSize_));
                 path.resize(i+1);
                 break;
             }
@@ -4089,7 +4089,7 @@ bool Game::installHerdRegionPath(Object &animal,const Object &home) {
         if (contact) {
             // Clear short routes and mobile detours belong to the local solver.
             if (shortRange && !treeBypass && !directLocal) return false;
-            pathSteering.push_back({next,{mapSize_-intended[1],intended[0]},true});
+            pathSteering.push_back(GenieSteeringWaypoint::clip(pathSteering,next,intended,mapSize_));
             path[i]=next;
             path.resize(i+1);
             // The short planner can prepend bends to the first retained coarse waypoint.
