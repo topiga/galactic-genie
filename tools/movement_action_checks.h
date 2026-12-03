@@ -64,5 +64,36 @@ static void movementActionGameplayChecks(swgb::Assets &assets) {
     check(game.issuePointMoveForTesting(worker,35.f,40.5f),"Replace retired movement");
     game.stopUnitForTesting(worker);
     check(game.pointMovementStatusForTesting(worker)==-1,"Stop cancels active head immediately");
+    const auto aircraft=game.spawnObjectForTesting(1,32,1,31.5f,32.5f);
+    const auto origin=game.objectPosition(aircraft);
+    const auto move=[&] { return game.issuePointMoveForTesting(aircraft,31.f,28.f); };
+    check(move() && game.objectGraphicForTesting(aircraft)==5638,"Independent aircraft retains its standing sprite at command time");
+    game.updatePaused(1,{});
+    for(int visit=1;visit<=20;++visit) {
+        game.update(.075f,{});
+        const auto pos=game.objectPosition(aircraft);
+        if(visit<=2) check(pos==origin && game.objectGraphicForTesting(aircraft)==5641,
+                          "Aircraft plans and turns on separate owner visits");
+        if(visit==3) check(std::abs(pos[0]-(origin[0]-.027328491f))<.00001f &&
+                           std::abs(pos[1]-(origin[1]-.245986938f))<.00001f,
+                           "Aircraft first displacement uses the installed physical heading");
+        if(visit==19) check(game.pointMovementStatusForTesting(aircraft)==0 &&
+                            std::abs(pos[1]-(origin[1]-4.181777954f))<.00002f,
+                            "Single aircraft follows its direct route until the last correction");
+    }
+    check(game.objectPosition(aircraft)==std::array<float,2>{31.f,28.f} &&
+          game.pointMovementStatusForTesting(aircraft)==1 && game.objectGraphicForTesting(aircraft)==5638,
+          "Aircraft reaches its exact destination and switches back to standing on the original visit");
+    check(game.issuePointMoveForTesting(aircraft,31.5f,28.5f) && game.pointMovementStatusForTesting(aircraft)==0,
+          "Flight order inside the aircraft footprint is admitted before completion");
+    game.update(.075f,{});
+    check(game.pointMovementStatusForTesting(aircraft)==1 && game.objectPosition(aircraft)==std::array<float,2>{31.f,28.f},
+          "Flight completes within the footprint on the first update");
+    check(game.issuePointMoveForTesting(aircraft,36.f,28.f),"Accept replacement flight");
+    game.update(.075f,{});
+    game.stopUnitForTesting(aircraft);
+    game.update(.075f,{});
+    check(game.pointMovementStatusForTesting(aircraft)==-1 && game.objectPosition(aircraft)==std::array<float,2>{31.f,28.f},
+          "Stop during a turn cancels the prepared flight");
     std::puts("PASS: native point movement attachment, pause, completion, retirement and Stop");
 }
