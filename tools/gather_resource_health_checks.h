@@ -1954,11 +1954,12 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int step=0;step<6;++step) game.update(.075f,{});
         check(game.objectHitPoints(tree)==50.f,"The tree takes damage only on the strike frame");
         uint32_t expected=game.worldCheckpointForTesting().value();
-        swgb::genieRandomDraw(expected); // Direct attack release, including zero and full accuracy.
+        const int roll=int(swgb::genieRandomDraw(expected))*100/32767;
+        const bool hit=percent>0 && roll<=percent;
         expected=finishWorldUpdate(expected);
         game.update(.075f,{});
-        check(game.legacyRandomForTesting()==expected && game.objectHitPoints(tree)==(percent>0?25.f:50.f),
-              "Direct melee rolls once and any positive accuracy delivers the felling packet");
+        check(game.legacyRandomForTesting()==expected && game.objectHitPoints(tree)==(hit?25.f:50.f),
+              "The felling packet uses one roll and must meet the melee accuracy percentage");
     }
 }
 

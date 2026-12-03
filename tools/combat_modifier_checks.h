@@ -59,6 +59,25 @@ static void combatModifierChecks(swgb::Assets &assets) {
                     // Genuine type-zero turret, type-one tracking and type-three instant shots.
                     // Allied actors keep their automatic controllers from firing a second bolt.
                     scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=0;
+                    for (bool killShooter : {false,true}) {
+                        check(duel.initScenario(scene,&error),error.c_str());
+                        auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        const auto savedAttacks=turret.attacks;
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        check(duel.projectileCountForTesting()==1,"The turret launched before its attack changed");
+                        if (killShooter) {
+                            check(duel.damageObjectForTesting(2,10000),"Remove the turret while its bolt is airborne");
+                        } else {
+                            for (auto &entry:turret.attacks)
+                                if (entry.amount>0) entry.amount+=2;
+                        }
+                        const float impactDamage=killShooter?0.f:duel.objectAttackDamage(2,3);
+                        for (int tick=0;tick<80 && duel.projectileCountForTesting();++tick)
+                            duel.update(.075f,{});
+                        turret.attacks=savedAttacks;
+                        check(impactDamage!=6.f && duel.objectHitPoints(3)==40.f-impactDamage,
+                              "Impact uses current attack values or the surviving bolt's own attack table");
+                    }
                     for (int accuracy : {0,100}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));

@@ -5976,9 +5976,11 @@ bool Game::directMeleeConnects(const Object &source) {
     const auto &unit=*source.unit;
     // Splash, secondary projectiles and the self-destruct attack use other release callbacks.
     if (unit.blastWidth>0 || unit.secondaryProjectileUnit>=0 || unit.id==1239) return true;
-    // 444790 rolls even on a guaranteed hit. Only projectiles test the roll against accuracy.
-    genieRandomDraw(legacyRandomState_);
-    return modifiedUnitAttribute(source,11,unit.accuracyPercent)>0;
+    // 444790 rolls even on a guaranteed hit. With no projectile the roll
+    // must pass the attacker's accuracy before the damage callback runs.
+    const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
+    const int accuracy=int(modifiedUnitAttribute(source,11,unit.accuracyPercent));
+    return accuracy>0 && roll<=accuracy;
 }
 
 float Game::combatElevationMultiplier(const Object &source,const Object &target) const {
@@ -14402,8 +14404,25 @@ void Game::updateProjectiles(float dt) {
             const bool struckTarget =
                 target &&
                 (targeted?sweptTarget:hitX*hitX+hitY*hitY<=reach*reach);
-            if (struckTarget)
-                damageObject(*target, damage, landed.sourceId);
+            if (struckTarget) {
+                float impactDamage=damage;
+                if (targeted) {
+                    // Action 8 calls the shooter's damage callback on contact.
+                    // Once the shooter dies, action 8 dispatches through the bolt itself.
+                    const Object *source=findObject(landed.sourceId);
+                    if (source && source->active && source->hitPoints>0.f) {
+                        impactDamage=attackDamage(*source,*target);
+                    } else {
+                        Object bolt;
+                        bolt.unit=landed.unit;
+                        bolt.player=landed.player;
+                        bolt.x=landed.x;
+                        bolt.y=landed.y;
+                        impactDamage=attackDamage(bolt,*target);
+                    }
+                }
+                damageObject(*target,impactDamage,landed.sourceId);
+            }
             // Impact: the projectile's dying graphic is its hit effect (the
             // heavy assault mech's PROJ-MH3T* use 5007, a small explosion,
             // with its graphic sound).
