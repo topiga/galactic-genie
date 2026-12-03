@@ -1064,6 +1064,7 @@ private:
     struct UnitPrototype;
     static constexpr uint32_t kPatrolScanIntervalMs = 2000;
 
+    enum class DeathMode { Normal, WithoutRemains, Remove };
     struct Object {
         const dat::Unit *unit = nullptr;
         std::shared_ptr<const UnitPrototype> privatePrototype; // Original converted actor-owned master.
@@ -1372,7 +1373,9 @@ private:
         std::optional<float> garrisonRetryDelay;
         uint32_t spawnId = 0;
         int32_t garrisonedInId = -1;
-        bool pendingTransportLoss = false;
+        std::optional<DeathMode> containerDeath;
+        bool scenarioKill = false;
+        float scenarioDyingTime = 0.f;
         int storedHolocrons = 0;
         uint32_t lastGarrisonUpdateMs = 0;
         int powerOverlay = -1,shieldFieldGraphic = -1;
@@ -1477,6 +1480,7 @@ private:
 
     struct Remains {
         uint32_t farmId = 0;
+        size_t farmSlot = 0;
         const dat::Unit *deadUnit = nullptr;
         int dyingGraphic = -1;
         int player = 0;
@@ -2123,7 +2127,7 @@ private:
     bool respondToHuntHit(Object &animal, uint32_t attackerId);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
     void destroyByOrder(Object &object,bool countKill);
-    void killObject(Object &object, bool countKill = true, bool retainRemains = true);
+    void killObject(Object &object, bool countKill = true, DeathMode mode = DeathMode::Normal);
     void objectScreenPosition(const Object &object, int screenW, int screenH,
                               float &screenX, float &screenY) const;
     void screenToWorld(float screenX, float screenY, int screenW, int screenH,

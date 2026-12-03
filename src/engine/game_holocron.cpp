@@ -108,7 +108,7 @@ bool Game::updateHolocronAction(Object &source,float dt,uint8_t childState) {
         stopUnit(source);
         // Original virtual e0 retires it immediately without a death sprite or kill credit.
         target->dyingSoundPlayed=true;
-        killObject(*target,false,false);
+        killObject(*target,false,DeathMode::WithoutRemains);
         changeHolocronUnit(source,holocronCarrierUnitId(source.unit->id));
         break;
     }

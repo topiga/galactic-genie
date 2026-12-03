@@ -14755,7 +14755,42 @@ void Game::destroyByOrder(Object &object,bool countKill) {
     }
 }
 
-void Game::killObject(Object &object, bool countKill, bool retainRemains) {
+void Game::killObject(Object &object, bool countKill, DeathMode mode) {
+    const bool removed = mode == DeathMode::Remove;
+    if ((removed || object.scenarioKill) && object.unit->cls == 21 && !object.resourceDeathState) {
+        // 55c540 returns the capture flag to Gaia on an open tile, with one HP.
+        const Object *host = object.garrisonedInId >= 0 ? findObject(object.garrisonedInId) : nullptr;
+        const auto origin = originalObjectPosition(host ? *host : object);
+        int left = std::clamp(int(origin[0]),0,mapSize_-1), right = left;
+        int top = std::clamp(int(origin[1]),0,mapSize_-1), bottom = top;
+        float px = origin[1], py = mapSize_ - origin[0];
+        const auto place = [&](int x, int y) {
+            const int tile = terrainAt(y,mapSize_-1-x);
+            if (tile == 1 || tile == 2 || !positionPassable(object,y+.5f,mapSize_-x-.5f,true))
+                return false;
+            px = y+.5f;
+            py = mapSize_-x-.5f;
+            return true;
+        };
+        bool found = false;
+        while (!found) {
+            for (int x=left;x<=right && !found;++x) found=place(x,top) || place(x,bottom);
+            for (int y=top+1;y<bottom && !found;++y) found=place(left,y) || place(right,y);
+            if (!left && !top && right==mapSize_-1 && bottom==mapSize_-1) break;
+            left=std::max(left-1,0); right=std::min(right+1,mapSize_-1);
+            top=std::max(top-1,0); bottom=std::min(bottom+1,mapSize_-1);
+        }
+        detachFromGarrison(object);
+        object.hidden=false;
+        stopUnit(object);
+        setObjectOwner(object,0);
+        setMovementPosition(object,px,py);
+        updateTileMembership(size_t(&object-objects_.data()));
+        rebuildAdjacency();
+        object.hitPoints=1.f;
+        object.scenarioKill=false;
+        return;
+    }
     if (object.active && object.unit->cls==51) {
         // 55ade8 emits a neutral holocron at the dying carrier's position.
         // Object storage cannot grow while death callers hold references.
@@ -14765,24 +14800,24 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     detachFromGarrison(object);
     setBuildingFrozen(object,false);
     wakeObject(object);
-    if (object.resourceDeathState == 3 || object.resourceDeathState == 5) object.resourceDeathState = 7;
+    if (removed || object.resourceDeathState == 3 || object.resourceDeathState == 5) object.resourceDeathState = 7;
     clearUnitCommandOrder(object);
-    if (object.unit->cls == 7 && object.unit->type == dat::UT_Building)
+    if (!removed && object.unit->cls == 7 && object.unit->type == dat::UT_Building)
         syncFarmTerrain(object, true);
     // 55ad30 gives an uncontained Assault Mech the chance to eject its crew.
     // Passengers still aboard a dying carrier follow its death state (54f1a4).
-    if (object.unit->type==dat::UT_Building && object.unit->garrisonCapacity && object.active) {
+    if (!removed && object.unit->type==dat::UT_Building && object.unit->garrisonCapacity && object.active) {
         evacuateGarrison(object,true);
     } else if (object.unit->garrisonCapacity > 0 && object.active) {
         const bool transport = isTransport(object);
-        if (!transport) ejectGarrisoned(object);
+        if (!removed && !transport) ejectGarrisoned(object);
         else if (object.unit->cls==53 && !wasContained) bailOutAssaultMech(object);
         const auto slots=garrisonSlots(object.spawnId);
         for (size_t slot:slots) {
             Object &passenger=objects_[slot];
-            if (transport) {
+            if (transport || removed) {
                 // 54f1a4 checks the dead container when the passenger is visited.
-                passenger.pendingTransportLoss=true;
+                passenger.containerDeath = removed ? DeathMode::Remove : DeathMode::WithoutRemains;
                 wakeObject(passenger);
             } else {
                 passenger.hidden=false;
@@ -14828,7 +14863,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     if (object.unit->type == dat::UT_Building && object.spawnId) {
         for (Object &part : objects_)
             if (part.active && &part != &object && part.annexParentId == object.spawnId)
-                killObject(part, false);
+                killObject(part, false, removed ? DeathMode::Remove : DeathMode::Normal);
     }
     if (object.unit->type == dat::UT_Building) {
         const dat::Unit *layout =
@@ -14841,14 +14876,21 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
                 if (part.active && &part != &object && part.player == object.player &&
                     part.unit && part.unit->id == annex.unitId &&
                     std::abs(part.x - ax) < 0.05f && std::abs(part.y - ay) < 0.05f) {
-                    killObject(part, false);
+                    killObject(part, false, removed ? DeathMode::Remove : DeathMode::Normal);
                     break;
                 }
         }
     }
 
+    if (removed) {
+        if (wasStatic && !object.retainsStaticObstruction()) rebuildAdjacency();
+        return;
+    }
     Remains remains;
-    if(object.unit->cls==7 && object.farmStage==2) remains.farmId=object.spawnId;
+    if(object.unit->cls==7 && object.farmStage==2) {
+        remains.farmId=object.spawnId;
+        remains.farmSlot=size_t(&object-objects_.data());
+    }
     remains.dyingGraphic = object.felled ? -1 : object.unit->dyingGraphic;
     remains.deadUnit =
         findUnit(civilizationForPlayer(object.player), object.unit->deadUnitId);
@@ -14897,7 +14939,11 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
             break;
         }
     }
-    if (retainRemains && (remains.dyingGraphic >= 0 || remains.deadUnit)) remains_.push_back(remains);
+    if (object.scenarioKill && !object.resourceDeathState) {
+        object.scenarioDyingTime = remains.dyingDuration;
+        if (object.scenarioDyingTime <= 0.f) object.resourceDeathState = 7;
+    }
+    if (mode == DeathMode::Normal && (remains.dyingGraphic >= 0 || remains.deadUnit)) remains_.push_back(remains);
 
     int soundId = object.unit->dyingSound;
     if (soundId < 0) soundId = graphicSound(object.unit->dyingGraphic);
@@ -15676,7 +15722,7 @@ void Game::updateRemains(float dt) {
         std::remove_if(remains_.begin(), remains_.end(),
                        [this](const Remains &remains) {
                            if(remains.age < remains.dyingDuration + remains.remainsDuration) return false;
-                           if(Object *farm=remains.farmId?findObject(remains.farmId):nullptr) {
+                           if(Object *farm=remains.farmId?&objects_[remains.farmSlot]:nullptr) {
                                const int x0=int(std::floor(farm->x-farm->unit->collisionSize[0]+.01f));
                                const int y0=int(std::floor(farm->y-farm->unit->collisionSize[1]+.01f));
                                const int width=int(std::ceil(farm->x+farm->unit->collisionSize[0]-.01f))-x0;
@@ -15688,7 +15734,7 @@ void Game::updateRemains(float dt) {
                                    // A later dead farm can use the same exhausted terrain.
                                    bool replaced=false;
                                    for(const auto &next:remains_) if(next.farmId>remains.farmId) {
-                                       const Object *newer=findObject(next.farmId);
+                                       const Object *newer=&objects_[next.farmSlot];
                                        if(newer && x>=std::floor(newer->x-newer->unit->collisionSize[0]+.01f) &&
                                           x<std::ceil(newer->x+newer->unit->collisionSize[0]-.01f) &&
                                           y>=std::floor(newer->y-newer->unit->collisionSize[1]+.01f) &&
@@ -18788,7 +18834,8 @@ bool Game::conditionMet(const ScenarioCondition &condition, float triggerElapsed
         return countMatching(true) >= amount;
     case 6: {
         const Object *object = findObject((uint32_t)unitObject);
-        return object && !object->active;
+        return unitObject >= 0 && (!object || (!object->active && !object->scenarioKill &&
+            !object->awaitingResourceRemoval()));
     }
     case 8:
         return resource(player, attribute) >= amount;
@@ -19041,14 +19088,25 @@ void Game::executeEffect(const ScenarioEffect &effect) {
     case 13:
         if (sourcePlayer > 0) finishMatch(sourcePlayer == localPlayer_ ? 1 : 0);
         break;
-    case 14:
-    case 15:
+    case 14: // 5f36e1 calls virtual e4, which writes zero HP for the next owner visit.
+    case 15: // 5f3715 calls virtual e0, which detaches the object and sets state 7.
         for (Object *object : effectTargets(effect)) {
-            clearUnitCommandOrder(*object);
+            if (!object->active) continue;
+            if (effect.type == 14 && object->unit->type >= dat::UT_Creatable &&
+                (object->unit->cls == 28 || (object->unit->cls == 1 && object->resourceAmount > 0.f)))
+                continue;
+            object->selected = false;
+            object->hitPoints = 0.f;
             setBuildingFrozen(*object,false);
-            object->active = false;
+            wakeObject(*object);
+            if (effect.type == 14) {
+                object->scenarioKill = true;
+                object->countDroidDeath = false;
+            } else {
+                detachFromGarrison(*object);
+                killObject(*object,false,DeathMode::Remove);
+            }
         }
-        rebuildAdjacency();
         break;
     case 16:
     case 30: {
@@ -22566,7 +22624,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (staticDebris || decayingCorpse)
                 pendingDead=DeadCreation{dead,source.player,source.x,source.y,lifetime->amount,source.facing};
         }
-        killObject(source,false,!pendingDead);
+        killObject(source,false,pendingDead ? DeathMode::WithoutRemains : DeathMode::Normal);
     };
     const auto updateRecovery = [&](Object &o) {
         if (!o.active || o.hitPoints < 1.f || o.hitPoints >= o.maxHitPoints) return;
@@ -22599,7 +22657,34 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.resourceDeathState == 8) {
             return true;
         }
-        if (!o.active) return false;
+        if (!o.active) {
+            if (o.scenarioKill && o.scenarioDyingTime > 0.f) {
+                o.scenarioDyingTime -= dt;
+                if (o.scenarioDyingTime <= 0.f) o.resourceDeathState = 7;
+            }
+            return false;
+        }
+        if (o.containerDeath) {
+            const auto mode = *o.containerDeath;
+            o.containerDeath.reset();
+            o.hitPoints = 0.f;
+            killObject(o,false,mode);
+            return false;
+        }
+        if (o.scenarioKill && o.hitPoints >= 1.f) o.scenarioKill = false;
+        if (o.scenarioKill && !o.resourceDeathState && !o.felled && o.hitPoints < 1.f && o.unit->id != 1239) {
+            if (o.garrisonedInId >= 0) return false;
+            if ((o.unit->cls == 1 || isHuntPrey(*o.unit)) && o.unit->type == dat::UT_Creatable)
+                o.resourceDeathState = 2;
+            else if (o.unit->cls == 31 && !o.felled)
+                o.fellingPending = true;
+            else if (o.unit->type < dat::UT_Creatable && o.resourceAmount > 0.f)
+                o.resourceDeathState = 2;
+            else {
+                killObject(o,false);
+                return false;
+            }
+        }
         // 54ef3c runs on the actor's turn, before the contained-passenger branch.
         if (o.foodProducer.task && !o.underConstruction && !o.hidden && !o.resourceDeathState &&
             (o.hitPoints>0.f || o.foodProducer.state==Object::FoodProducer::Exhausted)) {
@@ -22608,12 +22693,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.underConstruction && !o.resourceDeathState && (!o.hidden || o.garrisonedInId>=0))
             updateShield(o,dt);
-        if (o.pendingTransportLoss) {
-            o.pendingTransportLoss=false;
-            o.hitPoints=0.f;
-            killObject(o,false,false);
-            return false;
-        }
         if (o.unit->id==1239 && o.hitPoints<1.f && !o.resourceDeathState) {
             // 55a869 detonates on the Explosive Droid's owner turn, regardless of the lethal hit's source.
             applyBlast(o,o.spawnId,o.x,o.y,nullptr,nullptr);

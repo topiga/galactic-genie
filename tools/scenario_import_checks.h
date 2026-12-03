@@ -25,6 +25,10 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     check(scenario.units[0].spawnId==0&&scenario.units[1].garrisonedInId==0&&scenario.triggers[0].effects[0].selectedUnitIds[0]==0&&scenario.triggers[1].conditions[0].fields[3]==0,
           "Import normalization leaves source scenario untouched");
     game.update(.2f,{});
+    check(!game.objectActive(2) && game.objectRegisteredForTesting(2) && game.matchResult()<0,
+          "Removed center waits for owner-list retirement before Destroy Object fires");
+    for (int i=0;i<5 && game.matchResult()<0;++i) game.update(0.f,{});
+    check(!game.objectRegisteredForTesting(1), "Removing a garrisoned building retires its passenger");
     check(game.currentInstruction()==assets.localizedString(9004)+" Enter: main menu.",
           "Imported scenario immediately shows the localized match result");
     check(!game.objectActive(2)&&game.matchResult()==1,
@@ -41,6 +45,7 @@ static void scenarioImportChecks(swgb::Assets &assets) {
           "A sparse scenario reuses an unreferenced editor ID for object zero");
     check(game.spawnObjectForTesting(1,83,1,5,5)==6,"A deleted-ID gap preserves the original first runtime ID");
     game.update(.2f,{});
+    for (int i=0;i<5 && game.matchResult()<0;++i) game.update(0.f,{});
     scenario.units.push_back(center);
     check(!game.initScenario(scenario,&error),"Ambiguous duplicate zero IDs are rejected");
     scenario.units.pop_back();scenario.units[1].spawnId=uint32_t(std::numeric_limits<int32_t>::max());
@@ -107,5 +112,52 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     check(game.initScenario(drop, &error), error.c_str());
     game.update(0, {}); game.update(0, {});
     check(game.unloadActiveForTesting(20), "Original X zero is a valid unload destination on the map edge");
-    std::puts("PASS: scenario ID0 registration, garrison and trigger references, source immutability and scripted unloading");
+    for (int type : {14,15}) {
+        drop.units.clear();
+        addPassengerOrHost(10,109,16,16);
+        addPassengerOrHost(11,83,16,16,10);
+        addPassengerOrHost(20,833,8,8);
+        addPassengerOrHost(21,1328,20,20);
+        addPassengerOrHost(22,826,24,24);
+        drop.triggers[0].effects[0] = {};
+        auto &death = drop.triggers[0].effects[0];
+        death.type=type;
+        death.selectedUnitIds={10,20,21,22};
+        check(game.initScenario(drop,&error),error.c_str());
+        const float livestockHealth=game.objectHitPoints(20);
+        check(game.objectResourceAmount(20)>0.f,"Livestock control has food");
+        for (int i=0;i<8;++i) game.update(.05f,{});
+        const auto stats=game.combatStats();
+        check(!stats.unitsKilled && !stats.attacksLanded,"Scripted deaths do not credit combat");
+        check(game.objectActive(22) && game.objectPlayer(22)==0 && game.objectHitPoints(22)==1.f,
+              "Both effects return the capture flag to Gaia with one HP");
+        if (type==14) {
+            check(game.objectActive(11) && game.garrisonContainerForTesting(11)<0,
+                  "Kill Object evacuates the command center on its owner's turn");
+            check(game.objectHitPoints(20)==livestockHealth && game.objectActive(21),
+                  "The creatable kill callback preserves stocked livestock and holocrons");
+            check(stats.activeRemains>0,"A killed command center leaves remains");
+        } else {
+            check(!game.objectRegisteredForTesting(10) && !game.objectRegisteredForTesting(11) &&
+                  !game.objectRegisteredForTesting(20) && !game.objectRegisteredForTesting(21),
+                  "Remove Object retires livestock, holocrons and the center with its crew");
+            check(!stats.activeRemains,"Removing the same objects bypasses corpses");
+        }
+    }
+    for (int type : {14,15}) {
+        drop.units.clear();
+        addPassengerOrHost(10,1239,17,17);
+        addPassengerOrHost(11,70,17,18.25f);
+        drop.units.back().player=1;
+        drop.triggers[0].effects[0].type=type;
+        drop.triggers[0].effects[0].selectedUnitIds={10};
+        check(game.initScenario(drop,&error),error.c_str());
+        game.setDiplomacyForTesting(2,1,3);
+        game.setDiplomacyForTesting(1,2,3);
+        const float before=game.objectHitPoints(11);
+        game.update(.05f,{});
+        check((game.objectHitPoints(11)<before)==(type==14),
+              "Only Kill Object lets the explosive droid run its death blast");
+    }
+    std::puts("PASS: scenario ID0 registration, garrison and trigger references, source immutability, scripted unloading, killing and removal");
 }
