@@ -63,5 +63,49 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         const auto angle=std::lround((std::atan2(screenY,screenX)-pi*.5)/(2*pi/25));
         check((angle%25+25)%25==face,"Scenario cliff renders the original packed face after truncating rotation");
     }
-    std::puts("PASS: scenario ID0 registration, garrison and trigger references, future IDs and source immutability");
+    swgb::Scenario drop = cliffs;
+    drop.units.clear();
+    auto addPassengerOrHost = [&](int id, int prototype, float x, float y, int host = -1) {
+        swgb::ScenarioUnit u;
+        u.spawnId = id; u.unitId = prototype; u.player = 2; u.state = 2;
+        u.x = x; u.y = y; u.garrisonedInId = host;
+        drop.units.push_back(u);
+    };
+    addPassengerOrHost(10, 109, 16, 16);
+    addPassengerOrHost(11, 83, 16, 16, 10);
+    addPassengerOrHost(12, 83, 16, 16, 10);
+    addPassengerOrHost(20, 1036, 8, 8);
+    addPassengerOrHost(21, 83, 8, 8, 20);
+    swgb::ScenarioEffect unload;
+    unload.type = 17;
+    unload.selectedUnitIds = {10, 20};
+    unload.fields.assign(16, -1);
+    unload.fields[7] = 2;
+    unload.fields[14] = 12; unload.fields[15] = 23;
+    swgb::ScenarioTrigger order;
+    order.enabled = true; order.effects = {unload};
+    drop.triggers = {order};
+    check(game.initScenario(drop, &error), error.c_str());
+    check(game.ejectGarrisonedUnitForTesting(10, 12) && game.ejectGarrisonedUnitForTesting(10, 11),
+          "Both control passengers have an exit");
+    const auto firstExit = game.objectPosition(12), secondExit = game.objectPosition(11);
+    check(firstExit != secondExit, "The first passenger occupies the preferred building exit");
+    check(game.initScenario(drop, &error), error.c_str());
+    game.update(0, {});
+    check(!game.garrisonedCount(10) && game.objectPosition(11) == secondExit &&
+          game.objectPosition(12) == firstExit, "Buildings eject the roster backwards on the trigger visit");
+    check(game.garrisonedCount(20) == 1 && !game.unloadActiveForTesting(20),
+          "A campaign transport keeps its passenger while tactical command 721 awaits dispatch");
+    game.update(0, {});
+    check(game.unloadActiveForTesting(20), "Dispatch starts the campaign transport's unload order");
+    for (int i = 0; i < 900 && game.garrisonedCount(20); ++i) game.update(.1f, {});
+    const auto landing = game.objectPosition(20);
+    check(!game.garrisonedCount(20) && game.objectActive(21) &&
+          std::hypot(landing[0]-23, landing[1]-20) < 1.f,
+          "The transport travels to the authored coordinates and releases its passenger");
+    drop.triggers[0].effects[0].fields[14] = 0;
+    check(game.initScenario(drop, &error), error.c_str());
+    game.update(0, {}); game.update(0, {});
+    check(game.unloadActiveForTesting(20), "Original X zero is a valid unload destination on the map edge");
+    std::puts("PASS: scenario ID0 registration, garrison and trigger references, source immutability and scripted unloading");
 }

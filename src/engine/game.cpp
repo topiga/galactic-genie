@@ -8059,7 +8059,7 @@ bool Game::issueUnloadOrder(Object &unit, float x, float y) {
     if (!unit.active || unit.hidden || !isTransport(unit) ||
         garrisonedCount(unit) == 0 ||
         !std::isfinite(x) || !std::isfinite(y) ||
-        x < 0 || y < 0 || x >= mapSize_ || y >= mapSize_)
+        x < 0 || y < 0 || x >= mapSize_ || y > mapSize_)
         return false;
     const auto &half = unit.unit->collisionSize;
     const bool atBerth = resourceEdgeDistance(x-unit.x,y-unit.y,half[1],half[0],0.f,0.f) <= .3f &&
@@ -17133,7 +17133,8 @@ void Game::applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> 
                 actor->attackMode=AttackMode::Aggressive;
                 issueAttack(*actor,*target,std::atan2(actor->y-target->y,actor->x-target->x),false,0,50);
             }
-        } else if(order.command==724)issueTacticalMove(*actor,order);
+        } else if(order.command==721)issueUnloadOrder(*actor,order.x,order.y);
+        else if(order.command==724)issueTacticalMove(*actor,order);
         else if(order.command==705)issueExplore(*actor,order.x,order.y,true);
     }
     if(orders.empty() || orders.front().command!=705)return;
@@ -18971,6 +18972,28 @@ void Game::executeEffect(const ScenarioEffect &effect) {
     case 30: {
         const int x = triggerField(effect.fields, 14), y = triggerField(effect.fields, 15);
         if (x >= 0 && y >= 0) lookAt((float)y, (float)mapSize_ - x);
+        break;
+    }
+    case 17: { // Unload
+        const int x = triggerField(effect.fields, 14), y = triggerField(effect.fields, 15);
+        if (x < 0 || y < 0 || x >= mapSize_ || y >= mapSize_) break;
+        for (Object *host : effectTargets(effect)) {
+            if (host->unit->type == dat::UT_Building) {
+                // 5f3804 ejects the tail first and stops on a blocked exit.
+                while (garrisonedCount(*host)) {
+                    Object &passenger = objects_[garrisonSlots(host->spawnId).back()];
+                    if (!ejectGarrisonedUnit(*host, passenger)) break;
+                }
+            } else if (host->unit->type == dat::UT_Creatable && garrisonedCount(*host)) {
+                TacticalCommandQueue::Order order{host->spawnId, host->player, float(y), float(mapSize_-x)};
+                order.command = 721;
+                order.target = int32_t(host->spawnId);
+                order.targetPlayer = uint8_t(host->player);
+                order.z = 0;
+                order.flagC = 100;
+                tacticalCommands_.enqueue(order);
+            }
+        }
         break;
     }
     case 18:
