@@ -1558,8 +1558,12 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     }
     for (Object &object : objects_) {
         configureGate(object);
-        if (object.unit->cls==28 && object.garrisonedInId>=0)
-            if (auto *host=findObject(uint32_t(object.garrisonedInId))) recordStoredHolocron(*host,1);
+        if (object.garrisonedInId>=0) {
+            if (auto *host=findObject(uint32_t(object.garrisonedInId))) {
+                adjustGarrisonVolley(*host,object,false);
+                if (object.unit->cls==28) recordStoredHolocron(*host,1);
+            }
+        }
     }
     for (const ScenarioTrigger &trigger : triggers_)
         for (const ScenarioEffect &effect : trigger.effects)
@@ -6228,10 +6232,10 @@ int Game::primaryAttackAmount(const Object &source) const {
     return current;
 }
 
-int Game::combatRowAmount(const Object &object, const dat::AttackOrArmor &row, int attribute) const {
-    const auto &rows=attribute==9?object.unit->attacks:object.unit->armours;
+static int adjustedCombatRow(const std::vector<dat::AttackOrArmor> &rows,const dat::AttackOrArmor &row,
+                             int attribute,const std::vector<dat::EffectCommand> &commands) {
     int16_t amount=row.amount;
-    for (const auto &command:objectUnitCommands(object)) {
+    for (const auto &command:commands) {
         if (command.c!=attribute) continue;
         const int packed=int(command.d), selector=(packed>>8)&255, value=packed&255;
         // Set addresses a table slot. Add and multiply change the first existing class match.
@@ -6244,6 +6248,10 @@ int Game::combatRowAmount(const Object &object, const dat::AttackOrArmor &row, i
         if (command.type==5) amount=truncateShort(double(amount)*value*double(.01f)+.5);
     }
     return amount;
+}
+
+int Game::combatRowAmount(const Object &object, const dat::AttackOrArmor &row, int attribute) const {
+    return adjustedCombatRow(attribute==9?object.unit->attacks:object.unit->armours,row,attribute,objectUnitCommands(object));
 }
 
 int Game::modifiedArmourAmount(const Object &target,int armourClass,bool &present) const {
@@ -7653,10 +7661,12 @@ void Game::applyUnitUpgrades(int player,const std::vector<int> &previousEffects)
         for(size_t index=0;index<effects.size();++index)
             for(const auto &command:assets_.dat().effects[size_t(effects[index])].commands) {
                 dat::Unit previousUpgrade;
+                float previousVolleyBase=0;
                 std::optional<UnitPrototype> convertedRamUpgrade;
                 int16_t recipientRamMaximum=0;
                 if(index>=previousEffects.size() && command.type==3 && prototypes.count(command.a)) {
                     previousUpgrade=prototypes.at(command.a).unit;
+                    previousVolleyBase=applyAttributeEffects(previousUpgrade.totalProjectiles,102,prototypes.at(command.a).commands);
                     if(prototypes.count(command.b)) {
                         convertedRamUpgrade=prototypes.at(command.b);
                         recipientRamMaximum=previousUpgrade.hitPoints;
@@ -7664,6 +7674,9 @@ void Game::applyUnitUpgrades(int player,const std::vector<int> &previousEffects)
                             if(prior.c==0)recipientRamMaximum=applyShortEffect(recipientRamMaximum,prior);
                     }
                 }
+                const bool refresh=index>=previousEffects.size() && !garrisonContents_.empty() &&
+                    (command.type==0 || command.type==2 || command.type==3 || command.type==4 || command.type==5);
+                if (refresh) refreshGarrisonVolleys(player,prototypes,true);
                 const auto changed=applyPrototypeCommand(player,command,prototypes);
                 if(index<previousEffects.size())continue;
                 for(Object &object:objects_) {
@@ -7679,12 +7692,26 @@ void Game::applyUnitUpgrades(int player,const std::vector<int> &previousEffects)
                         const float ratio=recipientRamMaximum!=0?float(double(object.hitPoints)/recipientRamMaximum):0;
                         object.hitPoints=float(double(ratio)*maximum);object.maxHitPoints=maximum;
                         refreshUpgradeGraphic(object,previousUpgrade,replacement->unit);
+                        if (object.occupiedVolley) {
+                            const double newBase=applyAttributeEffects(replacement->unit.totalProjectiles,102,replacement->commands);
+                            const double oldBase=modifiedUnitAttribute(object,102,object.unit->totalProjectiles);
+                            *object.occupiedVolley=float(newBase-oldBase+*object.occupiedVolley);
+                        }
                         object.privatePrototype=std::move(replacement);object.unit=&object.privatePrototype->unit;
-                        // shortcut: Native volley totals are derived from master plus occupants, not original mutable1b0.
                         continue;
                     }
                     if(!object.active || object.player!=player || !object.unit || object.privatePrototype ||
                        std::find(changed.begin(),changed.end(),object.unit->id)==changed.end())continue;
+                    if (object.occupiedVolley && command.type==3) {
+                        const auto &replacement=prototypes.at(object.unit->id);
+                        const double newBase=applyAttributeEffects(replacement.unit.totalProjectiles,102,replacement.commands);
+                        *object.occupiedVolley=float(newBase-previousVolleyBase+*object.occupiedVolley);
+                    }
+                    if (object.occupiedVolley && command.c==102) {
+                        if (command.type==0) object.occupiedVolley=command.d;
+                        if (command.type==4) *object.occupiedVolley+=command.d;
+                        if (command.type==5) *object.occupiedVolley*=command.d;
+                    }
                     if(command.type==3) {
                         const auto &prototype=prototypes.at(object.unit->id);
                         int16_t maximum=prototype.unit.hitPoints;
@@ -7707,6 +7734,7 @@ void Game::applyUnitUpgrades(int player,const std::vector<int> &previousEffects)
                         object.maxHitPoints=applyShortEffect(truncateShort(object.maxHitPoints),command);
                     }
                 }
+                if (refresh) refreshGarrisonVolleys(player,prototypes,false);
             }
     }
     ensureUnitPrototypes(player);
@@ -7724,6 +7752,14 @@ void Game::applyUnitUpgrades(int player,const std::vector<int> &previousEffects)
             if(!configureGate(object)) {
                 object.gate=false;object.gateClosedUnit=nullptr;object.gateOpenUnit=nullptr;object.gateEndUnit=nullptr;
             }
+        }
+    }
+    if (!appended) {
+        for (const auto &[id,slots]:garrisonContents_) {
+            auto *host=findObject(id);
+            if (!host || host->player!=player) continue;
+            host->occupiedVolley.reset();
+            for (size_t slot:slots) adjustGarrisonVolley(*host,objects_[slot],false);
         }
     }
     if(pathingChanged)rebuildAdjacency();
@@ -11362,6 +11398,7 @@ void Game::updateGarrisoning(int player,float dt) {
         unit.garrisonedInId =
             (int32_t)building->spawnId;
         garrisonContents_[building->spawnId].push_back(size_t(&unit-objects_.data()));
+        adjustGarrisonVolley(*building,unit,false);
         if (unit.unit->cls==28) recordStoredHolocron(*building,1);
         setTaskReference(unit.garrisonTargetId, 0);
         unit.moveGoalActive = false;
@@ -11434,6 +11471,10 @@ void Game::detachFromGarrison(Object &passenger) {
         auto slot=std::find(slots.begin(),slots.end(),size_t(&passenger-objects_.data()));
         // 4afba0 moves the last passenger into the slot that was released.
         if (slot!=slots.end()) { *slot=slots.back(); slots.pop_back(); }
+        if (auto *container=findObject(uint32_t(passenger.garrisonedInId))) {
+            if (slots.empty()) container->occupiedVolley.reset();
+            else adjustGarrisonVolley(*container,passenger,true);
+        }
         if (slots.empty()) garrisonContents_.erase(host);
     }
     if (passenger.unit->cls==28)
@@ -15473,40 +15514,56 @@ float Game::groundShotHeight(float x,float y) const {
     return tileElevation_[size_t(mapSize_-1-int(originalX))*mapSize_+int(x)];
 }
 
-// FUN_0055e8a0: how much a unit adds to a building's volley. Troopers,
-// grenadiers, Jedi and workers count 2.5; other ranged units their pierce
-// damage per second; melee units nothing.
-float Game::garrisonFirePower(const dat::Unit &unit) const {
-    if (unit.cls == 54) return 0;
-    const int cls = unit.cls;
-    const bool infantry = cls == 49 || cls == 50 || cls == 55 || cls == 56 || cls == 58;
-    if (infantry) return 2.5f;
-    if (unit.reloadTime <= 0 || unit.maxRange <= 1.0f) return 0.0f;
-    float damage = 0;
-    const dat::Unit *secondary =
-        unit.secondaryProjectileUnit >= 0 ? findUnit(0, unit.secondaryProjectileUnit) : nullptr;
-    if (secondary) {
-        for (const dat::AttackOrArmor &attack : secondary->attacks)
-            if (attack.cls == 3) damage += attack.amount;
-    } else {
-        for (const dat::AttackOrArmor &attack : unit.attacks)
-            if (attack.cls == 3 || attack.cls == 4) damage += attack.amount;
-    }
-    return damage / unit.reloadTime;
+double Game::garrisonFirePower(const Object &object,const std::map<int,UnitPrototype> &masters,bool requireReload) const {
+    const auto found=masters.find(object.unit->id);
+    const UnitPrototype *prototype=found==masters.end()?nullptr:&found->second;
+    if (object.privatePrototype && object.unit==&object.privatePrototype->unit) prototype=object.privatePrototype.get();
+    if (object.privateJobPrototype && object.unit==&object.privateJobPrototype->unit) prototype=object.privateJobPrototype.get();
+    const auto &unit=prototype?prototype->unit:*object.unit;
+    const auto &commands=prototype?prototype->commands:objectUnitCommands(object);
+    const float reload=applyAttributeEffects(unit.reloadTime,10,commands);
+    if (requireReload && reload<=0) return 0.; // 55ed60/55ede0 gate the host before inspecting its power.
+    // The three class switches at 55e8d3, 55e904 and 55e970 share this fixed-power return.
+    if (unit.cls==49 || unit.cls==50 || unit.cls==55 || unit.cls==56 || unit.cls==58) return 2.5;
+    if (reload<=0 || applyAttributeEffects(unit.maxRange,12,commands)<=1.f) return 0.;
+    const auto secondary=masters.find(unit.secondaryProjectileUnit);
+    const auto &rows=secondary==masters.end()?unit.attacks:secondary->second.unit.attacks;
+    const auto &weaponCommands=secondary==masters.end()?commands:secondary->second.commands;
+    double damage=0;
+    for (const auto &row:rows)
+        if (row.cls==3 || (secondary==masters.end() && row.cls==4))
+            damage+=adjustedCombatRow(rows,row,9,weaponCommands);
+    return damage/reload;
 }
 
-// Instance totalProjectiles (+0x1b0): the master's base plus each garrisoned
-// type-70 unit's power relative to the building's own (0x55ec20).
+// 55ec20 / 55ecc0 round the instance total after each boarding or exit.
+void Game::adjustGarrisonVolley(Object &host,const Object &passenger,bool remove,
+                               const std::map<int,UnitPrototype> *ownerMasters) {
+    if (passenger.unit->type!=dat::UT_Creatable) return;
+    if (!host.occupiedVolley) host.occupiedVolley=modifiedUnitAttribute(host,102,host.unit->totalProjectiles);
+    auto mastersFor=[&](int player) -> const std::map<int,UnitPrototype> & {
+        if (ownerMasters && player==host.player) return *ownerMasters;
+        ensureUnitPrototypes(player);
+        return unitPrototypes_.at(size_t(player));
+    };
+    const float own=float(garrisonFirePower(host,mastersFor(host.player),ownerMasters!=nullptr));
+    if (own<=0.f) return;
+    const double ratio=garrisonFirePower(passenger,mastersFor(passenger.player))/own;
+    *host.occupiedVolley=float(remove ? *host.occupiedVolley-ratio : *host.occupiedVolley+ratio);
+}
+
+// The player removes and restores its own hosts' contributions around each master edit.
+void Game::refreshGarrisonVolleys(int player,const std::map<int,UnitPrototype> &masters,bool remove) {
+    for (const auto &[id,slots]:garrisonContents_) {
+        auto *host=findObject(id);
+        if (!host || host->player!=player || !host->occupiedVolley || host->updateList!=0) continue;
+        for (size_t slot:slots) adjustGarrisonVolley(*host,objects_[slot],remove,&masters);
+    }
+}
+
 float Game::buildingProjectileTotal(const Object &building) const {
-    float total = building.unit->totalProjectiles;
-    if (!building.unit->garrisonCapacity) return total;
-    const float own = garrisonFirePower(*building.unit);
-    if (own <= 0) return total;
-    for (const Object &unit : objects_)
-        if (unit.active && unit.garrisonedInId == (int)building.spawnId &&
-            unit.unit->type == dat::UT_Creatable)
-            total += garrisonFirePower(*unit.unit) / own;
-    return total;
+    if (building.occupiedVolley) return *building.occupiedVolley;
+    return modifiedUnitAttribute(building,102,building.unit->totalProjectiles);
 }
 
 int Game::garrisonVolleySize(const Object &building) const {

@@ -1,7 +1,102 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void mixedGarrisonFireChecks(swgb::Assets &assets) {
+    const auto initialize=[](swgb::Game &game,int civ) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;scene.playerSlotCount=2;
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];slot.active=slot.human=true;
+            scene.civilizations[i]=slot.civilization=i==0?civ:1;
+            slot.diplomacy.fill(0);
+        }
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+    };
+    const auto board=[](swgb::Game &game,uint32_t center,const std::vector<uint32_t> &crew) {
+        for (auto id:crew) {
+            check(game.garrisonForTesting(id,center),"A member of the mixed crew can board");
+            for (int i=0;i<200 && game.garrisonContainerForTesting(id)<0;++i) game.update(.075f,{});
+            check(game.garrisonContainerForTesting(id)==int(center),"The crew member entered the Command Center");
+        }
+    };
+    constexpr int troops[]{448,452,460,454,315,462,1556,1560};
+    for (int civ=1;civ<=8;++civ) for (int upgrades=0;upgrades<4;++upgrades) for (bool inside:{false,true}) {
+        swgb::Game game(assets);
+        initialize(game,civ);
+        const auto center=game.spawnObjectForTesting(civ,109,1,16,16);
+        const auto victim=game.spawnObjectForTesting(1,109,2,23,16);
+        const auto worker=game.spawnObjectForTesting(civ,83,1,17,16);
+        std::vector<uint32_t> crew{worker};
+        for(int i=0;i<3;++i) crew.push_back(game.spawnObjectForTesting(civ,troops[civ-1],1,17,16));
+        const auto research=[&] {
+            if (upgrades&1) check(game.researchTechnologyForTesting(1,66),"Research Primary Focusing Coils");
+            if (upgrades&2) check(game.researchTechnologyForTesting(1,63),"Research Elevation Tracking");
+        };
+        if (!inside) research();
+        board(game,center,crew);
+        if (inside) research();
+        const int slots[]{6,7,5,6};
+        check(game.garrisonVolleyForTesting(center)==slots[upgrades],"The mixed Command Center gets its original number of firing slots");
+        game.setAttackModeForTesting(center,3);
+        game.setAttackModeForTesting(victim,3);
+        game.setDiplomacyForTesting(1,2,3);
+        game.setDiplomacyForTesting(2,1,3);
+        const auto before=game.projectilesLaunchedForTesting();
+        game.setAmbientRandomForTesting(6000);
+        int bursts=0;
+        while (game.releaseBuildingVolleyForTesting(center,victim)) check(++bursts<12,"Command Center finishes one volley");
+        check(game.projectilesLaunchedForTesting()-before==size_t(slots[upgrades]-1),
+              "The reserved slot leaves only the stock number of secondary bolts");
+        const auto victimHp=game.objectHitPoints(victim);
+        for (int i=0;i<200 && game.projectileCountForTesting();++i) game.update(.025f,{});
+        const float damage=victimHp-game.objectHitPoints(victim);
+        check(damage==5*(slots[upgrades]-1),
+              "Every bolt that hits the enemy Command Center deals five damage");
+        for (size_t j=2;j<crew.size();++j) {
+            check(game.ejectGarrisonedUnitForTesting(center,crew[j]),"Unload two troopers");
+            game.setAttackModeForTesting(crew[j],3);
+        }
+        check(game.garrisonVolleyForTesting(center)==3,"One worker plus one trooper retains two usable bolt slots");
+        const auto exposed=game.spawnObjectForTesting(1,83,2,10,16);
+        game.setAttackModeForTesting(exposed,3);
+        const float initial=game.objectHitPoints(exposed);
+        for (int attempt=0;attempt<8 && game.objectHitPoints(exposed)==initial;++attempt) {
+            int releases=0;
+            while (game.releaseBuildingVolleyForTesting(center,exposed)) check(++releases<12,"Finish firing at the worker");
+            for (int i=0;i<200 && game.projectileCountForTesting();++i) game.update(.025f,{});
+        }
+        const float lost=initial-game.objectHitPoints(exposed);
+        const int hit=(upgrades&2)?6:5;
+        check(lost==hit || lost==2*hit,"A stock garrison bolt uses its owner's researched attack against the worker");
+    }
+
+    // 5d4a10 refreshes only the research owner's primary objects. A guest's
+    // upgrade changes the amount subtracted on exit from a foreign center.
+    for (bool inside:{false,true}) {
+        swgb::Game game(assets);
+        initialize(game,1);
+        const auto center=game.spawnObjectForTesting(1,109,1,16,16);
+        std::vector<uint32_t> crew{game.spawnObjectForTesting(1,83,1,17,16)};
+        for (int i=0;i<3;++i) crew.push_back(game.spawnObjectForTesting(1,448,2,17,16));
+        if (!inside) check(game.researchTechnologyForTesting(2,66),"Upgrade the guest troopers before boarding");
+        board(game,center,crew);
+        if (inside) check(game.researchTechnologyForTesting(2,66),"Upgrade the guest troopers while inside");
+        const int slotsBefore[]{7,5,3,2,1},slotsInside[]{6,4,3,1,1};
+        const auto &slots=inside?slotsInside:slotsBefore;
+        for (size_t i=0;i<crew.size();++i) {
+            check(game.garrisonVolleyForTesting(center)==slots[i],"A foreign center retains its stored garrison firepower");
+            check(game.ejectGarrisonedUnitForTesting(center,crew[crew.size()-1-i]),"Eject one allied crew member");
+        }
+        check(game.garrisonVolleyForTesting(center)==slots[4],"The empty Command Center restores its base firepower");
+        board(game,center,crew);
+        check(game.garrisonVolleyForTesting(center)==7,"Reboarding counts the guest's finished weapon research");
+    }
+    std::puts("PASS mixed and allied Command Center garrison firepower");
+}
+
 static void combatModifierChecks(swgb::Assets &assets) {
+    mixedGarrisonFireChecks(assets);
     {
         swgb::Game duel(assets);std::string setupError;
         check(duel.init(0x5A17,64,&setupError,6,1),setupError.c_str());

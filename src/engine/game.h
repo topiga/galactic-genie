@@ -262,11 +262,14 @@ public:
         const Object *b = findObject(buildingId);
         return b ? garrisonVolleySize(*b) : 0;
     }
-    void releaseBuildingVolleyForTesting(uint32_t sourceId, uint32_t targetId) {
+    bool releaseBuildingVolleyForTesting(uint32_t sourceId, uint32_t targetId) {
         auto *source = findObject(sourceId);
         auto *target = findObject(targetId);
-        if (source && target) releaseVolley(*source,target,target->x,target->y);
+        if (!source || !target) return false;
+        releaseVolley(*source,target,target->x,target->y);
+        const bool pending=source->volleyFired>0;
         flushCombatBirths();
+        return pending;
     }
     size_t projectilesLaunchedForTesting() const { return projectilesLaunched_; }
     // Mean distance of marching members from their moving slots (-1 if no
@@ -1338,6 +1341,7 @@ private:
         bool pendingMovementFailure=false;
         enum class VolleyExit { None, AttackFailed, RetryMove };
         VolleyExit volleyExit = VolleyExit::None;
+        std::optional<float> occupiedVolley; // Original instance +1b0 while occupied.
         int volleyFired = 0;
         float volleyTimer = 0;
         uint32_t volleyTargetId = 0;
@@ -1803,7 +1807,10 @@ private:
                                  const dat::Tech *technology) const;
     void unmetVisibleRequirements(int player, int technologyId, std::vector<int> &out,
                                   int depth = 0) const;
-    float garrisonFirePower(const dat::Unit &unit) const;
+    double garrisonFirePower(const Object &object,const std::map<int,UnitPrototype> &masters,bool requireReload=false) const;
+    void adjustGarrisonVolley(Object &host,const Object &passenger,bool remove,
+                              const std::map<int,UnitPrototype> *ownerMasters=nullptr);
+    void refreshGarrisonVolleys(int player,const std::map<int,UnitPrototype> &masters,bool remove);
     float buildingProjectileTotal(const Object &building) const;
     int garrisonVolleySize(const Object &building) const;
     void releaseVolley(Object &source,const Object *target,float x,float y);
