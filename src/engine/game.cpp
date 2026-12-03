@@ -14260,6 +14260,7 @@ float Game::garrisonFirePower(const dat::Unit &unit) const {
 // type-70 unit's power relative to the building's own (0x55ec20).
 float Game::buildingProjectileTotal(const Object &building) const {
     float total = building.unit->totalProjectiles;
+    if (!building.unit->garrisonCapacity) return total;
     const float own = garrisonFirePower(*building.unit);
     if (own <= 0) return total;
     for (const Object &unit : objects_)
@@ -14915,33 +14916,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         if (attackReleaseReady(source,dt)) {
             const float damage = attackDamage(source, *target);
-            if (buildingVolley) {
+            if (buildingVolley || (source.unit->type>=dat::UT_Creatable && source.unit->projectileUnitId>=0)) {
                 releaseVolley(source,target,target->x,target->y);
-            } else if (source.unit->projectileUnitId >= 0) {
-                queueAttackMarker(source,*target);
+            } else if (source.unit->projectileUnitId>=0) {
                 launchProjectile(source,target,target->x,target->y);
-                const int projectileCount =
-                    source.unit->type ==
-                            dat::UT_Building
-                        ? 1
-                        : std::max(
-                              1,
-                              source.unit
-                                          ->maxTotalProjectiles >
-                                      0
-                                  ? std::min(
-                                        (int)source.unit
-                                            ->maxTotalProjectiles,
-                                        (int)std::lround(
-                                            source.unit
-                                                ->totalProjectiles))
-                                  : (int)std::lround(
-                                        source.unit
-                                            ->totalProjectiles));
-                for (int bolt = 1;
-                     bolt < projectileCount;
-                     bolt++)
-                    launchVolleyBolt(source,target,target->x,target->y);
             } else {
                 const int soundId = graphicSound(source.unit->attackGraphic);
                 playWorldUnitSound(source, soundId);

@@ -26,6 +26,17 @@ static void combatModifierChecks(swgb::Assets &assets) {
         for (int tick=0;tick<150 && duel.objectHitPoints(worker)==hp;++tick)
             duel.update(.075f,{});
         check(duel.objectHitPoints(worker)<hp,"An artillery ground impact reaches a friendly worker in its footprint");
+        scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+        check(duel.initScenario(scene,&error),error.c_str());
+        const auto battery=duel.spawnObjectForTesting(1,192,1,3.5f,9.5f);
+        const auto enemy=duel.spawnObjectForTesting(1,83,2,11.5f,9.5f);
+        duel.spawnObjectForTesting(1,83,1,12.f,9.5f);
+        duel.setAttackModeForTesting(enemy,3);
+        check(duel.issueAttackForTesting(battery,enemy),"Heavy artillery accepts the unit target");
+        for (int tick=0;tick<150 && !duel.projectilesLaunchedForTesting();++tick)
+            duel.update(.075f,{});
+        check(duel.projectileCountForTesting()==2 && duel.projectileUnitForTesting(0)==369 &&
+              duel.projectileUnitForTesting(1)==656,"A mobile object-targeted volley publishes the same original bolt order");
     }
 
     {
