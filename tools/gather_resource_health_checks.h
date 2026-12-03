@@ -82,6 +82,54 @@ static void herdHitChecks(swgb::Assets &assets) {
         }
 }
 
+static void neutralLivestockHitChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (const int master : {594,833}) for (const int owner : {0,2}) for (const bool human : {false,true}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=5;
+        scene.playerSlotCount=2;
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=true;
+            slot.human=i ? !human : human;
+            scene.civilizations[i]=slot.civilization=1;
+            slot.diplomacy.fill(3);
+            slot.diplomacy[i+1]=0;
+        }
+        const auto place=[&](uint32_t id,int unitId,int player,float x,float y) {
+            ScenarioUnit unit;
+            unit.x=40-y;
+            unit.y=x;
+            unit.spawnId=id;
+            unit.unitId=unitId;
+            unit.player=player;
+            unit.state=2;
+            scene.units.push_back(unit);
+        };
+        place(1,master,owner,20,20);
+        place(2,master,owner,20,24);
+        place(3,1034,1,17.1f,20);
+        if (owner) place(4,83,2,21,21);
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setAttackModeForTesting(3,3);
+        check(game.issueAttackForTesting(3,1),"Order a stock probe droid to shoot one livestock animal");
+        for (int step=0;step<100 && game.objectHitPoints(1)==7;++step) game.update(.025f,{});
+        for (int step=0;step<12;++step) game.update(.025f,{});
+        check(game.projectilesLaunchedForTesting()==1 && game.objectHitPoints(1)==4 &&
+              game.objectPlayer(1)==owner,"The probe bolt wounds the animal without changing ownership");
+        const auto goal=game.pointMovementDestinationForTesting(1);
+        check(owner ? game.objectPosition(1)==std::array<float,2>{20,20} :
+              std::abs(goal[0]-21.4f)<.001f && std::abs(goal[1]-20.f)<.001f && game.objectPosition(1)[0]>20,
+              "A wounded neutral animal flees 1.4 tiles from the shot while owned livestock stays");
+        check(game.objectPlayer(2)==owner && game.objectHitPoints(2)==7 &&
+              game.objectPosition(2)==std::array<float,2>{20,24},"The neighboring livestock animal stays in place");
+    }
+}
+
 static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;
@@ -2416,6 +2464,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
 
 static void gatherResourceHealthChecks(swgb::Assets &assets) {
     herdHitChecks(assets);
+    neutralLivestockHitChecks(assets);
     gatherLivestockWaitChecks(assets);
     auto &node=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(102);
     struct Restore {

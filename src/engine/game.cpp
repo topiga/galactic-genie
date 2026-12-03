@@ -15058,7 +15058,15 @@ bool Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
     auto &attackers = animal.huntingAttackers;
     if (std::find(attackers.begin(), attackers.end(), attackerId) == attackers.end())
         attackers.push_back(attackerId);
-    if (animal.unit->cls==4) {
+    const bool livestock = animal.unit->cls == 1;
+    if (livestock) {
+        if (animal.player) return false;
+        // Generic event 500 performs one 419ee0 lookup before the idle fallback.
+        legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+        if (animal.state != State::Idle || animal.attackTargetId || animal.moveGoalActive ||
+            animal.pointMovement.present || animal.tacticalMovement.present) return false;
+    }
+    if (livestock || animal.unit->cls == 4) {
         // 41dac0 applies the stance gate only to owned animals.
         if (animal.player && (animal.attackMode == AttackMode::StandGround ||
                               animal.attackMode == AttackMode::Passive)) return false;
@@ -15090,7 +15098,10 @@ bool Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
 }
 
 void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat) {
-    if (!conversionThreat && (object.unit->cls==60 || (object.unit->cls==4 && object.unit->speed>0.f))) {
+    const bool neutralLivestock = object.unit->cls == 1 && !object.player &&
+        attacker && attacker->player > 0;
+    if (!conversionThreat && (neutralLivestock || object.unit->cls == 60 ||
+                              (object.unit->cls == 4 && object.unit->speed > 0.f))) {
         if (attacker) {
             object.pendingHuntHits.push_back(attacker->spawnId);
             wakeObject(object);
