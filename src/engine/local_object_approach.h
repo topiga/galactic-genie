@@ -184,7 +184,9 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     }
     if (openGoal || buriedApproach) {
         // A hull vertex can reach an open point or the requested object before the stored entry point.
-        const auto *reachableTarget=openGoal && (pointTarget || coversGoal(targetBounds)) ? &exteriorTarget : nullptr;
+        const bool substituteObstacle=buriedApproach && pointTarget && exteriorTarget.bounds!=target.bounds;
+        const auto *reachableTarget=(openGoal && (pointTarget || coversGoal(targetBounds))) || substituteObstacle
+            ? &exteriorTarget : nullptr;
         // A blocked regional waypoint still belongs to the tracked object's movement child.
         const bool blockedObjectWaypoint=buriedApproach && !pointTarget;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},blockedObjectWaypoint ? &target : reachableTarget,

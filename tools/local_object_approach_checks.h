@@ -613,15 +613,28 @@ static void localObjectApproachChecks() {
               "Reaching a nearby actor completes an explicit object order and leaves a point order partial");
     }
     {
-        const LocalPathPoint start{42.5246429f,31.8497677f},goal{40.5246429f,28.8497677f};
-        const LocalPathRect target{goal[0],goal[1],goal[0],goal[1]};
+        const LocalPathPoint start{31.8563938f,78.4947357f},goal{30.5f,82.5f};
+        const std::vector<LocalPathRect> crowd{actor(30.5181427f,82.8853989f,.5f),
+                                              actor(31.6082783f,84.5318527f,.5f)};
+        const auto route=localObjectApproachPath(start,goal,{26,74,37,88},.5f,crowd,
+            {goal[0],goal[1],goal[0],goal[1]},.5f);
+        check(route.partial && !route.exhausted &&
+              route.path==std::vector<LocalPathPoint>{{31.5181427f,81.8853989f}},
+              "A point inside a blocking animal stops at the first corner in range of its footprint");
+    }
+    {
+        const LocalPathPoint start{42.5246544f,31.8497734f},goal{40.5246544f,28.8497734f};
         const LocalPathRect terrain{40,26,42,28};
-        const std::vector<LocalPathRect> faces{terrain,{40.247261f,28.4825268f,41.247261f,29.4825268f},
-                                               {39.0334473f,29.5913277f,40.0334473f,30.5913277f}};
-        const auto route=localObjectApproachPath(start,goal,{38.5f,26.5f,44.5f,33.5f},.5f,
-                                                faces,target,.5f,{terrain});
-        check(route.partial && !route.exhausted && route.path.size()==4 &&
-              route.path.back()==LocalPathPoint{goal[0]-1.f,goal[1]},
+        const std::vector<LocalPathRect> expanded{{39.5f,25.5f,42.5f,28.5f},
+            {39.7471733f,27.9823589f,41.7471733f,29.9823589f},
+            {38.5333138f,29.0911674f,40.5333138f,31.0911674f},
+            {41.7000008f,29.7000008f,43.2999992f,31.2999992f}};
+        auto faces=expanded;
+        for (auto &box:faces) box={box[0]+.5f,box[1]+.5f,box[2]-.5f,box[3]-.5f};
+        const auto route=localObjectApproachPath(start,goal,{36.5f,24.5f,46.5f,34.5f},.5f,
+            faces,{goal[0],goal[1],goal[0],goal[1]},.5f,{terrain},LocalApproachStart::Any,expanded);
+        check(route.partial && !route.exhausted && route.path==std::vector<LocalPathPoint>{
+              {38.5333138f,31.0911674f},{38.5333138f,29.0911674f},{39.5246544f,28.8497734f}},
               "Clipping the blocked last segment of a wildlife route preserves its partial result");
     }
     const auto blocked = localObjectApproachPath({5,5}, {6,6}, {0,0,10,10}, .2f,
