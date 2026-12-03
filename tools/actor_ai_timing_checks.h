@@ -99,26 +99,29 @@ static void stationaryPredatorAcquisitionChecks(swgb::Assets &assets) {
     scene.civilizations.fill(1);
     scene.players[0].active=scene.players[0].human=true;
     scene.players[0].civilization=1;
-    swgb::ScenarioUnit sarlacc;
-    sarlacc.x=sarlacc.y=12.f;sarlacc.unitId=1465;sarlacc.spawnId=2;sarlacc.state=2;
-    auto trooper=sarlacc;
+    swgb::ScenarioUnit hazard;
+    hazard.x=hazard.y=12.f;hazard.unitId=1465;hazard.spawnId=2;hazard.state=2;
+    auto trooper=hazard;
     trooper.x=13.f;trooper.unitId=307;trooper.spawnId=3;trooper.player=1;
     auto worker=trooper;
     worker.unitId=83;worker.spawnId=1;
     struct Fixture {int difficulty;float workerX;uint32_t expected;};
-    for (const Fixture test: {Fixture{0,13.85f,1},{4,13.85f,1},{4,15.25f,0},{4,0.f,3}}) {
-        scene.units={sarlacc,trooper};
+    for (int id:{1465,696}) for (int civ=1;civ<=8;++civ) for (const Fixture test: {Fixture{0,13.85f,1},{4,13.85f,1},{4,15.25f,0},{4,0.f,3}}) {
+        hazard.unitId=id;
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        scene.units={hazard,trooper};
         worker.x=test.workerX;
         if (worker.x>0.f) scene.units.push_back(worker);
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scene,&error,test.difficulty),error.c_str());
+        if (id==696) check(!game.canAttackTargetForTesting(3,2),"Troopers cannot target a destructive Lava Bubble");
         const auto start=game.objectPosition(2);
         for (int tick=0;tick<6 && !game.attackTargetForTesting(2);++tick) game.update(.075f,{});
         check(game.attackTargetForTesting(2)==test.expected &&
               game.objectPosition(2)==start,
-              "The stationary Sarlacc scans for workers first and applies original difficulty range");
+              "The stationary predator scans for workers first and applies original difficulty range");
         check(game.idleClockForTesting(2)[1]==0,
-              "Stationary Sarlacc scans do not install a mobile predator timer");
+              "Stationary predator scans do not install a mobile predator timer");
     }
 }
 
