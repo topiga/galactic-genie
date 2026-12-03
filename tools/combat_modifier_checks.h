@@ -16,6 +16,30 @@ static void combatModifierChecks(swgb::Assets &assets) {
         check(duel.initScenario(scene,&error),error.c_str());
         auto engagement=scene;
         engagement.players[0].diplomacy[2]=engagement.players[1].diplomacy[1]=3;
+        for (int civ = 1; civ <= 8; ++civ) {
+            auto scene = engagement;
+            scene.civilizations[0] = scene.players[0].civilization = civ;
+            check(duel.initScenario(scene, &error), error.c_str());
+            const auto &units = assets.dat().civs.at(civ).units;
+            const auto padawan = std::find_if(units.begin(), units.end(), [civ](const auto &unit) {
+                return unit.exists && unit.civilization == civ && unit.name2 == "UNIT-JEDI2" && unit.cls == 50;
+            });
+            check(padawan != units.end(), "Civilization has a melee Force user");
+            const auto fighter = duel.spawnObjectForTesting(civ, padawan->id, 1, 10.f, 12.f);
+            const auto target = duel.spawnObjectForTesting(1, 70, 2, 11.f, 12.f);
+            check(duel.issueAttackForTesting(fighter, target), "Order a melee attack on a prefab");
+            const auto *graphic = assets.dat().graphic(padawan->attackGraphic);
+            check(graphic && graphic->frameCount >= 4, "Melee fixture has an attack animation");
+            const float hp = duel.objectHitPoints(target);
+            const float midpoint = (graphic->frameCount / 2) * graphic->frameDuration;
+            int ticks = 0;
+            while (ticks * .05f < midpoint + .15f && duel.objectHitPoints(target) == hp) {
+                duel.update(.05f, {});
+                ++ticks;
+            }
+            check(duel.objectHitPoints(target) < hp && ticks * .05f >= midpoint,
+                  "A melee Force user deals the first hit when the attack sprite reaches its midpoint");
+        }
         {
             check(duel.initScenario(engagement, &error), error.c_str());
             const auto worker = duel.spawnObjectForTesting(1, 83, 2, 12.f, 12.f);
@@ -154,9 +178,9 @@ static void combatModifierChecks(swgb::Assets &assets) {
                 check(duel.issueAttackForTesting(attacker,target),"The unit accepts the diagonal target");
                 const float before=duel.objectHitPoints(target);
                 duel.update(.075f,{});
-                const bool fired=melee ? duel.objectHitPoints(target)<before :
-                                         duel.attackShotPendingForTesting(attacker);
-                check(fired==(offset<0.f),"The first attack uses the weapon range between both rectangular bodies");
+                check(duel.objectHitPoints(target)==before &&
+                      duel.attackShotPendingForTesting(attacker)==(offset<0.f),
+                      "The attack starts its animation only within weapon range between both rectangular bodies");
             }
         }
         check(duel.initScenario(scene,&error),error.c_str());

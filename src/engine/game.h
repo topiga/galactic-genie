@@ -1954,6 +1954,7 @@ private:
     void updateAttack(Object &source, float dt, std::optional<bool> scheduledScan);
     void updateAttackGround(
         Object &source, float dt);
+    void beginAttackCycle(Object &source);
     bool attackReleaseReady(
         Object &source, float dt);
     bool attackAnimationPlaying(

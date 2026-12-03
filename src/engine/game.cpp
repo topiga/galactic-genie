@@ -15189,46 +15189,32 @@ void Game::updateRemains(float dt) {
         remains_.end());
 }
 
-bool Game::attackReleaseReady(
-    Object &source, float dt) {
-    const bool standingVolley=usesStandingVolleySprite(*source.unit);
-    if (source.attackCooldown>0.f && (!standingVolley || !source.attackShotPending)) return false;
-    const auto reload=[&] {
-        source.attackCooldown=std::max(0.1f,modifiedUnitAttribute(source,10,source.unit->reloadTime));
-    };
+void Game::beginAttackCycle(Object &source) {
+    source.attackShotPending = true;
+    source.attackCooldown = modifiedUnitAttribute(source, 10, source.unit->reloadTime);
+    if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.f;
+}
+
+bool Game::attackReleaseReady(Object &source, float dt) {
     if (!source.attackShotPending) {
-        source.attackShotPending = true;
-        // 4018a4 starts the reload timer before the standing sprite reaches its release frame.
-        if (standingVolley) reload();
-        else source.animTime = 0.0f;
+        if (source.attackCooldown > 0.f) return false;
+        beginAttackCycle(source);
     }
-    // 402167 uses half of the standing sprite's frames when the weapon has no attack sprite.
-    // 4242c0 accepts either a crossing of that frame or the start of the next cycle.
-    if (standingVolley && source.unit->id!=1239) {
-        const auto *graphic=assets_.dat().graphic(source.unit->standingGraphic[0]);
-        if (graphic && graphic->frameCount>1 && graphic->frameDuration>0) {
-            const int count=graphic->frameCount;
-            const int previous=int(std::max(0.f,source.animTime-dt)/graphic->frameDuration);
-            const int current=int(source.animTime/graphic->frameDuration);
-            if (previous/count==current/count &&
-                (previous%count>=count/2 || current%count<count/2)) return false;
+
+    // 40214f chooses the current sprite's midpoint for melee and the action's frame delay for projectiles.
+    const auto *graphic = assets_.dat().graphic(objectGraphic(source, *source.unit));
+    if (graphic && graphic->frameCount > 0 && graphic->frameDuration > 0.f) {
+        const int projectile = int(modifiedUnitAttribute(source, 16, source.unit->projectileUnitId));
+        const int frame = projectile < 0 ? (source.unit->id == 1239 ? 0 : graphic->frameCount / 2)
+                                         : source.unit->frameDelay;
+        if (frame > 0) {
+            const int count = graphic->frameCount;
+            const int previous = int(std::max(0.f, source.animTime - dt) / graphic->frameDuration);
+            const int current = int(source.animTime / graphic->frameDuration);
+            if (previous / count == current / count &&
+                (previous % count >= frame || current % count < frame)) return false;
         }
     }
-    float releaseTime = 0.0f;
-    if (source.unit->frameDelay > 0) {
-        const dat::Graphic *attackGraphic =
-            assets_.dat().graphic(
-                source.unit->attackGraphic);
-        if (attackGraphic &&
-            attackGraphic->frameDuration > 0)
-            releaseTime =
-                source.unit->frameDelay *
-                attackGraphic->frameDuration;
-    }
-    if (source.animTime + 0.0001f <
-        releaseTime)
-        return false;
-    if (!standingVolley) reload();
     source.attackShotPending = false;
     return true;
 }
@@ -15470,10 +15456,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 : State::Idle;
         if (completedPursuit) {
             // Original entry6 may enter7 now, but entry7 cannot deliver a hit.
-            if (source.attackCooldown <= 0) {
-                source.attackShotPending=true;
-                source.animTime=0.f;
-            }
+            if (source.attackCooldown <= 0) beginAttackCycle(source);
             return;
         }
         if (attackReleaseReady(source,dt)) {
