@@ -100,12 +100,13 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
         const auto foundations=game.underConstructionObjectIds();
         completed=std::find(foundations.begin(),foundations.end(),farm)==foundations.end();
     }
-    check(completed && game.objectResourceAmount(farm)>0,"A builder reaches and completes the scored farm site");
+    const auto remainingFood=[&] { return game.objectResourceAmount(farm)+game.foodReserveForTesting(farm); };
+    check(completed && remainingFood()>0,"A builder reaches and completes the scored farm site");
     const auto cc=game.objectPosition(game.commandCenterId(1));
     const auto farmer=game.spawnObjectForTesting(1,83,1,cc[0]+3,cc[1]);
     check(farmer && game.issueGatherForTesting(farmer,farm),"Worker receives gather task for the newly placed farm");
-    const float remaining=game.objectResourceAmount(farm);
-    for(int tick=0;tick<900 && game.objectResourceAmount(farm)>=remaining;++tick)game.update(.1f,{});
-    check(game.objectResourceAmount(farm)<remaining,"The completed original-scored farm supports a real gather path");
+    const float remaining=remainingFood();
+    for(int tick=0;tick<900 && remainingFood()>=remaining;++tick)game.update(.1f,{});
+    check(remainingFood()<remaining,"The completed original-scored farm supports a real gather path");
     std::puts("PASS: original prefab/farm scoring, placement RNG, PER construction and farm gathering");
 }

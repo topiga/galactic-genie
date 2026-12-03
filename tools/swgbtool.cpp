@@ -4274,7 +4274,7 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
         g.update(1.0f / 30.0f, {});
         const int doneTerrain = g.terrainAtForTesting(44, 20);
         const bool walk = g.positionPassableForTesting(worker, 44.5f, 20.5f);
-        const float food0 = g.objectResourceAmount(farm);
+        const float food0 = (g.objectResourceAmount(farm) + g.foodReserveForTesting(farm));
         const auto farmPosition =
             g.objectPosition(farm);
         float minX = 1e9f, maxX = -1e9f;
@@ -4300,11 +4300,12 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
         }
         for (int k = 0; k < 30 * 40; k++)
             g.update(1.0f / 30.0f, {});
-        const float food1 = g.objectResourceAmount(farm);
+        const float food1 = (g.objectResourceAmount(farm) + g.foodReserveForTesting(farm));
         const float farmMovement =
             std::hypot(
                 maxX - minX, maxY - minY);
         printf("  %s\n", g.describeObjectForTesting(worker).substr(0, 300).c_str());
+        g.setFoodReserveForTesting(farm, 0.f);
         g.setObjectResourceForTesting(farm, 0.5f);
         for (int k = 0; k < 30 * 20; k++) g.update(1.0f / 30.0f, {});
         const int deadTerrain = g.terrainAtForTesting(44, 20);
@@ -4407,13 +4408,14 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
         g.selectObjectForTesting(mill);
         const bool queued = g.queueUnitForTesting(mill, 50);
         const int queue = g.reseedQueueForTesting(1);
+        g.setFoodReserveForTesting(farm, 0.f);
         g.setObjectResourceForTesting(farm, 0.5f);
         for (int f = 0; f < 30 * 10; f++) g.update(1.0f / 30.0f, {});
         const bool rebuilding = g.objectActive(farm) && g.terrainAtForTesting(44, 20) == 29;
         for (int f = 0; f < 30 * 40; f++) g.update(1.0f / 30.0f, {});
-        const bool farming = g.objectActive(farm) && g.objectResourceAmount(farm) > 100.0f &&
+        const bool farming = g.objectActive(farm) && (g.objectResourceAmount(farm) + g.foodReserveForTesting(farm)) > 100.0f &&
                              g.objectGatheringTarget(worker, farm) && g.reseedQueueForTesting(1) == 0;
-        printf("  farm food %.1f active %d worker %s\n", g.objectResourceAmount(farm), g.objectActive(farm), g.describeObjectForTesting(worker).substr(0, 160).c_str());
+        printf("  farm food %.1f active %d worker %s\n", (g.objectResourceAmount(farm) + g.foodReserveForTesting(farm)), g.objectActive(farm), g.describeObjectForTesting(worker).substr(0, 160).c_str());
         report("reseed", hasFarm && queued && queue == 1 && rebuilding && farming,
                "button " + std::to_string(hasFarm) + " queued " + std::to_string(queue) + " rebuilding " +
                    std::to_string(rebuilding) + " farming " + std::to_string(farming));

@@ -72,6 +72,9 @@ static void fishingGameplayChecks(swgb::Assets &assets) {
         check(game.aiGatherTargetForTesting(boat)==trap,"Right-click an owned stocked Fish Trap");
         for(int i=0;i<2500 && game.resource(1,0)==afterShore;++i) game.update(.075f,{});
         check(std::abs(game.resource(1,0)-afterShore-15)<.01f,"A trawler delivers the Fish Trap's stock");
+        for(int i=0;i<3500 && game.resource(1,0)<afterShore+44.99f;++i) game.update(.075f,{});
+        check(game.resource(1,0)>=afterShore+44.99f && game.objectActive(trap),
+              "The same trawler keeps working the harvester after its initial food has been collected");
     }
     std::puts("PASS: trawlers and shore fishers gather from fish and traps and deliver food across eight civilizations");
 }

@@ -23,6 +23,7 @@ static void check(bool value, const char *message) {
 #include "trade_gameplay_checks.h"
 #include "trawler_work_checks.h"
 #include "fishing_gameplay_checks.h"
+#include "food_producer_checks.h"
 #include "explosive_droid_checks.h"
 #include "holocron_drop_gameplay_checks.h"
 #include "conversion_threat_checks.h"
@@ -655,6 +656,7 @@ int main(int argc, char **argv) {
         holocronPickupGameplayChecks(assets);
         tradeGameplayChecks(assets);
         fishingGameplayChecks(assets);
+        foodProducerChecks(assets);
         explosiveDroidChecks(assets);
         holocronDropGameplayChecks(assets,renderer);
         aiAndMovementChecks(assets);

@@ -2456,6 +2456,14 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
             object.resourceAmount = storage.amount;
             break;
         }
+    if (unit->type == dat::UT_Building && size_t(unit->id)<assets_.dat().unitHeaders.size()) {
+        const auto &tasks=assets_.dat().unitHeaders[unit->id].tasks;
+        if (size_t(unit->defaultTaskId)<tasks.size()) {
+            const auto &task=tasks[unit->defaultTaskId];
+            if (task.actionType==21 && (task.resourceIn==16 || task.resourceIn==17) && task.gatherType==0)
+                object.foodProducer.task=&task;
+        }
+    }
     // Original Gaia resource/decorative constructors retain zero HP, including moving fish.
     if ((player==0 && unit->type<dat::UT_Combatant && unit->hitPoints==0) || object.isAttackMarker())
         object.hitPoints=object.maxHitPoints=0;
@@ -9323,7 +9331,7 @@ bool Game::isGatherable(
            !object.underConstruction &&
            object.unit && object.resourceType >= 0 &&
            object.resourceType <= 3 &&
-           object.resourceAmount > 0.0f;
+           (object.resourceAmount > 0.0f || (object.hitPoints>0.f && isLandFarm(*object.unit)));
 }
 
 const dat::Unit *Game::gathererUnit(
@@ -9592,7 +9600,10 @@ bool Game::canGatherFrom(const Object &worker,const Object &resource) const {
         const auto *task=gatherTask(worker,*worker.unit,&resource);
         return task && task->resourceIn == 17;
     }
-    return isWorker(worker) && (resource.unit->cls != 7 || isLandFarm(*resource.unit));
+    if (!isWorker(worker)) return false;
+    if (resource.unit->resourceStorages[0].type==17)
+        return resource.unit->cls==23 || resource.unit->cls==24 || resource.unit->cls==25;
+    return true;
 }
 
 bool Game::queueAiGatherCommand(Object &worker,Object &resource) {
@@ -10242,7 +10253,9 @@ void Game::updateGathering(Object &worker, float dt) {
     const bool finishingGather = resource && resource->active && !resource->hidden &&
         worker.resourcePreparationState == 7 && worker.resourceWorkTargetId == resource->spawnId &&
         task && task->actionType == 110;
-    const bool canWork = resource && (isGatherable(*resource) || finishingGather);
+    const bool waitsForFood=resource && resource->active && !resource->hidden && !resource->underConstruction &&
+        resource->foodProducer.task && resource->unit->cls==7 && worker.gatherTargetId==resource->spawnId;
+    const bool canWork = resource && (isGatherable(*resource) || waitsForFood || finishingGather);
     if (worker.resourcePreparationState==7 && !worker.manualDropOff &&
         !canWork && hasCarry(worker)) {
         if (task && task->actionType==110 && scheduleDelivery()) return;
@@ -10923,23 +10936,8 @@ void Game::updateGathering(Object &worker, float dt) {
         (capacity-worker.carriedAmount<.1f || resource->resourceAmount<=0.f))
         scheduleDelivery();
     if (resource->resourceAmount <= 0.001f) {
-        if (isLandFarm(*resource->unit) && resource->player > 0 &&
-            reseedQueue_[(size_t)resource->player] > 0) {
-            // A queued (prepaid) farm: the field turns back into a
-            // foundation and its farmer rebuilds it, then farms again.
-            reseedQueue_[(size_t)resource->player]--;
-            resource->underConstruction = true;
-            resource->constructionTotal = std::max(1.f,unitTrainingTime(resource->player,*resource->unit));
-            resource->constructionRemaining = resource->constructionTotal;
-            resource->hitPoints = 1.0f;
-            resource->resourceAmount = 0.0f;
-            rebuildAdjacency();
-            resource->farmStage = -1; // repaint the build terrain
-            syncFarmTerrain(*resource);
-            setGatherTarget(worker, 0);
-            assignBuilder(worker, *resource);
-            return;
-        }
+        // A working Farm or Seafood Harvester can refill its stock on its owner's turn.
+        if (resource->foodProducer.task) return;
         // Action 110 enters its delivery state as soon as the last resources are taken (56b880).
         if (task && task->actionType == 110 && hasCarry(worker))
             worker.manualDropOff = true;
@@ -14619,6 +14617,57 @@ float Game::playerAttribute(int player, int attribute) const {
     return value;
 }
 
+void Game::updateFoodProduction(Object &building,float dt) {
+    auto &production=building.foodProducer;
+    if (production.state==Object::FoodProducer::Pending) {
+        const int resource=production.task->resourceIn;
+        production.reserve=playerAttribute(building.player,resource==16 ? 36 : 88);
+        production.state=production.reserve>0 ? Object::FoodProducer::Finite : Object::FoodProducer::Unlimited;
+        // Action 21 changes the farm's initial raw food type from 0 to 16, clearing the load.
+        if (building.unit->resourceStorages[0].type!=resource) building.resourceAmount=0.f;
+        return;
+    }
+    if (production.state==Object::FoodProducer::Finite && production.reserve<=0.f) {
+        if (building.resourceAmount<=0.f) {
+            production.state=Object::FoodProducer::Exhausted;
+            building.hitPoints=0.f;
+        }
+        return;
+    }
+    if (production.state==Object::FoodProducer::Exhausted) {
+        if (building.player>0 && isLandFarm(*building.unit) && reseedQueue_[size_t(building.player)]>0) {
+            auto farmer=std::find_if(objects_.begin(),objects_.end(),[&](const Object &o) {
+                return o.active && o.player==building.player && o.gatherTargetId==building.spawnId;
+            });
+            if (farmer!=objects_.end()) {
+                --reseedQueue_[size_t(building.player)];
+                building.underConstruction=true;
+                building.constructionTotal=std::max(1.f,unitTrainingTime(building.player,*building.unit));
+                building.constructionRemaining=building.constructionTotal;
+                building.hitPoints=1.f;
+                production.state=Object::FoodProducer::Pending;
+                production.reserve=0.f;
+                building.farmStage=-1;
+                syncFarmTerrain(building);
+                rebuildAdjacency();
+                setGatherTarget(*farmer,0);
+                assignBuilder(*farmer,building);
+                return;
+            }
+        }
+        killObject(building,false);
+        return;
+    }
+    const float power=isPowered(building,true) ? 1.f : playerAttribute(building.player,19);
+    const float rate=modifiedUnitAttribute(building,13,building.unit->workRate)*power;
+    const float capacity=modifiedUnitAttribute(building,14,building.unit->resourceCapacity);
+    const float before=building.resourceAmount;
+    const float added=float(double(dt)*rate*production.task->workValue1);
+    building.resourceAmount=std::min(capacity,before+added);
+    // 40713b charges only the food that fit and permits one last full production step.
+    production.reserve=float(double(production.reserve)-(double(building.resourceAmount)-before));
+}
+
 // Farms have no sprite (their SLPs are placeholders): the original paints
 // the footprint with farm terrain. Construction shows TERR-FARMBUILD1, a
 // finished farm TERR-FARM and an exhausted one TERR-FARMDEAD; Gungans use
@@ -14628,14 +14677,6 @@ void Game::syncFarmTerrain(Object &farm, bool dying) {
     const bool gungan = civilizationForPlayer(farm.player) == 2;
     int stage = farm.underConstruction ? 0 : 1;
     if (dying) stage = farm.underConstruction ? -2 : 2;
-    if (!dying && stage == 1 && farm.farmStage != 1) {
-        // Food comes from the player's farm food attribute (36).
-        const float food = playerAttribute(farm.player, 36);
-        if (food > 0.0f) {
-            farm.resourceType = 0;
-            farm.resourceAmount = food;
-        }
-    }
     if (stage == farm.farmStage) return;
     const float halfX = std::max(0.5f, farm.unit->collisionSize[0]);
     const float halfY = std::max(0.5f, farm.unit->collisionSize[1]);
@@ -22302,6 +22343,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.active) return false;
         // 54ef3c runs on the actor's turn, before the contained-passenger branch.
+        if (o.foodProducer.task && !o.underConstruction && !o.hidden && !o.resourceDeathState &&
+            (o.hitPoints>0.f || o.foodProducer.state==Object::FoodProducer::Exhausted)) {
+            updateFoodProduction(o,dt);
+            if (!o.active || o.hitPoints<=0.f) return false;
+        }
         if (!o.underConstruction && !o.resourceDeathState && (!o.hidden || o.garrisonedInId>=0))
             updateShield(o,dt);
         if (o.pendingTransportLoss) {
@@ -25458,13 +25504,16 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             }
             // Resource left in the object (0x5daf72): itemicon 2 food, 0
             // carbon, 1 ore, 3 nova; amount rounded.
-            if (panelObject->resourceAmount > 0.0f && panelObject->resourceType >= 0 &&
-                panelObject->resourceType <= 3) {
+            const bool showFoodReserve=panelObject->foodProducer.task && panelObject->unit->cls==7 &&
+                panelObject->foodProducer.state!=Object::FoodProducer::Pending;
+            const float available=showFoodReserve ? panelObject->remainingFood() : panelObject->resourceAmount;
+            if ((showFoodReserve || (!panelObject->foodProducer.task && available>0.f)) &&
+                panelObject->resourceType >= 0 && panelObject->resourceType <= 3) {
                 static constexpr int resourceIcon[] = {2, 0, 1, 3};
                 statRows.clear();
                 static constexpr int resourceHelp[] = {43036, 43037, 43039, 43038};
                 statRows.push_back({resourceIcon[panelObject->resourceType],
-                                    std::to_string((int)(panelObject->resourceAmount + 0.5f)),
+                                    std::to_string((int)(available + 0.5f)),
                                     resourceHelp[panelObject->resourceType]});
             }
         }

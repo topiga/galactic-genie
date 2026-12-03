@@ -873,6 +873,13 @@ public:
     void setObjectResourceForTesting(uint32_t spawnId, float amount) {
         if (Object *o = findObject(spawnId)) o->resourceAmount = amount;
     }
+    float foodReserveForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object ? object->foodProducer.reserve : 0.f;
+    }
+    void setFoodReserveForTesting(uint32_t id,float reserve) {
+        if(auto *object=findObject(id)) object->foodProducer.reserve=reserve;
+    }
     int resourceDeathStateForTesting(uint32_t id) const {
         const auto *object=findObject(id);
         return object ? object->resourceDeathState : -1;
@@ -1079,6 +1086,12 @@ private:
             return active && !hidden && garrisonedInId<0 && unit && (hitPoints>0 || isAttackMarker());
         }
         float resourceAmount = 0;
+        struct FoodProducer {
+            const dat::Task *task = nullptr;
+            float reserve = 0;
+            enum State { Pending, Finite, Unlimited, Exhausted } state = Pending;
+        } foodProducer;
+        float remainingFood() const { return resourceAmount + foodProducer.reserve; }
         float carriedAmount = 0;
         // Resources of other types kept when a worker switches jobs; a drop
         // site that accepts them takes them along with the carried load.
@@ -1536,6 +1549,7 @@ private:
     bool retainCurrentTargetOnHit(const Object &object) const;
     bool footprintContainsScreen(const Object &object, float screenX, float screenY,
                                  int screenW, int screenH) const;
+    void updateFoodProduction(Object &building,float dt);
     void syncFarmTerrain(Object &farm, bool dying = false);
     float playerAttribute(int player, int attribute) const;
     const Object *findObject(uint32_t spawnId) const;
