@@ -14274,6 +14274,11 @@ bool Game::issueAttackGround(
     return true;
 }
 
+static bool usesAutomaticFootTrooperPursuit(const dat::Unit &attacker,const dat::Unit &target) {
+    return attacker.cls==52 && attacker.flyMode==0 && attacker.speed>0 &&
+        attacker.projectileUnitId>=0 && target.speed>0;
+}
+
 static bool usesExplicitPredatorPursuit(const dat::Unit &unit) {
     return unit.cls==5 && unit.speed>0.f && unit.projectileUnitId<0;
 }
@@ -14442,7 +14447,9 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.wander = false;
     // A distant order binds its movement child before the first actor update.
     // Close orders keep the attack parent's ordinary melee reach.
-    if (!automatic && usesExplicitPredatorPursuit(*source.unit)) {
+    if ((!automatic && usesExplicitPredatorPursuit(*source.unit)) ||
+        (automatic && source.attackMode==AttackMode::Aggressive &&
+         usesAutomaticFootTrooperPursuit(*source.unit,*target.unit))) {
         const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
         const float reach=range<=.1f ? range+.5f : range;
         if (objectEdgeDistance(source,target)>reach) startAttackPursuit(source,target);
@@ -16308,6 +16315,7 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
             pursuit.phase=Phase::Arrived;
         } else {
             pursuit.goal={target.x,target.y};
+            if (source.attackAutomatic) ++attackPathsComputed_;
             if (!beginTargetApproach(source,target,range)) {
                 pursuit.phase=Phase::Failed;
                 return true;
@@ -16682,7 +16690,9 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
 
     source.attackShotPending = false;
     source.meleeCycleGraphic=-1;
-    if (!source.attackAutomatic && usesExplicitPredatorPursuit(*source.unit)) {
+    if ((!source.attackAutomatic && usesExplicitPredatorPursuit(*source.unit)) ||
+        (source.attackAutomatic && source.attackMode==AttackMode::Aggressive &&
+         usesAutomaticFootTrooperPursuit(*source.unit,*target->unit))) {
         startAttackPursuit(source,*target);
         return;
     }
@@ -23533,8 +23543,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const auto &waypoint=o.path[o.pathIndex];
             o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
         };
+        // The pursuit child re-snapshots after the previous walking leg advances.
+        const bool refreshingTrooper=o.attackAutomatic && o.state==State::Walk &&
+            o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning && o.attackChildReference &&
+            o.pathGoalId==o.attackChildReference && o.pathIndex<o.path.size();
         bool advancedAirAttack=false;
         bool finishedAirMove=false;
+        const bool finishedTrooperMove=refreshingTrooper && updateMovement(o);
         if (o.airAttackStep>=AirStep::PointPlan && !o.pointMovement.present)
             o.airAttackStep=AirStep::Move;
         if (o.airAttackStep>=AirStep::PointPlan) {
@@ -23606,6 +23621,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.active) return false;
         if (advancedAirAttack) return finishedAirMove;
+        if (refreshingTrooper) return finishedTrooperMove;
         if (o.airAttackStep>=AirStep::PointPlan) return false;
         if (o.airAttackStep!=AirStep::Move && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathCreatedAt==gameTime_) return false;

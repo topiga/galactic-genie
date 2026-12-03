@@ -173,3 +173,55 @@ static void shelteredArmyChecks(swgb::Assets &assets) {
     }
     std::puts("PASS: human and computer shelter responses for mounted troopers, foot troopers and assault mechs across eight civilizations");
 }
+
+static void trooperTargetTrackingChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &player=scene.players[i];
+        player.active=true;
+        player.human=i==1;
+        player.civilization=1;
+        player.diplomacy.fill(3);
+        player.diplomacy[i+1]=0;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    for (int unit:{307,448}) {
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto attacker=game.spawnObjectForTesting(1,unit,1,20,20);
+        const auto target=game.spawnObjectForTesting(1,unit==307?550:83,2,23.0759f,24.2692f);
+        const auto spotter=game.spawnObjectForTesting(1,83,1,23.0759f,24.2692f);
+        for (auto id:{target,spotter}) game.setAttackModeForTesting(id,3);
+        check(game.issueAttackForTesting(attacker,target,true),"Start the automatic trooper attack");
+        const auto moveGoal=[&] {
+            for (const auto &order:game.movingObjects()) if (order.spawnId==attacker)
+                return std::array<float,2>{order.targetX,order.targetY};
+            return std::array<float,2>{-1,-1};
+        };
+        const auto initial=game.objectPosition(attacker);
+        const auto firstTarget=game.objectPosition(target);
+        game.update(.075f,{});
+        check(game.objectPosition(attacker)==initial && moveGoal()==firstTarget,
+              "The attack child installs the victim's live center before taking the first step");
+        game.update(.075f,{});
+        check(game.moveObjectForTesting(target,firstTarget[0]+.5f,firstTarget[1]+.5f),
+              "Shift the trooper's victim by half a tile on both axes");
+        for (int tick=3;tick<=7;++tick) game.update(.075f,{});
+        check(moveGoal()==firstTarget,"Exactly half a tile on each axis preserves the current route");
+        check(game.moveObjectForTesting(target,firstTarget[0]+.5f,firstTarget[1]+.625f),
+              "Shift the victim over the threshold on one axis");
+        game.update(.075f,{});
+        check(moveGoal()==firstTarget,"Detect the changed position after advancing the old leg");
+        game.update(.075f,{});
+        check(moveGoal()==game.objectPosition(target),"Resnapshot the moving victim on the next child update");
+        for (int tick=0;tick<150 && !game.projectilesLaunchedForTesting();++tick) game.update(.075f,{});
+        check(game.attackTargetForTesting(attacker)==target && game.projectilesLaunchedForTesting()==1,
+              "The trooper completes the corrected pursuit and fires on the acquired target");
+    }
+    std::puts("PASS: original automatic trooper pursuit installs and refreshes the moving target center");
+}
