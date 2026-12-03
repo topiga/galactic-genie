@@ -1124,8 +1124,19 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, int difficul
         "DIFFICULTY-HARDEST", "DIFFICULTY-HARD", "DIFFICULTY-MODERATE",
         "DIFFICULTY-EASY", "DIFFICULTY-EASIEST"};
     std::array<AiPlayerState,17> computers;
-    const AiProgram::SourceLoader sourceLoader = [this](const std::string &name,
+    std::unordered_map<std::string,const std::string *> scenarioScripts;
+    for (const auto &[name, source] : scenario.includedFiles) {
+        auto key = normalizeAiSymbol(name);
+        if (key.size() < 4 || key.compare(key.size()-4,4,".per") != 0) key += ".per";
+        scenarioScripts.emplace(std::move(key), &source);
+    }
+    const AiProgram::SourceLoader sourceLoader = [this,&scenarioScripts](const std::string &name,
             std::string &source, std::string *error) {
+        const auto included = scenarioScripts.find(normalizeAiSymbol(name));
+        if (included != scenarioScripts.end()) {
+            source = *included->second;
+            return true;
+        }
         return assets_.readAiSource(name, source, error);
     };
     for (size_t i = 0; i < scenario.players.size(); ++i) {

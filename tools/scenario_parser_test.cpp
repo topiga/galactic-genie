@@ -43,6 +43,19 @@ int main(int argc,char**argv){if(argc<3)return 2;try{
      "Custom personality payload excludes legacy AI/city blobs and its terminating NUL");
  check(s.players[2].aiSource.empty()&&s.players[2].aiType==2&&s.players[3].aiType==255&&s.units.size()==5,
      "None and unknown AI type bytes remain distinct without changing later sections");
+ auto withFiles=body;
+ check(word(withFiles,withFiles.size()-8)==0 && word(withFiles,withFiles.size()-4)==0,"Editor fixture has no included files");
+ put(withFiles,withFiles.size()-8,1);
+ auto appendWord=[&](uint32_t value){const size_t at=withFiles.size();withFiles.resize(at+4);put(withFiles,at,value);};
+ appendWord(1);
+ const std::string fileName="Mission-Population";
+ for(const auto *value:{&fileName,&script}){
+     appendWord(uint32_t(value->size()+1));withFiles.insert(withFiles.end(),value->begin(),value->end());withFiles.push_back(0);
+ }
+ check(s.load(pack(editor,withFiles),&error) && s.includedFiles.size()==1 &&
+       s.includedFiles[0].first==fileName && s.includedFiles[0].second==script,"Scenario retains embedded personality includes");
+ withFiles.pop_back();
+ check(!s.load(pack(editor,withFiles),&error) && s.includedFiles.empty(),"Truncated included script clears partial scenario data");
  auto oversized=body;put(oversized,payloadOffset+8,0xffffffffu);
  check(!s.load(pack(editor,oversized),&error)&&s.players[0].aiName.empty(),"Oversized AI payload rejected and partial AI data cleared");
  auto varied=body;for(size_t p=0;p<16;++p)for(size_t r=0;r<6;++r)put(varied,resourceOffset+4*(p*6+r),uint32_t(p*100+r+1));

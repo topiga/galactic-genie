@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace swgb {
@@ -102,6 +103,7 @@ struct Scenario {
     uint8_t objectiveState = 0;
     std::vector<ScenarioTrigger> triggers;
     std::vector<uint32_t> triggerOrder;
+    std::vector<std::pair<std::string,std::string>> includedFiles;
 
     bool load(const std::vector<uint8_t> &scx, std::string *err = nullptr);
 };

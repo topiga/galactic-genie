@@ -26,6 +26,14 @@ static void scenarioAiChecks(swgb::Assets &assets) {
     scenario.players[2].active=false;
     check(game.initScenario(scenario,&error,2),error.c_str());game.update(1.f/30,{});
     check(game.aiGoalForTesting(2,919)==0,"Reload resets AI and changes difficulty facts consistently");
+    computer.aiSource="(load \"Mission-Population\")";
+    scenario.includedFiles={{"mission-population","(load \"PoPuLaTiOn\")"},
+        {"population.PER","(defrule (true) => (set-goal 919 13) (disable-self))"}};
+    check(game.initScenario(scenario,&error,3),error.c_str());
+    game.update(1.f/30,{});
+    check(game.aiRuleCountForTesting(2)==1 && game.aiGoalForTesting(2,919)==13,
+          "Nested campaign includes use the mission's copy before the packaged personality");
+    scenario.includedFiles.clear();
     computer.aiType=1;computer.aiName="RandomGame";computer.aiSource.clear();
     check(game.initScenario(scenario,&error,3),error.c_str());
     check(game.aiRuleCountForTesting(2)>0,"Original standard personality loads from installed game archives");

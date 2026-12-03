@@ -37,12 +37,6 @@ std::string sizedString32(ByteReader &reader) {
     return std::string(data, length);
 }
 
-void skipSizedBlock32(ByteReader &reader, const char *what) {
-    const uint32_t size = reader.u32();
-    if (size > reader.remaining()) throw FormatError(std::string(what) + " exceeds remaining data");
-    reader.skip(size);
-}
-
 void expectSeparator(ByteReader &reader, const char *section) {
     if (reader.u32() != kSeparator) throw FormatError(std::string("invalid separator before ") + section);
 }
@@ -277,8 +271,8 @@ void readTriggers(ByteReader &reader, Scenario &scenario) {
         if (fileCount < 0 || fileCount > kMaxTriggerRecords)
             throw FormatError("invalid scenario included-file count");
         for (int32_t i = 0; i < fileCount; i++) {
-            sizedString32(reader);
-            skipSizedBlock32(reader, "scenario included file");
+            std::string name = sizedString32(reader);
+            scenario.includedFiles.emplace_back(std::move(name), sizedString32(reader));
         }
     }
     if (reader.remaining() != 0) throw FormatError("unexpected data after scenario triggers");
