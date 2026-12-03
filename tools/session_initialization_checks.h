@@ -44,13 +44,13 @@ static void sessionInitializationChecks(swgb::Assets &assets) {
     place(shield,1,15,15);place(power,2,18,15);place(293,3,15,18);
     scenario.nextUnitId=4;
     check(game.initScenario(scenario,&error),error.c_str());
-    check(game.objectShielded(3),"First session populates shield generator index cache");
+    check(game.objectShielded(3),"The powered generator covers a worker on scenario load");
     std::swap(scenario.units[0],scenario.units[2]);
     check(game.initScenario(scenario,&error),error.c_str());
     swgb::Game fresh(assets);
     check(fresh.initScenario(scenario,&error),error.c_str());
     check(fresh.objectShielded(3) && game.objectShielded(3),
-          "Equal-sized scenario reload rebuilds shield indices after object order changes");
+          "Equal-sized scenario reload rebuilds shield coverage after object order changes");
     const auto worker=game.spawnObjectForTesting(1,83,1,16.f,17.f);
     game.update(.75f,{});
     check(game.objectShieldPoints(worker)==0.f,"Covered workers accumulate a partial recharge period");
@@ -72,5 +72,5 @@ static void sessionInitializationChecks(swgb::Assets &assets) {
     check(game.objectHitPoints(worker)==.25f,"A shielded mobile retains fractional HP on the hit update");
     game.update(.075f,{});
     check(game.objectHitPoints(worker)<=0.f,"The next owner update retires the mobile below one HP");
-    std::puts("PASS: scenario trigger elapsed/fired state and same-size shield-cache session resets");
+    std::puts("PASS: scenario trigger elapsed/fired state and same-size shield-field session resets");
 }

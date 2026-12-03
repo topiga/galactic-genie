@@ -1717,7 +1717,6 @@ private:
     int graphicSound(int graphicId) const;
     float collisionRadius(const Object &object) const;
     bool workingOn(const Object &unit, uint32_t targetId) const;
-    bool selfShielded(const Object &object) const;
     Object *nextResourceLike(const Object &worker, const dat::Unit &currentGatherer, bool failedApproach = false);
     // Job acknowledgement: the original plays the attack sound (master
     // +0x120) of the worker's task variant (forager, lumberjack, miner...).
@@ -1889,8 +1888,7 @@ private:
     void refreshPowerFields();
     bool requiresPower(const Object &building) const;
     bool isPowered(const Object &building,bool includeAllies=false) const;
-    const Object *shieldGeneratorFor(
-        const Object &object) const;
+    size_t fieldTile(const Object &object) const;
     bool isShielded(const Object &object) const;
     void updateShields(float dt,int player);
     const dat::Unit *builderUnit(
@@ -2281,8 +2279,6 @@ private:
     std::map<int,CoarsePathGrid> coarsePathGrids_;
     mutable bool pathGridHasGates_ = false;
     mutable uint32_t pathSearches_ = 0;
-    mutable std::vector<uint32_t> shieldGeneratorIndices_;
-    mutable size_t shieldGeneratorCacheSize_ = (size_t)-1;
     mutable std::map<std::pair<int, int>, int>
         civilizationGraphicCache_;
     std::array<ScenarioPlayer, 16> players_{};
@@ -2312,8 +2308,8 @@ private:
     std::optional<uint32_t> aiMapId_;
     AiSessionContextSettings aiSessionContext_;
     std::vector<uint16_t> powerTiles_;
-    std::vector<uint8_t> detectorTiles_;
-    std::array<uint8_t,9> detectorAllies_{};
+    std::vector<uint8_t> detectorTiles_,shieldTiles_;
+    std::array<uint8_t,9> fieldAllies_{};
     std::array<float,3> commodityRates_{1.f,1.f,1.3f};
     std::array<int,3> commodityDemand_{};
     std::array<std::unordered_map<uint32_t,std::array<float,4>>,17> pendingProduction_;

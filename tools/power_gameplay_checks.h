@@ -83,6 +83,34 @@ static void powerGameplayChecks(swgb::Assets &assets) {
         check(altered.objectPoweredForTesting(alteredReceiver),"Loaded radius expands original stencil beyond default boundary");
     }
 
+    {
+        auto fieldScene=scenario;
+        fieldScene.civilizations[0]=fieldScene.players[0].civilization=2;
+        Game field(assets);
+        check(field.initScenario(fieldScene,&error),error.c_str());
+        const int range=int(field.playerAttributeForTesting(1,29));
+        check(range>0 && range<18,"Gungan mobile shield has a stock field radius");
+        const auto generator=field.spawnObjectForTesting(2,2,1,24.5f,39.5f);
+        const auto worker=spawn(field,83,1,24.5f+range,24.5f);
+        const auto outside=spawn(field,83,1,25.5f+range,24.5f);
+        const auto ally=spawn(field,83,2,24.5f,26.5f);
+        const auto aircraft=spawn(field,32,1,25.5f,24.5f);
+        field.setDiplomacyForTesting(2,1,3);
+        field.update(.075f,{});
+        check(field.objectShielded(worker) && !field.objectShielded(outside),
+              "A mobile shield covers its last stencil tile without a power core");
+        check(field.objectShielded(ally) && !field.objectShielded(aircraft),
+              "A generator protects an ally's worker while an aircraft requires its own shielding");
+        field.setDiplomacyForTesting(1,2,3);
+        field.setDiplomacyForTesting(2,1,0);
+        field.update(.075f,{});
+        check(!field.objectShielded(ally),"A recipient's one-way alliance cannot supply its own shield");
+        check(field.moveObjectForTesting(generator,44.5f,12.5f) && field.objectShielded(worker),
+              "Moving a generator leaves the current world's shield tiles available");
+        field.update(.075f,{});
+        check(!field.objectShielded(worker),"The next world update moves the mobile shield field");
+    }
+
     int droidId=-1,transportId=-1;
     for(const auto &unit:dat.civs[1].units)if(unit.cls==61&&unit.speed>0&&unit.id>=0&&size_t(unit.id)<dat.unitHeaders.size()) {
         for(const auto &task:dat.unitHeaders[size_t(unit.id)].tasks)if(task.actionType==3)

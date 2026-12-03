@@ -507,8 +507,6 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     gaiaSightHostiles_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
-    shieldGeneratorIndices_.clear();
-    shieldGeneratorCacheSize_=size_t(-1);
     unitPrototypes_ = {}; unitPrototypeEffects_ = {}; unitPrototypesReady_ = {};
     visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;initiallyExplored_=true;
     selectionOrder_.clear();
@@ -1414,8 +1412,6 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     gaiaSightHostiles_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
-    shieldGeneratorIndices_.clear();
-    shieldGeneratorCacheSize_=size_t(-1);
     unitPrototypes_ = {}; unitPrototypeEffects_ = {}; unitPrototypesReady_ = {};
     visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;initiallyExplored_=true;
     selectionOrder_.clear();
@@ -9197,83 +9193,6 @@ bool Game::isShieldGenerator(
                 "BLDG-SHLD", 0) == 0);
 }
 
-const Game::Object *Game::shieldGeneratorFor(
-    const Object &object) const {
-    if (!object.active || object.hidden ||
-        object.underConstruction || !object.unit)
-        return nullptr;
-    // 0x54bc40: walls (class 6) are never covered by a generator; only the
-    // Shield Wall pieces shield themselves (trait 0x40). Gates (class 8) are
-    // covered like any other building standing in a generator's field.
-    if (object.unit->cls == 6)
-        return nullptr;
-    const Object *closest = nullptr;
-    float closestDistance =
-        std::numeric_limits<float>::max();
-    // Shield generators are few; scan the cached list instead of every
-    // object (this used to be O(objects^2) per frame).
-    if (shieldGeneratorCacheSize_ != objects_.size()) {
-        shieldGeneratorIndices_.clear();
-        for (size_t i = 0; i < objects_.size(); i++)
-            if (isShieldGenerator(objects_[i]))
-                shieldGeneratorIndices_.push_back((uint32_t)i);
-        shieldGeneratorCacheSize_ = objects_.size();
-    }
-    for (uint32_t sourceIndex : shieldGeneratorIndices_) {
-        const Object &source = objects_[sourceIndex];
-        if (!source.active || source.hidden ||
-            source.underConstruction ||
-            source.player != object.player ||
-            !isShieldGenerator(source))
-            continue;
-        const float dx = source.x - object.x;
-        const float dy = source.y - object.y;
-        const float range =
-            9.0f + collisionRadius(object);
-        const float distance = dx * dx + dy * dy;
-        if (distance <= range * range &&
-            distance < closestDistance) {
-            closest = &source;
-            closestDistance = distance;
-        }
-    }
-    return closest;
-}
-
-// IsShielded (0x54bc40) before generator coverage: the DAT trait bit 0x40
-// (Hvy Destroyer Droid, cheat units, Falcon, air cruisers, ...), certain
-// classes once Shield Modifications is researched (attr 38), Royal
-// Crusaders with Shielding (attr 51) and Power Cores with Power Core
-// Shielding (attr 33).
-bool Game::selfShielded(const Object &object) const {
-    const dat::Unit &unit = *object.unit;
-    if (unit.trait & 0x40) return true;
-    if (unit.cls == 6) return false;
-    switch (unit.cls) {
-    case 0x30: case 0x3f: case 0x40: case 0x3e: case 0x3b: case 0x2b:
-        return playerAttribute(
-                   object.player, 38) >
-                   0 &&
-               unit.id != 1273 &&
-               unit.cls != 0x3b;
-    default: break;
-    }
-    if ((unit.id == 4 || unit.id == 977) &&
-        playerAttribute(object.player, 51) > 0)
-        return true;
-    if (unit.id == 12 &&
-        playerAttribute(object.player, 33) > 0)
-        return true;
-    return false;
-}
-
-bool Game::isShielded(const Object &object) const {
-    if (selfShielded(object)) return true;
-    const Object *source =
-        shieldGeneratorFor(object);
-    return source && isPowered(*source);
-}
-
 void Game::updateShields(float dt,int player) {
     const float period = playerAttribute(player, 25);
     const float multiplier = playerAttribute(player, 10);
@@ -9286,16 +9205,10 @@ void Game::updateShields(float dt,int player) {
             object.maxShieldPoints = 0;
             continue;
         }
-        const bool self = selfShielded(object);
-        const Object *source =
-            self ? nullptr : shieldGeneratorFor(object);
-        if (source || self)
-            object.maxShieldPoints =
-                object.maxHitPoints;
-        object.shieldPoints = std::min(
-            object.shieldPoints,
-            object.maxShieldPoints);
-        if ((!self && (!source || !isPowered(*source))) || object.shieldPoints > object.maxHitPoints) {
+        const bool shielded = isShielded(object);
+        if (shielded) object.maxShieldPoints = object.maxHitPoints;
+        object.shieldPoints = std::min(object.shieldPoints,object.maxShieldPoints);
+        if (!shielded || object.shieldPoints > object.maxHitPoints) {
             // 54ee70 shares the recharge clock but drains only after a full second has passed.
             if (drain > 0.f && object.shieldPoints > 0.f) {
                 object.shieldUpdateTime += dt;
@@ -9308,7 +9221,7 @@ void Game::updateShields(float dt,int player) {
                     }
                 }
             }
-            if (!source && object.shieldPoints <= 0.f)
+            if (!shielded && object.shieldPoints <= 0.f)
                 object.maxShieldPoints = 0.f;
             continue;
         }
