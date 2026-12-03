@@ -1119,6 +1119,7 @@ private:
         bool herdHeadingPrepared = false;
         std::optional<std::array<float,2>> resumedGatherHeading;
         std::vector<std::array<float,2>> retainedRegionGoals;
+        bool gatherRouteClipped = false;
         bool regionStepAdmitted = false;
         float regionRetryAt = -1.f;
         int regionRetriesLeft = 0;

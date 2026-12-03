@@ -4164,7 +4164,7 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             terminal=worker.retainedRegionGoals.back();
     }
     std::vector<Object::SteeringWaypoint> steering;
-    bool exhausted=false,partial=false;
+    bool exhausted=false,partial=false,clippedRegion=false;
     std::vector<LocalPathPoint> route,goals;
     const float distance=std::hypot(to[0]-from[0],to[1]-from[1]);
     if (isGatherTravelPhase(phase) && tryFast && !admittedPeer && worker.state!=State::Walk && distance>5.f) {
@@ -4173,7 +4173,8 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             goals.erase(goals.begin());
             route=targetRegionLeg(worker,from,goals.front(),target,range,{},&steering);
             if (!route.empty()) {
-                if (goals.back()!=to) goals.push_back(to);
+                clippedRegion=goals.back()!=to;
+                if (clippedRegion) goals.push_back(to);
                 route.insert(route.end(),goals.begin()+1,goals.end());
             }
         }
@@ -4212,7 +4213,10 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
     if (waiting && retries<0) return false;
     prepareMove(worker,target.x,target.y,&target,range);
     if (partial && !route.empty() && phase==kGatherReturnApproach && route.back()!=to) worker.retainedRegionGoals={to};
-    else if (!goals.empty()) worker.retainedRegionGoals=std::move(goals);
+    else if (!goals.empty()) {
+        worker.retainedRegionGoals=std::move(goals);
+        worker.gatherRouteClipped=clippedRegion;
+    }
     else if (terminal!=to) worker.retainedRegionGoals={terminal};
     worker.path=std::move(route);
     worker.pathSteering=std::move(steering);
@@ -4306,8 +4310,10 @@ std::vector<std::array<float,2>> Game::localObjectMovePath(const Object &worker,
     if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds,false)) {
         route={*side,goal};
     } else {
-        auto contact=localObjectContactPath(worker,from,to,target,range,contacts,steering);
-        if (!contact.empty()) return contact;
+        auto contact=localContactPath(worker,from,to,&target,range,contacts,&target,steering);
+        if (!contact.path.empty()) return std::move(contact.path);
+        if (worker.resourcePreparationState==kGatherReturnApproach && worker.regionRetryAt>=0.f &&
+            contact.noCloserNode) return {};
         if (clipped) {
             // Occupied tiles shape the hull even when the target itself is excluded from the sweep.
             auto obstacles=bounds;
@@ -16034,6 +16040,7 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
     object.pathSteering.clear();
     object.herdHeadingPrepared=false;
     object.retainedRegionGoals.clear();
+    object.gatherRouteClipped=false;
     object.resumedGatherHeading.reset();
     object.regionStepAdmitted=false;
     object.regionRetryAt=-1.f;
@@ -19490,6 +19497,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.hidden || o.unit->type < dat::UT_DeadFish || o.unit->speed <= 0 ||
             o.unit->type == dat::UT_Building)
             return false;
+        const auto atClippedResourceRegion=[&](LocalPathPoint reached) {
+            return o.resourcePreparationState==kGatherReturnApproach && o.gatherRouteClipped &&
+                o.retainedRegionGoals.size()==2 && o.retainedRegionGoals.front()!=reached;
+        };
         const auto retryRegion=[&](bool pursuit=false) {
             o.regionRetryAt=gameTime_+.25f;
             if (replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry,pursuit)) return;
@@ -19541,8 +19552,18 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     return false;
                 }
                 const auto *goal=findObject(o.pathGoalId);
+                const bool retryRegionGoal=goal && atClippedResourceRegion({o.x,o.y});
+                if (retryRegionGoal) {
+                    const LocalPathPoint from{o.x,o.y};
+                    const bool recovered=refineTargetRegionLeg(o,*goal,from,{},true);
+                    if (recovered) {
+                        o.regionRetryAt=-1.f;
+                        o.regionStepAdmitted=true;
+                        return false;
+                    }
+                }
                 if (goal && o.resourcePreparationState==kGatherReturnApproach &&
-                    (objectEdgeDistance(o,*goal)<=o.pathGoalClearance ||
+                    (retryRegionGoal || objectEdgeDistance(o,*goal)<=o.pathGoalClearance ||
                      (o.retainedRegionGoals.size()==2 && o.retainedRegionGoals.front()==LocalPathPoint{o.x,o.y}))) {
                     if (--o.regionRetriesLeft>0) o.regionRetryAt=gameTime_+.25f;
                     else {
@@ -20418,6 +20439,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if (o.resourcePreparationState==kGatherReturnApproach && gatherGoal &&
                             o.retainedRegionGoals.size()==1 && waypoint!=o.retainedRegionGoals.front() &&
                             !withinInteractionRange(o,*gatherGoal,std::max(.25f,o.pathGoalClearance)) &&
+                            replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry)) return false;
+                        // A clipped leg before the resource keeps its regional waypoint across retries.
+                        if (atClippedResourceRegion(waypoint) &&
                             replanRegionLeg(o,o.x,o.y,o.x,o.y,RegionReplan::Retry)) return false;
                         // A partial depot leg can reach a new hull exit while its original regional goal remains active.
                         if (o.resourcePreparationState==kGatherDeliveryApproach && o.retainedRegionGoals.size()>1 &&

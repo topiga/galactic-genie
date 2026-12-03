@@ -78,6 +78,36 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         game.update(.075f,{});
         check(game.objectPosition(trailing)!=held,"The hunter resumes when the refreshed wait expires");
     }
+    {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        place(1,109,47,13);
+        const auto tree=place(0,350,53.5f,17.5f);
+        const auto blocker=place(1,83,52.74f,17.5f);
+        check(game.issueGatherForTesting(blocker,tree),"Fell the tree beside the regional waypoint");
+        for (int tick=0;tick<800 && !game.objectFelled(tree);++tick) game.update(.075f,{});
+        check(game.objectFelled(tree) && game.stopUnitForTesting(blocker) &&
+              game.moveObjectForTesting(blocker,17.5f,120.f-52.74f),"Hold the last waypoint beside the stump");
+        const auto cutter=place(1,83,45.491f,15.975f);
+        check(game.setWorkerCargoForTesting(cutter,1,3.3f) && game.issueGatherForTesting(cutter,tree),
+              "Send a cutter carrying timber back to the stump");
+        for (int tick=0;tick<=131;++tick) {
+            if (tick==130) check(game.moveObjectForTesting(blocker,20.5f,120.f-52.74f),"Clear the last regional waypoint");
+            game.update(.075f,{});
+            const auto pose=game.physicalPositionForTesting(cutter);
+            if (tick>=118 && tick<=130)
+                check(std::hypot(pose[0]-52.217155f,pose[1]-17.217157f)<.00001f,
+                      "The cutter retries the obstructed waypoint from the same clipped position");
+            if (tick==131)
+                check(std::hypot(pose[0]-52.259583f,pose[1]-17.259584f)<.00001f,
+                      "The first admitted movement returns to the regional waypoint");
+        }
+    }
     for (float homeX : {8.f, 17.f, 0.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         if (homeX) check(game.spawnObjectForTesting(1,109,1,homeX,16.f)!=0,"Livestock home fixture spawns");
