@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "bomber_run_checks.h"
 static void airWindupChecks(swgb::Assets &assets) {
     constexpr int bombers[]{762,764,769,766,127,771,1523,1524};
     constexpr int fighters[]{773,775,779,777,158,781,1525,1526};
@@ -45,7 +46,9 @@ static void airWindupChecks(swgb::Assets &assets) {
                 }
                 check(game.projectilesLaunchedForTesting()==1,"The current attack animation releases its first weapon");
                 if (leaveRange) {
-                    for (int tick=0;tick<120 && game.objectPosition(attacker)==start;++tick) game.update(.05f,{});
+                    const float reload=assets.dat().civs[civ].units[(*family)[civ-1]].reloadTime;
+                    const int pursuitTicks=int(std::ceil(reload/.05f))+3;
+                    for (int tick=0;tick<pursuitTicks && game.objectPosition(attacker)==start;++tick) game.update(.05f,{});
                     check(game.objectPosition(attacker)[0]>start[0] && game.attackTargetForTesting(attacker)==target,
                           "The aircraft then renews its pursuit of the same visible target");
                 }
@@ -53,4 +56,5 @@ static void airWindupChecks(swgb::Assets &assets) {
         }
     }
     std::puts("PASS: aircraft release the current shot before renewing their pursuit");
+    bomberRunChecks(assets);
 }
