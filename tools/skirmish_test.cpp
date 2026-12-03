@@ -207,11 +207,14 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     game.setKeyboardMouseControls(true);
     const auto enemyCenter=game.objectPosition(game.commandCenterId(2));
     auto pulse = [&](swgb::InputState input) { game.update(0.001f, input); };
-    auto menu = [&](uint32_t id, size_t index) {
+    auto menu = [&](uint32_t id, size_t index, bool middleTab=false) {
         swgb::InputState input; input.menuBack = true; pulse(input);
         check(game.selectObjectForTesting(id), "Player can select producer/worker");
         input = {}; input.cycleAttackMode = true; pulse(input);
         check(game.actionMenuOpenForTesting(), "Player action menu opens");
+        if(middleTab) {
+            input={};input.pointerX=555;input.pointerY=140;input.selectPressed=true;pulse(input);
+        }
         input = {}; input.pointerX = 214 + (index % 5)*52;
         input.pointerY = 190 + (index / 5)*52; input.selectPressed = true; pulse(input);
     };
@@ -229,6 +232,13 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     bool gathered = false, recruited = false, houseFinished = false;
     std::vector<uint32_t> defenders{11,12,13,14};
     bool attackLaunched=false;
+    // Unmodified technology prerequisites: processing centers unlock TL2, the
+    // Trading Center and War Center unlock TL3, and the factory trains Pummels.
+    struct Build { int type,x,y; };
+    const Build infrastructure[]={{68,16,30},{562,21,30},{84,13,15},{103,23,14},{49,27,24},{70,17,11}};
+    size_t nextBuild=0;
+    uint32_t factory=0;
+    int nextAge=1;
     for(auto id:defenders)
         check(game.garrisonForTesting(id,game.commandCenterId(1)),"Starting troopers can defend from Command Center");
     const auto options = game.productionOptionIds(4);
@@ -254,16 +264,51 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     }
     for(int frame=0;frame<30*(conquest?2700:1200) && game.matchResult()<0;++frame) {
         if(frame%90==0) {
-            if(game.objectActive(4) && game.productionQueueSizeForTesting(4)<3 &&
+            const auto open=game.underConstructionObjectIds();
+            const bool busy=std::any_of(open.begin(),open.end(),[&](uint32_t id){return game.constructionBuilderId(id)==6;});
+            if(!busy && nextBuild<std::size(infrastructure) && game.objectHitPoints(6)>0) {
+                const auto plan=infrastructure[nextBuild];
+                const bool military=plan.type==49;
+                const auto options=game.buildingOptionIds(6,military?10:2);
+                const auto choice=std::find(options.begin(),options.end(),plan.type);
+                if(choice!=options.end() && game.placementValidForTesting(1,plan.type,plan.x,plan.y)) {
+                    menu(6,size_t(choice-options.begin()),military);
+                    game.lookAt(plan.x,plan.y);
+                    swgb::InputState click;click.pointerX=480;click.pointerY=272;click.cursorVisible=true;
+                    pulse(click);click.selectPressed=true;pulse(click);
+                    for(auto id:game.underConstructionObjectIds()) if(game.constructionBuilderId(id)==6 && game.objectUnitId(id)==plan.type) {
+                        if(military)factory=id;
+                        ++nextBuild;
+                        break;
+                    }
+                }
+            }
+            const auto center=game.commandCenterId(1);
+            if(nextAge<=2 && game.productionQueueSizeForTesting(center)==0 &&
+               game.technologyRequirementsMetForTesting(1,nextAge)) {
+                const auto technologies=game.researchOptionIds(center);
+                const auto choice=std::find(technologies.begin(),technologies.end(),nextAge);
+                if(choice!=technologies.end()) {
+                    menu(center,size_t(choice-technologies.begin()),true);
+                    if(game.productionQueueSizeForTesting(center)>0)++nextAge;
+                    swgb::InputState back;back.menuBack=true;pulse(back);
+                }
+            }
+            if(factory && game.objectActive(factory) && game.productionQueueSizeForTesting(factory)<2) {
+                const auto options=game.productionOptionIds(factory);
+                const auto pummel=std::find(options.begin(),options.end(),713);
+                if(pummel!=options.end()) {
+                    menu(factory,size_t(pummel-options.begin()));
+                    swgb::InputState back;back.menuBack=true;pulse(back);
+                }
+            }
+            if(game.objectActive(4) && game.productionQueueSizeForTesting(4)<2 &&
+               (!recruited || (factory && game.resource(1,1)>350)) &&
                game.populationUsedForTesting(1)<game.populationCapacityForTesting(1)) {
                 const auto before=game.productionQueueSizeForTesting(4);
                 menu(4,troopIndex);
                 recruited |= game.productionQueueSizeForTesting(4)>before;
                 swgb::InputState back;back.menuBack=true;pulse(back);
-            }
-            if(!attackLaunched && game.garrisonedCount(game.commandCenterId(1))>=12) {
-                for(auto id:defenders) game.ejectGarrisonedUnitForTesting(game.commandCenterId(1),id);
-                attackLaunched=true;
             }
             std::vector<swgb::MovingObjectInfo> mobile;
             // This bounded fixture creates fewer than 2048 objects, including expired ones.
@@ -275,6 +320,12 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                 swgb::MovingObjectInfo info;
                 info.spawnId=id;info.unitId=unitId;info.player=game.objectPlayer(id);info.x=p[0];info.y=p[1];
                 mobile.push_back(info);
+            }
+            if(!attackLaunched && std::any_of(mobile.begin(),mobile.end(),[](const auto &u) {
+                return u.player==1 && u.unitId==713;
+            })) {
+                for(auto id:defenders)game.ejectGarrisonedUnitForTesting(center,id);
+                attackLaunched=true;
             }
             for(const auto &unit:mobile) {
                 if(unit.player!=1) continue;
@@ -288,7 +339,8 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                 uint32_t target=game.commandCenterId(2);
                 float nearest=100;
                 for(const auto &enemy:mobile) {
-                    if(enemy.player!=2 || !game.canAttackTargetForTesting(unit.spawnId,enemy.spawnId)) continue;
+                    if(data.trainLocationId==49)break; // Pummels focus the fortified Command Center.
+                    if(enemy.player!=2 || !game.objectVisibleForTesting(enemy.spawnId) || !game.canAttackTargetForTesting(unit.spawnId,enemy.spawnId)) continue;
                     float distance=(unit.x-enemy.x)*(unit.x-enemy.x)+(unit.y-enemy.y)*(unit.y-enemy.y);
                     if(distance<nearest) {nearest=distance;target=enemy.spawnId;}
                 }
@@ -327,6 +379,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     check(renderer.savePng(conquest?"player-conquest-result.png":"player-match-result.png"),"Save match result evidence");
     check(gathered && recruited,"Player gathers and recruits through normal costs and queues");
     check(houseFinished,"Player house finishes");
+    check(game.technologyResearched(1,2) && attackLaunched,"Paid Tech Level 3 and a trained Pummel lead the assault");
     if(game.matchResult()!=1) for(uint32_t id=1;id<2048;++id) {
         if(!game.objectActive(id) || game.objectPlayer(id)<1 || game.objectHitPoints(id)<=0) continue;
         const auto p=game.objectPosition(id);
