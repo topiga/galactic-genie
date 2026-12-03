@@ -209,8 +209,10 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     auto pulse = [&](swgb::InputState input) { game.update(0.001f, input); };
     auto menu = [&](uint32_t id, size_t index, bool middleTab=false) {
         swgb::InputState input; input.menuBack = true; pulse(input);
+        if (game.matchResult()>=0) return;
         check(game.selectObjectForTesting(id), "Player can select producer/worker");
         input = {}; input.cycleAttackMode = true; pulse(input);
+        if (game.matchResult()>=0) return; // Victory closes the menu even during a UI pulse.
         check(game.actionMenuOpenForTesting(), "Player action menu opens");
         if(middleTab) {
             input={};input.pointerX=555;input.pointerY=140;input.selectPressed=true;pulse(input);

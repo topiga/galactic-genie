@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 static void workerScoutRaidChecks(swgb::Assets &assets) {
-    enum Job { idle, approachingTree, sheltering };
-    for (Job job : {idle, approachingTree, sheltering}) for (int tech : {-1,63,64}) {
+    enum Job { idle, approachingTree, constructing, repairing, sheltering };
+    for (Job job : {idle, approachingTree, constructing, repairing, sheltering}) for (int tech : {-1,63,64}) {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=40;
         scene.map.tiles.resize(40*40);
@@ -36,8 +36,26 @@ static void workerScoutRaidChecks(swgb::Assets &assets) {
             for (int i=0;i<120 && game.objectPosition(worker)==at;++i) game.update(.05f,{});
             check(game.objectPosition(worker)!=at && game.aiGatherTargetForTesting(worker)==tree,"Worker is moving on its gather order");
         }
+        uint32_t site=0;
+        if (job==constructing) {
+            site=game.spawnFoundationForTesting(1,70,1,19,16,{worker});
+            check(site && game.constructionBuilderId(site)==worker,"Start building the prefab");
+            const auto initialHp=game.objectHitPoints(site);
+            for (int i=0;i<320 && game.objectHitPoints(site)==initialHp;++i) game.update(.05f,{});
+            check(game.objectHitPoints(site)>initialHp,"Builder reaches the prefab and contributes work");
+        } else if (job==repairing) {
+            site=game.spawnObjectForTesting(1,70,1,19,16);
+            check(game.damageObjectForTesting(site,100) && game.issueRepairForTesting(worker,site),"Start repair on a damaged prefab");
+        }
         check(game.damageObjectForTesting(worker,1,scout),"Hit worker during opening scout raid");
         game.update(0,{});
+        if (job==repairing) {
+            check(game.repairTargetForTesting(worker)==site && !game.attackTargetForTesting(worker) &&
+                  game.pointMovementStatusForTesting(worker)<0,"A worker keeps its repair order when hit by the scout");
+            continue;
+        }
+        if (job==constructing)
+            check(game.constructionBuilderId(site)==0,"The builder leaves the prefab when hit");
         if (tech>=0) {
             const auto goal=game.pointMovementDestinationForTesting(worker);
             check(!game.attackTargetForTesting(worker) && game.pointMovementStatusForTesting(worker)>=0 && goal[0]>16,
@@ -52,9 +70,15 @@ static void workerScoutRaidChecks(swgb::Assets &assets) {
         if (job==approachingTree) {
             for (int i=0;i<360 && game.aiGatherTargetForTesting(worker)!=tree;++i) game.update(.05f,{});
             check(game.aiGatherTargetForTesting(worker)==tree,"Worker resumes the interrupted gather order after the scout encounter");
+        } else if (job==constructing) {
+            for (int i=0;i<360 && game.constructionBuilderId(site)!=worker;++i) game.update(.05f,{});
+            check(game.constructionBuilderId(site)==worker,"Builder returns to the same unfinished prefab");
+            const auto interruptedHp=game.objectHitPoints(site);
+            for (int i=0;i<320 && game.objectHitPoints(site)==interruptedHp;++i) game.update(.05f,{});
+            check(game.objectHitPoints(site)>interruptedHp,"Builder contributes construction work again");
         }
     }
-    std::puts("PASS: scout raids on idle, walking and sheltered workers before and after combat upgrades");
+    std::puts("PASS: scout raids on idle, gathering, building, repairing and sheltered workers before and after combat upgrades");
 }
 
 static void troopWorkerHitOrderChecks(swgb::Assets &assets) {

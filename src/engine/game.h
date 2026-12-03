@@ -1119,9 +1119,9 @@ private:
             float x=0, y=0;
             bool valid=false, manualDropOff=false, bellRecall=false;
         } shelteredWork;
-        ShelteredWork interruptedGatherOrder() const {
-            return {gatherTargetId, 0, 0, dropOffTargetId, x, y,
-                    bool(gatherTargetId || dropOffTargetId), manualDropOff};
+        ShelteredWork interruptedWorkOrder() const {
+            return {gatherTargetId, constructionTargetId, 0, dropOffTargetId, x, y,
+                    bool(gatherTargetId || constructionTargetId || dropOffTargetId), manualDropOff};
         }
         bool alarmActive = false;
         bool unloadActive = false;

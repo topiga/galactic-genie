@@ -3019,7 +3019,7 @@ void Game::fleePendingThreats(Object &actor) {
             axis=clampAxis(axis+float(sign*int(genieRandomDraw(legacyRandomState_)&3)));
         }
     }
-    const auto work = actor.interruptedGatherOrder();
+    const auto work = actor.interruptedWorkOrder();
     stopUnit(actor);
     installPointMoveAction(actor,goal[1],mapSize_-goal[0],0.f,1);
     if (isWorker(actor) && work.valid) {
@@ -14629,12 +14629,12 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         object.pendingWorkerHelp.push_back(attacker->spawnId);
         wakeObject(object);
     }
-    const bool gathering = object.gatherTargetId || object.dropOffTargetId;
+    const bool working = object.gatherTargetId || object.dropOffTargetId || object.constructionTargetId;
     const bool interruptible = ownedEnemyHit && !computerWorker && !object.attackTargetId &&
         !object.hidden && object.garrisonedInId < 0 && !object.garrisonTargetId &&
-        !object.constructionTargetId && !object.repairTargetId && !object.exploration &&
+        !object.repairTargetId && !object.exploration &&
         !object.tacticalMovement.present && !object.pointMovement.present && !object.workerCounterTarget &&
-        (gathering || (object.state == State::Idle && !object.moveGoalActive));
+        (working || (object.state == State::Idle && !object.moveGoalActive));
     // 5b3658 compares a base scout's current attack and melee armour against its displayed values.
     bool counterScout = false;
     if (interruptible && attacker->unit->cls == 47 && attacker->unit->id == attacker->unit->copyId) {
@@ -22022,7 +22022,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             auto *scout = findObject(o.workerCounterTarget);
             o.workerCounterTarget = 0;
             if (scout && isEnemy(o, *scout) && canAttackTarget(o, *scout)) {
-                const auto work = o.interruptedGatherOrder();
+                const auto work = o.interruptedWorkOrder();
                 stopUnit(o);
                 issueAttack(o, *scout, std::atan2(o.y - scout->y, o.x - scout->x), true);
                 o.shelteredWork = work;
