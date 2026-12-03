@@ -62,5 +62,16 @@ static void pointMoveChecks(swgb::Assets &assets) {
         check(!squads.marchGroupForTesting(ids[0]),
               "An individually reordered unit leaves its previous march");
     }
+    {
+        swgb::Game march(assets);
+        check(march.initScenario(scenario,&error),error.c_str());
+        const auto trooper=march.spawnObjectForTesting(1,307,1,7,12);
+        const auto hero=march.spawnObjectForTesting(1,658,1,7,14);
+        march.groupMoveForTesting({hero,trooper},25,13);
+        const auto front=march.moveAnchorForTesting(trooper),rear=march.moveAnchorForTesting(hero);
+        check(march.marchGroupForTesting(hero) && march.marchGroupForTesting(hero)==march.marchGroupForTesting(trooper) &&
+              front[0]>rear[0] && std::abs(front[1]-rear[1])<.01f,
+              "Original hero mode puts Bib Fortuna behind regular ranged troops on a line march");
+    }
     std::puts("PASS: independent initial point-action footprint completion, cancellation and formation isolation");
 }

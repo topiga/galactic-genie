@@ -17114,6 +17114,8 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
     for (Object *object : remaining)
         (object->hidden || object->unit->speed <= 0 ? others : members).push_back(object);
     auto rankOf = [](const Object *object) {
+        // 478cc0 tests hero mode before the ordinary class table.
+        if (object->unit->type == dat::UT_Creatable && object->unit->heroMode) return 3;
         switch (object->unit->cls) {
         case 0x0d: case 0x26: case 0x2b: case 0x32: case 0x38: case 0x3f:
             return 1;
