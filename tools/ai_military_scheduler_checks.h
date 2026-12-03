@@ -6,6 +6,45 @@
 static void aiMilitarySchedulerChecks() {
     using namespace swgb;
     {
+        for(bool air:{false,true}) {
+            std::vector<AiMilitaryGatherGroup> groups;
+            for(int id=10;id<=14;++id) {
+                AiMilitaryGatherGroup group{id,id==12?1:2,1,{}};
+                group.type=(id==10 || id==14)==air ? 100 : 108;
+                groups.push_back(group);
+            }
+            AiMilitaryPlanningPass pass;
+            std::vector<int> visited;
+            uint32_t elapsed=0;
+            const auto clock=[&]{return ++elapsed;};
+            auto plan=[&](auto &group){visited.push_back(group.id);};
+            check(!pass.advance(groups,air,0,1,clock,plan) && pass.nextGroupId==12 &&
+                  visited==std::vector<int>{11},"Planning saves the next physical group before the deadline");
+            check(!pass.advance(groups,air,1,2,clock,[&](auto &group) {
+                plan(group);group.flags|=64u;
+            }) && pass.nextGroupId==13 && elapsed==1,
+                  "A partial target search retains its current group without reading the clock");
+            check(pass.advance(groups,air,1,2,clock,[&](auto &group) {
+                plan(group);group.flags&=~64u;
+            }) && visited==std::vector<int>({11,13,13}) && pass.nextGroupId==-1,
+                  "Groups on the other layer and gathering groups spend no planning budget");
+            pass.nextGroupId=31;visited.clear();
+            check(pass.advance(groups,air,elapsed,10,clock,plan) && visited==std::vector<int>({11,13}),
+                  "Removing the saved group restarts planning at the first qualifying group");
+        }
+    }
+    {
+        AiTacticalTurns turns;
+        turns.owner=2;
+        int phase=8,visits=0,stages=0;
+        const auto eligible=[](int player){return player==2 || player==3;};
+        auto dispatch=[&](int,uint32_t,uint32_t){++stages;return true;};
+        for(int player:{3,2})
+            turns.visit(player,3,phase,eligible,[]{return 0u;},dispatch,[&]{++visits;});
+        check(visits==1 && !stages && phase==8,
+              "Only the scheduled owner clears its attack notices when the phase budget is empty");
+    }
+    {
         AiTacticalTurns turns;
         std::array<int,4> phase{};
         uint32_t now=UINT32_MAX-1;

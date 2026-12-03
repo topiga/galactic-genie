@@ -19438,7 +19438,7 @@ void Game::updateAi(int player,float dt) {
     if(!state.loaded && (!state.militaryGroups.empty() || state.buildRequests.total()>0) && ++state.updateCount>=20) {
         state.updateCount=0;militaryTick=true;
     }
-    if(militaryTick)state.militaryUpdateDue=true;
+    if(militaryTick && !state.scripted)state.militaryUpdateDue=true;
     const auto eligible=[&](int owner) {
         const auto &ai=aiPlayers_[owner];
         return !resignedPlayers_[owner] && (ai.loaded || ai.buildRequests.total()>0 || !ai.militaryGroups.empty());
@@ -19449,9 +19449,12 @@ void Game::updateAi(int player,float dt) {
                 if (phase == 2) updateAiGatherQuota(player,state);
                 if (phase == 3) return updateAiGatherers(player,state,start,budget);
             }
-            // shortcut: The military adapter still batches its inner phases on PER cadence.
+            // 59f030 dispatches group admission, land and air readiness independently of PER.
+            if(state.loaded && state.scripted && (phase==0 || phase==7 || phase==8 ||
+                phase==9 || phase==11 || phase==12)) {
+                return runAiMilitaryPhase(player,phase,start,budget);
+            }
             if(phase==7 && state.militaryUpdateDue) {
-                state.processedAttackMemoryVictims.clear();
                 const uint32_t elapsed=aiHostMilliseconds()-start;
                 updateAiMilitary(player,elapsed<budget?budget-elapsed:1u);
                 // A group filled after the destination pass needs its first member sampled next turn.
@@ -19466,6 +19469,9 @@ void Game::updateAi(int player,float dt) {
                 updateAiBuildRequests(player,true,start,budget);
             if(phase==22)surveyAiWallSegment(player);
             return phase!=18 || !state.buildSearch.grid;
+        },[&] {
+            // 59ddaa clears duplicate attacked-unit notices before testing the remaining work budget.
+            state.processedAttackMemoryVictims.clear();
         });
     // 59ddf2 releases worker reservations after tactical dispatch.
     state.economy.pendingCivilianAssignments.clear();

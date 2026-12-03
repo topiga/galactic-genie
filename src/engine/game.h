@@ -486,6 +486,9 @@ public:
     AiAttackMemoryQuarter attackMemoryQuarterForTesting(int player,size_t quarter) const {return aiPlayers_.at(player).explorationQuarters.at(quarter);}
     size_t attackMemoryVictimCountForTesting(int player) const {return aiPlayers_.at(player).processedAttackMemoryVictims.size();}
     void setGameTimeForTesting(float seconds) { gameTime_=seconds; }
+    void runAiMilitaryPhaseForTesting(int player,int phase) {
+        runAiMilitaryPhase(player,phase,aiHostMilliseconds(),UINT32_MAX);
+    }
     void updateAiMilitaryForTesting(int player,uint32_t budget=2) {refreshVisibility();refreshAiMilitaryMembers(player);updateAiMilitary(player,budget);}
     const std::vector<AiMilitaryGatherGroup>& militaryGroupsForTesting(int player) const {return aiPlayers_.at(size_t(player)).militaryGroups;}
     bool queueTacticalMoveForTesting(uint32_t id,float x,float y,float range) {
@@ -1322,6 +1325,7 @@ private:
         std::vector<int32_t> militaryHomes;
         std::vector<AiMilitaryGatherGroup> militaryGroups;
         AiMilitaryReadinessPass militaryReadiness,airReadiness;
+        AiMilitaryPlanningPass landPlanning,airPlanning;
         AiMilitaryPhaseCycle militaryCycle;
         int32_t nextMilitaryGroup=1;
         std::unordered_map<int, int> goals;
@@ -2004,8 +2008,9 @@ private:
     bool explorePathAvailable(const Object &object,int x,int y);
     std::optional<AiMilitaryGroups> availableAiMilitaryGroups(int player,std::optional<int> requested,bool exploring=false,bool air=false);
     bool aiMilitaryCanUseNativePolicy(int player,uint32_t id) const;
+    bool runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t budget);
     void updateAiMilitary(int player,uint32_t budget=2);
-    void updateAiMilitaryTargets(int player,uint32_t budget,bool air=false);
+    bool updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,bool air);
     AiGroupTargetAdmission militaryTileFallback(const Object &mover,const Object &target,std::vector<int32_t> &blockers);
     std::array<int32_t,128> militaryWallScratch_{};
     std::unordered_map<int,std::vector<std::pair<uint32_t,int>>> cliffsByTile_;

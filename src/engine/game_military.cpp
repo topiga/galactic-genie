@@ -143,8 +143,7 @@ void Game::reconcileAiMilitaryGroups(int player) {
         state.strategicNumbers.at(43),state.strategicNumbers.at(42),
         state.strategicNumbers.at(16),state.strategicNumbers.at(26),
         state.strategicNumbers.at(36),state.strategicNumbers.at(98)};
-    // shortcut: Ordinary100/101 admission shares native refresh cadence;
-    // original phase0 and the separate special112 source registry remain unported.
+    // The separate original type112 source registry is still unrepresented.
     const auto plan=planAiMilitaryAdmission(std::move(existing),settings,state.nextMilitaryGroup,legacyRandomState_);
     if(!plan)return;
     for(const auto &operation:plan->operations) {
@@ -391,7 +390,7 @@ AiGroupTargetAdmission Game::militaryTileFallback(const Object &mover,const Obje
     return AiGroupTargetAdmission::Accepted;
 }
 
-void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
+bool Game::updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,bool air) {
     updateAiKnownObjects(player);
     auto &state=aiPlayers_[size_t(player)];
     const auto visible=[&](const Object &object) {
@@ -429,10 +428,9 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
     };
     const auto clock=[] {return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count());};
-    const uint32_t started=clock();
     const uint32_t simulationTime=uint32_t(std::llround(gameTime_*1000.0));
-    for(auto &group:state.militaryGroups) {
-        if((group.type==108)!=air)continue;
+    auto &pass=air ? state.airPlanning : state.landPlanning;
+    return pass.advance(state.militaryGroups,air,started,budget,clock,[&](AiMilitaryGatherGroup &group) {
         if(group.type==101) {
             const bool retry=group.initialized && state.strategicNumbers.count(76) &&
                 aiExploreGroupRetry(group.flags,group.search.lastBusyTime,simulationTime,state.strategicNumbers.at(76));
@@ -444,15 +442,15 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
                 }
                 if(retry)group.search.lastBusyTime=simulationTime;
             }
-            continue;
+            return;
         }
         if(group.state==18) {
             advanceAiGroupSearch(group.search,group.flags,group.state,simulationTime,[&] {
                 for(int32_t id:group.members)queueAiMilitaryStop(player,id);
             });
-            continue;
+            return;
         }
-        if(group.state!=2)continue;
+        if(group.state!=2)return;
         auto *first=group.members.empty()?nullptr:findObject(uint32_t(group.members.front()));
         if(group.targetId>=0) {
             const auto *target=findObject(uint32_t(group.targetId));
@@ -477,9 +475,9 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
                 // Original59b160 opcode2 force1 reaches the same local group command;
                 // issueGroupAttack replaces eligible actors' actions, retaining native formation placement.
                 queueAiMilitaryAttack(player,group,*target);
-                continue;
+                return;
             }
-            if(decision==AiGroupTargetRetention::Retain || decision==AiGroupTargetRetention::NeedsPath)continue;
+            if(decision==AiGroupTargetRetention::Retain || decision==AiGroupTargetRetention::NeedsPath)return;
             if(decision==AiGroupTargetRetention::ResetAndStop)
                 for(int32_t id:group.members)queueAiMilitaryStop(player,id);
             // On a dead or allied fallback target, 5a33e6 stops the members
@@ -487,9 +485,9 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
             const bool retry=!group.fallbackTargets.empty() && decision==AiGroupTargetRetention::ResetAndStop;
             group.fallbackTargets.clear();
             group.targetId=-1;group.state=retry?2:1;group.initialized=false;group.targetCandidates.clear();group.targetRanking={};group.targetContinuation={};
-            continue;
+            return;
         }
-        if(!first || !first->active)continue;
+        if(!first || !first->active)return;
         if(!group.targetContinuation.active) {
             std::vector<AiGroupMemberInput> members;
             bool supported=true;
@@ -502,7 +500,7 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
                     {float(mapSize_)-object->y,object->heightAboveGround,object->x},object->hitPoints,range(*object)});
             }
             const auto aggregate=supported?aggregateAiTargetGroup(members):std::nullopt;
-            if(!aggregate || !aggregate->landMode)continue;
+            if(!aggregate || !aggregate->landMode)return;
             group.targetCandidates.clear();group.targetRanking={};group.targetRange=aggregate->minRange;
             group.targetSearchUnsupported=false;
             std::vector<AiTargetCandidate> metrics;
@@ -553,7 +551,7 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
                 if(metrics.size()==1024)break;
             }
             const auto ranking=rankAiTargets(metrics);
-            if(!ranking){group.targetCandidates.clear();continue;}
+            if(!ranking){group.targetCandidates.clear();return;}
             group.targetRanking=*ranking;
         }
         bool usedTileFallback=false;
@@ -572,7 +570,9 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
             usedTileFallback=fallback==AiGroupTargetAdmission::Accepted;
             return fallback;
         });
-        if(group.targetContinuation.active)group.flags|=64u;else group.flags&=~64u;
+        // The original holds the entire owner phase only when a timed search actually yielded.
+        if(selected.status==AiGroupTargetSelectionStatus::Budget) group.flags|=64u;
+        else group.flags&=~64u;
         // 593f3f records wall IDs and the primary target (19 slots) and 594083
         // looks up only the first entry. An existing scenery object can have no
         // military record, in which case the caller follows its targetless path.
@@ -629,15 +629,22 @@ void Game::updateAiMilitaryTargets(int player,uint32_t budget,bool air) {
             });
             group.targetId=-1;
         }
-    }
+    });
 }
 
-void Game::updateAiMilitary(int player,uint32_t budget) {
-    if(player<=0 || size_t(player)>=aiPlayers_.size())return;
+bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t budget) {
     auto &state=aiPlayers_[size_t(player)];
-    if(state.militaryCycle.phase==AiMilitaryPhase::Refresh)reconcileAiMilitaryGroups(player);
-    if(state.militaryGroups.empty())return;
-    for(int key:{34,41})if(!state.strategicNumbers.count(key))return;
+    if (phase==0) {
+        reconcileAiMilitaryGroups(player);
+        return true;
+    }
+    if (state.militaryGroups.empty() || !state.strategicNumbers.count(34) ||
+        !state.strategicNumbers.count(41)) return true;
+    if ((phase==11 || phase==12) && std::none_of(state.militaryGroups.begin(),state.militaryGroups.end(),
+            [](const auto &group){return group.type>=108 && group.type<=110;})) return true;
+    if (phase==9 || phase==12) {
+        return updateAiMilitaryTargets(player,started,budget,phase==12);
+    }
     const auto number=[&](int key) {return state.strategicNumbers.at(key);};
     const auto lookup=[&](int32_t id,const std::array<float,3> &destination)->std::optional<AiMilitaryGatherMember> {
         const auto *object=findObject(uint32_t(id));
@@ -685,8 +692,7 @@ void Game::updateAiMilitary(int player,uint32_t budget) {
                 [&](const auto &order){if(order.range>=0)tacticalCommands_.enqueue(order);});},
             stop,[] {},deficitRegions,air);
     };
-    // shortcut: Only recovered phase7/8 ordering is represented; cadence and phase9 policy remain native.
-    state.militaryCycle.advance(budget,clock,[&] {
+    if (phase==7) {
         refreshAiGatherDestinations(state.militaryGroups,[&](int32_t id)->std::optional<std::array<float,3>> {
             const auto *object=findObject(uint32_t(id));if(!object)return std::nullopt;
             return std::array<float,3>{object->x,object->y,object->heightAboveGround};
@@ -742,23 +748,38 @@ void Game::updateAiMilitary(int player,uint32_t budget) {
                     return selected->empty()?std::vector<int32_t>{}:selected->front();
                 });
         }
-    },[&](uint32_t started,uint32_t remainingBudget) {
-        const auto result=advanceReadiness(state.militaryReadiness,started,remainingBudget,false);
+        return true;
+    }
+    if (phase==8 || phase==11) {
+        auto &pass=phase==8 ? state.militaryReadiness : state.airReadiness;
+        const auto result=advanceReadiness(pass,started,budget,phase==11);
         if(result==AiMilitaryReadinessResult::Unsupported) {
             // Invalid native region input stays unsupported; skip it without releasing the group.
-            const auto it=std::find_if(state.militaryGroups.begin(),state.militaryGroups.end(),[&](const auto &group) {return group.id==state.militaryReadiness.nextGroupId;});
-            state.militaryReadiness.nextGroupId=it!=state.militaryGroups.end() && it+1!=state.militaryGroups.end()?(it+1)->id:-1;
-            return state.militaryReadiness.nextGroupId==-1;
+            const auto it=std::find_if(state.militaryGroups.begin(),state.militaryGroups.end(),[&](const auto &group) {return group.id==pass.nextGroupId;});
+            pass.nextGroupId=it!=state.militaryGroups.end() && it+1!=state.militaryGroups.end()?(it+1)->id:-1;
+            return pass.nextGroupId==-1;
         }
         return result==AiMilitaryReadinessResult::Complete;
-    },[&] {
-        updateAiMilitaryTargets(player,budget);
-        if(std::any_of(state.militaryGroups.begin(),state.militaryGroups.end(),[](const auto &g){return g.type==108;})) {
-            // 5a1ed0 and 5a20a0 follow land planning and keep their own readiness cursor.
-            const auto result=advanceReadiness(state.airReadiness,clock(),budget,true);
-            if(result==AiMilitaryReadinessResult::Complete)updateAiMilitaryTargets(player,budget,true);
-        }
-        updateSkirmishArmy(player);
-    });
+    }
+    return true;
 }
+
+void Game::updateAiMilitary(int player,uint32_t budget) {
+    if(player<=0 || size_t(player)>=aiPlayers_.size())return;
+    auto &state=aiPlayers_[size_t(player)];
+    if(state.militaryCycle.phase==AiMilitaryPhase::Refresh)reconcileAiMilitaryGroups(player);
+    if(state.militaryGroups.empty() || !state.strategicNumbers.count(34) || !state.strategicNumbers.count(41))return;
+    const auto now=[] {return aiHostMilliseconds();};
+    state.militaryCycle.advance(budget,now,
+        [&] {runAiMilitaryPhase(player,7,now(),budget);},
+        [&](uint32_t start,uint32_t allowance) {return runAiMilitaryPhase(player,8,start,allowance);},
+        [&] {
+            runAiMilitaryPhase(player,9,now(),budget);
+            if(std::any_of(state.militaryGroups.begin(),state.militaryGroups.end(),[](const auto &g){return g.type==108;})) {
+                if(runAiMilitaryPhase(player,11,now(),budget))runAiMilitaryPhase(player,12,now(),budget);
+            }
+            updateSkirmishArmy(player);
+        });
+}
+
 } // namespace swgb

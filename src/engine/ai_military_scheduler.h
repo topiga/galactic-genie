@@ -31,10 +31,12 @@ struct AiTacticalTurns {
         owner=-1;
     }
 
-    template<class Eligible,class Clock,class Dispatch>
-    void visit(int player,int count,int &phase,Eligible eligible,Clock clock,Dispatch dispatch) {
+    template<class Eligible,class Clock,class Dispatch,class Begin=void(*)()>
+    void visit(int player,int count,int &phase,Eligible eligible,Clock clock,Dispatch dispatch,Begin begin=[]{}) {
         if(owner<1 || !eligible(owner))selectNext(count,eligible);
-        if(player!=owner || !remaining)return;
+        if(player!=owner)return;
+        begin();
+        if(!remaining)return;
         const uint32_t start=clock();
         bool finished=false;
         do {
@@ -265,6 +267,37 @@ struct AiMilitaryReadinessPass {
         return AiMilitaryReadinessResult::Complete;
     }
 };
+// The land and air planners retain the next linked group's ID when the time slice runs out.
+struct AiMilitaryPlanningPass {
+    int32_t nextGroupId=-1;
+    template<class Clock,class Plan>
+    bool advance(std::vector<AiMilitaryGatherGroup> &groups,bool air,uint32_t started,uint32_t budget,
+                 Clock clock,Plan plan) {
+        auto group=groups.begin();
+        if (nextGroupId>=0) {
+            group=std::find_if(groups.begin(),groups.end(),[&](const auto &g){return g.id==nextGroupId;});
+            if (group==groups.end()) group=groups.begin();
+        }
+        for (;group!=groups.end();++group) {
+            const int type=group->type;
+            const bool eligible=air ? type>=108 && type<=110 :
+                (type>=100 && type<=103) || type==111 || type==112;
+            if (!eligible || group->state==0 || group->state==1) continue;
+            plan(*group);
+            if (group->flags&64u) {
+                nextGroupId=group->id;
+                return false;
+            }
+            const auto next=group+1;
+            nextGroupId=next==groups.end() ? -1 : next->id;
+            if (next!=groups.end()) next->flags&=~64u;
+            if (uint32_t(clock()-started)>=budget) return nextGroupId==-1;
+        }
+        nextGroupId=-1;
+        return true;
+    }
+};
+
 // Bounded phase7/8/9 ordering from59f194/59f789; phase bodies and the outer cadence remain caller-owned.
 enum class AiMilitaryPhase { Refresh=7, Readiness=8, Planning=9 };
 struct AiMilitaryPhaseCycle {

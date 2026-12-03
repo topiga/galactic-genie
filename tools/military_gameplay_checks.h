@@ -101,10 +101,13 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
     check(game.tacticalMovementStateForTesting(second)==3 || game.tacticalMovementStateForTesting(second)==4,
           "Recovered gather dispatch reaches the production724 movement controller");
     check(game.transferObjectForTesting(second,1),"Transfer admitted group member");
-    game.update(0,{});
+    game.runAiMilitaryPhaseForTesting(2,0);
     const auto remaining=game.militaryGroupsForTesting(2);
     check(remaining.size()==1 && remaining[0].members==std::vector<int32_t>{int32_t(first)} && remaining[0].desiredCount==2,
-          "Live ownership reconciliation retains original casualty deficit rather than silently shrinking demand");
+          "Admission removes the transferred member and preserves the requested strength");
+    game.runAiMilitaryPhaseForTesting(2,7);
+    check(game.militaryGroupsForTesting(2)[0].desiredCount==1,
+          "Phase 7 shrinks the attack-now group to its surviving strength");
     check(game.initScenario(scenario,&error) && game.militaryGroupsForTesting(2).empty(),
           "Session reset discards military membership and controller state");
     scenario.playerSlotCount=3;scenario.players[2].active=true;scenario.players[2].civilization=1;
