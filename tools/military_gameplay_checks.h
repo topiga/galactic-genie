@@ -219,6 +219,38 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
         }
     }
     {
+        auto pursuit=scenario;
+        pursuit.players[0].diplomacy[2]=3;
+        pursuit.players[1].diplomacy[1]=3;
+        pursuit.players[1].human=true;
+        const int bombers[]{127,762,764,766,769,771,1523,1524};
+        const int fighters[]{158,773,775,777,779,781,1525,1526};
+        for (const auto *family:{&bombers,&fighters}) {
+            for (int aircraft:*family) {
+                check(game.initScenario(pursuit,&error),error.c_str());
+                const auto attacker=game.spawnObjectForTesting(1,aircraft,1,20.f,20.f);
+                const auto target=game.spawnObjectForTesting(1,family==&bombers ? 83 : 775,2,24.5f,20.f);
+                game.setAttackModeForTesting(target,3);
+                game.update(0.f,{});
+                check(game.issueAttackForTesting(attacker,target),"Order the aircraft to intercept a mobile target");
+                game.update(.075f,{});
+                check(game.moveObjectForTesting(target,25.f,20.5f),"Move the target half a tile on each axis");
+                for (int tick=0;tick<2;++tick) game.update(.075f,{});
+                check(game.objectPosition(attacker)[0]>20.f && game.objectPosition(attacker)[1]==20.f,
+                      "The attacker keeps its previous heading within the per-axis threshold");
+                check(game.moveObjectForTesting(target,25.f,20.625f),"Move the target beyond the horizontal threshold");
+                game.update(.075f,{});
+                check(game.objectPosition(attacker)[1]==20.f,"The attacker takes one more step toward the stored point");
+                game.update(.075f,{});
+                check(game.objectPosition(attacker)[1]>20.f && game.projectilesLaunchedForTesting()==0,
+                      "The next attack step turns toward the new target position before firing");
+                for (int tick=0;tick<60 && game.projectilesLaunchedForTesting()==0;++tick) game.update(.075f,{});
+                check(game.attackTargetForTesting(attacker)==target && game.projectilesLaunchedForTesting()==1,
+                      "The aircraft releases its first weapon at the tracked target");
+            }
+        }
+    }
+    {
         scenario.players[0].diplomacy[2]=3;scenario.players[1].diplomacy[1]=3;
         check(game.initScenario(scenario,&error),error.c_str());
         const auto bomber=game.spawnObjectForTesting(1,762,2,20,20);

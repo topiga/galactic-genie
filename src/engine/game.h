@@ -1105,6 +1105,7 @@ private:
         uint32_t moveGroupId = 0;
         uint8_t attackSlotRetries = 0;
         uint8_t moveSpreadRetries = 0;
+        bool attackChildRefresh = false;
         float homeX = 0, homeY = 0;
         float moveAnchorX = 0, moveAnchorY = 0;
         AttackMode attackMode = AttackMode::Aggressive;

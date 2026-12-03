@@ -2310,6 +2310,7 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         }
         setTaskReference(source.attackChildReference,0);
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
+        source.attackChildRefresh=false;
     }
     setTaskReference(source.attackTargetId,target);
 }
@@ -15545,6 +15546,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     if (firingGap <= reach && edgeGap >= minimumRange(source)) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);
+        source.attackChildRefresh=false;
         source.path.clear();
         source.pathIndex = 0;
         source.blockedTime = 0;
@@ -15619,6 +15621,25 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             } else finishAttack(source,false);
         }
         return;
+    }
+    if ((source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source) &&
+        target->unit->speed>0.f && edgeGap>=minimumRange(source) &&
+        (!source.attackChildReference || source.pathGoalId==target->spawnId)) {
+        // The target movement child snapshots the live center (408731).
+        // State 4 requests a new snapshot when either axis crosses half a tile.
+        if (source.attackChildReference && source.state==State::Walk &&
+            source.pathIndex<source.path.size() && !source.attackChildRefresh) {
+            source.attackChildRefresh=std::abs(source.targetX-target->x)>.5f ||
+                                      std::abs(source.targetY-target->y)>.5f;
+            return;
+        }
+        source.attackChildRefresh=false;
+        if (issueMove(source,target->x,target->y)) {
+            source.pathGoalId=target->spawnId;
+            source.pathGoalClearance=maximumRange;
+            setTaskReference(source.attackChildReference,target->spawnId);
+            return;
+        }
     }
     const float contact = collisionRadius(source) + collisionRadius(*target) + 0.08f;
     float desiredDistance =
