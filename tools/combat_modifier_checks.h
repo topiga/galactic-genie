@@ -538,6 +538,18 @@ static void combatModifierChecks(swgb::Assets &assets) {
         check(duel.attackShotPendingForTesting(center),"Reload completes two seconds after the building prepared its first shot");
         for (int tick=28;tick<=32;++tick) duel.update(.075f,{});
         check(!duel.attackShotPendingForTesting(center),"The next standing animation crossing releases the reloaded shot");
+        check(duel.initScenario(scenario,&error),error.c_str());
+        const auto idleCenter=duel.spawnObjectForTesting(1,109,1,16.f,16.f);
+        for (int tick=0;tick<2986;++tick) duel.update(.075f,{});
+        const auto lateScout=duel.spawnObjectForTesting(1,550,2,20.f,16.f);
+        duel.setDiplomacyForTesting(1,2,3);
+        duel.setAttackModeForTesting(lateScout,3);
+        check(duel.issueAttackForTesting(idleCenter,lateScout),"Order a long-idle Command Center to attack");
+        duel.update(.03f,{});
+        check(duel.attackShotPendingForTesting(idleCenter),"The long-idle building waits before the cycle wraps");
+        duel.update(.021f,{});
+        check(!duel.attackShotPendingForTesting(idleCenter),"The late volley releases as the standing cycle wraps");
+
     }
     // Isolate the existing research/armour controls from the generated hill.
     for (const int x : {10,12,16,20,24})

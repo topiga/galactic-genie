@@ -20996,6 +20996,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.initialIdleDelay-=held;animationDt-=held;
             } else o.initialIdleDelay=0;
         }
+        // The standing sprite stores a frame and its elapsed fraction. Keep the
+        // cycle bounded so a late volley still sees a crossing on the correct tick.
+        if (usesStandingVolleySprite(*o.unit) && o.hitPoints>0) {
+            const auto *graphic=assets_.dat().graphic(o.unit->standingGraphic[0]);
+            if (graphic && graphic->frameCount>1 && graphic->frameDuration>0) {
+                const float period=graphic->frameCount*graphic->frameDuration;
+                if (o.animTime>=period) o.animTime=std::fmod(o.animTime,period);
+            }
+        }
         o.animTime += animationDt;
     };
     struct DeadCreation { const dat::Unit *unit; int owner; float x, y, amount, facing; };
