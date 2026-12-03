@@ -15812,7 +15812,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,returnToPost);
         source.volleyFired=0;
-        if(!returnToPost && source.unit->speed>0 && source.attackMode!=AttackMode::StandGround) {
+        if (source.patrolActive && source.player > 0 && genieGenericTroopController(source.unit->cls)) {
+            // 420930 looks for another visible enemy before reinstalling the saved leg (422090).
+            legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+            acquireAutomaticTarget(source);
+        } else if (!returnToPost && source.unit->speed>0 && source.attackMode!=AttackMode::StandGround) {
             source.moveAnchorX=x;source.moveAnchorY=y;
             source.moveGoalActive=issueMove(source,x,y);
         }
