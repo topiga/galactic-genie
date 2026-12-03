@@ -4726,6 +4726,9 @@ bool Game::advanceHerdMovement(Object &animal, float dt) {
                     animal.path={{x,y}};
                     animal.state=State::Walk;
                 }
+                // The waypoint stops on the footprint; its displacement still faces the depot.
+                if (!animal.path.empty() && animal.path.back()==LocalPathPoint{x,y})
+                    animal.pathSteering.push_back({{x,y},originalObjectPosition(*home),true});
                 animal.pathGoalId=home->spawnId;
                 animal.pathGoalClearance=0.f;
                 animal.retainedRegionGoals={{home->x,home->y}};

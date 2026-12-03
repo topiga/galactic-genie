@@ -653,6 +653,19 @@
         auto treeRoute=routes;
         treeRoute.map.width=treeRoute.map.height=120;
         treeRoute.map.tiles.assign(120*120,{});
+        {
+            check(game.initScenario(treeRoute,&error),error.c_str());
+            check(game.loadAiSourceForTesting(2,"herd-footprint-retry","",{},&error),error.c_str());
+            check(game.spawnObjectForTesting(1,109,2,82,106),"Place the depot for a returning herd");
+            const auto animal=game.spawnObjectForTesting(0,833,0,92.5f,95.5f);
+            check(animal && game.spawnObjectForTesting(1,550,2,92.5f,97.5f),"Capture the returning animal");
+            for (int tick=0;tick<400;++tick) game.update(.075f,{});
+            check(game.objectPlayer(animal)==2 && game.moveObjectForTesting(animal,83.5f,120.f-16.395000458f),
+                  "Start a short retry from beside the depot");
+            for (int tick=0;tick<30;++tick) game.update(.075f,{});
+            check(game.physicalPositionForTesting(animal)==std::array<float,2>{16.350509644f,83.472129822f},
+                  "The last herd step faces the depot center even when the path ends on its footprint");
+        }
         check(game.initScenario(treeRoute,&error),error.c_str());
         check(game.loadAiSourceForTesting(2,"herd-tree","",{},&error),error.c_str());
         const auto animal=game.spawnObjectForTesting(0,833,0,80.5f,115.5f);
