@@ -1269,6 +1269,7 @@ private:
         float gateCloseTimer = 0;
         enum class PredatorSnapshot : uint8_t { Current, Refresh, AwaitOwner };
         PredatorSnapshot predatorSnapshot = PredatorSnapshot::Current;
+        bool predatorAttackCompleted = false;
         std::vector<uint32_t> huntingAttackers;
         std::vector<uint32_t> shelterAttackers;
         bool shelterUnderAttack = false;
@@ -2114,6 +2115,8 @@ private:
                      bool automatic = false,
                      float approachDistance = 0, uint8_t priority = 100);
     void acquireAutomaticTarget(Object &source,bool predatorSearch=false);
+    bool pollPredatorPrey(Object &source, uint32_t ownerMs, bool idle);
+    bool finishPredatorAttackOnCasualty(Object &source);
     bool withinTroopPostRange(const Object &source,const Object &target,float allowance) const;
     Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr,int unitClass=-1);
     bool combatTargetVisible(const Object &source,const Object &target) const;

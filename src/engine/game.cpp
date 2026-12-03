@@ -14651,6 +14651,33 @@ void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
     if (source.unit->type == dat::UT_Building) armedBuildingsEngaged_++;
 }
 
+bool Game::pollPredatorPrey(Object &source, uint32_t ownerMs, bool idle) {
+    if (!source.idleAcquisition.advance(ownerMs,idle)) return false;
+    if (!isSarlaccOrLava(*source.unit)) source.idleAcquisition.renewPredatorThreshold(legacyRandomState_);
+    acquireAutomaticTarget(source,true);
+    if (!source.attackTargetId) return false;
+    const auto *prey=findObject(source.attackTargetId);
+    if (prey && !withinInteractionRange(source,*prey,attackRange(source,*prey)))
+        setTaskReference(source.attackChildReference,source.attackTargetId);
+    return true;
+}
+
+bool Game::finishPredatorAttackOnCasualty(Object &source) {
+    if (source.player || source.unit->cls!=5) return false;
+    const bool stationary=isSarlaccOrLava(*source.unit);
+    if (!stationary && !source.idleAcquisition.threshold) return false;
+    finishAttack(source,false);
+    source.moveGoalActive=false;
+    // 506/600 shortens the mobile predator's timer without clearing elapsed time.
+    if (actorOwnerSchedule_.selected==0) {
+        if (!stationary) source.idleAcquisition.shortenPredatorThreshold(legacyRandomState_);
+        pollPredatorPrey(source,0,true);
+    } else {
+        source.predatorAttackCompleted=!stationary;
+    }
+    return true;
+}
+
 // 5b6f50 compares the target's footprint to the stationary trooper's post.
 bool Game::withinTroopPostRange(const Object &source,const Object &target,float allowance) const {
     const float distance=float(geniePointFootprintDistance(float(mapSize_)-target.y,target.x,
@@ -16331,6 +16358,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     Object *target = findObject(source.attackTargetId);
     if (target && (!target->active || target->resourceDeathState>2) &&
         target->unit->type!=dat::UT_Building && !(target->unit->cls==31 && source.unit->cls==36)) {
+        if (finishPredatorAttackOnCasualty(source)) return;
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,false);
         source.moveGoalActive=false;
@@ -16547,6 +16575,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                     damageObject(*target,damage,source.spawnId);
             }
             if (!target->active) {
+                if (target->unit->type!=dat::UT_Building && finishPredatorAttackOnCasualty(source)) return;
                 const bool returnToPost =
                     source.attackAutomatic &&
                     source.attackMode == AttackMode::Defensive;
@@ -23246,6 +23275,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool livestock = o.unit->cls == 1;
             const bool wildlife = o.unit->cls == 60;
             const bool predator = !player && o.unit->cls == 5 && (stationaryPredator || o.idleAcquisition.threshold);
+            if (o.predatorAttackCompleted) {
+                o.predatorAttackCompleted=false;
+                if (predator) o.idleAcquisition.shortenPredatorThreshold(legacyRandomState_);
+            }
             // The capture return-home child walks while its actor command and task remain unset.
             const bool herdApproach = livestock && o.state == State::Walk &&
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
@@ -23274,16 +23307,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                 }
                 if (predator) {
-                    if (o.idleAcquisition.advance(delta,actorIdle)) {
-                        if (!stationaryPredator) o.idleAcquisition.renewPredatorThreshold(legacyRandomState_);
-                        acquireAutomaticTarget(o,true);
-                        predatorAcquired = o.attackTargetId != 0;
-                        if (predatorAcquired) {
-                            const auto *prey=findObject(o.attackTargetId);
-                            if (prey && !withinInteractionRange(o,*prey,attackRange(o,*prey)))
-                                setTaskReference(o.attackChildReference,o.attackTargetId);
-                        }
-                    }
+                    predatorAcquired=pollPredatorPrey(o,delta,actorIdle);
                 } else if (scheduledScan.has_value()) {
                     const bool canScan = actorIdle && !o.attackGroundActive && !o.holocronTargetId;
                     if (o.volleyExit!=Object::VolleyExit::None) {

@@ -125,8 +125,95 @@ static void stationaryPredatorAcquisitionChecks(swgb::Assets &assets) {
     }
 }
 
+static void predatorCasualtyChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    enum class Casualty { Quick, Late, Predator };
+    for (const int workerOwner : {1,2}) for (const bool scoutClose : {false,true})
+        for (const auto casualty : {Casualty::Quick,Casualty::Late,Casualty::Predator}) {
+            Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(1600);
+            scene.playerSlotCount=2;
+            for (int i=0;i<2;++i) {
+                scene.players[i].active=true;
+                scene.players[i].human=i==0;
+                scene.players[i].civilization=scene.civilizations[i]=1;
+                scene.players[i].diplomacy.fill(3);
+                scene.players[i].diplomacy[i+1]=0;
+            }
+            const auto place=[&](uint32_t id,int master,int owner,float x,float y) {
+                ScenarioUnit unit;
+                unit.x=40-y;
+                unit.y=x;
+                unit.spawnId=id;
+                unit.unitId=master;
+                unit.player=owner;
+                unit.state=2;
+                scene.units.push_back(unit);
+            };
+            constexpr uint32_t animal=1,worker=2,scout=3,passive=4,herd=5;
+            scene.nextUnitId=6;
+            place(animal,1251,0,20,20);
+            place(worker,83,workerOwner,casualty==Casualty::Predator?19.78f:18.75f,20);
+            place(scout,550,3-workerOwner,scoutClose?21.25f:24.f,20);
+            place(passive,48,0,17.f,21.5f);
+            place(herd,1249,0,18.75f,22.f);
+            Game game(assets);
+            std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            game.setAttackModeForTesting(scout,3);
+            for (int tick=0;tick<120 && !game.attackTargetForTesting(animal);++tick)
+                game.update(.075f,{});
+            check(game.attackTargetForTesting(animal)==worker,"A natural predator searches for the worker first");
+            if (casualty==Casualty::Late) {
+                for (int tick=0;tick<30 && (game.idleClockForTesting(animal)[0]<1300 ||
+                                           game.selectedActorOwnerForTesting()!=0);++tick)
+                    game.update(.075f,{});
+                check(game.attackTargetForTesting(animal)==worker && game.idleClockForTesting(animal)[0]>=1300 &&
+                      game.selectedActorOwnerForTesting()==0,"An active predator keeps counting elapsed time");
+            }
+            const auto workerHp=game.objectHitPoints(worker);
+            const auto passiveHp=game.objectHitPoints(passive);
+            const auto herdHp=game.objectHitPoints(herd);
+            check(workerHp>0,"The worker is alive when the predator acquires it");
+            if (casualty==Casualty::Predator) {
+                check(game.damageObjectForTesting(worker,workerHp-1),"Leave the worker within one hit of death");
+                for (int tick=0;tick<36 && game.objectHitPoints(worker)>0;++tick)
+                    game.update(.075f,{});
+                check(game.objectHitPoints(worker)==0,"The animal kills its worker target");
+            } else {
+                check(game.damageObjectForTesting(worker,workerHp,scout),
+                      "The enemy scout lands a fatal hit during the predator's attack");
+                game.update(.075f,{});
+            }
+            const auto next=game.attackTargetForTesting(animal);
+            if (casualty!=Casualty::Late) {
+                check(!next,"A quick casualty does not immediately select a new target");
+                if (casualty==Casualty::Quick)
+                    check(game.idleClockForTesting(animal)[1]>=4500,
+                          "The casualty leaves the clock alone until Gaia processes the completion");
+                for (int tick=0;tick<3 && game.idleClockForTesting(animal)[1]>=4500;++tick)
+                    game.update(.075f,{});
+                const auto waiting=game.idleClockForTesting(animal);
+                check(waiting[1]>=750 && waiting[1]<1250,
+                      "Gaia processes the casualty by shortening the timed wildlife search");
+            } else {
+                check(next==(scoutClose?scout:0) && game.idleClockForTesting(animal)[1]>=4500,
+                      "An overdue wildlife scan applies the scout range on the casualty update");
+            }
+            for (int tick=0;tick<20 && !game.attackTargetForTesting(animal);++tick)
+                game.update(.075f,{});
+            check(game.attackTargetForTesting(animal)==(scoutClose?scout:0),
+                  "The next wildlife scan admits only the nearby scout");
+            check(!game.attackTargetForTesting(passive) && !game.attackTargetForTesting(herd) &&
+                  game.objectHitPoints(passive)==passiveHp && game.objectHitPoints(herd)==herdHp,
+                  "Nearby unhit game stays outside the fight when a worker dies");
+        }
+}
+
 static void actorAiTimingChecks(swgb::Assets &assets) {
     stationaryPredatorAcquisitionChecks(assets);
+    predatorCasualtyChecks(assets);
     defaultAttackStanceChecks(assets);
     for(uint8_t flags=0;flags<8;++flags)for(int angles:{1,8})for(uint32_t seed:{1u,12345u}) {
         uint32_t actual=seed,expected=seed;

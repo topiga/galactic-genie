@@ -29,6 +29,9 @@ struct GenieTroopIdleClock {
     void renewPredatorThreshold(uint32_t &randomState) {
         threshold = 4500 + genieRandomDraw(randomState) % 3000; // 5b2a24 sets base 6000.
     }
+    void shortenPredatorThreshold(uint32_t &randomState) {
+        threshold = 750 + genieRandomDraw(randomState) % 500; // 5b29d8 sets base 1000.
+    }
     void initializeHolocron(uint32_t &randomState) {
         initializeBase(randomState);
         threshold = 3750 + genieRandomDraw(randomState) % 2500; // 5b7646 replaces the base interval with 5000 ms.
