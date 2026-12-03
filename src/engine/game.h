@@ -1336,7 +1336,6 @@ private:
         int evaluatingRule=-1;
         std::unordered_map<int,MatchedPlayer> matchedPlayers;
         std::vector<KnownMilitaryObject> militaryKnownObjects;
-        std::vector<uint32_t> raidShelters;
         std::vector<uint8_t> explorationInformation, explorationObserved;
         std::optional<uint32_t> explorationRevisitTime;
         std::array<AiAttackMemoryQuarter,16> explorationQuarters{};
@@ -2051,7 +2050,7 @@ private:
     void shelterAiWorkers(const Object &victim,const Object &attacker);
     const Object *aiTownCenter(int player) const;
     std::optional<AiMilitaryGatherMember> aiGatherMember(int player,int32_t id,const std::array<float,3> &destination) const;
-    void releaseAiShelteredWorkers(int player);
+    void releaseSafeAiGarrisons(int player);
     bool reissueAiExploreDestination(Object &object);
     bool explorePointAdmitted(const Object &object,int originalX,int originalY) const;
     bool exploreLocalPathAvailable(const Object &object,int x,int y) const;

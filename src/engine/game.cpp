@@ -19986,7 +19986,7 @@ void Game::updateAi(int player,float dt) {
             if(phase==15)resumeAiConstruction(player);
             if(phase==17 || (phase==18 && state.buildSearch.grid))
                 updateAiBuildRequests(player,true,start,budget);
-            if(phase==19)releaseAiShelteredWorkers(player);
+            if(phase==19)releaseSafeAiGarrisons(player);
             if(phase==22)surveyAiWallSegment(player);
             return phase!=18 || !state.buildSearch.grid;
         },[&] {

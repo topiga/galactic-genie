@@ -133,12 +133,10 @@ void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
     localCommands_.enqueue([this,buildingId=shelter->spawnId,player=victim.player,selected=std::move(selected)] {
         auto *building=findObject(buildingId);
         if(!building || !building->active || building->player!=player)return;
-        auto &tracked=aiPlayers_[size_t(player)].raidShelters;
         for(uint32_t id:selected) {
             auto *worker=findObject(id);
             if(!worker || worker->player!=player || worker->garrisonTargetId==buildingId)continue;
-            if(issueGarrisonOrder(*worker,*building) &&
-                std::find(tracked.begin(),tracked.end(),buildingId)==tracked.end()) tracked.push_back(buildingId);
+            issueGarrisonOrder(*worker,*building);
         }
     });
 }
@@ -167,7 +165,7 @@ void Game::warnSheltersOfProjectile(const Object &source,const Object *target,fl
 }
 
 void Game::recordShelterAttacker(Object &building,uint32_t sender) {
-    if(building.player<=0 || players_[size_t(building.player-1)].human || !townBellShelter(*building.unit))return;
+    if(building.player<=0 || players_[size_t(building.player-1)].human || building.unit->type!=dat::UT_Building)return;
     // 41f425 records each message-500/527 sender only once and raises actor byte 86.
     auto &list=building.shelterAttackers;
     if(std::find(list.begin(),list.end(),sender)==list.end())list.push_back(sender);
@@ -186,30 +184,37 @@ void Game::updateShelterAttackers(Object &building) {
     if(stale!=list.end())list.erase(stale);
 }
 
-void Game::releaseAiShelteredWorkers(int player) {
+void Game::releaseSafeAiGarrisons(int player) {
     // Tactical phase 19 (59f6e8) uses individual 111/3 ejections once the shelter is safe.
     auto &ai=aiPlayers_[size_t(player)];
-    auto &tracked=ai.raidShelters;
-    if(tracked.empty())return;
+    std::unordered_map<uint32_t,std::vector<const Object *>> occupants;
+    for(const auto &unit:objects_) {
+        if(!unit.active || unit.player!=player || unit.garrisonedInId<0 || !unit.unit)continue;
+        // Regular boarding uses countdown zero. Command 125/action 134 has a separate five-update stay.
+        if(unit.unit->cls==1 || unit.unit->cls==46 || unit.unit->heroMode)continue;
+        occupants[uint32_t(unit.garrisonedInId)].push_back(&unit);
+    }
+    if(occupants.empty())return;
     const auto *home=aiTownCenter(player);
     const auto townSize=ai.strategicNumbers.find(74);
     const int townRadius=townSize==ai.strategicNumbers.end()?20:townSize->second;
-    tracked.erase(std::remove_if(tracked.begin(),tracked.end(),[&](uint32_t id) {
-        const auto *building=findObject(id);
-        if(!building || !building->active || building->player!=player || !garrisonedCount(*building,true)) return true;
-        if(building->shelterUnderAttack)return false;
+    // Stock MainAI+1a24 is the InfoAI owned-building registry (InfoAI+3c8).
+    for(int32_t id:ai.economy.depotIds) {
+        const auto group=occupants.find(uint32_t(id));
+        if(group==occupants.end())continue;
+        const auto *building=findObject(uint32_t(id));
+        if(!building || !building->active || building->player!=player || building->shelterUnderAttack)continue;
         float range=modifiedUnitAttribute(*building,12,building->unit->maxRange);
         if(range<1.f)range=modifiedUnitAttribute(*building,1,building->unit->lineOfSight);
-        for(const auto &enemy:objects_) {
-            if(!enemy.active || enemy.hidden || enemy.hitPoints<=0 || !isEnemy(*building,enemy))continue;
-            // 5949a0 keeps structures in a separate list. Phase 19 reads the civilian and other-unit lists.
+        const bool danger=std::any_of(objects_.begin(),objects_.end(),[&](const Object &enemy) {
+            if(!enemy.active || enemy.hidden || enemy.hitPoints<=0 || !isEnemy(*building,enemy))return false;
+            // 5949a0 stores structures separately from the two registries scanned by this phase.
             const int cls=enemy.unit->cls;
-            if((cls>=6 && cls<=10) || cls==18 || !home || objectEdgeDistance(*home,enemy)>townRadius)continue;
-            if(combatTargetVisible(*building,enemy) && objectEdgeDistance(*building,enemy)<=range)return false;
-        }
-        std::vector<const Object *> passengers;
-        for(const auto &o:objects_) if(o.active && o.player==player && o.garrisonedInId==int32_t(id) && isWorker(o))
-            passengers.push_back(&o);
+            if((cls>=6 && cls<=10) || cls==18 || !home || objectEdgeDistance(*home,enemy)>townRadius)return false;
+            return combatTargetVisible(*building,enemy) && objectEdgeDistance(*building,enemy)<=range;
+        });
+        if(danger)continue;
+        auto &passengers=group->second;
         std::sort(passengers.begin(),passengers.end(),[](auto a,auto b){return a->garrisonAdmission<b->garrisonAdmission;});
         for(const auto *o:passengers) {
             localCommands_.enqueue([this,id,passenger=o->spawnId,player] {
@@ -217,7 +222,6 @@ void Game::releaseAiShelteredWorkers(int player) {
                 if(owner && unit && owner->player==player && unit->player==player)ejectGarrisonedUnit(*owner,*unit);
             });
         }
-        return false;
-    }),tracked.end());
+    }
 }
 } // namespace swgb

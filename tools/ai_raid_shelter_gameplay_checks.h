@@ -74,5 +74,32 @@ static void aiRaidShelterChecks(swgb::Assets &assets) {
         check(game.projectilesLaunchedForTesting()>0 && game.shelterUnderAttackForTesting(1)==near,
               "Ground fire warns only computer shelters in the padded blast search");
     }
+    // Stock phase 19 scans owned buildings, including garrisons present at scenario load.
+    field.units.clear();
+    add(2,1,109,32,32);add(2,2,87,46,46);
+    const auto &units=assets.dat().civs[1].units;
+    const auto passengerType=[&](auto predicate) {
+        const auto it=std::find_if(units.begin(),units.end(),[&](const auto &u) {
+            return u.id>=0 && u.type==dat::UT_Creatable && predicate(u);
+        });
+        check(it!=units.end(),"Original passenger prototype is available");return int(it->id);
+    };
+    const auto loadPassenger=[&](int owner,int id,int type,int building) {
+        add(owner,id,type,32,32);field.units.back().garrisonedInId=building;
+    };
+    loadPassenger(2,10,83,1);
+    loadPassenger(2,11,307,2);
+    loadPassenger(1,12,307,2);
+    loadPassenger(2,13,passengerType([](const auto &u){return u.cls==1;}),1);
+    loadPassenger(2,14,passengerType([](const auto &u){return u.heroMode && u.cls!=1 && u.cls!=46;}),2);
+    loadPassenger(2,15,passengerType([](const auto &u){return u.cls==46;}),2);
+    field.nextUnitId=16;
+    check(game.initScenario(field,&error) && game.loadAiSourceForTesting(2,"garrison","",{},&error),error.c_str());
+    for(int tick=0;tick<450 && game.garrisonContainerForTesting(11)>=0;++tick)advance(1);
+    check(game.garrisonContainerForTesting(10)<0 && game.garrisonContainerForTesting(11)<0,
+          "The AI releases workers and troops from two different scenario garrisons");
+    check(game.garrisonContainerForTesting(12)==2 && game.garrisonContainerForTesting(13)==1 &&
+          game.garrisonContainerForTesting(14)==2 && game.garrisonContainerForTesting(15)==2,
+          "The AI leaves other owners, livestock, heroes and class-46 passengers aboard");
     std::puts("PASS: computer workers shelter during a local raid and emerge once the threat leaves");
 }
