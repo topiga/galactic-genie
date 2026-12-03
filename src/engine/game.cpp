@@ -15905,17 +15905,22 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         updateShelteredAttackTarget(source, *target, visible)) return;
     if (target && target->garrisonedInId>=0 && source.player>0 && !source.patrolActive &&
         !source.guardTargetId && !source.followTargetId &&
-        (source.unit->cls==43 || source.unit->cls==48)) {
+        (rangedTrooper || source.unit->cls==43 || source.unit->cls==48)) {
         // 507/600 clears idle fire. Computer Attack (700) searches before retrying its stored point.
         const bool automatic=source.attackAutomatic;
         const auto goal=source.attackOrderPoint;
+        const int priority=source.attackOrderPriority;
         finishAttack(source,false);
         source.volleyFired=0;
         source.moveGoalActive=false;
         if (automatic || isFriendlyPlayer(source.player,target->player)) return;
         legacyRandomState_=genieRandomDraw(legacyRandomState_);
         acquireAutomaticTarget(source);
-        if (!source.attackTargetId && source.attackMode!=AttackMode::StandGround) {
+        if (source.attackTargetId) {
+            // 41c880 replaces the target while the controller keeps order 700.
+            source.attackAutomatic=false;
+            source.attackOrderPriority=priority;
+        } else if (source.attackMode!=AttackMode::StandGround) {
             source.moveAnchorX=goal[0];source.moveAnchorY=goal[1];
             source.moveGoalActive=issueMove(source,goal[0],goal[1]);
         }
