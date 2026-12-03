@@ -15898,6 +15898,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if(!source.attackTargetId && returnToPost)finishAttack(source,true);
         return;
     }
+    const bool rangedTrooper=(source.unit->cls==47 || source.unit->cls==52) &&
+        source.unit->projectileUnitId>=0 && source.unit->speed>0;
     const bool visible=target && combatTargetVisible(source,*target);
     if (target && (target->garrisonedInId >= 0 || source.pointMovement.present) &&
         updateShelteredAttackTarget(source, *target, visible)) return;
@@ -15987,7 +15989,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     }
     const bool attackingAircraft=(source.unit->cls==43 || source.unit->cls==48) && isAirUnit(source);
     // Original state 7 releases the committed shot before state 6 rechecks range.
-    if ((attackingAircraft && source.attackShotPending) ||
+    if (((attackingAircraft || rangedTrooper) && source.attackShotPending) ||
         (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);
