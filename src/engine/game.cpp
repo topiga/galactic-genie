@@ -10453,9 +10453,9 @@ void Game::updateGathering(Object &worker, float dt) {
                 const float scale=std::min(1.f,modifiedUnitAttribute(worker,5,worker.unit->speed)*dt/distance);
                 const float x=worker.x+dx*scale, y=worker.y+dy*scale;
                 const auto &a=worker.unit->collisionSize, &b=resource->unit->collisionSize;
-                // The movement child tests its next step against the prey's current footprint.
-                if (worker.pathIndex+1==worker.path.size() && footprintEntry({worker.x,worker.y},{x,y},
-                        {resource->x,resource->y},{a[0]+b[0],a[1]+b[1]})) inRange=true;
+                // Contact on the next step completes the pursuit even before the last waypoint.
+                if (footprintEntry({worker.x,worker.y},{x,y},{resource->x,resource->y},
+                                   {a[0]+b[0],a[1]+b[1]})) inRange=true;
                 if (inRange) {
                     const Object *obstacle=nullptr;
                     segmentClear(worker,worker.x,worker.y,x,y,&obstacle,resource,SegmentBounds::Coarse);

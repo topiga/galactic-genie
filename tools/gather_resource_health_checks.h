@@ -488,19 +488,24 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int i=0;i<80 && !game.objectCarriedAmount(worker);++i) game.update(.075f,{});
         check(game.objectCarriedAmount(worker)>0,"The replacement gather action harvests the nearby carcass");
     }
-    {
+    for (bool predictedContact : {false,true}) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,293,1,16.f,16.f);
         const auto prey=game.spawnObjectForTesting(1,833,1,17.8f,16.f);
         check(game.queueAiGatherForTesting(hunter,prey),"Start a melee livestock pursuit");
         for (int step=0;step<6;++step) game.update(.075f,{});
         const auto position=game.objectPosition(hunter);
+        const float targetX=position[0]+(predictedContact?.56f:.54f), targetY=position[1]+.54f;
         check(game.objectGraphicForTesting(hunter)==7060 &&
-              game.moveObjectForTesting(prey,position[0]+.54f,position[1]+.54f),
-              "Move the prey into contact at the corner of the walking hunter's footprint");
+              game.moveObjectForTesting(prey,targetX,targetY),
+              "Move the prey near the corner of the walking hunter's footprint");
+        if (predictedContact)
+            check(game.restoreMovementRouteForTesting(hunter,targetX,targetY,
+                      {{position[0]+.2f,position[1]},{targetX,targetY}},prey,0.f),
+                  "The next intermediate step would enter the livestock footprint");
         game.update(.075f,{});
         check(game.objectPosition(hunter)==position && game.objectGraphicForTesting(hunter)==7035,
-              "The hunter stops and swings from diagonal contact");
+              "The hunter starts its swing on current or predicted diagonal contact");
     }
     {
         check(game.initScenario(scenario,&error),error.c_str());
