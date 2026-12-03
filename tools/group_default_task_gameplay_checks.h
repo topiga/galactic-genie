@@ -14,6 +14,33 @@
     };
     {
         auto game=makeGame();auto &g=*game;
+        const auto rear=g.spawnObjectForTesting(1,307,1,8,11);
+        const auto lead=g.spawnObjectForTesting(1,307,1,13,12);
+        const auto artillery=g.spawnObjectForTesting(1,691,1,10,14);
+        const auto target=g.spawnObjectForTesting(1,87,2,38,12);
+        for (auto id:{rear,lead,artillery,target}) g.setAttackModeForTesting(id,3);
+        g.update(0,{});
+        const float initialHP=g.objectHitPoints(target);
+        check(g.issueGroupAttackForTesting({rear,lead,artillery},target),"Ground group accepts its building attack order");
+        const auto group=g.marchGroupForTesting(rear);
+        check(group && g.marchGroupForTesting(lead)==group && g.marchGroupForTesting(artillery)==group &&
+              !g.attackTargetForTesting(rear) && !g.attackTargetForTesting(artillery),
+              "Distant ranks retain one group attack until a rank enters its release distance");
+        bool artilleryReleased=false,troopsReleased=false;
+        for (int tick=0;tick<1100;++tick) {
+            g.update(.075f,{});
+            const bool rearEngaged=g.attackTargetForTesting(rear)==target;
+            const bool leadEngaged=g.attackTargetForTesting(lead)==target;
+            check(rearEngaged==leadEngaged,"Members of the same formation rank engage on the same update");
+            if (!leadEngaged && g.attackTargetForTesting(artillery)==target) artilleryReleased=true;
+            if (leadEngaged) troopsReleased=true;
+            if (troopsReleased && g.objectHitPoints(target)<initialHP) break;
+        }
+        check(artilleryReleased && troopsReleased && g.objectHitPoints(target)<initialHP,
+              "The long-range rank engages first and the marching infantry follow into combat");
+    }
+    {
+        auto game=makeGame();auto &g=*game;
         const auto first=g.spawnObjectForTesting(1,702,1,12,12);
         const auto second=g.spawnObjectForTesting(1,702,1,12,14);
         const auto target=g.spawnObjectForTesting(1,87,2,36,12);

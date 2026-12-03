@@ -1608,6 +1608,8 @@ private:
     };
     MovementOrderParts partitionMovementOrder(const std::vector<Object *> &selection,
         float targetX, float targetY, const Object *target, bool reform) const;
+    static int formationRank(const Object &object);
+    bool beginBuildingAttackMarch(const std::vector<Object *> &members,Object &target,FormationType formation);
     void moveInFormation(const std::vector<Object *> &members,float targetX,float targetY,FormationType formation);
     bool findPath(const Object &object, float targetX, float targetY,
                   std::vector<std::array<float, 2>> &path,
@@ -1924,7 +1926,7 @@ private:
         int player=0;
         FormationType formation=FormationType::Line;
     };
-    Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target);
+    Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target,FormationType formation=FormationType::Line);
     Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
     void commandAtScreen(float screenX, float screenY, int screenW, int screenH);
@@ -2334,6 +2336,7 @@ private:
     // at the slowest member's speed and leaves a trail; each row's anchor
     // is its depth back along that trail, and members steer to their slot.
     struct MarchGroup {
+        uint32_t attackTargetId = 0;
         uint32_t id = 0;
         std::vector<uint32_t> members;
         std::vector<std::array<float, 2>> offsets; // lateral, forward (<= 0)
@@ -2345,6 +2348,7 @@ private:
         bool straggling = false;
     };
     std::vector<MarchGroup> marchGroups_;
+    bool releaseFormationAttackRanks(const std::vector<Object *> &members,Object &target);
     void updateMarchGroups(float dt);
     std::array<float, 2> marchTrailPoint(const MarchGroup &group, float depth) const;
     bool actionMenuOpen_ = false;

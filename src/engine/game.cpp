@@ -12759,7 +12759,36 @@ void Game::commandAtScreen(float screenX, float screenY, int screenW, int screen
     localCommands_.enqueue([this,command] {executeContextCommand(command);});
 }
 
-Game::Object *Game::issueGroupAttack(const std::vector<Object *> &selected,Object &target) {
+bool Game::beginBuildingAttackMarch(const std::vector<Object *> &members,Object &target,FormationType formation) {
+    if (target.unit->type!=dat::UT_Building || members.size()<2) return false;
+    std::vector<Object *> approaching,ready;
+    float range=std::numeric_limits<float>::max();
+    for (Object *actor:members) {
+        if (actor->unit->speed<=0 || actor->unit->cls==34 || !isEnemy(*actor,target) || !canAttackTarget(*actor,target)) return false;
+        const float weapon=modifiedUnitAttribute(*actor,12,actor->unit->maxRange);
+        if (objectEdgeDistance(*actor,target)<=weapon) ready.push_back(actor);
+        else {
+            approaching.push_back(actor);
+            range=std::min(range,weapon);
+        }
+    }
+    if (approaching.size()<2) return false;
+    // 481ed0 keeps the target on the formation while its members travel.
+    std::vector<std::array<float,2>> route;
+    if (!findPath(*approaching.front(),target.x,target.y,route,&target,range,true) || route.empty()) return false;
+    for (Object *actor:approaching) stopUnit(*actor);
+    const auto goal=route.back();
+    moveInFormation(approaching,goal[0],goal[1],formation);
+    if (marchGroups_.empty() || marchGroups_.back().id!=approaching.front()->marchGroupId) return false;
+    MarchGroup &group=marchGroups_.back();
+    group.attackTargetId=target.spawnId;
+    for (Object *actor:approaching)
+        if (actor->marchGroupId!=group.id) ready.push_back(actor);
+    for (Object *actor:ready) issueAttackPacket({actor},target);
+    return true;
+}
+
+Game::Object *Game::issueGroupAttack(const std::vector<Object *> &selected,Object &target,FormationType formation) {
     if (selected.size() < 2) return issueAttackPacket(selected, target);
     const auto parts = partitionMovementOrder(selected, target.x, target.y, &target, false);
     Object *acknowledgement = nullptr;
@@ -12768,7 +12797,11 @@ Game::Object *Game::issueGroupAttack(const std::vector<Object *> &selected,Objec
         if (!acknowledgement) acknowledgement = result;
     };
     for (const auto &group : parts.groups)
-        if (group.size() > 1) dispatch(group);
+        if (group.size()>1) {
+            if (beginBuildingAttackMarch(group,target,formation)) {
+                if (!acknowledgement) acknowledgement=group.front();
+            } else dispatch(group);
+        }
     for (auto *actor : parts.individuals) dispatch({actor});
     return acknowledgement;
 }
@@ -13063,7 +13096,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
 
     Object *enemy = live(command.enemy);
     if (enemy) {
-        Object *acknowledgement=issueGroupAttack(selected,*enemy);
+        Object *acknowledgement=issueGroupAttack(selected,*enemy,command.formation);
         if (!acknowledgement) return;
         attackOrdersIssued_++;
         playUnitAcknowledgement(*acknowledgement, true);
@@ -16842,6 +16875,32 @@ float Game::marchShapeErrorForTesting() const {
     return count ? total / count : -1.0f;
 }
 
+bool Game::releaseFormationAttackRanks(const std::vector<Object *> &members,Object &target) {
+    // 484b60 releases a whole rank when its nearest member crosses the threshold.
+    bool released=false;
+    const float targetRange=modifiedUnitAttribute(target,12,target.unit->maxRange);
+    for (int rank=0;rank<4;++rank) {
+        std::vector<Object *> attackers;
+        float range=0.f,nearest=std::numeric_limits<float>::max();
+        for (Object *actor:members) {
+            if (formationRank(*actor)!=rank || !isEnemy(*actor,target) || !canAttackTarget(*actor,target)) continue;
+            attackers.push_back(actor);
+            range=std::max(range,modifiedUnitAttribute(*actor,12,actor->unit->maxRange));
+            nearest=std::min(nearest,objectEdgeDistance(*actor,target));
+        }
+        if (range<=0.f || nearest>std::max(range,targetRange)+2.f) continue;
+        for (Object *actor:attackers) {
+            actor->marchGroupId=0;
+            actor->marchSpeed=0;
+        }
+        if (range>=7.f) {
+            for (Object *actor:attackers) issueAttackPacket({actor},target);
+        } else issueAttackPacket(attackers,target);
+        released=true;
+    }
+    return released;
+}
+
 void Game::updateMarchGroups(float dt) {
     for (size_t g = 0; g < marchGroups_.size();) {
         MarchGroup &group = marchGroups_[g];
@@ -16860,11 +16919,19 @@ void Game::updateMarchGroups(float dt) {
             live.push_back(o);
             liveIndex.push_back(i);
         }
+        Object *target=group.attackTargetId ? findObject(group.attackTargetId) : nullptr;
+        if (target && (!target->active || target->hitPoints<=0)) target=nullptr;
+        if (target && releaseFormationAttackRanks(live,*target))
+            continue; // Rebuild membership and its parallel offsets after a rank leaves.
         auto finish = [&]() {
             // Arrival: every member walks to its final slot (FUN_00486110).
             for (Object *o : live) {
                 o->marchGroupId = 0;
                 o->marchSpeed = 0;
+                if (target && isEnemy(*o,*target) && canAttackTarget(*o,*target)) {
+                    issueAttackPacket({o},*target);
+                    continue;
+                }
                 const bool active = o->moveGoalActive;
                 issueMove(*o, o->moveAnchorX, o->moveAnchorY);
                 o->moveGoalActive = active;
@@ -17100,6 +17167,28 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
     }
 }
 
+int Game::formationRank(const Object &object) {
+    // 478cc0 tests hero mode before the ordinary class table.
+    if (object.unit->type == dat::UT_Creatable && object.unit->heroMode) return 3;
+    switch (object.unit->cls) {
+    case 0x0d: case 0x26: case 0x2b: case 0x32: case 0x38: case 0x3f:
+        return 1;
+    case 0x0f: case 0x27: case 0x2c: case 0x2f: case 0x30: case 0x34:
+    case 0x35: case 0x40:
+        return 2;
+    case 1: case 2: case 0x0b: case 0x0c: case 0x0e: case 0x10: case 0x11:
+    case 0x15: case 0x20: case 0x21: case 0x22: case 0x23: case 0x24:
+    case 0x25: case 0x28: case 0x2d: case 0x2e: case 0x31: case 0x33:
+    case 0x36: case 0x37: case 0x39: case 0x3a: case 0x3b: case 0x3d:
+    case 0x3e:
+        return 3;
+    default:
+        // Not a formation class in the original (it moves on its own);
+        // keep it with the main body here.
+        return 2;
+    }
+}
+
 void Game::moveInFormation(const std::vector<Object *> &formationTargets,float targetX,float targetY,
                            FormationType formation) {
     struct ReservedDestination {float x,y,radius;};
@@ -17168,27 +17257,6 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
     std::vector<Object *> others;
     for (Object *object : remaining)
         (object->hidden || object->unit->speed <= 0 ? others : members).push_back(object);
-    auto rankOf = [](const Object *object) {
-        // 478cc0 tests hero mode before the ordinary class table.
-        if (object->unit->type == dat::UT_Creatable && object->unit->heroMode) return 3;
-        switch (object->unit->cls) {
-        case 0x0d: case 0x26: case 0x2b: case 0x32: case 0x38: case 0x3f:
-            return 1;
-        case 0x0f: case 0x27: case 0x2c: case 0x2f: case 0x30: case 0x34:
-        case 0x35: case 0x40:
-            return 2;
-        case 1: case 2: case 0x0b: case 0x0c: case 0x0e: case 0x10: case 0x11:
-        case 0x15: case 0x20: case 0x21: case 0x22: case 0x23: case 0x24:
-        case 0x25: case 0x28: case 0x2d: case 0x2e: case 0x31: case 0x33:
-        case 0x36: case 0x37: case 0x39: case 0x3a: case 0x3b: case 0x3d:
-        case 0x3e:
-            return 3;
-        default:
-            // Not a formation class in the original (it moves on its own);
-            // keep it with the main body here.
-            return 2;
-        }
-    };
     auto spacingOf = [&](const Object *object) {
         float radius = object->unit->collisionSize[0];
         const int unitClass = object->unit->cls;
@@ -17200,13 +17268,13 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
     };
     std::stable_sort(members.begin(), members.end(),
                      [&](const Object *a, const Object *b) {
-                         return rankOf(a) < rankOf(b);
+                         return formationRank(*a) < formationRank(*b);
                      });
     int rankCount[4] = {0, 0, 0, 0};
     float rankSpacing[4] = {0, 0, 0, 0};
     float groupSpacing = 0.0f;
     for (const Object *object : members) {
-        const int rank = rankOf(object);
+        const int rank = formationRank(*object);
         rankCount[rank]++;
         rankSpacing[rank] = std::max(rankSpacing[rank], spacingOf(object));
         groupSpacing = std::max(groupSpacing, rankSpacing[rank]);
@@ -17377,7 +17445,7 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
                 if (slotRank[i] == rank) slots.push_back(i);
             std::vector<Object *> units;
             for (Object *object : members)
-                if (rankOf(object) == rank) units.push_back(object);
+                if (formationRank(*object) == rank) units.push_back(object);
             if (units.empty()) continue;
             std::stable_sort(slots.begin(), slots.end(), [&](size_t a, size_t b) {
                 if (std::abs(formationOffsets[a].second - formationOffsets[b].second) > 0.01f)
