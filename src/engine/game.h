@@ -1668,6 +1668,8 @@ private:
     void updateTriggers(float dt);
     bool conditionMet(const ScenarioCondition &condition, float triggerElapsed);
     void executeEffect(const ScenarioEffect &effect);
+    void taskScenarioObject(Object &actor, Object &target);
+    void approachTaskObject(Object &actor, Object &target);
     void setTriggerEnabled(int id, bool enabled);
     std::vector<Object *> effectTargets(const ScenarioEffect &effect);
     bool objectMatches(const Object &object, int unitId, int player, int group, int type) const;

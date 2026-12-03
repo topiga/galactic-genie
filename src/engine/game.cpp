@@ -13155,6 +13155,13 @@ Game::Object *Game::issueGroupAttack(const std::vector<Object *> &selected,Objec
     return acknowledgement;
 }
 
+void Game::approachTaskObject(Object &actor,Object &target) {
+    stopUnit(actor);
+    installPointMoveAction(actor,target.x,target.y,0.f,0);
+    setTaskReference(actor.tacticalMovement.targetId,target.spawnId);
+    if (objectEdgeDistance(actor,target)<=.01f) actor.tacticalMovement.state=1;
+}
+
 Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Object &target) {
     Object *enemy=&target;
     struct ReservedAttackSlot {
@@ -13195,10 +13202,7 @@ Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Obje
         if (selected.size()==1) {
             // 409270/4092b0 falls back to 409160's object-bound move when no task matches.
             Object &mover=*movers.front();
-            stopUnit(mover);
-            installPointMoveAction(mover,enemy->x,enemy->y,0.f,0);
-            setTaskReference(mover.tacticalMovement.targetId,enemy->spawnId);
-            if (objectEdgeDistance(mover,*enemy)<=.01f) mover.tacticalMovement.state=1;
+            approachTaskObject(mover,*enemy);
         } else issueGroupMove(std::move(movers),enemy->x,enemy->y);
     }
     float centroidX = 0, centroidY = 0;
@@ -18828,6 +18832,22 @@ bool Game::conditionMet(const ScenarioCondition &condition, float triggerElapsed
     }
 }
 
+void Game::taskScenarioObject(Object &actor, Object &target) {
+    // Effect 12 calls the ordinary task selector separately on each actor (5f36bc).
+    if (&actor==&target || actor.hidden || actor.garrisonedInId>=0 || actor.unit->type==dat::UT_Projectile) return;
+    if (assignBuilder(actor,target)) return;
+    if (isWorkboat(actor) && target.unit->id==199 && issueRepairCommand(actor,target)) return;
+    if (executeGatherOrder(actor,target)) return;
+    if (issueTradeOrder(actor,target) || issueHolocronOrder(actor,target)) return;
+    if (canContextGarrison(actor,target) && issueGarrisonOrder(actor,target)) return;
+    if (issueHealCommand(actor,target) || issueDropOffCommand(actor,target) || issueRepairCommand(actor,target)) return;
+    if (isEnemy(actor,target)) {
+        issueAttackPacket({&actor},target);
+        return;
+    }
+    if (actor.unit->speed>0) approachTaskObject(actor,target);
+}
+
 void Game::executeEffect(const ScenarioEffect &effect) {
     const int amount = triggerField(effect.fields, 1);
     const int resourceId = triggerField(effect.fields, 2);
@@ -18993,31 +19013,21 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         break;
     }
     case 12: {
-        float targetX = 0, targetY = 0;
-        bool hasTarget = false;
         const int locationObject = triggerField(effect.fields, 5);
-        if (locationObject >= 0) {
-            const Object *target = findObject((uint32_t)locationObject);
-            if (target && target->active) {
-                targetX = target->x;
-                targetY = target->y;
-                hasTarget = true;
-            }
+        Object *target = locationObject >= 0 ? findObject((uint32_t)locationObject) : nullptr;
+        if (target && target->active) {
+            for (auto *actor : effectTargets(effect)) taskScenarioObject(*actor,*target);
+            break;
         }
         const int x = triggerField(effect.fields, 14), y = triggerField(effect.fields, 15);
-        if (!hasTarget && x >= 0 && y >= 0) {
-            targetX = (float)y;
-            targetY = (float)mapSize_ - x;
-            hasTarget = true;
-        }
-        if (hasTarget) {
+        if (x >= 0 && y >= 0) {
             auto targets = effectTargets(effect);
             for (Object *object : targets) {
                 if (object->hidden || object->unit->speed <= 0) continue;
                 clearUnitCommandOrder(*object);
                 if (isWorker(*object)) clearConstructionAssignment(*object);
             }
-            issueGroupMove(std::move(targets), targetX, targetY);
+            issueGroupMove(std::move(targets), (float)y, (float)mapSize_-x);
         }
         break;
     }

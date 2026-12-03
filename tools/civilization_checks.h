@@ -33,6 +33,7 @@
 #include "hud_command_queue_checks.h"
 #include "target_command_queue_checks.h"
 #include "patrol_sight_checks.h"
+#include "scenario_task_checks.h"
 #include "object_animation_lifecycle_checks.h"
 #include "world_rng_checks.h"
 #include "local_simulation_clock_checks.h"
@@ -71,6 +72,7 @@
     patrolWaypointChecks(assets);
     patrolSightChecks(assets);
     scenarioPatrolChecks(assets);
+    scenarioTaskChecks(assets);
     hudCommandQueueChecks(assets);
     playerUpdateOrderChecks(assets);
     localCommandQueueChecks();
