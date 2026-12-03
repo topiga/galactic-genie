@@ -413,6 +413,10 @@ public:
     MovementStats movementStats() const;
     CombatStats combatStats() const;
     float objectHitPoints(uint32_t spawnId) const;
+    void resolveContactForTesting(uint32_t attackerId,uint32_t targetId,float x,float y) {
+        if (const auto *source=findObject(attackerId))
+            applyContactDamage(*source,attackerId,findObject(targetId),x,y,1.f);
+    }
     float objectMaxHitPoints(uint32_t spawnId) const;
     float objectShieldPoints(uint32_t spawnId) const;
     float objectMaxShieldPoints(uint32_t spawnId) const;
@@ -1165,6 +1169,7 @@ private:
         bool auxiliaryUpdate = false;
         int updateOwner = -1;
         size_t updateSlot = GenieUpdateList::npos;
+        size_t mapTile = GenieUpdateList::npos, tileMemberSlot = GenieUpdateList::npos;
         uint8_t resourceDeathState = 0;
         bool fellingPending = false;
         bool dyingSoundPlayed = false;
@@ -1358,14 +1363,11 @@ private:
         float animTime = 0;
         uint32_t targetId = 0;
         uint32_t sourceId = 0;
-        float damage = 0;
         // 55c0c0 keeps the shooter ID for attribution but a secondary master
         // supplies its own attack and accuracy to action 8.
         bool usesProjectileAttack = false;
         bool groundAimed = false;
         float aimX = 0, aimY = 0;
-        float blastWidth = 0;   // splash radius (attacker or projectile)
-        int blastLevel = 3;     // 3 = target only; <= 2 also hits friends
     };
 
     struct Remains {
@@ -1432,8 +1434,10 @@ private:
     bool isFlatFootprint(const Object &object) const;
     const dat::Unit *repairerUnit(const Object &worker) const;
     Object *objectAtScreenRaw(float screenX, float screenY, int screenW, int screenH, bool includeGatherables);
-    void applyBlast(uint32_t sourceId, int sourcePlayer, float x, float y, uint32_t primaryId,
-                    float width, int level, float fallbackDamage);
+    void applyBlast(const Object &source,uint32_t attackerId,float x,float y,
+                    const Object *intendedTarget,const Object *excludedTarget);
+    void applyContactDamage(const Object &source,uint32_t attackerId,Object *target,
+                            float x,float y,float strength);
     float minimumRange(const Object &source) const;
     bool isLiveAnimal(const Object &object) const;
     int gatherClass(const Object &target) const {
@@ -2133,6 +2137,8 @@ private:
     std::vector<Object> objects_;
     std::array<GenieUpdateList,17> ownerUpdateLists_, ownerSleepLists_, ownerAuxiliaryLists_;
     std::unordered_map<uint32_t, size_t> objectIndices_;
+    std::vector<GenieUpdateList> tileObjects_;
+    void updateTileMembership(size_t index);
     ProjectileContactGrid projectileContacts_;
     void updateProjectileContactBody(size_t index);
     // List payloads below this bit index objects_; payloads carrying it index the projectile pool.

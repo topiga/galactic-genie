@@ -558,6 +558,7 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     players_[1].diplomacy[1] = 3;
     localPlayer_ = 1;
     mapSize_ = mapSize;
+    tileObjects_.assign(size_t(mapSize_)*mapSize_,{});
     projectileContacts_.reset(mapSize_);
     generateTerrain(mapSize);
 
@@ -1335,6 +1336,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         }
     }
     mapSize_ = (int)scenario.map.width;
+    tileObjects_.assign(size_t(mapSize_)*mapSize_,{});
     projectileContacts_.reset(mapSize_);
     terrain_.resize(scenario.map.tiles.size());
     // Rotate scenario world coordinates 90 degrees counterclockwise. Transforming
@@ -2474,6 +2476,7 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     if (index==objects_.size()) objects_.push_back(std::move(object));
     else objects_[index]=std::move(object);
     registerObjectUpdate(index);
+    updateTileMembership(index);
     if (spawnId) objectIndices_[spawnId]=index;
     registerAiOwnedObject(objects_[index]);
     return &objects_[index];
@@ -2599,7 +2602,26 @@ void Game::rebuildObjectClassification() {
         classifyObject(index);
 }
 
+// The map tile retains insertion order until a member leaves; removal moves its
+// last member into the vacant slot. Blast search reads this list in original axes.
+void Game::updateTileMembership(size_t index) {
+    auto &object=objects_[index];
+    size_t tile=GenieUpdateList::npos;
+    const auto position=originalObjectPosition(object);
+    if (object.active && !object.hidden && object.garrisonedInId<0 &&
+        position[0]>=0 && position[1]>=0 && position[0]<mapSize_ && position[1]<mapSize_)
+        tile=size_t(int(position[1]))*mapSize_+int(position[0]);
+    if (tile==object.mapTile) return;
+    if (object.mapTile!=GenieUpdateList::npos) {
+        const auto moved=tileObjects_[object.mapTile].remove(object.tileMemberSlot);
+        if (moved!=GenieUpdateList::npos) objects_[moved].tileMemberSlot=object.tileMemberSlot;
+    }
+    object.mapTile=tile;
+    object.tileMemberSlot=tile==GenieUpdateList::npos ? GenieUpdateList::npos : tileObjects_[tile].append(index);
+}
+
 void Game::updateProjectileContactBody(size_t index) {
+    updateTileMembership(index);
     const auto &body=objects_[index];
     if (!body.active || body.hidden || !body.unit->obstructionType || body.awaitingConstructionWork()) {
         projectileContacts_.removeBody(index);
@@ -10870,6 +10892,7 @@ void Game::updateGarrisoning(int player) {
             continue;
         }
         unit.hidden = true;
+        updateTileMembership(size_t(&unit-objects_.data()));
         projectileContacts_.removeBody(size_t(&unit-objects_.data()));
         unit.selected = false;
         unit.garrisonedInId =
@@ -13897,6 +13920,7 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
     const bool wasStatic = !object.isAttackMarker() &&
         (object.unit->speed <= 0 || object.unit->type == dat::UT_Building);
     object.active = false;
+    updateTileMembership(size_t(&object-objects_.data()));
     projectileContacts_.removeBody(size_t(&object-objects_.data()));
     object.selected = false;
     object.state = State::Idle;
@@ -14187,12 +14211,6 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     projectile.facing = source.facing;
     projectile.targetId = target.spawnId;
     projectile.sourceId = source.spawnId;
-    projectile.damage = damage;
-    projectile.blastWidth = std::max(source.unit->blastWidth, projectileUnit->blastWidth);
-    projectile.blastLevel = projectile.blastWidth > 0
-                                ? (source.unit->blastWidth > 0 ? source.unit->blastAttackLevel
-                                                               : projectileUnit->blastAttackLevel)
-                                : 3;
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
 
@@ -14279,24 +14297,9 @@ void Game::launchGroundProjectile(
         projectile.targetZ = 0.15f;
         projectile.facing = source.facing;
         projectile.sourceId = source.spawnId;
-        projectile.damage =
-            std::max(
-                1,
-                (int)source.unit
-                    ->displayedAttack);
         projectile.groundAimed = true;
         projectile.aimX = targetX;
         projectile.aimY = targetY;
-        projectile.blastWidth =
-            std::max(
-                source.unit->blastWidth,
-                projectileUnit->blastWidth);
-        projectile.blastLevel =
-            source.unit->blastWidth > 0
-                ? source.unit
-                      ->blastAttackLevel
-                : projectileUnit
-                      ->blastAttackLevel;
         pendingCombatBirths_.emplace_back(projectile);
         projectilesLaunched_++;
     }
@@ -14404,9 +14407,6 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
     prepareProjectileFlight(projectile,secondary?nullptr:&source,target,
         target.x+cosFacing*oy-sinFacing*ox,target.y+sinFacing*oy+cosFacing*ox);
     projectile.maximumTravel=attackRange(source,target)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+6.f;
-    const auto &attackMaster=secondary ? *unit : *source.unit;
-    projectile.blastWidth=attackMaster.blastWidth;
-    projectile.blastLevel=attackMaster.blastAttackLevel;
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
     playWorldUnitSound(source, graphicSound(unit->standingGraphic[0]));
@@ -14608,14 +14608,11 @@ bool Game::updateProjectile(size_t index,float dt) {
     const float step = std::max(0.1f, shot.unit->speed) * dt;
     shot.animTime += dt;
     if (targeted || distance <= step || distance <= 0.0001f) {
-        const float damage = shot.damage;
         const float hitX =
             target ? destX - target->x : 0.0f;
         const float hitY =
             target ? destY - target->y : 0.0f;
         const Projectile landed = shot;
-        const uint32_t targetId =
-            target ? target->spawnId : 0;
         shot.life=Projectile::Life::Impact;
         --flyingProjectiles_;
         const float reach =
@@ -14625,36 +14622,16 @@ bool Game::updateProjectile(size_t index,float dt) {
         const bool struckTarget =
             target &&
             (targeted?sweptTarget:hitX*hitX+hitY*hitY<=reach*reach);
-        if (struckTarget) {
-            float impactDamage=damage;
-            if (targeted) {
-                // Action 8 calls the shooter's damage callback on contact.
-                // Once the shooter dies, action 8 dispatches through the bolt itself.
-                const Object *source=landed.usesProjectileAttack ? nullptr : findObject(landed.sourceId);
-                Object bolt;
-                if (!source || !source->active || source->hitPoints<=0.f) {
-                    bolt.unit=landed.unit;
-                    bolt.player=landed.player;
-                    bolt.x=landed.x;
-                    bolt.y=landed.y;
-                    source=&bolt;
-                }
-                bool admitted=true;
-                if (source->unit->blastWidth<=0) admitted=directDamageRoll(*source);
-                else if (source->unit->type>=dat::UT_Creatable && source->unit->maxRange<.99f) {
-                    // 55c2b0 also tries a separate direct packet for short-range blast weapons.
-                    const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
-                    admitted=roll<=modifiedUnitAttribute(*source,11,source->unit->accuracyPercent);
-                }
-                impactDamage=admitted ? attackDamage(*source,*target,strength) : 0.f;
-            }
-            damageObject(*target,impactDamage,landed.sourceId);
+        const Object *source=landed.usesProjectileAttack ? nullptr : findObject(landed.sourceId);
+        Object bolt;
+        if (!source || !source->active || source->hitPoints<=0.f) {
+            bolt.unit=landed.unit;
+            bolt.player=landed.player;
+            bolt.x=landed.x;
+            bolt.y=landed.y;
+            source=&bolt;
         }
-        if (landed.blastWidth > 0)
-            applyBlast(landed.sourceId, landed.player, destX, destY,
-                       struckTarget ? targetId : 0,
-                       landed.blastWidth,
-                       landed.blastLevel, damage);
+        applyContactDamage(*source,landed.sourceId,struckTarget?target:nullptr,destX,destY,strength);
         return false;
     }
     shot.x += dx * step / distance;
@@ -14664,42 +14641,48 @@ bool Game::updateProjectile(size_t index,float dt) {
     return false;
 }
 
-// Blast (area) damage: everything whose footprint is within the blast width
-// of the impact takes the attacker's damage against it. Blast level 3 hits
-// only the target; lower levels also hit the attacker's own and allied
-// units (friendly fire), as with the original's artillery.
-void Game::applyBlast(uint32_t sourceId, int sourcePlayer, float x, float y, uint32_t primaryId,
-                      float width, int level, float fallbackDamage) {
-    if (width <= 0 || level >= 3) return;
-    const Object *source = findObject(sourceId);
-    // The blast spreads from the struck object's footprint, not just its
-    // centre: troops standing next to a shelled building are caught too.
-    float halfX = 0.0f, halfY = 0.0f;
-    if (const Object *primary = findObject(primaryId); primary && primary->unit) {
-        halfX = std::max(0.0f, primary->unit->collisionSize[0]);
-        halfY = std::max(0.0f, primary->unit->collisionSize[1]);
-        x = primary->x;
-        y = primary->y;
-    }
-    std::vector<uint32_t> victims;
-    for (const Object &other : objects_) {
-        if (!other.active || other.hidden || !other.unit || other.spawnId == primaryId ||
-            other.spawnId == sourceId || other.player <= 0 ||
-            other.unit->type < dat::UT_Combatant || other.carcassClass >= 0 || isAirUnit(other))
-            continue;
-        const bool enemy = sourcePlayer > 0 && !isFriendlyPlayer(sourcePlayer, other.player);
-        if (!enemy && level > 2) continue;
-        const float dx = std::max(0.0f, std::abs(other.x - x) - halfX);
-        const float dy = std::max(0.0f, std::abs(other.y - y) - halfY);
-        const float reach = width + collisionRadius(other);
-        if (dx * dx + dy * dy > reach * reach) continue;
-        victims.push_back(other.spawnId);
-    }
-    for (uint32_t id : victims) {
-        Object *victim = findObject(id);
-        if (!victim || !victim->active) continue;
-        const float damage = source && source->active ? attackDamage(*source, *victim) : fallbackDamage;
-        damageObject(*victim, std::max(1.f, damage), sourceId);
+void Game::applyContactDamage(const Object &source,uint32_t attackerId,Object *target,
+                              float x,float y,float strength) {
+    if (source.unit->blastWidth>0) {
+        const bool direct=target && source.unit->type>=dat::UT_Creatable && source.unit->maxRange<.99f;
+        // 55c2b0 excludes the point-blank victim from splash before its separate hit.
+        applyBlast(source,attackerId,x,y,direct?nullptr:target,direct?target:nullptr);
+        if (!direct) return;
+        const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
+        if (roll>modifiedUnitAttribute(source,11,source.unit->accuracyPercent)) return;
+    } else if (!target || !directDamageRoll(source)) return;
+    damageObject(*target,attackDamage(source,*target,strength),attackerId);
+}
+
+void Game::applyBlast(const Object &source,uint32_t attackerId,float x,float y,
+                      const Object *intendedTarget,const Object *excludedTarget) {
+    const auto &master=*source.unit;
+    const float width=master.blastWidth;
+    const auto center=std::array<float,2>{float(mapSize_)-y,x};
+    const bool creatable=master.type>=dat::UT_Creatable;
+    const int margin=creatable?6:2;
+    const int minX=std::max(0,int(center[0]-width)-margin);
+    const int maxX=std::min(mapSize_,int(center[0]+width)+margin);
+    const int minY=std::max(0,int(center[1]-width)-margin);
+    const int maxY=std::min(mapSize_,int(center[1]+width)+margin);
+    const int ax=assets_.dat().footprintAxesSwapped?1:0;
+    for (int row=minY;row<maxY;++row) for (int col=minX;col<maxX;++col) {
+        const auto &members=tileObjects_[size_t(row)*mapSize_+col];
+        for (size_t slot=0;slot<members.size();++slot) {
+            Object &body=objects_[members[slot]];
+            if (&body==&source || &body==excludedTarget ||
+                master.blastAttackLevel>body.unit->blastDefenseLevel) continue;
+            if (creatable && (body.annexParentId ||
+                (master.maxRange<=1.f && (source.player==body.player || isFriendlyPlayer(source.player,body.player))) ||
+                (master.cls==35 && body.unit->type!=dat::UT_Building && &body!=intendedTarget))) continue;
+            const auto bodyPos=originalObjectPosition(body);
+            const float dx=std::max(0.f,std::abs(bodyPos[0]-center[0])-body.unit->collisionSize[ax]);
+            const float dy=std::max(0.f,std::abs(bodyPos[1]-center[1])-body.unit->collisionSize[1-ax]);
+            if (dx*dx+dy*dy>=width*width) continue;
+            const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
+            if (roll<=modifiedUnitAttribute(source,11,master.accuracyPercent))
+                damageObject(body,attackDamage(source,body),attackerId);
+        }
     }
 }
 
@@ -15059,11 +15042,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 const int soundId = graphicSound(source.unit->attackGraphic);
                 playWorldUnitSound(source, soundId);
                 const float tx = target->x, ty = target->y;
-                const uint32_t targetId = target->spawnId;
-                if (directMeleeConnects(source)) damageObject(*target, damage, source.spawnId);
-                if (source.unit->blastWidth > 0)
-                    applyBlast(source.spawnId, source.player, tx, ty, targetId,
-                               source.unit->blastWidth, source.unit->blastAttackLevel, damage);
+                if (source.unit->blastWidth>0)
+                    applyContactDamage(source,source.spawnId,target,tx,ty,1.f);
+                else if (directMeleeConnects(source))
+                    damageObject(*target,damage,source.spawnId);
             }
             if (!target->active) {
                 const bool returnToPost =

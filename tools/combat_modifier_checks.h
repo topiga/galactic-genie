@@ -3,6 +3,66 @@
 
 static void combatModifierChecks(swgb::Assets &assets) {
     {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=24;
+        scene.map.tiles.resize(24*24);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(1);
+        for (auto &player : scene.players) player.human=true;
+        scene.players[0].active=scene.players[1].active=true;
+        swgb::Game duel(assets);
+        std::string error;
+        check(duel.initScenario(scene,&error),error.c_str());
+        const auto shooter=duel.spawnObjectForTesting(1,192,1,1.5f,1.5f);
+        const auto spawn=[&](int owner,float x,float y) {
+            const auto body=duel.spawnObjectForTesting(1,83,owner,x,y);
+            duel.setAttackModeForTesting(body,3);
+            return body;
+        };
+        const auto first=spawn(1,9.5f,9.5f);
+        const auto second=spawn(1,9.5f,9.5f);
+        const auto last=spawn(1,9.5f,9.5f);
+        const auto side=spawn(1,10.625f,9.5f);
+        const auto outside=spawn(1,10.625f,10.625f);
+        duel.moveObjectForTesting(first,14.5f,14.5f);
+        duel.moveObjectForTesting(first,9.5f,9.5f);
+        auto &artillery=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,192));
+        artillery.accuracyPercent=50;
+        // The departed member swaps with the last; re-entry appends. The next
+        // original map row contains the worker whose footprint clips the blast.
+        const std::array<uint32_t,4> order={last,second,first,side};
+        std::array<float,4> health{};
+        uint32_t expected=1;
+        duel.setAmbientRandomForTesting(expected);
+        for (size_t n=0;n<order.size();++n) {
+            health[n]=duel.objectHitPoints(order[n]);
+            if (swgb::genieRandomDraw(expected)*100/32767<=50)
+                health[n]-=duel.objectAttackDamage(shooter,order[n]);
+        }
+        duel.resolveContactForTesting(shooter,second,9.5f,9.5f);
+        for (size_t n=0;n<order.size();++n)
+            check(duel.objectHitPoints(order[n])==health[n],"Blast rolls follow the original map tile and member order");
+        check(duel.legacyRandomForTesting()==expected && duel.objectHitPoints(outside)==duel.objectMaxHitPoints(outside),
+              "A clipped rectangular footprint consumes one blast roll, a diagonal outside it consumes none");
+        artillery.accuracyPercent=100;
+        artillery.cls=35;
+        duel.resolveContactForTesting(shooter,0,9.5f,9.5f);
+        check(duel.legacyRandomForTesting()==expected,"Class 35 ground splash skips untargeted mobile units");
+        duel.resolveContactForTesting(shooter,second,9.5f,9.5f);
+        swgb::genieRandomDraw(expected);
+        check(duel.legacyRandomForTesting()==expected && duel.objectHitPoints(second)<health[1],
+              "Class 35 retains its explicit mobile target for a ranged blast");
+        artillery.cls=32;
+        artillery.maxRange=.5f;
+        const float sideBefore=duel.objectHitPoints(side);
+        duel.resolveContactForTesting(shooter,side,9.5f,9.5f);
+        swgb::genieRandomDraw(expected);
+        check(duel.legacyRandomForTesting()==expected && duel.objectHitPoints(side)<sideBefore,
+              "Point-blank splash skips friendlies before the separate direct-target roll");
+    }
+
+    {
         swgb::ProjectileContactGrid grid;
         grid.reset(32);
         const auto place=[&](size_t id,float x,float y) {
