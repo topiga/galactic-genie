@@ -1219,7 +1219,7 @@ private:
         uint32_t rallyTargetId = 0;
         // Slots already discharged in the current garrison volley (0x55be20).
         bool pendingMovementFailure=false;
-        enum class VolleyExit { None, AttackFailed };
+        enum class VolleyExit { None, AttackFailed, RetryMove };
         VolleyExit volleyExit = VolleyExit::None;
         int volleyFired = 0;
         float volleyTimer = 0;

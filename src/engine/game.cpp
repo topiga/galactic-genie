@@ -14689,6 +14689,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.attackAutomatic=false;
         source.attackShotPending=false;
         source.state=State::Idle;
+        source.volleyExit=Object::VolleyExit::RetryMove;
+    }
+    if (source.volleyExit == Object::VolleyExit::RetryMove) {
+        // ActorAI installs the failed point move when the owner next processes this actor.
+        if (actorOwnerSchedule_.selected!=uint32_t(source.player)) return;
         source.volleyExit=Object::VolleyExit::None;
         auto &move = source.tacticalMovement;
         move.present=true;
@@ -21055,7 +21060,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
-                if (secondary)
+                if (secondary && o.volleyExit==Object::VolleyExit::None)
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 const auto delta = actorOwnerSchedule_.delta(uint32_t(player));
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
@@ -21099,6 +21104,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (*scheduledScan && o.unit->type == dat::UT_Building && o.unit->cls == 18)
                         legacyRandomState_ = genieRandomDraw(legacyRandomState_);
                 }
+                // While retiring an attack, the owner lookup precedes the secondary timer (4217fe).
+                if (secondary && o.volleyExit!=Object::VolleyExit::None)
+                    o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
                 if (player && aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human &&
                     o.idleAcquisition.updateSight(delta,legacyRandomState_))
                     reportSightedAiResources(o);

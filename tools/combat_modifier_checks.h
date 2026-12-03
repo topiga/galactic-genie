@@ -223,10 +223,12 @@ static void combatModifierChecks(swgb::Assets &assets) {
               "Move the scout beyond the Command Center's shared sight");
         bool heldHiddenTarget=false, failedMovement=false;
         for (int tick=0; tick<30; ++tick) {
+            const auto selected=duel.selectedActorOwnerForTesting();
             duel.update(.075f,{});
             heldHiddenTarget |= duel.attackTargetForTesting(center)==scout;
             if (duel.tacticalMovementStateForTesting(center)==13) {
                 failedMovement=true;
+                check(selected==1,"The Command Center retries its lost target on its owner's selected turn");
                 check(duel.attackTargetForTesting(center)==0,
                       "The failed pursuit replaces the building's attack action");
                 duel.update(.075f,{});
