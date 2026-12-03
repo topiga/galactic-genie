@@ -2947,9 +2947,9 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
         attackGround.projectileCountForTesting() ==
             2 &&
         attackGround.projectileUnitForTesting(0) ==
-            656 &&
+            369 &&
         attackGround.projectileUnitForTesting(1) ==
-            369;
+            656;
     for (int frame = 0; frame < 330; frame++)
         attackGround.update(1.0f / 30.0f, {});
     const bool attackGroundDamagedPoint =
