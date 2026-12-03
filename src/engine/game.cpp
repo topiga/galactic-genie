@@ -11322,6 +11322,10 @@ bool Game::ejectGarrisonedUnit(
     unit.animTime = 0;
     unit.wander = false;
     rebuildMobileOccupancy();
+    // 556caa dispatches the building rally after placement if the caller supplied no destination.
+    if (building.unit->type==dat::UT_Building && !destination &&
+        building.rallyActive && building.rallyTargetId!=building.spawnId)
+        sendToGatherPoint(building,unit);
     playWorldUnitSound(
         building, assets_.dat().ungarrisonSound);
     return true;

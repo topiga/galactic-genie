@@ -60,6 +60,47 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         }
     }
 
+    enum class Rally { None, Self, Ground, Missing, Tree, Shelter };
+    for (bool emergency : {false,true}) for (auto rally : {
+             Rally::None,Rally::Self,Rally::Ground,Rally::Missing,Rally::Tree,Rally::Shelter}) {
+        swgb::Game game(assets);
+        const auto center=init(game);
+        const auto worker=game.spawnObjectForTesting(1,83,1,16,20);
+        const auto tree=game.spawnObjectForTesting(0,349,0,26,23);
+        const auto shelter=game.spawnObjectForTesting(1,109,1,31,26);
+        check(game.garrisonForTesting(worker,center),"Send a worker into the first shelter");
+        for (int i=0;i<600 && !game.garrisonedCount(center);++i) game.update(.05f,{});
+        check(game.garrisonedCount(center)==1,"Worker boards before the rally point is set");
+        if (rally!=Rally::None) {
+            uint32_t target=0;
+            if (rally==Rally::Self) target=center;
+            if (rally==Rally::Missing) target=99999;
+            if (rally==Rally::Tree) target=tree;
+            if (rally==Rally::Shelter) target=shelter;
+            check(game.setGatherPointForTesting(center,28,20,target),"Assign the shelter's exit rally");
+        }
+        if (emergency) {
+            check(game.damageObjectForTesting(center,game.objectHitPoints(center)),"Destroy the occupied shelter");
+        } else {
+            check(game.ejectGarrisonedUnitForTesting(center,worker),"Eject the selected passenger");
+        }
+        check(game.objectActive(worker) && game.garrisonContainerForTesting(worker)<0,"The evacuated worker reaches the map");
+        const auto exit=game.objectPosition(worker);
+        if (rally==Rally::Tree) {
+            check(game.aiGatherTargetForTesting(worker)==tree,"An ejected worker takes the rally tree assignment");
+        } else if (rally==Rally::Shelter) {
+            for (int i=0;i<600 && !game.garrisonedCount(shelter);++i) game.update(.05f,{});
+            check(game.garrisonContainerForTesting(worker)==int32_t(shelter),"An ejected worker enters the second shelter");
+        } else {
+            for (int i=0;i<400;++i) game.update(.05f,{});
+            const auto position=game.objectPosition(worker);
+            if (rally==Rally::Ground || rally==Rally::Missing)
+                check(std::hypot(position[0]-28.f,position[1]-20.f)<1.f,"The worker walks to the stored rally coordinates");
+            else
+                check(position==exit,"With no external rally the worker stays by the exit");
+        }
+    }
+
     for (bool alarm : {false,true}) {
         swgb::Game game(assets);
         const auto center=init(game);
