@@ -1,6 +1,67 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+static void garrisonProjectileImpactChecks(swgb::Assets &assets) {
+    enum class Position { exposed, sheltered, released };
+    struct Shot {
+        float workerX, workerY;
+        bool hitsSheltered, hitsReleased;
+    };
+    // The second shot lands within the sheltered worker's collision radius.
+    // The last shot passes through the tile where the worker emerges.
+    const Shot shots[]={{17.5f,18,false,false},{17.79f,18,true,false},{22.5f,20.5f,false,true}};
+    for (const Shot &shot : shots) for (auto position : {Position::exposed,Position::sheltered,Position::released}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=1;
+        for (int p=0; p<2; ++p) {
+            auto &slot=scene.players[p];
+            slot.active=slot.human=true;
+            scene.civilizations[p]=slot.civilization=1;
+            slot.diplomacy.fill(3);
+            slot.diplomacy[p+1]=0;
+        }
+        swgb::Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto center=game.spawnObjectForTesting(1,109,2,20,18);
+        const auto trooper=game.spawnObjectForTesting(1,448,1,shot.workerX-3,shot.workerY);
+        const auto worker=game.spawnObjectForTesting(1,83,2,shot.workerX,shot.workerY);
+        game.setAttackModeForTesting(trooper,3);
+        game.update(.025f,{});
+        game.seedLegacyRandomForTesting(1);
+        check(game.issueAttackForTesting(trooper,worker),"Order the Imperial Trooper to attack the worker");
+        for (int i=0; i<80 && !game.projectilesLaunchedForTesting(); ++i) game.update(.025f,{});
+        check(game.projectileCountForTesting()==1 && game.firstProjectileUnitForTesting()==363,
+              "The stock Imperial bolt is in flight before the worker gets its order");
+        const float workerHp=game.objectHitPoints(worker), centerHp=game.objectHitPoints(center);
+        int flightUpdates=1; // The owner advanced the bolt on its launch turn.
+        if (position!=Position::exposed) {
+            check(game.garrisonForTesting(worker,center),"Order the targeted worker into the Command Center");
+            game.update(.025f,{});
+            ++flightUpdates;
+            check(game.garrisonContainerForTesting(worker)==int(center),"The worker boarded during the bolt's flight");
+            if (position==Position::released)
+                check(game.ejectGarrisonedUnitForTesting(center,worker),"Release the worker before impact");
+        }
+        // A healed worker can recover HP on the following one-second garrison tick.
+        while (flightUpdates<30 && game.firstProjectileUnitForTesting()==363) {
+            game.update(.025f,{});
+            ++flightUpdates;
+        }
+        const bool swept=position==Position::exposed || (position==Position::released && shot.hitsReleased);
+        check(flightUpdates==(swept ? 11 : 22),"The bolt ends at the original swept or ground impact update");
+        const bool hit=swept || (position==Position::sheltered && shot.hitsSheltered);
+        check(game.objectHitPoints(worker)==workerHp-(hit ? 8.f : 0.f),
+              "The trooper's bolt hits the worker only on its flight path or within its ground contact");
+        check(game.objectHitPoints(center)==centerHp,"The Command Center does not inherit the worker's bolt");
+    }
+    std::puts("PASS: Imperial Trooper bolts across worker boarding, ground impact and ejection");
+}
+
 static void occupiedAttackTargetChecks(swgb::Assets &assets) {
+    garrisonProjectileImpactChecks(assets);
     enum Release { immediate, later, stay, emergeInSight, stayInFog, allied };
     for (int prototype : {448,83}) for (bool human : {false,true})
         for (int attacker : {1,2}) for (Release release : {immediate,later,stay,emergeInSight,stayInFog,allied}) {
