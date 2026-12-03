@@ -13,6 +13,21 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     std::string error;
     {
         check(game.initScenario(scenario,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,17.5f);
+        const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
+        check(hunter && prey && game.damageObjectForTesting(prey,5.f,hunter),"A hunter kills an Eopie");
+        const float food=game.objectResourceAmount(prey);
+        check(food>0 && game.resourceDeathStateForTesting(prey)==2,"The Eopie retains its food and identity at impact");
+        game.update(.075f,{});
+        check(game.resourceDeathStateForTesting(prey)==4,"The Eopie's owner starts its death animation");
+        for (int i=0;i<30 && game.resourceDeathStateForTesting(prey)==4;++i) game.update(.075f,{});
+        check(game.resourceDeathStateForTesting(prey)==5 && game.objectResourceAmount(prey)==food,
+              "The hunted animal retains its food until its death animation finishes");
+        game.update(.075f,{});
+        check(game.objectResourceAmount(prey)<food,"The original Eopie object loses food as its carcass decays");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
         const auto place=[&](int master,float x,float y) {
             return game.spawnObjectForTesting(1,master,1,y,32.f-x);
         };

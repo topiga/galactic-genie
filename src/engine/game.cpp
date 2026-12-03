@@ -14204,7 +14204,9 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
 }
 
 void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket) {
-    if (!object.active || (object.unit->cls == 1 && object.resourceDeathState && object.hitPoints <= 0.f)) return;
+    if (!object.active) return;
+    const bool foodAnimal = object.unit->cls == 1 || object.unit->cls == 4;
+    if (foodAnimal && object.resourceDeathState && object.hitPoints <= 0.f) return;
     if (object.annexParentId) {
         const Object &receiver=damageReceiver(object);
         if (&receiver!=&object) {
@@ -14243,7 +14245,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     if (!attacker || attacker->player != object.player)
         notifyAiAttackMemory(object, attacker);
     if (object.hitPoints <= 0) {
-        if (object.unit->cls == 1 && object.unit->type == dat::UT_Creatable &&
+        if (foodAnimal && object.unit->type == dat::UT_Creatable &&
             object.resourceType == 0 && !object.unit->undeadMode && object.garrisonedInId < 0) {
             // 55b470 transfers the same dying animal to Gaia at impact.
             if (attacker && attacker->unit->cls != 58) object.resourceAmount = 0.f;
@@ -21224,7 +21226,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.powerOverlayTime+=dt-held;
             }
         }
-        if (o.resourceDeathState && ((o.unit->cls == 1 && o.unit->type == dat::UT_Creatable) ||
+        if (o.resourceDeathState && (((o.unit->cls == 1 || o.unit->cls == 4) && o.unit->type == dat::UT_Creatable) ||
             (o.felled && o.unit->type == dat::UT_DeadFish))) {
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
             if (o.resourceDeathState == 2) {
