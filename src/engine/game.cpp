@@ -21110,7 +21110,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.resourceDeathState = 3;
             o.felled = true;
             const dat::Graphic *dying = assets_.dat().graphic(o.unit->dyingGraphic);
-            if ((o.unit->type == dat::UT_EyeCandy || o.unit->type == dat::UT_Trees) &&
+            if ((o.unit->type == dat::UT_EyeCandy || o.unit->type == dat::UT_Trees || o.unit->type == dat::UT_DeadFish) &&
                 dying && (dying->sequenceType & 4) && dying->angleCount == 1) {
                 genieRandomDraw(legacyRandomState_);
                 o.facing = 0.f;

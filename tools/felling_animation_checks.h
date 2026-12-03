@@ -39,6 +39,19 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
     check(std::abs(releaseAnimation[0]-1.4f)<.0001f &&
           std::abs(releaseAnimation[1]-.931602f)<.0001f,
           "Releasing the felling attack initializes the forester's standing frame and replay delay");
+    {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scene,&error),error.c_str());
+        const auto cutter=forest.spawnObjectForTesting(1,83,1,27.f,40.5f);
+        const auto trunk=forest.spawnObjectForTesting(0,217,0,27.5f,40.5f);
+        check(forest.issueGatherForTesting(cutter,trunk),"Order a worker to fell the type-30 tree");
+        for (int tick=0;tick<100 && forest.objectHitPoints(trunk)>0.f;++tick) forest.update(.1f,{});
+        forest.seedLegacyRandomForTesting(releaseSeed);
+        forest.update(.1f,{});
+        const auto release=forest.objectAnimationForTesting(cutter);
+        check(forest.objectFelled(trunk) && release==releaseAnimation,
+              "The dying tree consumes its sprite draw before the cutter selects its standing frame");
+    }
     check(game.objectTaskReferencesForTesting(tree)==2,
           "Completed attack is replaced by a movement child retaining its own tree reference");
     for(int phase=0;phase<2;++phase) {
