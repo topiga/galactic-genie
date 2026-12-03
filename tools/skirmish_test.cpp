@@ -975,6 +975,8 @@ int main(int argc, char **argv) {
             check(fog.tileVisibilityForTesting(20,20)==1 && !fog.objectVisibleForTesting(building),"Exploration persists after current sight leaves");
             check(fog.damageObjectForTesting(building,10) && fog.rememberedHitPointsForTesting(building)==rememberedHP,"Unseen building damage does not update memory");
             check(fog.damageObjectForTesting(building,100000) && fog.rememberedForTesting(building),"Unseen destruction keeps last-seen building");
+            fog.update(0,{});
+            check(!fog.objectActive(building) && fog.rememberedForTesting(building),"Hidden owner-turn death keeps the last observation");
             check(fog.moveObjectForTesting(scout,20.5f,20.5f) && !fog.rememberedForTesting(building),"Revisit removes destroyed building memory");
             check(fog.initSkirmish(0x5A17,&error),error.c_str());
             check(!fog.rememberedForTesting(building),"New match clears remembered objects");
