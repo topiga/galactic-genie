@@ -316,9 +316,19 @@ The damage calculation uses actor height and directional cliff faces
 level ground, 7.5 from above and 4.5 from below in the original comparison.
 Scenario import preserves each cliff's original facing, including values
 above seven. The tests cover fractional health, facing, and the last
-matching armor class at `0x4449c0`. Remaining comparisons cover missed
-shots striking bystanders, projectile update order within each owner, and
-the ground-target and secondary garrison flight controllers.
+matching armor class at `0x4449c0`. The targeted projectile controller also
+checks bodies in the original spatial order. A missed bolt can strike an
+eligible bystander at half attack strength. Tracking bolts resample their
+aim when the target moves. Each bolt advances in its owner's object list
+and keeps its slot until the dying sprite and cleanup updates finish.
+
+A ranged volley gives its victim temporary sight around the shooter.
+The original creates an invisible master 112 with an ordinary world ID
+and a seven-second lifetime. Class 36 doubles that lifetime. Conversion
+also creates one on entering each Jedi pulse. On a flat, unobstructed map
+the marker reveals 97 tiles. In the 75 ms comparison the marker withdrew
+sight on update 96 and released its slot on update 98. Ground-target and
+secondary garrison flight controllers remain separate comparison cases.
 
 Engine contract:
 
