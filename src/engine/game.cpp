@@ -20492,7 +20492,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // Preserve the physical position between updates on open intermediate legs.
             const bool walkingWorkLeg=(gatherTravel || foundation) && !targetCorner && o.pathIndex+1<o.path.size() &&
                                         !snapExplorePoint && dist>step;
-            if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingWorkLeg) {
+            const bool wildlifePointLeg=o.tacticalMovement.present && o.player==0 && o.unit->cls==60 &&
+                o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{o.targetX,o.targetY} && !snapExplorePoint;
+            if (wildlifePointLeg) {
+                const auto destination=originalMotionWaypoints(o).second;
+                if (!groundMotion || groundMotion->destination!=destination ||
+                    mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
+                    const auto from=originalObjectPosition(o);
+                    groundMotion.emplace();
+                    groundMotion->position=from;
+                    groundMotion->destination=destination;
+                    groundMotion->heading=GenieGroundMotion::normalized(destination[0]-from[0],destination[1]-from[1]);
+                }
+                advanceGround();
+            } else if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingWorkLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};

@@ -480,6 +480,29 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(renewedWhileWalking,"Wildlife polls its secondary timer during movement before reaching its destination");
     }
+    {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.assign(120*120,scenario.map.tiles.front());
+        clearing.units.clear();
+        check(game.initScenario(clearing,&error,2,474),error.c_str());
+        const auto animal=game.spawnObjectForTesting(0,1249,0,84.5318527f,120.f-31.6082783f);
+        check(game.queueTacticalMoveForTesting(animal,81.5318527f,120.f-33.6082783f,.5f),
+              "Start a diagonal wildlife movement across open ground");
+        for (int i=0;i<4 && game.tacticalMovementStateForTesting(animal)!=4;++i)
+            game.update(.075f,{});
+        for (int step=0;step<36;++step)
+            game.update(step==1 || step==15 ? .076f : .075f,{});
+        auto position=game.physicalPositionForTesting(animal);
+        check(game.tacticalMovementStateForTesting(animal)==4 &&
+              std::abs(position[0]-32.9571800f)<.00002f && std::abs(position[1]-82.5085831f)<.00002f,
+              "The animal remains outside point spacing after its penultimate diagonal step");
+        game.update(.075f,{});
+        position=game.physicalPositionForTesting(animal);
+        check(game.tacticalMovementStateForTesting(animal)==1 &&
+              std::abs(position[0]-32.9946213f)<.00002f && std::abs(position[1]-82.4524231f)<.00002f,
+              "The final physical step crosses point spacing before the animal stands");
+    }
     for (const float travel : {4.f,4.1f}) {
         auto wildlife=troop;
         wildlife.unitId=1249;wildlife.player=0;wildlife.spawnId=20;wildlife.x=14.5f;wildlife.y=16.5f;
