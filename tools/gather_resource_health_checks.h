@@ -541,6 +541,34 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::hypot(32.f-corner[1]-8.90675f,corner[0]-11.02515f)<.001f,
               "The collector rounds the worker before approaching the near face of the carcass");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto point=[](float x,float y) { return std::array<float,2>{y,32.f-x}; };
+        const auto place=[&](int master,float x,float y) {
+            const auto p=point(x,y);
+            return game.spawnObjectForTesting(1,master,1,p[0],p[1]);
+        };
+        const auto home=place(109,14,14),carcass=place(833,22.5f,27.5f),worker=place(83,23.12f,27.5f);
+        check(game.damageObjectForTesting(carcass,100.f),"Set up a food delivery to the Command Center");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(worker,carcass),"Gather from the distant carcass");
+        for (int tick=0;tick<160 && !game.objectCarriedAmount(worker);++tick) game.update(.075f,{});
+        check(game.setWorkerCargoForTesting(worker,0,9.99f),"Fill the carrier before the return trip");
+        for (int tick=0;tick<160 && game.objectCarriedAmount(worker)<10.f;++tick) game.update(.075f,{});
+        game.update(.075f,{});
+        place(833,15.651506f,16.314438f);
+        const auto from=point(13.67058f,17.12188f),destination=point(14,14);
+        const std::vector<std::array<float,2>> route{point(14.5f,16.5f),destination};
+        check(game.moveObjectForTesting(worker,from[0],from[1]) &&
+              game.restoreMovementRouteForTesting(worker,destination[0],destination[1],route,home,0.f,route),
+              "Resume the return along the last regional waypoint");
+        game.update(.075f,{});
+        place(83,14.18605f,17.354889f);
+        game.update(.075f,{}); game.update(.075f,{});
+        const auto actual=game.objectPosition(worker),expected=point(13.81459f,17.01390f);
+        check(std::hypot(actual[0]-expected[0],actual[1]-expected[1])<.001f,
+              "A grazing movement contact preserves the clear regional leg to the depot");
+    }
     for (float gap : {.005f,.06f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,14.f,14.f);

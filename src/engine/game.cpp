@@ -16217,6 +16217,15 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         const bool pointMove=!target && mover.tacticalMovement.present && !blockedWaypoint;
         if (first && (pointMove || ((target || mover.resourcePreparationState==Object::LostTargetMove) &&
                                     excluded==target && !contacts.empty()))) {
+            // A movement sweep can touch a peer while the narrower planning ray still clears the leg.
+            if (mover.resourcePreparationState==kGatherDeliveryApproach && target &&
+                destination!=LocalPathPoint{target->x,target->y}) {
+                const auto clears=[&](const LocalPathRect &rect) {
+                    return localRectSegmentClear(start,goal,rect,radius*.5f,false);
+                };
+                if (std::all_of(objects.begin(),objects.end(),clears) &&
+                    std::all_of(tileBlocks.begin(),tileBlocks.end(),clears)) return {{destination}};
+            }
             auto bounds=objects;
             bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
             if (const auto side=localSingleObstacleBypass(start,goal,radius,bounds)) {

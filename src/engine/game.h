@@ -461,11 +461,13 @@ public:
     }
     bool restoreMovementRouteForTesting(uint32_t id,float x,float y,
                                         const std::vector<std::array<float,2>> &route,
-                                        uint32_t goalId=0,float clearance=.25f) {
+                                        uint32_t goalId=0,float clearance=.25f,
+                                        const std::vector<std::array<float,2>> &regionGoals={}) {
         auto *o=findObject(id);const auto *goal=findObject(goalId);
         if(!o || !o->active || (goalId && !goal) || route.empty() ||
            !issueMove(*o,x,y,goal,clearance))return false;
         o->path=route;o->pathIndex=0;o->moveGoalActive=goalId==0;
+        o->retainedRegionGoals=regionGoals;
         return true;
     }
     int pointMovementStatusForTesting(uint32_t id) const {
