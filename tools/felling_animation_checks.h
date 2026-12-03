@@ -317,6 +317,23 @@ static void fellingApproachChecks(swgb::Assets &assets) {
     check(std::abs(forestApproach[0]-19.7427f)<.002f && std::abs(forestApproach[1]-23.7427f)<.002f,
           "The forester follows the tile route to the clipped forest waypoint");
     check(game.initScenario(scenario,&error),error.c_str());
+    for (bool previouslySeen : {false,true}) {
+        game.setInitiallyExploredForTesting(false);
+        const auto observer=game.spawnObjectForTesting(1,83,1,previouslySeen?26.5f:5.5f,40.5f);
+        const auto target=game.spawnObjectForTesting(0,217,0,27.5f,40.5f);
+        const auto cutter=game.spawnObjectForTesting(1,83,2,27.f,40.5f);
+        game.update(.075f,{});
+        check(game.moveObjectForTesting(observer,5.5f,40.5f),"Move the observer out of sight of the tree");
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(cutter,target),"Fell the tree outside the observer's sight");
+        for (int tick=0;tick<200 && game.objectHitPoints(target)>0.f;++tick) game.update(.075f,{});
+        game.seedLegacyRandomForTesting(7946);
+        game.update(.075f,{});
+        check(game.objectFelled(target) && game.rememberedForTesting(target)==previouslySeen &&
+              game.worldCheckpointForTesting()==(previouslySeen?19859u:4012u),
+              "Felling creates a standing sprite only for an observer who explored the hidden tile");
+        check(game.initScenario(scenario,&error),error.c_str());
+    }
     const auto westWorker=game.spawnObjectForTesting(1,83,1,20.5f,20.5f);
     const auto eastTree=game.spawnObjectForTesting(0,350,0,21.5f,20.5f);
     check(game.issueGatherForTesting(westWorker,eastTree),"Approach a standing tree from one tile west");

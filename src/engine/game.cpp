@@ -7293,6 +7293,31 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
     return gid;
 }
 
+void Game::rememberFelledTree(const Object &tree) {
+    if (tree.unit->createDoppelgangerOnDeath!=2) return;
+    const int x=int(tree.x), y=int(std::ceil(tree.y))-1;
+    if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return;
+    const size_t cell=size_t(y)*mapSize_+x;
+    if (cell>=exploredTiles_.size() || cell>=visibleTiles_.size()) return;
+    const int graphic=objectGraphic(tree,*tree.unit);
+    for (int player=1;player<=worldPlayerCount_;++player) {
+        const auto sight=sharedSightMask(player);
+        if (!(exploredTiles_[cell]&sight) || (visibleTiles_[cell]&sight)) continue;
+        // 550880 creates one fog copy per unseen observer. 423120 rebuilds its source sprite.
+        float time=0, delay=0;
+        uint16_t frame=0;
+        resetGraphicPhase(graphic,time,delay,frame);
+        if (player!=localPlayer_) continue;
+        auto &memory=rememberedObjects_.try_emplace(tree.spawnId,tree).first->second;
+        memory.fellingPending=false;
+        memory.selected=false;
+        memory.flashTime=0;
+        memory.animTime=time;
+        memory.initialIdleDelay=delay;
+        memory.initialFrame=frame;
+    }
+}
+
 void Game::resetObjectGraphicAnimation(Object &object,int graphicId) {
     resetGraphicPhase(graphicId,object.animTime,object.initialIdleDelay,object.initialFrame);
 }
@@ -21317,6 +21342,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return false;
         }
         if (o.fellingPending && o.hitPoints < 1.f) {
+            rememberFelledTree(o);
             o.fellingPending = false;
             if ((o.unit->type == dat::UT_EyeCandy || o.unit->type == dat::UT_Trees) &&
                 !o.unit->undeadMode && o.unit->resourceDecay == 0.f && o.garrisonedInId < 0)

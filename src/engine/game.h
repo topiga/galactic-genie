@@ -1775,6 +1775,7 @@ private:
     const dat::Unit *effectiveUnitForPlayer(
         int player, const dat::Unit *unit) const;
     int objectGraphic(const Object &object,const dat::Unit &unit) const;
+    void rememberFelledTree(const Object &tree);
     void resetObjectGraphicAnimation(Object &object,int graphicId);
     void resetGraphicPhase(int graphicId,float &time,float &idleDelay,uint16_t &initialFrame);
     void refreshUpgradeGraphic(Object &object,const dat::Unit &before,const dat::Unit &after);
