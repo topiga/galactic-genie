@@ -1,6 +1,64 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+static void workerScoutRaidChecks(swgb::Assets &assets) {
+    enum Job { idle, approachingTree, sheltering };
+    for (Job job : {idle, approachingTree, sheltering}) for (int tech : {-1,63,64}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(40*40);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=1;
+        for (size_t p=0; p<2; ++p) {
+            scene.players[p].active=scene.players[p].human=true;
+            scene.civilizations[p]=scene.players[p].civilization=1;
+            scene.players[p].diplomacy.fill(3);
+            scene.players[p].diplomacy[p+1]=0;
+        }
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        if (tech>=0) check(game.researchTechnologyForTesting(2,tech),"Apply stock scout attack or armour upgrade");
+        const auto worker=game.spawnObjectForTesting(1,83,1,16,16);
+        const auto scout=game.spawnObjectForTesting(1,550,2,14,16);
+        const auto tree=game.spawnObjectForTesting(0,349,0,24,16);
+        game.setAttackModeForTesting(scout,3);
+        game.update(0,{});
+        if (job==sheltering) {
+            const auto center=game.spawnObjectForTesting(1,109,1,20,20);
+            check(game.garrisonForTesting(worker,center),"Dispatch the worker to shelter");
+            for (int i=0;i<200 && game.garrisonContainerForTesting(worker)<0;++i) game.update(.1f,{});
+            check(game.garrisonContainerForTesting(worker)==int32_t(center) && !game.issueAttackForTesting(scout,worker),
+                  "A scout cannot acquire a sheltered worker");
+            continue;
+        }
+        if (job==approachingTree) {
+            const auto at=game.objectPosition(worker);
+            check(game.issueGatherForTesting(worker,tree),"Send worker to the distant tree");
+            for (int i=0;i<120 && game.objectPosition(worker)==at;++i) game.update(.05f,{});
+            check(game.objectPosition(worker)!=at && game.aiGatherTargetForTesting(worker)==tree,"Worker is moving on its gather order");
+        }
+        check(game.damageObjectForTesting(worker,1,scout),"Hit worker during opening scout raid");
+        game.update(0,{});
+        if (tech>=0) {
+            const auto goal=game.pointMovementDestinationForTesting(worker);
+            check(!game.attackTargetForTesting(worker) && game.pointMovementStatusForTesting(worker)>=0 && goal[0]>16,
+                  "An enemy scout with attack or melee armour above stock makes the worker flee");
+        } else {
+            check(game.attackTargetForTesting(worker)==scout,"Worker counterattacks an unupgraded enemy scout");
+            const float hp=game.objectHitPoints(scout);
+            for (int i=0; i<360 && game.objectHitPoints(scout)==hp; ++i) game.update(.05f,{});
+            check(game.objectHitPoints(scout)<hp,"Worker lands a normal hit on the scout");
+            check(game.damageObjectForTesting(scout,10000),"End the scout raid");
+        }
+        if (job==approachingTree) {
+            for (int i=0;i<360 && game.aiGatherTargetForTesting(worker)!=tree;++i) game.update(.05f,{});
+            check(game.aiGatherTargetForTesting(worker)==tree,"Worker resumes the interrupted gather order after the scout encounter");
+        }
+    }
+    std::puts("PASS: scout raids on idle, walking and sheltered workers before and after combat upgrades");
+}
+
 [[gnu::noinline]] static void workerHitChecks(swgb::Assets &assets) {
+    workerScoutRaidChecks(assets);
     enum Case { idle, gathering, explicitAttack, superseded, workerAttacker, trooperRaid };
     for (bool human : {false,true}) for (Case order : {idle,gathering,explicitAttack,superseded,workerAttacker,trooperRaid}) {
         swgb::Scenario scenario;

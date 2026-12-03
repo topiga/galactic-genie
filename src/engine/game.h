@@ -1119,6 +1119,10 @@ private:
             float x=0, y=0;
             bool valid=false, manualDropOff=false, bellRecall=false;
         } shelteredWork;
+        ShelteredWork interruptedGatherOrder() const {
+            return {gatherTargetId, 0, 0, dropOffTargetId, x, y,
+                    bool(gatherTargetId || dropOffTargetId), manualDropOff};
+        }
         bool alarmActive = false;
         bool unloadActive = false;
         float unloadX = 0, unloadY = 0, unloadRetry = 0;
@@ -1133,7 +1137,8 @@ private:
         std::vector<uint32_t> pendingConversionThreats;
         std::vector<uint32_t> escapeThreats;
         std::vector<uint32_t> pendingWorkerHelp, reportedWorkerAttackers;
-        bool escapingWithWork = false;
+        uint32_t workerCounterTarget = 0;
+        bool workInterruptedByThreat = false;
         float conversionCharge = 100;
         float conversionRange = 0;
         float conversionLastSeenX = 0, conversionLastSeenY = 0;
@@ -1669,6 +1674,7 @@ private:
     float combatElevationMultiplier(const Object &source,const Object &target) const;
     bool directDamageRoll(const Object &source);
     bool directMeleeConnects(const Object &source);
+    int primaryAttackAmount(const Object &source) const;
     int modifiedAttackAmount(
         const Object &source,
         const dat::AttackOrArmor &attack) const;

@@ -3019,13 +3019,12 @@ void Game::fleePendingThreats(Object &actor) {
             axis=clampAxis(axis+float(sign*int(genieRandomDraw(legacyRandomState_)&3)));
         }
     }
-    const Object::ShelteredWork work{actor.gatherTargetId,0,0,actor.dropOffTargetId,
-        actor.x,actor.y,bool(actor.gatherTargetId || actor.dropOffTargetId),actor.manualDropOff};
+    const auto work = actor.interruptedGatherOrder();
     stopUnit(actor);
     installPointMoveAction(actor,goal[1],mapSize_-goal[0],0.f,1);
     if (isWorker(actor) && work.valid) {
         actor.shelteredWork=work;
-        actor.escapingWithWork=true;
+        actor.workInterruptedByThreat=true;
     }
 }
 
@@ -6107,6 +6106,18 @@ float Game::unitTrainingTime(int player,const dat::Unit &unit) const {
     return std::max(.1f,float(duration));
 }
 
+// 444bd0 uses the strongest class 3/4 attack, falling back to other positive attacks.
+int Game::primaryAttackAmount(const Object &source) const {
+    int current = 0;
+    for (const auto &attack : source.unit->attacks)
+        if (attack.cls == 3 || attack.cls == 4)
+            current = std::max(current, modifiedAttackAmount(source, attack));
+    if (!current)
+        for (const auto &attack : source.unit->attacks)
+            current = std::max(current, modifiedAttackAmount(source, attack));
+    return current;
+}
+
 int Game::modifiedAttackAmount(
     const Object &source,
     const dat::AttackOrArmor &attack) const {
@@ -7970,7 +7981,8 @@ void Game::clearUnitCommandOrder(
     unit.rememberedAttackId=0;
     unit.shelteredWork = {};
     if (isWorker(unit)) unit.escapeThreats.clear();
-    unit.escapingWithWork = false;
+    unit.workerCounterTarget = 0;
+    unit.workInterruptedByThreat = false;
     unit.unloadActive = false;
     unit.unloadRetry = 0;
     unit.patrolActive = false;
@@ -14011,6 +14023,10 @@ void Game::finishAttack(Object &source, bool returnToPost) {
     source.blockedTime = 0;
     source.state = State::Idle;
     source.animTime = 0;
+    if (source.workInterruptedByThreat) {
+        returnWorkerToWork(source);
+        return;
+    }
     if (!returnToPost || source.unit->speed <= 0 ||
         source.unit->type == dat::UT_Building)
         return;
@@ -14596,25 +14612,34 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     const bool workerHit = attacker && object.player>0 && isWorker(object);
     const bool computerWorker = workerHit && !players_[size_t(object.player-1)].human;
     const bool ownedEnemyHit = workerHit && attacker->player>0 && isEnemy(object,*attacker);
-    const bool enemyHit = ownedEnemyHit && attacker->unit->cls!=47;
     if (ownedEnemyHit && !computerWorker &&
         std::find(object.pendingWorkerHelp.begin(),object.pendingWorkerHelp.end(),attacker->spawnId)==object.pendingWorkerHelp.end()) {
         object.pendingWorkerHelp.push_back(attacker->spawnId);
         wakeObject(object);
     }
-    // The verified human cases are idle and resource gathering. Leave active
-    // directed orders to their own controllers, including explicit attacks.
-    const bool workerEscapes = enemyHit && !computerWorker && !object.attackTargetId &&
-        !object.moveGoalActive && !object.garrisonTargetId && !object.constructionTargetId &&
-        !object.repairTargetId && !object.tacticalMovement.present && !object.pointMovement.present &&
-        !object.exploration && (object.state==State::Idle || object.gatherTargetId || object.dropOffTargetId);
-    if (workerEscapes || (attacker && object.player==0 && object.unit->cls==4 &&
+    const bool gathering = object.gatherTargetId || object.dropOffTargetId;
+    const bool interruptible = ownedEnemyHit && !computerWorker && !object.attackTargetId &&
+        !object.hidden && object.garrisonedInId < 0 && !object.garrisonTargetId &&
+        !object.constructionTargetId && !object.repairTargetId && !object.exploration &&
+        !object.tacticalMovement.present && !object.pointMovement.present && !object.workerCounterTarget &&
+        (gathering || (object.state == State::Idle && !object.moveGoalActive));
+    // 5b3658 compares a base scout's current attack and melee armour against its displayed values.
+    bool counterScout = false;
+    if (interruptible && attacker->unit->cls == 47 && attacker->unit->id == attacker->unit->copyId) {
+        bool meleePresent = false;
+        counterScout = primaryAttackAmount(*attacker) <= attacker->unit->displayedAttack &&
+            modifiedArmourAmount(*attacker, 4, meleePresent) <= attacker->unit->displayedMeleeArmour;
+    }
+    if (counterScout && object.escapeThreats.empty()) {
+        object.workerCounterTarget = attacker->spawnId;
+        wakeObject(object);
+    } else if ((interruptible && !counterScout) || (attacker && object.player==0 && object.unit->cls==4 &&
         object.unit->speed>0.f && !object.tacticalMovement.present)) {
         auto &threats=object.escapeThreats;
         if (std::find(threats.begin(),threats.end(),attacker->spawnId)==threats.end())
             threats.push_back(attacker->spawnId);
         wakeObject(object);
-    } else if (!computerWorker && !enemyHit) {
+    } else if (!computerWorker && !ownedEnemyHit) {
         respondToAttackThreat(object,attacker,false);
     }
 
@@ -21974,13 +21999,26 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             o.pendingWorkerHelp.clear();
         }
+        if (o.workerCounterTarget) {
+            auto *scout = findObject(o.workerCounterTarget);
+            o.workerCounterTarget = 0;
+            if (scout && isEnemy(o, *scout) && canAttackTarget(o, *scout)) {
+                const auto work = o.interruptedGatherOrder();
+                stopUnit(o);
+                issueAttack(o, *scout, std::atan2(o.y - scout->y, o.x - scout->x), true);
+                o.shelteredWork = work;
+                o.workInterruptedByThreat = work.valid;
+                ++retaliationOrders_;
+                return false;
+            }
+        }
         if(!o.escapeThreats.empty()) {
             fleePendingThreats(o);
             return false;
         }
         if (wildlifeStepFinished) return false;
         if (tacticalAtStart && !wildlifeMove && advanceTactical()) {
-            if (o.escapingWithWork && !o.tacticalMovement.present) returnWorkerToWork(o);
+            if (o.workInterruptedByThreat && !o.tacticalMovement.present) returnWorkerToWork(o);
             return false;
         }
         o.pointMovement.retire();
@@ -24823,13 +24861,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                                       : std::to_string(current);
             };
             if (canAttack(*panelObject)) {
-                int current = 0;
-                for (const dat::AttackOrArmor &attack : unit.attacks)
-                    if (attack.cls == 3 || attack.cls == 4)
-                        current = std::max(current, modifiedAttackAmount(*panelObject, attack));
-                if (current == 0)
-                    for (const dat::AttackOrArmor &attack : unit.attacks)
-                        current = std::max(current, modifiedAttackAmount(*panelObject, attack));
+                const int current = primaryAttackAmount(*panelObject);
                 std::string value = plus(std::max<int>(0, unit.displayedAttack), current);
                 if (unit.type == dat::UT_Building && unit.maxTotalProjectiles > 0) {
                     const int extra = garrisonVolleySize(*panelObject) - 1;
