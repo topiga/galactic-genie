@@ -791,6 +791,12 @@ int main(int argc, char **argv) {
         check(positioned.size()==2 && positioned[0][0]==50357 && positioned[0][1]==0 && positioned[1][1]>0,"Alarm emits original spatial event for each audible shelter");
         positioned.clear(); game.lookAt(60,60); hudClick(108,146);
         check(positioned.empty(),"Distant alarm uses original minus30dB cutoff");
+        check(game.initSkirmish(0x5A17,&error) && game.moveObjectForTesting(center,30,30),"Initialize alarm boundary fixture");
+        const auto inside=game.spawnObjectForTesting(1,79,1,30,4.75f);
+        const auto outside=game.spawnObjectForTesting(1,79,1,30,55.25f);
+        game.selectObjectForTesting(center); hudClick(108,146);
+        check(inside && outside && game.alarmActiveForTesting(inside) && !game.alarmActiveForTesting(outside),
+              "Alarm truncates original coordinates at the two opposite 25-tile edges");
         game.setSpatialInterfaceSoundPlayer({});
 
         swgb::Scenario sightScenario;

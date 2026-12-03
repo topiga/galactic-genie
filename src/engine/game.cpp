@@ -11280,8 +11280,16 @@ bool Game::ejectGarrisonedUnit(
 }
 
 void Game::toggleAlarm(Object &building, bool enable) {
-    const int cx=int(building.x),cy=int(building.y);
-    auto inRange=[&](const Object &o) {return std::abs(int(o.x)-cx)<=25 && std::abs(int(o.y)-cy)<=25;};
+    // 5d50a0 truncates original map coordinates before the scan and distance comparisons.
+    const auto tile=[&](const Object &object) {
+        const auto position=originalObjectPosition(object);
+        return std::array<int,2>{int(position[0]),int(position[1])};
+    };
+    const auto center=tile(building);
+    const auto inRange=[&](const Object &object) {
+        const auto point=tile(object);
+        return std::abs(point[0]-center[0])<=25 && std::abs(point[1]-center[1])<=25;
+    };
     std::vector<Object *> shelters;
     for(auto &o:objects_) if(o.active && !o.hidden && !o.underConstruction && o.player==building.player &&
         o.unit && o.unit->type==dat::UT_Building && inRange(o) &&
@@ -11296,8 +11304,10 @@ void Game::toggleAlarm(Object &building, bool enable) {
             if(!worker.active || worker.hidden || worker.player!=building.player || !isWorker(worker) ||
                 worker.shelteredWork.alarm || worker.garrisonTargetId || !inRange(worker)) continue;
             Object *nearest=nullptr; int best=limit+1;
+            const auto from=tile(worker);
             for(auto *shelter:shelters) {
-                const int dx=int(worker.x)-int(shelter->x),dy=int(worker.y)-int(shelter->y);
+                const auto to=tile(*shelter);
+                const int dx=from[0]-to[0],dy=from[1]-to[1];
                 const int distance=dx*dx+dy*dy;
                 if(distance<best && canGarrison(worker,*shelter) &&
                     garrisonedCount(*shelter,true)<shelter->unit->garrisonCapacity) {nearest=shelter;best=distance;}
