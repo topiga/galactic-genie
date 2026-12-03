@@ -75,9 +75,35 @@ static void healingAssignmentChecks(swgb::Assets &assets) {
           healingGains(2.f,0.f),"A medic's death releases their assignment during the remaining Heal order");
 }
 
+static void medicPatientPriorityChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;scene.playerSlotCount=2;
+    for (int i=0;i<2;++i) {
+        scene.players[i].active=scene.players[i].human=true;
+        scene.players[i].civilization=scene.civilizations[i]=1;
+    }
+    struct Pair {int otherOwner,otherDistance,nearWound,otherWound;bool chooseOther;};
+    for (auto pair : {Pair{1,4,4,20,true},{2,4,4,20,false},{1,4,8,11,false},{1,6,4,20,false}}) {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setDiplomacyForTesting(1,2,0);game.setDiplomacyForTesting(2,1,0);
+        const auto medic=game.spawnObjectForTesting(1,939,1,15.5f,15.5f);
+        const auto near=game.spawnObjectForTesting(1,307,1,16.5f,15.5f);
+        const auto other=game.spawnObjectForTesting(1,307,pair.otherOwner,15.5f+pair.otherDistance,15.5f);
+        check(medic && game.damageObjectForTesting(near,pair.nearWound) &&
+              game.damageObjectForTesting(other,pair.otherWound),"Wound two idle-medic patients");
+        game.update(.1f,{});
+        check(game.objectTaskReferencesForTesting(other)==(pair.chooseOther?1:0) &&
+              game.objectTaskReferencesForTesting(near)==(pair.chooseOther?0:1),
+              "Idle medics prioritize their owner's units, then missing HP less distance, retaining the first tie");
+    }
+}
+
 static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     healingRangeChecks(assets);
     healingAssignmentChecks(assets);
+    medicPatientPriorityChecks(assets);
     swgb::Game game(assets); std::string error;
     check(game.init(0x5A17,64,&error,1,1),error.c_str());
     const auto medic=game.spawnObjectForTesting(1,939,1,10.5f,10.5f);

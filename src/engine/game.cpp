@@ -8140,19 +8140,30 @@ void Game::updateHealing(Object &source, float dt) {
     if (!source.healTargetId && source.state == State::Idle && !source.moveGoalActive &&
         !source.guardTargetId && !source.followTargetId && !source.patrolActive &&
         !source.garrisonTargetId && !source.unloadActive && !source.attackTargetId) {
-        Object *nearest=nullptr;
-        const float radius=unitSearchRadius(source);
-        float best=radius*radius;
-        for (auto &candidate:objects_) {
-            const float dx=candidate.x-source.x, dy=candidate.y-source.y;
-            const float distance=dx*dx+dy*dy;
-            // 5b41f0 leaves an assigned patient to their existing medics during automatic selection.
-            if (distance<best && !candidate.healingAssignments && canHeal(source,candidate)) {
-                nearest=&candidate;
-                best=distance;
+        // Original medic controller 5b3e40 builds this class list, then 5b4120 checks own before allied patients.
+        static constexpr int classes[]={5,6,7,8,9,10,11,12,13,14,15,16,17,18,32,33,34,35,36,37,38,
+            39,40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,63,64,62,61};
+        if (source.player<=0 || size_t(source.player)>players_.size()) return;
+        const auto &player=players_[size_t(source.player-1)];
+        std::array<uint8_t,17> partitions{};
+        for (size_t id=0;id<partitions.size();++id)
+            partitions[id]=genieDiplomacyPartition(source.player,int(id),id<player.diplomacy.size()?player.diplomacy[id]:3);
+        const float sight=modifiedUnitAttribute(source,1,source.unit->lineOfSight);
+        const auto groups=visibleTargets_.query(size_t(source.player-1),int(mapSize_-source.y),int(source.x),
+            genieTargetQueryRadius(unitSearchRadius(source),sight),classes,partitions);
+        const float range=player.human?5.f:sight;
+        for (int group : {1,2}) {
+            Object *best=nullptr;
+            float bestScore=0.f;
+            for (const auto &record:groups[group]) {
+                if (record.distance>range) continue;
+                auto *patient=findObject(record.id);
+                if (!patient || patient->healingAssignments || !canHeal(source,*patient)) continue;
+                const double score=double(patient->maxHitPoints)-patient->hitPoints-record.distance;
+                if (!best || score>bestScore) { best=patient;bestScore=float(score); }
             }
+            if (best) { issueHealCommand(source,*best); break; }
         }
-        if (nearest) issueHealCommand(source,*nearest);
     }
     if (!source.healTargetId) return;
     auto *target=findObject(source.healTargetId);
