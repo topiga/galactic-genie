@@ -9861,15 +9861,22 @@ void Game::updateRepairing(float dt,int player) {
             worker.animTime = 0;
             continue;
         }
-        if (!withinInteractionRange(
-                worker, *target, 0.75f)) {
+        const bool working=worker.state==State::Repair;
+        const std::array<float,2> workPoint{target->x,target->y};
+        const bool targetMoved=working && worker.repairWorkPoint!=workPoint;
+        // 570376/57050d defer repair when the target changes position and reapproach beyond the working reach.
+        const bool mustApproach=working ? targetMoved && double(objectEdgeDistance(worker,*target))-2.0>.1f
+                                       : !withinInteractionRange(worker,*target,.75f);
+        if (mustApproach) {
             if (!worker.moveGoalActive &&
                 worker.path.empty()) {
                 approach(worker, *target, 0.35f);
             }
             continue;
         }
-        if (worker.state != State::Repair)
+        worker.repairWorkPoint=workPoint;
+        if (targetMoved) continue;
+        if (!working)
             worker.animTime = 0;
         worker.state = State::Repair;
         worker.facing =

@@ -1366,6 +1366,7 @@ private:
         uint32_t gatherTargetId = 0;
         uint32_t dropOffTargetId = 0;
         uint32_t repairTargetId = 0; // owned action target
+        std::array<float,2> repairWorkPoint{};
         uint32_t garrisonTargetId = 0;
         // 403668 retries immediately once, then waits one second after each failed approach.
         std::optional<float> garrisonRetryDelay;

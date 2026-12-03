@@ -69,8 +69,70 @@ static void workerRepairAdmissionChecks(swgb::Assets &assets) {
     std::puts("PASS: stock repair targets, worker and workboat appearance, directed diplomacy and garrisoned units");
 }
 
+static void aircraftRepairChecks(swgb::Assets &assets) {
+    constexpr int aircraft[][8]={{773,775,779,777,158,781,1525,1526},
+                                 {762,764,769,766,127,771,1523,1524},
+                                 {1036,1040,1046,1042,1038,1044,1521,1522}};
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(40*40);
+    scene.playerSlotCount=1;
+    scene.nextUnitId=1;
+    scene.players[0].active=scene.players[0].human=true;
+    swgb::Game game(assets);
+    std::string error;
+    for (int i=0;i<8;++i) for (const auto &line:aircraft) for (int role:{83,13}) {
+        const int civ=i+1;
+        for (auto &tile:scene.map.tiles) tile.terrain=role==13 ? 22 : 0;
+        scene.civilizations[0]=scene.players[0].civilization=civ;
+        check(game.initScenario(scene,&error),error.c_str());
+        for (int resource=0;resource<4;++resource) game.setResourceForTesting(1,resource,100);
+        const auto repairer=game.spawnObjectForTesting(civ,role,1,12.f,16.f);
+        const auto target=game.spawnObjectForTesting(civ,line[i],1,13.f,16.f);
+        if (role==83 && &line==&aircraft[2]) {
+            const auto worker=game.spawnObjectForTesting(civ,83,1,13.f,17.f);
+            check(game.garrisonForTesting(worker,target),"Order a worker to board the air transport");
+            for (int tick=0;tick<80 && !game.garrisonedCount(target);++tick) game.update(.075f,{});
+            check(game.garrisonedCount(target)==1,"The air transport is occupied during repair");
+        }
+        check(game.damageObjectForTesting(target,20),"Damage the stock aircraft");
+        const bool mechanical=civ!=2 || &line==&aircraft[2];
+        check(game.issueRepairForTesting(repairer,target)==mechanical,
+              "The stock worker and Trawler repair eligible aircraft");
+        if (!mechanical) continue;
+        const float initialHealth=game.objectHitPoints(target);
+        game.update(.125f,{});
+        const float first=game.objectHitPoints(target);
+        check(first>initialHealth,"Complete the first repair pulse with the aircraft stationary");
+        check(game.moveObjectForTesting(target,13.125f,16.f),"Shift the aircraft without leaving repair range");
+        game.update(.125f,{});
+        check(game.objectHitPoints(target)==first && game.repairTargetForTesting(repairer)==target,
+              "Aircraft movement pauses the repair pulse and preserves its order");
+        game.update(.125f,{});
+        const float resumed=game.objectHitPoints(target);
+        check(resumed>first,"Repair resumes on the first update with a stationary aircraft");
+        const auto servicePoint=game.objectPosition(repairer);
+        check(game.moveObjectForTesting(target,14.625f,16.f),"Move the aircraft near the edge of ongoing repair reach");
+        game.update(.125f,{});
+        check(game.objectHitPoints(target)==resumed,"A larger in-range reposition also skips repair");
+        game.update(.125f,{});
+        check(game.objectHitPoints(target)>resumed && game.objectPosition(repairer)==servicePoint,
+              "After the aircraft settles within active reach, repairs resume from the same spot");
+        const float parked=game.objectHitPoints(target);
+        check(game.moveObjectForTesting(target,20.f,16.f),"Move the aircraft outside repair reach");
+        game.update(.125f,{});
+        check(game.objectHitPoints(target)==parked && game.repairTargetForTesting(repairer)==target,
+              "A distant aircraft stops receiving repairs while the order stays active");
+        for (int tick=0;tick<240 && game.objectHitPoints(target)==parked;++tick) game.update(.125f,{});
+        check(game.objectHitPoints(target)>parked && game.objectPosition(repairer)[0]>servicePoint[0]+4.f,
+              "The assigned repair unit approaches and resumes repair at the new location");
+    }
+    std::puts("PASS: stock aircraft repair admission, movement interruptions and resumption across eight civilizations");
+}
+
 static void supportTaskReferenceChecks(swgb::Assets &assets) {
     workerRepairAdmissionChecks(assets);
+    aircraftRepairChecks(assets);
     {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=24;
