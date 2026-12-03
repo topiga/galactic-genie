@@ -471,6 +471,7 @@ static std::unordered_map<std::string,int> defaultAiConstants() {
     return {
         {"no", 0},
         {"yes", 1},
+        {"trigger", 0},
         {"true", 1},
         {"false", 0},
         {"hardest", 0},

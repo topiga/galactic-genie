@@ -38,6 +38,7 @@
 #include "../core/genie_ground_motion.h"
 
 #include <array>
+#include <bitset>
 #include <cmath>
 #include <cstdint>
 #include <deque>
@@ -2455,6 +2456,7 @@ private:
     bool queueAiTribute(int from,int to,int type,int amount);
     bool aiDeleteObject(int player,const std::string &symbol,bool genericWorker);
     void applyPlayerResignation(int player);
+    std::bitset<256> aiTriggerEvents_, aiScenarioSignals_;
     std::set<int> warnedEffects_;
     std::set<int> warnedConditions_;
     int localPlayer_ = 0;

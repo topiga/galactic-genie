@@ -50,5 +50,51 @@ static void scenarioAiChecks(swgb::Assets &assets) {
             check(game.aiGoalForTesting(owner,919)==expected,"Saved owner offsets stagger scenario PER evaluation");
         }
     }
-    std::puts("PASS: scenario AI activation, deferred evaluation, difficulty, inactive/human isolation and atomic script failure");
+    // Stock XCAM4 scenario 1 uses event-detected -> set-signal -> AI Signal.
+    const std::string observer =
+        "(defrule (event-detected trigger 255) => (set-goal 920 1) (set-signal 0))"
+        "(defrule (event-detected trigger 0) => (set-goal 921 1))"
+        "(defrule (goal 920 1) (not (event-detected trigger 255)) => (set-goal 922 1))";
+    computer.aiSource = observer;
+    scenario.players[2] = computer;
+    scenario.players[2].aiSource +=
+        "(defrule (game-time >= 1) => (acknowledge-event trigger 255) (disable-self))";
+    auto event = [](int id, int source) {
+        swgb::ScenarioEffect effect;
+        effect.type = 10;
+        effect.fields.assign(8, -1);
+        effect.fields[0] = id;
+        effect.fields[7] = source;
+        return effect;
+    };
+    swgb::ScenarioTrigger send, reply;
+    send.enabled = reply.enabled = true;
+    send.effects = {event(255, 2), event(0, 4), event(256, 2)};
+    swgb::ScenarioCondition signal;
+    signal.type = 12;
+    signal.fields.assign(16, -1);
+    signal.fields[15] = 0;
+    reply.conditions = {signal};
+    scenario.triggers = {send, reply};
+    auto evaluate = [&] { for (int i = 0; i < 40; ++i) game.update(0, {}); };
+    check(game.initScenario(scenario, &error, 3), error.c_str());
+    evaluate();
+    for (int owner : {2, 3})
+        check(game.aiGoalForTesting(owner, 920) == 1 && game.aiGoalForTesting(owner, 921) == 0,
+              "Both computers observe the same valid event, including after another reader");
+    check(!game.triggerEnabled(1), "PER signal zero reaches the scenario condition");
+    game.update(1.f, {});
+    evaluate();
+    check(game.aiGoalForTesting(2, 922) == 1 && game.aiGoalForTesting(3, 922) == 1,
+          "One computer acknowledges the event for every reader");
+    scenario.triggers[0].effects = {event(0, 0)};
+    check(game.initScenario(scenario, &error, 3), error.c_str());
+    evaluate();
+    check(game.aiGoalForTesting(2, 921) == 1 && game.triggerEnabled(1),
+          "Gaia can post event zero and a new scenario clears the distinct signal table");
+    scenario.triggers[0].enabled = false;
+    check(game.initScenario(scenario, &error, 3), error.c_str());
+    evaluate();
+    check(game.aiGoalForTesting(2, 921) == 0, "A fresh mission clears unacknowledged events");
+    std::puts("PASS: scenario AI activation, timing, atomic script failure, shared trigger events and AI signals");
 }

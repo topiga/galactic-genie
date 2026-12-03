@@ -552,6 +552,8 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     nextSpawnId_ = 1;
     victoryState_ = -1;
     skirmish_ = false; skirmishConquest_=false; matchTime_ = 0; skirmishAiTime_ = 0; skirmishCenters_ = {};
+    aiTriggerEvents_.reset();
+    aiScenarioSignals_.reset();
     warnedEffects_.clear();
     warnedConditions_.clear();
     for (size_t i = 0; i < players_.size(); i++) players_[i].color = (uint32_t)i;
@@ -1348,6 +1350,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     nextSpawnId_ = scenario.nextUnitId;
     victoryState_ = -1;
     skirmish_ = false; skirmishConquest_=false; matchTime_ = 0; skirmishAiTime_ = 0; skirmishCenters_ = {};
+    aiTriggerEvents_.reset();
+    aiScenarioSignals_.reset();
     warnedEffects_.clear();
     warnedConditions_.clear();
     localPlayer_ = 0;
@@ -18782,6 +18786,10 @@ bool Game::conditionMet(const ScenarioCondition &condition, float triggerElapsed
                 selected++;
         return selected >= std::max(1, amount);
     }
+    case 12: { // AI Signal
+        const int id = triggerField(condition.fields, 15);
+        return id >= 0 && size_t(id) < aiScenarioSignals_.size() && aiScenarioSignals_[id];
+    }
     case 13: // Player Defeated
         return player>0 && size_t(player)<resignedPlayers_.size() && resignedPlayers_[player];
     case 15: {
@@ -18870,10 +18878,14 @@ void Game::executeEffect(const ScenarioEffect &effect) {
     case 9:
         setTriggerEnabled(triggerField(effect.fields, 13), false);
         break;
-    case 10:
-        if (warnedEffects_.insert(effect.type).second)
-            log("AI script goals are not connected to an AI runtime yet");
+    case 10: {
+        const int id = triggerField(effect.fields, 0);
+        // 5d24b0 dispatches through the source player but writes the shared event table.
+        if (sourcePlayer >= 0 && uint32_t(sourcePlayer) <= worldPlayerCount_ &&
+            id >= 0 && size_t(id) < aiTriggerEvents_.size())
+            aiTriggerEvents_.set(id);
         break;
+    }
     case 11:
     case 25: {
         const int unitId = triggerField(effect.fields, 6);
@@ -19947,6 +19959,13 @@ Game::AiTruth Game::evaluateAiCondition(
         if(value<0 || value>=4)return AiTruth::False;
         return state.resourceKnowledge.found[size_t(value)]?AiTruth::True:AiTruth::False;
     }
+    if (fact == "event-detected") {
+        if (condition.children.size() != 3 || !state.program.hasConstant(condition.children[1].value) ||
+            !state.program.hasConstant(condition.children[2].value)) return AiTruth::Unknown;
+        const int id = state.program.constant(condition.children[2].value);
+        return id >= 0 && size_t(id) < aiTriggerEvents_.size() && aiTriggerEvents_[id]
+            ? AiTruth::True : AiTruth::False;
+    }
     if (fact == "timer-triggered") {
         if (condition.children.size()!=2) return AiTruth::Unknown;
         bool known=false;
@@ -20315,6 +20334,16 @@ bool Game::executeAiAction(
         if (!known || !limit) return false;
         const int draw=int(genieRandomDraw(legacyRandomState_));
         aiRandomNumbers_[size_t(player)]=draw%limit+1;
+        return true;
+    }
+    if (name == "acknowledge-event" || name == "set-signal") {
+        const bool acknowledge = name == "acknowledge-event";
+        if (action.children.size() != (acknowledge ? 3u : 2u) ||
+            (acknowledge && !state.program.hasConstant(action.children[1].value))) return false;
+        const int id = state.program.constant(action.children.back().value, -1);
+        auto &flags = acknowledge ? aiTriggerEvents_ : aiScenarioSignals_;
+        if (id < 0 || size_t(id) >= flags.size()) return false;
+        flags.set(id, !acknowledge);
         return true;
     }
     if (name == "enable-timer" || name == "disable-timer") {
