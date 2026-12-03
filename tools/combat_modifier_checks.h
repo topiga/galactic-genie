@@ -14,6 +14,31 @@ static void combatModifierChecks(swgb::Assets &assets) {
         swgb::Game duel(assets);
         std::string error;
         check(duel.initScenario(scene,&error),error.c_str());
+        auto engagement=scene;
+        engagement.players[0].diplomacy[2]=engagement.players[1].diplomacy[1]=3;
+        for (const int master : {83,307}) {
+            const bool melee = master==83;
+            const auto *weapon = duel.unitPrototypeForTesting(1,master);
+            const auto *body = duel.unitPrototypeForTesting(2,83);
+            const float edgeLimit = melee ? .5f : weapon->maxRange;
+            const float width=weapon->collisionSize[0]+body->collisionSize[0];
+            const float height=weapon->collisionSize[1]+body->collisionSize[1];
+            for (float offset : {-.025f,.025f}) {
+                check(duel.initScenario(engagement,&error),error.c_str());
+                const auto attacker=duel.spawnObjectForTesting(1,master,1,7.f,7.f);
+                const float diagonal=(edgeLimit+offset)/std::sqrt(2.f);
+                const auto target=duel.spawnObjectForTesting(2,83,2,
+                    7.f+width+diagonal,
+                    7.f+height+diagonal);
+                check(duel.issueAttackForTesting(attacker,target),"The unit accepts the diagonal target");
+                const float before=duel.objectHitPoints(target);
+                duel.update(.075f,{});
+                const bool fired=melee ? duel.objectHitPoints(target)<before :
+                                         duel.attackShotPendingForTesting(attacker);
+                check(fired==(offset<0.f),"The first attack uses the weapon range between both rectangular bodies");
+            }
+        }
+        check(duel.initScenario(scene,&error),error.c_str());
         const auto cannon=duel.spawnObjectForTesting(1,192,1,3.5f,9.5f);
         const auto worker=duel.spawnObjectForTesting(1,83,1,11.5f,9.5f);
         const auto hp=duel.objectHitPoints(worker);

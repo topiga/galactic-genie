@@ -14712,8 +14712,9 @@ void Game::updateAttackGround(
                 source.unit->maxRange));
     const float minimum =
         minimumRange(source);
-    if (distance <= maximumRange + 0.1f &&
-        distance + 0.05f >= minimum) {
+    const float gap = resourceEdgeDistance(dy,dx,source.unit->collisionSize[1],source.unit->collisionSize[0],0.f,0.f);
+    const float reach = maximumRange <= .1f ? maximumRange + .5f : maximumRange;
+    if (gap <= reach && gap >= minimum) {
         source.path.clear();
         source.pathIndex = 0;
         source.blockedTime = 0;
@@ -14862,16 +14863,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     const float distance = std::sqrt(dx * dx + dy * dy);
     if (distance > 0.0001f) source.facing = std::atan2(dy, dx);
     const float range = attackRange(source, *target);
-    // Original range test: gap between the attacker's circle and the
-    // target's footprint rectangle, compared with the unit's max range.
     const bool buildingVolley = usesBuildingVolley(*source.unit);
-    const float edgeGap = buildingVolley ? objectEdgeDistance(source,*target) : std::max(
-        0.0f,
-        std::sqrt(std::pow(std::max(0.0f, std::abs(target->x - source.x) -
-                                              std::max(0.1f, target->unit->collisionSize[0])), 2.0f) +
-                  std::pow(std::max(0.0f, std::abs(target->y - source.y) -
-                                              std::max(0.1f, target->unit->collisionSize[1])), 2.0f)) -
-            collisionRadius(source));
+    const float edgeGap = objectEdgeDistance(source,*target);
     if (source.attackAutomatic) {
         const float leash = automaticPursuitLeash(source);
         // Buildings never move: measure the leash from where they stand.
@@ -14895,8 +14888,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             modifiedUnitAttribute(
                 source, 12,
                 source.unit->maxRange));
-    if (edgeGap <= maximumRange + 0.1f &&
-        edgeGap + 0.05f >= minimumRange(source)) {
+    // Action 9 admits a half-tile melee reach. Its separate target-movement
+    // child (40174e, 4083d0) receives the unmodified range until it arrives.
+    const float reach = source.attackChildReference ? maximumRange+.01f :
+                        maximumRange<=.1f ? maximumRange+.5f : maximumRange;
+    if (edgeGap <= reach && edgeGap >= minimumRange(source)) {
         const bool completedPursuit=source.attackChildReference!=0;
         setTaskReference(source.attackChildReference,0);
         source.path.clear();
@@ -14966,7 +14962,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     // Inside its minimum range (a melee attacker on top of an artillery
     // unit) it backs straight away from the target to get a shot.
     const float approachAngle =
-        minimumRange(source) > 0 && edgeGap + 0.05f < minimumRange(source)
+        minimumRange(source) > 0 && edgeGap < minimumRange(source)
             ? std::atan2(source.y - target->y, source.x - target->x)
             : source.attackApproachAngle;
     float destinationX = 0.0f, destinationY = 0.0f;
@@ -15007,7 +15003,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     // the firing spot: "arrive within max range of the target" would count
     // as already arrived and the unit would never step back.
     const bool backingOff =
-        minimumRange(source) > 0 && edgeGap + 0.05f < minimumRange(source);
+        minimumRange(source) > 0 && edgeGap < minimumRange(source);
     // Attackers move to their assigned perimeter point rather than treating
     // the whole target footprint as one interchangeable goal region. That
     // preserves group slot distribution around buildings and prevents every
