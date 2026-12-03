@@ -3501,6 +3501,8 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
     const bool scout=mover.explorationChild.present && !mover.retainedRegionGoals.empty();
     const bool herd=mover.herdMove==Object::HerdMove::Following;
     const bool touchingDepot=mover.resourcePreparationState==kGatherDeliveryApproach && mover.pathGoalClearance==0.f;
+    const auto physicalFrom=originalObjectPosition(mover,{x,y});
+    const LocalPathPoint physicalAhead{physicalFrom[0]+(y-aheadY),physicalFrom[1]+(aheadX-x)};
     std::vector<uint32_t> contacts,overlap;
     for (auto index:mobileObjectIndices_) {
         auto &peer=objects_[index];
@@ -3510,12 +3512,18 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
              peer.pathCreatedAt<=mover.pathCreatedAt)) continue;
         if (pursuingLivestock && peer.spawnId==mover.pathGoalId) continue;
         if (directFeller && (peer.lastWaypointMoveAt<=mover.pathCreatedAt || (peer.player==mover.player && workingOn(peer,mover.pathGoalId)))) continue;
-        const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
-        const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
-        const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
-        // A collector can leave a moving peer's bounds midway through the predicted step.
-        const bool swept=scout || herd || isGatherTravelPhase(mover.resourcePreparationState);
-        if (!atEnd && !(swept && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
+        if (gatherTravel) {
+            const auto center=originalObjectPosition(peer);
+            const auto &half=peer.unit->collisionSize;
+            const float radius=mover.unit->collisionSize[0];
+            const auto face=originalSweepBounds(center[0],center[1],{half[0],half[1]},{radius,radius});
+            if (localRectSegmentClear(physicalFrom,physicalAhead,face,0.f,false)) continue;
+        } else {
+            const float halfX=mover.unit->collisionSize[0]+peer.unit->collisionSize[0];
+            const float halfY=mover.unit->collisionSize[1]+peer.unit->collisionSize[1];
+            const bool atEnd=std::abs(aheadX-peer.x)<halfX && std::abs(aheadY-peer.y)<halfY;
+            if (!atEnd && !((scout || herd) && sweptFootprint(x,y,aheadX,aheadY,peer.x,peer.y,halfX,halfY))) continue;
+        }
         overlap.push_back(index);
         // A newly placed actor invalidates a prediction even before its first step.
         if (std::max(peer.registeredAt,peer.lastWaypointMoveAt)>mover.pathCreatedAt && !(scout && peer.waypointYieldTo==mover.spawnId))
@@ -4058,8 +4066,8 @@ std::vector<std::array<float,2>> Game::objectRegionWaypoints(const Object &mover
 
 LocalPathPoint Game::originalObjectPosition(const Object &object,LocalPathPoint from) const {
     const auto &motion=object.herdDepotMotion ? object.herdDepotMotion : object.fellingMotion;
-    if (motion && from==LocalPathPoint{motion->position[1],mapSize_-motion->position[0]})
-        return motion->position;
+    if (motion && from[1]==mapSize_-motion->position[0])
+        return {motion->position[0],from[0]};
     return {mapSize_-from[1],from[0]};
 }
 
@@ -4131,9 +4139,14 @@ bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
             }
         }
         if (worker.explorationWaypointSnap && (worker.x!=point[0] || worker.y!=point[1])) {
+            if (worker.fellingMotion) worker.fellingMotion->position=originalMotionWaypoints(worker).first;
             setMovementPosition(worker,point[0],point[1]);
             worker.lastWaypointMoveAt=gameTime_;
         }
+        // A corrected corner tests the outgoing leg when this yield expires.
+        if (worker.resumedGatherHeading && worker.explorationWaypointSnap &&
+            point==LocalPathPoint{worker.x,worker.y} && worker.pathIndex+1<worker.path.size())
+            worker.resumedGatherHeading.reset();
         if (worker.resumedGatherHeading) {
             worker.explorationWaypointSnap=false;
             const auto heading=*worker.resumedGatherHeading;

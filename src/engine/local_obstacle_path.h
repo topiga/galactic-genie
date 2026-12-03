@@ -54,11 +54,15 @@ inline bool localRectSegmentClear(const std::array<float, 2> &from, const std::a
 
 // The movement sweep (4b2b30) includes contact with an edge. It expands the
 // already stored footprint in the original axes before testing the movement segment.
-inline std::array<float,4> originalSweepBounds(const std::array<float,2> &peer,
-        const std::array<float,2> &peerHalf, const std::array<float,2> &moverHalf, float mapSize) {
-    const float x=mapSize-peer[1], y=peer[0];
+inline std::array<float,4> originalSweepBounds(float x,float y,
+        const std::array<float,2> &peerHalf,const std::array<float,2> &moverHalf) {
     return {x-peerHalf[1]-moverHalf[1],y-peerHalf[0]-moverHalf[0],
             x+peerHalf[1]+moverHalf[1],y+peerHalf[0]+moverHalf[0]};
+}
+
+inline std::array<float,4> originalSweepBounds(const std::array<float,2> &peer,
+        const std::array<float,2> &peerHalf,const std::array<float,2> &moverHalf,float mapSize) {
+    return originalSweepBounds(mapSize-peer[1],peer[0],peerHalf,moverHalf);
 }
 
 inline std::optional<std::array<float,2>> originalSweepCorner(const std::array<float,2> &waypoint,

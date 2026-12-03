@@ -57,6 +57,15 @@ static void localExteriorPathChecks() {
               "The return step along a herd member's registered west face remains a contact");
     }
     {
+        const auto face=swgb::originalSweepBounds(17.2588825f,81.2784882f,{.2f,.2f},{.2f,.2f});
+        check(face[2]==17.6588840f && face[3]==81.6784821f,
+              "The gatherer's sweep expands the registered worker bounds before projecting them onto the map");
+        check(!swgb::localRectSegmentClear({face[2],81.70f},{face[2],81.66f},face,0.f,false) &&
+              swgb::localRectSegmentClear({std::nextafter(face[2],18.f),81.70f},
+                                          {std::nextafter(face[2],18.f),81.66f},face,0.f,false),
+              "A movement prediction touches the stored face while the next representable lane stays clear");
+    }
+    {
         const auto bounds=swgb::originalSweepBounds({78.5f,105.5f},{.5f,.5f},{.2f,.2f},120.f);
         const auto corner=swgb::originalSweepCorner({77.8f,120.f-13.8f},bounds,120.f);
         check(corner && *corner==swgb::GenieGroundMotion::Point{13.8f,77.8f},
