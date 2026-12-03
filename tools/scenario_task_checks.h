@@ -238,25 +238,39 @@ static void civilizationMeleeCycleChecks(swgb::Assets &assets) {
 }
 
 static void rangedEntryChecks(swgb::Assets &assets) {
-    // Compare both static and animated firing sprites at original simulation step sizes.
-    struct Trial { int unit; float facing; int secondShot; int firstShot=2; float dt=.075f; };
-    for (const Trial trial : {Trial{32,4.712389f,29}, Trial{522,4.712389f,56}, Trial{888,0.f,41},
-                              Trial{883,4.712389f,36,9}, Trial{1317,4.712389f,115,27,.04f},
-                              Trial{560,4.712389f,20,6,.125f}}) {
+    struct Trial {
+        int unit; float facing; std::vector<int> shots;
+        float dt=.075f; int civ=1; int walkingUpdates=0; uint32_t seed=0;
+    };
+    for (const Trial &trial : {
+            Trial{32,4.712389f,{2,29}}, Trial{522,4.712389f,{2,56}}, Trial{888,0.f,{2,41}},
+            Trial{883,4.712389f,{9,36}}, Trial{1317,4.712389f,{27,115},.04f},
+            Trial{560,4.712389f,{6,20},.125f}, Trial{641,4.712389f,{2,96},.075f,7},
+            Trial{546,4.712389f,{2,28,55,83,109}},
+            Trial{546,4.712389f,{2,29,55,83,109},.075f,1,4,30000},
+            Trial{546,4.712389f,{2,28,55,83,109},.075f,1,4,1}}) {
         swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
-        scene.playerSlotCount=2;scene.nextUnitId=100;scene.civilizations.fill(1);
-        for (auto &p:scene.players) {p.civilization=1;p.human=true;}
+        scene.playerSlotCount=2;scene.nextUnitId=100;scene.civilizations.fill(trial.civ);
+        for (auto &p:scene.players) {p.civilization=trial.civ;p.human=true;}
         scene.players[0].active=scene.players[1].active=true;
         scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
         swgb::ScenarioUnit unit;unit.unitId=trial.unit;unit.player=1;unit.spawnId=1;
         unit.state=2;unit.x=20;unit.y=20;unit.rotation=trial.facing;scene.units={unit};
         swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
-        const auto center=game.spawnObjectForTesting(1,109,2,20,16);
+        const auto center=game.spawnObjectForTesting(trial.civ,109,2,20,16);
+        if (trial.walkingUpdates) {
+            game.setAttackModeForTesting(1,3);
+            game.setAttackModeForTesting(center,3);
+            check(game.issuePointMoveForTesting(1,20,15),"Start the flight before replacing its order");
+            for (int step=0;step<trial.walkingUpdates;++step) game.update(trial.dt,{});
+        }
         check(game.issueGroupAttackForTesting({1},center),"Direct the ranged unit at the Command Center");
-        for (int tick=1;tick<=trial.secondShot+1;++tick) {
+        if (trial.walkingUpdates) game.seedLegacyRandomForTesting(trial.seed);
+        size_t shots=0;
+        for (int tick=1;tick<=trial.shots.back()+1;++tick) {
             game.update(trial.dt,{});
-            const size_t shots=(tick>=trial.firstShot)+(tick>=trial.secondShot);
-            check(game.projectilesLaunchedForTesting()==shots,"Release on the original first and second shot updates");
+            if (shots<trial.shots.size() && tick==trial.shots[shots]) ++shots;
+            check(game.projectilesLaunchedForTesting()==shots,"Release on each original firing update");
         }
     }
 }

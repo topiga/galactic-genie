@@ -1161,7 +1161,7 @@ private:
         uint8_t attackOrderPriority = 100;
         bool attackCommandActive = false;
         bool attackShotPending = false;
-        enum class AttackRecovery : uint8_t { None, Starting, Firing, Reloading };
+        enum class AttackRecovery : uint8_t { None, Starting, StartingNewSprite, Firing, Reloading };
         AttackRecovery attackRecovery=AttackRecovery::None;
         bool attackGroundActive = false;
         float attackGroundX = 0;
@@ -2133,6 +2133,7 @@ private:
     void updateAttackGround(
         Object &source, float dt);
     bool orientToward(Object &source, float x, float y);
+    bool usesStandingAttackSprite(const Object &source) const;
     void beginAttackCycle(Object &source);
     bool attackReleaseReady(Object &source,float dt,bool facingReady=true);
     void startAttackPursuit(Object &source,const Object &target);

@@ -14313,6 +14313,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
             resetObjectGraphicAnimation(source,role->standingGraphic[0]);
         }
     }
+    const int previousGraphic=objectGraphic(source,*source.unit);
     source.rememberedAttackId=0;
     if(source.guardTargetId && source.tacticalMovement.targetId==source.guardTargetId) {
         setTaskReference(source.tacticalMovement.targetId,0);
@@ -14411,7 +14412,8 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
         source.homeY = source.y;
     }
     setAttackTarget(source, target.spawnId);
-    source.attackRecovery=Object::AttackRecovery::Starting;
+    source.attackRecovery=usesStandingAttackSprite(source) && previousGraphic!=source.unit->standingGraphic[0]
+        ? Object::AttackRecovery::StartingNewSprite : Object::AttackRecovery::Starting;
     source.attackLastSeenX=target.x;source.attackLastSeenY=target.y;
     source.attackOrderPoint={target.x,target.y};
     source.attackGroundActive = false;
@@ -16005,11 +16007,18 @@ bool Game::orientToward(Object &source, float x, float y) {
     return result.ready;
 }
 
+bool Game::usesStandingAttackSprite(const Object &source) const {
+    return source.attackTargetId && source.unit->type==dat::UT_Creatable && source.unit->projectileUnitId>=0 &&
+        source.unit->standingGraphic[0]>=0 && attackActionGraphic(source)==source.unit->standingGraphic[0];
+}
+
 void Game::beginAttackCycle(Object &source) {
+    if (source.attackRecovery==Object::AttackRecovery::StartingNewSprite)
+        resetObjectGraphicAnimation(source,source.unit->standingGraphic[0]);
     source.attackRecovery=Object::AttackRecovery::None;
     source.attackShotPending = true;
     source.attackCooldown = modifiedUnitAttribute(source, 10, source.unit->reloadTime);
-    if (!usesStandingVolleySprite(*source.unit)) source.animTime = 0.f;
+    if (!usesStandingVolleySprite(*source.unit) && !usesStandingAttackSprite(source)) source.animTime=0.f;
     if (source.attackTargetId && source.unit->projectileUnitId>=0 && source.unit->type==dat::UT_Creatable)
         source.workAttack={};
 }
@@ -16060,7 +16069,8 @@ bool Game::attackReleaseReady(Object &source,float dt,bool facingReady) {
     if (!facingReady) return false;
     if (!source.attackShotPending) {
         if (source.attackCooldown > 0.f) return false;
-        const bool entering=source.attackRecovery==Object::AttackRecovery::Starting;
+        const bool entering=source.attackRecovery==Object::AttackRecovery::Starting ||
+            source.attackRecovery==Object::AttackRecovery::StartingNewSprite;
         beginAttackCycle(source);
         // Action 9 enters its firing state on this update. An active sprite can fire again on reload.
         if (source.attackTargetId && (source.unit->id==1239 ||
@@ -16537,6 +16547,9 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
          (source.unit->projectileUnitId>=0 && edgeGap<minimumRange(source)));
     if (committedMelee || committedShot || (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
+        if (completedPursuit && usesStandingAttackSprite(source) &&
+            objectGraphic(source,*source.unit)!=source.unit->standingGraphic[0])
+            source.attackRecovery=Object::AttackRecovery::StartingNewSprite;
         setTaskReference(source.attackChildReference,0);
         source.attackChildRefresh=false;
         source.path.clear();
@@ -16571,7 +16584,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             }
             const auto *firingSprite=assets_.dat().graphic(attackActionGraphic(source));
             if (attackingAircraft || (source.unit->type==dat::UT_Creatable && source.unit->projectileUnitId>=0 &&
-                firingSprite && !(firingSprite->sequenceType&1))) source.attackRecovery=Object::AttackRecovery::Firing;
+                firingSprite && (!(firingSprite->sequenceType&1) || usesStandingAttackSprite(source)))) source.attackRecovery=Object::AttackRecovery::Firing;
             const float damage = attackDamage(source, *target);
             if (buildingVolley || (source.unit->type>=dat::UT_Creatable && source.unit->projectileUnitId>=0)) {
                 releaseVolley(source,target,target->x,target->y);
