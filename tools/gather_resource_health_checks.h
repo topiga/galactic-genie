@@ -11,6 +11,16 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     scenario.players[0].civilization=1;
     swgb::Game game(assets);
     std::string error;
+    for (int killerMaster : {216,307}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto killer=game.spawnObjectForTesting(1,killerMaster,1,16.5f,14.5f);
+        const auto gameAnimal=game.spawnObjectForTesting(0,1249,0,16.5f,16.5f);
+        const float food=game.objectResourceAmount(gameAnimal);
+        check(killer && food>0 && game.damageObjectForTesting(gameAnimal,100.f,killer),
+              "Kill large game through the damage handler");
+        check(game.objectResourceAmount(gameAnimal)==(killerMaster==216 ? food : 0.f),
+              "A hunter preserves the large animal's food and a trooper destroys it");
+    }
     for (bool withLivestock : {false,true}) {
         swgb::Scenario depotScene=scenario;
         depotScene.map.width=depotScene.map.height=40;
