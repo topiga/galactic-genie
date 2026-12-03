@@ -15,7 +15,7 @@ build and test on Vita.
 | Command cursors | `mcursors.shp` (`51000`), 19 frames | Verified and covered |
 | Gather points | Commands at `0x502580`/`0x5bcb30`; spawned-unit dispatch at `0x56e390` | Verified and covered |
 | Gates | State update at `0x558390`; placement at `0x60c100` | Verified and covered |
-| Shields and power | Coverage/status logic at `0x54bc40`/`0x55ec20` | Partially verified; mobile damage bleed-through remains open |
+| Shields and power | Coverage at `0x54bc40`, damage at `0x444820` and `0x55b240`, charge/drain at `0x54ed30` and `0x54ee70` | Original damage packets and shield ticks covered |
 | Garrison fire | Volley logic at `0x55be20`/`0x55c0c0` | Verified and covered |
 | Walls | Command executor at `0x5ba900`; preview at `0x5fc180` | Verified and covered |
 | Formations | Layout/update routines at `0x478e30`, `0x479760`, `0x47c280`, `0x47e780`, `0x480060` | Layout verified; automatic line/column switching remains open |
@@ -60,6 +60,20 @@ Player-attribute technology commands are evaluated by `playerAttribute`.
 Shield Modifications sets attribute 38, and the original eligible aircraft
 classes use that value for self-shielding. Fighter and bomber coverage verifies
 that the effect applies consistently for a civilization that can research it.
+
+A shield absorbs incoming damage before the remaining damage reaches health.
+A mobile creatable loses at least one HP per admitted attack packet. For
+example, a unit with 50 HP and half a shield point receiving three damage
+finishes with 47.5 HP. With ten shield points it finishes with 49 HP and
+seven shield points. Buildings only take the overflow. If the mobile
+minimum leaves fractional HP below one, the unit retires on its next update.
+
+Shield regeneration uses player attributes 25 for the interval and 10 for
+the amount multiplier. The base civilizations recharge at a one-second
+interval. Shield drainage uses attribute 26 and first fires after the
+accumulated time exceeds one second. Both operations share the actor's
+accumulator. The original executable comparisons cover 480 damage packets
+and 320 charging and draining cases.
 
 ## AI scripts
 
