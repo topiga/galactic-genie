@@ -14279,7 +14279,10 @@ bool Game::withinTroopPostRange(const Object &source,const Object &target,float 
 
 Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,int unitClass) {
     constexpr float cellSize = 4.0f;
-    const float radius = automaticAcquisitionRadius(source);
+    // The Sarlacc uses the predator sight query even though it cannot walk to prey.
+    const float radius = source.player==0 && source.unit->id==1465
+        ? genieTargetQueryRadius(unitSearchRadius(source),source.unit->lineOfSight)
+        : automaticAcquisitionRadius(source);
     if (radius <= 0) return nullptr;
     const int centerX = (int)std::floor(source.x / cellSize);
     const int centerY = (int)std::floor(source.y / cellSize);
@@ -22051,8 +22054,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             updateGathering(o,dt);
         }
         bool fledOnHit=false;
+        // The original Sarlacc's predator timer is zero, so an idle owner
+        // update can scan immediately without rolling a military timer.
+        const bool sarlacc=!player && o.unit->id==1465;
         std::optional<bool> scheduledScan;
-        if (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28)
+        if (sarlacc || (o.idleAcquisition.threshold && o.unit->cls != 1 && o.unit->cls != 60 && o.unit->cls != 28))
             scheduledScan = false;
         if (!o.hidden && o.state==State::Idle && o.constructionTargetId && player>0 && !players_[size_t(player-1)].human) {
             const auto *foundation=findObject(o.constructionTargetId);
@@ -22093,7 +22099,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool idle = o.state == State::Idle;
             const bool livestock = o.unit->cls == 1;
             const bool wildlife = !player && o.unit->cls == 60;
-            const bool predator = !player && o.unit->cls == 5 && o.idleAcquisition.threshold;
+            const bool predator = !player && o.unit->cls == 5 && (sarlacc || o.idleAcquisition.threshold);
             // The capture return-home child walks while its actor command and task remain unset.
             const bool herdApproach = livestock && o.state == State::Walk &&
                 o.pathGoalId && !o.moveGoalActive && !o.tacticalMovement.present && !o.pointMovement.present;
@@ -22102,7 +22108,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool holocron = o.unit->type == dat::UT_Creatable && o.unit->cls == 28;
             const bool holocronReacted = holocron && pollHolocron(o);
             if (holocronReacted) o.idleAcquisition.elapsed = 0;
-            if (o.idleAcquisition.secondaryThreshold) {
+            if (o.idleAcquisition.secondaryThreshold || sarlacc) {
                 // Workers override the base callback. Explore (705/605) polls while its child walks.
                 const bool secondary = player ? (idle || herdApproach || o.exploration) && !isWorker(o) :
                     (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
@@ -22124,7 +22130,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 if (predator) {
                     if (o.idleAcquisition.advance(delta,actorIdle)) {
-                        o.idleAcquisition.renewPredatorThreshold(legacyRandomState_);
+                        if (!sarlacc) o.idleAcquisition.renewPredatorThreshold(legacyRandomState_);
                         acquireAutomaticTarget(o,true);
                         predatorAcquired = o.attackTargetId != 0;
                         if (predatorAcquired) {
