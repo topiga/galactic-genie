@@ -239,7 +239,8 @@ struct AiMilitaryReadinessPass {
         }
         for(;index<groups.size();++index) {
             auto &group=groups[index];
-            if((group.type==108)!=air || (group.state!=0 && group.state!=1))continue;
+            const bool airGroup=group.type>=108 && group.type<=110;
+            if(airGroup!=air || (group.state!=0 && group.state!=1))continue;
             const bool isReady=group.retries>10 || ready(group);
             bool release=isReady;
             if(air && int64_t(group.desiredCount)>int64_t(group.members.size()))release=false;
@@ -256,9 +257,9 @@ struct AiMilitaryReadinessPass {
                 if(release)group.desiredCount=int(group.members.size());
             }
             if(release) {
-                for(const auto id:group.members)if(id>=0)stop(id);
+                if(group.type!=110)for(const auto id:group.members)if(id>=0)stop(id);
                 if(group.type==100)remembered();
-                group.state=group.type==101?6:2;
+                group.state=group.type==110?1:(group.type==101 || group.type==109)?6:2;
             } else if(!isReady)gather(group);
             nextGroupId=index+1<groups.size()?groups[index+1].id:-1;
             if(uint32_t(clock()-started)>=budget)

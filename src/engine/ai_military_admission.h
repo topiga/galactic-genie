@@ -15,6 +15,8 @@ struct AiMilitaryAdmissionGroup {
 struct AiMilitaryAdmissionSettings {
     int soldiers=0,exploreMinimum=1,exploreMaximumGroups=0;
     int attackMinimum=4,attackMaximum=10,attackMaximumGroups=0,attackRandomness=1;
+    bool air=false;
+    int bombers=0;
 };
 struct AiMilitaryAdmissionOperation {
     bool create=false;
@@ -32,10 +34,11 @@ struct AiMilitaryAdmissionPlan {
 inline std::optional<AiMilitaryAdmissionPlan> planAiMilitaryAdmission(
         std::vector<AiMilitaryAdmissionGroup> groups,const AiMilitaryAdmissionSettings &settings,
         int32_t nextId,uint32_t randomState) {
-    if(settings.soldiers<0 || settings.exploreMinimum<=0 || settings.exploreMaximumGroups<0 ||
+    if(settings.soldiers<0 || settings.bombers<0 || settings.exploreMinimum<=0 || settings.exploreMaximumGroups<0 ||
        settings.attackMinimum<=0 || settings.attackMaximum<0 || settings.attackMaximumGroups<0 ||
        settings.attackRandomness<0 || settings.attackRandomness==std::numeric_limits<int>::max() || nextId<0)
         return std::nullopt;
+    const int attackType=settings.air?108:100,exploreType=settings.air?109:101;
     AiMilitaryAdmissionPlan plan;plan.nextId=nextId;plan.randomState=randomState;
     const auto erase=[&](size_t index) {
         plan.operations.push_back({false,groups[index].id,groups[index].type,0});
@@ -43,14 +46,15 @@ inline std::optional<AiMilitaryAdmissionPlan> planAiMilitaryAdmission(
     };
     for(size_t i=0;i<groups.size();) {
         if(groups[i].memberCount<0)return std::nullopt;
-        if(!groups[i].memberCount)erase(i);else ++i;
+        const bool belongs=!settings.air || (groups[i].type>=108 && groups[i].type<=110);
+        if(belongs && !groups[i].memberCount)erase(i);else ++i;
     }
     const auto count=[&](int type) {
         return int(std::count_if(groups.begin(),groups.end(),[&](const auto &g){return g.type==type;}));
     };
     const int wantedExplore=int(std::min<int64_t>(settings.exploreMaximumGroups,
         (int64_t(settings.soldiers)+settings.exploreMinimum-1)/settings.exploreMinimum));
-    const int64_t remaining=int64_t(settings.soldiers)-int64_t(wantedExplore)*settings.exploreMinimum;
+    const int64_t remaining=int64_t(settings.soldiers)+settings.bombers-int64_t(wantedExplore)*settings.exploreMinimum;
     const int wantedAttack=remaining>0?int(std::min<int64_t>(settings.attackMaximumGroups,
         (remaining+settings.attackMinimum-1)/settings.attackMinimum)):0;
     const auto create=[&](int type,int desired)->bool {
@@ -60,22 +64,22 @@ inline std::optional<AiMilitaryAdmissionPlan> planAiMilitaryAdmission(
         groups.push_back({id,type,1,0,32});
         return true;
     };
-    for(int n=count(101);n<wantedExplore;++n)
-        if(!create(101,settings.exploreMinimum))return std::nullopt;
-    while(count(101)>wantedExplore) {
-        auto it=std::find_if(groups.begin(),groups.end(),[](const auto &g){return g.type==101 && g.state==0;});
-        if(it==groups.end())it=std::find_if(groups.begin(),groups.end(),[](const auto &g){return g.type==101 && g.state==1;});
+    for(int n=count(exploreType);n<wantedExplore;++n)
+        if(!create(exploreType,settings.exploreMinimum))return std::nullopt;
+    while(count(exploreType)>wantedExplore) {
+        auto it=std::find_if(groups.begin(),groups.end(),[&](const auto &g){return g.type==exploreType && g.state==0;});
+        if(it==groups.end())it=std::find_if(groups.begin(),groups.end(),[&](const auto &g){return g.type==exploreType && g.state==1;});
         if(it==groups.end())break;
         erase(size_t(it-groups.begin()));
     }
-    for(int n=count(100);n<wantedAttack;++n) {
+    for(int n=count(attackType);n<wantedAttack;++n) {
         if(plan.nextId==std::numeric_limits<int32_t>::max())return std::nullopt;
         const int extra=int(genieRandomDraw(plan.randomState)%uint32_t(settings.attackRandomness+1));
         const int desired=int(std::min<int64_t>(settings.attackMaximum,int64_t(settings.attackMinimum)+extra));
-        if(!create(100,desired))return std::nullopt;
+        if(!create(attackType,desired))return std::nullopt;
     }
-    while(count(100)>wantedAttack) {
-        const auto it=std::find_if(groups.begin(),groups.end(),[](const auto &g){return g.type==100;});
+    while(count(attackType)>wantedAttack) {
+        const auto it=std::find_if(groups.begin(),groups.end(),[&](const auto &g){return g.type==attackType;});
         if(it==groups.end() || (it->flags&8u))break;
         erase(size_t(it-groups.begin()));
     }

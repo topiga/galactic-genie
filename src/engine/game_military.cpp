@@ -19,7 +19,7 @@ void Game::refreshAiMilitaryMembers(int player) {
         const auto *object=findObject(uint32_t(id));
         return !object || !object->active || object->player!=player || object->unit->id!=109;
     }),state.militaryHomes.end());
-    for(auto &group:state.militaryGroups)if(group.type==108) {
+    for(auto &group:state.militaryGroups)if(group.type>=108 && group.type<=110) {
         group.members.erase(std::remove_if(group.members.begin(),group.members.end(),[&](int32_t id) {
             const auto *actor=findObject(id);
             return !actor || !actor->active || actor->player!=player;
@@ -131,18 +131,29 @@ std::optional<AiMilitaryGroups> Game::availableAiMilitaryGroups(int player,std::
         float(state.strategicNumbers.at(230)));
 }
 
-void Game::reconcileAiMilitaryGroups(int player) {
+void Game::reconcileAiMilitaryGroups(int player,bool air) {
     auto &state=aiPlayers_[size_t(player)];
-    for(int key:{16,26,36,42,43,98})if(!state.strategicNumbers.count(key))return;
+    const int minimum=air?17:16,maximum=air?27:26,groups=air?40:36;
+    for(int key:{minimum,maximum,groups,42,43,98})if(!state.strategicNumbers.count(key))return;
     refreshAiMilitaryMembers(player);
     if(state.militarySoldiers.size()>size_t(INT32_MAX))return;
     std::vector<AiMilitaryAdmissionGroup> existing;
     for(const auto &group:state.militaryGroups)
         existing.push_back({group.id,group.type,group.state,int(group.members.size()),group.flags});
-    const AiMilitaryAdmissionSettings settings{int(state.militarySoldiers.size()),
+    AiMilitaryAdmissionSettings settings{int(state.militarySoldiers.size()),
         state.strategicNumbers.at(43),state.strategicNumbers.at(42),
-        state.strategicNumbers.at(16),state.strategicNumbers.at(26),
-        state.strategicNumbers.at(36),state.strategicNumbers.at(98)};
+        state.strategicNumbers.at(minimum),state.strategicNumbers.at(maximum),
+        state.strategicNumbers.at(groups),state.strategicNumbers.at(98)};
+    if(air) {
+        settings.air=true;settings.soldiers=0;
+        // 59fa80 keeps bombers separate from aircraft available for exploration.
+        for(const auto &actor:objects_) {
+            if(!actor.active || actor.player!=player || !actor.unit || (actor.unit->trait&2))continue;
+            const int cls=actor.unit->cls;
+            if(cls==43)++settings.bombers;
+            else if(cls==48 || cls==62 || cls==63 || cls==64)++settings.soldiers;
+        }
+    }
     // The separate original type112 source registry is still unrepresented.
     const auto plan=planAiMilitaryAdmission(std::move(existing),settings,state.nextMilitaryGroup,legacyRandomState_);
     if(!plan)return;
@@ -431,7 +442,7 @@ bool Game::updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,b
     const uint32_t simulationTime=uint32_t(std::llround(gameTime_*1000.0));
     auto &pass=air ? state.airPlanning : state.landPlanning;
     return pass.advance(state.militaryGroups,air,started,budget,clock,[&](AiMilitaryGatherGroup &group) {
-        if(group.type==101) {
+        if(group.type==101 || group.type==109) {
             const bool retry=group.initialized && state.strategicNumbers.count(76) &&
                 aiExploreGroupRetry(group.flags,group.search.lastBusyTime,simulationTime,state.strategicNumbers.at(76));
             if(group.state==6 && (!group.initialized || retry)) {
@@ -634,8 +645,8 @@ bool Game::updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,b
 
 bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t budget) {
     auto &state=aiPlayers_[size_t(player)];
-    if (phase==0) {
-        reconcileAiMilitaryGroups(player);
+    if (phase==0 || phase==1) {
+        reconcileAiMilitaryGroups(player,phase==1);
         return true;
     }
     if (state.militaryGroups.empty() || !state.strategicNumbers.count(34) ||

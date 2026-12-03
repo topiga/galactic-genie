@@ -6,6 +6,19 @@
 static void aiMilitarySchedulerChecks() {
     using namespace swgb;
     {
+        AiMilitaryAdmissionSettings air{1,1,1,3,8,3,2,true,4};
+        const auto plan=planAiMilitaryAdmission({{10,100,1,0},{11,110,1,0}},air,100,1);
+        check(plan && plan->operations.size()==4 && !plan->operations[0].create &&
+              plan->operations[0].id==11 && plan->operations[1].type==109 &&
+              plan->operations[2].type==108 && plan->operations[3].type==108 &&
+              plan->operations[2].desired==5 && plan->randomState==3357800067u,
+              "Air admission preserves foreign empty groups and reserves fighters before assigning bombers");
+        air.soldiers=0;
+        const auto onlyBombers=planAiMilitaryAdmission({},air,100,1);
+        check(onlyBombers && onlyBombers->operations.size()==2 && onlyBombers->operations[0].type==108,
+              "Bombers count toward ordinary attack groups without creating an explorer");
+    }
+    {
         for(bool air:{false,true}) {
             std::vector<AiMilitaryGatherGroup> groups;
             for(int id=10;id<=14;++id) {

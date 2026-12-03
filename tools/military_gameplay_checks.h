@@ -17,6 +17,34 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
     Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        Game wing(assets);check(wing.initScenario(scenario,&error),error.c_str());
+        const auto bomber=wing.spawnObjectForTesting(1,762,2,20,20);
+        const auto fighter=wing.spawnObjectForTesting(1,773,2,21,20);
+        check(bomber && fighter && wing.loadAiSourceForTesting(2,"air-group-quota",R"(
+(defrule (true) => (set-strategic-number sn-number-explore-groups 1)
+ (set-strategic-number sn-number-air-attack-groups 1)
+ (set-strategic-number sn-minimum-air-attack-group-size 1) (disable-self)))",{},&error),
+              "Create an ordinary fighter exploration group and a bomber attack group");
+        wing.update(0,{});
+        wing.runAiMilitaryPhaseForTesting(2,1);
+        wing.runAiMilitaryPhaseForTesting(2,10);
+        const auto &groups=wing.militaryGroupsForTesting(2);
+        const auto assigned=[&](int type,uint32_t member) {
+            return std::any_of(groups.begin(),groups.end(),[&](const auto &g) {
+                return g.type==type && std::find(g.members.begin(),g.members.end(),int32_t(member))!=g.members.end();
+            });
+        };
+        check(assigned(109,fighter) && assigned(108,bomber),
+              "The normal air phases give the fighter to exploration before filling the attack group");
+        wing.runAiMilitaryPhaseForTesting(2,8);
+        wing.runAiMilitaryPhaseForTesting(2,11);
+        const auto scoutWing=std::find_if(groups.begin(),groups.end(),[](const auto &g){return g.type==109;});
+        check(scoutWing!=groups.end() && scoutWing->state==6,
+              "An air scout is released for exploration on its air readiness visit");
+        wing.runAiMilitaryPhaseForTesting(2,12);
+        check(scoutWing->initialized,"Air planning issues the first exploration order");
+    }
     for(int count:{1,2}) {
         Game explorer(assets);check(explorer.initScenario(scenario,&error),error.c_str());
         const auto home=explorer.spawnObjectForTesting(1,109,2,30,30);

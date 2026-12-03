@@ -19458,7 +19458,7 @@ void Game::updateAi(int player,float dt) {
                 if (phase == 3) return updateAiGatherers(player,state,start,budget);
             }
             // 59f030 dispatches group admission, land and air readiness independently of PER.
-            if(state.loaded && state.scripted && (phase==0 || phase==7 || phase==8 ||
+            if(state.loaded && state.scripted && (phase<=1 || phase==7 || phase==8 ||
                 phase==9 || phase==10 || phase==11 || phase==12)) {
                 return runAiMilitaryPhase(player,phase,start,budget);
             }
