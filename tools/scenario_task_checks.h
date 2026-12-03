@@ -35,7 +35,8 @@ static void workerCombatRoleChecks(swgb::Assets &assets) {
             swgb::Game game(assets);
             std::string error;
             check(game.initScenario(scene,&error),error.c_str());
-            const auto target=game.spawnObjectForTesting(civ,opponent,2,counter ? 20.7f : 23.f,20.f);
+            // The scout needs a tile of clearance between footprints to fire the provoking shot.
+            const auto target=game.spawnObjectForTesting(civ,opponent,2,counter ? 22.f : 23.f,20.f);
             game.setAttackModeForTesting(target,3);
             const auto &combat=assets.dat().civs[civ].units[expected];
             if (counter) {
