@@ -645,7 +645,7 @@ static void combatModifierChecks(swgb::Assets &assets) {
     check(firstRoll>16383 && firstRoll<32767 && firstBurst &&
           game.projectilesLaunchedForTesting()==shots+2 && game.legacyRandomForTesting()==expected,
           "The first and remaining garrison bursts each release a secondary bolt immediately");
-    for (bool training : {false,true}) {
+    for (const auto [training,keepVisible] : {std::pair{false,false},std::pair{true,false},std::pair{false,true}}) {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=96;
         scene.map.tiles.resize(96*96);
@@ -673,15 +673,18 @@ static void combatModifierChecks(swgb::Assets &assets) {
         check(duel.attackTargetForTesting(center)==scout &&
               duel.projectilesLaunchedForTesting()==0 && duel.objectHitPoints(scout)==health,
               "An empty Command Center tracks a visible scout within range of its footprint");
+        if (keepVisible) duel.spawnObjectForTesting(1,70,1,84.f,83.f);
         check(duel.moveObjectForTesting(scout,84.f,84.f),
-              "Move the scout beyond the Command Center's shared sight");
-        bool heldHiddenTarget=false, failedMovement=false;
+              "Move the scout beyond firing range");
+        check(duel.targetVisibleForTesting(1,scout)==keepVisible,
+              "The out-of-range scout's visibility follows the observer");
+        bool heldTarget=false, failedMovement=false;
         for (int tick=0; tick<30; ++tick) {
             const auto selected=duel.selectedActorOwnerForTesting();
             if (training && selected==1 && !duel.productionQueueSizeForTesting(center))
                 check(duel.queueUnitForTesting(center,83),"Keep the command center producing during the lost-target retry");
             duel.update(.075f,{});
-            heldHiddenTarget |= duel.attackTargetForTesting(center)==scout;
+            heldTarget |= duel.attackTargetForTesting(center)==scout;
             if (duel.tacticalMovementStateForTesting(center)==13) {
                 failedMovement=true;
                 const auto lookup=duel.idleClockForTesting(center);
@@ -694,9 +697,9 @@ static void combatModifierChecks(swgb::Assets &assets) {
                 break;
             }
         }
-        check(heldHiddenTarget && failedMovement && duel.tacticalMovementStateForTesting(center)==-1 &&
+        check(heldTarget && failedMovement && duel.tacticalMovementStateForTesting(center)==-1 &&
               duel.projectilesLaunchedForTesting()==0,
-              "The garrison retains its hidden target to the sprite boundary and retires the failed move");
+              "The garrison retains its target to the sprite boundary and retires the failed move");
     }
     const int infantryDamage=game.objectAttackDamage(infantry,troop);
     check(game.researchTechnologyForTesting(1,174),"Research Ion Accu-Accelerator");

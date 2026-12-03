@@ -15017,9 +15017,14 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if(!source.attackTargetId && returnToPost)finishAttack(source,true);
         return;
     }
-    if(target && !combatTargetVisible(source,*target)) {
+    const bool visible=target && combatTargetVisible(source,*target);
+    const bool outsideVolley=visible && source.attackAutomatic && usesStandingVolleySprite(*source.unit) &&
+        objectEdgeDistance(source,*target)>attackRange(source,*target);
+    if(target && (!visible || outsideVolley)) {
         if (source.attackAutomatic && usesStandingVolleySprite(*source.unit)) {
-            // State 7 waits for the standing sprite's cycle before retrying the hidden target.
+            if (outsideVolley && !source.attackShotPending && source.attackCooldown>0.f)
+                source.state=State::Idle;
+            // State 7 waits for the standing sprite cycle before reevaluating reach and sight.
             const auto *graphic=assets_.dat().graphic(source.unit->standingGraphic[0]);
             const float period=graphic ? graphic->frameDuration*graphic->frameCount : 0.f;
             if (period<=0.f || std::floor(source.animTime/period)!=std::floor((source.animTime-dt)/period))
