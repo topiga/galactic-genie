@@ -349,6 +349,15 @@ static void fellingApproachChecks(swgb::Assets &assets) {
     game.update(.075f,{});
     check(game.objectHitPoints(eastTree)==25.f,"The first felling strike lands six updates after contact");
     check(game.initScenario(scenario,&error),error.c_str());
+    const auto regionalForester=game.spawnObjectForTesting(1,83,1,15.7f,21.2f);
+    const auto regionalTree=game.spawnObjectForTesting(0,350,0,15.5f,26.5f);
+    check(game.issueGatherForTesting(regionalForester,regionalTree),"Approach a tree just beyond five tiles");
+    game.update(.075f,{});
+    game.update(.075f,{});
+    const auto regionalStep=game.objectPosition(regionalForester);
+    check(std::abs(regionalStep[0]-15.69637f)<.00001f && std::abs(regionalStep[1]-21.25989f)<.00001f,
+          "The forester's first step leads toward the original intermediate regional waypoint");
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto first=game.spawnObjectForTesting(1,83,1,12.5f,22.5f);
     const auto second=game.spawnObjectForTesting(1,83,1,11.5f,22.5f);
     const auto tree=game.spawnObjectForTesting(0,350,0,13.5f,20.5f);

@@ -10584,12 +10584,13 @@ void Game::updateGathering(Object &worker, float dt) {
                 const float x = resource->x + dx / scale, y = resource->y + dy / scale;
                 const bool direct=segmentClear(worker,worker.x,worker.y,x,y);
                 std::vector<LocalPathPoint> regional;
-                if (!direct || std::hypot(dx,dy)>10.f)
+                // Original coarse search starts beyond five tiles (49d2e5).
+                if (!direct || std::hypot(dx,dy)>5.f)
                     regional=objectRegionWaypoints(worker,*resource,0.f,true);
                 // 4a47b0 refines a distant clipped region endpoint with a tile search.
                 const bool tileApproach=regional.size()==2 && regional.back()!=LocalPathPoint{resource->x,resource->y} &&
                     std::hypot(regional.back()[0]-worker.x,regional.back()[1]-worker.y)>10.f;
-                if (direct && !tileApproach && issueMove(worker, x, y)) {
+                if (direct && regional.size()<=2 && !tileApproach && issueMove(worker, x, y)) {
                     worker.pathGoalId = resource->spawnId;
                     worker.pathGoalClearance = workRange;
                     worker.resourcePreparationState = kFellingDirectApproach;
