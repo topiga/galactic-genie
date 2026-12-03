@@ -2018,6 +2018,7 @@ private:
     void retryAttackApproach(Object &source);
     float automaticAcquisitionRadius(const Object &source) const;
     float automaticPursuitLeash(const Object &source) const;
+    bool updateShelteredAttackTarget(Object &source, const Object &target, bool visible);
     void updateAttack(Object &source, float dt, std::optional<bool> scheduledScan);
     void updateAttackGround(
         Object &source, float dt);
