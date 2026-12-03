@@ -34,6 +34,10 @@ build and test on Vita.
 | Idle medic triage | Original visible-index scan at `0x5b4120` | 1,080 two-patient controls verify ownership priority, missing HP less distance, stable ties and skipping patients already assigned a medic. Native tests exercise the player commands and actual HP changes. |
 | Medic response to danger | Original idle medic controller at `0x5b43e0` | 552 human and computer decisions and 60 retreat probes cover combat distraction, enemy choice and withdrawal range. One visible hostile suspends computer triage until the next eligible scan. |
 | Evacuation and worker cargo | Original building update at `0x55530d`, exit search at `0x558810` and post-exit rally dispatch | Tests cover shelters at 20% HP, saved worker jobs, rally orders and enclosed exits. Workers can deliver cargo even when damage prevents entry. The stock turret and Fortress exceptions are covered. |
+| Guard orders | Actor sight at `0x419ee0` and troop target admission at `0x5b6e70` | Generic troop guards use the protected actor’s sight radius and owner index. The original query has 240 owned and allied controls. Field tests cover Stand Ground troopers guarding workers in every faction. |
+| Passive recovery | Creatable update at `0x55a760` and rank lookup at `0x54b1d0` | All 1,204 stock character records have five paired HP and timer readings. The 141 Wookiee records were repeated after Self Regeneration. All 6,725 readings matched. Jedi Force charge and HP recovery also advance when movement ends. |
+| Boarding and nested transports | Task selector at `0x5f7a50`, capacity at `0x55c880` and unload at `0x552010` | Ordinary clicks and dedicated Garrison have 224 command trials across eight civilizations. Both sea and air transports count an Assault Mech and its passengers against capacity. Unloading the mech keeps its passengers aboard. |
+| Destruction on the owner's turn | Finished buildings and foundation object updates | A lethal hit leaves a building in the world until its owner's update. Native tests cover evacuation from the last Command Center, construction at zero or fractional HP, attack references, power and fog. |
 | Jedi and Sith holocrons | Pickup at `0x56eb20`, return at `0x56db70`, drop at `0x5bce00` and the stock form table at `0x668988` | The 24 standard ranks across eight civilizations can collect, carry, drop and deliver a holocron. Tests cover competing orders, campaign forms, allied temples, full temples, carrier death and the original Drop button. |
 | Jedi Temple income | Temple update at `0x55537e` and passenger bookkeeping at `0x556b67` | Stored holocrons provide 60 Nova per minute to Royal Naboo and the Galactic Republic and 45 to the other six stock civilizations. Native scenarios check the resource and income statistic, whole-second boundaries and ejection. |
 | Field healing and repair rates | Original actions 105 and 106, including `0x569cea` and `0x5703a3` | Medics share explicit assignments. Workers repair mobile targets at a quarter of the building rate. Tests cover two-worker repairs, depleted resources, droid infantry and underwater prefabs. |
@@ -237,8 +241,10 @@ five commands remain accessible without shrinking their touch targets.
 Patrol alternates between the unit's order-time position and the selected
 point, temporarily engaging enemies permitted by its stance before resuming.
 Guard follows a friendly object, acquires threats around that object, and
-returns to it after combat. Follow maintains spacing from a friendly object
-without adding Guard's protected-object acquisition. Stop clears movement,
+returns to it after combat. Packet 20 snapshots half the follower's effective
+line of sight. Task 612 compares both object footprints at `0x41dfa0` and
+requests movement when their separation exceeds that distance. A waiting
+follower resumes when its leader moves away. Stop clears movement,
 combat, work, garrison approach, patrol, guard, follow, and pending fire.
 Explicit replacement orders clear patrol/guard/follow; automatic stance
 attacks do not.
