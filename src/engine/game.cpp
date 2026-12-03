@@ -15963,7 +15963,14 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.volleyFired=0;
         // Original dead registered target event reselects; missing IDs follow the stop path below.
         acquireAutomaticTarget(source);
-        if(!source.attackTargetId && returnToPost)finishAttack(source,true);
+        if (!source.attackTargetId) {
+            // 41943b resumes an ordinary attack at its stored order point if no replacement is found.
+            if (source.player>0 && source.unit->speed>0 && genieGenericTroopController(source.unit->cls) &&
+                !source.patrolActive && !source.guardTargetId && !source.followTargetId && !source.marchGroupId)
+                approachLastAttackPoint(source,source.attackOrderPoint);
+            else if (returnToPost)
+                finishAttack(source,true);
+        }
         return;
     }
     if (target && concealedFrom(source.player,*target)) {

@@ -18,6 +18,7 @@ static void check(bool value, const char *message) {
 #include "garrison_admission_checks.h"
 #include "nested_transport_checks.h"
 #include "transport_exit_checks.h"
+#include "air_transport_interception_checks.h"
 #include "conversion_gameplay_checks.h"
 #include "holocron_gameplay_checks.h"
 #include "trade_gameplay_checks.h"
@@ -527,6 +528,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     airShelterGameplayChecks(assets);
     airWindupChecks(assets);
     airProjectileGameplayChecks(assets);
+    airTransportInterceptionChecks(assets);
     siegeProjectileChecks(assets);
     trooperWindupChecks(assets);
     trooperShelterChecks(assets);
