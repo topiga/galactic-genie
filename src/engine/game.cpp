@@ -4462,7 +4462,10 @@ bool Game::refineTargetRegionLeg(Object &mover,const Object &target,LocalPathPoi
     }
     auto local=targetRegionLeg(mover,from,goals.front(),target,mover.pathGoalClearance,contacts);
     if (local.empty() || (requireProgress && local.back()==from)) return false;
-    if (!isGatherTravelPhase(mover.resourcePreparationState)) goals.front()=local.back();
+    // A blocked tree approach can end at another actor's corner. The next local
+    // search still requests the regional waypoint while the worker is felling.
+    if (mover.resourcePreparationState!=kFellingLocalApproach &&
+        !isGatherTravelPhase(mover.resourcePreparationState)) goals.front()=local.back();
     local.insert(local.end(),goals.begin()+1,goals.end());
     mover.path=std::move(local);
     mover.pathIndex=0;
@@ -19823,8 +19826,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
         const bool gatherTravel=isGatherTravelPhase(o.resourcePreparationState) || o.resourcePreparationState==Object::LostTargetMove;
         const auto atRegionBoundary=[&](LocalPathPoint point) {
-            return !o.retainedRegionGoals.empty() &&
-                   point==(herdContact && o.herdRegionEndpoint ? *o.herdRegionEndpoint : o.retainedRegionGoals.front());
+            if (o.retainedRegionGoals.empty()) return false;
+            if (o.resourcePreparationState==kFellingLocalApproach && o.path.size()>=o.retainedRegionGoals.size())
+                return point==o.path[o.path.size()-o.retainedRegionGoals.size()];
+            return point==(herdContact && o.herdRegionEndpoint ? *o.herdRegionEndpoint : o.retainedRegionGoals.front());
         };
         const bool regionalFeller=o.resourcePreparationState==kFellingLocalApproach && !o.retainedRegionGoals.empty();
         const bool carcassRegion=o.resourcePreparationState==kCarcassRegionApproach && !o.retainedRegionGoals.empty();

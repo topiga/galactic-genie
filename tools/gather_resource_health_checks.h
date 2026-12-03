@@ -1264,10 +1264,14 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         place(1,83,11.04223f,81.59855f);
         place(1,83,11.00303f,81.19855f);
         place(1,83,11.635267f,82.582336f);
+        const auto blocker=place(1,83,16.35f,84.35f);
         check(game.issueGatherForTesting(returning,stump),"Route a returning worker around the depot");
         for (int i=0;i<20;++i) game.update(.075f,{});
         check(game.issueGatherForTesting(cutter,tree),"Send the earlier cutter across the returning worker's route");
-        for (int i=20;i<=46;++i) game.update(.075f,{});
+        for (int i=20;i<=46;++i) {
+            if (i==32) check(game.moveObjectForTesting(blocker,90.5f,98.f),"Clear the next regional waypoint");
+            game.update(.075f,{});
+        }
         const auto turn=game.objectPosition(cutter),held=game.objectPosition(returning);
         check(std::hypot(120.f-turn[1]-10.60303f,turn[0]-80.79855f)<.005f &&
               std::hypot(120.f-held[1]-10.55482f,held[0]-81.16103f)<.007f,
@@ -1277,6 +1281,9 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "The cutter advances while the returning worker waits at the crossing");
         game.update(.075f,{});
         check(game.objectPosition(returning)!=held,"The returning worker resumes its regional approach");
+        for (int i=54;i<=196;++i) game.update(.075f,{});
+        check(game.physicalPositionForTesting(cutter)==std::array<float,2>{16.5f,84.5f},
+              "After the crossing the cutter reaches the cleared regional waypoint");
     }
     {
         auto clearing=scenario;
