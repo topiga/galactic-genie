@@ -18,7 +18,11 @@ std::vector<std::array<int, 2>> tileRoute(int size, int sx, int sy, int tx, int 
                                          int maxExpansions = std::numeric_limits<int>::max(),
                                          bool retainClosest = false) {
     const auto inside = [size](int x, int y) { return x >= 0 && x < size && y >= 0 && y < size; };
-    if (size > 255 || !inside(sx, sy) || !inside(tx, ty) || goal.contains(sx,sy)) return {};
+    if (size > 255 || !inside(sx, sy) || !inside(tx, ty)) return {};
+    if (goal.contains(sx,sy)) {
+        if (retainClosest) return {{sx,sy}};
+        return {};
+    }
     constexpr int dx[] = {-1,0,1,1,1,0,-1,-1}, dy[] = {-1,-1,-1,0,1,1,1,0};
     constexpr unsigned backwardDirections[] = {0x38,0x70,0xe0,0xc1,0x83,0x07,0x0e,0x1c,0};
     const auto distance = [&](int x, int y) {
