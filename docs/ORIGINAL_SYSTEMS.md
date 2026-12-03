@@ -295,13 +295,12 @@ graphic, impact sound, blast width, and blast level. Selection changes,
 explicit cancellation, and replacement commands leave targeting mode
 cleanly.
 
-Projectile release begins the DAT attack graphic and waits
-`frameDelay * attackGraphic.frameDuration`. The attack graphic completes once
-instead of looping for the whole reload interval. Mobile units with
-`totalProjectiles > 1` launch the clamped DAT count, using
-`secondaryProjectileUnit` for additional bolts where supplied. Heavy
-Artillery therefore launches projectile 656 followed by 369; the existing
-building/garrison volley path remains separately sequenced.
+Projectile release waits for `frameDelay * attackGraphic.frameDuration`.
+The original mobile and building volley handlers reserve the primary shot,
+release the scattered shots, then fire the primary. Heavy Artillery fires
+master 369 followed by master 656 on both point and object orders. Ground
+fire takes the tile elevation at the requested point. Reaching maximum
+travel distance ends the shot without an impact explosion.
 
 Object-targeted primary shots use action 8. At admission, `0x4073a0`
 rolls an integer percentage against the shooter's accuracy. A miss takes two
@@ -327,8 +326,12 @@ The original creates an invisible master 112 with an ordinary world ID
 and a seven-second lifetime. Class 36 doubles that lifetime. Conversion
 also creates one on entering each Jedi pulse. On a flat, unobstructed map
 the marker reveals 97 tiles. In the 75 ms comparison the marker withdrew
-sight on update 96 and released its slot on update 98. Ground-target and
-secondary garrison flight controllers remain separate comparison cases.
+sight on update 96 and released its slot on update 98.
+
+The secondary-shot factory passes its own master to the projectile action.
+Its accuracy and damage classes apply at impact. Each admitted blast victim
+takes a separate accuracy roll in map-cell order. Units entering a cell
+append to its list. When one leaves, the last entry takes its place.
 
 Engine contract:
 
