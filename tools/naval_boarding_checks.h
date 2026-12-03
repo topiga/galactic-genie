@@ -17,6 +17,8 @@ static void selectTransportUnload(swgb::Game &game,uint32_t carrier,uint32_t see
     click={};
     if (centerOnDestination) check(game.lookAtObject(destination),"Look at the requested landing site");
     check(game.objectScreenPosition(destination ? destination : carrier,960,544,click.pointerX,click.pointerY),"Locate the current transport berth");
+    // Unload takes a ground destination. Project the aircraft's berth under its sprite.
+    click.pointerY+=game.objectHeightForTesting(destination ? destination : carrier)*swgb::Game::kTileHalfH*game.zoom();
     click.selectPressed=true;
     game.seedLegacyRandomForTesting(seed);
     game.update(0,click);

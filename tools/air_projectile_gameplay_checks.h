@@ -69,9 +69,12 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
         for (const auto evasion : {Evasion::Glance,Evasion::Sidestep,Evasion::Shelter}) {
             const auto before=run(civ,fighters[civ-1],83,evasion,false);
             const auto after=run(civ,fighters[civ-1],83,evasion,true);
-            check(before.updates==after.updates && before.victimDamage==after.victimDamage,
-                  "A lost fighter keeps its weapon damage and fixed heading through impact");
-            check(before.victimDamage==(evasion==Evasion::Glance ? 9.f : 0.f) &&
+            // The live aircraft uses 55bbc0's height grade. Its orphaned missile
+            // keeps the weapon rows but uses 443e10's neutral projectile grade.
+            check(before.updates==after.updates &&
+                  after.victimDamage==(evasion==Evasion::Glance ? 9.f : 0.f),
+                  "The orphaned fighter bolt retains its trajectory and weapon damage");
+            check(before.victimDamage==(evasion==Evasion::Glance ? 11.25f : 0.f) &&
                   !before.neighbourDamage && !after.neighbourDamage && !before.centerDamaged && !after.centerDamaged,
                   "A fighter’s bolt hits only an exposed worker who stays in its path");
         }
@@ -82,14 +85,14 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
     const auto liveScatter=run(1,773,83,Evasion::Sidestep,false,true);
     const auto lostScatter=run(1,773,83,Evasion::Sidestep,true,true);
     check(!liveScatter.neighbourDamage && lostScatter.neighbourDamage==9.5f &&
-          !liveScatter.victimDamage && !lostScatter.victimDamage && lostScatter.updates==6,
+          !liveScatter.victimDamage && !lostScatter.victimDamage && lostScatter.updates==8,
           "The scattered bolt of a lost fighter admits another aircraft at half damage");
     const auto fighter=run(1,773,775,Evasion::Glance,true);
     check(fighter.victimDamage==19.f && !fighter.neighbourDamage,
           "The same fighter payload reaches another aircraft in its flight path");
     for (const auto evasion : {Evasion::Sidestep,Evasion::Shelter}) {
         const auto glider=run(1,1273,83,evasion,true);
-        check(!glider.victimDamage && !glider.neighbourDamage && glider.updates==26,
+        check(!glider.victimDamage && !glider.neighbourDamage && glider.updates==34,
               "An Ewok Glider bomb keeps the smaller shooter blast radius after the glider is lost");
     }
     std::puts("PASS: fixed aircraft missile headings, shelter impact and payload after aircraft loss");

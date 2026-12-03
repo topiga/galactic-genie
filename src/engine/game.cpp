@@ -2499,6 +2499,10 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     unit=effectiveUnitForPlayer(player,unit);
     Object object;
     object.unit = unit;
+    // 54fd20 keeps these aircraft one world unit above the underlying terrain.
+    if (unit->flyMode==1 && (unit->cls==43 || unit->cls==48 || unit->cls==59 ||
+                            unit->cls==62 || unit->cls==63 || unit->cls==64))
+        object.heightAboveGround=1.f;
     object.registeredAt=gameTime_;
     object.player = player;
     object.x = object.homeX = object.moveAnchorX = object.targetX = x;

@@ -95,7 +95,56 @@ static void mixedGarrisonFireChecks(swgb::Assets &assets) {
     std::puts("PASS mixed and allied Command Center garrison firepower");
 }
 
+static void flyingMeleeHeightChecks(swgb::Assets &assets) {
+    // 54fd20 tracks six flight classes a unit above the ground under their feet.
+    for (const int id:{640,642}) for (const auto levels:{std::pair{0,0},std::pair{1,1},std::pair{0,1},std::pair{0,2}}) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;scene.playerSlotCount=2;
+        for (int i=0;i<2;++i) {
+            scene.players[i].active=scene.players[i].human=true;
+            scene.civilizations[i]=scene.players[i].civilization=8;
+            scene.players[i].diplomacy.fill(0);
+        }
+        swgb::Game game(assets);std::string err;check(game.initScenario(scene,&err),err.c_str());
+        // Leave a tile between flat platforms so their independent heights survive corner interpolation.
+        for (int y=14;y<=15;++y) for (int x=14;x<=15;++x) {
+            game.setCornerElevationForTesting(x,y,levels.first);
+            game.setCornerElevationForTesting(x+2,y,levels.second);
+        }
+        const auto source=game.spawnObjectForTesting(8,id,1,14.9f,14.5f);
+        const auto center=game.spawnObjectForTesting(8,109,2,16.1f,14.5f);
+        check(game.objectHeightForTesting(source)==1 && game.objectHeightForTesting(center)==0,
+              "The Geonosian hovers one level above its tile and the Command Center rests on the ground");
+        const int difference=levels.first+1-levels.second;
+        const float damage=difference>0?2.5f:difference<0?1.5f:2.f;
+        check(game.objectAttackDamage(source,center)==damage,"Geonosian melee damage compares both actors' world heights");
+        game.setDiplomacyForTesting(1,2,3);
+        game.setAttackModeForTesting(center,3);
+        const float hp=game.objectHitPoints(center);
+        check(game.issueAttackForTesting(source,center),"Order the hovering Geonosian to attack the Command Center");
+        for (int tick=0;tick<150 && game.objectHitPoints(center)==hp;++tick) game.update(.075f,{});
+        check(hp-game.objectHitPoints(center)==damage,"The first melee strike uses the original height grade");
+    }
+    swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+    scene.nextUnitId=100;scene.playerSlotCount=2;
+    for (int i=0;i<2;++i) {
+        scene.players[i].active=scene.players[i].human=true;
+        scene.civilizations[i]=scene.players[i].civilization=8-i;
+    }
+    // Scenario import and runtime additions both use the same height rule.
+    for (const int id:{1518,546,1522,620,640,638,83,109}) {
+        swgb::ScenarioUnit actor;actor.unitId=id;actor.player=id==638?2:1;
+        actor.spawnId=uint32_t(id);actor.x=14.5f;actor.y=14.5f;scene.units.push_back(actor);
+    }
+    swgb::Game game(assets);std::string err;check(game.initScenario(scene,&err),err.c_str());
+    for (const auto &actor:scene.units)
+        check(game.objectHeightForTesting(actor.spawnId)==(actor.unitId==83 || actor.unitId==109?0.f:1.f),
+              "Six stock flight classes hover above their terrain while workers and buildings stay grounded");
+    std::puts("PASS: terrain-relative flight heights and Geonosian melee strikes");
+}
+
 static void combatModifierChecks(swgb::Assets &assets) {
+    flyingMeleeHeightChecks(assets);
     mixedGarrisonFireChecks(assets);
     {
         swgb::Game duel(assets);std::string setupError;
