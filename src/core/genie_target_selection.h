@@ -9,8 +9,15 @@
 
 namespace swgb {
 inline bool genieGenericTroopController(int cls) {
-    return cls==43 || cls==44 || cls==47 || cls==48 || cls==49 || cls==52 ||
-           cls==53 || cls==55 || cls==56 || cls==57;
+    // 55d45e dispatches classes 1..60 through a table and uses the troop controller outside it.
+    if (cls < 1 || cls > 60) return true;
+    switch (cls) {
+    case 2: case 13: case 15: case 19: case 38: case 39:
+    case 43: case 44: case 47: case 48: case 49: case 52: case 53: case 55: case 56: case 57:
+        return true;
+    default:
+        return false;
+    }
 }
 // Original551b80/551ba0 uses axis-aligned footprint gaps. Its X delta and
 // X gap are stored as floats; the Y calculation stays in the x87 register.

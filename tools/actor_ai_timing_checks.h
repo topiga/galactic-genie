@@ -1,8 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../src/core/genie_target_selection.h"
 #include "../src/core/genie_ai_timing.h"
 #include "../src/core/genie_ai_constructor_metadata.h"
 #include "../src/core/genie_graphic_random.h"
+static void troopControllerRosterChecks(swgb::Assets &assets, swgb::Scenario scenario) {
+    // Recorded branch destinations from the original constructor for every shipped class.
+    constexpr int generic[] = {0, 2, 13, 15, 19, 38, 39, 43, 44, 47, 48, 49, 52, 53, 55, 56, 57, 61, 62, 63, 64};
+    for (int cls = 0; cls <= 64; ++cls)
+        check(swgb::genieGenericTroopController(cls) ==
+                  (std::find(std::begin(generic), std::end(generic), cls) != std::end(generic)),
+              "Actor controller matches the original class dispatch");
+    scenario.nextUnitId = 1;
+    std::string error;
+    for (int civ = 1; civ <= 8; ++civ) {
+        scenario.civilizations[0] = scenario.players[0].civilization = civ;
+        swgb::Game game(assets);
+        check(game.initScenario(scenario, &error), error.c_str());
+        for (const auto &unit : assets.dat().civs.at(civ).units) {
+            if (!unit.exists || unit.type != swgb::dat::UT_Creatable || unit.civilization != civ ||
+                !swgb::genieGenericTroopController(unit.cls)) continue;
+            uint32_t rng = game.legacyRandomForTesting();
+            swgb::GenieTroopIdleClock expected;
+            expected.initialize(rng);
+            const auto actor = game.spawnObjectForTesting(civ, unit.id, 1, 16.f, 16.f);
+            check(actor && game.legacyRandomForTesting() == rng &&
+                  game.idleClockForTesting(actor)[1] == expected.threshold,
+                  "Civilization unit receives the original troop controller and scan timer");
+        }
+    }
+}
+
 static void actorAiTimingChecks(swgb::Assets &assets) {
     for(uint8_t flags=0;flags<8;++flags)for(int angles:{1,8})for(uint32_t seed:{1u,12345u}) {
         uint32_t actual=seed,expected=seed;
@@ -75,6 +103,7 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=32;scenario.map.tiles.resize(32*32);
     scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
+    troopControllerRosterChecks(assets,scenario);
     {
         swgb::Game field(assets);
         std::string error;
