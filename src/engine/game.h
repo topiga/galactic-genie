@@ -49,6 +49,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 namespace swgb {
@@ -263,6 +264,7 @@ public:
         auto *source = findObject(sourceId);
         auto *target = findObject(targetId);
         if (source && target) releaseBuildingVolley(*source, *target);
+        flushCombatBirths();
     }
     size_t projectilesLaunchedForTesting() const { return projectilesLaunched_; }
     // Mean distance of marching members from their moving slots (-1 if no
@@ -1041,6 +1043,10 @@ private:
         float hitPoints = 1, maxHitPoints = 1;
         float recoveryTime = 0;
         float shieldPoints = 0, maxShieldPoints = 0;
+        bool isAttackMarker() const { return unit && unit->id==112 && unit->type==dat::UT_EyeCandy; }
+        bool providesSight() const {
+            return active && !hidden && garrisonedInId<0 && unit && (hitPoints>0 || isAttackMarker());
+        }
         float resourceAmount = 0;
         float carriedAmount = 0;
         // Resources of other types kept when a worker switches jobs; a drop
@@ -1419,7 +1425,8 @@ private:
     void setDropOffTarget(Object &worker, uint32_t target);
     Object *addObject(const dat::Unit *unit, int player, float x, float y, float facing,
                       uint32_t spawnId, uint16_t initialFrame = 0, bool hidden = false,
-                      int32_t garrisonedInId = -1, bool triggerAddressable = true);
+                      int32_t garrisonedInId = -1, bool triggerAddressable = true,
+                      size_t reusableSlot = GenieUpdateList::npos);
     Object *findObject(uint32_t spawnId);
     bool isFlatFootprint(const Object &object) const;
     const dat::Unit *repairerUnit(const Object &worker) const;
@@ -2125,6 +2132,16 @@ private:
     void updateProjectileContactBody(size_t index);
     // List payloads below this bit index objects_; payloads carrying it index the projectile pool.
     static constexpr size_t projectileEntry=size_t(1)<<(std::numeric_limits<size_t>::digits-1);
+    struct AttackMarker {
+        const dat::Unit *unit;
+        int player;
+        float x, y, height, lifetimeScale;
+        uint32_t spawnId;
+    };
+    void queueAttackMarker(const Object &source, const Object &target);
+    void flushCombatBirths();
+    std::vector<std::variant<AttackMarker, Projectile>> pendingCombatBirths_;
+    std::vector<size_t> freeAttackMarkerSlots_;
     std::vector<Projectile> projectiles_;
     std::vector<size_t> freeProjectileSlots_;
     size_t flyingProjectiles_=0;

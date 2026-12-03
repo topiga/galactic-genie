@@ -527,6 +527,8 @@ bool Game::init(uint32_t seed, int mapSize, std::string *err, int humanCiv, int 
     statusMessage_.clear();
     statusTime_ = 0;
     objectIndices_.clear();
+    pendingCombatBirths_.clear();
+    freeAttackMarkerSlots_.clear();
     projectiles_.clear();
     freeProjectileSlots_.clear();
     flyingProjectiles_=0;
@@ -1306,6 +1308,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     automaticTargetsAcquired_ = retaliationOrders_ = armedBuildingsEngaged_ = 0;
     attackModeChanges_ = 0;
     objectIndices_.clear();
+    pendingCombatBirths_.clear();
+    freeAttackMarkerSlots_.clear();
     projectiles_.clear();
     freeProjectileSlots_.clear();
     flyingProjectiles_=0;
@@ -2423,7 +2427,7 @@ bool Game::prepareConvertedWorkerRole(Object &worker,const dat::Unit *role) {
 
 Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float y, float facing,
                               uint32_t spawnId, uint16_t initialFrame, bool hidden,
-                              int32_t garrisonedInId, bool triggerAddressable) {
+                              int32_t garrisonedInId, bool triggerAddressable, size_t reusableSlot) {
     if (!unit) return nullptr;
     unit=effectiveUnitForPlayer(player,unit);
     Object object;
@@ -2444,7 +2448,7 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
             break;
         }
     // Original Gaia resource/decorative constructors retain zero HP, including moving fish.
-    if (player==0 && unit->type<dat::UT_Combatant && unit->hitPoints==0)
+    if ((player==0 && unit->type<dat::UT_Combatant && unit->hitPoints==0) || object.isAttackMarker())
         object.hitPoints=object.maxHitPoints=0;
     object.facing = facing;
     object.spawnId = spawnId;
@@ -2466,11 +2470,13 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     object.sleepRequested = unit->type < dat::UT_Flag && object.hitPoints > 0.f;
     object.auxiliaryUpdate = unit->type == dat::UT_25;
     // shortcut: Initial-setup freeze option gates remain unported; completion uses the verified callback.
-    objects_.push_back(object);
-    registerObjectUpdate(objects_.size() - 1);
-    if (spawnId) objectIndices_[spawnId] = objects_.size() - 1;
-    registerAiOwnedObject(objects_.back());
-    return &objects_.back();
+    const size_t index=reusableSlot==GenieUpdateList::npos ? objects_.size() : reusableSlot;
+    if (index==objects_.size()) objects_.push_back(std::move(object));
+    else objects_[index]=std::move(object);
+    registerObjectUpdate(index);
+    if (spawnId) objectIndices_[spawnId]=index;
+    registerAiOwnedObject(objects_[index]);
+    return &objects_[index];
 }
 
 bool Game::configureGate(Object &object) {
@@ -12787,7 +12793,7 @@ bool Game::playerSees(int viewer,float x,float y) const {
     if(forceSightCheat_ && viewer==localPlayer_) return true;
     const uint16_t mask=sharedSightMask(viewer);
     for(const auto &source:objects_) {
-        if(!source.active || source.hidden || source.garrisonedInId>=0 || !source.unit || source.hitPoints<=0)
+        if(!source.providesSight())
             continue;
         if (source.player!=viewer && (source.player<=0 || source.player>16 || !(mask&(1u<<(source.player-1)))))
             continue;
@@ -12912,7 +12918,7 @@ void Game::refreshVisibility() {
     std::vector<std::pair<const Object *,int>> localSightSources;
     std::vector<size_t> newlySeen;
     for(const auto &source:objects_) {
-        if(!source.active || source.hidden || source.garrisonedInId>=0 || !source.unit || source.hitPoints<=0 ||
+        if(!source.providesSight() ||
            source.player<=0 || source.player>16) continue;
         const int radius=std::clamp(int(modifiedUnitAttribute(source,1,source.unit->lineOfSight)),0,20);
         if(viewSightMask_&(1u<<(source.player-1)))localSightSources.emplace_back(&source,radius);
@@ -13858,7 +13864,8 @@ void Game::killObject(Object &object, bool countKill, bool retainRemains) {
                 killObject(passenger, false);
             }
     }
-    const bool wasStatic = object.unit->speed <= 0 || object.unit->type == dat::UT_Building;
+    const bool wasStatic = !object.isAttackMarker() &&
+        (object.unit->speed <= 0 || object.unit->type == dat::UT_Building);
     object.active = false;
     projectileContacts_.removeBody(size_t(&object-objects_.data()));
     object.selected = false;
@@ -14153,7 +14160,7 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
                                 ? (source.unit->blastWidth > 0 ? source.unit->blastAttackLevel
                                                                : projectileUnit->blastAttackLevel)
                                 : 3;
-    registerProjectile(projectile);
+    pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
 
     int soundId = graphicSound(projectileUnit->standingGraphic[0]);
@@ -14257,7 +14264,7 @@ void Game::launchGroundProjectile(
                       ->blastAttackLevel
                 : projectileUnit
                       ->blastAttackLevel;
-        registerProjectile(projectile);
+        pendingCombatBirths_.emplace_back(projectile);
         projectilesLaunched_++;
     }
     int soundId =
@@ -14326,6 +14333,8 @@ void Game::releaseBuildingVolley(Object &source, const Object &target) {
     source.volleyFired = burst < available ? source.volleyFired + burst : 0;
     if (source.volleyFired) source.volleyTimer = 0.05f;
     source.volleyTargetId = target.spawnId;
+    if ((first && source.unit->projectileUnitId>=0) || burst>(first?1:0))
+        queueAttackMarker(source,target);
     for (int slot = first ? 1 : 0; slot < burst; ++slot)
         launchVolleyBolt(source, target);
     if (first && source.unit->projectileUnitId >= 0)
@@ -14374,7 +14383,7 @@ void Game::launchVolleyBolt(Object &source, const Object &target) {
         source.unit->blastWidth > 0
             ? source.unit->blastAttackLevel
             : projectileUnit->blastAttackLevel;
-    registerProjectile(projectile);
+    pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
     playWorldUnitSound(source, graphicSound(projectileUnit->standingGraphic[0]));
 }
@@ -14463,6 +14472,40 @@ bool Game::advanceTargetedProjectile(Projectile &shot,Object *&target,float dt,b
     }
     return type==1?shot.travelled>=shot.unit->maxRange:
                    shot.travelled>=shot.maximumTravel && shot.distanceLeft < -2.f;
+}
+
+void Game::queueAttackMarker(const Object &source, const Object &target) {
+    // 55bfa3 constructs one positive-ID sight actor for the victim's owner per volley.
+    if (source.unit->type<dat::UT_Creatable || target.player<=0) return;
+    if (const auto *unit=findUnit(civilizationForPlayer(target.player),112))
+        pendingCombatBirths_.emplace_back(AttackMarker{unit,target.player,source.x,source.y,
+            source.heightAboveGround,source.unit->cls==36 ? 2.f : 1.f,nextSpawnId_++});
+}
+
+void Game::flushCombatBirths() {
+    // The actor callback has released its references; addObject may now grow objects_.
+    for (const auto &birth:pendingCombatBirths_) {
+        if (const auto *projectile=std::get_if<Projectile>(&birth)) {
+            registerProjectile(*projectile);
+            continue;
+        }
+        const auto &m=std::get<AttackMarker>(birth);
+        size_t slot=GenieUpdateList::npos;
+        if (!freeAttackMarkerSlots_.empty()) {
+            slot=freeAttackMarkerSlots_.back();
+            freeAttackMarkerSlots_.pop_back();
+        }
+        Object *marker=addObject(m.unit,m.player,m.x,m.y,0.f,m.spawnId,0,false,-1,true,slot);
+        marker->heightAboveGround=m.height;
+        marker->resourceDeathState=2;
+        for (const auto &storage:marker->unit->resourceStorages)
+            if (storage.type==12) {
+                marker->resourceType=12;
+                marker->resourceAmount=storage.amount*m.lifetimeScale;
+                break;
+            }
+    }
+    pendingCombatBirths_.clear();
 }
 
 void Game::registerProjectile(Projectile shot) {
@@ -14957,6 +15000,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             if (buildingVolley) {
                 releaseBuildingVolley(source, *target);
             } else if (source.unit->projectileUnitId >= 0) {
+                queueAttackMarker(source,*target);
                 launchProjectile(source, *target, damage);
                 const int projectileCount =
                     source.unit->type ==
@@ -21547,6 +21591,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (!finalize && !o.productionQueue.empty()) updateBuildingProduction(o,dt);
         }
         // Release all callback borrows before addObject can reallocate backing storage.
+        flushCombatBirths();
         if (pendingDead) {
             const DeadCreation creation = *pendingDead;
             pendingDead.reset();
@@ -21578,6 +21623,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         object.resourceDeathState = 9;
         if (removeObstruction) rebuildAdjacency();
         unregisterObjectUpdate(object);
+        if (object.isAttackMarker()) freeAttackMarkerSlots_.push_back(index);
     });
     // The primary list can skip a swapped-in worker when a preceding object falls asleep.
     for (const auto &entry : completions)

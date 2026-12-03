@@ -105,6 +105,8 @@
     while(g.objectPlayer(troop)==2 && elapsed<40) {
         g.update(1.f/30,{});elapsed+=1.f/30;
         if(conversionSounds && !renderedPulse) {
+            check(g.objectCountForTesting(2,112)>0,
+                  "Entering the conversion pulse reveals the Jedi to the intended victim's owner");
             g.render(renderer,960,544);
             check(renderer.savePng("jedi-conversion-pulse.png"),"Render original conversion proceeding graphic");
             renderedPulse=true;

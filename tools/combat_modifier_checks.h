@@ -87,6 +87,50 @@ static void combatModifierChecks(swgb::Assets &assets) {
                     // Genuine type-zero turret, type-one tracking and type-three instant shots.
                     // Allied actors keep their automatic controllers from firing a second bolt.
                     scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=0;
+                    {
+                        auto remote=scene;
+                        remote.units.back().x=21.5f;
+                        remote.units.back().y=21.5f;
+                        remote.players[0].diplomacy[2]=remote.players[1].diplomacy[1]=1;
+                        check(duel.initScenario(remote,&error),error.c_str());
+                        duel.setLocalPlayerForTesting(2);
+                        const auto origin=duel.objectPosition(2);
+                        const auto aroundShooter=[&] {
+                            int visible=0;
+                            for (int dy=-5;dy<=5;++dy)
+                                for (int dx=-5;dx<=5;++dx)
+                                    visible+=duel.worldSoundVisibleForTesting(origin[0]+dx,origin[1]+dy);
+                            return visible;
+                        };
+                        check(aroundShooter()==0,"The distant shooter starts outside the victim's sight");
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        check(duel.objectUnitId(4)==112 && duel.objectPlayer(4)==2 &&
+                              duel.resourceDeathStateForTesting(4)==2 && aroundShooter()==97,
+                              "A turret volley gives its victim a radius-five sight actor at the shooter");
+                        for (int i=0;i<95;++i) duel.update(.075f,{});
+                        check(duel.resourceDeathStateForTesting(4)==3 && aroundShooter()==97,
+                              "The zero-HP sight actor still reveals the shooter on its last decay tick");
+                        duel.update(.075f,{});
+                        check(duel.resourceDeathStateForTesting(4)==7 && aroundShooter()==0 &&
+                              duel.observedForTesting(2,int(origin[0]),int(origin[1])),
+                              "Attack sight expires while the explored terrain remains on the map");
+                        duel.update(.075f,{});
+                        duel.update(.075f,{});
+                        check(!duel.objectRegisteredForTesting(4),"The original sight actor retires on turn 98");
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        check(duel.objectUnitId(5)==112 && duel.objectPlayer(5)==2 && aroundShooter()==97,
+                              "A later shot receives a fresh world ID and reveals the shooter again");
+                        remote.units.front().unitId=468; // Class-36 deployed heavy weapon.
+                        check(duel.initScenario(remote,&error),error.c_str());
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        check(duel.objectUnitId(4)==112 && duel.objectResourceAmount(4)==14.f,
+                              "A class-36 attack doubles the victim's sight-marker lifetime");
+                        remote.units.front().unitId=109;
+                        check(duel.initScenario(remote,&error),error.c_str());
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        check(!duel.objectRegisteredForTesting(4) && !duel.projectileCountForTesting(),
+                              "An empty Command Center creates neither a sight actor nor a projectile");
+                    }
                     for (bool killShooter : {false,true}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));

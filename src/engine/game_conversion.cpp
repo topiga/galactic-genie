@@ -151,6 +151,8 @@ void Game::updateConversion(Object &source,float dt) {
         source.conversionClock.beginPulse(modifiedUnitAttribute(source,10,source.unit->reloadTime));
         source.conversionPhase=Phase::Pulse;source.state=State::Convert;
         resetObjectGraphicAnimation(source,task->proceedingGraphic);
+        // 56855f creates the same sight actor on each entry to conversion state 7.
+        queueAttackMarker(source,*target);
         playWorldUnitSound(source,graphicSound(task->proceedingGraphic));
         playWorldUnitSound(source,task->resourceGatheringSound);
         if(source.conversionClock.elapsed<=0)queueConversionThreat(*target,source);
