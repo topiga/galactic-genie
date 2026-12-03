@@ -59,6 +59,31 @@ static void combatModifierChecks(swgb::Assets &assets) {
                     // Genuine type-zero turret, type-one tracking and type-three instant shots.
                     // Allied actors keep their automatic controllers from firing a second bolt.
                     scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=0;
+                    for (int accuracy : {0,100}) {
+                        check(duel.initScenario(scene,&error),error.c_str());
+                        auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));
+                        const auto savedAccuracy=turret.accuracyPercent;
+                        const float savedDispersion=turret.accuracyDispersion;
+                        turret.accuracyPercent=accuracy;
+                        turret.accuracyDispersion=1.f;
+                        uint32_t expectedState=6000;
+                        duel.setAmbientRandomForTesting(expectedState);
+                        swgb::genieRandomDraw(expectedState); // Turret volley slot count.
+                        const unsigned roll=swgb::genieRandomDraw(expectedState);
+                        if (!accuracy) {
+                            swgb::genieRandomDraw(expectedState);
+                            swgb::genieRandomDraw(expectedState);
+                        }
+                        duel.releaseBuildingVolleyForTesting(2,3);
+                        turret.accuracyPercent=savedAccuracy;
+                        turret.accuracyDispersion=savedDispersion;
+                        check(roll*100/32767>0 && duel.legacyRandomForTesting()==expectedState,
+                              "Aimed projectile admission rolls once and consumes two scatter draws on a miss");
+                        for (int tick=0;tick<80 && duel.projectileCountForTesting();++tick)
+                            duel.update(.075f,{});
+                        check(duel.objectHitPoints(3)==(accuracy?34.f:40.f),
+                              "The inaccurate turret bolt passes the stationary worker at its scattered angle");
+                    }
                     for (int projectileId : {511,1192,478,16}) {
                         check(duel.initScenario(scene,&error),error.c_str());
                         auto &turret=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,79));

@@ -14055,7 +14055,23 @@ void Game::launchProjectile(const Object &source, const Object &target, float da
     projectile.y=source.y+std::sin(source.facing)*forward+std::cos(source.facing)*side;
     projectile.z=elevationAt(source.x,source.y)+source.heightAboveGround+source.unit->graphicDisplacement[2];
     projectile.targetZ=elevationAt(target.x,target.y)+target.heightAboveGround+target.unit->collisionSize[2]/3.f;
-    const float dx=target.x-projectile.x,dy=target.y-projectile.y,dz=projectile.targetZ-projectile.z;
+    float aimX=target.x,aimY=target.y;
+    const int targetClass=target.unit->cls;
+    const bool smallTarget=target.unit->collisionSize[0]<1.f &&
+        (targetClass==6 || targetClass==10 || targetClass==9 || targetClass==18);
+    const int accuracy=source.unit->cls==36 && smallTarget?80:
+        int(modifiedUnitAttribute(source,11,source.unit->accuracyPercent));
+    // 4073a0 runs at action admission. The first scatter draw displaces
+    // original X (decreasing native Y), the second original Y (native X).
+    if (int(genieRandomDraw(legacyRandomState_))*100/32767>accuracy) {
+        const float spread=source.unit->accuracyDispersion*std::hypot(aimX-projectile.x,aimY-projectile.y);
+        const auto offset=[&]() {
+            return double(genieRandomDraw(legacyRandomState_))*spread*(1.f/32767.f)-.5*spread;
+        };
+        aimY-=offset();
+        aimX+=offset();
+    }
+    const float dx=aimX-projectile.x,dy=aimY-projectile.y,dz=projectile.targetZ-projectile.z;
     const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
     projectile.distanceLeft=distance;
     projectile.maximumTravel=attackRange(source,target)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+2.f;
