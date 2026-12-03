@@ -4573,8 +4573,7 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
                "entered " + std::to_string(entered) + " inside " + std::to_string(inside) + " ride " +
                    std::to_string(ride[0]) + " ejected " + std::to_string(ejected));
     }
-    // 27) Blast damage: a heavy assault mech's shot splashes nearby troops;
-    // a mech with a trooper on top backs off to its minimum range to fire.
+    // 27) Blast damage and waiting for a target to leave minimum range.
     {
         Game g(assets);
         if (!g.init(7, 96, &err)) { fprintf(stderr, "%s\n", err.c_str()); return 1; }
@@ -4599,15 +4598,18 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
             }
         }
         const bool splashed = !g.objectActive(b) || g.objectHitPoints(b) < hpB;
-        // Min range: an enemy right next to the mech.
-        const uint32_t close = g.spawnObjectForTesting(3, 460, 2, g.objectPosition(mech)[0] + 0.7f,
-                                                       g.objectPosition(mech)[1]);
+        const auto origin = g.objectPosition(mech);
+        const uint32_t close = g.spawnObjectForTesting(3, 460, 2, origin[0] + 0.7f, origin[1]);
         g.setAttackModeForTesting(close, 3);
         const float hpC = g.objectHitPoints(close);
         g.issueAttackForTesting(mech, close);
+        for (int f = 0; f < 60; ++f) g.update(1.0f / 30.0f, {});
+        const bool held = g.attackTargetForTesting(mech)==close && g.objectPosition(mech)==origin &&
+                          g.objectHitPoints(close)==hpC;
+        g.moveObjectForTesting(close,origin[0]+4.f,origin[1]);
         for (int f = 0; f < 30 * 25 && g.objectActive(close) && g.objectHitPoints(close) >= hpC; f++)
             g.update(1.0f / 30.0f, {});
-        const bool firedClose = !g.objectActive(close) || g.objectHitPoints(close) < hpC;
+        const bool resumed = !g.objectActive(close) || g.objectHitPoints(close) < hpC;
         // Shelling a building also hits troops standing beside it.
         const uint32_t hut = g.spawnObjectForTesting(3, 70, 2, 40.0f, 40.0f);
         const uint32_t guard = g.spawnObjectForTesting(3, 460, 2, 41.9f, 40.0f);
@@ -4618,9 +4620,9 @@ static int cmdTestFixes(const char *dataDir, const char *outPrefix) {
         for (int f = 0; f < 30 * 20 && g.objectActive(guard) && g.objectHitPoints(guard) >= hpG; f++)
             g.update(1.0f / 30.0f, {});
         const bool besideHit = !g.objectActive(guard) || g.objectHitPoints(guard) < hpG;
-        report("blast-minrange", splashed && firedClose && besideHit,
-               "splash " + std::to_string(splashed) + " closeHit " + std::to_string(firedClose) +
-                   " besideBuilding " + std::to_string(besideHit));
+        report("blast-minrange", splashed && held && resumed && besideHit,
+               "splash " + std::to_string(splashed) + " held " + std::to_string(held) +
+                   " resumed " + std::to_string(resumed) + " besideBuilding " + std::to_string(besideHit));
     }
     // 28) A worker-built fortress at Tech Level 3 opens its menu (Empire),
     // on the Vita's compact test map.

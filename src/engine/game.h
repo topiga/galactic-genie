@@ -1157,6 +1157,7 @@ private:
         AttackMode attackMode = AttackMode::Aggressive;
         bool attackAutomatic = false;
         uint8_t attackOrderPriority = 100;
+        bool attackCommandActive = false;
         bool attackShotPending = false;
         enum class AttackRecovery : uint8_t { None, Firing, Reloading };
         AttackRecovery attackRecovery=AttackRecovery::None;

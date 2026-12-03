@@ -2350,8 +2350,10 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
     Object *oldTarget = nullptr;
     if (source.attackTargetId != target) {
         source.attackRecovery=Object::AttackRecovery::None;
-        if (!target) source.meleeCycleGraphic=-1;
-        else if (source.meleeCycleGraphic>=0) {
+        if (!target) {
+            source.attackCommandActive = false;
+            source.meleeCycleGraphic = -1;
+        } else if (source.meleeCycleGraphic>=0) {
             // A replacement target cancels the pending hit while the same sprite keeps playing.
             source.workAttack.actionState=6;
             source.workAttack.pendingHit=false;
@@ -13480,6 +13482,7 @@ Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Obje
             {slotX, slotY, sourceRadius});
         issueAttack(*source, *enemy, slotAngle, false,
                     slotDistance);
+        source->attackCommandActive = source->attackTargetId != 0;
         if (!acknowledgement) acknowledgement = source;
     }
     return acknowledgement;
@@ -14428,6 +14431,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.moveSpeedLimit = 0;
     source.attackAutomatic = automatic;
     source.attackOrderPriority = automatic ? 0 : priority;
+    source.attackCommandActive = false;
     source.path.clear();
     source.pathIndex = 0;
     source.blockedTime = 0;
@@ -16372,6 +16376,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const bool automatic=source.attackAutomatic;
         const auto goal=source.attackOrderPoint;
         const int priority=source.attackOrderPriority;
+        const bool attackCommandActive=source.attackCommandActive;
         finishAttack(source,false);
         source.volleyFired=0;
         source.moveGoalActive=false;
@@ -16382,6 +16387,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             // 41c880 replaces the target while the controller keeps order 700.
             source.attackAutomatic=false;
             source.attackOrderPriority=priority;
+            source.attackCommandActive=attackCommandActive;
         } else {
             source.moveAnchorX=goal[0];source.moveAnchorY=goal[1];
             source.moveGoalActive=issueMove(source,goal[0],goal[1]);
@@ -16555,6 +16561,29 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
 
+    // 402768 waits below minimum range. 41eba0 keeps an active higher order
+    // or a mobile attacker in Aggressive or Defensive stance.
+    if (edgeGap < minimumRange(source)) {
+        const bool higherOrder = source.attackCommandActive || source.patrolActive ||
+            source.guardTargetId || source.followTargetId;
+        if (source.unit->speed <= 0 ||
+            (!higherOrder && (source.attackMode == AttackMode::StandGround ||
+                              source.attackMode == AttackMode::Passive))) {
+            finishAttack(source,false);
+        } else {
+            setTaskReference(source.attackChildReference,0);
+            source.attackChildRefresh = false;
+            source.attackShotPending = false;
+            source.path.clear();
+            source.pathIndex = 0;
+            source.blockedTime = 0;
+            source.attackRepathTime = 0;
+            source.attackStallTime = 0;
+            source.state = State::Idle;
+        }
+        return;
+    }
+
     // Action 9 tests the target's footprint before deciding whether the stance permits a pursuit.
     if (source.attackAutomatic) {
         const float leash = automaticPursuitLeash(source);
@@ -16616,15 +16645,9 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     if (minimumRange(source) > 0)
         desiredDistance =
             std::max(desiredDistance, minimumRange(source) + contact + 0.3f);
-    // Inside its minimum range (a melee attacker on top of an artillery
-    // unit) it backs straight away from the target to get a shot.
-    const float approachAngle =
-        minimumRange(source) > 0 && edgeGap < minimumRange(source)
-            ? std::atan2(source.y - target->y, source.x - target->x)
-            : source.attackApproachAngle;
     float destinationX = 0.0f, destinationY = 0.0f;
     attackApproachPoint(
-        source, *target, approachAngle,
+        source, *target, source.attackApproachAngle,
         desiredDistance, destinationX,
         destinationY);
     const float destinationDx = destinationX - source.x;
@@ -16656,19 +16679,14 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             return;
     }
     attackPathsComputed_++;
-    // Backing off from a target inside the minimum range is a plain move to
-    // the firing spot: "arrive within max range of the target" would count
-    // as already arrived and the unit would never step back.
-    const bool backingOff =
-        minimumRange(source) > 0 && edgeGap < minimumRange(source);
     // Attackers move to their assigned perimeter point rather than treating
     // the whole target footprint as one interchangeable goal region. That
     // preserves group slot distribution around buildings and prevents every
     // melee unit from converging on the same nearest corner.
-    const bool moving = issueMove(source,destinationX,destinationY,nullptr,backingOff ? 0.2f : 0.0f);
+    const bool moving = issueMove(source,destinationX,destinationY);
     // shortcut: Visible pursuit owns a child; native range/repath timing is not the original state machine yet.
-    setTaskReference(source.attackChildReference,moving && !backingOff ? target->spawnId : 0);
-    source.attackRepathTime = moving ? (backingOff ? 0.3f : 0.5f) : 1.5f;
+    setTaskReference(source.attackChildReference,moving ? target->spawnId : 0);
+    source.attackRepathTime = moving ? 0.5f : 1.5f;
 }
 
 bool Game::terrainPassable(const Object &object, float x, float y) const {
@@ -17537,6 +17555,7 @@ void Game::applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> 
             if(target && target->active && !target->hidden) {
                 actor->attackMode=AttackMode::Aggressive;
                 issueAttack(*actor,*target,std::atan2(actor->y-target->y,actor->x-target->x),false,0,50);
+                actor->attackCommandActive = actor->attackTargetId != 0;
             }
         } else if(order.command==721)issueUnloadOrder(*actor,order.x,order.y);
         else if(order.command==724)issueTacticalMove(*actor,order);
