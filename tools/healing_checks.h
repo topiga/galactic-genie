@@ -313,6 +313,83 @@ static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
                   "Upgraded Med Droids heals at 4.8 HP per second");
         }
     }
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=24;
+        scene.map.tiles.resize(24*24);
+        scene.nextUnitId=20;
+        scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        const auto place=[&](uint32_t id,int master,int host,float x) {
+            swgb::ScenarioUnit u;u.spawnId=id;u.unitId=master;u.player=1;u.state=2;
+            u.x=x;u.y=10.5f;u.garrisonedInId=host;scene.units.push_back(u);
+        };
+        place(1,109,-1,8.5f);place(2,307,1,8.5f);place(3,319,-1,18.5f);place(4,594,3,18.5f);
+        for (int civ=1;civ<=8;++civ) {
+            scene.civilizations[0]=scene.players[0].civilization=civ;
+            swgb::Game match(assets);std::string setup;
+            check(match.initScenario(scene,&setup),setup.c_str());
+            check(match.damageObjectForTesting(2,10),"Wound a trooper sheltered in a Command Center");
+            const float hp=match.objectHitPoints(2),food=match.resource(1,0);
+            const float livestock=match.animalNurseryFoodRateForTesting(3);
+            check(livestock>0,"A finished nursery contains one animal");
+            match.update(.999f,{});
+            check(match.objectHitPoints(2)==hp && match.resource(1,0)==food,
+                  "Shelter healing and livestock production wait for the building's first whole second");
+            match.update(.001f,{});
+            check(match.objectHitPoints(2)==hp+.3f && match.resource(1,0)==food+livestock,
+                  "The building pulses each passenger once at its one-second boundary");
+            match.update(3.2f,{});
+            check(match.objectHitPoints(2)==(hp+.3f)+.3f && match.resource(1,0)==(food+livestock)+livestock,
+                  "A long world update advances the clock and issues one passenger pulse");
+            check(match.ejectGarrisonedUnitForTesting(1,2) && match.ejectGarrisonedUnitForTesting(3,4),
+                  "Both passengers can leave their buildings");
+            const float after=match.objectHitPoints(2),supplies=match.resource(1,0);
+            match.update(1.f,{});
+            check(match.objectHitPoints(2)==after && match.resource(1,0)==supplies,
+                  "Leaving shelter ends both passenger callbacks");
+        }
+    }
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=24;
+        scene.map.tiles.resize(24*24);
+        scene.nextUnitId=20;
+        scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        swgb::ScenarioUnit host;
+        host.spawnId=1; host.unitId=109; host.player=1; host.state=2; host.x=host.y=10.5f;
+        scene.units={host};
+        for (int id=2;id<=4;++id) {
+            auto boat=host;
+            boat.spawnId=id; boat.unitId=13; boat.garrisonedInId=1;
+            scene.units.push_back(boat);
+        }
+        // An authored garrison admits workboats, including the biological Gungan variant.
+        for (const int civ : {1,2}) {
+            scene.civilizations[0]=scene.players[0].civilization=civ;
+            swgb::Game match(assets);std::string setup;
+            check(match.initScenario(scene,&setup),setup.c_str());
+            for (int id=2;id<=4;++id) check(match.damageObjectForTesting(id,10),"Wound each garrisoned workboat");
+            const float hp=match.objectHitPoints(3);
+            // Change the list from [2,3,4] to [4,3] using the original swap-on-removal.
+            check(match.ejectGarrisonedUnitForTesting(1,2),"The leading passenger can leave its slot");
+            match.setResourceForTesting(1,1,0);
+            match.update(1.f,{});
+            const bool living=civ==2;
+            check(match.objectHitPoints(4)==(living ? hp+.3f : hp),"An organic boat heals with an empty bank");
+            const float before=match.objectHitPoints(4);
+            match.setResourceForTesting(1,1,.26f);
+            match.update(1.f,{});
+            if (living) {
+                check(match.objectHitPoints(4)==before+.3f && match.objectHitPoints(3)==before+.3f &&
+                      match.resource(1,1)==.26f,"Both living workboats heal without spending carbon");
+            } else {
+                check(std::abs(match.objectHitPoints(4)-before-2.f/3.f)<.00001f && match.objectHitPoints(3)==hp &&
+                      std::abs(match.resource(1,1)-.01f)<.00001f,"First mechanical workboat receives the affordable repair pulse");
+            }
+        }
+    }
     swgb::Game garrison(assets);
     check(garrison.init(0x5A17,64,&error,1,1),error.c_str());
     const auto center=garrison.spawnObjectForTesting(1,109,1,10.5f,10.5f);

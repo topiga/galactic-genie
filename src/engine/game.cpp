@@ -500,6 +500,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     automaticTargetsAcquired_ = retaliationOrders_ = armedBuildingsEngaged_ = 0;
     attackModeChanges_ = 0;
     objects_.clear();
+    garrisonContents_.clear();
     militaryWallScratch_={};
     scenarioZeroAlias_=0;
     visibleTargets_.clear();
@@ -1405,6 +1406,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     }
 
     objects_.clear();
+    garrisonContents_.clear();
     militaryWallScratch_={};
     scenarioZeroAlias_=0;
     visibleTargets_.clear();
@@ -2493,6 +2495,7 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
     const size_t index=reusableSlot==GenieUpdateList::npos ? objects_.size() : reusableSlot;
     if (index==objects_.size()) objects_.push_back(std::move(object));
     else objects_[index]=std::move(object);
+    if (garrisonedInId>=0) garrisonContents_[uint32_t(garrisonedInId)].push_back(index);
     registerObjectUpdate(index);
     updateTileMembership(index);
     if (spawnId) objectIndices_[spawnId]=index;
@@ -9884,6 +9887,15 @@ bool Game::issueRepairCommand(
     return true;
 }
 
+bool Game::payRepairFraction(int player,const std::array<dat::ResourceCost,3> &costs,float fraction) {
+    for (const auto &cost:costs)
+        if (cost.type>=0 && cost.type!=4 && cost.amount>0 && resource(player,cost.type)<double(fraction)*cost.amount) return false;
+    for (const auto &cost:costs)
+        if (cost.flag && cost.type>=0)
+            resources_[size_t(player)][cost.type]=float(double(resource(player,cost.type))-double(fraction)*cost.amount);
+    return true;
+}
+
 void Game::updateRepairing(float dt,int player) {
     for (Object &worker : objects_) {
         if (worker.player!=player)continue;
@@ -9950,13 +9962,7 @@ void Game::updateRepairing(float dt,int player) {
         // 5545f0 pays for a building before calling 55e0b0, which can charge again.
         int charges=int(buildingCharge)+int(paidUnit && unit.type>=dat::UT_Creatable);
         while (charges>0) {
-            if (std::any_of(costs.begin(),costs.end(),[&](const auto &cost) {
-                return cost.type>=0 && cost.type!=4 && cost.amount>0 &&
-                       resource(worker.player,cost.type)<fraction*cost.amount;
-            })) break;
-            for (const auto &cost:costs)
-                if (cost.flag && cost.type>=0)
-                    resources_[size_t(worker.player)][cost.type]-=fraction*cost.amount;
+            if (!payRepairFraction(worker.player,costs,fraction)) break;
             --charges;
         }
         if (charges) {
@@ -11087,9 +11093,8 @@ bool Game::canGarrison(const Object &unit,
 }
 
 size_t Game::garrisonedCount(const Object &building) const {
-    return std::count_if(objects_.begin(),objects_.end(),[&](const Object &unit) {
-        return unit.active && unit.garrisonedInId==int32_t(building.spawnId);
-    });
+    const auto host=garrisonContents_.find(building.spawnId);
+    return host==garrisonContents_.end() ? 0 : host->second.size();
 }
 
 float Game::animalNurseryFoodRate(
@@ -11101,17 +11106,10 @@ float Game::animalNurseryFoodRate(
         nursery.unit->type != dat::UT_Building ||
         !(nursery.unit->garrisonType & 16))
         return 0.0f;
-    size_t animals = 0;
-    for (const Object &animal : objects_)
-        if (animal.active &&
-            animal.garrisonedInId ==
-                (int32_t)nursery.spawnId &&
-            animal.unit &&
-            animal.unit->cls == 1)
-            animals++;
-    return std::max(
-               0.0f, nursery.unit->workRate) *
-           (float)animals;
+    const auto host=garrisonContents_.find(nursery.spawnId);
+    if (host==garrisonContents_.end()) return 0.f;
+    const auto animals=std::count_if(host->second.begin(),host->second.end(),[&](size_t slot) { return objects_[slot].unit->cls==1; });
+    return modifiedUnitAttribute(nursery,13,nursery.unit->workRate)*float(animals);
 }
 
 // Production (56e390) and building ejection (556c30) both place the unit with 558810.
@@ -11286,6 +11284,7 @@ void Game::updateGarrisoning(int player) {
         unit.garrisonedInId =
             (int32_t)building->spawnId;
         unit.garrisonAdmission=nextGarrisonAdmission_++;
+        garrisonContents_[building->spawnId].push_back(size_t(&unit-objects_.data()));
         if (unit.unit->cls==28) recordStoredHolocron(*building,1);
         setTaskReference(unit.garrisonTargetId, 0);
         unit.moveGoalActive = false;
@@ -11306,6 +11305,44 @@ void Game::updateGarrisoning(int player) {
     }
 }
 
+void Game::updateGarrisonClock(Object &host) {
+    const uint32_t now=uint32_t(std::llround(gameTime_*1000.0));
+    const uint32_t seconds=(now-host.lastGarrisonUpdateMs)/1000;
+    if (!seconds) return;
+    host.lastGarrisonUpdateMs+=seconds*1000;
+    const auto contents=garrisonContents_.find(host.spawnId);
+    if (contents==garrisonContents_.end()) return;
+    const int player=host.player;
+    if (host.unit->id==104 && host.storedHolocrons && player>0 && players_[size_t(player-1)].active && !resignedPlayers_[player]) {
+        // 5553f7 rounds the whole payment once before crediting both banks.
+        const float income=float(double(playerAttribute(player,191))*(1.f/60.f)*host.storedHolocrons*seconds);
+        addResource(player,3,income);
+        addResource(player,100,income);
+    }
+    const float heal=modifiedUnitAttribute(host,108,host.unit->garrisonHealRate);
+    for (size_t slot:contents->second) {
+        Object &passenger=objects_[slot];
+        // 555498 sends one healing/food pulse per occupant even if multiple seconds elapsed.
+        if (heal>0.f && passenger.hitPoints<passenger.maxHitPoints) healGarrisonPassenger(passenger,heal);
+        if (passenger.unit->cls==1) addResource(player,0,modifiedUnitAttribute(host,13,host.unit->workRate));
+    }
+}
+
+void Game::healGarrisonPassenger(Object &passenger,float amount) {
+    const auto &unit=*passenger.unit;
+    if (unit.type==dat::UT_Creatable && (unit.trait&2) && !isBiological(passenger)) {
+        int16_t time=unit.trainTime;
+        for (const auto &command:objectUnitCommands(passenger))
+            if (command.c==101) time=applyShortEffect(time,command);
+        // 55e000 scales non-biological repairs by master HP and training time, then charges the owner.
+        const double missing=double(passenger.maxHitPoints)-passenger.hitPoints;
+        amount=time==0 ? float(missing) : float(std::min(missing,double(passenger.maxHitPoints)*amount/time));
+        const float fraction=amount/(2.f*passenger.maxHitPoints);
+        if (!payRepairFraction(passenger.player,unitCosts(passenger.player,unit),fraction)) return;
+    }
+    passenger.hitPoints=std::min(passenger.maxHitPoints,passenger.hitPoints+amount);
+}
+
 void Game::recordStoredHolocron(Object &host,int delta) {
     if (host.player<=0 || host.unit->type!=dat::UT_Building) return;
     host.storedHolocrons+=delta;
@@ -11314,6 +11351,14 @@ void Game::recordStoredHolocron(Object &host,int delta) {
 
 void Game::detachFromGarrison(Object &passenger) {
     if (passenger.garrisonedInId<0) return;
+    auto host=garrisonContents_.find(uint32_t(passenger.garrisonedInId));
+    if (host!=garrisonContents_.end()) {
+        auto &slots=host->second;
+        auto slot=std::find(slots.begin(),slots.end(),size_t(&passenger-objects_.data()));
+        // 4afba0 moves the last passenger into the slot that was released.
+        if (slot!=slots.end()) { *slot=slots.back(); slots.pop_back(); }
+        if (slots.empty()) garrisonContents_.erase(host);
+    }
     if (passenger.unit->cls==28)
         if (auto *host=findObject(uint32_t(passenger.garrisonedInId))) recordStoredHolocron(*host,-1);
     passenger.garrisonedInId=-1;
@@ -20474,15 +20519,6 @@ Game::FoundationCompletions Game::updateConstructionAndDecay(float dt,int player
             killObject(carcass, false);
         }
     }
-    // Animal Nursery (garrison type 16): each garrisoned animal adds the
-    // nursery's work rate in food per second to its owner.
-    for (const Object &nursery : objects_) {
-        if(nursery.player!=player)continue;
-        const float rate =
-            animalNurseryFoodRate(nursery);
-        if (rate > 0.0f)
-            addResource(nursery.player,0,rate*dt);
-    }
     // Damage graphics (fire/smoke stages) carry their own sound, played each
     // animation cycle like any graphic sound while the building is heard.
     for (Object &object : objects_) {
@@ -21919,17 +21955,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool critical=tooDamagedToBoard(o);
             if (critical && !o.criticalGarrisonCleared) evacuateGarrison(o,true);
             o.criticalGarrisonCleared=critical;
-        }
-        if (o.unit->id==104 && o.unit->type==dat::UT_Building) {
-            const uint32_t now=uint32_t(std::llround(gameTime_*1000.0));
-            const uint32_t seconds=(now-o.lastTempleIncomeMs)/1000;
-            o.lastTempleIncomeMs+=seconds*1000;
-            if (seconds && o.storedHolocrons && player>0 && players_[size_t(player-1)].active && !resignedPlayers_[player]) {
-                // 5553f7 rounds the whole payment once before crediting both banks.
-                const float income=float(double(playerAttribute(player,191))*(1.f/60.f)*o.storedHolocrons*seconds);
-                addResource(player,3,income);
-                addResource(player,100,income);
-            }
+            if (!o.resourceDeathState) updateGarrisonClock(o);
         }
         // 55518b installs or removes a separate graphic on each completed building's owner turn.
         if (o.unit->cls==18 && !o.underConstruction && !o.resourceDeathState &&
@@ -22291,12 +22317,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         // Passengers and garrisoned units don't fight from inside (a
         // building's garrison fire is the building's own volley).
         if (o.garrisonedInId >= 0) {
-            const auto *host=findObject(uint32_t(o.garrisonedInId));
-            if (host && host->active && !host->underConstruction &&
-                host->unit->type == dat::UT_Building) {
-                const float rate=modifiedUnitAttribute(*host,108,host->unit->garrisonHealRate);
-                o.hitPoints=std::min(o.maxHitPoints,o.hitPoints+dt*std::max(0.f,rate));
-            }
             setAttackTarget(o, 0);
             o.attackAutomatic = false;
             o.attackGroundActive = false;

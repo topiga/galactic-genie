@@ -1320,7 +1320,7 @@ private:
         int32_t garrisonedInId = -1;
         uint64_t garrisonAdmission = 0;
         int storedHolocrons = 0;
-        uint32_t lastTempleIncomeMs = 0;
+        uint32_t lastGarrisonUpdateMs = 0;
         int powerOverlay = -1;
         float powerOverlayTime = 0;
         float powerOverlayDelay = 0;
@@ -1945,6 +1945,9 @@ private:
     bool issueGarrisonOrder(
         Object &unit, Object &container);
     void updateGarrisoning(int player);
+    void updateGarrisonClock(Object &host);
+    void healGarrisonPassenger(Object &passenger,float amount);
+    bool payRepairFraction(int player,const std::array<dat::ResourceCost,3> &costs,float fraction);
     void recordStoredHolocron(Object &host,int delta);
     void detachFromGarrison(Object &passenger);
     void syncGarrisonedTransports();
@@ -2317,6 +2320,7 @@ private:
     float instructionTime_ = 0;
     float attackAlertCooldown_ = 0;
     uint32_t nextSpawnId_ = 1;
+    std::unordered_map<uint32_t,std::vector<size_t>> garrisonContents_;
     uint64_t nextGarrisonAdmission_ = 1;
     uint32_t nextMoveGroupId_ = 1;
     int difficulty_ = 2;
