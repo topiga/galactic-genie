@@ -10715,10 +10715,15 @@ void Game::updateGathering(Object &worker, float dt) {
                 return;
             }
         }
+        const bool foraging=task && task->actionType==5 && gatherClass(*resource)==27;
+        const float forageDistance=foraging ? std::hypot(worker.x-resource->x,worker.y-resource->y) : 0.f;
+        // Beyond the short search, refine an obstructed forage route against the target itself.
+        if (forageDistance>5.f && forageDistance<=10.f && worker.state!=State::Walk &&
+            !segmentClear(worker,worker.x,worker.y,resource->x,resource->y,nullptr,resource,SegmentBounds::Local) &&
+            beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange)) return;
         const bool approaching=approach(worker,*resource,workRange);
         // The forage child uses its DAT work range and local collision edges.
-        if (!approaching && task && task->actionType==5 && gatherClass(*resource)==27 &&
-            std::hypot(worker.x-resource->x,worker.y-resource->y)<=5.f &&
+        if (!approaching && foraging && forageDistance<=5.f &&
             beginGatherContactApproach(worker,*resource,kGatherReturnApproach,task->workRange,false)) return;
         if (!approaching && task && task->actionType == 110 &&
             gatherClass(*resource) == 31 && resource->resourceDeathState < 3) {

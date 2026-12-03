@@ -68,17 +68,23 @@ static void economyGameplayChecks(swgb::Assets &assets) {
         };
         place(1,109,47,13);
         const auto worker=place(1,83,49.25f,13.6f);
+        const auto regional=place(1,293,51,14.2f);
         place(0,349,50,13.3f);
         const auto forage=place(0,59,45,16);
         place(0,59,44,16);
         place(0,59,46,16);
         check(game.initScenario(forageScenario,&error),error.c_str());
         check(game.issueGatherForTesting(worker,forage),"Order the worker to gather forage past the Command Center");
-        advance(120);
+        check(game.issueGatherForTesting(regional,forage),"Order the farther worker to gather from the same berry bush");
+        advance(135);
         const auto position=game.objectPosition(worker);
         check(game.aiGatherTargetForTesting(worker)==forage && game.workerCargoForTesting(worker)>0 &&
               std::abs(position[0]-15.25821f)<.03f && std::abs(position[1]-(64.f-44.81455f))<.03f,
               "Forage uses the local route around the center when no coarse route reaches the berries");
+        const auto farther=game.objectPosition(regional);
+        check(game.aiGatherTargetForTesting(regional)==forage && game.workerCargoForTesting(regional)>0 &&
+              std::abs(farther[0]-15.3f)<.03f && std::abs(farther[1]-(64.f-45.74f))<.09f,
+              "An obstructed regional forage route reaches the near side of the bush");
     }
     initialize(false);
     {
