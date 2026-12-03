@@ -48,6 +48,16 @@ static void huntedAnimalCarcassChecks(swgb::Assets &assets) {
         if (soldier) {
             check(!game.objectActive(animal) && game.resourceDeathStateForTesting(animal)==7,
                   "Spoiled game retires on the following owner update");
+            const int bones=assets.dat().civs[0].units[prototype].deadUnitId;
+            check(game.objectCountForTesting(0,bones)==1 && game.objectCountForTesting(2,bones)==0,
+                  "Only Gaia has the matching bones prototype in the stock civilization tables");
+            if (prototype==822 && step==.075f) {
+                // The new object receives its first owner update on its birth turn.
+                for (int turn=2; turn<=4002; ++turn) game.update(step,{});
+                check(game.objectCountForTesting(0,bones)==1,"The skeleton survives the turn its lifetime reaches zero");
+                game.update(step,{});
+                check(game.objectCountForTesting(0,bones)==0,"The original skeleton retires on owner turn 4003");
+            }
         } else {
             const float decay=assets.dat().civs[0].units[prototype].resourceDecay;
             check(game.objectActive(animal) && std::abs(game.objectResourceAmount(animal)-(food-step*decay))<.0001f,
