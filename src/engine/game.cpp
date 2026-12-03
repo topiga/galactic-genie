@@ -15329,6 +15329,8 @@ Game::ProjectileStep Game::advanceProjectile(Projectile &shot,Object *&target,fl
     if (type==3) return target ? ProjectileStep::ObjectContact : ProjectileStep::Expired;
     {
         const auto &bolt=shot.unit->collisionSize;
+        const auto blastLevel=shot.orphanedWeapon ? shot.orphanedWeapon->unit.blastAttackLevel
+                                                 : shot.unit->blastAttackLevel;
         const float radius=bolt[assets_.dat().footprintAxesSwapped?1:0];
         if (bolt[0]>0 && bolt[1]>0) {
             // 4b1dd0 caps the horizontal sweep before 49c030 filters by height.
@@ -15358,7 +15360,7 @@ Game::ProjectileStep Game::advanceProjectile(Projectile &shot,Object *&target,fl
                         body.unit->type==dat::UT_Projectile) continue;
                     if (&body!=target) {
                         if ((!body.player && body.unit->type>15) ||
-                            body.unit->blastDefenseLevel<shot.unit->blastAttackLevel) continue;
+                            body.unit->blastDefenseLevel<blastLevel) continue;
                         strength=.5f;
                     }
                 } else if (shot.hitMode==2) {

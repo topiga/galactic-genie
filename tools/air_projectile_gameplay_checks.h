@@ -11,7 +11,7 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
         bool centerDamaged;
         int updates;
     };
-    const auto run=[&](int civ,int aircraft,int victimPrototype,Evasion evasion,bool lost) {
+    const auto run=[&](int civ,int aircraft,int victimPrototype,Evasion evasion,bool lost,bool airNeighbour=false) {
         Scenario scene;
         scene.map.width=scene.map.height=40;
         scene.map.tiles.resize(1600);
@@ -28,10 +28,13 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
         std::string err;
         check(game.initScenario(scene,&err),err.c_str());
         game.seedLegacyRandomForTesting(1);
+        const bool workerOnly=victimPrototype==83 && !airNeighbour;
+        const float victimY=workerOnly && assets.dat().civs[civ].units[aircraft].cls==48 ? 22.6f : 22.1f;
         const auto center=game.spawnObjectForTesting(1,109,2,20,20);
-        const auto victim=game.spawnObjectForTesting(1,victimPrototype,2,20,22.1f);
-        const auto shooter=game.spawnObjectForTesting(civ,aircraft,1,20,victimPrototype==83 ? 22.85f : 23.6f);
-        const auto neighbour=game.spawnObjectForTesting(1,83,2,20.58f,22.1f);
+        const auto victim=game.spawnObjectForTesting(1,victimPrototype,2,20,victimY);
+        const auto shooter=game.spawnObjectForTesting(civ,aircraft,1,20,victimY+(workerOnly ? .75f : 1.5f));
+        const auto neighbour=game.spawnObjectForTesting(1,airNeighbour ? 775 : 83,2,airNeighbour ? 20.f : 20.58f,victimY);
+        if (airNeighbour) game.setAttackModeForTesting(neighbour,3);
         game.setAttackModeForTesting(shooter,3);
         game.setAttackModeForTesting(victim,3);
         constexpr float step=.025f;
@@ -44,7 +47,7 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
         if (evasion==Evasion::Shelter) {
             check(game.garrisonForTesting(victim,center),"The targeted worker takes shelter during the flight");
         } else {
-            check(game.moveObjectForTesting(victim,evasion==Evasion::Glance ? 20.25f : 20.65f,22.1f),
+            check(game.moveObjectForTesting(victim,evasion==Evasion::Glance ? 20.25f : 20.65f,victimY),
                   "The exposed target moves sideways during the flight");
         }
         if (lost) {
@@ -76,6 +79,11 @@ static void airProjectileGameplayChecks(swgb::Assets &assets) {
         check(!bombing.victimDamage && !bombing.neighbourDamage && bombing.centerDamaged,
               "A bomber’s ground splash reaches the shelter and leaves its passenger safe");
     }
+    const auto liveScatter=run(1,773,83,Evasion::Sidestep,false,true);
+    const auto lostScatter=run(1,773,83,Evasion::Sidestep,true,true);
+    check(!liveScatter.neighbourDamage && lostScatter.neighbourDamage==9.5f &&
+          !liveScatter.victimDamage && !lostScatter.victimDamage && lostScatter.updates==6,
+          "The scattered bolt of a lost fighter admits another aircraft at half damage");
     const auto fighter=run(1,773,775,Evasion::Glance,true);
     check(fighter.victimDamage==19.f && !fighter.neighbourDamage,
           "The same fighter payload reaches another aircraft in its flight path");
