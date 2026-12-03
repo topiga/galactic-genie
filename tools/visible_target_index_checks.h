@@ -67,11 +67,43 @@ static void visibleTargetIndexChecks() {
           "Metadata moves without bucket reordering; repeated query classes repeat records");
     std::puts("PASS: visible-index append, swap removal, reappearance, class changes and reset");
 }
+static void standGroundWorkerChecks(swgb::Assets &assets, swgb::Scenario scenario) {
+    std::string error;
+    for (int civ = 1; civ <= 8; ++civ) {
+        const auto &units = assets.dat().civs.at(civ).units;
+        const auto trooper = std::find_if(units.begin(), units.end(), [civ](const auto &unit) {
+            return unit.exists && unit.civilization == civ && unit.name2 == "UNIT-LASER2" &&
+                   unit.name.rfind("UNIT-TTRP", 0) == 0 && unit.name.size() == 10;
+        });
+        check(trooper != units.end(), "Civilization has a basic laser trooper");
+        scenario.civilizations[0] = scenario.players[0].civilization = civ;
+        for (int trial = 0; trial < 3; ++trial) {
+            swgb::Game game(assets);
+            check(game.initScenario(scenario, &error), error.c_str());
+            game.setDiplomacyForTesting(1, 2, 3);
+            game.setDiplomacyForTesting(2, 1, 3);
+            const auto guard = game.spawnObjectForTesting(civ, trooper->id, 1, 24.f, 24.f);
+            game.setAttackModeForTesting(guard, trial == 2 ? 0 : 2);
+            const float range = game.unitAttributeForTesting(guard, 12, trooper->maxRange);
+            const float workerX = 24.f + range + (trial == 0 ? .25f : 1.5f);
+            const auto worker = game.spawnObjectForTesting(1, 83, 2, workerX, 24.f);
+            game.setAttackModeForTesting(worker, 3);
+            const auto observer = game.spawnObjectForTesting(civ, 83, 1, workerX, 26.f);
+            game.setAttackModeForTesting(observer, 3);
+            for (int tick = 0; tick < 40 && !game.combatStats().automaticTargetsAcquired; ++tick)
+                game.update(.1f, {});
+            check(bool(game.combatStats().automaticTargetsAcquired) == (trial != 1),
+                  "Stand-ground trooper only acquires workers in reach of its post");
+        }
+    }
+}
+
 static void visibleTargetIndexGameplayChecks(swgb::Assets &assets) {
     swgb::Game game(assets);std::string error;swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
     scenario.nextUnitId=1;scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
+    standGroundWorkerChecks(assets, scenario);
     check(game.initScenario(scenario,&error),error.c_str());
     game.setDiplomacyForTesting(1,2,3);game.setDiplomacyForTesting(2,1,3);
     const auto observer=game.spawnObjectForTesting(1,83,1,27.f,40.5f);

@@ -14164,6 +14164,14 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         }
         if (!scored && distanceSquared > bestDistanceSquared) continue;
         if (scored) {
+            // 5b6f50 checks idle stand-ground candidates against the post and the target's footprint.
+            if (!hitAttacker && source.attackMode == AttackMode::StandGround) {
+                const float distance = float(geniePointFootprintDistance(
+                    float(mapSize_) - candidate.y, candidate.x, float(mapSize_) - source.homeY, source.homeX,
+                    candidate.unit->collisionSize[1], candidate.unit->collisionSize[0]));
+                if (distance > double(modifiedUnitAttribute(source, 12, source.unit->maxRange)) + .5)
+                    continue;
+            }
             if (!currentRow && !explicitRow && (source.player<=0 ||
                 visibleTargets_.slot(size_t(source.player-1),candidate.spawnId)==size_t(-1)))continue;
             if (!currentRow && !explicitRow && std::any_of(source.targetExclusions.begin(), source.targetExclusions.end(),
