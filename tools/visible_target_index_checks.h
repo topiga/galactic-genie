@@ -188,6 +188,33 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
             check(game.attackTargetForTesting(escort)==(offset<0 ? enemy : 0u),
                   "A defensive guard checks weapon range plus five from its post to the enemy footprint");
         }
+        {
+            swgb::Game game(assets);
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,16.f,24.f);
+            const auto &worker=assets.dat().civs.at(1).units.at(83);
+            const float edge=.5f*game.unitAttributeForTesting(escort,1,trooper->lineOfSight)+
+                trooper->collisionSize[0]+worker.collisionSize[0];
+            const float start=16.f+edge-.25f;
+            const auto leader=game.spawnObjectForTesting(1,83,3,start,24.f);
+            game.setDiplomacyForTesting(1,3,0);
+            game.setDiplomacyForTesting(3,1,3);
+            check(game.issueFollowForTesting(escort,leader),"Follow a locally visible ally");
+            game.moveObjectForTesting(leader,start+1.f,24.f);
+            for(int tick=0;tick<4;++tick)game.update(.075f,{});
+            check(game.followTargetForTesting(escort)==leader && !game.objectTaskReferencesForTesting(leader) &&
+                  game.objectPosition(escort)[0]==16.f,"A one-tile leader move leaves a waiting follower in place");
+            game.moveObjectForTesting(leader,start+1.03125f,24.f);
+            for(int tick=0;tick<4;++tick)game.update(.075f,{});
+            check(game.objectTaskReferencesForTesting(leader)==1,"The follower moves when the leader exceeds one tile");
+            game.setDiplomacyForTesting(1,3,3);
+            game.update(.075f,{});
+            check(game.followTargetForTesting(escort)==leader,"Changing diplomacy leaves a visible Follow order in progress");
+            game.moveObjectForTesting(leader,57.f,56.f);
+            game.update(.075f,{});
+            check(!game.followTargetForTesting(escort) && !game.objectTaskReferencesForTesting(leader),
+                  "Losing sight of the followed unit releases its order and movement reference");
+        }
         for(float offset:{-.03125f,.03125f}) {
             swgb::Game game(assets);
             check(game.initScenario(scene,&error),error.c_str());
@@ -224,12 +251,15 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
             const auto escort=game.spawnObjectForTesting(civ,trooper->id,1,16.f,24.f);
             const auto leader=game.spawnObjectForTesting(1,83,1,26.f,24.f);
             const auto shelter=game.spawnObjectForTesting(1,109,1,27.5f,24.f);
+            const auto follower=game.spawnObjectForTesting(civ,trooper->id,1,18.f,25.f);
+            check(game.issueFollowForTesting(follower,leader),"Follow a worker approaching shelter");
             check(game.issueGuardForTesting(escort,leader) && game.garrisonForTesting(leader,shelter),
                   "Guard a worker as it enters a Command Center");
             for(int tick=0;tick<150 && game.garrisonContainerForTesting(leader)<0;++tick)game.update(.075f,{});
             game.update(.075f,{});
             check(game.garrisonContainerForTesting(leader)==int32_t(shelter) &&
                   game.guardTargetForTesting(escort)==leader,"The guard keeps its order when its worker takes shelter");
+            check(game.followTargetForTesting(follower)==leader,"Follow remains valid when the visible worker takes shelter");
             const auto cargo=game.spawnObjectForTesting(civ,931,1,15.f,28.f);
             check(!game.issueGuardForTesting(cargo,leader) && game.issueFollowForTesting(cargo,escort),
                   "The cargo ship can Follow a friendly unit and refuses Guard");

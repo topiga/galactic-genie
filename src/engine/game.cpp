@@ -8258,11 +8258,6 @@ void Game::updateUnitCommandOrder(
         unit.attackGroundActive)
         return;
 
-    const auto approach=[&](const Object &target,float range,float margin) {
-        if(unit.tacticalMovement.present || objectEdgeDistance(unit,target)<=range+margin)return;
-        installPointMoveAction(unit,target.x,target.y,range,0);
-        setTaskReference(unit.tacticalMovement.targetId,target.spawnId);
-    };
     if (unit.guardTargetId != 0) {
         Object *guarded =
             findObject(unit.guardTargetId);
@@ -8313,22 +8308,25 @@ void Game::updateUnitCommandOrder(
             return;
         }
         // Task 601 allows one additional tile before starting the next guarded approach.
-        approach(*guarded,2.5f,1.f);
+        approachEscortTarget(unit,*guarded,2.5f,1.f);
         return;
     }
 
     if (unit.followTargetId != 0) {
         Object *followed =
             findObject(unit.followTargetId);
-        if (!followed || !followed->active ||
-            followed->hidden ||
-            !isFriendlyPlayer(
-                unit.player,
-                followed->player)) {
+        if (!followed || !followed->active || followed->resourceDeathState ||
+            (followed->hidden && followed->garrisonedInId<0) ||
+            !playerSees(unit.player,followed->x,followed->y)) {
             stopUnit(unit);
             return;
         }
-        approach(*followed,unit.followRange,0.f);
+        // 420f6c only refreshes the parent's destination after either axis moves over a tile.
+        if (std::abs(followed->x-unit.followPosition[0])>1.f ||
+            std::abs(followed->y-unit.followPosition[1])>1.f) {
+            unit.followPosition={followed->x,followed->y};
+            approachEscortTarget(unit,*followed,unit.followRange);
+        }
         return;
     }
 
@@ -18875,6 +18873,12 @@ bool Game::issuePatrolForTesting(
     return unit->moveGoalActive;
 }
 
+void Game::approachEscortTarget(Object &unit,const Object &target,float range,float margin) {
+    if(unit.tacticalMovement.present || objectEdgeDistance(unit,target)<=range+margin)return;
+    installPointMoveAction(unit,target.x,target.y,range,0);
+    setTaskReference(unit.tacticalMovement.targetId,target.spawnId);
+}
+
 bool Game::issueEscortOrder(Object &unit,const Object &target,UnitCommand command) {
     if (&unit==&target || !isFriendlyPlayer(unit.player,target.player) || unitCommands(unit).empty())
         return false;
@@ -18885,7 +18889,8 @@ bool Game::issueEscortOrder(Object &unit,const Object &target,UnitCommand comman
         unit.followTargetId=target.spawnId;
         // Packet 20 snapshots half the follower's sight and task 612 checks spacing immediately.
         unit.followRange=.5f*modifiedUnitAttribute(unit,1,unit.unit->lineOfSight);
-        updateUnitCommandOrder(unit,0.f);
+        unit.followPosition={target.x,target.y};
+        approachEscortTarget(unit,target,unit.followRange);
     }
     return true;
 }
@@ -22154,6 +22159,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         // 55a760 recharges a living Jedi before its base action can complete or spend Force.
         if (o.unit->type==dat::UT_Creatable && o.unit->cls==50 && !o.resourceDeathState)
             o.conversionCharge=genieConversionCharge(o.conversionCharge,playerAttribute(o.player,35),dt);
+        // A tracked movement child must not refresh its coordinates after its parent loses sight.
+        if (o.followTargetId && o.tacticalMovement.present) updateUnitCommandOrder(o,dt);
         const bool tacticalAtStart = o.tacticalMovement.present;
         bool predatorAcquired = false;
         const auto advanceTactical = [&] {

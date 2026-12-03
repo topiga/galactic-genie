@@ -1169,6 +1169,7 @@ private:
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;
         float followRange = 0;
+        std::array<float,2> followPosition{};
         bool moveGoalActive = false;
         enum class HerdMove : uint8_t { None, Install, Choose, Prepare, LocalPath, RegionPath, Following, AtDepot, RetryDepot, DepotPrediction };
         HerdMove herdMove = HerdMove::None;
@@ -1751,6 +1752,7 @@ private:
     bool issueUnloadOrder(Object &unit, float x, float y);
     void clearUnitCommandOrder(Object &unit, bool preserveGather = false);
     void stopUnit(Object &unit);
+    void approachEscortTarget(Object &unit,const Object &target,float range,float margin=0.f);
     bool issueEscortOrder(Object &unit,const Object &target,UnitCommand command);
     void updateUnitCommandOrder(Object &unit, float dt);
     void setHealTarget(Object &healer, uint32_t targetId);
