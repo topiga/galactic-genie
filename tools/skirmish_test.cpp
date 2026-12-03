@@ -260,7 +260,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     struct Build { int type,x,y; };
     const Build infrastructure[]={{68,16,30},{562,21,30},{84,13,15},{103,23,14},{49,27,24},{70,17,11}};
     size_t nextBuild=0;
-    uint32_t factory=0;
+    uint32_t pendingInfrastructure=0, factory=0;
     int nextAge=1;
     for(auto id:defenders)
         check(game.garrisonForTesting(id,game.commandCenterId(1)),"Starting troopers can defend from Command Center");
@@ -289,7 +289,23 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
         if(frame%90==0) {
             const auto open=game.underConstructionObjectIds();
             const bool busy=std::any_of(open.begin(),open.end(),[&](uint32_t id){return game.constructionBuilderId(id)==6;});
-            if(!busy && nextBuild<std::size(infrastructure) && game.objectHitPoints(6)>0) {
+            if (pendingInfrastructure) {
+                if (!game.objectActive(pendingInfrastructure) || game.objectHitPoints(pendingInfrastructure)<=0) {
+                    if (pendingInfrastructure==factory) factory=0;
+                    pendingInfrastructure=0;
+                } else if (std::find(open.begin(),open.end(),pendingInfrastructure)==open.end()) {
+                    pendingInfrastructure=0;
+                    ++nextBuild;
+                } else if (!busy && game.objectHitPoints(6)>0 && !game.attackTargetForTesting(6) &&
+                           game.pointMovementStatusForTesting(6)<0) {
+                    check(game.selectObjectForTesting(6),"Player selects the builder to resume construction");
+                    game.lookAtObject(pendingInfrastructure);
+                    swgb::InputState order;
+                    order.pointerX=480;order.pointerY=272;order.cursorVisible=true;order.commandPressed=true;
+                    pulse(order);
+                }
+            }
+            if (!pendingInfrastructure && !busy && nextBuild<std::size(infrastructure) && game.objectHitPoints(6)>0) {
                 const auto plan=infrastructure[nextBuild];
                 const bool military=plan.type==49;
                 const auto options=game.buildingOptionIds(6,military?10:2);
@@ -300,8 +316,8 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                     swgb::InputState click;click.pointerX=480;click.pointerY=272;click.cursorVisible=true;
                     pulse(click);click.selectPressed=true;pulse(click);
                     for(auto id:game.underConstructionObjectIds()) if(game.constructionBuilderId(id)==6 && game.objectUnitId(id)==plan.type) {
-                        if(military)factory=id;
-                        ++nextBuild;
+                        if (military) factory=id;
+                        pendingInfrastructure=id;
                         break;
                     }
                 }
