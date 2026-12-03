@@ -11,6 +11,28 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     scenario.players[0].civilization=1;
     swgb::Game game(assets);
     std::string error;
+    for (bool withLivestock : {false,true}) {
+        swgb::Scenario depotScene=scenario;
+        depotScene.map.width=depotScene.map.height=40;
+        depotScene.map.tiles.resize(40*40);
+        check(game.initScenario(depotScene,&error),error.c_str());
+        const auto depot=game.spawnObjectForTesting(1,109,1,20.f,20.f);
+        const auto tree=game.spawnObjectForTesting(0,350,0,24.5f,21.5f);
+        const auto cutter=game.spawnObjectForTesting(1,83,1,24.f,21.5f);
+        check(game.issueGatherForTesting(cutter,tree),"Assign a cutter for the depot approach");
+        for (int tick=0;tick<2000 && !game.objectCarriedAmount(cutter);++tick) game.update(.075f,{});
+        game.setWorkerCargoForTesting(cutter,1,9.99f);
+        game.update(.075f,{});
+        game.update(.075f,{});
+        if (withLivestock) game.spawnObjectForTesting(0,833,0,17.6442413f,20.f);
+        game.moveObjectForTesting(cutter,17.39421f,19.449997f);
+        game.restoreMovementRouteForTesting(cutter,20.f,20.f,{{18.194237f,19.449997f},{20.f,20.f}},depot,0.f);
+        for (int tick=0;tick<7;++tick) game.update(.075f,{});
+        check(withLivestock ? game.objectCarriedAmount(cutter)==10.f : game.objectCarriedAmount(cutter)==0.f,
+              "A grazing herd contact delays delivery until the cutter takes its direct depot step");
+        game.update(.075f,{});
+        check(game.objectCarriedAmount(cutter)==0.f,"The cutter unloads at the depot");
+    }
     {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,83,1,16.5f,12.5f);
