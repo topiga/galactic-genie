@@ -51,6 +51,10 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
         const auto release=forest.objectAnimationForTesting(cutter);
         check(forest.objectFelled(trunk) && release==releaseAnimation,
               "The dying tree consumes its sprite draw before the cutter selects its standing frame");
+        check(forest.resourceDeathStateForTesting(trunk)==4,"The animated tree enters its dying state");
+        forest.update(.1f,{});
+        check(forest.resourceDeathStateForTesting(trunk)==5 && forest.objectResourceAmount(trunk)==100.f,
+              "A one-frame dying sprite leaves harvestable carbon on the following owner update");
     }
     check(game.objectTaskReferencesForTesting(tree)==2,
           "Completed attack is replaced by a movement child retaining its own tree reference");

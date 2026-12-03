@@ -20914,7 +20914,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.powerOverlayTime+=dt-held;
             }
         }
-        if (o.unit->cls == 1 && o.unit->type == dat::UT_Creatable && o.resourceDeathState) {
+        if (o.resourceDeathState && ((o.unit->cls == 1 && o.unit->type == dat::UT_Creatable) ||
+            (o.felled && o.unit->type == dat::UT_DeadFish))) {
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
             if (o.resourceDeathState == 2) {
                 // Its owner commits the admitted displacement before retiring the dying animal's action.
@@ -21157,6 +21158,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.resourceDeathState = 3;
             o.felled = true;
             const dat::Graphic *dying = assets_.dat().graphic(o.unit->dyingGraphic);
+            if (o.unit->type == dat::UT_DeadFish) o.resourceDeathState = dying ? 4 : 5;
             if ((o.unit->type == dat::UT_EyeCandy || o.unit->type == dat::UT_Trees || o.unit->type == dat::UT_DeadFish) &&
                 dying && (dying->sequenceType & 4) && dying->angleCount == 1) {
                 genieRandomDraw(legacyRandomState_);

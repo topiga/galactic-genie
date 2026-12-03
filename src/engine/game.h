@@ -850,6 +850,10 @@ public:
     void setObjectResourceForTesting(uint32_t spawnId, float amount) {
         if (Object *o = findObject(spawnId)) o->resourceAmount = amount;
     }
+    int resourceDeathStateForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object ? object->resourceDeathState : -1;
+    }
     bool objectFelled(uint32_t spawnId) const {
         const Object *o = findObject(spawnId);
         return o && o->felled;
