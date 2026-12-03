@@ -1520,6 +1520,7 @@ private:
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);
     void fleePendingThreats(Object &actor);
+    void issueEscapeMove(Object &actor, std::array<float,2> toward, float distance);
     void requestWorkerHelp(Object &worker,Object &attacker);
     bool advanceHerdMovement(Object &animal, float dt);
     static float objectEdgeDistance(const Object &a,const Object &b);
@@ -1742,6 +1743,7 @@ private:
     const dat::Task *healingTask(const Object &unit) const;
     bool canHeal(const Object &source, const Object &target) const;
     bool issueHealCommand(Object &source, Object &target);
+    void seekHealingPatient(Object &source);
     void updateHealing(Object &source, float dt);
     const dat::Task *conversionTask(const Object &source) const;
     bool conversionEligible(const Object &source,const Object &target,bool ignoreCharge) const;

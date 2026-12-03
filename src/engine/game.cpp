@@ -2486,8 +2486,8 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
         else if (unit->cls == 2)
             object.attackMode = AttackMode::Passive;
     } else {
-        if (unit->type==dat::UT_Creatable && unit->cls==50)
-            // 5b45b0 retains the threshold sampled by the base constructor.
+        if (unit->type==dat::UT_Creatable && (unit->cls==50 || unit->cls==54))
+            // The Jedi and medic constructors retain the first interval sampled by the base controller.
             object.idleAcquisition.threshold=object.idleAcquisition.initializeBase(legacyRandomState_);
         if (unit->type == dat::UT_Building || unit->speed <= 0)
             object.attackMode = AttackMode::StandGround;
@@ -2991,12 +2991,16 @@ void Game::fleePendingThreats(Object &actor) {
         for (size_t axis=0;axis<2;++axis) toward[axis]+=p[axis]-position[axis];
     }
     actor.escapeThreats.clear();
+    issueEscapeMove(actor,toward,2.f*modifiedUnitAttribute(actor,5,actor.unit->speed));
+}
+
+void Game::issueEscapeMove(Object &actor, std::array<float,2> toward, float distance) {
+    const auto position=originalObjectPosition(actor);
     float length=std::sqrt(toward[0]*toward[0]+toward[1]*toward[1]);
     if (length<1.e-7f) {
         for (auto &v:toward) v=float(genieRandomDraw(legacyRandomState_))*(2.f/32767.f)-1.f;
         length=std::sqrt(toward[0]*toward[0]+toward[1]*toward[1]);
     }
-    const float distance=2.f*modifiedUnitAttribute(actor,5,actor.unit->speed);
     const auto clampAxis=[&](float v){return v<0.f ? 0.f : v>=mapSize_ ? float(mapSize_-1) : v;};
     std::array<float,2> goal;
     for (size_t axis=0;axis<2;++axis)
@@ -8155,26 +8159,28 @@ bool Game::issueHealCommand(Object &source, Object &target) {
     return true;
 }
 
-void Game::updateHealing(Object &source, float dt) {
-    const auto *task=healingTask(source);
-    if (!task || !source.active || source.hidden || source.garrisonedInId >= 0) {
-        if (source.healTargetId) setHealTarget(source,0);
-        return;
-    }
-    if (!source.healTargetId && source.state == State::Idle && !source.moveGoalActive &&
-        !source.guardTargetId && !source.followTargetId && !source.patrolActive &&
-        !source.garrisonTargetId && !source.unloadActive && !source.attackTargetId) {
-        // Original medic controller 5b3e40 builds this class list, then 5b4120 checks own before allied patients.
-        static constexpr int classes[]={5,6,7,8,9,10,11,12,13,14,15,16,17,18,32,33,34,35,36,37,38,
-            39,40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,63,64,62,61};
-        if (source.player<=0 || size_t(source.player)>players_.size()) return;
-        const auto &player=players_[size_t(source.player-1)];
-        std::array<uint8_t,17> partitions{};
-        for (size_t id=0;id<partitions.size();++id)
-            partitions[id]=genieDiplomacyPartition(source.player,int(id),id<player.diplomacy.size()?player.diplomacy[id]:3);
-        const float sight=modifiedUnitAttribute(source,1,source.unit->lineOfSight);
-        const auto groups=visibleTargets_.query(size_t(source.player-1),int(mapSize_-source.y),int(source.x),
-            genieTargetQueryRadius(unitSearchRadius(source),sight),classes,partitions);
+void Game::seekHealingPatient(Object &source) {
+    if (source.healTargetId || !source.active || source.hidden || source.garrisonedInId>=0 ||
+        source.state!=State::Idle || source.moveGoalActive || source.guardTargetId || source.followTargetId ||
+        source.patrolActive || source.garrisonTargetId || source.unloadActive || source.attackTargetId) return;
+    // Original medic controller 5b3e40 builds this class list, then 5b4120 checks own before allied patients.
+    static constexpr int classes[]={5,6,7,8,9,10,11,12,13,14,15,16,17,18,32,33,34,35,36,37,38,
+        39,40,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,63,64,62,61};
+    if (source.player<=0 || size_t(source.player)>players_.size()) return;
+    const auto &player=players_[size_t(source.player-1)];
+    std::array<uint8_t,17> partitions{};
+    for (size_t id=0;id<partitions.size();++id)
+        partitions[id]=genieDiplomacyPartition(source.player,int(id),id<player.diplomacy.size()?player.diplomacy[id]:3);
+    const float sight=modifiedUnitAttribute(source,1,source.unit->lineOfSight);
+    const bool scheduled=source.unit->cls==54;
+    if (scheduled) legacyRandomState_=genieRandomDraw(legacyRandomState_);
+    const auto groups=visibleTargets_.query(size_t(source.player-1),int(mapSize_-source.y),int(source.x),
+        genieTargetQueryRadius(unitSearchRadius(source),sight),classes,partitions);
+    const int enemies=int(groups[4].size());
+    const bool computer=scheduled && !player.human;
+    // 5b4478 skips treatment on remainders up to and including the enemy count.
+    if (!computer || !enemies || int(genieRandomDraw(legacyRandomState_))%(2*enemies)>enemies) {
+        if (scheduled) legacyRandomState_=genieRandomDraw(legacyRandomState_);
         const float range=player.human?5.f:sight;
         for (int group : {1,2}) {
             Object *best=nullptr;
@@ -8186,9 +8192,36 @@ void Game::updateHealing(Object &source, float dt) {
                 const double score=double(patient->maxHitPoints)-patient->hitPoints-record.distance;
                 if (!best || score>bestScore) { best=patient;bestScore=float(score); }
             }
-            if (best) { issueHealCommand(source,*best); break; }
+            if (best && issueHealCommand(source,*best)) return;
         }
     }
+    if (!computer) return;
+    // 41bc70 refreshes sight and retains the first enemy at the nearest discrete distance.
+    legacyRandomState_=genieRandomDraw(legacyRandomState_);
+    Object *nearest=nullptr;
+    int bestDistance=256;
+    for (const auto &record:groups[4]) {
+        if (record.distance>=bestDistance) continue;
+        auto *enemy=findObject(record.id);
+        if (!enemy || !enemy->active || enemy->hidden) continue;
+        nearest=enemy;
+        bestDistance=record.distance;
+    }
+    if (!nearest) return;
+    const auto here=originalObjectPosition(source), there=originalObjectPosition(*nearest);
+    const std::array<float,2> toward{there[0]-here[0],there[1]-here[1]};
+    const float distance=std::sqrt(toward[0]*toward[0]+toward[1]*toward[1]);
+    const float separation=modifiedUnitAttribute(source,12,source.unit->maxRange)-distance;
+    if (separation>0.f && distance>0.f) issueEscapeMove(source,toward,separation);
+}
+
+void Game::updateHealing(Object &source, float dt) {
+    const auto *task=healingTask(source);
+    if (!task || !source.active || source.hidden || source.garrisonedInId >= 0) {
+        if (source.healTargetId) setHealTarget(source,0);
+        return;
+    }
+    if (source.unit->cls!=54) seekHealingPatient(source);
     if (!source.healTargetId) return;
     auto *target=findObject(source.healTargetId);
     // 569eab checks the healer's diplomacy once the patient has accepted the order.
@@ -21995,7 +22028,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     } else if (o.attackTargetId && usesStandingVolleySprite(*o.unit)) {
                         scheduledScan=false;
                         o.idleAcquisition.elapsed=0;
+                    } else if (o.unit->cls==54 && (!canScan || o.healTargetId)) {
+                        o.idleAcquisition.elapsed=0;
+                        scheduledScan=false;
                     } else scheduledScan = o.idleAcquisition.advance(delta, canScan && !o.conversionTargetId);
+                    if (*scheduledScan && player>0 && o.unit->cls==54) seekHealingPatient(o);
                     if (*scheduledScan && player>0 && o.unit->cls==50) {
                         // 5b53a0 first queries sight for either owner. Each 419ee0
                         // query restores its first CRT draw as the new seed.

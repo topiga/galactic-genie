@@ -63,7 +63,9 @@ static void healingAssignmentChecks(swgb::Assets &assets) {
         return std::abs(game.objectHitPoints(first)-firstHp-firstExpected)<.02f &&
                std::abs(game.objectHitPoints(second)-secondHp-secondExpected)<.02f;
     };
-    check(game.issueHealForTesting(medic,first) && healingGains(2.f,2.f),
+    check(game.issueHealForTesting(medic,first),"Assign the first medic explicitly");
+    for (int tick=0;tick<45 && !game.objectTaskReferencesForTesting(second);++tick) game.update(.1f,{});
+    check(healingGains(2.f,2.f),
           "An idle medic skips the closer patient already assigned a medic and treats the other casualty");
     check(game.issueHealForTesting(idleMedic,first) && game.issueHealForTesting(idleMedic,first) &&
           healingGains(6.f,0.f),"Two explicitly assigned medics heal 3 HP per second each after a repeated order");
@@ -112,10 +114,47 @@ static void medicPatientPriorityChecks(swgb::Assets &assets) {
         const auto other=game.spawnObjectForTesting(1,307,pair.otherOwner,15.5f+pair.otherDistance,15.5f);
         check(medic && game.damageObjectForTesting(near,pair.nearWound) &&
               game.damageObjectForTesting(other,pair.otherWound),"Wound two idle-medic patients");
-        game.update(.1f,{});
+        const auto threshold=game.idleClockForTesting(medic)[1];
+        check(threshold>=2250 && threshold<3750,"A medic keeps the base controller's initial scan interval");
+        for (unsigned elapsed=100;elapsed<=threshold;elapsed+=100) {
+            game.update(.1f,{});
+            check(!game.objectTaskReferencesForTesting(near) && !game.objectTaskReferencesForTesting(other),
+                  "An idle medic waits for its first scheduled patient scan");
+        }
+        for (int i=0;i<5 && !game.objectTaskReferencesForTesting(near) &&
+             !game.objectTaskReferencesForTesting(other);++i) game.update(.1f,{});
         check(game.objectTaskReferencesForTesting(other)==(pair.chooseOther?1:0) &&
               game.objectTaskReferencesForTesting(near)==(pair.chooseOther?0:1),
               "Idle medics prioritize their owner's units, then missing HP less distance, retaining the first tie");
+    }
+    scene.players[1].civilization=scene.civilizations[1]=2;
+    scene.players[1].human=false;
+    scene.players[1].aiType=2;
+    for (float enemyDistance : {0.f,.75f,3.f}) {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setDiplomacyForTesting(1,2,3);game.setDiplomacyForTesting(2,1,3);
+        const auto medic=game.spawnObjectForTesting(2,941,2,15.5f,15.5f);
+        const auto patient=game.spawnObjectForTesting(2,83,2,14.4f,15.5f);
+        check(game.damageObjectForTesting(patient,20),"Wound the computer medic's patient");
+        const auto enemy=enemyDistance>0.f?game.spawnObjectForTesting(1,939,1,15.5f+enemyDistance,15.5f):0;
+        check(enemyDistance==0.f || enemy,"Place one enemy medic");
+        const auto start=game.objectPosition(medic);
+        bool assigned=false,moved=false;
+        for (int tick=0;tick<55;++tick) {
+            game.update(.1f,{});
+            assigned=assigned || game.objectTaskReferencesForTesting(patient)>0;
+            moved=moved || game.objectPosition(medic)[0]<start[0];
+        }
+        check(assigned==(enemyDistance==0.f),"A lone visible enemy diverts an idle computer medic from treatment");
+        if (enemyDistance>0.f)
+            check(moved==(enemyDistance<1.f),"The computer medic backs away only inside its one-tile maximum range");
+        if (enemyDistance==3.f) {
+            check(game.moveObjectForTesting(enemy,34.f,34.f),"Move the enemy outside sight");
+            const float hp=game.objectHitPoints(patient);
+            for (int tick=0;tick<60 && game.objectHitPoints(patient)==hp;++tick) game.update(.1f,{});
+            check(game.objectHitPoints(patient)>hp,"The computer medic treats the same wounded worker once the enemy leaves");
+        }
     }
 }
 
