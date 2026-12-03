@@ -2951,23 +2951,23 @@ std::pair<const Game::Object *,float> Game::livestockHome(const Object &animal) 
     return {home,objectEdgeDistance(animal,*home)};
 }
 
-void Game::fleeWildlifeThreats(Object &animal) {
+void Game::fleePendingThreats(Object &actor) {
     // ActorAI 41dac0 sums threats in original map coordinates before requesting task 610.
-    const auto position=originalObjectPosition(animal);
+    const auto position=originalObjectPosition(actor);
     std::array<float,2> toward{};
-    for (const auto id:animal.wildlifeThreats) {
+    for (const auto id:actor.escapeThreats) {
         const auto *threat=findObject(id);
         if (!threat || !threat->active) continue;
         const auto p=originalObjectPosition(*threat);
         for (size_t axis=0;axis<2;++axis) toward[axis]+=p[axis]-position[axis];
     }
-    animal.wildlifeThreats.clear();
+    actor.escapeThreats.clear();
     float length=std::sqrt(toward[0]*toward[0]+toward[1]*toward[1]);
     if (length<1.e-7f) {
         for (auto &v:toward) v=float(genieRandomDraw(legacyRandomState_))*(2.f/32767.f)-1.f;
         length=std::sqrt(toward[0]*toward[0]+toward[1]*toward[1]);
     }
-    const float distance=2.f*modifiedUnitAttribute(animal,5,animal.unit->speed);
+    const float distance=2.f*modifiedUnitAttribute(actor,5,actor.unit->speed);
     const auto clampAxis=[&](float v){return v<0.f ? 0.f : v>=mapSize_ ? float(mapSize_-1) : v;};
     std::array<float,2> goal;
     for (size_t axis=0;axis<2;++axis)
@@ -2975,23 +2975,29 @@ void Game::fleeWildlifeThreats(Object &animal) {
     // 41d530 perturbs a rejected point in X, then Y, and dispatches the last candidate.
     for (int attempt=0;attempt<5;++attempt) {
         // 4a1b30 queries registered rectangular obstructions with the mover radius.
-        const float radius=animal.unit->collisionSize[0];
+        const float radius=actor.unit->collisionSize[0];
         const bool occupied=std::any_of(mobileObjectIndices_.begin(),mobileObjectIndices_.end(),[&](uint32_t index) {
             const auto &peer=objects_[index];
-            if (&peer==&animal || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
-                peer.unit->collisionSize[2]<=0 || isAirUnit(animal)!=isAirUnit(peer)) return false;
+            if (&peer==&actor || !peer.active || peer.hidden || peer.garrisonedInId>=0 ||
+                peer.unit->collisionSize[2]<=0 || isAirUnit(actor)!=isAirUnit(peer)) return false;
             const auto center=originalObjectPosition(peer);
             const auto &half=peer.unit->collisionSize;
             return localRectContains(originalSweepBounds(center[0],center[1],{half[0],half[1]},{radius,radius}),goal);
         });
-        if (!occupied && staticPassableAt(animal,goal[1],mapSize_-goal[0])) break;
+        if (!occupied && staticPassableAt(actor,goal[1],mapSize_-goal[0])) break;
         for (auto &axis:goal) {
             const int sign=(genieRandomDraw(legacyRandomState_)&1) ? 1 : -1;
             axis=clampAxis(axis+float(sign*int(genieRandomDraw(legacyRandomState_)&3)));
         }
     }
-    stopUnit(animal);
-    installPointMoveAction(animal,goal[1],mapSize_-goal[0],0.f,1);
+    const Object::ShelteredWork work{actor.gatherTargetId,0,0,actor.dropOffTargetId,
+        actor.x,actor.y,bool(actor.gatherTargetId || actor.dropOffTargetId),actor.manualDropOff};
+    stopUnit(actor);
+    installPointMoveAction(actor,goal[1],mapSize_-goal[0],0.f,1);
+    if (isWorker(actor) && work.valid) {
+        actor.shelteredWork=work;
+        actor.escapingWithWork=true;
+    }
 }
 
 void Game::updateWildlifeWander(Object &animal) {
@@ -7928,6 +7934,8 @@ void Game::clearUnitCommandOrder(
     if (unit.state == State::Heal) unit.state = State::Idle;
     unit.rememberedAttackId=0;
     unit.shelteredWork = {};
+    if (isWorker(unit)) unit.escapeThreats.clear();
+    unit.escapingWithWork = false;
     unit.unloadActive = false;
     unit.unloadRetry = 0;
     unit.patrolActive = false;
@@ -14055,7 +14063,8 @@ bool Game::combatTargetVisible(const Object &source,const Object &target) const 
 void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
     // The large-game idle callback 5b2510 wanders. Only hits start its attack task.
     if (source.player == 0 && source.unit->cls == 60) return;
-    if (!canAttack(source) || source.attackTargetId || source.unloadActive ||
+    // At 419ae0 the worker table dispatches to 5b3dc0, which simply returns 5.
+    if (isWorker(source) || !canAttack(source) || source.attackTargetId || source.unloadActive ||
         source.attackMode == AttackMode::Passive || source.state != State::Idle ||
         source.moveGoalActive || source.pointMovement.present || source.exploration ||
         mobileObjectGridWidth_ <= 0 ||
@@ -14477,13 +14486,26 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         return;
     }
 
-    if (attacker && object.player==0 && object.unit->cls==4 && object.unit->speed>0.f &&
-        !object.tacticalMovement.present && !canAttack(object)) {
-        auto &threats=object.wildlifeThreats;
+    // A worker's message 500 is dispatched to 5b3060, not the troop controller.
+    // 5b344e leaves the response to a computer owner's AI. For a human under
+    // ordinary enemy fire, 5b3658/5b372d saves the current order and flees.
+    const bool workerHit = attacker && object.player>0 && isWorker(object);
+    const bool computerWorker = workerHit && !players_[size_t(object.player-1)].human;
+    const bool enemyHit = workerHit && attacker->player>0 && isEnemy(object,*attacker) &&
+                          attacker->unit->cls!=47;
+    // The verified human cases are idle and resource gathering. Leave active
+    // directed orders to their own controllers, including explicit attacks.
+    const bool workerEscapes = enemyHit && !computerWorker && !object.attackTargetId &&
+        !object.moveGoalActive && !object.garrisonTargetId && !object.constructionTargetId &&
+        !object.repairTargetId && !object.tacticalMovement.present && !object.pointMovement.present &&
+        !object.exploration && (object.state==State::Idle || object.gatherTargetId || object.dropOffTargetId);
+    if (workerEscapes || (attacker && object.player==0 && object.unit->cls==4 &&
+        object.unit->speed>0.f && !object.tacticalMovement.present && !canAttack(object))) {
+        auto &threats=object.escapeThreats;
         if (std::find(threats.begin(),threats.end(),attacker->spawnId)==threats.end())
             threats.push_back(attacker->spawnId);
         wakeObject(object);
-    } else {
+    } else if (!computerWorker && !enemyHit) {
         respondToAttackThreat(object,attacker,false);
     }
 
@@ -21824,11 +21846,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
         }
         if(!o.pendingConversionThreats.empty())drainConversionThreats(o);
-        if(!o.wildlifeThreats.empty()) {
-            fleeWildlifeThreats(o);
+        if(!o.escapeThreats.empty()) {
+            fleePendingThreats(o);
             return false;
         }
-        if (wildlifeStepFinished || (tacticalAtStart && !wildlifeMove && advanceTactical())) return false;
+        if (wildlifeStepFinished) return false;
+        if (tacticalAtStart && !wildlifeMove && advanceTactical()) {
+            if (o.escapingWithWork && !o.tacticalMovement.present) returnWorkerToWork(o);
+            return false;
+        }
         o.pointMovement.retire();
         if (o.resourceDeathState == 2) {
             // Base constructor's zero-HP child enters3 on its first same-owner pass.

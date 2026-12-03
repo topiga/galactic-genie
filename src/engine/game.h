@@ -1122,7 +1122,8 @@ private:
         uint32_t healTargetId = 0; // owned action target; change through setTaskReference
         uint32_t conversionTargetId = 0;
         std::vector<uint32_t> pendingConversionThreats;
-        std::vector<uint32_t> wildlifeThreats;
+        std::vector<uint32_t> escapeThreats;
+        bool escapingWithWork = false;
         float conversionCharge = 100;
         float conversionRange = 0;
         float conversionLastSeenX = 0, conversionLastSeenY = 0;
@@ -1493,7 +1494,7 @@ private:
                                                          float &endX, float &endY) const;
     std::pair<const Object *,float> livestockHome(const Object &animal) const;
     void updateWildlifeWander(Object &animal);
-    void fleeWildlifeThreats(Object &animal);
+    void fleePendingThreats(Object &actor);
     bool advanceHerdMovement(Object &animal, float dt);
     static float objectEdgeDistance(const Object &a,const Object &b);
     std::vector<std::array<float,2>> localObjectMovePath(const Object &worker,

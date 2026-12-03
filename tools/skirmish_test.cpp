@@ -18,6 +18,7 @@ static void check(bool value, const char *message) {
 #include "conversion_gameplay_checks.h"
 #include "conversion_threat_checks.h"
 #include "conversion_retaliation_checks.h"
+#include "worker_hit_checks.h"
 #include "conversion_ownership_gameplay_checks.h"
 #include "power_gameplay_checks.h"
 #include "combat_modifier_checks.h"
@@ -517,6 +518,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     conversionGameplayChecks(assets,renderer);
     conversionThreatChecks(assets);
     conversionRetaliationChecks(assets);
+    workerHitChecks(assets);
     conversionOwnershipGameplayChecks(assets);
     combatModifierChecks(assets);
     unitCostChecks(assets);
