@@ -2077,6 +2077,7 @@ private:
     void retryAttackApproach(Object &source);
     float automaticAcquisitionRadius(const Object &source) const;
     float automaticPursuitLeash(const Object &source) const;
+    void approachLastAttackPoint(Object &source, const std::array<float,2> &goal);
     bool updateShelteredAttackTarget(Object &source, const Object &target, bool visible);
     void updateAttack(Object &source, float dt, std::optional<bool> scheduledScan);
     void updateAttackGround(

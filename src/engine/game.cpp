@@ -15832,6 +15832,11 @@ bool Game::updateShelteredAttackTarget(Object &source, const Object &target, boo
         return true;
     }
 
+    approachLastAttackPoint(source,goal);
+    return true;
+}
+
+void Game::approachLastAttackPoint(Object &source, const std::array<float,2> &goal) {
     source.pointMovement.begin(goal[0], goal[1]);
     const float range = std::max(.01f, modifiedUnitAttribute(source, 12, source.unit->maxRange));
     const float reach = range + source.unit->collisionSize[0];
@@ -15839,7 +15844,7 @@ bool Game::updateShelteredAttackTarget(Object &source, const Object &target, boo
     const float distance = std::hypot(dx, dy);
     if (distance <= reach) {
         source.pointMovement.complete();
-        return true;
+        return;
     }
     // Try the closest point at the child's allowed range. A blocked endpoint
     // uses the ordinary tile search toward the occupied destination.
@@ -15850,7 +15855,6 @@ bool Game::updateShelteredAttackTarget(Object &source, const Object &target, boo
     source.moveAnchorY = endpointOpen ? y : goal[1];
     source.moveGoalActive = issueMove(source, source.moveAnchorX, source.moveAnchorY);
     if (!source.moveGoalActive) source.pointMovement.cancel();
-    return true;
 }
 
 void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledScan) {
@@ -15913,6 +15917,18 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         // Original dead registered target event reselects; missing IDs follow the stop path below.
         acquireAutomaticTarget(source);
         if(!source.attackTargetId && returnToPost)finishAttack(source,true);
+        return;
+    }
+    if (target && concealedFrom(source.player,*target)) {
+        // Action 9 clears both references. Only an explicitly ordered aggressive
+        // human actor with independent movement pursues the saved coordinates.
+        const bool pursue=source.player>0 && players_[size_t(source.player-1)].human &&
+            !source.attackAutomatic && source.attackMode==AttackMode::Aggressive &&
+            source.unit->speed>0 && source.unit->cls!=58 && !source.marchGroupId;
+        const std::array<float,2> lastSeen{source.attackLastSeenX,source.attackLastSeenY};
+        finishAttack(source,source.attackAutomatic && source.attackMode==AttackMode::Defensive);
+        source.volleyFired=0;
+        if (pursue) approachLastAttackPoint(source,lastSeen);
         return;
     }
     const bool rangedTrooper=(source.unit->cls==47 || source.unit->cls==52) &&

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "naval_combat_checks.h"
 
 static void stealthGameplayChecks(swgb::Assets &assets,swgb::SoftRenderer &renderer) {
     swgb::Scenario scene;
@@ -58,4 +59,5 @@ static void stealthGameplayChecks(swgb::Assets &assets,swgb::SoftRenderer &rende
     game.update(.1f,{});
     check(!game.canAttackTargetForTesting(aa,fighter),"Destroying the scout removes coverage on the next world step");
     std::puts("PASS: Mind Trick, scout coverage and attack orders");
+    navalCombatChecks(assets);
 }
