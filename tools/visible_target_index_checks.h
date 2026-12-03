@@ -147,5 +147,23 @@ static void visibleTargetIndexGameplayChecks(swgb::Assets &assets) {
     for(int tick=0;tick<20 && !queryGame.attackTargetForTesting(seeker);++tick)queryGame.update(.1f,{});
     check(queryGame.attackTargetForTesting(seeker)==distant,
           "Native acquisition uses truncated query coordinates and LOS+1 beyond the old circle");
+    troop.lineOfSight = 12;
+    troop.maxRange = 3;
+    for (float distance : {7.875f, 8.f, 8.75f}) {
+        swgb::Game defense(assets);
+        check(defense.initScenario(scenario, &error), error.c_str());
+        defense.setDiplomacyForTesting(1, 2, 3);
+        defense.setDiplomacyForTesting(2, 1, 3);
+        const auto defender = defense.spawnObjectForTesting(1, 307, 1, 24.f, 24.f);
+        defense.setAttackModeForTesting(defender, 1);
+        const auto worker = defense.spawnObjectForTesting(1, 83, 2, 24.f + distance, 24.f);
+        defense.setAttackModeForTesting(worker, 3);
+        for (int tick = 0; tick < 40; ++tick) defense.update(.1f, {});
+        const auto stats = defense.combatStats();
+        check(bool(stats.automaticTargetsAcquired) == (distance <= 8.f),
+              "Defensive trooper admits a worker by its footprint within weapon range plus five");
+        check((defense.objectPosition(defender)[0] > 24.f) == (distance < 8.f),
+              "Defensive trooper pursues only inside the five-tile post limit");
+    }
     std::puts("PASS: native visibility membership and equal-score reacquisition ordering");
 }

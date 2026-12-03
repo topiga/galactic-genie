@@ -14203,13 +14203,15 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         }
         if (!scored && distanceSquared > bestDistanceSquared) continue;
         if (scored) {
-            // 5b6f50 checks idle stand-ground candidates against the post and the target's footprint.
-            if (!hitAttacker && source.attackMode == AttackMode::StandGround) {
+            // 5b6f50 uses the target's footprint relative to an idle trooper's post.
+            const bool defendingPost = source.attackMode == AttackMode::Defensive && !source.patrolActive &&
+                !source.guardTargetId && !source.followTargetId && !source.marchGroupId;
+            if (!hitAttacker && (defendingPost || source.attackMode == AttackMode::StandGround)) {
                 const float distance = float(geniePointFootprintDistance(
                     float(mapSize_) - candidate.y, candidate.x, float(mapSize_) - source.homeY, source.homeX,
                     candidate.unit->collisionSize[1], candidate.unit->collisionSize[0]));
-                if (distance > double(modifiedUnitAttribute(source, 12, source.unit->maxRange)) + .5)
-                    continue;
+                const double range = modifiedUnitAttribute(source, 12, source.unit->maxRange);
+                if (distance > range + (defendingPost ? 5. : .5)) continue;
             }
             if (!currentRow && !explicitRow && (source.player<=0 ||
                 visibleTargets_.slot(size_t(source.player-1),candidate.spawnId)==size_t(-1)))continue;
@@ -15439,8 +15441,13 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const float leash = automaticPursuitLeash(source);
         const float homeDx = target->x - source.homeX;
         const float homeDy = target->y - source.homeY;
-        if (leash <= 0 || (leash < std::numeric_limits<float>::max() &&
-                           homeDx * homeDx + homeDy * homeDy > leash * leash)) {
+        // 402898 compares the target's center to the post only after the firing-range check.
+        const bool defensiveTrooper = source.attackMode == AttackMode::Defensive &&
+                                      genieGenericTroopController(source.unit->cls);
+        const bool outsidePost = defensiveTrooper
+            ? float(std::hypot(double(homeDx), double(homeDy))) >= double(maximumRange) + 5.
+            : leash < std::numeric_limits<float>::max() && homeDx * homeDx + homeDy * homeDy > leash * leash;
+        if (leash <= 0 || outsidePost) {
             finishAttack(source, source.attackMode == AttackMode::Defensive);
             return;
         }
