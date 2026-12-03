@@ -1,7 +1,78 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void workerCombatRoleChecks(swgb::Assets &assets) {
+    constexpr int groups[][11]={{56,83,118,120,122,123,124,156,259,579,592},
+                                 {57,212,214,216,218,220,222,293,354,581,590}};
+    constexpr int scouts[]{550,552,556,554,258,558,927,932};
+    for (int civ=1;civ<=8;++civ) for (const auto &group:groups) for (int worker:group) {
+        const int expected=&group==&groups[0] ? 83 : 293;
+        for (bool campaign:{false,true}) for (int opponent:{83,109,scouts[civ-1]}) {
+            const bool counter=opponent==scouts[civ-1];
+            if (campaign && counter) continue;
+            swgb::Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(1600);
+            scene.playerSlotCount=2;
+            scene.nextUnitId=100;
+            scene.civilizations.fill(civ);
+            for (auto &p:scene.players) {
+                p.civilization=civ;
+                p.active=p.human=true;
+            }
+            scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+            swgb::ScenarioUnit actor;
+            actor.player=1;actor.state=2;actor.spawnId=1;actor.unitId=worker;actor.x=20;actor.y=20;
+            scene.units={actor};
+            if (campaign) {
+                swgb::ScenarioEffect order;
+                order.type=12;order.fields.assign(23,-1);order.fields[4]=1;order.fields[5]=100;
+                order.selectedUnitIds={1};
+                swgb::ScenarioTrigger trigger;
+                trigger.enabled=true;trigger.effects={order};
+                scene.triggers={trigger};
+            }
+            swgb::Game game(assets);
+            std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto target=game.spawnObjectForTesting(civ,opponent,2,counter ? 20.7f : 23.f,20.f);
+            game.setAttackModeForTesting(target,3);
+            const auto &combat=assets.dat().civs[civ].units[expected];
+            if (counter) {
+                check(game.issueAttackForTesting(target,1),"The enemy scout attacks the worker");
+                for (int tick=0;tick<150 && !game.attackTargetForTesting(1);++tick) game.update(.075f,{});
+                check(game.stopUnitForTesting(target),"Stop the scout after its first hit");
+            } else if (campaign) {
+                game.update(.075f,{});
+            } else {
+                game.setClassicHud(true);game.setKeyboardMouseControls(true);
+                check(game.selectObjectForTesting(1) && game.lookAtObject(target),"Select the imported worker and locate its opponent");
+                swgb::InputState click;
+                check(game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),"Locate the ordinary attack target");
+                click.commandPressed=true;
+                int voice=-1;
+                game.setUnitSoundPlayer([&](int sound,int) { voice=sound; });
+                game.update(.075f,click);
+                game.setUnitSoundPlayer({});
+                check(voice==combat.attackSound,"The combat role supplies the attack acknowledgement");
+            }
+            check(game.attackTargetForTesting(1)==target && game.activeJobForTesting(1)==expected,
+                  "The worker takes its own task group's original combat role and holds the enemy reference");
+            const float hp=game.objectHitPoints(target);
+            bool usedCombatGraphic=false;
+            for (int tick=0;tick<160 && game.objectHitPoints(target)==hp;++tick) {
+                game.update(.075f,{});
+                usedCombatGraphic|=game.objectGraphicForTesting(1)==combat.attackGraphic;
+            }
+            check(usedCombatGraphic && game.objectHitPoints(target)<hp,
+                  "The worker uses the combat role's attack graphic and lands a normal hit");
+        }
+    }
+    std::puts("PASS: stock civilian combat roles for ordinary and campaign attacks and scout counters across eight civilizations");
+}
+
 static void scenarioTaskChecks(swgb::Assets &assets) {
+    workerCombatRoleChecks(assets);
     constexpr int troops[]{448,452,460,454,315,462,1556,1560};
     struct Site { int id, owner, roleA, roleB; };
     constexpr Site sites[]{

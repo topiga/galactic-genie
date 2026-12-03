@@ -5864,13 +5864,16 @@ bool Game::isEnemy(const Object &source, const Object &target,bool includeNeutra
 }
 
 bool Game::canAttack(const Object &object) const {
-    if (!object.active || object.unit->type < dat::UT_Combatant || object.unit->attacks.empty() || healingTask(object))
+    if (!object.active || object.unit->type < dat::UT_Combatant || healingTask(object))
         return false;
+    const auto *role=isWorker(object) ? workerTaskUnit(object,7) : nullptr;
+    const auto &unit=role ? *role : *object.unit;
+    if (unit.attacks.empty()) return false;
     // 0x55be20 runs the attack action even when its reserved primary slot is empty.
-    if (usesBuildingVolley(*object.unit) && !object.underConstruction)
-        return object.unit->projectileUnitId >= 0 ||
-               findUnit(civilizationForPlayer(object.player),object.unit->secondaryProjectileUnit);
-    return object.unit->attackGraphic >= 0;
+    if (usesBuildingVolley(unit) && !object.underConstruction)
+        return unit.projectileUnitId >= 0 ||
+               findUnit(civilizationForPlayer(object.player),unit.secondaryProjectileUnit);
+    return unit.attackGraphic >= 0;
 }
 
 // Attack-task target filter from battlegrounds_x1.exe 0x41c530. SWGB uses
@@ -14160,6 +14163,23 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     if (!isEnemy(source, target,!automatic) ||
         !canAttackTarget(source, target))
         return;
+    if (isWorker(source)) {
+        const auto *role=effectiveUnitForPlayer(source.player,workerTaskUnit(source,7));
+        const auto *current=source.jobUnit ? source.jobUnit : source.unit;
+        if (role && (role->id!=current->id || role->id!=source.unit->id)) {
+            // 4092b0 picks the group's attack task, and 5503b0 transfers the worker's health ratio.
+            const bool captured=bool(source.privatePrototype);
+            const double healthRatio=double(source.hitPoints)/source.maxHitPoints;
+            if (!prepareConvertedWorkerRole(source,role)) return;
+            source.unit=role;
+            source.jobUnit=nullptr;
+            if (!captured) {
+                source.maxHitPoints=modifiedUnitAttribute(source,0,role->hitPoints);
+                source.hitPoints=float((healthRatio+1.e-7f)*source.maxHitPoints);
+            }
+            resetObjectGraphicAnimation(source,role->standingGraphic[0]);
+        }
+    }
     source.rememberedAttackId=0;
     if(source.guardTargetId && source.tacticalMovement.targetId==source.guardTargetId) {
         setTaskReference(source.tacticalMovement.targetId,0);
