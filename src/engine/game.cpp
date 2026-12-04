@@ -19987,11 +19987,11 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
     const int group = triggerField(condition.fields, 13);
     const int type = triggerField(condition.fields, 14);
 
-    auto countMatching = [&](bool requireArea) {
+    auto countMatching = [&](bool requireArea, bool foundations = false) {
         int count = 0;
         for (const Object &object : objects_) {
-            // 4AF980 compares live actor state 2 for the ownership and area counts.
-            if (object.underConstruction || !object.active || !object.triggerAddressable) continue;
+            // 4AF980 counts state 0 foundations or state 2 completed actors.
+            if (!object.active || !object.triggerAddressable || object.underConstruction != foundations) continue;
             if (player >= 0 && object.player != player) continue;
             // Prototype, class, and DAT combat level are alternative selectors in that order.
             if (unitId >= 0) {
@@ -20082,6 +20082,12 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
     }
     case 19:
         return difficulty_ == amount;
+    case 20: // Own Fewer Foundations, 5F1FE6.
+        if (player < 0 || uint32_t(player) > worldPlayerCount_) {
+            runtime.state = TriggerRuntime::Inactive;
+            return false;
+        }
+        return countMatching(false, true) <= amount;
     case 21: {
         int selected = 0;
         for (const Object &object : objects_)

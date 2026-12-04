@@ -32,10 +32,11 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         swgb::ScenarioUnit worker;
         worker.spawnId=11;worker.unitId=83;worker.player=1;worker.state=2;worker.x=19;worker.y=18;
         construction.units={worker};
-        for (int type : {3,4,5}) {
+        constexpr std::array<std::array<int,2>,5> trials{{{3,1},{4,0},{5,1},{20,0},{20,1}}};
+        for (const auto &[type,amount] : trials) {
             swgb::ScenarioCondition condition;
             condition.type=type;condition.fields.assign(16,-1);
-            condition.fields[0]=type==4 ? 0 : 1;
+            condition.fields[0]=amount;
             condition.fields[4]=70;condition.fields[5]=1;
             condition.fields[9]=condition.fields[10]=0;
             condition.fields[11]=condition.fields[12]=39;
@@ -49,9 +50,12 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         game.update(1.05f,{});
         check(game.triggerFired(1) && !game.triggerFired(0) && !game.triggerFired(2),
               "Ownership and area thresholds exclude a Shelter foundation");
+        check(!game.triggerFired(3) && game.triggerFired(4),
+              "A pending Shelter matches the one-foundation maximum");
         for (int tick=0;tick<800 && !game.triggerFired(2);++tick)game.update(.075f,{});
         check(game.underConstructionObjectCount()==0 && game.triggerFired(0) && game.triggerFired(2),
               "Ownership and area thresholds count the finished Shelter");
+        check(game.triggerFired(3),"The zero-foundation maximum advances after construction completes");
     }
     {
         swgb::Scenario selectors;
