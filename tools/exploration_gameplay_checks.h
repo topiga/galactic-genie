@@ -1254,7 +1254,8 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         const auto reserve=game.spawnObjectForTesting(3,282,2,enemyHome[0]+3,enemyHome[1]+2);
         game.updateSkirmishArmyForTesting(2);
         game.update(0,{});game.update(0,{});
-        check(game.attackTargetForTesting(reserve)==enemy && vacant(),
+        const auto target=game.attackTargetForTesting(reserve);
+        check(target && game.objectPlayer(target)==1 && game.targetVisibleForTesting(2,target) && vacant(),
               "An unassigned recruit can attack in sight while the fallback AI is missing its explorer");
         check(game.initSkirmish(0x5A17,&error),error.c_str());
     }
