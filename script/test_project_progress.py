@@ -84,6 +84,24 @@ class ProgressTest(unittest.TestCase):
             self.assertIn('matched through the Windows finish', html)
             self.assertIn('100.0% of the Windows match clock', html)
 
+    def test_paired_outcomes_accept_an_early_win_and_reject_truncated_runs(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            two = root/'windows-reference/full-seed2-474-a-2026-12-01'
+            four = root/'windows-reference/full-seed4-607-a-2026-12-02'
+            for folder in (two, four):
+                folder.mkdir(parents=True)
+            original = 'Original steps 52068 native steps 52068 compared 52068 native end 3910134\n'
+            finish = 'FINISH original [(3910134, 2, 1)] native []\n'
+            (two/'comparison-123abcd.txt').write_text(original + finish)
+            (two/'comparison-234abcd.txt').write_text(original.replace('native end 3910134', 'native end 3000') + finish)
+            (four/'comparison-345abcd.txt').write_text("original finish ['WIN', '3743103', '2', '1'] native "
+                "['RESULT', '3275071', '0', 'P2=0', 'P3=1', 'pop=11/55'] steps 49843 43609\n")
+            page = refresh(root).read_text()
+            for expected in ('No winner by Windows finish', '54:35.071', '7:48.032 earlier', '123abcd', '345abcd'):
+                self.assertIn(expected, page)
+            self.assertNotIn('234abcd', page)
+
     def test_partial_run_keeps_earlier_evidence_for_unreached_checks(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
