@@ -100,7 +100,7 @@ bool Game::issueConversionCommand(Object &source,Object &target) {
     const bool building=target.unit->cls==18 || target.unit->cls==9 || target.unit->cls==10;
     source.conversionRange=building && !(playerAttribute(source.player,28)>0)
         ? .5f:playerAttribute(source.player,5);
-    source.conversionPhase=Object::ConversionPhase::Approach;
+    source.conversionPhase=Object::ConversionPhase::BeginApproach;
     return true;
 }
 
@@ -125,6 +125,12 @@ void Game::updateConversion(Object &source,float dt) {
         stopUnit(source);source.moveGoalActive=issueMove(source,x,y);return;
     }
     using Phase=Object::ConversionPhase;
+    if (source.conversionPhase==Phase::BeginApproach) {
+        // 5687bb first visits the new move action. Even within reach, it reports
+        // completion on its next visit, before the converter turns and pulses.
+        source.conversionPhase=Phase::Approach;
+        if (inRange) return;
+    }
     if (source.conversionPhase==Phase::Approach) {
         if (!inRange) {
             approach(source,*target,range);
@@ -176,7 +182,7 @@ void Game::updateConversion(Object &source,float dt) {
         addResource(source.player,41,1);addResource(source.player,170,value);
         source.conversionCharge=0;stopUnit(source);
     } else {
-        source.conversionPhase=Phase::Approach;source.state=State::Idle;
+        source.conversionPhase=Phase::BeginApproach;source.state=State::Idle;
     }
 }
 } // namespace swgb

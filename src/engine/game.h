@@ -1232,7 +1232,7 @@ private:
         float conversionLastSeenX = 0, conversionLastSeenY = 0;
         GenieConversionClock conversionClock;
         GenieOrientation orientation;
-        enum class ConversionPhase : uint8_t { None, Approach, Orient, Pulse };
+        enum class ConversionPhase : uint8_t { None, Approach, Orient, Pulse, BeginApproach };
         ConversionPhase conversionPhase = ConversionPhase::None;
         uint32_t guardTargetId = 0;
         uint32_t followTargetId = 0;

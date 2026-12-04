@@ -16,6 +16,32 @@
             return u.exists && u.civilization==civ && u.name2=="UNIT-JEDI4";
         });
         check(master!=units.end(),"Faction has a master Force user");
+        for (int interrupt : {3,4,34}) {
+            swgb::Game match(assets);
+            std::string reason;
+            check(match.initScenario(duel,&reason),reason.c_str());
+            const auto knight=match.spawnObjectForTesting(civ,master->id,1,20,20);
+            const auto worker=match.spawnObjectForTesting(1,83,2,20,13);
+            match.spawnObjectForTesting(civ,83,1,23,13);
+            match.setAttackModeForTesting(knight,3);
+            match.setAttackModeForTesting(worker,3);
+            match.update(0,{});
+            check(match.issueConversionForTesting(knight,worker),"Start conversion of the enemy worker");
+            check(match.issuePointMoveForTesting(worker,21.5f,13.5f),"Move the worker during conversion");
+            std::vector<int> reveals;
+            for (int visit=1;visit<=interrupt;++visit) {
+                if (visit==interrupt)
+                    check(match.issuePointMoveForTesting(knight,21.5f,21.5f),"Interrupt the converter with a point order");
+                const auto before=match.objectCountForTesting(2,112);
+                match.update(.075f,{});
+                if (match.objectCountForTesting(2,112)>before) reveals.push_back(visit);
+            }
+            std::vector<int> expected;
+            for (int pulse : {3,33}) if (pulse<interrupt) expected.push_back(pulse);
+            check(reveals==expected && match.objectPlayer(worker)==2 &&
+                  !match.conversionTargetForTesting(knight) && match.conversionChargeForTesting(knight)==100,
+                  "A point order interrupts the moving-target conversion before its next reveal and preserves Force");
+        }
         for (const bool diagonal : {false,true}) {
             swgb::Game match(assets);std::string reason;
             check(match.initScenario(duel,&reason),reason.c_str());
