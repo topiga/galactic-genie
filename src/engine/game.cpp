@@ -24009,7 +24009,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (aiConversionSourceVirtual34(o.unit->id,o.unit->copyId)) recover(playerAttribute(o.player,49));
         else if (o.unit->trait & 0x20) recover(playerAttribute(o.player,96));
     };
-    const auto updateObject = [&](size_t index) {
+    const auto updateObject = [&](size_t index,bool &secondaryAfterMessages) {
         Object &o = objects_[index];
         if (o.player!=player) return false;
         if (o.pendingSleep) {
@@ -24309,8 +24309,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
-                const bool footAttack=player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0 && o.attackTargetId;
-                if (secondary && !footAttack && o.volleyExit==Object::VolleyExit::None && !scansDuringAttack(o))
+                const bool footActor=player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0;
+                const bool footAttack=footActor && o.attackTargetId;
+                // 4217cc follows the warning or hit even when task 600 is inactive.
+                secondaryAfterMessages=footActor && !footAttack && secondary &&
+                    o.volleyExit==Object::VolleyExit::None && !o.pendingActorAttackEvents.empty();
+                if (secondary && !footAttack && !secondaryAfterMessages &&
+                    o.volleyExit==Object::VolleyExit::None && !scansDuringAttack(o))
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
                     o.idleAcquisition.advance(delta, actorIdle)) {
@@ -24829,7 +24834,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const Object &actor=objects_[index];
         const bool creatableTurn=actor.player==player && !actor.pendingSleep && !actor.buildingFrozen &&
             (actor.unit->type==dat::UT_Creatable || actor.unit->type==dat::UT_Building);
-        const bool finalize = updateObject(index);
+        bool secondaryAfterMessages=false;
+        const bool finalize = updateObject(index,secondaryAfterMessages);
         if (returnHolocron) {
             finishHolocronReturn(index);
             returnHolocron=false;
@@ -24855,7 +24861,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (scansDuringAttack(o)) scanDuringAttack(o);
                 // 4217cc still advances the secondary timer during attack and retreat.
                 else if (player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0 &&
-                         (o.attackTargetId || o.trooperRetreatTarget))
+                         (secondaryAfterMessages || o.attackTargetId || o.trooperRetreatTarget))
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
                 // 419ae6 polls sight after processing messages, even without MainAI.
                 if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&

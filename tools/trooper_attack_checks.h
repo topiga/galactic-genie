@@ -357,6 +357,60 @@ static void activeTrooperSecondaryCheck(swgb::Assets &assets) {
     check(game.idleRandomFieldsForTesting(shooter)[0]==due*75,
           "A computer foot trooper checks its secondary timer during its firing cycle");
 }
+static void idleFootTimerOrderCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(4);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==1;
+        slot.civilization=4;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto target=game.spawnObjectForTesting(4,454,1,20.5f,18.0f);
+    game.setAttackModeForTesting(target,3);
+    const auto initial=game.idleRandomFieldsForTesting(target);
+    unsigned visit=0;
+    while (visit<30 && game.idleRandomFieldsForTesting(target)==initial) {
+        game.update(.075f,{});
+        ++visit;
+    }
+    const auto clock=game.idleRandomFieldsForTesting(target);
+    check(clock[0]==visit*75,"The idle trooper initializes the next secondary timer");
+    unsigned due=(clock[0]+clock[1]+74)/75;
+    while (due%3!=2) ++due;
+    const auto source=game.spawnObjectForTesting(4,454,2,20.5f,21.0f);
+    game.setAttackModeForTesting(source,3);
+    while (visit+3<due) { game.update(.075f,{}); ++visit; }
+    check(game.issueGroupAttackForTesting({source},target),"The Naboo trooper launches at an idle opponent");
+    const auto initialHp=game.objectHitPoints(target);
+    while (visit+1<due) { game.update(.075f,{}); ++visit; }
+    check(game.projectilesLaunchedForTesting()==1 && game.objectHitPoints(target)==initialHp,
+          "The projectile warning precedes contact on the owner's due visit");
+    uint32_t expected=1;
+    game.seedLegacyRandomForTesting(expected);
+    expected=swgb::genieRandomDraw(expected); // Forward the warning.
+    expected=swgb::genieRandomDraw(expected); // Notify the owner about the attacker.
+    expected=swgb::genieRandomDraw(expected); // Rank the warning sender.
+    swgb::genieRandomDraw(expected); // Renew the secondary timer after the messages.
+    expected=swgb::genieRandomDraw(expected); // Player 1 owner wrapper.
+    expected=swgb::genieRandomDraw(expected); // Player 2 owner wrapper.
+    expected=swgb::genieRandomDraw(expected); // Wrap the auxiliary pass.
+    expected=swgb::genieRandomDraw(expected); // Store the world checkpoint.
+    game.update(.075f,{});
+    const auto afterClock=game.idleRandomFieldsForTesting(target);
+    check(afterClock[0]==due*75 && !game.attackTargetForTesting(target) && game.objectHitPoints(target)==initialHp,
+          "The passive trooper processes the warning and updates its due timer before contact");
+    check(game.worldCheckpointForTesting()==expected,
+          "The original queued warning consumes its draws before the idle secondary timer");
+}
 static void activeMobileTargetScanCheck(swgb::Assets &assets,bool human,int otherTargets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
