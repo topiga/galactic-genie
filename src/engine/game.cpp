@@ -11002,9 +11002,10 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.moveGoalActive = false;
         worker.huntTimer = 0.f;
         const auto [home,gap] = livestockHome(*resource);
-        // A newly admitted move child can already be in herd range. The parent
-        // consumes that completion on the following update before issuing the attack.
-        if (worker.resourcePreparationState==0 && worker.gatherOrderIssuedAt==gameTime_) {
+        // A child created outside physical contact first reports entering the herd's work range.
+        // At contact, construction can already have completed it when the order was issued.
+        if (worker.resourcePreparationState==0 &&
+            (worker.gatherOrderIssuedAt==gameTime_ || objectEdgeDistance(worker,*resource)>.01f)) {
             worker.resourcePreparationState=4;
             setGatherChildTarget(worker,resource->spawnId);
             return;

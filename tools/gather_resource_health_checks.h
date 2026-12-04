@@ -414,9 +414,14 @@ static void shelteredLivestockHuntChecks(swgb::Assets &assets) {
         const auto scout=game.spawnObjectForTesting(civilization,550,2,12.5f,15.5f);
         game.setAttackModeForTesting(scout,3);
         check(game.issueGatherForTesting(hunter,animal),"Order the hunter to slaughter its animal");
-        for (int tick=1;tick<=24;++tick) {
+        const auto start=game.objectPosition(hunter);
+        for (int tick=1;tick<=27;++tick) {
             if (tick==3) check(game.damageObjectForTesting(animal,100.f,scout),"The enemy scout spoils the animal");
             game.update(.075f,{});
+            if (tick==26) check(game.objectPosition(hunter)==start,
+                "The replacement move and attack children finish admission before the hunter steps");
+            if (tick==27) check(game.objectPosition(hunter)!=start,
+                "The hunter starts pursuing its replacement on the next visit");
             if (tick>=3 && tick<=22) {
                 check(game.objectResourceAmount(animal)==0.f && game.aiGatherTargetForTesting(hunter)!=other,
                       "The worker finishes the interrupted strike and checks the empty carcass while it remains visible");
@@ -1512,6 +1517,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(hunter && prey && game.issueGatherForTesting(hunter,prey),"Approach a Bantha that shifts during the chase");
         game.update(.075f,{});
         game.update(.075f,{});
+        game.update(.075f,{}); // The melee pursuit has installed its walking route.
         check(game.moveObjectForTesting(prey,16.1f,16.1f),"Move the Bantha across the saved approach");
         for (int step=0;step<6;++step) game.update(.075f,{});
         check(game.objectGraphicForTesting(hunter)==7035 && std::abs(game.objectPosition(hunter)[1]-16.7f)<.0001f,
@@ -1527,6 +1533,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.issueGatherForTesting(hunter,prey),"Start the melee approach to an owned Bantha");
         game.update(.075f,{});
         game.update(.075f,{});
+        game.update(.075f,{}); // The melee pursuit has installed its walking route.
         check(game.restoreMovementRouteForTesting(hunter,16.f,16.f,{{16.f,16.55f}},prey,0.f) &&
               game.moveObjectForTesting(prey,16.f,15.78f),"The Bantha moves away from the child’s stored endpoint");
         for (int tick=0;tick<20;++tick) game.update(.075f,{});
@@ -1720,7 +1727,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto hunter=game.spawnObjectForTesting(1,83,1,9.807043f,32.f-10.640433f);
         check(stillPrey && hunter && game.issueGatherForTesting(hunter,stillPrey),
               "Order a hunter toward a stationary Bantha from the west");
-        for (int tick=0;tick<10;++tick) game.update(.075f,{});
+        for (int tick=0;tick<11;++tick) game.update(.075f,{});
         const auto contact=game.objectPosition(hunter);
         check(std::abs(contact[0]-9.87526f)<.0001f && std::abs(32.f-contact[1]-11.11556f)<.0001f,
               "The hunter crosses the last partial tile before stopping at the animal's footprint");
