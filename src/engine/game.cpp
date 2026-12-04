@@ -11124,6 +11124,9 @@ void Game::updateGathering(Object &worker, float dt) {
         job.player = worker.player;
         job.unit = &role.unit;
         job.privateJobPrototype = worker.privateJobPrototype;
+        job.x=worker.x;
+        job.y=worker.y;
+        job.heightAboveGround=worker.heightAboveGround;
         const auto config=attackAnimationConfig(job,job.unit->attackGraphic);
         if (supportsGenieWorkAttack(config)) {
             if (!resource->felled) {

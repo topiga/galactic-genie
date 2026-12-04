@@ -2,7 +2,43 @@
 #pragma once
 #include "../src/engine/local_obstacle_path.h"
 
+static void fellingTerrainGradeChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    struct Case { int workerCorner; float damage; };
+    for (const auto &test : {Case{7,25.f},Case{6,18.75f},Case{8,31.25f}}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(40*40);
+        scene.nextUnitId=1;
+        scene.enabledPlayerCount=scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        scene.civilizations.fill(1);
+        for (auto &tile:scene.map.tiles) tile.elevation=7;
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        // The worker is next to a tree on a raised course. The map origin is below both.
+        check(game.setCornerElevationForTesting(0,0,0) &&
+              game.setCornerElevationForTesting(17,16,test.workerCorner) &&
+              game.setCornerElevationForTesting(17,17,test.workerCorner),
+              "Set the independent map corner and the worker's slope");
+        const auto worker=game.spawnObjectForTesting(1,83,1,16.2592f,16.5f);
+        const auto tree=game.spawnObjectForTesting(0,217,0,15.5f,16.5f);
+        const float workerZ=game.elevationForTesting(16.2592f,16.5f);
+        check((workerZ<7.f)==(test.workerCorner<7) && (workerZ>7.f)==(test.workerCorner>7),
+              "The gatherer is level with, below or above the tree as authored");
+        check(game.objectHitPoints(tree)==100.f && game.issueGatherForTesting(worker,tree),
+              "Give the worker a real felling order");
+        for (int tick=0;tick<30 && game.objectHitPoints(tree)==100.f;++tick) game.update(.075f,{});
+        check(game.objectHitPoints(tree)==100.f-test.damage,
+              "Felling damage uses the gatherer's elevation instead of the map origin");
+    }
+    std::puts("PASS: original level-ground, uphill and downhill felling damage");
+}
+
 static void fellingAnimationChecks(swgb::Assets &assets) {
+    fellingTerrainGradeChecks(assets);
     swgb::Game game(assets);std::string error;
     swgb::Scenario scene;
     scene.map.width=scene.map.height=96;
