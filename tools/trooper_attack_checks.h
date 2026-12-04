@@ -271,6 +271,24 @@ static void trooperTargetTrackingChecks(swgb::Assets &assets) {
         game.update(.3f,{});
         check(game.objectPosition(pursuer)==stopped,
               "The automatic pursuit stops without a coordinate move");
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto shooter=game.spawnObjectForTesting(1,307,1,20.f,20.f);
+        const auto victim=game.spawnObjectForTesting(1,550,2,23.f,20.f);
+        game.spawnObjectForTesting(1,109,2,35.f,35.f);
+        game.setAttackModeForTesting(victim,3);
+        check(game.issueAttackForTesting(shooter,victim,true),"Start the automatic attack on the nearby scout");
+        for (int tick=0;tick<10 && !game.attackShotPendingForTesting(shooter);++tick)
+            game.update(.075f,{});
+        check(game.attackShotPendingForTesting(shooter),"The trooper enters weapon windup");
+        check(game.damageObjectForTesting(victim,100000),"The targeted scout dies");
+        const auto firingPosition=game.objectPosition(shooter);
+        game.update(.075f,{});
+        check(!game.attackTargetForTesting(shooter) && !game.objectTaskReferencesForTesting(victim) &&
+              game.pointMovementStatusForTesting(shooter)<0,
+              "The automatic attack releases the dead scout without installing a coordinate child");
+        for (int tick=0;tick<8;++tick) game.update(.075f,{});
+        check(game.objectPosition(shooter)==firingPosition,
+              "An automatic attacker stays at its firing position when its target dies");
     }
     std::puts("PASS: original automatic trooper pursuit tracks the moving target and lands on intermediate turns");
 }

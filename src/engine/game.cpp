@@ -16414,6 +16414,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         (useAirPointChild || target->unit->type!=dat::UT_Building) &&
         !(target->unit->cls==31 && source.unit->cls==36)) {
         if (finishPredatorAttackOnCasualty(source)) return;
+        const bool automaticFootAttack=source.attackAutomatic && usesAutomaticFootTrooperPursuit(*source.unit,*target->unit);
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         const auto previousState=source.state;
         const auto previousAirStep=source.airAttackStep;
@@ -16441,7 +16442,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 } else if (returnToPost) {
                     finishAttack(source,true);
                 }
-            } else if (independent && source.attackOrderPoint) {
+            } else if (independent && source.attackOrderPoint && !automaticFootAttack) {
                 // 41943b resumes an ordinary attack at its stored order point if no replacement is found.
                 approachLastAttackPoint(source,*source.attackOrderPoint);
             } else if (returnToPost) {
