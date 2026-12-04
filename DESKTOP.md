@@ -32,6 +32,7 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Arrows / wheel | Pan / zoom |
 | Minimap left / right click | Move camera / issue order |
 | Ctrl+0–9 / 0–9 | Store / recall an owned-unit or building group |
+| Period / Comma | Find the next idle civilian or military unit and center the map. The flashing worker button below the minimap also cycles civilians. Garrisoned units select their host. |
 | Space | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
 | F8 | Mute/unmute effects and music (some Mac keyboards require Fn) |
 | F10 | Game menu (Cancel resumes; Options; confirmed quit/restart) |

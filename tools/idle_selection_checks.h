@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+static void idleSelectionChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(40*40);
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &p=scene.players[i];
+        p.active=p.human=true;
+        p.civilization=1;
+    }
+    auto add=[&](int id,int prototype,int owner,int x,int y,int host=-1) {
+        swgb::ScenarioUnit u;
+        u.spawnId=id; u.unitId=prototype; u.player=owner; u.state=2;
+        u.x=x+.5f; u.y=y+.5f; u.garrisonedInId=host;
+        scene.units.push_back(u);
+    };
+    add(8,109,1,25,25);
+    add(2,83,1,14,12);
+    add(3,83,1,25,25,8);
+    add(4,83,1,25,25,8);
+    add(5,83,1,13,16);
+    add(6,286,1,14,14);
+    add(7,286,1,16,14);
+    add(9,83,2,18,19);
+    scene.nextUnitId=100;
+
+    swgb::Game game(assets);
+    game.setClassicHud(true);
+    game.setKeyboardMouseControls(true);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    check(game.garrisonedCount(8)==2,"Idle cycle starts with two sheltered workers");
+    swgb::InputState keys;
+    keys.screenW=800; keys.screenH=600;
+    keys.nextIdleWorker=true;
+    const auto clock=game.matchTime();
+    auto expect=[&](const swgb::InputState &in,int id) {
+        game.updatePaused(.075f,in);
+        check(game.selectedObjectIds()==std::vector<uint32_t>{uint32_t(id)},"Cycle selects the next owner slot or garrison host");
+        const auto camera=game.cameraForTesting(),pos=game.objectPosition(id);
+        game.lookAt(pos[0],pos[1]);
+        check(game.cameraForTesting()==camera,"Idle selection centers on its selected subject");
+    };
+    game.clearSelectionForTesting();
+    expect(keys,2);
+    swgb::InputState hud=keys; hud.nextIdleWorker=false;
+    hud.pointerX=471; hud.pointerY=567; hud.selectPressed=true;
+    expect(hud,8);
+    expect(keys,5); expect(keys,2); expect(keys,8); expect(keys,5);
+    keys.nextIdleWorker=false; keys.nextIdleMilitary=true;
+    expect(keys,6); expect(keys,7); expect(keys,6);
+    check(game.matchTime()==clock,"Idle selection preserves a paused simulation");
+    check(game.issuePointMoveForTesting(6,19,19) && game.issuePointMoveForTesting(7,22,18),"Both troops receive active move orders");
+    std::vector<int> sounds;
+    game.setInterfaceSoundPlayer([&](int id){sounds.push_back(id);});
+    expect(keys,6);
+    check(sounds==std::vector<int>{50303},"No idle military plays the original refusal and keeps selection");
+}

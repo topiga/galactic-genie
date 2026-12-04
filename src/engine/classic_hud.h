@@ -186,6 +186,55 @@ std::vector<Game::Object *> Game::classicGarrisonMembers() {
     return members;
 }
 
+bool Game::idleSelectionCandidate(const Object &o,bool military) {
+    if (!o.active || !o.unit || o.underConstruction || o.resourceDeathState ||
+        !populationClass(o.unit->cls,military)) return false;
+    // 4099b0 tests the controller's current task, including standing work and pursuit.
+    return o.state==State::Idle && !o.moveGoalActive && !o.pointMovement.present &&
+           !o.tacticalMovement.present && !o.exploration && !o.trade && !o.patrolActive &&
+           !o.guardTargetId && !o.followTargetId && !o.hasEconomicGatherTask() &&
+           !o.constructionTargetId && !o.repairTargetId && !o.healTargetId && !o.conversionTargetId &&
+           !o.holocronTargetId && !o.garrisonTargetId && !o.attackTargetId && !o.attackGroundActive;
+}
+
+void Game::selectNextIdle(bool military) {
+    auto &cycle=idleCycles_[military?1:0];
+    const auto &list=ownerUpdateLists_[size_t(localPlayer_)];
+    uint32_t previous=cycle.last;
+    if (!selectionOrder_.empty()) {
+        const auto *selected=findObject(selectionOrder_.front());
+        if (selected && selected->unit && populationClass(selected->unit->cls,military)) previous=selected->spawnId;
+    }
+    const auto *last=findObject(previous);
+    size_t slot=last && last->updateOwner==localPlayer_ && last->updateList==0 ? last->updateSlot : 0;
+    for (size_t i=0;i<list.size();++i) {
+        if (++slot>=list.size()) {slot=0;cycle.visitedHosts.clear();}
+        const size_t index=list[slot];
+        if (index&projectileEntry) continue;
+        auto &actor=objects_[index];
+        if (!idleSelectionCandidate(actor,military)) continue;
+        Object *subject=&actor;
+        if (actor.garrisonedInId>=0) {
+            subject=findObject(uint32_t(actor.garrisonedInId));
+            if (!subject || !isInspectable(*subject) || std::find(cycle.visitedHosts.begin(),cycle.visitedHosts.end(),
+                    subject->spawnId)!=cycle.visitedHosts.end()) continue;
+            if (cycle.visitedHosts.size()==250) cycle.visitedHosts.pop_front();
+            cycle.visitedHosts.push_back(subject->spawnId);
+        } else if (!isInspectable(actor)) continue;
+        cycle.last=actor.spawnId;
+        clearSelection();
+        placementUnit_=nullptr;placementBuilderId_=0;wallDragActive_=false;
+        gatherPointBuildingId_=0;garrisonCursorActive_=repairCursorActive_=false;
+        selectObject(*subject);
+        lookAt(subject->x,subject->y);
+        if(playUnitSound_ && subject->unit->selectionSound>=0)
+            playUnitSound_(subject->unit->selectionSound,civilizationForPlayer(subject->player));
+        return;
+    }
+    cycle.visitedHosts.clear();
+    playInterfaceFeedback(kInterfaceCannotDoSound);
+}
+
 void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     if(in.menuBack && (healingCursorActive() || conversionCursorActive())) {
         unitCommandCursorActive_=false; unitCommandJustBegun_=false; in.menuBack=false;
@@ -211,7 +260,9 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     const bool clicked=in.selectPressed || in.pointerTap;
     const float x=in.pointerX/layout.scale,y=(in.pointerY-layout.top)/layout.scale;
     float tx,ty;
-    if(layout.mapPoint(in.pointerX,in.pointerY,mapSize_,tx,ty)) {
+    if (clicked && x>=450 && x<492 && y>=116 && y<158) {
+        selectNextIdle(false);
+    } else if(layout.mapPoint(in.pointerX,in.pointerY,mapSize_,tx,ty)) {
         if(clicked) lookAt(tx,ty);
         if(in.commandPressed && allowOrders) {
             float sx,sy; toScreen(tx,ty,sx,sy);
@@ -340,6 +391,20 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         corners[size_t(i)]=layout.project(std::clamp(tx,0.f,float(mapSize_)),std::clamp(ty,0.f,float(mapSize_)),mapSize_);
     }
     for(int i=0;i<4;++i) r.drawLine(corners[i][0]*unit,corners[i][1]*unit,corners[(i+1)%4][0]*unit,corners[(i+1)%4][1]*unit,unit,255,255,255,255);
+    const auto &primary=ownerUpdateLists_[size_t(localPlayer_)];
+    bool idleWorker=false;
+    for (size_t slot=0;slot<primary.size() && !idleWorker;++slot) {
+        const size_t index=primary[slot];
+        idleWorker=!(index&projectileEntry) && idleSelectionCandidate(objects_[index],false);
+    }
+    const double now=scenarioInstructions_.now();
+    if (!idleWorker) idleButtonBright_=false;
+    else if (!idleButtonActive_ || now-idleButtonLastBlink_>=1.) {
+        idleButtonBright_=!idleButtonBright_;
+        idleButtonLastBlink_=now;
+    }
+    idleButtonActive_=idleWorker;
+    croppedIcon(50788,idleButtonBright_?16:12,450,116,450,116,42,42);
     croppedIcon(50754,0,743,37,743,37,50,19);
     if (!objectivesChanged_) {
         objectiveNoticeVisible_=objectiveNoticeBright_=false;

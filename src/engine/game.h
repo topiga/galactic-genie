@@ -72,6 +72,7 @@ struct InputState {
     int screenW = 960, screenH = 544;
     int controlGroup = -1;         // 0..9; -1 means no group input
     bool storeControlGroup = false;
+    bool nextIdleWorker=false, nextIdleMilitary=false;
     int zoomStep = 0;               // -1 zoom out, +1 zoom in (edge-triggered)
     bool toggleDebug = false;
     bool cursorVisible = false;
@@ -2561,6 +2562,13 @@ private:
     float triggerClock_ = 0.f;
     std::vector<TriggerRuntime> triggerRuntime_;
     ScenarioInstructions scenarioInstructions_;
+    struct IdleCycle {
+        uint32_t last=0;
+        std::deque<uint32_t> visitedHosts;
+    };
+    std::array<IdleCycle,2> idleCycles_;
+    bool idleButtonActive_=false, idleButtonBright_=false;
+    double idleButtonLastBlink_=0;
     bool objectivesChanged_=false, objectiveNoticeVisible_=false, objectiveNoticeBright_=false;
     double objectiveNoticeLastBlink_=0;
     std::deque<Instruction> instructions_;
@@ -2608,7 +2616,9 @@ private:
     std::array<HudButton,16> classicHudButtons();
     void handleClassicHudInput(InputState &input, bool allowOrders=true);
     void updateCamera(float dt,const InputState &input,bool blocked);
-    void handleControlGroup(const InputState &input);
+    void handleSelectionShortcuts(const InputState &input);
+    static bool idleSelectionCandidate(const Object &object,bool military);
+    void selectNextIdle(bool military);
     void renderClassicHud(Renderer &renderer,int width,int height);
     bool activateActionMenuOption(size_t optionIndex);
     void executeResearchCommand(uint32_t buildingId,int owner,int technologyId,bool computer);

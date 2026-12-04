@@ -703,6 +703,8 @@ int run(const std::string &root, bool smoke) {
                     input.storeControlGroup=(event.key.keysym.mod & KMOD_CTRL)!=0;
                 }
                 input.healPressed = key == SDLK_y;
+                input.nextIdleWorker |= key == SDLK_PERIOD;
+                input.nextIdleMilitary |= key == SDLK_COMMA;
                 input.menuBack = key == SDLK_ESCAPE;
                 input.cycleAttackMode = key == SDLK_TAB || key == SDLK_b;
                 input.actionTabLeft = key == SDLK_q;

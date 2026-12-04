@@ -497,6 +497,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     scenarioInstructions_.reset();
     objectiveNoticeVisible_=objectiveNoticeBright_=false;
     objectiveNoticeLastBlink_=0;
+    idleCycles_={};idleButtonActive_=idleButtonBright_=false;idleButtonLastBlink_=0;
     instructions_.clear();
     currentInstruction_.clear();
     currentInstructionPlayer_ = -1;
@@ -1342,6 +1343,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     scenarioInstructions_.reset();
     objectiveNoticeVisible_=objectiveNoticeBright_=false;
     objectiveNoticeLastBlink_=0;
+    idleCycles_={};idleButtonActive_=idleButtonBright_=false;idleButtonLastBlink_=0;
     instructions_.clear();
     currentInstruction_.clear();
     currentInstructionPlayer_ = -1;
@@ -20970,22 +20972,24 @@ Game::Object *Game::aiProducer(int player,int location) {
     return previous && previous->active?first:latest;
 }
 
+// Shared by the population facts and the two HUD idle-unit shortcuts (54b4e0/54b550).
+static bool populationClass(int cls,bool military) {
+    if (!military) return cls==12 || cls==14 || cls==45 || cls==58;
+    switch (cls) {
+    case 11: case 13: case 15: case 16: case 17:
+    case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: case 40:
+    case 43: case 44: case 46: case 47: case 48: case 49: case 50: case 51: case 52:
+    case 53: case 54: case 55: case 56: case 57: case 59: case 61: case 62: case 63: case 64:
+        return true;
+    default: return false;
+    }
+}
+
 int Game::aiPopulationCount(int player,bool military) const {
     int count=0;
     for (const auto &object:objects_) {
         if (!object.active || object.player!=player || !object.unit || object.unit->type<70) continue;
-        const int cls=object.unit->cls;
-        const bool civilian=cls==12 || cls==14 || cls==45 || cls==58;
-        bool militaryClass=false;
-        switch (cls) {
-        case 11: case 13: case 15: case 16: case 17:
-        case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: case 40:
-        case 43: case 44: case 46: case 47: case 48: case 49: case 50: case 51: case 52:
-        case 53: case 54: case 55: case 56: case 57: case 59: case 61: case 62: case 63: case 64:
-            militaryClass=true; break;
-        default: break;
-        }
-        if (military ? (!civilian && militaryClass) : civilian) ++count;
+        if (populationClass(object.unit->cls,military)) ++count;
     }
     // shortcut: native inactive objects stop counting before the original destruction callback.
     return count;
@@ -22250,7 +22254,7 @@ void Game::updatePaused(float uiDt,const InputState &incoming) {
     refreshVisibility();
     soundViewWidth_=std::max(1,incoming.screenW);
     InputState in=incoming;
-    handleControlGroup(in);
+    handleSelectionShortcuts(in);
     // Paused input never enters update(0): AI, zero-time completions and orders can still mutate there.
     if(classicHud_) handleClassicHudInput(in,false);
     updateCamera(uiDt,in,cheatMenuOpen_ || actionMenuOpen_);
@@ -22264,7 +22268,11 @@ void Game::updatePaused(float uiDt,const InputState &incoming) {
     }
 }
 
-void Game::handleControlGroup(const InputState &in) {
+void Game::handleSelectionShortcuts(const InputState &in) {
+    if (!cheatMenuOpen_ && !actionMenuOpen_) {
+        if (in.nextIdleWorker) selectNextIdle(false);
+        if (in.nextIdleMilitary) selectNextIdle(true);
+    }
     if(in.controlGroup>=0 && in.controlGroup<int(controlGroups_.size()) && !cheatMenuOpen_) {
         auto &group=controlGroups_[size_t(in.controlGroup)];
         if(in.storeControlGroup) {
@@ -25132,7 +25140,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     const uint32_t stepMilliseconds = uint32_t(std::llround(worldTime*1000.0)) -
                                       uint32_t(std::llround(gameTime_*1000.0));
     gameTime_ = worldTime;
-    handleControlGroup(in);
+    handleSelectionShortcuts(in);
     // Placement armed by the build menu last frame may now take clicks.
     placementJustBegun_ = false;
     gatherPointJustBegun_ = false;
