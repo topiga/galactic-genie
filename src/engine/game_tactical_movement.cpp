@@ -248,11 +248,13 @@ void Game::restoreTrooperAttack(Object &source) {
         else source.attackRecovery=Object::AttackRecovery::Reloading;
         return;
     }
-    if (gap>range) {
-        if (source.attackMode==AttackMode::Passive || source.attackMode==AttackMode::StandGround) {
-            source.attackRecovery=Object::AttackRecovery::RejectedRestore;
-            return;
-        }
+    if (gap>range && (source.attackMode==AttackMode::Passive || source.attackMode==AttackMode::StandGround)) {
+        source.attackRecovery=Object::AttackRecovery::RejectedRestore;
+        return;
+    }
+    const bool restoresFootPursuit=source.attackMode==AttackMode::Aggressive && source.unit->cls==52 &&
+        source.unit->projectileUnitId>=0 && target->unit->speed>0.f;
+    if (gap>range || restoresFootPursuit) {
         startAttackPursuit(source,*target);
     } else if (orientToward(source,target->x,target->y) && source.attackCooldown<=0.f &&
                !(minimumRangeRetreat && source.attackMode==AttackMode::Aggressive)) {

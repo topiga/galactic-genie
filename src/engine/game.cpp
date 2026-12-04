@@ -16791,10 +16791,15 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         if (edgeGap<=range) {
             source.path.clear();
             source.pathIndex=0;
-            if (source.state==State::Idle && automaticFoot && pursuit.movingGraphic>=0) {
-                // A warning retains the retreat graphic until the new movement child finishes.
+            if (source.state==State::Idle && (explicitFoot || automaticFoot) &&
+                source.attackRecovery==Object::AttackRecovery::Reloading) {
+                // A restored ranged attack checks its child before re-entering reload or firing.
+                const int movingGraphic=pursuit.movingGraphic;
                 pursuit={};
-                resetObjectGraphicAnimation(source,objectGraphic(source,*source.unit));
+                if (movingGraphic>=0 && source.attackCooldown>0.f) {
+                    const int standing=objectGraphic(source,*source.unit);
+                    if (standing!=movingGraphic) resetObjectGraphicAnimation(source,standing);
+                }
                 return false;
             }
             pursuit.phase=Phase::Arrived;
@@ -16835,7 +16840,13 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
             if (usesMountedRangedPursuit(*source.unit) || explicitFoot || automaticFoot) {
                 // The ranged parent consumes arrival after this visit's movement.
                 if (explicitFoot) source.attackRangeCheckPoint=attackRangeCheckPosition(target);
+                const int movingGraphic=pursuit.movingGraphic;
                 pursuit={};
+                if ((explicitFoot || automaticFoot) && source.attackCooldown>0.f) {
+                    source.state=State::Idle;
+                    const int standing=objectGraphic(source,*source.unit);
+                    if (standing!=movingGraphic) resetObjectGraphicAnimation(source,standing);
+                }
                 return false;
             }
             pursuit.phase=Phase::Arrived;

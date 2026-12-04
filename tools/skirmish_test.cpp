@@ -620,6 +620,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     computerFiringPursuitCheck(assets);
     reachableRetreatThreatCheck(assets);
     retreatReloadGraphicCheck(assets);
+    readyRetreatAttackCheck(assets);
     retreatEventSequenceCheck(assets);
     trooperRetreatRetargetChecks(assets);
     trooperTargetTrackingChecks(assets);

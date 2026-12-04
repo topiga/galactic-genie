@@ -558,6 +558,46 @@ static void retreatReloadGraphicCheck(swgb::Assets &assets) {
               game.projectilesLaunchedForTesting()==2,
           "The child finishes in range and restores the standing sprite while the weapon reloads");
 }
+static void readyRetreatAttackCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(2);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=2;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 0) (disable-self))";
+    check(game.loadAiSourceForTesting(2,"retreat",rules,{},&error),error.c_str());
+    const auto source=game.spawnObjectForTesting(2,452,2,20.5f,20.25f);
+    const auto rival=game.spawnObjectForTesting(2,452,1,20.5f,18.25f);
+    game.setAttackModeForTesting(source,0);
+    game.setAttackModeForTesting(rival,3);
+    game.seedLegacyRandomForTesting(1);
+    check(game.issueGroupAttackForTesting({source},rival),"Order the Gungan trooper to attack before retreating");
+    bool retreated=false,restored=false;
+    for (int visit=0;visit<40 && !restored;++visit) {
+        game.update(.075f,{});
+        retreated=retreated || game.tacticalMovementStateForTesting(source)==4;
+        restored=retreated && game.attackTargetForTesting(source)==rival;
+    }
+    const auto &unit=assets.dat().civs.at(2).units.at(452);
+    check(restored && game.projectilesLaunchedForTesting()==1,
+          "The aggressive trooper resumes its original in-range attack after retreating");
+    check(game.objectGraphicForTesting(source)==unit.standingGraphic[0],
+          "Restoring the ready aggressive attack installs its movement child before firing");
+    game.update(.075f,{});
+    check(game.objectGraphicForTesting(source)==unit.attackGraphic && game.projectilesLaunchedForTesting()==1,
+          "The in-range child enters firing on its next update");
+}
 static void retreatEventSequenceCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
@@ -664,6 +704,11 @@ static void reachableRetreatThreatCheck(swgb::Assets &assets) {
                 if (distance>footprintReach) continue;
                 check(game.objectGraphicForTesting(retreater)==unit.attackGraphic,
                       "The retaliating trooper enters its firing sprite on the step that reaches weapon range");
+                const auto *standing=assets.dat().graphic(unit.standingGraphic[0]);
+                const float animation=game.objectAnimationForTesting(shooter)[0];
+                check(game.objectGraphicForTesting(shooter)==unit.standingGraphic[0] &&
+                          std::fmod(animation,standing->frameDuration)==0.f,
+                      "The other trooper initializes its standing animation on arrival while reloading");
                 return;
             }
             check(false,"The warning's pursuit reaches weapon range");
