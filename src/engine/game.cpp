@@ -10303,15 +10303,31 @@ void Game::updateGathering(Object &worker, float dt) {
         return;
     }
     if (worker.resourcePreparationState==kGatherFailedMove) {
+        const int previous=objectGraphic(worker,*worker.unit);
+        const auto *role=gathererUnit(worker);
+        const auto *task=role ? gatherTask(worker,*role) : nullptr;
         worker.state=State::Idle;
         worker.resourcePreparationState=kGatherFailedOrder;
         worker.retainedGatherGraphic=-1;
+        // The failure state selects the carrying graphic if the task matches the load (56bf40).
+        if (task && task->carryingGraphic>=0 && worker.carriedAmount>0.f &&
+            worker.carriedResourceType==task->resourceIn)
+            worker.retainedGatherGraphic=role->cls==58
+                ? civilizationGraphic(task->carryingGraphic,worker.player) : task->carryingGraphic;
         setGatherChildTarget(worker,0);
-        resetObjectGraphicAnimation(worker,objectGraphic(worker,*worker.unit));
+        const int graphic=objectGraphic(worker,*worker.unit);
+        if (worker.retainedGatherGraphic<0 || graphic!=previous)
+            resetObjectGraphicAnimation(worker,graphic);
         return;
     }
     if (worker.resourcePreparationState==kGatherFailedOrder) {
         // Gather state 13 releases the action and reports 505/613 to ActorAI.
+        if (worker.retainedGatherGraphic>=0) {
+            const int carrying=worker.retainedGatherGraphic;
+            worker.retainedGatherGraphic=-1;
+            const int standing=objectGraphic(worker,*worker.unit);
+            if (standing!=carrying) resetObjectGraphicAnimation(worker,standing);
+        }
         setTaskReference(worker.gatherPrimaryReference,0);
         worker.resourcePreparationState=kGatherReissuePending;
         return;
