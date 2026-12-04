@@ -142,7 +142,27 @@ static void rangedVolleyBearingChecks(swgb::Assets &assets) {
         }
     }
     check(game.projectilesLaunchedForTesting()==2, "The trooper completes both original volleys");
-    std::puts("PASS: original firing bearing through a moving worker crossing, recovery and second volley");
+    for (const auto &[unit,distance]:std::array<std::pair<int,float>,3>{{{448,3.f},{550,2.f},{485,4.f}}}) {
+        trooper.unitId=unit;
+        worker.x=trooper.x+distance;
+        scene.units={trooper,worker};
+        check(game.initScenario(scene,&err),err.c_str());
+        for (auto id:{1u,2u}) game.setAttackModeForTesting(id,3);
+        check(game.issuePointMoveForTesting(2,worker.y+1.5f,40.f-worker.x+.5f),
+              "Order the worker across the gun's front before targeting it");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        const auto shooter=game.objectPosition(1), accepted=game.objectPosition(2);
+        const float angle=std::atan2(accepted[1]-shooter[1],accepted[0]-shooter[0]);
+        check(game.issueAttackForTesting(1,2), "Order a ranged attack after the worker starts moving");
+        check(std::abs(std::remainder(game.objectFacing(1)-angle,2.f*pi))<.00005f,
+              "In-range order admission faces the worker's position before its next update");
+        game.update(.075f,{});
+        check(game.objectPosition(2)!=accepted &&
+              std::abs(std::remainder(game.objectFacing(1)-angle,2.f*pi))<.00005f &&
+              !game.projectilesLaunchedForTesting(),
+              "The initial firing frame retains the admitted bearing while the worker moves again");
+    }
+    std::puts("PASS: original firing bearing at order admission, through a moving worker crossing and across volleys");
 }
 
 static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {

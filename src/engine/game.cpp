@@ -14705,6 +14705,13 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.blockedTime = 0;
     source.state = State::Idle;
     source.wander = false;
+    // Action 9 turns an in-range ground shooter toward its target during command admission.
+    if (!automatic && source.unit->type==dat::UT_Creatable && !isAirUnit(source) &&
+        source.unit->speed>0.f && source.unit->projectileUnitId>=0) {
+        const float gap=objectEdgeDistance(source,target);
+        if (gap>=minimumRange(source) && gap<=modifiedUnitAttribute(source,12,source.unit->maxRange))
+            orientToward(source,target.x,target.y);
+    }
     if (usesOneShotBuildingAttack(source) && source.attackCooldown<=0.f) {
         const float gap=objectEdgeDistance(source,target);
         // Task Object installs an in-range building's firing sprite before its first owner visit.
