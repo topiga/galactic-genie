@@ -55,6 +55,7 @@ set(SWGB_CORE_SOURCES
     src/engine/game_military.cpp
     src/engine/game_conversion.cpp
     src/engine/game_trade.cpp
+    src/engine/game_monument.cpp
     src/engine/game_holocron.cpp
     src/engine/game_holocron_drop.cpp
     src/engine/game_explore_destination.cpp

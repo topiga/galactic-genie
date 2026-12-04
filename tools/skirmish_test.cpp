@@ -22,6 +22,7 @@ static void check(bool value, const char *message) {
 #include "air_transport_interception_checks.h"
 #include "conversion_gameplay_checks.h"
 #include "holocron_gameplay_checks.h"
+#include "monument_victory_checks.h"
 #include "trade_gameplay_checks.h"
 #include "trawler_work_checks.h"
 #include "fishing_gameplay_checks.h"
@@ -747,6 +748,7 @@ int main(int argc, char **argv) {
         if(allCivilizations || conquestMatch) {civilizationMatches(assets,conquestMatch);return 0;}
         if(playerConquest) {swgb::Game game(assets);playerMatch(game,assets,renderer,true);return 0;}
         holocronPickupGameplayChecks(assets);
+        monumentVictoryChecks(assets);
         tradeGameplayChecks(assets);
         fishingGameplayChecks(assets);
         foodProducerChecks(assets);

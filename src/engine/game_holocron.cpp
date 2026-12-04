@@ -200,6 +200,13 @@ bool Game::sharesVictory(int leader,int other) const {
            isFriendlyPlayer(leader,other) && isFriendlyPlayer(other,leader));
 }
 
+float Game::standardVictoryDuration() const {
+    // The application map-size accessor serves both action 120 and the holocron world timer.
+    constexpr std::array<int,6> durations{2000,2000,2000,3000,3500,4000};
+    const int size=aiSessionContext_.mapSizeIndex.value_or(0);
+    return float(size>=0 && size<int(durations.size()) ? durations[size] : 3000);
+}
+
 void Game::showHolocronNotice(int stringId,int days) {
     std::string text=assets_.localizedString(stringId);
     const auto number=text.find("%d");
@@ -260,11 +267,8 @@ void Game::updateHolocronControl(float dt) {
         if (standardVictory && held) {
             if (wasHeld) remaining=advanceHolocronTimer(remaining,dt,localWins);
             else {
-                // App map-size selection 5eec70, including the default branch at 6036c4.
-                constexpr std::array<int,6> durations{2000,2000,2000,3000,3500,4000};
-                const int size=aiSessionContext_.mapSizeIndex.value_or(0);
                 const float extra=resource(1,196);
-                remaining=float(size>=0 && size<int(durations.size()) ? durations[size] : 3000)+std::max(0.f,extra);
+                remaining=standardVictoryDuration()+std::max(0.f,extra);
                 holocronWarnings_={};
                 holocronWarnings_.extended=extra>0.f;
                 showHolocronNotice(localWins ? 3028 : 3029,int(remaining)/10);

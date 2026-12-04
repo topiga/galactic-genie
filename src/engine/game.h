@@ -1091,7 +1091,14 @@ private:
     static constexpr uint32_t kPatrolScanIntervalMs = 2000;
 
     enum class DeathMode { Normal, WithoutRemains, Remove };
+    struct MonumentAction {
+        enum class Stage { Foundation, Construction, Countdown };
+        Stage stage=Stage::Foundation;
+        float remaining=0.f;
+        bool warned100=false, warned50=false, extended=false;
+    };
     struct Object {
+        std::optional<MonumentAction> monument;
         const dat::Unit *unit = nullptr;
         std::shared_ptr<const UnitPrototype> privatePrototype; // Original converted actor-owned master.
         std::shared_ptr<const UnitPrototype> privateJobPrototype; // Native split worker-role adapter.
@@ -2109,6 +2116,9 @@ private:
     void healGarrisonPassenger(Object &passenger,float amount);
     bool payRepairFraction(int player,const std::array<dat::ResourceCost,3> &costs,float fraction);
     void recordStoredHolocron(Object &host,int delta);
+    float standardVictoryDuration() const;
+    void updateMonument(Object &building,float dt);
+    void showMonumentNotice(int id,int owner,int days=0);
     void updateHolocronControl(float dt);
     bool sharesVictory(int leader,int other) const;
     void showHolocronNotice(int stringId,int days=0);

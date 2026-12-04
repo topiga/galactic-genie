@@ -2600,6 +2600,12 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
                   unit->name.rfind("OBJ-FLAG", 0) != 0;
     object.garrisonedInId = garrisonedInId;
     object.triggerAddressable = triggerAddressable;
+    if (unit->id==276 && player>0 && !skirmishConquest_ && aiSessionContext_.victory.value_or(0)==0) {
+        auto &action=object.monument.emplace();
+        const float extension=resource(player,196);
+        action.remaining=standardVictoryDuration()+std::max(0.f,extension);
+        action.extended=extension>0.f;
+    }
     object.sleepRequested = unit->type < dat::UT_Flag && object.hitPoints > 0.f;
     object.auxiliaryUpdate = unit->type == dat::UT_25;
     // shortcut: Initial-setup freeze option gates remain unported; completion uses the verified callback.
@@ -15295,6 +15301,10 @@ void Game::killObject(Object &object, bool countKill, DeathMode mode) {
     }
     const bool wasContained=object.garrisonedInId>=0;
     detachFromGarrison(object);
+    if (object.monument) {
+        if (victoryState_<0 && object.player>0) showMonumentNotice(object.player==localPlayer_ ? 3023 : 3024,object.player);
+        object.monument.reset();
+    }
     setBuildingFrozen(object,false);
     wakeObject(object);
     if (removed || object.resourceDeathState == 3 || object.resourceDeathState == 5) object.resourceDeathState = 7;
@@ -23657,6 +23667,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
         }
+        if (o.monument && victoryState_<0) updateMonument(o,dt);
         if (o.resourceDeathState && (((o.unit->cls==1 || isHuntPrey(*o.unit)) && o.unit->type==dat::UT_Creatable) ||
             (o.felled && o.unit->type == dat::UT_DeadFish))) {
             const auto *dying = assets_.dat().graphic(o.unit->dyingGraphic);
