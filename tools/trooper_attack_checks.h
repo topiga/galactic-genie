@@ -318,6 +318,44 @@ static void restoredTrooperPursuitCheck(swgb::Assets &assets) {
         last=y;
     }
 }
+static void activeTrooperSecondaryCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(8);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=8;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto shooter=game.spawnObjectForTesting(8,1560,2,20.5f,20.5f);
+    game.setAttackModeForTesting(shooter,3);
+    const auto initial=game.idleRandomFieldsForTesting(shooter);
+    unsigned visit=0;
+    while (visit<30 && game.idleRandomFieldsForTesting(shooter)==initial) {
+        game.update(.075f,{});
+        ++visit;
+    }
+    const auto clock=game.idleRandomFieldsForTesting(shooter);
+    check(clock[0]==visit*75,"Idle trooper initializes the next secondary deadline");
+    const unsigned due=3*((clock[0]+clock[1]+224)/225);
+    while (visit+3<due) { game.update(.075f,{}); ++visit; }
+    const auto enemy=game.spawnObjectForTesting(8,1560,1,23.5f,20.5f);
+    game.setAttackModeForTesting(enemy,3);
+    check(game.issueGroupAttackForTesting({shooter},enemy),"Order the Confederate trooper to fire");
+    while (visit<due) { game.update(.075f,{}); ++visit; }
+    check(game.attackTargetForTesting(shooter)==enemy && game.objectGraphicForTesting(shooter)==9691,
+          "The selected owner visits an attack in progress");
+    check(game.idleRandomFieldsForTesting(shooter)[0]==due*75,
+          "A computer foot trooper checks its secondary timer during its firing cycle");
+}
 static void trooperMinimumRangeChecks(swgb::Assets &assets) {
     using namespace swgb;
     struct Trial { int source, target; bool computer; };

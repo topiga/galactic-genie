@@ -24220,7 +24220,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
-                if (secondary && o.volleyExit==Object::VolleyExit::None && !scansAfterStructureAttack(o))
+                const bool footAttack=player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0 && o.attackTargetId;
+                if (secondary && !footAttack && o.volleyExit==Object::VolleyExit::None && !scansAfterStructureAttack(o))
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
                     o.idleAcquisition.advance(delta, actorIdle)) {
@@ -24761,6 +24762,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     restoreTrooperAttack(o);
                 if (o.cannonTransformWork<0.f && o.cannonTarget) activateDeployedCannonAttack(o);
                 if (scansAfterStructureAttack(o)) scanAfterStructureAttack(o);
+                // 4217cc still advances the secondary timer during attack and retreat.
+                else if (player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0 &&
+                         (o.attackTargetId || o.trooperRetreatTarget))
+                    o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
                 // 419ae6 polls sight after processing messages, even without MainAI.
                 if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&
                     genieGenericTroopController(o.unit->cls) && !players_[size_t(player-1)].human &&

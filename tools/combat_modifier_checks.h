@@ -310,14 +310,14 @@ static void rangedTrooperReloadSpriteCheck(swgb::Assets &assets) {
     const auto target=game.spawnObjectForTesting(6,462,1,20.5f,18.5f);
     game.setAttackModeForTesting(source,3);
     game.setAttackModeForTesting(target,3);
-    check(game.issueGroupAttackForTesting({source},target),"Order the SBD to fire");
+    check(game.issueGroupAttackForTesting({source},target),"Order the Wookiee trooper to fire");
     for (int visit=1;visit<=7;++visit) game.update(.075f,{});
     check(game.projectilesLaunchedForTesting()==1 && game.objectGraphicForTesting(source)==7007,
-          "The SBD holds its original firing sprite through release");
+          "The Wookiee trooper holds its original firing sprite through release");
     game.update(.075f,{});
     const float phase=game.objectAnimationForTesting(source)[0];
     check(game.objectGraphicForTesting(source)==7006 && phase>=0.f && phase<=7.f && phase==std::floor(phase),
-          "The SBD initializes the randomized standing sprite on the first reload frame");
+          "The Wookiee trooper initializes the randomized standing sprite on the first reload frame");
 }
 
 static void deployedSiegeCannonFiringChecks(swgb::Assets &assets) {
