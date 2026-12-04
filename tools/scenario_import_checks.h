@@ -46,6 +46,39 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     game.update(1.f,{});
     check(game.matchResult()==1,"Later scenario triggers cannot reverse a finished match");
     check(game.spawnObjectForTesting(1,83,1,5,5)==3,"Future object IDs cannot collide with the imported replacement");
+    {
+        swgb::Scenario orders=scenario;
+        auto atAt=center;
+        atAt.unitId=1276;atAt.spawnId=18168;atAt.player=2;
+        worker.spawnId=1;worker.garrisonedInId=-1;worker.x=8;worker.y=8;
+        orders.units={atAt,worker};orders.nextUnitId=18169;
+        swgb::ScenarioEffect freeze,stop,move;
+        // The ATAT ready - 2 trigger in xcam3_scn4 explicitly selects 18168 across owners.
+        freeze.type=22;freeze.selectedUnitIds={18168};freeze.fields.resize(8,-1);freeze.fields[7]=1;
+        stop.type=29;stop.selectedUnitIds={1};
+        move.type=12;move.selectedUnitIds={18168};move.fields.resize(16,-1);
+        move.fields[14]=22;move.fields[15]=16;
+        swgb::ScenarioTrigger halt,resume;
+        halt.enabled=resume.enabled=true;halt.effects={freeze,stop};
+        resume.conditions={timer};resume.effects={move};
+        orders.triggers={halt,resume};orders.triggerOrder={0,1};
+        check(game.initScenario(orders,&error),error.c_str());
+        for (auto id : {18168u,1u}) {
+            game.setAttackModeForTesting(id,1);
+            game.issuePointMoveForTesting(id,27,6);
+        }
+        for (int i=0;i<24 && !game.triggerFired(0);++i) game.update(.075f,{});
+        check(game.triggerFired(0) && game.attackModeForTesting(18168)==2 &&
+              game.attackModeForTesting(1)==1 && game.pointMovementStatusForTesting(18168)<0 &&
+              game.pointMovementStatusForTesting(1)<0,
+              "Freeze cancels the selected AT-AT's order and sets Stand Ground; Stop preserves the worker's stance");
+        const auto halted=game.objectPosition(18168);
+        for (int i=0;i<4;++i) game.update(.075f,{});
+        check(game.objectPosition(18168)==halted,"The frozen AT-AT holds its position");
+        for (int i=0;i<80 && game.objectPosition(18168)==halted;++i) game.update(.075f,{});
+        check(game.triggerFired(1) && game.objectPosition(18168)!=halted &&
+              game.attackModeForTesting(18168)==2,"Task Object moves the AT-AT again in Stand Ground");
+    }
     swgb::Scenario sparse=scenario;
     sparse.units[1].spawnId=5;sparse.nextUnitId=6;
     sparse.triggers[0].effects[0].selectedUnitIds.push_back(1);

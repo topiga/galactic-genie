@@ -20237,6 +20237,15 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         currentInstructionPlayer_ = -1;
         instructionTime_ = 0;
         break;
+    case 22: // Freeze Unit
+    case 29: // Stop Unit
+        for (auto *unit:effectTargets(effect)) {
+            // 5f39e1 and 5f3d6c stop the ActorAI. Freeze then selects Stand Ground.
+            if (unit->unit->type!=dat::UT_Creatable && unit->unit->type!=dat::UT_Building) continue;
+            stopUnit(*unit);
+            if (effect.type==22) unit->attackMode=AttackMode::StandGround;
+        }
+        break;
     case 32:
         if (sourcePlayer >= 0 &&
             (size_t)sourcePlayer <
