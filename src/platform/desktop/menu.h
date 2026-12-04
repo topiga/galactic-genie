@@ -36,7 +36,8 @@ class Menu {
     std::vector<std::pair<std::string,bool>> activeObjectives_;
     int objectiveTab_=0, objectiveScroll_=0;
     bool initialObjectives_=true, objectiveBold_=true;
-    int objectivePixels_=13;
+    int objectivePixels_=13, pausePixels_=28;
+    bool pauseBold_=true;
     CampaignStory story_;
     bool beginStory(bool ending) {
         const std::string prefix=episodeII_?"1":"x";
@@ -360,6 +361,7 @@ public:
         };
         objectiveText_.family(original(170));
         fontRole(170,objectivePixels_,objectiveBold_);
+        fontRole(113,pausePixels_,pauseBold_);
         fontRole(119,captionPixels_,captionBold_);
         fontRole(146,buttonPixels_,buttonBold_);
         fontRole(110,dialogPixels_,dialogBold_);
@@ -483,6 +485,18 @@ public:
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? 960 : 800; }
     int height() const { return screen_ == Screen::Launcher ? 482 : (playing() || overlay()) ? 544 : 600; }
+    void drawPauseCaption(int w,int h) {
+        const auto &label=original(9001);
+        // The pause panel is centered inside the playable viewport.
+        const int centerY=(h-170*w/800)/2;
+#ifdef __APPLE__
+        const int x=w/2-objectiveText_.width(label,pausePixels_,pauseBold_)/2;
+        const int y=centerY-(objectiveText_.height(label,pausePixels_,pauseBold_)+1)/2-2;
+        objectiveText_.drawColored(label,x,y,255,255,255,pausePixels_,pauseBold_,1,true,1,true);
+#else
+        text(label,(w-int(label.size())*8)/2,centerY-5);
+#endif
+    }
     void pause() { if (playing()) set(Screen::Pause); }
     void main() {archive_.reset();campaign_=mission_=0;set(Screen::Main);}
     bool recordCampaignVictory() {
@@ -782,7 +796,7 @@ public:
             } else if(screen_==Screen::Help) {
                 text("HOW TO PLAY",465,125);
                 int y=180;
-                for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B: actions / Q, E: action tabs", "Arrows: camera / wheel: zoom", "Space: pause / Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
+                for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B: actions / Q, E: action tabs", "Arrows: camera / wheel: zoom", "F3: pause / Space: center selection", "Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
             } else if(screen_==Screen::Pause) text("GAME PAUSED",465,125);
             else if(screen_==Screen::Resign) {text("RESIGN GAME?",465,125);text("This ends your current match.",445,210);}
         }

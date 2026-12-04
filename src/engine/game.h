@@ -72,7 +72,7 @@ struct InputState {
     int screenW = 960, screenH = 544;
     int controlGroup = -1;         // 0..9; -1 means no group input
     bool storeControlGroup = false;
-    bool nextIdleWorker=false, nextIdleMilitary=false;
+    bool nextIdleWorker=false, nextIdleMilitary=false, centerSelection=false;
     int zoomStep = 0;               // -1 zoom out, +1 zoom in (edge-triggered)
     bool toggleDebug = false;
     bool cursorVisible = false;

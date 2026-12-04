@@ -307,7 +307,7 @@ void checkPreferences() {
 
 int run(const std::string &root, bool smoke) {
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("Galactic Genie — Skirmish | B: actions | Space: pause | F8: mute",
+        SDL_CreateWindow("Galactic Genie — Skirmish | B: actions | F3: pause | F8: mute",
                          SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 544, 0), SDL_DestroyWindow);
     if (!window) throw std::runtime_error(SDL_GetError());
 #ifdef __APPLE__
@@ -654,8 +654,9 @@ int run(const std::string &root, bool smoke) {
         workerClick.type=SDL_MOUSEBUTTONUP; require(SDL_PushEvent(&workerClick)==1);
         std::fprintf(stderr, "MENU PASS: launcher, main, disabled mode, setup/back, shared navigation, options, start, pause/resign/restart/cancel\n");
     }
-    std::fprintf(stderr, "Ready: %zu objects. Left click/select, drag/box, right click/command, arrows/pan, wheel/zoom, Tab/actions, Q/E/pages, Space/pause, Escape/menu back, Cmd-Q/quit.\n", game.activeObjectCount());
+    std::fprintf(stderr, "Ready: %zu objects. Left click/select, drag/box, right click/command, arrows/pan, wheel/zoom, Tab/actions, Q/E/pages, F3/pause, Space/center selection, Escape/menu back, Cmd-Q/quit.\n", game.activeObjectCount());
     audio.startMusic(root + "/MUSIC/Track02.ogg", smoke);
+    Uint32 lastManualPause=SDL_GetTicks()-1000u;
     bool running = true, paused = false, held = false, moved = false, lastPaused = false, lastMuted = false;
     float startX = 0, startY = 0;
     Uint64 previous = SDL_GetPerformanceCounter();
@@ -697,7 +698,12 @@ int run(const std::string &root, bool smoke) {
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                 const auto key = event.key.keysym.sym;
                 if (key == SDLK_q && (event.key.keysym.mod & KMOD_GUI)) running = false;
-                if (key == SDLK_SPACE) {paused = !paused; if(paused)game.suspendLocalSimulation();}
+                if (key==SDLK_F3 && SDL_GetTicks()-lastManualPause>=1000u) {
+                    lastManualPause=SDL_GetTicks();
+                    paused=!paused;
+                    if(paused) game.suspendLocalSimulation();
+                }
+                input.centerSelection |= key==SDLK_SPACE;
                 if(key>=SDLK_0 && key<=SDLK_9 && !(event.key.keysym.mod & (KMOD_GUI|KMOD_ALT|KMOD_SHIFT))) {
                     input.controlGroup=int(key-SDLK_0);
                     input.storeControlGroup=(event.key.keysym.mod & KMOD_CTRL)!=0;
@@ -767,8 +773,8 @@ int run(const std::string &root, bool smoke) {
             SDL_SetWindowSize(window.get(), menu.width(), menu.height());
         if (!menu.playing()) SDL_SetWindowTitle(window.get(), "Galactic Genie — Clone Campaigns");
         if (menu.playing() && (!wasPlaying || paused != lastPaused || audio.muted() != lastMuted)) {
-            std::string title = paused ? "Galactic Genie — PAUSED | Space: resume" :
-                                        "Galactic Genie — Skirmish | B: actions | Space: pause";
+            std::string title = paused ? "Galactic Genie — PAUSED | F3: resume" :
+                                        "Galactic Genie — Skirmish | B: actions | F3: pause";
             title += audio.muted() ? " | MUTED (F8)" : " | F8: mute";
             SDL_SetWindowTitle(window.get(), title.c_str());
             lastPaused = paused; lastMuted = audio.muted();
@@ -790,6 +796,10 @@ int run(const std::string &root, bool smoke) {
                          input.selectPressed, input.commandPressed, input.cycleAttackMode, input.boxSelectCommit,
                          paused, game.selectedObjectCount(),input.pointerX,input.pointerY,x,y);
         if (menu.playing() || menu.overlay()) game.render(renderer, 960, 544);
+        if (menu.playing() && paused) {
+            renderer.beginOverlay();
+            menu.drawPauseCaption(960,544);
+        }
         if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted()); }
         SDL_Surface *surface = SDL_GetWindowSurface(window.get());
         if (!surface) throw std::runtime_error(SDL_GetError());

@@ -22303,6 +22303,13 @@ void Game::handleSelectionShortcuts(const InputState &in) {
     if (!cheatMenuOpen_ && !actionMenuOpen_) {
         if (in.nextIdleWorker) selectNextIdle(false);
         if (in.nextIdleMilitary) selectNextIdle(true);
+        if (in.centerSelection && !selectionOrder_.empty()) {
+            const Object *primary=findObject(selectionOrder_.front());
+            if (primary && primary->active) {
+                // Space truncates both original coordinates before projecting the rotation.
+                lookAt(std::trunc(primary->x),mapSize_-std::trunc(mapSize_-primary->y));
+            }
+        }
     }
     if(in.controlGroup>=0 && in.controlGroup<int(controlGroups_.size()) && !cheatMenuOpen_) {
         auto &group=controlGroups_[size_t(in.controlGroup)];

@@ -51,6 +51,19 @@ static void idleSelectionChecks(swgb::Assets &assets) {
     hud.pointerX=471; hud.pointerY=567; hud.selectPressed=true;
     expect(hud,8);
     expect(keys,5); expect(keys,2); expect(keys,8); expect(keys,5);
+    swgb::InputState center;
+    center.screenW=800; center.screenH=600; center.centerSelection=true;
+    game.lookAt(35,35);
+    game.updatePaused(.075f,center);
+    const auto centered=game.cameraForTesting();
+    // Scenario unit 5 stands at original (13.5,16.5), native (16.5,26.5).
+    game.lookAt(16,27);
+    check(centered==game.cameraForTesting() && game.objectSelected(5),"Space centers on the primary actor's original integer tile");
+    game.clearSelectionForTesting();
+    game.lookAt(18,19);
+    const auto empty=game.cameraForTesting();
+    game.updatePaused(.075f,center);
+    check(empty==game.cameraForTesting(),"Space with no selection keeps the current view");
     keys.nextIdleWorker=false; keys.nextIdleMilitary=true;
     expect(keys,6); expect(keys,7); expect(keys,6);
     check(game.matchTime()==clock,"Idle selection preserves a paused simulation");

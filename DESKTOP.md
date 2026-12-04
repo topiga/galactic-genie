@@ -33,7 +33,8 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Minimap left / right click | Move camera / issue order |
 | Ctrl+0–9 / 0–9 | Store / recall an owned-unit or building group |
 | Period / Comma | Find the next idle civilian or military unit and center the map. The flashing worker button below the minimap also cycles civilians. Garrisoned units select their host. |
-| Space | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
+| Space | Center the map on the primary selected object, including while paused |
+| F3 | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
 | F8 | Mute/unmute effects and music (some Mac keyboards require Fn) |
 | F10 | Game menu (Cancel resumes; Options; confirmed quit/restart) |
 | Enter after result | Return to main menu |
@@ -87,7 +88,7 @@ The restart test also guards against stale mobile-collision cells from a previou
 
 The app now starts at the disk-style launcher. Start Game opens the Clone Campaigns main menu, Single Player opens its campaign/standard/saved-game panel; Standard Game opens the fixed-skirmish setup, and Start Game begins the match. Help documents the controls; Options adjusts music and effects independently, with a separate mute toggle. Tab/Up/Down navigate enabled buttons, Enter/Space activate, and Escape goes back. Grey original-menu destinations are unavailable (tutorial, databank, multiplayer, map editor, Zone).
 
-In a match, F10 opens the game menu. Escape closes an open action menu first, otherwise opens the game menu. Cancel returns to the match; Options adjusts music/effects volume; Quit Current Game confirms resignation, and Restart confirms resetting the current match. Enter after a match result returns to the main menu. Space still pauses/resumes directly. Save/load and full result statistics are not implemented.
+In a match, F10 opens the game menu. Escape closes an open action menu first, otherwise opens the game menu. Cancel returns to the match; Options adjusts music/effects volume; Quit Current Game confirms resignation, and Restart confirms resetting the current match. Enter after a match result returns to the main menu. F3 pauses and resumes directly. Save/load and full result statistics are not implemented.
 
 The app also accepts a bare double-click: assets default to `~/Library/Application Support/Galactic Genie/Game-CloneCampaigns`, with `SWGB_GAME_DIR` or a command-line path taking precedence. Missing assets produce a visible error. This is a local development app using Homebrew libraries, not a self-contained distribution.
 
@@ -127,7 +128,7 @@ Formation controls occupy the third command row and use the original active icon
 
 Loaded transports show the original Unload icon in command slot 13. Click it, then choose a world location: the transport travels to a reachable endpoint and unloads there. Stop cancels the pending unload. Blocked passengers stay aboard and retry; the original path planner and unloading cursor have not been reproduced. Building garrison portraits still eject individually, and slot 12 ejects all. Portraits now include health and shield bars.
 
-While setting a building rally point, slot 0 removes the existing rally and slot 14 cancels targeting without removing it. These positions/icons follow original mode 0x6f. Space-pause freezes simulation, movement, animation, AI and production; inspection, arrow/edge scrolling, minimap camera movement, zoom and selection remain available. Training, refunds, formations, deletion, ejection and world/minimap orders are blocked. Returning from the F10 menu preserves a manual pause.
+While setting a building rally point, slot 0 removes the existing rally and slot 14 cancels targeting without removing it. These positions/icons follow original mode 0x6f. F3 pause freezes simulation, movement, animation, AI and production; inspection, arrow/edge scrolling, minimap camera movement, zoom and selection remain available. Training, refunds, formations, deletion, ejection and world/minimap orders are blocked. Returning from the F10 menu preserves a manual pause.
 
 ASan/UBSan checks cover paused selection/camera with unchanged simulation and queue/resource state, paused ejection rejection, rally remove/cancel, transport boarding/travel/unload and Stop cancellation. Desktop audio/render/navigation smoke passes. Native-window paused arrow scrolling was observed. Command Center alarm/return-to-work, Commander Locator (regicide), exact overflow presentation and full original-game parity remain unfinished.
 
@@ -137,7 +138,7 @@ The Command Center's slot 14 uses the original inactive/active alarm icons (49/6
 
 Ringing again recalls alarm-sheltered workers, including those still walking in. Their previous gathering, construction, repair or manual delivery target is revalidated before resuming; an unavailable job falls back to the remembered destination. Carried resources remain on the same worker. Repeated shelter orders preserve the first job. Explicit replacement orders and manual ejection discard that saved job. Blocked exits retain the worker and job, ready for another recall attempt once clear.
 
-Slot 11's original Return-to-work button (icon 64) appears in Command Centers and fortresses containing workers. It returns workers without ejecting soldiers or clearing the alarm state. This works for manually garrisoned workers too. Both new commands are blocked during Space-pause. The installed original alarm/recall samples (50357/50358) play through the existing audio mixer. Exact original per-shelter panning/volume is not reproduced.
+Slot 11's original Return-to-work button (icon 64) appears in Command Centers and fortresses containing workers. It returns workers without ejecting soldiers or clearing the alarm state. This works for manually garrisoned workers too. Both new commands are blocked during F3 pause. The installed original alarm/recall samples (50357/50358) play through the existing audio mixer. Exact original per-shelter panning/volume is not reproduced.
 
 Garrison hover now shows the occupant's name, health and shields, with an ejection hint. Portraits use each occupant's civilization icons. Overflow still uses the native scroll adaptation; the original dynamic row/column layout and pixel origins remain unresolved. `hud-alarm-smoke.png` in the external build directory records the seven-occupant layout and both active controls.
 
