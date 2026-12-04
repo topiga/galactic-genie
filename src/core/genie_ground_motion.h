@@ -53,16 +53,31 @@ struct GenieGroundMotion {
 
     // 4a6350 turns the previous heading by acos of a rounded dot product;
     // 4a3c40 rounds the rotation matrix and normalizes the rotated heading.
-    void turnTowardDestination(float maxTurn) {
+    bool turnTowardDestination(float maxTurn) {
         const auto wanted=normalized(destination[0]-position[0],destination[1]-position[1]);
-        if (wanted==Point{}) return;
+        if (wanted==Point{}) return false;
         const float dot=float(double(heading[0])*wanted[0]+double(heading[1])*wanted[1]);
-        float angle=std::min(maxTurn,float(std::acos(std::clamp(double(dot),-1.,1.))));
+        const float required=float(std::acos(std::clamp(double(dot),-1.,1.)));
+        float angle=std::min(maxTurn,required);
         // The original positive rotation around the up axis is clockwise in map coordinates.
         if (double(heading[0])*wanted[1] <= double(heading[1])*wanted[0]) angle=-angle;
         const float c=float(std::cos(double(angle))), s=float(std::sin(double(angle)));
         heading=normalized(float(double(heading[0])*c-double(heading[1])*s),
                            float(double(heading[0])*s+double(heading[1])*c));
+        return required>maxTurn;
+    }
+
+    // 552c60 measures from the diagonal; 4a3d4f maps the wrapped facet back to zero.
+    float spriteAngle(int graphicAngles) const {
+        constexpr float diagonal=.70710677f, tau=6.283185482f;
+        const int facets=std::max(8,graphicAngles);
+        const auto h=normalized(heading[0],heading[1]);
+        const float cosine=float(double(h[0])*diagonal+double(h[1])*diagonal);
+        const float width=tau/facets;
+        const float angle=float(std::acos(std::clamp(double(cosine),-1.,1.)));
+        int facet=int(std::floor(angle/width+.5f));
+        if (h[1]<h[0]) facet=facets-facet;
+        return facet<facets ? (facet+1)*width : 0.f;
     }
 
     void moveForward(float step) {

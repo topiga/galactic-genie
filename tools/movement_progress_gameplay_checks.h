@@ -36,6 +36,7 @@ static void movementProgressGameplayChecks(swgb::Assets &assets) {
 
     const auto scout = game.spawnObjectForTesting(1, 550, 1, 12, 12);
     check(scout && game.issuePointMoveForTesting(scout, 20, 12), "Start mounted scout walking");
+    game.update(.075f,{});
     game.setAmbientRandomForTesting(29225);
     uint32_t expected = 29225;
     swgb::genieRandomDraw(expected);

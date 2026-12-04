@@ -109,5 +109,36 @@ static void movementActionGameplayChecks(swgb::Assets &assets) {
     game.update(.075f,{});
     check(game.objectPosition(transports[6])[1]>12.f && game.objectPosition(transports[7])[1]>12.f,
           "Waiting transports use the next owner visit's path slots");
+    const auto mech=game.spawnObjectForTesting(1,500,1,25.5f,24.5f);
+    check(game.issuePointMoveForTesting(mech,29.f,28.f),"Order a heavy mech across its current heading");
+    std::array<float,2> firstStep{};
+    for(int visit=1;visit<=6;++visit) {
+        game.update(.075f,{});
+        const auto pos=game.objectPosition(mech);
+        if(visit==2) {
+            firstStep=pos;
+            check(std::abs(pos[0]-25.522918701f)<.00001f && std::abs(pos[1]-24.465698242f)<.00001f,
+                  "A turning mech first advances with its previous physical heading");
+        }
+        if(visit>=3 && visit<=5)
+            check(pos==firstStep,"A heavy mech holds position until it finishes its turn");
+        if(visit==6)
+            check(pos[0]>firstStep[0] && pos[1]>firstStep[1],"The mech advances along the new heading");
+    }
+    const auto reversing=game.spawnObjectForTesting(1,500,1,42.5f,42.5f);
+    check(game.issuePointMoveForTesting(reversing,42.f,38.f),"Send a mech down an open lane");
+    for (int visit=1;visit<=7;++visit) game.update(.075f,{});
+    const auto turnStart=game.objectPosition(reversing);
+    check(turnStart[1]<42.5f && game.issuePointMoveForTesting(reversing,43.f,47.f),
+          "Reverse an advancing mech on visit eight");
+    for (int visit=8;visit<=13;++visit) {
+        game.update(.075f,{});
+        check(game.objectPosition(reversing)==turnStart,"The reversing mech turns for six visits in place");
+    }
+    game.update(.075f,{});
+    const auto reversed=game.objectPosition(reversing);
+    check(std::abs(reversed[0]-turnStart[0]-.004554749f)<.00001f &&
+          std::abs(reversed[1]-turnStart[1]-.041000366f)<.00001f,
+          "The mech first moves along its reversed heading on visit fourteen");
     std::puts("PASS: native point movement attachment, pause, completion, retirement and Stop");
 }

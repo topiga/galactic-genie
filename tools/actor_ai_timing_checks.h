@@ -556,10 +556,12 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         const auto walker=field.spawnObjectForTesting(0,1249,0,10.5f,20.5f);
         const auto peer=field.spawnObjectForTesting(0,1249,0,11.69f,19.65f);
         check(field.queueTacticalMoveForTesting(walker,12.5f,18.5f,.5f),"Start a diagonal wildlife route");
-        for (int tick=0;tick<6 && field.tacticalMovementStateForTesting(walker)!=4;++tick)
-            field.update(.075f,{});
-        check(field.restoreMovementRouteForTesting(walker,12.5f,18.5f,{{12.5f,18.5f}}) &&
-              field.issuePointMoveForTesting(peer,10.1f,19.65f),"Move a peer across the wildlife route");
+        field.update(.075f,{});
+        check(field.issuePointMoveForTesting(peer,10.1f,19.65f),"Start the crossing peer's point route");
+        field.update(.075f,{});
+        check(field.tacticalMovementStateForTesting(walker)==4 &&
+              field.restoreMovementRouteForTesting(walker,12.5f,18.5f,{{12.5f,18.5f}}),
+              "Restore the diagonal route as the crossing peer starts moving");
         bool firstTurn=false,secondTurn=false;
         for (int tick=0;tick<23;++tick) {
             field.update(.075f,{});

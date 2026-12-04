@@ -18596,12 +18596,12 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
     for (Object *object : parts.individuals) {
         object->marchGroupId = 0;
         // A lone combat unit retains its individual route and collision-free destination.
+        const auto priorState=object->state;
         const int cls=object->unit->cls;
         if (cls!=14 && cls!=45 && !isWorker(*object)) {
-            const auto priorState=object->state;
             moveInFormation({object},targetX,targetY,formation);
-            if (isAirUnit(*object) && object->pointMovement.status != GenieMovementStatus::Failed) {
-                object->pointMovement.flight=GenieMovementAction::Flight::Plan;
+            if (object->pointMovement.status != GenieMovementStatus::Failed) {
+                object->pointMovement.phase=GenieMovementAction::Phase::Plan;
                 object->pointMovement.status=GenieMovementStatus::Active;
                 object->state=priorState;
             }
@@ -18630,8 +18630,12 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
             continue;
         }
         object->moveBestDistance = std::sqrt(dx * dx + dy * dy);
-        if (!issueMove(*object, targetX, targetY))
+        if (!issueMove(*object, targetX, targetY)) {
             object->moveGoalActive = false;
+        } else {
+            object->pointMovement.phase=GenieMovementAction::Phase::Plan;
+            object->state=priorState;
+        }
     }
     // Opcode 3 records controller command 710 on the independent branch of 44b070.
     if (order == MoveOrder::PlayerPoint)
@@ -18986,7 +18990,7 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
     std::vector<std::array<float, 2>> marchOffsets;
     std::vector<std::array<float, 2>> macroPath;
     const bool hasMacroPath =
-        pathAnchor && (remaining.size()>1 || !isAirUnit(*pathAnchor)) &&
+        pathAnchor && remaining.size()>1 &&
         findPath(*pathAnchor, targetX, targetY, macroPath);
     for (Object *object : remaining) {
         if (object->hidden || object->unit->speed <= 0) continue;
@@ -21822,10 +21826,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         cohesion.movingMembers++;
     }
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
-        using Flight=GenieMovementAction::Flight;
-        auto &flight=o.pointMovement.flight;
-        // An independent flight switches to its moving sprite before asking for a path slot.
-        if (flight==Flight::Plan) {
+        using Phase=GenieMovementAction::Phase;
+        auto &phase=o.pointMovement.phase;
+        const auto faceMovement=[&](const GenieGroundMotion &motion) {
+            const auto *graphic=assets_.dat().graphic(objectGraphic(o,*o.unit));
+            o.facing=motion.spriteAngle(graphic ? graphic->angleCount : 8)-kPi*.5f;
+        };
+        // An independent unit switches to its moving sprite before asking for a path slot.
+        if (phase==Phase::Plan) {
             const float dx=o.pointMovement.destinationX-o.x,dy=o.pointMovement.destinationY-o.y;
             if (std::abs(dx)<=o.unit->collisionSize[0] && std::abs(dy)<=o.unit->collisionSize[1]) {
                 o.path.clear();o.pathIndex=0;
@@ -21836,13 +21844,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool changed=o.state!=State::Walk;
                 o.state=State::Walk;
                 if (changed) resetObjectGraphicAnimation(o,objectGraphic(o,*o.unit));
-                flight=Flight::Turn;
+                phase=Phase::PathSearch;
             } else {
                 o.pointMovement.fail();
                 return false;
             }
         }
-        if (flight==Flight::Turn) {
+        if (phase==Phase::PathSearch) {
             if (o.pathIndex>=o.path.size()) {
                 o.pointMovement.fail();
                 return false;
@@ -21852,20 +21860,23 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (slots) --slots;
             else if (o.pointMovement.pathWaitVisits++ <= 10) return false;
             auto &motion=o.fellingMotion;
+            const bool hadMotion=motion.has_value();
             if (!motion) motion.emplace();
             motion->position=originalObjectPosition(o);
             motion->destination=originalMotionWaypoints(o).second;
-            motion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
-            const auto *graphic=assets_.dat().graphic(objectGraphic(o,*o.unit));
-            const int count=graphic ? std::max(8,int(graphic->angleCount)) : 8;
-            const float facet=2.f*kPi/count;
-            float angle=std::atan2(motion->heading[1],motion->heading[0]);
-            if (angle<0) angle+=2.f*kPi;
-            o.facing=std::round(angle/facet)*facet-kPi*.5f;
-            flight=Flight::Moving;
+            const bool turnLimited=motion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
+            faceMovement(*motion);
+            // 4a66d5 can clear an existing velocity while the replacement path turns.
+            phase=hadMotion && turnLimited ? Phase::TurningInPlace : Phase::Moving;
             return false;
         }
-        const bool pointFlight=flight==Flight::Moving;
+        if (phase==Phase::TurningInPlace && o.fellingMotion) {
+            if (!o.fellingMotion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond))
+                phase=Phase::Moving;
+            faceMovement(*o.fellingMotion);
+            return false;
+        }
+        const bool independentPointLeg=phase==Phase::Moving;
         const bool herdContact=o.herdMove==Object::HerdMove::Following && o.pathGoalClearance==0;
         const bool buildingRegion=o.constructionTargetId && !o.retainedRegionGoals.empty();
         const bool gatherTravel=isGatherTravelPhase(o.resourcePreparationState) || o.resourcePreparationState==Object::LostTargetMove;
@@ -22117,7 +22128,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.y = o.targetY;
             }
             if (o.moveGoalActive && !o.attackTargetId && !o.tacticalMovement.present &&
-                !((explorePoint || pointFlight) && o.pathIndex < o.path.size())) {
+                !((explorePoint || independentPointLeg) && o.pathIndex < o.path.size())) {
                 const float goalDx = o.targetX - o.x;
                 const float goalDy = o.targetY - o.y;
                 float arrival =
@@ -22212,7 +22223,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
             const bool resolvedEndpoint=(gatherContact || pursuingLivestock || o.tacticalMovement.rangePath) && o.pathIndex+1==o.path.size() &&
                 waypoint!=std::array<float,2>{o.targetX,o.targetY};
-            const bool correctedLeg=pointFlight || o.resourcePreparationState==Object::LostTargetMove || exploreLeg || resolvedEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
+            const bool correctedLeg=independentPointLeg || o.resourcePreparationState==Object::LostTargetMove || exploreLeg || resolvedEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
                 o.constructionTargetId || o.tacticalMovement.rangePath || o.tacticalMovement.bypassPeer || boundAttack) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
@@ -22251,6 +22262,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             auto &groundMotion=herdContact ? o.herdDepotMotion : o.fellingMotion;
             std::optional<GenieGroundMotion> groundStep;
+            bool turnLimited=false;
             const auto advanceGround = [&](bool headingPrepared=false) {
                 groundStep=groundMotion;
                 if (headingPrepared) groundStep->integrate(step);
@@ -22282,7 +22294,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                         !snapExplorePoint && dist>step;
             const bool wildlifePointLeg=o.tacticalMovement.present && o.player==0 && (o.unit->cls==60 || o.unit->cls==4) &&
                 o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{o.targetX,o.targetY} && !snapExplorePoint;
-            if ((pointFlight && !snapExplorePoint) || wildlifePointLeg) {
+            if ((independentPointLeg && !snapExplorePoint) || wildlifePointLeg) {
                 const auto destination=originalMotionWaypoints(o).second;
                 if (!groundMotion || groundMotion->destination!=destination ||
                     mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
@@ -22292,9 +22304,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     groundMotion->destination=destination;
                     groundMotion->heading=GenieGroundMotion::normalized(destination[0]-from[0],destination[1]-from[1]);
                 }
-                if (pointFlight) {
+                if (independentPointLeg) {
                     advanceGround(true);
-                    groundStep->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
+                    turnLimited=groundStep->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
                 } else advanceGround();
             } else if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingWorkLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
@@ -22665,6 +22677,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 if (groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0]) {
                     groundMotion=groundStep;
+                    if (independentPointLeg) {
+                        faceMovement(*groundStep);
+                        if (turnLimited) phase=Phase::TurningInPlace;
+                    }
                 } else if (nextX!=o.x || nextY!=o.y) {
                     const bool huntCorner=pursuingLivestock && nextX==waypoint[0] && nextY==waypoint[1];
                     if (huntCorner && !groundMotion) groundMotion.emplace();
@@ -22703,7 +22719,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool newRegionPath=(predictRegionContact || pursuingLivestock || o.resourcePreparationState==kFellingDirectApproach) && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
                     replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y),RegionReplan::Contact,pursuingLivestock);
                 setMovementPosition(o,nextX,nextY);
-                if (!pointFlight) o.facing = std::atan2(dy, dx);
+                if (!independentPointLeg) o.facing = std::atan2(dy, dx);
                 if (newRegionPath) return false;
                 o.blockedTime = std::max(0.0f, o.blockedTime - dt);
                 const float newGoalDx = o.targetX - o.x;

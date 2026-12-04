@@ -105,8 +105,9 @@ static void localSimulationChecks(swgb::Assets &assets) {
     check(game.selectObjectForTesting(1),"Change selection while the worker command is pending");
     game.lookAtObject(1);
     game.updateLocal(1066,.031f,{});
-    check(game.objectPosition(2)!=position && game.productionRemainingForTesting(1)<remaining,
-          "Next admitted tick advances both ordered movement and production");
+    check(game.objectPosition(2)==position && game.pointMovementStatusForTesting(2)==0 &&
+          game.productionRemainingForTesting(1)<remaining,
+          "Next admitted tick plans the worker route and advances production");
     const auto destination=game.moveAnchorForTesting(2);
     check(std::abs(destination[0]-goalX)<.01f && std::abs(destination[1]-goalY)<.01f,
           "Queued destination is captured in world coordinates before camera changes");
@@ -123,7 +124,8 @@ static void localSimulationChecks(swgb::Assets &assets) {
     check(game.objectPosition(2)==pausedPosition && game.productionRemainingForTesting(1)==pausedRemaining &&
           game.aiGoalForTesting(2,980)==1,"Pause and first accepted resume rebase without catch-up or AI evaluation");
     game.updateLocal(9050,.05f,{});
-    check(game.productionRemainingForTesting(1)<pausedRemaining,"Simulation resumes after a fresh admitted interval");
+    check(game.objectPosition(2)!=pausedPosition && game.productionRemainingForTesting(1)<pausedRemaining,
+          "The worker advances on its second admitted visit as production resumes");
 
     initialize();
     game.lookAtObject(2);
@@ -139,7 +141,10 @@ static void localSimulationChecks(swgb::Assets &assets) {
     game.updateLocal(2000,0,{});
     check(game.objectPosition(2)==point,"Queued command survives pause without executing during resume rebase");
     game.updateLocal(2050,0,{});
-    check(game.objectPosition(2)!=point,"Retained command executes on next admitted resumed step");
+    check(game.objectPosition(2)==point && game.pointMovementStatusForTesting(2)==0,
+          "Retained command installs a route on the first admitted resumed step");
+    game.updateLocal(2100,0,{});
+    check(game.objectPosition(2)!=point,"The worker starts moving on the second admitted resumed step");
     initialize();
     game.updateLocal(1000,0,{});
     game.selectObjectForTesting(2);game.lookAtObject(2);

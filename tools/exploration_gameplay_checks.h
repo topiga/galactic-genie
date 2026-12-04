@@ -134,6 +134,7 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         const auto scout=passing.spawnObjectForTesting(1,550,1,34,35);
         const auto bantha=passing.spawnObjectForTesting(1,833,1,33.08f,34.5f);
         check(passing.issuePointMoveForTesting(bantha,16.5f,34.5f),"Start the Bantha along its lane");
+        passing.update(.075f,{}); // Plan the route before the Bantha takes its first step.
         passing.update(.075f,{});
         check(passing.issueExploreForTesting(scout,24,35),"Send the scout past the moving Bantha");
         for (int tick=0;tick<3;++tick) passing.update(.075f,{});
@@ -253,7 +254,7 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
                       "The partial depot approach reaches its last clear hull exit");
             }
             if (tick>172 && tick<=179) check(pose==held,"Partial route retries preserve the animal's position");
-            if (openEarly && tick==179) check(herd.issuePointMoveForTesting(peer,2,2),"Move the obstructing animal away");
+            if (openEarly && tick==178) check(herd.issuePointMoveForTesting(peer,2,2),"Move the obstructing animal away");
             if (!openEarly && tick>=172 && tick<=208)
                 check(pose==held && herd.objectGraphicForTesting(animal)==(tick==208 ? 1 : 5),
                       "Ten unsuccessful searches leave the herd stationary until the child restores standing");
@@ -301,7 +302,9 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         check(crossing.initScenario(scenario,&error),error.c_str());
         const auto scout=crossing.spawnObjectForTesting(1,550,1,20,40);
         const auto peer=crossing.spawnObjectForTesting(1,833,1,19.7f,40.05f);
-        check(crossing.issuePointMoveForTesting(peer,17,37) && crossing.issueExploreForTesting(scout,25,35,true),
+        check(crossing.issuePointMoveForTesting(peer,17,37),"Start the crossing animal");
+        crossing.update(.075f,{});
+        check(crossing.issueExploreForTesting(scout,25,35,true),
               "Start an exploration step inside a crossing unit's expanded footprint");
         crossing.update(.075f,{});
         crossing.update(.075f,{});

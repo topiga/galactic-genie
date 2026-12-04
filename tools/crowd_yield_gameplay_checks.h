@@ -38,6 +38,7 @@
         game.update(0,{});
         check(game.issuePointMoveForTesting(mover,25,20),"Move through a packed friendly cluster");
         game.update(.05f,{});
+        game.update(.05f,{}); // The mover's second visit attempts its first displacement.
         const auto blockerProgress=game.movementProgressForTesting(blocker);
         if(bothSidesBlocked)
             check(blockerProgress[0]>0,"An idle blocker searches beyond two occupied perpendicular destinations");

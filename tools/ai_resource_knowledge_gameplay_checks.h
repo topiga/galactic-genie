@@ -97,6 +97,7 @@ static void aiResourceKnowledgeGameplayChecks(swgb::Assets &assets) {
     game.updateAiGatherersForTesting(2);
     check(movingScout && farAnimal && nearAnimal && game.issuePointMoveForTesting(movingScout,20.5f,16.8f),
           "Send the scout past two unseen herd animals in reverse spawn order");
+    game.update(.075f,{}); // The scout plans before its first visibility crossing.
     for (int tick=0;tick<=12;++tick) {
         game.update(.075f,{});
         const auto &known=game.economyForTesting(2).resourceSlots;

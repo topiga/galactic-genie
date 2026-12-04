@@ -9,8 +9,8 @@ enum class GenieMovementStatus { Active, Completed, Failed };
 // Ordinary point movement only; task-owned movement children are separate slots.
 // movement-head-lifecycle-controls-v1-oracle-2026-11-17.json: 409800/406b60.
 struct GenieMovementAction {
-    enum class Flight { None, Plan, Turn, Moving };
-    Flight flight = Flight::None;
+    enum class Phase { None, Plan, PathSearch, Moving, TurningInPlace };
+    Phase phase = Phase::None;
     int pathWaitVisits = 0;
     bool present = false;
     bool independentPlayerOrder = false;
@@ -20,7 +20,7 @@ struct GenieMovementAction {
     float destinationY = -1.f;
 
     void begin(float x, float y) {
-        flight = Flight::None;
+        phase = Phase::None;
         pathWaitVisits = 0;
         present = true;
         independentPlayerOrder = false;
@@ -31,14 +31,14 @@ struct GenieMovementAction {
 
     void complete() {
         if (present) {
-            flight = Flight::None;
+            phase = Phase::None;
             status = GenieMovementStatus::Completed;
         }
     }
 
     void fail() {
         if (present) {
-            flight = Flight::None;
+            phase = Phase::None;
             status = GenieMovementStatus::Failed;
         }
     }

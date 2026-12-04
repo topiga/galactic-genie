@@ -61,7 +61,12 @@ static void siegeProjectileChecks(swgb::Assets &assets) {
             const float hp=game.objectHitPoints(target),splashHp=game.objectHitPoints(neighbour);
             check(game.stopUnitForTesting(shooter),"Stop the Assault Mech after the first shot");
             game.setAttackModeForTesting(shooter,3);
+            // Isolate the splash footprint from the per-victim accuracy roll.
+            auto &weapon=*const_cast<dat::Unit *>(game.unitPrototypeForTesting(1,mech));
+            const auto accuracy=weapon.accuracyPercent;
+            weapon.accuracyPercent=100;
             for (int tick=0;tick<120 && game.projectileCountForTesting();++tick) game.update(.025f,{});
+            weapon.accuracyPercent=accuracy;
             check(!game.projectileCountForTesting() && game.objectHitPoints(target)<hp &&
                   game.objectHitPoints(neighbour)<splashHp,
                   "The Assault Mech bolt damages its target and the adjacent trooper");

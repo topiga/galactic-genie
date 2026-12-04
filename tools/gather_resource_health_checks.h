@@ -1503,8 +1503,9 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         place(83,15.09068f,79.72469f);
         const auto peer=place(83,12.86853f,79.30078f);
         const auto hunter=place(83,12.89751f,79.70078f);
-        check(game.issuePointMoveForTesting(peer,79.30078f,120.f-11.5f) &&
-              game.issueGatherForTesting(hunter,prey),"Start a pursuit beside a departing worker");
+        check(game.issuePointMoveForTesting(peer,79.30078f,120.f-11.5f),"Start the departing worker");
+        game.update(.075f,{}); // Install its route before the hunter starts.
+        check(game.issueGatherForTesting(hunter,prey),"Start a pursuit beside a departing worker");
         const auto start=game.objectPosition(hunter);
         game.update(.075f,{});
         check(game.objectPosition(hunter)==start,"The hunter installs the route before moving");
