@@ -2,6 +2,7 @@
 #pragma once
 #include "../../core/cpx.h"
 #include "../../engine/assets.h"
+#include "campaign_story.h"
 #include <SDL.h>
 #include <sstream>
 #include <stdexcept>
@@ -17,7 +18,7 @@ struct CampaignSlot {
 class CampaignArt {
     swgb::Renderer &renderer_;
     swgb::ResourceSet &resources_;
-    std::vector<swgb::Texture *> pictures_, dialog_, buttons_;
+    std::vector<swgb::Texture *> pictures_, dialog_, buttons_, storyFrames_;
     void clear(std::vector<swgb::Texture *> &frames) {
         for(auto *frame:frames) renderer_.destroyTexture(frame);
         frames.clear();
@@ -28,6 +29,10 @@ class CampaignArt {
         swgb::Slp sheet;
         if(!resources_.read(sheetId,bytes) || !sheet.parse(std::move(bytes),&error))
             throw std::runtime_error("Campaign artwork "+std::to_string(sheetId)+": "+error);
+        decodeFrames(sheet,palette,frames);
+    }
+    void decodeFrames(const swgb::Slp &sheet,const swgb::Palette &palette,std::vector<swgb::Texture *> &frames) {
+        std::string error;
         for(size_t i=0;i<sheet.frameCount();++i) {
             swgb::SlpImage img;
             if(!sheet.decode(i,img,&error)) throw std::runtime_error(error);
@@ -42,7 +47,7 @@ public:
     std::array<uint8_t,3> focus{};
     int shadePercent=0;
     CampaignArt(swgb::Renderer &renderer,swgb::ResourceSet &resources):renderer_(renderer),resources_(resources) {}
-    ~CampaignArt() { clear(pictures_);clear(dialog_);clear(buttons_); }
+    ~CampaignArt() { clear(pictures_);clear(dialog_);clear(buttons_);clear(storyFrames_); }
     void load(bool episodeII,int campaign) {
         clear(pictures_);clear(dialog_);clear(buttons_);slots.clear();
         // XCAM8 (the tutorial) shares XCAM4's difficulty controls.
@@ -108,6 +113,43 @@ public:
         }
         if(slots.empty()) throw std::runtime_error("Empty campaign selector");
     }
+    void loadBriefing(const std::string &dir,const std::string &background,const std::string &track,CampaignStory &story) {
+        clear(storyFrames_);
+        auto bytes=[&](const std::string &name) {
+            std::ifstream input(swgb::findFileNoCase(dir,name),std::ios::binary|std::ios::ate);
+            auto count=input.tellg();
+            if(count<=0 || count>64*1024*1024) throw std::runtime_error("Missing or invalid campaign artwork "+name);
+            std::vector<uint8_t> data(static_cast<size_t>(count));input.seekg(0);
+            if(!input.read(reinterpret_cast<char *>(data.data()),count)) throw std::runtime_error("Cannot read campaign artwork "+name);
+            return data;
+        };
+        swgb::Palette palette;std::string error;
+        if(!palette.parse(bytes(background+".pal"),&error)) throw std::runtime_error(error);
+        for(auto &cue:story.cues) {
+            if(cue.kind!=StoryCue::Kind::Text) continue;
+            const auto distance=[&](const swgb::Rgba &c){
+                const int r=c.r-cue.color[0],g=c.g-cue.color[1],b=c.b-cue.color[2];
+                return r*r+g*g+b*b;
+            };
+            const auto &c=*std::min_element(palette.colors.begin(),palette.colors.end(),
+                [&](const auto &a,const auto &b){return distance(a)<distance(b);});
+            cue.color={c.r,c.g,c.b};
+        }
+        const auto append=[&](const std::string &name) {
+            swgb::Slp sheet;
+            if(!sheet.parse(bytes(name+".slp"),&error)) throw std::runtime_error(error);
+            decodeFrames(sheet,palette,storyFrames_);
+        };
+        append(background);
+        if(storyFrames_.size()!=1) throw std::runtime_error("Expected one briefing backdrop");
+        if(std::any_of(story.cues.begin(),story.cues.end(),[](const StoryCue &c){return c.kind==StoryCue::Kind::Picture;}))
+            append(track);
+        for(const auto &cue:story.cues)
+            if(cue.kind==StoryCue::Kind::Picture && size_t(cue.frame)+1>=storyFrames_.size())
+                throw std::runtime_error("Missing campaign briefing frame");
+    }
+    void closeBriefing() {clear(storyFrames_);}
+    swgb::Texture *briefingFrame(size_t frame) const {return storyFrames_.at(frame);}
     swgb::Texture *picture(int frame=0) const {return pictures_.at(size_t(frame));}
     swgb::Texture *dialog() const {return dialog_.at(0);}
     swgb::Texture *button(int frame) const {return buttons_.at(size_t(frame));}

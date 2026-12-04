@@ -23,8 +23,8 @@ public:
     ~NativeText() { clear(); }
     void clear() { for(auto &entry:labels_) renderer_.destroyTexture(entry.second.texture); labels_.clear(); }
     void family(const std::string &name) { clear(); family_=name; }
-    const Label &label(const std::string &value,int pixels,bool bold) {
-        const std::string key=std::to_string(pixels)+(bold?"B:":"N:")+value;
+    const Label &label(const std::string &value,int pixels,bool bold,bool monochrome=false) {
+        const std::string key=std::to_string(pixels)+(monochrome?"M:":"")+(bold?"B:":"N:")+value;
         auto found=labels_.find(key); if(found!=labels_.end()) return found->second;
         if(labels_.size()>=256) clear();
         auto name=CFStringCreateWithCString(nullptr,family_.c_str(),kCFStringEncodingUTF8);
@@ -51,6 +51,7 @@ public:
         auto context=CGBitmapContextCreate(rgba.data(),width,height,8,width*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);
         CGColorSpaceRelease(space);
         if(context) {
+            if(monochrome) CGContextSetShouldAntialias(context,false);
             CGContextSetRGBFillColor(context,1,1,1,1);
             CGContextSetTextPosition(context,2,2+descent);
             CTLineDraw(line,context);
@@ -70,8 +71,8 @@ public:
                     focus?focusColor[1]:bright?255:150,focus?focusColor[2]:bright?255:160,pixels,bold);
     }
     void drawColored(const std::string &value,float x,float y,uint8_t red,uint8_t green,uint8_t blue,
-                     int pixels,bool bold,float scale=1,bool drawShadow=true,float shadowX=1) {
-        const auto &l=label(value,pixels,bold);
+                     int pixels,bool bold,float scale=1,bool drawShadow=true,float shadowX=1,bool monochrome=false) {
+        const auto &l=label(value,pixels,bold,monochrome);
         swgb::Quad q{x-2/scale,y-2/scale,l.width/scale,l.height/scale,0,0,float(l.width),float(l.height)};
         auto shadow=q; shadow.x+=shadowX/scale; shadow.y+=1/scale;
         if(drawShadow) renderer_.drawTinted(l.texture,shadow,0,0,0,255);

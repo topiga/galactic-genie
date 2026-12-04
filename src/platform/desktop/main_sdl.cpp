@@ -178,12 +178,18 @@ public:
         SDL_UnlockAudioDevice(device_);
         return accepted ? float(clip->frameCount()) / 44100 : 0;
     }
-    float file(const std::string &path, bool wav) {
+    static constexpr int narrationKey=-1;
+    void stopNarration() {
+        SDL_LockAudioDevice(device_);
+        for(auto &voice:voices_) if(voice.soundKey==narrationKey) voice={};
+        SDL_UnlockAudioDevice(device_);
+    }
+    float file(const std::string &path, bool wav, int key=0) {
         auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
         if (!(wav ? swgb::loadWav(path, *clip, &error) : swgb::loadMp3(path, *clip, &error))) {
             std::fprintf(stderr, "audio: %s\n", error.c_str()); return 0;
         }
-        return play(clip);
+        return play(clip,0,0,key);
     }
     void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int soundKey=0) {
         auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
@@ -358,6 +364,9 @@ int run(const std::string &root, bool smoke) {
         if (!assets.readSoundResource(50331, wave)) throw std::runtime_error("Smoke click WAV missing");
         audio.effect(wave);
     }
+    const auto playDialogue=[&](const std::string &name) {
+        return audio.file(desktop::campaignVoicePath(root,name),false,Audio::narrationKey);
+    };
     const auto startMatch=[&]() {
         swgb::Scenario mission;
         const bool started=menu.campaignSelected()
@@ -401,11 +410,25 @@ int run(const std::string &root, bool smoke) {
             menu.render(false);require(renderer.savePng("campaign-difficulty-smoke.png"));
             choose(193,263);require(menu.difficulty()==2);key(SDLK_ESCAPE);
             require(menu.screen()==desktop::Screen::Missions && menu.difficulty()==3);
-            key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::Start);
+            key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::None && menu.screen()==desktop::Screen::Story);
+            unsigned spoken=0;
+            auto dialogue=[&](const std::string &name){require(playDialogue(name)>0);++spoken;};
+            require(menu.advanceStory(0,dialogue)==desktop::Action::None && spoken==1);
+            menu.advanceStory(12000,dialogue);
+            menu.render(false);require(renderer.savePng(episodeII?"confederacy-briefing-smoke.png":"oom9-briefing-smoke.png"));
+            require(key(SDLK_ESCAPE)==desktop::Action::Start);audio.stopNarration();
             require(startMatch() && menu.campaignSelected() && game.matchResult()<0);
             game.update(.075f,{});game.render(renderer,960,544);
             require(renderer.savePng(episodeII?"confederacy-mission-smoke.png":"oom9-mission-smoke.png"));
             if(episodeII) require(game.technologyResearched(1,2));
+            if(episodeII) {
+                menu.finishGame(true);
+                require(menu.screen()==desktop::Screen::Story);
+                require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::None &&
+                        menu.screen()==desktop::Screen::Missions);
+                key(SDLK_RETURN);key(SDLK_RETURN);
+                require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::Start && startMatch());
+            }
             menu.pause();key(SDLK_DOWN);key(SDLK_RETURN);
             require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
             game.resignMatch();require(game.matchResult()==0);
@@ -584,6 +607,7 @@ int run(const std::string &root, bool smoke) {
     bool running = true, paused = false, held = false, moved = false, lastPaused = false, lastMuted = false;
     float startX = 0, startY = 0;
     Uint64 previous = SDL_GetPerformanceCounter();
+    Uint32 previousStoryTick=SDL_GetTicks();
     int frames = 0;
     while (running) {
         swgb::InputState input;
@@ -596,6 +620,7 @@ int run(const std::string &root, bool smoke) {
                 if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F8) audio.toggleMute();
                 const auto before = menu.screen();
                 const auto action = menu.event(event, audio.muted());
+                if(before==desktop::Screen::Story && menu.screen()!=before) audio.stopNarration();
                 if (menu.screen() != before || action != desktop::Action::None) {
                     std::vector<uint8_t> wave;
                     if (assets.readSoundResource(50331, wave)) audio.effect(wave);
@@ -635,7 +660,7 @@ int run(const std::string &root, bool smoke) {
                     menu.pause(); game.suspendLocalSimulation(); held = false; moved = false; input = {}; continue;
                 }
                 if (key == SDLK_RETURN && game.matchResult() >= 0) {
-                    menu.finishGame(); game.suspendLocalSimulation(); paused = false; input = {}; continue;
+                    menu.finishGame(game.matchResult()==1); game.suspendLocalSimulation(); paused = false; input = {}; continue;
                 }
                 input.menuUp = key == SDLK_UP; input.menuDown = key == SDLK_DOWN;
                 input.menuLeft = key == SDLK_LEFT; input.menuRight = key == SDLK_RIGHT;
@@ -672,6 +697,15 @@ int run(const std::string &root, bool smoke) {
         const auto now = SDL_GetPerformanceCounter();
         const float dt = std::min(0.05, double(now - previous) / SDL_GetPerformanceFrequency()); previous = now;
         if (!running) break;
+        const Uint32 storyTick=SDL_GetTicks();
+        if(menu.screen()==desktop::Screen::Story) {
+            const auto storyAction=menu.advanceStory(storyTick-previousStoryTick,playDialogue);
+            if(menu.screen()!=desktop::Screen::Story) audio.stopNarration();
+            if(storyAction==desktop::Action::Start && startMatch()) {
+                saveSettings();paused=false;held=false;moved=false;
+            }
+        }
+        previousStoryTick=storyTick;
         int windowWidth, windowHeight;
         SDL_GetWindowSize(window.get(), &windowWidth, &windowHeight);
         if (windowWidth != menu.width() || windowHeight != menu.height())
@@ -689,7 +723,7 @@ int run(const std::string &root, bool smoke) {
             else game.updateLocal(smoke ? 1000u+uint32_t(frames)*33u : SDL_GetTicks(),
                                   smoke ? 1.f/30 : dt,input);
         }
-        if(game.matchResult()==1 && menu.recordCampaignVictory()) saveSettings();
+        if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) saveSettings();
         if (game.takeHudMenuRequest()) { menu.pause(); held=false; }
         if(!menu.playing())game.suspendLocalSimulation();
         if (input.selectPressed || input.commandPressed || input.cycleAttackMode || input.boxSelectCommit)

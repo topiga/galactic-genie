@@ -13,7 +13,7 @@
 #include "../../core/language_strings.h"
 
 namespace desktop {
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Setup, SetupError, Options, Help, Playing, Pause, Resign, Restart };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Pause, Resign, Restart };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -31,6 +31,26 @@ class Menu {
     std::array<int,8> completed_{};
     Screen errorReturn_=Screen::Setup;
 
+    CampaignStory story_;
+    bool beginStory(bool ending) {
+        const std::string prefix=episodeII_?"1":"x";
+        const std::string slot=std::to_string(campaign_);
+        const std::string track=prefix+"c"+slot+"s"+std::to_string(mission_)+(ending?"_end":"_beg");
+        const auto dir=campaignDirectory_+"/Media";
+        try {
+            story_.load(swgb::findFileNoCase(dir,track+".mm"));
+            campaignArt_.loadBriefing(dir,prefix+"backgrd"+slot,track,story_);
+            story_.ending=ending;set(Screen::Story);return true;
+        } catch(const std::runtime_error &error) {
+            std::fprintf(stderr,"Briefing %s: %s\n",track.c_str(),error.what());
+            campaignArt_.closeBriefing();return false;
+        }
+    }
+    Action finishStory() {
+        campaignArt_.closeBriefing();
+        if(story_.ending) {mission_=0;set(Screen::Missions);return Action::None;}
+        play();return Action::Start;
+    }
     int campaignIndex() const { return episodeII_?5+campaign_ : campaign_==8?5:campaign_-1; }
     bool campaignLocked(int slot) const {
         return episodeII_ && slot==2 && (confederacyMissions_==0 || completed_[6]<confederacyMissions_);
@@ -103,11 +123,12 @@ class Menu {
             if(y+pixels>box.y+box.h) return;
             const int x=box.x+(center?(box.w-measure(line))/2:0);
 #ifdef __APPLE__
-            nativeText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold);
+            const bool indexed=screen_==Screen::Story;
+            nativeText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
             text(line,float(x),float(y));
 #endif
-            y+=pixels+5;
+            y+=pixels+(screen_==Screen::Story?3:5);
         };
         std::istringstream paragraphs(value);std::string paragraph;
         while(std::getline(paragraphs,paragraph)) {
@@ -377,9 +398,20 @@ public:
         completed_[campaignIndex()]=mission_;
         return true;
     }
-    void finishGame() {
+    void finishGame(bool won=false) {
         if(!campaignSelected()) {main();return;}
+        if(won && beginStory(true)) return;
         mission_=0;set(Screen::Missions);
+    }
+    template<typename Voice>
+    Action advanceStory(uint32_t delta,Voice voice) {
+        if(screen_!=Screen::Story) return Action::None;
+        const int before=story_.elapsed;
+        story_.elapsed=int(std::min<int64_t>(story_.duration,int64_t(std::max(before,0))+delta));
+        for(const auto &cue:story_.cues)
+            if(cue.kind==StoryCue::Kind::Sound && cue.begin>before && cue.begin<=story_.elapsed)
+                voice(cue.sound);
+        return story_.elapsed>=story_.duration?finishStory():Action::None;
     }
     void play() { set(Screen::Playing); }
     std::vector<Button> pageButtons(bool muted) const {
@@ -479,7 +511,8 @@ public:
             else if(screen_==Screen::Missions) showCampaigns(0);
             else if(screen_==Screen::Campaigns) main();
             else if(screen_==Screen::SetupError) set(errorReturn_); else if(screen_==Screen::SinglePlayer) set(Screen::Main); else if(screen_==Screen::Setup) {set(Screen::SinglePlayer); return_=Screen::Main;} else set(return_); break;
-        case Play: if (screen_ == Screen::Launcher) set(Screen::Main); else {play(); return Action::Start;} break;
+        case Play: if (screen_ == Screen::Launcher) set(Screen::Main); else if(screen_==Screen::Difficulty && beginStory(false)) return Action::None;
+            else {play(); return Action::Start;} break;
         case SinglePlayer: return_ = Screen::Main; set(Screen::SinglePlayer); break;
         case Setup: archive_.reset();campaign_=mission_=0;return_ = Screen::SinglePlayer; set(Screen::Setup); break;
         case Options:
@@ -518,6 +551,12 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        if(screen_==Screen::Story) {
+            if(event.type==SDL_KEYDOWN && !event.key.repeat &&
+               (event.key.keysym.sym==SDLK_ESCAPE || event.key.keysym.sym==SDLK_SPACE || event.key.keysym.sym==SDLK_RETURN))
+                return finishStory();
+            return Action::None;
+        }
         const auto controls = buttons(muted);
         if (controls.empty()) return Action::None;
         if (event.type == SDL_MOUSEMOTION) {
@@ -565,6 +604,15 @@ public:
     }
     void render(bool muted) {
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
+        if(screen_==Screen::Story) {
+            image(campaignArt_.briefingFrame(0),0,0);
+            for(const auto &cue:story_.cues) {
+                if(story_.elapsed<cue.begin || story_.elapsed>=cue.begin+cue.duration) continue;
+                if(cue.kind==StoryCue::Kind::Picture) image(campaignArt_.briefingFrame(size_t(cue.frame)+1),cue.rect.x,cue.rect.y);
+                if(cue.kind==StoryCue::Kind::Text) campaignText(strings_.get(cue.textId),cue.rect,dialogPixels_,dialogBold_,false,cue.color);
+            }
+            renderer_.endFrame();return;
+        }
         if(screen_==Screen::Campaigns || screen_==Screen::Missions || screen_==Screen::Difficulty) {
             renderCampaign();renderer_.endFrame();return;
         }
