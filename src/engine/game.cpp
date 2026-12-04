@@ -12021,10 +12021,21 @@ void Game::toggleAlarm(Object &building, bool enable) {
         const auto point=tile(object);
         return std::abs(point[0]-center[0])<=25 && std::abs(point[1]-center[1])<=25;
     };
+    // 4af980 scans the owner's awake primary list. Retirement swaps the last entry
+    // into the freed slot, changing priority among otherwise equal candidates.
+    const auto &primary=ownerUpdateLists_[building.player];
     std::vector<Object *> shelters;
-    for(auto &o:objects_) if(o.active && !o.hidden && !o.underConstruction && o.player==building.player &&
-        o.unit && townBellShelter(*o.unit) && inRange(o)) {
-        o.alarmActive=enable; shelters.push_back(&o);
+    std::vector<Object *> workers;
+    for (size_t slot=0;slot<primary.size();++slot) {
+        const size_t index=primary[slot];
+        if (index&projectileEntry) continue;
+        auto &o=objects_[index];
+        if (!o.active || o.hidden || !o.unit || !inRange(o)) continue;
+        if (enable && isWorker(o) && o.garrisonedInId<0) workers.push_back(&o);
+        if (!o.underConstruction && townBellShelter(*o.unit)) {
+            o.alarmActive=enable;
+            shelters.push_back(&o);
+        }
     }
     auto shelterOrder=[](const Object *o) {return o->unit->id==109?0:o->unit->cls==10?1:o->unit->cls==9?2:3;};
     std::stable_sort(shelters.begin(),shelters.end(),[&](const Object *a,const Object *b) {return shelterOrder(a)<shelterOrder(b);});
@@ -12033,11 +12044,6 @@ void Game::toggleAlarm(Object &building, bool enable) {
         std::vector<int> slots;
         for (auto *shelter:shelters)
             slots.push_back(int(shelter->unit->garrisonCapacity)-int(garrisonedCount(*shelter)));
-        std::vector<Object *> workers;
-        for (auto &worker:objects_) {
-            if (isWorker(worker) && worker.player==building.player && !worker.hidden &&
-                worker.garrisonedInId<0 && inRange(worker)) workers.push_back(&worker);
-        }
         // 5d52a5 prioritizes squared tile-distance bands 5,10,...625, then worker list order.
         for (int limit=5;limit<=625;limit+=5) for (auto *&worker:workers) {
             if (!worker) continue;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "worker_alarm_order_checks.h"
 
 static void workerBellGatherRecallChecks(swgb::Assets &assets) {
     using namespace swgb;
@@ -101,6 +102,7 @@ static void workerBellGatherRecallChecks(swgb::Assets &assets) {
 
 static void criticalGarrisonChecks(swgb::Assets &assets) {
     workerBellGatherRecallChecks(assets);
+    workerAlarmOrderChecks(assets);
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(40*40);
