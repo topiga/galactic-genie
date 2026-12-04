@@ -25,6 +25,7 @@ void Game::updateMonument(Object &building,float dt) {
     const int owner=building.player;
     if (owner<=0) return;
     if (action.stage==MonumentAction::Stage::Foundation) {
+        if (building.awaitingConstructionWork() && !action.receivedConstructionWork) return;
         action.stage=MonumentAction::Stage::Construction;
         showMonumentNotice(owner==localPlayer_ ? 3058 : 3019,owner);
         return;

@@ -22,15 +22,25 @@ static void monumentVictoryChecks(swgb::Assets &assets) {
             Game game(assets);
             std::string err;
             check(game.initScenario(scene,&err),err.c_str());
+            game.setInitiallyExploredForTesting(false);
             std::vector<int> cues;
             game.setInterfaceSoundPlayer([&](int id){cues.push_back(id);});
-            const auto first=game.spawnFoundationForTesting(1,276,2,12.5f,14.5f,{});
+            const auto builder=game.spawnObjectForTesting(1,83,2,2.5f,3.5f);
+            const auto first=game.spawnFoundationForTesting(1,276,2,12.005f,14.995f,{builder});
             check(first!=0,"Place a Monument foundation");
             for (int i=0;i<10;++i) game.update(.25f,{});
+            check(cues.empty(),"An untouched construction site keeps its location private");
+            check(game.tileVisibilityForTesting(12,14)==0,"The opponent cannot see the untouched site");
+            for (int i=0;i<500 && game.objectHitPoints(first)<=1.f;++i) game.update(.075f,{});
+            check(game.objectHitPoints(first)>1.f,"The assigned worker reaches the foundation and starts construction");
+            game.update(.25f,{});
+            check(game.tileVisibilityForTesting(12,14)==(mode==0?2:0) && game.tileVisibilityForTesting(15,14)==0,
+                  "Starting construction reveals the footprint up to its original fractional tile boundary");
             check(cues==(mode==0?std::vector<int>{50308}:std::vector<int>{}),
                   "The foundation announces once in Standard victory");
             check(game.completeFoundationForTesting(first),"Complete the first Monument foundation");
             game.update(.25f,{});
+            check(game.tileVisibilityForTesting(17,14)==(mode==0?2:0),"The completed Monument reveals its full sight radius");
             if (mode==0) check(cues==std::vector<int>{50308,50309},"Completion starts the Monument's own timer");
             for (int i=0;i<3900;++i) game.update(.25f,{});
             const auto second=game.spawnObjectForTesting(1,276,2,23.5f,24.5f);
@@ -39,6 +49,7 @@ static void monumentVictoryChecks(swgb::Assets &assets) {
             check(game.matchResult()<0,"The first Monument still has half a timer unit remaining");
             check(game.damageObjectForTesting(first,100000.f),"Destroy the first Monument immediately before victory");
             game.update(.25f,{});
+            check(game.tileVisibilityForTesting(17,14)==(mode==0?1:0),"Destroying the Monument leaves the observed terrain explored");
             check(game.matchResult()<0,"Destruction cancels the expiring Monument on the same owner visit");
             for (int i=0;i<3901;++i) game.update(.25f,{});
             check(game.matchResult()<0,"The surviving Monument uses its own completion time");

@@ -13381,6 +13381,7 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
         }
         // Force build finishes the moment a builder actually starts work.
         const auto workingBuilders = credits.size();
+        if (workingBuilders && building.monument) building.monument->receivedConstructionWork=true;
         float workScale = 1.f;
         if (forceComplete && workingBuilders > 0)
             work = building.constructionRemaining;
@@ -13946,14 +13947,14 @@ uint16_t Game::sharedSightMask(int viewer) const {
     return mask;
 }
 
-bool Game::sourceSeesTile(const Object &source,int targetX,int targetY,int radius) const {
+bool Game::sourceSeesTile(const Object &source,int targetX,int targetY,int radius,bool footprint) const {
     const auto &unit=*source.unit;
     const float ox=mapSize_-source.y,oy=source.x;
     const bool building=unit.type==dat::UT_Building;
-    if(building && source.underConstruction && unit.id!=112 && unit.cls!=34 && unit.cls!=36) {
+    if(footprint || source.dyingMonument() || (building && source.underConstruction && unit.id!=112 && unit.cls!=34 && unit.cls!=36)) {
         const float rx=unit.collisionSize[1],ry=unit.collisionSize[0];
-        return targetX>=int(ox-rx) && targetX<=int(ox+rx-0.001f) &&
-               targetY>=int(oy-ry) && targetY<=int(oy+ry-0.001f);
+        return targetX>=int(double(ox)-rx) && targetX<=int(double(ox)+rx-double(.01f)) &&
+               targetY>=int(double(oy)-ry) && targetY<=int(double(oy)+ry-double(.01f));
     }
     const bool alternate=building && unit.id!=112 && int(unit.collisionSize[0]+unit.collisionSize[1])%2==0;
     const int dx=targetX-int(ox),dy=targetY-int(oy);
@@ -13973,10 +13974,11 @@ bool Game::playerSees(int viewer,float x,float y) const {
     for(const auto &source:objects_) {
         if(!source.providesSight())
             continue;
-        if (source.player!=viewer && (source.player<=0 || source.player>16 || !(mask&(1u<<(source.player-1)))))
-            continue;
+        const bool shared=source.player==viewer || (source.player>0 && source.player<=16 && (mask&(1u<<(source.player-1))));
+        if (!shared && !(viewer>0 && uint32_t(viewer)<=worldPlayerCount_ && source.revealsMonumentSite())) continue;
+        const bool footprint=!shared && source.monument->stage==MonumentAction::Stage::Construction;
         const int radius=std::clamp(int(modifiedUnitAttribute(source,1,source.unit->lineOfSight)),0,20);
-        if(sourceSeesTile(source,int(mapSize_-y),int(x),radius)) return true;
+        if(sourceSeesTile(source,int(mapSize_-y),int(x),radius,footprint)) return true;
     }
     return false;
 }
@@ -14062,15 +14064,15 @@ int Game::rememberedTerrainAt(int x,int y) const {
     return index<rememberedTerrain_.size()?rememberedTerrain_[index]:terrainAt(x,y);
 }
 
-void Game::stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles,
+void Game::stampSight(const Object &source,int radius,int recipient,bool footprint,std::vector<uint16_t> &tiles,
                       std::vector<size_t> *newTiles,const std::vector<uint16_t> *known) const {
     const int reach=std::max(radius,int(std::ceil(std::max(source.unit->collisionSize[0],source.unit->collisionSize[1]))))+1;
     const int cx=int(source.x),cy=int(std::ceil(source.y))-1;
-    const uint16_t bit=uint16_t(1u<<(source.player-1));
+    const uint16_t bit=uint16_t(1u<<(recipient-1));
     // Visibility callbacks visit original map rows and columns in ascending order.
     for(int x=std::max(0,cx-reach);x<=std::min(mapSize_-1,cx+reach);++x)
         for(int y=std::min(mapSize_-1,cy+reach);y>=std::max(0,cy-reach);--y)
-            if(sourceSeesTile(source,mapSize_-1-y,x,radius)) {
+            if(sourceSeesTile(source,mapSize_-1-y,x,radius,footprint)) {
                 const size_t index=size_t(y)*mapSize_+x;
                 if (newTiles && !(tiles[index]&bit) && (!known || !((*known)[index]&bit))) newTiles->push_back(index);
                 tiles[index]|=bit;
@@ -14099,21 +14101,29 @@ void Game::refreshVisibility() {
     if(observedTiles_.size()!=count) observedTiles_.assign(count,0);
     if(exploredTiles_.size()!=count) exploredTiles_.assign(count,initiallyExplored_?0xffff:0);
     if(first) {rememberedObjects_.clear();rememberedTerrain_=terrain_;rememberedPlayer_=localPlayer_;}
-    std::vector<std::pair<const Object *,int>> localSightSources;
+    struct SightSource { const Object *source; int radius; bool footprint; };
+    std::vector<SightSource> localSightSources;
     std::vector<size_t> newlySeen;
     for(const auto &source:objects_) {
         if(!source.providesSight() ||
            source.player<=0 || source.player>16) continue;
         const int radius=std::clamp(int(modifiedUnitAttribute(source,1,source.unit->lineOfSight)),0,20);
-        if(viewSightMask_&(1u<<(source.player-1)))localSightSources.emplace_back(&source,radius);
-        newlySeen.clear();
-        stampSight(source,radius,visibleTiles_,&newlySeen,&observedTiles_);
-        if (!newlySeen.empty()) {
-            uint16_t viewers=0;
+        const auto reveal=[&](int recipient,bool footprint) {
+            const uint16_t bit=uint16_t(1u<<(recipient-1));
+            if (viewSightMask_&bit) localSightSources.push_back({&source,radius,footprint});
+            newlySeen.clear();
+            stampSight(source,radius,recipient,footprint,visibleTiles_,&newlySeen,&observedTiles_);
+            if (!newlySeen.empty()) {
+                uint16_t viewers=0;
+                for (int p=1;p<=worldPlayerCount_;++p)
+                    if (sharedSightMask(p)&bit) viewers|=uint16_t(1u<<(p-1));
+                for (size_t tile:newlySeen) observeAutoGatherTile(tile,viewers);
+            }
+        };
+        reveal(source.player,false);
+        if (source.revealsMonumentSite())
             for (int p=1;p<=worldPlayerCount_;++p)
-                if (sharedSightMask(p)&(1u<<(source.player-1))) viewers|=uint16_t(1u<<(p-1));
-            for (size_t tile:newlySeen) observeAutoGatherTile(tile,viewers);
-        }
+                if (p!=source.player) reveal(p,source.monument->stage==MonumentAction::Stage::Construction);
     }
     for(size_t i=0;i<count;++i) {observedTiles_[i]|=visibleTiles_[i];exploredTiles_[i]|=observedTiles_[i];}
     std::array<uint16_t,16> viewerMasks{};
@@ -14153,8 +14163,8 @@ void Game::refreshVisibility() {
     const auto sees=[&](float x,float y) {
         if(!std::isfinite(x) || !std::isfinite(y) || x<0 || y<=0 || x>=mapSize_ || y>mapSize_)return false;
         if(forceSightCheat_)return true;
-        for(const auto &[source,radius]:localSightSources)
-            if(sourceSeesTile(*source,int(mapSize_-y),int(x),radius))return true;
+        for(const auto &[source,radius,footprint]:localSightSources)
+            if(sourceSeesTile(*source,int(mapSize_-y),int(x),radius,footprint))return true;
         return false;
     };
     for(auto &object:objects_) {
@@ -15449,9 +15459,9 @@ void Game::killObject(Object &object, bool countKill, DeathMode mode) {
             break;
         }
     }
-    if ((object.scenarioKill || object.unit->id==109) && !object.resourceDeathState) {
+    if ((object.scenarioKill || object.unit->id==109 || object.unit->id==276) && !object.resourceDeathState) {
         object.dyingTime = remains.dyingDuration;
-        if (object.dyingTime <= 0.f) object.resourceDeathState = object.unit->id==109 ? 5 : 7;
+        if (object.dyingTime <= 0.f) object.resourceDeathState = (object.unit->id==109 || object.unit->id==276) ? 5 : 7;
     }
     if (mode == DeathMode::Normal && (remains.dyingGraphic >= 0 || remains.deadUnit)) remains_.push_back(remains);
 
@@ -23617,8 +23627,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (!o.active) {
             if (o.dyingTime > 0.f) {
                 o.dyingTime -= dt;
-                if (o.dyingTime <= 0.f) o.resourceDeathState = o.unit->id==109 ? 5 : 7;
-            } else if (o.unit->id==109 && o.resourceDeathState==5) {
+                if (o.dyingTime <= 0.f) o.resourceDeathState = (o.unit->id==109 || o.unit->id==276) ? 5 : 7;
+            } else if ((o.unit->id==109 || o.unit->id==276) && o.resourceDeathState==5) {
                 // A dying Command Center remains in MainAI until the owner list retires state 8.
                 o.resourceDeathState = 7;
             }

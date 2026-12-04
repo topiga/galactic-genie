@@ -1096,6 +1096,7 @@ private:
         Stage stage=Stage::Foundation;
         float remaining=0.f;
         bool warned100=false, warned50=false, extended=false;
+        bool receivedConstructionWork=false;
     };
     struct Object {
         std::optional<MonumentAction> monument;
@@ -1122,8 +1123,14 @@ private:
         float recoveryTime = 0;
         float shieldPoints = 0, maxShieldPoints = 0, shieldUpdateTime = 0;
         bool isAttackMarker() const { return unit && unit->id==112 && unit->type==dat::UT_EyeCandy; }
+        bool dyingMonument() const {
+            return !active && unit && unit->id==276 && (dyingTime>0.f || resourceDeathState==5);
+        }
+        bool revealsMonumentSite() const {
+            return monument && monument->stage!=MonumentAction::Stage::Foundation;
+        }
         bool providesSight() const {
-            return active && !hidden && garrisonedInId<0 && unit && (hitPoints>0 || isAttackMarker());
+            return (active && !hidden && garrisonedInId<0 && unit && (hitPoints>0 || isAttackMarker())) || dyingMonument();
         }
         float resourceAmount = 0;
         struct FoodProducer {
@@ -2243,10 +2250,10 @@ private:
     uint16_t sharedSightMask(int viewer) const;
     bool playerSees(int viewer,float x,float y) const;
     bool playerSeesTarget(int viewer, const Object &target) const;
-    void stampSight(const Object &source,int radius,std::vector<uint16_t> &tiles,
+    void stampSight(const Object &source,int radius,int recipient,bool footprint,std::vector<uint16_t> &tiles,
                     std::vector<size_t> *newTiles=nullptr,const std::vector<uint16_t> *known=nullptr) const;
     void observeMovementSight(const Object &source,int radius);
-    bool sourceSeesTile(const Object &source,int originalX,int originalY,int radius) const;
+    bool sourceSeesTile(const Object &source,int originalX,int originalY,int radius,bool footprint=false) const;
     bool objectVisible(const Object &object) const;
     bool renderPointVisible(float x,float y) const;
     bool renderObjectVisible(const Object &object) const;

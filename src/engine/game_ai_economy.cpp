@@ -144,7 +144,7 @@ void Game::observeAutoGatherTile(size_t tile,uint16_t viewers) {
 
 void Game::observeMovementSight(const Object &source,int radius) {
     std::vector<size_t> revealed;
-    stampSight(source,radius,observedTiles_,&revealed);
+    stampSight(source,radius,source.player,false,observedTiles_,&revealed);
     if (revealed.empty()) return;
     // 585570 enumerates the occupants of each first-seen tile, including those
     // exposed by an integrated step before the movement child snaps to its waypoint.
