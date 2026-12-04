@@ -334,6 +334,71 @@ static void deployedSiegeCannonFiringChecks(swgb::Assets &assets) {
     std::puts("PASS: deployed siege cannon firing and reload frames across eight civilizations");
 }
 
+
+static void deployedSiegeCannonOrderChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=slot.human=true;
+        slot.civilization=1;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    for (bool human:{true,false}) {
+        scene.players[1].human=human;
+        for (float gap:{3.98f,4.f,4.02f,15.98f,16.f,16.02f}) {
+            check(game.initScenario(scene,&error),error.c_str());
+            const auto cannon=game.spawnObjectForTesting(1,983,2,20.5f,20.5f);
+            const auto enemy=game.spawnObjectForTesting(1,469,1,20.5f,20.5f-gap-.75f);
+            game.setAttackModeForTesting(cannon,3);
+            game.setAttackModeForTesting(enemy,3);
+            const bool inRange=gap>=4.f && gap<=16.f;
+            const bool packs=!human && !inRange;
+            check(game.issueGroupAttackForTesting({cannon},enemy),"Order the deployed cannon to attack a mech");
+            check(game.attackTargetForTesting(cannon)==(packs?0:enemy),
+                  "The computer starts packing without saving an out-of-range target");
+            game.update(.075f,{});
+            check(game.attackTargetForTesting(cannon)==(inRange?enemy:0),
+                  "A deployed cannon uses inclusive minimum and maximum weapon range");
+            if (!packs) continue;
+
+            const bool resumes=gap>16.f;
+            const auto replacement=game.spawnObjectForTesting(1,resumes?109:469,1,30.5f,20.5f);
+            game.setAttackModeForTesting(replacement,3);
+            for (int visit=2;visit<149;++visit) {
+                if (visit==12) game.issueGroupAttackForTesting({cannon},replacement);
+                if (visit==20) game.issuePointMoveForTesting(cannon,23.5f,20.5f);
+                game.update(.075f,{});
+            }
+            check(game.objectUnitId(cannon)==983 && !game.attackTargetForTesting(cannon),
+                  "Replacement attack and move orders leave the pack action in progress");
+            game.update(.075f,{});
+            check(game.objectUnitId(cannon)==951 && !game.attackTargetForTesting(cannon),
+                  "The original pack order completes on visit 149 without a target");
+
+            if (resumes) game.setAttackModeForTesting(cannon,0);
+            check(game.issueGroupAttackForTesting({cannon},replacement),"Order the traveling cannon to deploy");
+            for (int visit=1;visit<150;++visit) {
+                if (visit==12) game.issueGroupAttackForTesting({cannon},enemy);
+                if (visit==20) game.issuePointMoveForTesting(cannon,23.5f,20.5f);
+                game.update(.075f,{});
+            }
+            check(game.objectUnitId(cannon)==951,"Deployment stays active through replacement orders");
+            game.update(.075f,{});
+            check(game.objectUnitId(cannon)==983,"Deployment completes after the approach and 149 work updates");
+            check(game.attackTargetForTesting(cannon)==(resumes?replacement:0),
+                  "Deployment resumes the eligible target on the completing visit when stance allows");
+        }
+    }
+    std::puts("PASS: deployed cannon range boundaries and uninterrupted transformations");
+}
+
 static void projectileAccuracyChecks(swgb::Assets &assets) {
     struct Trial {
         int civ, shooter, victim;
@@ -396,6 +461,7 @@ static void combatModifierChecks(swgb::Assets &assets) {
     projectileAccuracyChecks(assets);
     mobileVolleyCadenceChecks(assets);
     deployedSiegeCannonFiringChecks(assets);
+    deployedSiegeCannonOrderChecks(assets);
     interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
     mixedGarrisonFireChecks(assets);

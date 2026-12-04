@@ -8790,7 +8790,16 @@ bool Game::updateCannonTransform(Object &cannon,float dt) {
     pathGridCache_.clear();
     rebuildObjectClassification();
     rebuildMobileOccupancy();
-    if (target && isEnemy(cannon,*target)) queueTacticalAttack(cannon,*target);
+    // Action 125's follow-up uses ActorAI command 700, with its stance and cannon target checks.
+    if (target && cannon.attackMode!=AttackMode::Passive && isEnemy(cannon,*target)) {
+        switch (target->unit->cls) {
+        case 6: case 7: case 8: case 9: case 10: case 18: case 34: case 36:
+            // 419933 consumes the queued command on this same actor visit.
+            issueAttack(cannon,*target,std::atan2(cannon.y-target->y,cannon.x-target->x));
+            cannon.attackCommandActive=cannon.attackTargetId!=0;
+            break;
+        }
+    }
     return true;
 }
 
@@ -13933,6 +13942,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
     const auto remembered=rememberedObjects_.find(command.memory);
     const Object *memory=remembered==rememberedObjects_.end()?nullptr:&remembered->second;
     for (Object *object : selected) {
+        if (object->cannonTransformWork>=0.f) continue;
         clearUnitCommandOrder(*object);
         if (isBuilder(*object))
             clearConstructionAssignment(*object);
@@ -14596,6 +14606,8 @@ static bool usesExplicitPredatorPursuit(const dat::Unit &unit) {
 
 void Game::issueAttack(Object &source, Object &target, float approachAngle,
                        bool automatic, float approachDistance, uint8_t priority) {
+    // 55eec0 keeps the current pack or deployment action when an attack is requested.
+    if (source.cannonTransformWork>=0.f) return;
     if (source.unit->cls==34 && isEnemy(source,target)) {
         beginCannonTransform(source,&target);
         return;
@@ -14612,6 +14624,14 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     const bool acceptsAttack=canAttackTarget(source,target,!automatic);
     if (!acceptsAttack && issueConversionCommand(source,target)) return;
     if (!acceptsAttack || !isEnemy(source,target,!automatic)) return;
+    if (source.unit->cls==36 && source.player>0 && !players_[size_t(source.player-1)].human) {
+        // 55ef6a starts packing without keeping the target when the weapon cannot reach it.
+        const float gap=objectEdgeDistance(source,target);
+        if (gap<minimumRange(source) || gap>modifiedUnitAttribute(source,12,source.unit->maxRange)) {
+            beginCannonTransform(source);
+            return;
+        }
+    }
     // 55efe6 queues event 510 instead of installing an AI attack below minimum range.
     if (source.player>0 && !players_[size_t(source.player-1)].human &&
         genieGenericTroopController(source.unit->cls) && source.unit->speed>0.f &&
@@ -17178,6 +17198,12 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
 
+    // A deployed cannon cannot install Action 9's movement child.
+    if (source.unit->cls==36) {
+        finishAttack(source,false);
+        return;
+    }
+
     // Action 9 tests the target's footprint before deciding whether the stance permits a pursuit.
     if (source.attackAutomatic) {
         const float leash = automaticPursuitLeash(source);
@@ -19033,6 +19059,8 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
                           FormationType formation, MoveOrder order) {
     std::vector<Object *> movers;
     for (Object *object : targets) {
+        // 55fd90 ignores a move order while packing or deploying.
+        if (object->cannonTransformWork>=0.f) continue;
         if (object->unit->cls==36) {
             beginCannonTransform(*object);
             continue;
@@ -20075,8 +20103,12 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         }
         if (point) {
             auto targets = effectTargets(effect);
+            // Task Object's coordinate form (55f00e) only packs a deployed cannon for the computer.
+            targets.erase(std::remove_if(targets.begin(),targets.end(),[&](const Object *object) {
+                return object->unit->cls==36 && (object->player<=0 || players_[size_t(object->player-1)].human);
+            }),targets.end());
             for (Object *object : targets) {
-                if (object->hidden || object->unit->speed <= 0) continue;
+                if (object->hidden || object->unit->speed<=0 || object->cannonTransformWork>=0.f) continue;
                 clearUnitCommandOrder(*object);
                 if (isWorker(*object)) clearConstructionAssignment(*object);
             }

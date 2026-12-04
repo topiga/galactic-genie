@@ -484,7 +484,9 @@ public:
         uint32_t attackerId = 0);
     bool issuePointMoveForTesting(uint32_t id,float x,float y) {
         auto *o=findObject(id);if(!o || !o->active || x<0 || y<0 || x>=mapSize_ || y>=mapSize_)return false;
-        clearUnitCommandOrder(*o);issueGroupMove({o},x,y,selectedFormation_,MoveOrder::PlayerPoint);return true;
+        if (o->cannonTransformWork<0.f) clearUnitCommandOrder(*o);
+        issueGroupMove({o},x,y,selectedFormation_,MoveOrder::PlayerPoint);
+        return true;
     }
     bool restoreMovementRouteForTesting(uint32_t id,float x,float y,
                                         const std::vector<std::array<float,2>> &route,
