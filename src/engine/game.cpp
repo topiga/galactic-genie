@@ -10798,13 +10798,15 @@ void Game::updateGathering(Object &worker, float dt) {
                 if (regional.size()>2 || tileApproach) {
                     prepareMove(worker,resource->x,resource->y,resource,0.f);
                     worker.retainedRegionGoals.assign(regional.begin()+1,regional.end());
+                    // Keep the requested regional point when the first local route ends short.
+                    worker.resourcePreparationState=kFellingLocalApproach;
                     if (refineTargetRegionLeg(worker,*resource,{worker.x,worker.y})) {
                         worker.state=State::Walk;
                         worker.wander=false;
                         worker.animTime=0;
-                        worker.resourcePreparationState=kFellingLocalApproach;
                         return;
                     }
+                    worker.resourcePreparationState=0;
                     worker.retainedRegionGoals.clear();
                 }
                 if (beginGatherContactApproach(worker,*resource,kFellingLocalApproach,0.f,false)) return;

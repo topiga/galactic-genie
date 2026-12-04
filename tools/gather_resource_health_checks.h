@@ -2668,6 +2668,39 @@ static void gatherResourceHealthChecks(swgb::Assets &assets) {
     wildPreyScenarioAttackChecks(assets);
     neutralLivestockHitChecks(assets);
     gatherLivestockWaitChecks(assets);
+    {
+        constexpr int size=80;
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=size;
+        scene.map.tiles.resize(size*size);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=1;
+        scene.civilizations.fill(1);
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        swgb::Game match(assets);
+        std::string err;
+        check(match.initScenario(scene,&err),err.c_str());
+        const auto place=[&](int unit,float x,float y,int owner=1) {
+            return match.spawnObjectForTesting(owner?1:0,unit,owner,y,size-x);
+        };
+        place(109,47.f,13.f);
+        const auto cutter=place(83,54.7479286f,9.5876598f);
+        const auto tree=place(217,35.5f,27.5f,0);
+        place(833,46.8353699f,15.3115311f);
+        place(83,46.2471809f,15.2498154f);
+        place(83,46.2111855f,15.6498146f);
+        place(83,47.4365387f,15.6867237f);
+        place(83,47.4573441f,15.2867241f);
+        check(match.issueGatherForTesting(cutter,tree),"Order felling beyond the occupied regional waypoint");
+        for (int tick=0;tick<150;++tick) match.update(.075f,{});
+        place(83,47.62f,15.f);
+        for (int tick=0;tick<13;++tick) match.update(.075f,{});
+        const auto p=match.objectPosition(cutter);
+        check(size-p[1]>47.98f && size-p[1]<48.05f && p[0]>15.75f && p[0]<16.f &&
+              match.aiGatherTargetForTesting(cutter)==tree,
+              "The cutter replans toward the original regional point when another worker blocks the local route");
+    }
     auto &node=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(102);
     struct Restore {
         swgb::dat::Unit &unit, original;
