@@ -2365,16 +2365,25 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         if (oldTarget) {
             auto &known=oldTarget->unit->cls == 1 ? oldTarget->huntingAttackers : oldTarget->reportedWorkerAttackers;
             known.erase(std::remove(known.begin(),known.end(),source.spawnId),known.end());
-            auto &troopAttackers=oldTarget->trooperAttackers;
-            troopAttackers.erase(std::remove(troopAttackers.begin(),troopAttackers.end(),source.spawnId),troopAttackers.end());
         }
-        setTaskReference(source.attackChildReference,0);
+        setAttackChildTarget(source,0);
         source.attackPursuit={};
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
         source.attackChildRefresh=false;
     }
     setTaskReference(source.attackTargetId,target);
-    if (oldTarget) queueHuntAttackerRelease(*oldTarget,source.spawnId);
+    if (oldTarget) {
+        queueHuntAttackerRelease(*oldTarget,source.spawnId);
+        queueActorAttackerEvent(*oldTarget,source.spawnId,true);
+    }
+}
+
+void Game::setAttackChildTarget(Object &source,uint32_t target) {
+    if (source.attackChildReference==target) return;
+    auto *old=findObject(source.attackChildReference);
+    setTaskReference(source.attackChildReference,target);
+    // Combat reference release 444ce0 sends 699 even if the attack parent keeps its target.
+    if (old) queueActorAttackerEvent(*old,source.spawnId,true);
 }
 
 void Game::setGatherChildTarget(Object &worker, uint32_t target) {
@@ -2456,11 +2465,11 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.pendingWorkerHelp.clear();
     object.pendingWorkerProjectileWarnings.clear();
     object.pendingTrooperDistanceChecks=0;
-    object.trooperAttackers.clear();
+    object.actorAttackers.clear();
+    object.pendingActorAttackEvents.clear();
+    object.actorUnderAttack=false;
     object.pendingTrooperRetreatThreats.clear();
     object.huntingAttackers.clear();
-    object.shelterAttackers.clear();
-    object.shelterUnderAttack=false;
     object.pendingHuntEvents.clear();
     object.pendingConversionThreats.clear();
     // Original523→4205b3→actor224 clears actions/references and restores standing, retaining cargo.
@@ -14527,7 +14536,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.pointMovement.cancel();
     source.exploration.reset();
     source.explorationChild.cancel();
-    setTaskReference(source.attackChildReference,0);
+    setAttackChildTarget(source,0);
     source.attackPursuit={};
     if (!automatic) {
         const int previousMeleeGraphic=source.meleeCycleGraphic;
@@ -14745,7 +14754,7 @@ bool Game::canReachAttackRange(const Object &source, const Object &target) const
 }
 
 void Game::retryAttackApproach(Object &source) {
-    setTaskReference(source.attackChildReference,0);
+    setAttackChildTarget(source,0);
     source.attackSlotRetries++;
     const float handedness = (source.spawnId & 1u) ? 1.0f : -1.0f;
     source.attackApproachAngle +=
@@ -14875,7 +14884,7 @@ bool Game::pollPredatorPrey(Object &source, uint32_t ownerMs, bool idle) {
     if (!source.attackTargetId) return false;
     const auto *prey=findObject(source.attackTargetId);
     if (prey && !withinInteractionRange(source,*prey,attackRange(source,*prey)))
-        setTaskReference(source.attackChildReference,source.attackTargetId);
+        setAttackChildTarget(source,source.attackTargetId);
     return true;
 }
 
@@ -15459,12 +15468,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
             legacyRandomState_ = genieRandomDraw(legacyRandomState_); // Gaia's 5d2fda owner wrapper.
         notifyAiAttackMemory(object, attacker);
     }
-    if(attacker)recordShelterAttacker(object,attackerId);
-    if (attacker && object.player>0 && !players_[size_t(object.player-1)].human &&
-        genieGenericTroopController(object.unit->cls) && isEnemy(object,*attacker)) {
-        auto &attackers=object.trooperAttackers;
-        if (std::find(attackers.begin(),attackers.end(),attackerId)==attackers.end()) attackers.push_back(attackerId);
-    }
+    if (attacker) queueActorAttackerEvent(object,attackerId,false);
     if (object.hitPoints <= 0) {
         // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
         if (object.unit->type==dat::UT_Building) {
@@ -16489,7 +16493,7 @@ bool Game::updateShelteredAttackTarget(Object &source, const Object &target, boo
     const bool targetMoved = goal[0] != source.attackLastSeenX || goal[1] != source.attackLastSeenY;
     const bool keepPrimary = !visible && targetMoved && source.attackChildReference;
     if (keepPrimary) {
-        setTaskReference(source.attackChildReference, 0);
+        setAttackChildTarget(source,0);
         source.attackChildRefresh = false;
         source.path.clear();
         source.pathIndex = 0;
@@ -16532,7 +16536,7 @@ void Game::approachLastAttackPoint(Object &source, const std::array<float,2> &go
 }
 
 void Game::startAttackPursuit(Object &source,const Object &target) {
-    setTaskReference(source.attackChildReference,target.spawnId);
+    setAttackChildTarget(source,target.spawnId);
     source.attackPursuit={Object::AttackPursuit::Phase::Planning,{target.x,target.y}};
 }
 
@@ -16544,7 +16548,7 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         return false;
     case Phase::Arrived:
         // Action 9 consumes child 1's result on the update after it is set.
-        setTaskReference(source.attackChildReference,0);
+        setAttackChildTarget(source,0);
         pursuit={};
         return false;
     case Phase::Failed:
@@ -16833,14 +16837,14 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     if (source.unit->type==dat::UT_Creatable && source.unit->attackGraphic<0 && !buildingVolley) {
         // Action 9 keeps its target in state 7 without an attack sprite and resumes pursuit when it moves.
         if (edgeGap<=reach) {
-            setTaskReference(source.attackChildReference,0);
+            setAttackChildTarget(source,0);
             source.path.clear();
             source.pathIndex=0;
             source.state=State::Idle;
         } else if (source.state!=State::Walk || std::abs(source.targetX-target->x)>.5f ||
                    std::abs(source.targetY-target->y)>.5f) {
             if (beginTargetApproach(source,*target,maximumRange))
-                setTaskReference(source.attackChildReference,target->spawnId);
+                setAttackChildTarget(source,target->spawnId);
             else finishAttack(source,false);
         }
         return;
@@ -16881,7 +16885,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if (completedPursuit && usesStandingAttackSprite(source) &&
             objectGraphic(source,*source.unit)!=source.unit->standingGraphic[0])
             source.attackRecovery=Object::AttackRecovery::StartingNewSprite;
-        setTaskReference(source.attackChildReference,0);
+        setAttackChildTarget(source,0);
         source.attackChildRefresh=false;
         source.path.clear();
         source.pathIndex = 0;
@@ -16958,7 +16962,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                               source.attackMode == AttackMode::Passive))) {
             finishAttack(source,false);
         } else {
-            setTaskReference(source.attackChildReference,0);
+            setAttackChildTarget(source,0);
             source.attackChildRefresh = false;
             source.attackShotPending = false;
             source.path.clear();
@@ -17001,7 +17005,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     if (!source.player && source.unit->cls==5 && source.attackAutomatic) {
         if (source.state!=State::Walk) {
             if (beginTargetApproach(source,*target,0.f)) {
-                setTaskReference(source.attackChildReference,target->spawnId);
+                setAttackChildTarget(source,target->spawnId);
                 resetObjectGraphicAnimation(source,objectGraphic(source,*source.unit));
             } else finishAttack(source,false);
         }
@@ -17024,7 +17028,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             // A refreshed leg keeps the previous facing during the setup update.
             source.airPathWaitVisits=0;
             source.airAttackStep=newChild ? Object::AirAttackStep::Turn : Object::AirAttackStep::Wait;
-            setTaskReference(source.attackChildReference,target->spawnId);
+            setAttackChildTarget(source,target->spawnId);
         } else {
             finishAttack(source,false);
         }
@@ -17078,7 +17082,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     // melee unit from converging on the same nearest corner.
     const bool moving = issueMove(source,destinationX,destinationY);
     // shortcut: Visible pursuit owns a child; native range/repath timing is not the original state machine yet.
-    setTaskReference(source.attackChildReference,moving ? target->spawnId : 0);
+    setAttackChildTarget(source,moving ? target->spawnId : 0);
     source.attackRepathTime = moving ? 0.5f : 1.5f;
 }
 
@@ -23700,8 +23704,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (actorOwnerSchedule_.selected==uint32_t(player)) finishComputerBuilderTask(o);
             }
         }
+        if (!auxiliary && !o.hidden && o.actorUnderAttack) pruneActorAttackers(o);
         if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
-            if(o.shelterUnderAttack)updateShelterAttackers(o);
             for (const auto event : o.pendingHuntEvents) {
                 if (event.released) {
                     auto &attackers = o.huntingAttackers;
@@ -24283,6 +24287,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 409870 publishes the movement obstruction flag after updating the actor's action.
             o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
                 o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;
+            if (!finalize && !o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
             if (!finalize && !o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
             // ActorAI drains the trooper's queued release and impact events after its action.
             if (!finalize && o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o);

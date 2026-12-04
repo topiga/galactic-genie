@@ -11,6 +11,47 @@ void Game::faceGroundMovement(Object &object,const GenieGroundMotion &motion) {
     object.facing=motion.spriteAngle(graphic ? graphic->angleCount : 8)-halfPi;
 }
 
+void Game::queueActorAttackerEvent(Object &victim,uint32_t attacker,bool released) {
+    if (!victim.active || victim.player<=0 || !attacker || attacker==victim.spawnId) return;
+    const bool human=players_[size_t(victim.player-1)].human;
+    // The computer worker delegates 500/527 to its owner at 5b344e without setting bit 0.
+    if (victim.unit->type!=dat::UT_Building && !genieGenericTroopController(victim.unit->cls) &&
+        !(human && isWorker(victim))) return;
+    if (released && victim.actorAttackers.empty() && victim.pendingActorAttackEvents.empty()) return;
+    victim.pendingActorAttackEvents.push_back({attacker,released});
+    wakeObject(victim);
+    setBuildingFrozen(victim,false);
+}
+
+void Game::pruneActorAttackers(Object &victim) {
+    auto &attackers=victim.actorAttackers;
+    if (attackers.empty()) {
+        victim.actorUnderAttack=false;
+        return;
+    }
+    const auto stale=std::find_if(attackers.begin(),attackers.end(),[&](uint32_t id) {
+        const auto *attacker=findObject(id);
+        return !attacker || !attacker->active || attacker->hitPoints<1.f || attacker->attackTargetId!=victim.spawnId;
+    });
+    // 419601 removes at most one stale sender before the owner processes new events.
+    if (stale!=attackers.end()) attackers.erase(stale);
+}
+
+void Game::drainActorAttackerEvents(Object &victim) {
+    auto &attackers=victim.actorAttackers;
+    for (const auto &event:victim.pendingActorAttackEvents) {
+        const auto found=std::find(attackers.begin(),attackers.end(),event.attackerId);
+        if (event.released) {
+            if (found!=attackers.end()) attackers.erase(found);
+        } else {
+            // 41f425 records each 500/527 sender once, then virtual +178 raises object bit 86.0.
+            if (found==attackers.end()) attackers.push_back(event.attackerId);
+            victim.actorUnderAttack=true;
+        }
+    }
+    victim.pendingActorAttackEvents.clear();
+}
+
 void Game::queueTrooperDistanceCheck(uint32_t sourceId) {
     auto *source=findObject(sourceId);
     if (!source || !source->active || source->player<=0 ||
@@ -48,7 +89,7 @@ void Game::drainTrooperDistanceChecks(Object &source) {
         const auto start=originalObjectPosition(source);
         const auto enemy=originalObjectPosition(*target);
         float dx=start[0]-enemy[0],dy=start[1]-enemy[1];
-        for (auto id:source.trooperAttackers) {
+        for (auto id:source.actorAttackers) {
             const auto *attacker=findObject(id);
             if (!attacker || !attacker->active || attacker==target) continue;
             const auto position=originalObjectPosition(*attacker);

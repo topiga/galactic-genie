@@ -377,8 +377,11 @@ public:
         if (!o || o->unit->type!=dat::UT_Building) return false;
         setBuildingFrozen(*o,frozen);return true;
     }
-    bool shelterUnderAttackForTesting(uint32_t id) const {
-        const auto *o=findObject(id);return o && o->shelterUnderAttack;
+    bool actorUnderAttackForTesting(uint32_t id) const {
+        const auto *o=findObject(id);return o && o->actorUnderAttack;
+    }
+    size_t actorAttackerCountForTesting(uint32_t id) const {
+        const auto *o=findObject(id);return o ? o->actorAttackers.size() : 0;
     }
     bool objectFrozenForTesting(uint32_t id) const {
         const Object *o=findObject(id);return o && o->buildingFrozen;
@@ -1172,7 +1175,10 @@ private:
         uint8_t attackOrderPriority = 100;
         unsigned pendingTrooperDistanceChecks = 0;
         uint32_t trooperRetreatTarget = 0;
-        std::vector<uint32_t> trooperAttackers;
+        struct AttackerEvent { uint32_t attackerId; bool released; };
+        std::vector<uint32_t> actorAttackers;
+        std::vector<AttackerEvent> pendingActorAttackEvents;
+        bool actorUnderAttack = false;
         std::vector<uint32_t> pendingTrooperRetreatThreats;
         bool attackCommandActive = false;
         bool attackShotPending = false;
@@ -1289,8 +1295,6 @@ private:
         PredatorSnapshot predatorSnapshot = PredatorSnapshot::Current;
         bool predatorAttackCompleted = false;
         std::vector<uint32_t> huntingAttackers;
-        std::vector<uint32_t> shelterAttackers;
-        bool shelterUnderAttack = false;
         struct HuntEvent {
             uint32_t attackerId;
             bool released;
@@ -1588,6 +1592,7 @@ private:
     bool updateCannonTransform(Object &cannon, float dt);
     void queueHuntAttackerRelease(Object &prey, uint32_t attackerId);
     void setAttackTarget(Object &source, uint32_t target);
+    void setAttackChildTarget(Object &source,uint32_t target);
     void setGatherChildTarget(Object &worker, uint32_t target);
     void setGatherTarget(Object &worker, uint32_t target);
     void setDropOffTarget(Object &worker, uint32_t target);
@@ -2255,8 +2260,9 @@ private:
     void updateAiExplorationRevisit(int player);
     void notifyAiAttackMemory(Object &victim,const Object *attacker);
     void warnOfProjectile(const Object &source,const Object *target,float x,float y);
-    void recordShelterAttacker(Object &building,uint32_t sender);
-    void updateShelterAttackers(Object &building);
+    void queueActorAttackerEvent(Object &victim,uint32_t attacker,bool released);
+    void pruneActorAttackers(Object &victim);
+    void drainActorAttackerEvents(Object &victim);
     void shelterAiWorkers(const Object &victim,const Object &attacker);
     const Object *aiTownCenter(int player) const;
     std::optional<AiMilitaryGatherMember> aiGatherMember(int player,int32_t id,const std::array<float,3> &destination) const;

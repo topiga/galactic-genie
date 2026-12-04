@@ -107,7 +107,59 @@ static void twoRaiderShelterChecks(swgb::Assets &assets) {
         }
 }
 
+static void actorAttackerLifecycleChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (int prototype:{448,83,109}) for (bool human:{true,false}) {
+        Scenario field;
+        field.map.width=field.map.height=40;
+        field.map.tiles.resize(1600);
+        field.playerSlotCount=field.enabledPlayerCount=2;
+        field.civilizations.fill(1);
+        field.nextUnitId=100;
+        for (int i=0;i<2;++i) {
+            auto &slot=field.players[i];
+            slot.active=true;
+            slot.human=i==0 || human;
+            slot.civilization=1;
+            slot.diplomacy[i?1:2]=3;
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(field,&error),error.c_str());
+        const auto shooter=game.spawnObjectForTesting(1,448,1,20.5f,20.5f);
+        const auto victim=game.spawnObjectForTesting(1,prototype,2,20.5f,17.5f);
+        game.setAttackModeForTesting(shooter,3);
+        game.setAttackModeForTesting(victim,3);
+        game.seedLegacyRandomForTesting(1);
+        const float initialHP=game.objectHitPoints(victim);
+        check(game.issueAttackForTesting(shooter,victim),"The human trooper attacks through the ordinary command");
+        const auto advance=[&] { game.update(.075f,{}); };
+        for (int i=0;i<15 && !game.projectilesLaunchedForTesting();++i) advance();
+        check(game.projectilesLaunchedForTesting()==1,"The trooper launches a real primary projectile");
+        if (prototype!=109) {
+            check(game.actorUnderAttackForTesting(victim)==(!human && prototype==448),
+                  "Release warns the computer trooper without flagging human owners or the delegated worker");
+        }
+        for (int i=0;i<12 && game.objectHitPoints(victim)==initialHP;++i) advance();
+        check(game.objectHitPoints(victim)<initialHP,"The launched projectile hits the intended actor");
+        advance();
+        const bool tracksAttackers=prototype!=83 || human;
+        check(game.actorUnderAttackForTesting(victim)==tracksAttackers &&
+              game.actorAttackerCountForTesting(victim)==size_t(tracksAttackers),
+              "Damage and warning from one shooter register one attacker only when the controller records it");
+        if (!tracksAttackers) continue;
+        check(game.issuePointMoveForTesting(shooter,22,22),"Replacing the attack releases the target reference");
+        for (int i=0;i<6 && game.actorAttackerCountForTesting(victim);++i) advance();
+        check(game.actorAttackerCountForTesting(victim)==0 && game.actorUnderAttackForTesting(victim),
+              "A combat reference release removes its sender before the actor clears the flag");
+        for (int i=0;i<6 && game.actorUnderAttackForTesting(victim);++i) advance();
+        check(!game.actorUnderAttackForTesting(victim),"The victim clears the flag on its next owner visit");
+    }
+    std::puts("PASS: original ActorAI warning, damage, release and flag transitions for troopers, workers and Command Centers");
+}
+
 static void aiRaidShelterChecks(swgb::Assets &assets) {
+    actorAttackerLifecycleChecks(assets);
     twoRaiderShelterChecks(assets);
     using namespace swgb;
     Game game(assets);
@@ -134,24 +186,25 @@ static void aiRaidShelterChecks(swgb::Assets &assets) {
     game.setAttackModeForTesting(5,3);
     const auto advance=[&](int count){for(int i=0;i<count;++i)game.update(.075f,{});};
     advance(12);
-    check(game.issueAttackForTesting(5,1) && !game.shelterUnderAttackForTesting(1),
+    check(game.issueAttackForTesting(5,1) && !game.actorUnderAttackForTesting(1),
           "An out-of-range order alone does not mark its target under attack");
     check(game.stopUnitForTesting(5),"Raider abandons the attack before firing");
     check(game.damageObjectForTesting(1,1,5),"Distant attacker notifies the owner");
     check(game.damageObjectForTesting(1,1,5) && game.damageObjectForTesting(1,1,8),
           "Repeated and distinct ranged senders hit the shelter");
-    const auto ownerTurn=[&] {
-        while(game.selectedActorOwnerForTesting()!=2)advance(1);
-        advance(1);
-    };
-    ownerTurn();
-    check(game.shelterUnderAttackForTesting(1),"First update prunes only one stale attacker");
-    ownerTurn();
-    check(game.shelterUnderAttackForTesting(1),"The flag stays set after the final stale sender is removed");
-    ownerTurn();
-    check(!game.shelterUnderAttackForTesting(1),"Repeated sender IDs do not occupy extra turns");
+    advance(1);
+    check(game.actorUnderAttackForTesting(1) && game.actorAttackerCountForTesting(1)==2,
+          "The owner registers each distinct incoming sender once");
+    advance(1);
+    check(game.actorUnderAttackForTesting(1) && game.actorAttackerCountForTesting(1)==1,
+          "Each owner visit prunes only one stale attacker");
+    advance(1);
+    check(game.actorUnderAttackForTesting(1) && game.actorAttackerCountForTesting(1)==0,
+          "The flag stays set after the final stale sender is removed");
+    advance(1);
+    check(!game.actorUnderAttackForTesting(1),"The next owner visit clears an empty attacker list");
     advance(30);
-    check(!game.shelterUnderAttackForTesting(1),"The shelter clears an inactive attacker on later owner turns");
+    check(!game.actorUnderAttackForTesting(1),"The shelter clears an inactive attacker on later owner turns");
     check(game.garrisonedCount(1)==0,"A distant shooter does not make the town shelter");
     const auto cc=game.objectPosition(1);
     game.moveObjectForTesting(5,cc[0]+4,cc[1]);
@@ -169,7 +222,8 @@ static void aiRaidShelterChecks(swgb::Assets &assets) {
     for(int i=0;i<450 && game.garrisonedCount(1);++i)advance(1);
     check(game.garrisonedCount(1)==0,"Tactical phase 19 releases AI workers when the raider leaves");
     game.releaseBuildingVolleyForTesting(5,1);
-    check(game.shelterUnderAttackForTesting(1),"A targeted ranged shot warns a shelter before impact");
+    advance(1);
+    check(game.actorUnderAttackForTesting(1),"A targeted ranged shot warns a shelter before impact");
     field.units.resize(1); // The unoccupied Command Center cannot fire at the artillery.
     for(const bool near:{false,true}) {
         check(game.initScenario(field,&error),error.c_str());
@@ -178,7 +232,8 @@ static void aiRaidShelterChecks(swgb::Assets &assets) {
         const float x=center[0]-(near?0.f:8.f),y=center[1]+(near?0.f:6.f);
         check(game.issueAttackGroundForTesting(cannon,x,y),"The human artillery accepts a ground order");
         for(int tick=0;tick<150 && !game.projectilesLaunchedForTesting();++tick)advance(1);
-        check(game.projectilesLaunchedForTesting()>0 && game.shelterUnderAttackForTesting(1)==near,
+        advance(1);
+        check(game.projectilesLaunchedForTesting()>0 && game.actorUnderAttackForTesting(1)==near,
               "Ground fire warns only computer shelters in the padded blast search");
     }
     // Stock phase 19 scans owned buildings, including garrisons present at scenario load.

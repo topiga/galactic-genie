@@ -152,7 +152,9 @@ void Game::warnOfProjectile(const Object &source,const Object *target,float x,fl
         // Artillery warnings run the separate dodge handler at 5b71ea first.
         if (source.unit->cls!=32 && source.unit->cls!=36 && source.unit->cls!=49)
             queueTrooperRetreatThreat(victim,source.spawnId);
-        recordShelterAttacker(victim,source.spawnId);
+        if (victim.unit->type==dat::UT_Building ||
+            (source.unit->cls!=32 && source.unit->cls!=36 && source.unit->cls!=49))
+            queueActorAttackerEvent(victim,source.spawnId,false);
     };
     if(target) {
         // Targeted projectile creation at 44436a sends 527 to its computer-owned victim.
@@ -175,26 +177,6 @@ void Game::warnOfProjectile(const Object &source,const Object *target,float x,fl
     }
 }
 
-void Game::recordShelterAttacker(Object &building,uint32_t sender) {
-    if(building.player<=0 || players_[size_t(building.player-1)].human || building.unit->type!=dat::UT_Building)return;
-    // 41f425 records each message-500/527 sender only once and raises actor byte 86.
-    auto &list=building.shelterAttackers;
-    if(std::find(list.begin(),list.end(),sender)==list.end())list.push_back(sender);
-    building.shelterUnderAttack=true;
-}
-
-void Game::updateShelterAttackers(Object &building) {
-    // 4195d6 removes at most one stale sender per actor turn. An empty list clears
-    // the flag on the following turn, including after the last removal.
-    auto &list=building.shelterAttackers;
-    if(list.empty()) {building.shelterUnderAttack=false;return;}
-    const auto stale=std::find_if(list.begin(),list.end(),[&](uint32_t id) {
-        const auto *sender=findObject(id);
-        return !sender || !sender->active || sender->hitPoints<1 || sender->attackTargetId!=building.spawnId;
-    });
-    if(stale!=list.end())list.erase(stale);
-}
-
 void Game::releaseSafeAiGarrisons(int player) {
     // Tactical phase 19 (59f6e8) uses individual 111/3 ejections once the shelter is safe.
     auto &ai=aiPlayers_[size_t(player)];
@@ -207,7 +189,7 @@ void Game::releaseSafeAiGarrisons(int player) {
         const auto &slots=garrisonSlots(uint32_t(id));
         if(slots.empty())continue;
         const auto *building=findObject(uint32_t(id));
-        if(!building || !building->active || building->player!=player || building->shelterUnderAttack)continue;
+        if(!building || !building->active || building->player!=player || building->actorUnderAttack)continue;
         float range=modifiedUnitAttribute(*building,12,building->unit->maxRange);
         if(range<1.f)range=modifiedUnitAttribute(*building,1,building->unit->lineOfSight);
         const bool danger=std::any_of(objects_.begin(),objects_.end(),[&](const Object &enemy) {
