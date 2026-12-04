@@ -168,14 +168,28 @@ void skipPlayerData(ByteReader &reader, Scenario &scenario) {
     if (versionAbove(version, 1.22f) && !cloneCampaignsLayout) reader.u32();
 
     if (versionAbove(version, 1.03f)) {
-        if (versionAbove(version, 1.17f)) reader.skip(kPlayers * 4);
-        const size_t techSlots = version < 1.04f || version <= 1.14f ? 20 : version < 1.3f ? 30 : 60;
-        reader.skip(kPlayers * techSlots * 4);
+        const size_t techSlots = version <= 1.14f ? 20 : version < 1.3f ? 30 : 60;
         if (versionAbove(version, 1.17f)) {
-            const size_t unitSlots = version < 1.3f ? 30 : 60;
-            const size_t buildingSlots = version < 1.3f ? 20 : 60;
-            reader.skip(kPlayers * 4 + kPlayers * unitSlots * 4);
-            reader.skip(kPlayers * 4 + kPlayers * buildingSlots * 4);
+            const auto readRestrictions = [&](size_t slots, std::vector<int> ScenarioPlayer::*field) {
+                std::array<uint32_t, kPlayers> counts;
+                for (auto &count : counts) {
+                    count = reader.u32();
+                    if (count > slots) throw FormatError("scenario restriction count exceeds slot count");
+                }
+                for (size_t i = 0; i < kPlayers; ++i) {
+                    auto &ids = scenario.players[i].*field;
+                    for (size_t j = 0; j < counts[i]; ++j) {
+                        const int id = reader.i32();
+                        if (id >= 0) ids.push_back(id);
+                    }
+                    reader.skip((slots - counts[i]) * 4);
+                }
+            };
+            readRestrictions(techSlots, &ScenarioPlayer::disabledTechnologies);
+            readRestrictions(version < 1.3f ? 30 : 60, &ScenarioPlayer::disabledUnits);
+            readRestrictions(version < 1.3f ? 20 : 60, &ScenarioPlayer::disabledUnits);
+        } else {
+            reader.skip(kPlayers * techSlots * 4);
         }
     }
     if (versionAbove(version, 1.04f)) reader.u32();

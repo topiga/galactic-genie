@@ -23,9 +23,12 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     advanced.players[0].startingAge=2;
     advanced.players[0].resources[0]=123;
     advanced.players[1].startingAge=0;
+    advanced.players[0].disabledTechnologies={61};
+    advanced.players[0].disabledUnits={83};
     check(game.initScenario(advanced,&error),error.c_str());
     check(game.technologyResearched(1,1) && game.technologyResearched(1,2) &&
           !game.technologyResearched(1,3) && !game.technologyResearched(2,1) &&
+          !game.technologyResearched(1,61) && !game.unitAvailableForTesting(1,83) &&
           game.resource(1,0)==123 && game.tileVisibilityForTesting(0,0)==0,
           "Authored players receive their selected starting ages before play and distant terrain starts unexplored");
     check(game.initScenario(scenario,&error),error.c_str());

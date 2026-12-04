@@ -1494,6 +1494,11 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
             }
         genieRandomDraw(legacyRandomState_); // 61e10e after normal players
     }
+    for (size_t i = 0; i < scenario.players.size(); ++i) {
+        const auto &player = scenario.players[i];
+        disabledTechs_[i+1].insert(player.disabledTechnologies.begin(), player.disabledTechnologies.end());
+        disabledUnits_[i+1].insert(player.disabledUnits.begin(), player.disabledUnits.end());
+    }
     // Player startup research precedes building-completion technologies.
     initializeCivilizationRestrictions();
     refreshAllAutomaticTechnologies();

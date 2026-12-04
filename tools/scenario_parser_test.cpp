@@ -31,6 +31,21 @@ int main(int argc,char**argv){if(argc<3)return 2;try{
  const size_t offset=8+word(editor,4);std::vector<uint8_t> body;check(swgb::dat::inflateRaw({editor.begin()+offset,editor.end()},body,&error),error.c_str());
  const uint8_t marker[]={0x9d,0xff,0xff,0xff};auto it=std::search(body.begin(),body.end(),std::begin(marker),std::end(marker));check(it!=body.end(),"Find editor resource separator");const size_t resourceOffset=size_t(it-body.begin())+4;
  check(word(body,resourceOffset+16*6*4)==0xffffff9d,"Exactly six resource fields precede victory separator");
+ // The editor writes sixteen counts followed by sixty ID slots per player in each table.
+ const size_t restrictedTech=resourceOffset+16*6*4+4+10*4+16*16*4+16*180*4+4+16*4;
+ const size_t tableSize=(16+16*60)*4;
+ auto restricted=body;
+ for(int table=0;table<3;table++) {
+     size_t at=restrictedTech+size_t(table)*tableSize;
+     put(restricted,at,1);put(restricted,at+16*4,uint32_t(table==0?61:table==1?83:109));
+     put(restricted,at+17*4,42);
+ }
+ check(s.load(pack(editor,restricted),&error),error.c_str());
+ check(s.players[0].disabledTechnologies==std::vector<int>{61} &&
+       s.players[0].disabledUnits==std::vector<int>({83,109}) && s.players[1].disabledUnits.empty(),
+       "Use only the declared entries in each owner's technology, unit and building tables");
+ put(restricted,restrictedTech,61);
+ check(!s.load(pack(editor,restricted),&error),"Reject a restriction count beyond the fixed-width table");
  const size_t typesOffset=resourceOffset-4-16,payloadOffset=typesOffset-16*12;
  for(size_t i=0;i<16*3;++i)check(word(body,payloadOffset+i*4)==0,"Original fixture has empty AI payloads");
  const std::string script="(defrule (true) => (disable-self))";

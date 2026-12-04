@@ -49,6 +49,8 @@ struct ScenarioPlayer {
     std::array<float, 6> resources{};
     std::array<uint32_t, 16> diplomacy{};
     float populationLimit = 0;
+    std::vector<int> disabledTechnologies;
+    std::vector<int> disabledUnits; // Training and construction share unit prototype IDs.
     int32_t startingAge = -1; // Editor values 0–3 are Tech Levels 1–4, 4 is post-Tech Level 4.
 };
 
