@@ -8123,6 +8123,7 @@ void Game::clearUnitCommandOrder(
     }
     setTaskReference(unit.holocronTargetId,0);
     setTaskReference(unit.garrisonTargetId, 0);
+    unit.navalPickupApproach=Object::NavalPickupApproach::None;
     clearConstructionAssignment(unit);
     if (unit.state == State::Heal) unit.state = State::Idle;
     unit.rememberedAttackId=0;
@@ -11351,6 +11352,8 @@ bool Game::issueGarrisonOrder(Object &unit, Object &container) {
     unit.attackShotPending = false;
     setTaskReference(unit.garrisonTargetId, container.spawnId);
     unit.garrisonRetryDelay=routeFailed ? std::optional<float>(0.f) : std::nullopt;
+    if (meeting && !routeFailed && (container.unit->trait&2))
+        unit.navalPickupApproach=Object::NavalPickupApproach::Planning;
     unit.moveGoalActive = false;
     unit.moveGroupId = 0;
     unit.moveSpeedLimit = 0.0f;
@@ -11378,6 +11381,29 @@ void Game::updateGarrisoning(int player,float dt) {
             hasGarrisonSpace(unit,*building);
         // 403696 compares the gap between both rectangular footprints to the selected task.
         const bool inRange=available && objectEdgeDistance(unit,*building)<=garrisonTask(unit,*building)->workRange;
+        using Approach=Object::NavalPickupApproach;
+        auto &approach=unit.navalPickupApproach;
+        if (available && approach==Approach::Planning) continue;
+        if (available && approach==Approach::Moving) {
+            // 403628 waits for the berth's point child to report arrival.
+            if (unit.state!=State::Walk) approach=Approach::Arrived;
+            continue;
+        }
+        if (available && approach==Approach::Arrived) {
+            approach=Approach::None;
+            if (!inRange) {
+                approach=Approach::Waiting;
+                unit.garrisonRetryDelay=1.f;
+                continue;
+            }
+        }
+        if (available && approach==Approach::Waiting) {
+            // 4036cd retries contact only when the one-second wait expires.
+            auto &delay=*unit.garrisonRetryDelay;
+            delay-=dt;
+            if (delay>0.f) continue;
+            approach=Approach::None;
+        }
         // 403750 credits a worker's current load before testing the destination's health.
         if (inRange && isWorker(unit) && building->unit->type==dat::UT_Building &&
             building->unit->cls!=9 && building->unit->cls!=10 && building->unit->id!=82 &&
@@ -11393,6 +11419,7 @@ void Game::updateGarrisoning(int player,float dt) {
         if (!available || damaged) {
             if (damaged && unit.player==localPlayer_) showCannotDo(3051,"BUILDING IS TOO DAMAGED TO GARRISON");
             setTaskReference(unit.garrisonTargetId,0);
+            approach=Approach::None;
             unit.path.clear();
             unit.pathIndex=0;
             unit.moveGoalActive=false;
@@ -11411,8 +11438,13 @@ void Game::updateGarrisoning(int player,float dt) {
                 bool routeFailed=false;
                 if (const auto meeting=orderCarrierPickup(unit,*building)) {
                     const auto [x,y]=*meeting;
-                    if (std::hypot(unit.x-x,unit.y-y)>.35f) routeFailed=!issueMove(unit,x,y,nullptr,.35f);
-                    else retry=1.f; // A completed child outside boarding range enters the same wait.
+                    if (std::hypot(unit.x-x,unit.y-y)>.35f) {
+                        routeFailed=!issueMove(unit,x,y,nullptr,.35f);
+                        if (!routeFailed && (building->unit->trait&2)) approach=Approach::Planning;
+                    } else {
+                        retry=1.f;
+                        if (building->unit->trait&2) approach=Approach::Waiting;
+                    }
                 } else {
                     float targetX=0,targetY=0;
                     interactionPoint(unit,*building,.35f,targetX,targetY);
@@ -11433,6 +11465,7 @@ void Game::updateGarrisoning(int player,float dt) {
         adjustGarrisonVolley(*building,unit,false);
         if (unit.unit->cls==28) recordStoredHolocron(*building,1);
         setTaskReference(unit.garrisonTargetId, 0);
+        approach=Approach::None;
         unit.moveGoalActive = false;
         unit.moveGroupId = 0;
         unit.path.clear();
@@ -23772,6 +23805,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (o.builderPathPending) {
             o.builderPathPending = false;
+            return false;
+        }
+        if (o.navalPickupApproach==Object::NavalPickupApproach::Planning) {
+            // The berth's Move child installs its route on its first owner visit.
+            o.navalPickupApproach=Object::NavalPickupApproach::Moving;
             return false;
         }
         // The tree work action installs its movement child after this tick's displacement.

@@ -34,14 +34,14 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         return unit;
     };
     swgb::Game game(assets);
-    const auto board=[&](int passenger=2) {
+    const auto board=[&](int passenger=2,float dt=0.f) {
         game.setClassicHud(true);
         game.setKeyboardMouseControls(true);
         check(game.selectObjectForTesting(passenger) && game.lookAtObject(1),"Select the passenger and locate its transport");
         swgb::InputState click;
         check(game.objectScreenPosition(1,960,544,click.pointerX,click.pointerY),"Locate the ship for a normal boarding order");
         click.commandPressed=true;
-        game.update(0,click);
+        game.update(dt,click);
     };
     for (int civ=1;civ<=8;++civ) {
         swgb::Scenario scene;
@@ -100,13 +100,24 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         check(game.initScenario(scene,&err),err.c_str());
         const std::array<float,2> orderedBerth{14.5f,size-16.5f};
         check(game.issuePointMoveForTesting(1,orderedBerth[0],orderedBerth[1]),"Order the ship to sail to a different berth");
-        board();
+        const auto passengerStart=game.objectPosition(2);
+        board(2,.075f);
         check(game.pointMovementDestinationForTesting(1)==orderedBerth,
               "Boarding before the ship's first movement update keeps its ordered berth");
-        for (int tick=0;tick<12;++tick) game.update(.075f,{});
+        check(game.objectPosition(2)==passengerStart,"The berth's Move child prepares before the passenger steps");
+        for (int tick=1;tick<12;++tick) game.update(.075f,{});
         check(game.objectPosition(2)[0]>8.6f,
               "The passenger heads toward the planned berth while the ship is still across the water");
-        for (int tick=0;tick<300 && game.garrisonContainerForTesting(2)<0;++tick) game.update(.075f,{});
+        bool continuedPastFirstContact=false;
+        for (int tick=0;tick<300 && game.garrisonContainerForTesting(2)<0;++tick) {
+            const auto ship=game.objectPosition(1),passenger=game.objectPosition(2);
+            const float dx=std::max(0.f,std::abs(ship[0]-passenger[0])-.7f);
+            const float dy=std::max(0.f,std::abs(ship[1]-passenger[1])-.7f);
+            const float gap=std::hypot(dx,dy);
+            if (gap<.85f && gap>.35f) continuedPastFirstContact=true;
+            game.update(.075f,{});
+        }
+        check(continuedPastFirstContact,"The passenger completes its berth approach after entering boarding range");
         check(game.garrisonContainerForTesting(2)==1,"The passenger boards at the berth already ordered for the ship");
         for (int y=0;y<size;++y) for (int x=0;x<size;++x)
             scene.map.tiles[y*size+x].terrain=(x==8 || x==18) ? 2 : x>8 && x<18 ? 22 : 0;

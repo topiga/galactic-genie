@@ -1399,6 +1399,8 @@ private:
         uint32_t garrisonTargetId = 0;
         // 403668 retries immediately once, then waits one second after each failed approach.
         std::optional<float> garrisonRetryDelay;
+        enum class NavalPickupApproach { None, Planning, Moving, Arrived, Waiting };
+        NavalPickupApproach navalPickupApproach = NavalPickupApproach::None;
         uint32_t spawnId = 0;
         int32_t garrisonedInId = -1;
         std::optional<DeathMode> containerDeath;
