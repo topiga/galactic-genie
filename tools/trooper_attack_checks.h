@@ -598,6 +598,54 @@ static void readyRetreatAttackCheck(swgb::Assets &assets) {
     check(game.objectGraphicForTesting(source)==unit.attackGraphic && game.projectilesLaunchedForTesting()==1,
           "The in-range child enters firing on its next update");
 }
+static void passiveRejectedRestoreCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(4);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=4;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 0) (disable-self))";
+    check(game.loadAiSourceForTesting(2,"retreat",rules,{},&error),error.c_str());
+    const auto source=game.spawnObjectForTesting(4,454,2,20.5f,20.5f);
+    const auto rival=game.spawnObjectForTesting(4,454,1,20.5f,18.5f);
+    for (auto id:{source,rival}) game.setAttackModeForTesting(id,3);
+    game.seedLegacyRandomForTesting(1);
+    check(game.issueGroupAttackForTesting({source},rival),"Order the passive Naboo trooper to attack before retreating");
+    const auto &unit=assets.dat().civs.at(4).units.at(454);
+    const float footprintReach=unit.maxRange+2.f*unit.collisionSize[0];
+    bool restoredOutsideRange=false;
+    for (int visit=0;visit<56 && !restoredOutsideRange;++visit) {
+        game.update(.075f,{});
+        const float gap=game.objectPosition(source)[1]-game.objectPosition(rival)[1];
+        restoredOutsideRange=game.attackTargetForTesting(source)==rival && gap>footprintReach &&
+            !game.selectedActorOwnerForTesting();
+    }
+    check(restoredOutsideRange && game.projectilesLaunchedForTesting()==2,
+          "The passive trooper finishes its second retreat outside its weapon range");
+    const auto position=game.objectPosition(source);
+    for (int i=0;i<2;++i) {
+        game.update(.075f,{});
+        check(game.attackTargetForTesting(source)==rival,
+              "The rejected attack remains pending between the trooper's selected owner visits");
+    }
+    check(game.selectedActorOwnerForTesting()==2,"The next update selects the trooper's owner");
+    game.update(.075f,{});
+    check(!game.attackTargetForTesting(source) && game.objectPosition(source)==position,
+          "The selected owner retires the rejected attack without another pursuit");
+    check(game.idleClockForTesting(source)[0]==225,
+          "The passive trooper starts its idle acquisition timer on the cancellation visit");
+}
 static void retreatEventSequenceCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;

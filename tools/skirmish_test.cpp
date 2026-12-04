@@ -621,6 +621,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     reachableRetreatThreatCheck(assets);
     retreatReloadGraphicCheck(assets);
     readyRetreatAttackCheck(assets);
+    passiveRejectedRestoreCheck(assets);
     retreatEventSequenceCheck(assets);
     trooperRetreatRetargetChecks(assets);
     trooperTargetTrackingChecks(assets);
