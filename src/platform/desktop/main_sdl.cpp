@@ -42,17 +42,18 @@ public:
     void drawInterfaceText(const std::string &value,float x,float y,int pixels,uint8_t r,uint8_t g,uint8_t b) override {
         text_.drawColored(value,x,y,r,g,b,pixels,false,textScale_);
     }
-    bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b) override {
+    bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b,bool centered=false) override {
         const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
             return instructionText_.width(line,instructionPixels_,instructionBold_);
         });
         const float step=1.f/textScale_;
         const int height=instructionText_.height("Ag",instructionPixels_,instructionBold_);
-        int offset=1;
+        int offset=centered ? 0 : 1;
         for(const auto &line:lines) {
             if(offset+height>51) break;
+            const float left=centered ? x-step*(1+instructionText_.width(line,instructionPixels_,instructionBold_)/2) : x;
             const auto draw=[&](int dx,int dy,uint8_t red,uint8_t green,uint8_t blue) {
-                instructionText_.drawColored(line,x+step*(1+dx),y+step*(offset+dy),
+                instructionText_.drawColored(line,left+step*(1+dx),y+step*(offset+dy),
                     red,green,blue,instructionPixels_,instructionBold_,textScale_,false,0,true);
             };
             for(int dx:{-1,1}) for(int dy:{-1,1}) draw(dx,dy,0,0,0);
@@ -676,6 +677,7 @@ int run(const std::string &root, bool smoke) {
                     std::vector<uint8_t> wave;
                     if (assets.readSoundResource(50331, wave)) audio.effect(wave);
                 }
+                if (action == desktop::Action::ReadObjectives) game.acknowledgeObjectives();
                 if (action == desktop::Action::Quit) running = false;
                 if (action == desktop::Action::Mute) audio.toggleMute();
                 if (action == desktop::Action::Volume) audio.setVolumes(menu.musicVolume(),menu.effectsVolume());
@@ -775,7 +777,8 @@ int run(const std::string &root, bool smoke) {
                                   smoke ? 1.f/30 : dt,input);
         }
         if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) saveSettings();
-        if(game.takeHudObjectivesRequest() && menu.playing() && menu.campaignSelected()) {
+        if(game.takeHudObjectivesRequest() && menu.playing()) {
+            game.acknowledgeObjectives();
             menu.showMissionObjectives(game.missionObjectives());held=false;
         }
         if (game.takeHudMenuRequest()) { menu.pause(); held=false; }

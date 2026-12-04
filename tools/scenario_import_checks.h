@@ -319,6 +319,28 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check(game.initScenario(goals,&error),error.c_str());
         const std::vector<std::pair<std::string,bool>> expected={{"1",false},{"2",false},{"0",true}};
         check(game.missionObjectives()==expected,"Active and completed objectives use the original display order and bounds");
+        int alerts=0;
+        game.setInterfaceSoundPlayer([&](int id){ if(id==50364) ++alerts; });
+        check(!game.objectivesChanged(),"A mission without a stored update starts with no objective notice");
+        game.update(1.05f,{});
+        check(game.objectivesChanged() && alerts==1,"Multiple objective completions produce one unread sound");
+        game.acknowledgeObjectives();
+        game.update(1.05f,{});
+        check(!game.objectivesChanged() && alerts==1,"Reading objectives clears the notice until another change");
+        goals.objectiveState=1;
+        goals.triggers[1].conditions={destroyed};
+        goals.triggers[2].conditions={timer};
+        check(game.initScenario(goals,&error) && game.objectivesChanged() && alerts==1,
+              "The saved unread flag is restored silently");
+        game.acknowledgeObjectives();
+        swgb::ScenarioCondition missing;missing.type=14;missing.fields.resize(4,-1);missing.fields[2]=999;
+        goals.objectiveState=0;goals.triggers={goals.triggers[1]};
+        goals.triggers[0].conditions={missing};
+        check(game.initScenario(goals,&error) && game.missionObjectives().size()==1,error.c_str());
+        game.update(1.05f,{});
+        check(!game.triggerEnabled(0) && game.missionObjectives().empty() && game.objectivesChanged() && alerts==2,
+              "Invalidating an objective removes the row and rings once");
+        game.setInterfaceSoundPlayer({});
     }
     {
         swgb::Scenario opening=scenario;

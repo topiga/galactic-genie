@@ -252,6 +252,7 @@ ScenarioTrigger readTrigger(ByteReader &reader, double version) {
     const int32_t state = reader.i32();
     trigger.enabled = state == 1;
     trigger.completed = state == 2;
+    trigger.invalid = state == 3;
     trigger.looping = reader.u8() != 0;
     trigger.objectiveStringId = reader.i32();
     trigger.objective = reader.u8() != 0;

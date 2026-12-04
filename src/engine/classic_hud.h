@@ -341,7 +341,27 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     }
     for(int i=0;i<4;++i) r.drawLine(corners[i][0]*unit,corners[i][1]*unit,corners[(i+1)%4][0]*unit,corners[(i+1)%4][1]*unit,unit,255,255,255,255);
     croppedIcon(50754,0,743,37,743,37,50,19);
-    if(!triggers_.empty()) croppedIcon(50754,8,743,62,743,62,50,19);
+    if (!objectivesChanged_) {
+        objectiveNoticeVisible_=objectiveNoticeBright_=false;
+    } else {
+        const double now=scenarioInstructions_.now();
+        if (now-objectiveNoticeLastBlink_>=1.) {
+            objectiveNoticeBright_=!objectiveNoticeBright_;
+            objectiveNoticeVisible_=true;
+            objectiveNoticeLastBlink_=now;
+        }
+    }
+    croppedIcon(50754,objectiveNoticeBright_ ? 10 : 8,743,62,743,62,50,19);
+    if (objectiveNoticeVisible_) {
+        // GAME.SIN centers this panel in the right half of the viewport at y=6.
+        const std::string &notice=assets_.localizedString(3117);
+        const uint8_t shade=objectiveNoticeBright_ ? 255 : 100;
+        const float center=width*.75f*unit;
+        if(!r.drawScenarioInstruction(notice,center,6*unit,255,shade,shade,true)) {
+            const float size=12.f*unit/9;
+            drawBitmapText(r,{notice},center-textWidth(r,notice,size)/2,6*unit,size,255,shade,shade);
+        }
+    }
     const auto buttons=classicHudButtons();
     for(size_t i=0;i<buttons.size();++i) if(buttons[i].kind!=HudButton::Empty) {
         const float x=6+float(i%4)*41,y=3+float(i/4)*41;

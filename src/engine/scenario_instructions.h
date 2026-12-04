@@ -90,6 +90,7 @@ class ScenarioInstructions {
     }
 
 public:
+    double now() const { return clock_ ? clock_() : now_; }
     void clock(std::function<double()> read) {clock_=std::move(read);}
     void audio(std::function<float(const std::string&)> play,std::function<bool()> playing,
                std::function<void()> stop) {

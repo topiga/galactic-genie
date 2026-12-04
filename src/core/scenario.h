@@ -71,6 +71,7 @@ struct ScenarioTrigger {
     bool enabled = false;
     bool looping = false;
     bool completed = false;
+    bool invalid = false;
     bool objective = false;
     int32_t objectiveOrder = -1;
     int32_t objectiveStringId = -1;

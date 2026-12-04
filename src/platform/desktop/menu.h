@@ -15,7 +15,7 @@
 
 namespace desktop {
 enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Pause, Resign, Restart };
-enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings };
+enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
 // Desktop navigation uses the original installed art; no game assets are bundled.
@@ -459,11 +459,12 @@ public:
         return archive_ && mission_>0 && archive_->read(size_t(mission_-1),bytes,&error) && scene.load(bytes,&error);
     }
     void showMissionObjectives(std::vector<std::pair<std::string,bool>> rows,bool initial=false) {
+        campaignArt_.loadObjectives();
+        if(!campaignSelected()) missionText_={original(conquest_?9823:13016),"",""};
         activeObjectives_=std::move(rows);initialObjectives_=initial;
         objectiveTab_=objectiveScroll_=0;set(Screen::Objectives);
     }
     void prepareMissionObjectives(const swgb::Scenario &scene,std::vector<std::pair<std::string,bool>> rows) {
-        campaignArt_.loadObjectives();
         missionText_={scene.instructions,scene.hints,scene.scouts};
         for(size_t i=0;i<missionText_.size();++i) {
             const auto &value=strings_.get(scene.briefingStringIds[i]);
@@ -594,7 +595,7 @@ public:
         }
         if(command>=ObjectiveTab && command<ObjectiveTab+3) {
             objectiveTab_=command-ObjectiveTab;objectiveScroll_=0;initialObjectives_=false;
-            return Action::None;
+            return objectiveTab_==0 ? Action::ReadObjectives : Action::None;
         }
         const bool cancelOptions=screen_==Screen::Options &&
             (command==Back || command==SinglePlayer || command==Quit);

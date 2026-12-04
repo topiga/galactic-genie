@@ -354,6 +354,8 @@ public:
     void setZoom(float z) { zoom_ = z; }
     bool debug() const { return debug_; }
     bool triggerEnabled(size_t id) const;
+    void acknowledgeObjectives() { objectivesChanged_=false; }
+    bool objectivesChanged() const { return objectivesChanged_; }
     bool triggerFired(size_t id) const;
     std::vector<std::pair<std::string,bool>> missionObjectives() const;
     bool gateLocked(uint32_t spawnId) const;
@@ -1589,7 +1591,7 @@ private:
     };
 
     struct TriggerRuntime {
-        enum State { Inactive, Active, Completed } state = Inactive;
+        enum State { Inactive, Active, Completed, Invalid } state = Inactive;
         bool fired = false;
         int64_t elapsed = 0;
     };
@@ -1775,10 +1777,11 @@ private:
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
-    bool conditionMet(const ScenarioCondition &condition, TriggerRuntime &runtime);
+    bool conditionMet(const ScenarioCondition &condition, size_t triggerId);
     void executeEffect(const ScenarioEffect &effect);
     void taskScenarioObject(Object &actor, Object &target, std::optional<std::array<float,2>> orderPoint);
     void approachTaskObject(Object &actor, Object &target);
+    void setTriggerState(size_t id, TriggerRuntime::State state);
     void setTriggerEnabled(int id, bool enabled);
     std::vector<Object *> effectTargets(const ScenarioEffect &effect);
     bool objectMatches(const Object &object, int unitId, int player, int group, int type) const;
@@ -2555,6 +2558,8 @@ private:
     float triggerClock_ = 0.f;
     std::vector<TriggerRuntime> triggerRuntime_;
     ScenarioInstructions scenarioInstructions_;
+    bool objectivesChanged_=false, objectiveNoticeVisible_=false, objectiveNoticeBright_=false;
+    double objectiveNoticeLastBlink_=0;
     std::deque<Instruction> instructions_;
     std::string currentInstruction_;
     int currentInstructionPlayer_ = -1;

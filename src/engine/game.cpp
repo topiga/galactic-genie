@@ -490,9 +490,12 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     disabledTechs_ = {};
     disabledUnits_ = {};
     triggers_.clear();
+    objectivesChanged_=false;
     triggerClock_ = 0.f;
     triggerRuntime_.clear();
     scenarioInstructions_.reset();
+    objectiveNoticeVisible_=objectiveNoticeBright_=false;
+    objectiveNoticeLastBlink_=0;
     instructions_.clear();
     currentInstruction_.clear();
     currentInstructionPlayer_ = -1;
@@ -1324,15 +1327,19 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         resources_[(size_t)player][4] = players_[i].resources[4];
     }
     triggers_ = scenario.triggers;
+    objectivesChanged_=scenario.objectiveState!=0;
     triggerClock_ = 0.f;
     triggerRuntime_.assign(triggers_.size(),{});
     for (size_t i = 0; i < triggers_.size(); i++) {
         triggerRuntime_[i].state = triggers_[i].enabled ? TriggerRuntime::Active :
-            triggers_[i].completed ? TriggerRuntime::Completed : TriggerRuntime::Inactive;
+            triggers_[i].completed ? TriggerRuntime::Completed :
+            triggers_[i].invalid ? TriggerRuntime::Invalid : TriggerRuntime::Inactive;
         triggerRuntime_[i].fired = triggers_[i].completed;
         triggerRuntime_[i].elapsed = triggers_[i].initialElapsed;
     }
     scenarioInstructions_.reset();
+    objectiveNoticeVisible_=objectiveNoticeBright_=false;
+    objectiveNoticeLastBlink_=0;
     instructions_.clear();
     currentInstruction_.clear();
     currentInstructionPlayer_ = -1;
@@ -5328,7 +5335,8 @@ std::vector<std::pair<std::string,bool>> Game::missionObjectives() const {
     for (size_t i=0; i<triggers_.size(); ++i) {
         const auto &t=triggers_[i];
         if (t.objective && t.objectiveOrder>=0 && t.objectiveOrder<999999 &&
-            triggerRuntime_[i].state!=TriggerRuntime::Inactive) visible.push_back(i);
+            (triggerRuntime_[i].state==TriggerRuntime::Active || triggerRuntime_[i].state==TriggerRuntime::Completed))
+            visible.push_back(i);
     }
     std::stable_sort(visible.begin(),visible.end(),[&](size_t a,size_t b) {
         return triggers_[a].objectiveOrder<triggers_[b].objectiveOrder;
@@ -19849,18 +19857,24 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
     }
 }
 
+void Game::setTriggerState(size_t id, TriggerRuntime::State state) {
+    auto &runtime=triggerRuntime_[id];
+    if (runtime.state==state) return;
+    runtime.state=state;
+    if (triggers_[id].objective && !objectivesChanged_) {
+        objectivesChanged_=true;
+        playInterfaceFeedback(50364); // Event 138, objctive.wav.
+    }
+}
+
 void Game::setTriggerEnabled(int id, bool enabled) {
     if (id < 0 || (size_t)id >= triggerRuntime_.size()) {
         log("trigger effect references invalid trigger " + std::to_string(id));
         return;
     }
     TriggerRuntime &runtime = triggerRuntime_[(size_t)id];
-    if (enabled && runtime.state!=TriggerRuntime::Active) {
-        runtime.state = TriggerRuntime::Active;
-        runtime.fired = false;
-    } else if (!enabled) {
-        runtime.state = TriggerRuntime::Inactive;
-    }
+    if (enabled && runtime.state!=TriggerRuntime::Active) runtime.fired=false;
+    setTriggerState(size_t(id),enabled ? TriggerRuntime::Active : TriggerRuntime::Inactive);
 }
 
 int Game::instructionPlayer(
@@ -19962,7 +19976,7 @@ void Game::queueInstruction(
     log("instruction: " + text);
 }
 
-bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runtime) {
+bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
     const int amount = triggerField(condition.fields, 0);
     const int attribute = triggerField(condition.fields, 1);
     const int unitObject = triggerField(condition.fields, 2);
@@ -20016,7 +20030,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
     case 8:
         return resource(player, attribute) >= amount;
     case 10:
-        return runtime.elapsed >= triggerField(condition.fields, 7);
+        return triggerRuntime_[triggerId].elapsed >= triggerField(condition.fields, 7);
     case 11: {
         if (unitObject >= 0) {
             const Object *object = findObject((uint32_t)unitObject);
@@ -20039,7 +20053,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
         const int other=triggerField(condition.fields,3);
         if (!actor || (other!=-1 && !findObject(uint32_t(other)))) {
             // 5f2710 returns invalid for a missing object. 5f4a2d disables this trigger.
-            runtime.state=TriggerRuntime::Inactive;
+            setTriggerState(triggerId,TriggerRuntime::Invalid);
             return false;
         }
         // 5f2435 asks the current action for its target. After a successful
@@ -20078,7 +20092,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
     }
     case 23:
         if (player<0 || uint32_t(player)>worldPlayerCount_) {
-            runtime.state=TriggerRuntime::Inactive;
+            setTriggerState(triggerId,TriggerRuntime::Invalid);
             return false;
         }
         // 5F1E25 reads the local resource panel even for a different authored player.
@@ -20498,13 +20512,13 @@ void Game::updateTriggers(float dt) {
         runtime.elapsed += int64_t(seconds);
         const auto &trigger = triggers_[i];
         if (!std::all_of(trigger.conditions.begin(),trigger.conditions.end(),[&](const auto &condition) {
-                return conditionMet(condition,runtime);
+                return conditionMet(condition,i);
             })) continue;
         log("trigger " + std::to_string(i) + " fired: " + trigger.name);
         for (const auto &effect : trigger.effects) executeEffect(effect);
         runtime.fired = true;
         runtime.elapsed = 0;
-        if (!trigger.looping) runtime.state=TriggerRuntime::Completed;
+        if (!trigger.looping) setTriggerState(i,TriggerRuntime::Completed);
     }
 }
 
