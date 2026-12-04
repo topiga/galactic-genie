@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+from progress_capture import record_run
 
 root = Path(__file__).resolve().parents[1]
 build = Path(os.environ.get('SWGB_DESKTOP_BUILD', Path.home()/'.local/share/swgb/galactic-genie-build')).resolve()
@@ -17,4 +18,4 @@ command = ['xcrun', 'clang++', '-std=c++17', '-O1', '-g', '-fsanitize=address,un
 with (build/'test-build.log').open('w') as log:
     subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=1800, check=True)
 # Full RMS reference cases and sanitizer matches exceed the old smoke-test limit.
-subprocess.run([str(build/'skirmish-test'), str(game/'Data')], cwd=build, timeout=1800, check=True)
+raise SystemExit(record_run('gameplay-suite', [str(build/'skirmish-test'), str(game/'Data')], cwd=build, timeout=1800))

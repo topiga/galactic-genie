@@ -53,7 +53,7 @@ def relative_link(path, output):
 
 def reference_results(ref):
     results = {}
-    path = newest(ref.glob('mobile-projectile-path-budget-*/summary.csv'))
+    path = newest([*ref.glob('mobile-projectile-path-budget-*/summary.csv'), *ref.glob('mobile-projectile-facing-*/summary.csv')])
     if path:
         rows = table(path)
         fields = {r['case'] for r in rows}
@@ -101,7 +101,7 @@ def collect(research, output):
                              (line.startswith('PASS') if kind == 'suite' else ' PASS:' in line)), None)
             if matching:
                 path = logs[kind]
-                rev = revision_for(path) if path.parent != output/'inputs' else ''
+                rev = next((l.removeprefix('GG_CHECKOUT ') for l in lines[kind] if l.startswith('GG_CHECKOUT ')), revision_for(path))
                 if kind == 'smoke' and path.stem == 'desktop-559':
                     rev = '559c845'
                 observations[check['id']] = observed(path, 1, 1, matching, rev)
@@ -183,7 +183,7 @@ def character_trials(research):
             totals[field] = [passed, total]
     items = ''.join(f'<li><span>{escape(k)}</span><b>{n:,} / {d:,}</b></li>' for k,(n,d) in totals.items())
     html = (f'<h2>Character trial results</h2><p>Matching / recorded trials across {len(rows):,} civilization and unit entries. '
-            f'Each line counts its own tested cases. Updated {date_label(int(path.stat().st_mtime))}.</p>'
+            f'Rows count each tested unit’s side of an encounter. Updated {date_label(int(path.stat().st_mtime))}.</p>'
             f'<ul class="trials">{items}</ul>')
     return totals, html
 
@@ -198,7 +198,7 @@ def write_if_changed(path, body):
 
 def refresh(research):
     out = research/'Project progress'
-    out.mkdir(parents=True, exist_ok=True)
+    (out/'inputs').mkdir(parents=True, exist_ok=True)
     with (out/'.refresh.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         rows = collect(research, out)
@@ -223,12 +223,22 @@ def refresh(research):
         for i in range(len(history)-1, max(-1,len(history)-11), -1):
             entry = history[i]
             prior = history[i-1]['results'] if i else {}
-            changed = [r['acceptance'] for r in rows if entry['results'].get(r['id']) != prior.get(r['id'])]
-            if i and entry.get('trials', {}) != history[i-1].get('trials', {}):
-                changed.append('Character trial results')
-            title = ', '.join(changed) if i else 'First recorded snapshot'
+            changed = []
+            if i:
+                for r in rows:
+                    old, new = prior.get(r['id']), entry['results'].get(r['id'])
+                    if old != new and new:
+                        change = (f'{old[1]} → {new[1]}' if old and old[0] == new[0]
+                                  else f'{old[0] if old else "Added"} → {new[0]}')
+                        changed.append(f'{r["acceptance"]} · {change}')
+                for k, v in entry.get('trials', {}).items():
+                    old = history[i-1].get('trials', {}).get(k)
+                    if old != v:
+                        was = f'{old[0]:,}/{old[1]:,} → ' if old else ''
+                        changed.append(f'{k} · {was}{v[0]:,}/{v[1]:,}')
+            title = '<br>'.join(escape(s) for s in changed) if i else 'First recorded snapshot'
             h = entry['counts']
-            changes.append(f'<li><time>{date_label(entry["time"])}</time><b>{h[0]}/{sum(h)} verified</b><span>{escape(title)}</span></li>')
+            changes.append(f'<li><time>{date_label(entry["time"])}</time><b>{h[0]}/{sum(h)} verified</b><span>{title}</span></li>')
         page = TEMPLATE.read_text()
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
