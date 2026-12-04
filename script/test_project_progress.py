@@ -122,6 +122,12 @@ class ProgressTest(unittest.TestCase):
             measured = 'WINDOWS_END 3910134 123abcd\nRESULT 5665040 0 P2=0 P3=1 pop=4/48\nLAST 5665040\n'
             extension.write_text(measured.replace('LAST 5665040', 'LAST 5600000'))
             self.assertIn('No winner by Windows finish', refresh(root).read_text())
+            sample = ('WINDOWS_END 3910134 123abcd\nMATCH_STATE 4800003 attacks=2449 '
+                      'centers=1/1 workers=30/30 population=61/58\nOBSERVED_TO 4800003\n')
+            extension.write_text(sample)
+            self.assertIn('Both Command Centers standing at 1:20:00.003', refresh(root).read_text())
+            extension.write_text(sample.replace('OBSERVED_TO 4800003', 'OBSERVED_TO 1'))
+            self.assertIn('No winner by Windows finish', refresh(root).read_text())
             extension.write_text(measured)
             extended = refresh(root).read_text()
             self.assertIn('P3 · 1:34:25.040', extended)

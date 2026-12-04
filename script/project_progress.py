@@ -88,7 +88,10 @@ def reference_results(ref):
         extension = native_continuation(path, revision, end) if finish is None else None
         if extension:
             time_ms, native_winner, _ = extension
-            detail += f' With the native clock afterward, P{native_winner} won at {elapsed(time_ms)}.'
+            if native_winner:
+                detail += f' With the native clock afterward, P{native_winner} won at {elapsed(time_ms)}.'
+            else:
+                detail += f' Both Command Centers were still standing at {elapsed(time_ms)} on the native clock.'
         results['seed2'] = observed(path, int(finish == end and winner == 3), 1,
                                     f'P3 won at {elapsed(end)} on Windows. {detail}', revision)
     return results
@@ -315,6 +318,9 @@ def native_continuation(path, revision, cutoff):
     result = re.search(r'^RESULT (\d+) -?\d+ P2=([01]) P3=([01]) pop=\d+/\d+$', data, re.M)
     if last and result and last[1] == result[1] and int(last[1]) > cutoff and result[2] != result[3]:
         return int(last[1]), 2 if result[2] == '1' else 3, log
+    observation = re.search(r'^MATCH_STATE (\d+) attacks=\d+ centers=1/1 workers=\d+/\d+ population=\d+/\d+\nOBSERVED_TO \1\s*\Z', data, re.M)
+    if observation and not result and int(observation[1]) > cutoff:
+        return int(observation[1]), None, log
     return None
 
 
@@ -326,12 +332,14 @@ def paired_matches(research, out):
             finish, winner, log = extended
         if finish is None:
             native, delta = 'No winner by Windows finish', '—'
+        elif winner is None:
+            native, delta = f'Both Command Centers standing at {elapsed(finish)}', '—'
         else:
             native = f'P{winner} · {elapsed(finish)}'
-            if extended:
-                native += f'<small><a href="{relative_link(log, out)}">Native clock after Windows finish</a></small>'
             gap = abs(end - finish)
             delta = (f'{elapsed(gap)} {"earlier" if finish < end else "later"}' if gap else 'Same time')
+        if extended:
+            native += f'<small><a href="{relative_link(log, out)}">Native clock after Windows finish</a></small>'
         rows.append(f'<tr><th scope="row"><a href="{relative_link(path, out)}">{seed}</a>'
                     f'<small>{revision}</small></th><td>P3 · {elapsed(end)}</td><td>{native}</td><td>{delta}</td></tr>')
     if not rows:
