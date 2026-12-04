@@ -15730,8 +15730,6 @@ void Game::prepareProjectileFlight(Projectile &projectile,const Object *source,c
     // The missile constructs its standing sprite before action 8 draws for accuracy.
     if (const auto *sprite=assets_.dat().graphic(projectile.unit->standingGraphic[0]))
         genieScenarioGraphicConstructorRandom(legacyRandomState_,sprite->sequenceType,sprite->angleCount);
-    // 54fd20 floors a missile at the terrain under its muzzle before flight.
-    projectile.z=std::max(projectile.z,elevationAt(projectile.x,projectile.y));
     const auto [aimX,aimY]=aimProjectile(projectile,source,target,initialX,initialY);
     const float dx=aimX-projectile.x,dy=aimY-projectile.y,dz=projectile.targetZ-projectile.z;
     const float distance=std::sqrt(dx*dx+dy*dy+dz*dz);
@@ -15995,7 +15993,8 @@ Game::ProjectileStep Game::advanceProjectile(Projectile &shot,const Object *sour
     }
     if (shot.x<0 || shot.y<0 || shot.x>=mapSize_ || shot.y>=mapSize_) return ProjectileStep::GroundContact;
     const float ground=elevationAt(shot.x,shot.y);
-    if (shot.z<=ground) {
+    // Action 8 enables terrain contact for the final 0.1 tile of flight (407bb2).
+    if (shot.distanceLeft<=.1f && shot.z<=ground) {
         shot.z=ground;
         // 408026 admits an intended target whose footprint overlaps the
         // ground impact even when its height excluded it from the sweep.

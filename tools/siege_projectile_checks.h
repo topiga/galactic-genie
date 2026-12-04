@@ -72,6 +72,52 @@ static void siegeProjectileChecks(swgb::Assets &assets) {
                   "The Assault Mech bolt damages its target and the adjacent trooper");
         }
     }
+    for (const int elevation : {0, 7}) {
+        for (const bool board : {false, true}) {
+            Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(1600);
+            for (auto &tile:scene.map.tiles) tile.elevation=elevation;
+            scene.nextUnitId=6;
+            scene.playerSlotCount=2;
+            for (int i=0;i<2;++i) {
+                auto &player=scene.players[i];
+                player.active=player.human=true;
+                scene.civilizations[i]=player.civilization=8;
+                player.diplomacy[i?1:2]=3;
+            }
+            const auto place=[&](uint32_t id,int master,int owner,float x,float y) {
+                ScenarioUnit unit;
+                unit.spawnId=id; unit.unitId=master; unit.player=owner; unit.state=2;
+                unit.rotation=4.712389f; unit.x=x; unit.y=y;
+                scene.units.push_back(unit);
+            };
+            place(1,1482,2,15.5f,19.5f);
+            place(2,83,1,19.5f,19.5f);
+            place(3,109,1,21.6f,19.5f);
+            place(4,83,1,19.5f,20.05f);
+            place(5,83,1,19.65f,19.1f);
+            Game game(assets);
+            std::string err;
+            check(game.initScenario(scene,&err),err.c_str());
+            for (uint32_t id=1;id<=5;++id) game.setAttackModeForTesting(id,3);
+            check(game.garrisonForTesting(5,3) && game.issueAttackForTesting(1,2),
+                  "The Confederacy Grenadier targets a worker beside an occupied Command Center");
+            const int impact=board?19:17;
+            for (int tick=1;tick<=impact;++tick) {
+                if (tick==8) game.setAmbientRandomForTesting(1);
+                if (tick==9 && board) check(game.garrisonForTesting(2,3),"The targeted worker boards after release");
+                game.update(.075f,{});
+                check(game.projectilesLaunchedForTesting()==size_t(tick>=8),
+                      "The Grenadier releases its single shot on visit eight");
+                const bool hit=tick==impact;
+                check(game.objectHitPoints(2)==55.f-float(hit && !board) &&
+                      game.objectHitPoints(4)==55.f-float(hit) && game.objectHitPoints(5)==55.f &&
+                      game.objectHitPoints(3)==2500.f-3.f*float(hit),
+                      "The original grenade hits the exposed neighbor and shelter while occupants stay protected");
+            }
+        }
+    }
     std::puts("PASS: assault mech minimum and maximum footprint ranges and low-muzzle splash");
 }
 
