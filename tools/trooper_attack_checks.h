@@ -273,6 +273,51 @@ static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
     std::puts("PASS: computer trooper retreat at release and impact, restoration and replacement across eight civilizations");
 }
 
+static void restoredTrooperPursuitCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(4);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=4;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    check(game.loadAiSourceForTesting(2,"restored attack",
+        "(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 0) (disable-self))",{},&error),
+        error.c_str());
+    const auto shooter=game.spawnObjectForTesting(4,454,2,20.5f,20.5f);
+    const auto moving=game.spawnObjectForTesting(4,454,1,20.5f,18.5f);
+    game.setAttackModeForTesting(shooter,0);
+    game.setAttackModeForTesting(moving,3);
+    check(game.issueGroupAttackForTesting({shooter},moving),"Order the Naboo trooper to fire");
+    for (int i=0;i<10 && game.tacticalMovementStateForTesting(shooter)!=4;++i) game.update(.075f,{});
+    check(game.tacticalMovementStateForTesting(shooter)==4,"The trooper starts moving back");
+    for (int i=0;i<6;++i) game.update(.075f,{});
+    check(game.issuePointMoveForTesting(moving,20.5f,7.5f),"The target moves away while the trooper retreats");
+    float last=game.objectPosition(shooter)[1];
+    bool movingToward=false;
+    for (int i=0;i<30 && !movingToward;++i) {
+        game.update(.075f,{});
+        const float y=game.objectPosition(shooter)[1];
+        movingToward=game.attackTargetForTesting(shooter)==moving && y<last;
+        last=y;
+    }
+    check(movingToward,"The original attack resumes against the moving target");
+    for (int i=0;i<12;++i) {
+        game.update(.075f,{});
+        const float y=game.objectPosition(shooter)[1];
+        check(y<last,"A target refresh advances the previous pursuit leg on the planning visit");
+        last=y;
+    }
+}
 static void trooperMinimumRangeChecks(swgb::Assets &assets) {
     using namespace swgb;
     struct Trial { int source, target; bool computer; };

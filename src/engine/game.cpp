@@ -16749,8 +16749,8 @@ void Game::startAttackPursuit(Object &source,const Object &target) {
 bool Game::updateAttackPursuit(Object &source,const Object &target,float range,float edgeGap) {
     using Phase = Object::AttackPursuit::Phase;
     auto &pursuit=source.attackPursuit;
-    const bool explicitFoot=source.player>0 && players_[size_t(source.player-1)].human &&
-        !source.attackAutomatic && usesExplicitFootReloadPursuit(*source.unit);
+    const bool explicitFoot=source.player>0 && !source.attackAutomatic &&
+        usesExplicitFootReloadPursuit(*source.unit);
     switch (pursuit.phase) {
     case Phase::None:
         return false;
@@ -24409,8 +24409,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool mountedPursuit=usesMountedRangedPursuit(*o.unit) &&
             o.attackPursuit.phase==Object::AttackPursuit::Phase::Following;
         // A refresh advances the previously installed route before the new path is planned.
-        const bool footReloadPursuit=o.player>0 && players_[size_t(o.player-1)].human &&
-            !o.attackAutomatic && usesExplicitFootReloadPursuit(*o.unit);
+        const bool footReloadPursuit=o.player>0 && !o.attackAutomatic &&
+            usesExplicitFootReloadPursuit(*o.unit);
         const bool walkingTrooper=(o.attackAutomatic || mountedPursuit || footReloadPursuit) && o.state==State::Walk &&
             o.attackPursuit.phase!=Object::AttackPursuit::Phase::None && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathIndex<o.path.size();
