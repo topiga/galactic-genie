@@ -14568,7 +14568,8 @@ float Game::automaticAcquisitionRadius(const Object &source) const {
 
 float Game::automaticPursuitLeash(const Object &source) const {
     if (source.unit->type == dat::UT_Building ||
-        source.attackMode == AttackMode::StandGround)
+        source.attackMode == AttackMode::StandGround ||
+        source.attackMode == AttackMode::Passive)
         return 0;
     const float acquisition = automaticAcquisitionRadius(source);
     return source.attackMode == AttackMode::Aggressive
@@ -15378,7 +15379,10 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     }
     // 5b35ab protects commands 710 (Move) and 717 (Garrison) while the worker has velocity.
     const bool independentMove=object.pointMovement.independentPlayerOrder;
-    const bool interruptibleJob = (object.garrisonTargetId || independentMove) ? !object.workerHadMotion :
+    // The point action sets its velocity when it installs a route, before its first displacement.
+    const bool moving=object.workerHadMotion ||
+        (independentMove && object.pointMovement.phase==GenieMovementAction::Phase::Moving);
+    const bool interruptibleJob = (object.garrisonTargetId || independentMove) ? !moving :
         object.gatherTargetId || object.dropOffTargetId || object.constructionTargetId ||
         (object.state == State::Idle && !object.moveGoalActive);
     // A hunter already striking class 60 prey (gather action 12) keeps that hunt through Gaia hits.

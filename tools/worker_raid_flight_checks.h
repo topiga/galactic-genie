@@ -51,8 +51,75 @@ static void workerFirstHitStanceChecks(swgb::Assets &assets) {
             }
 }
 
+static void workerCounterAndMoveOnHitChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    const auto initialize=[](Game &game,int civ) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=100;
+        scene.playerSlotCount=scene.enabledPlayerCount=2;
+        for (int i=0;i<2;++i) {
+            auto &owner=scene.players[i];
+            owner.active=owner.human=true;
+            scene.civilizations[i]=owner.civilization=civ;
+            owner.diplomacy[i?1:2]=3;
+        }
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+    };
+    constexpr int mounted[]{550,552,556,554,258,558,927,932};
+    for (int civ=1;civ<=8;++civ) for (int stance=0;stance<4;++stance) {
+        Game game(assets);
+        initialize(game,civ);
+        const auto worker=game.spawnObjectForTesting(civ,83,1,20,17);
+        const auto scout=game.spawnObjectForTesting(civ,mounted[civ-1],2,20,20);
+        game.setAttackModeForTesting(scout,3);
+        game.setAttackModeForTesting(worker,stance);
+        const auto start=game.objectPosition(worker);
+        const auto hp=game.objectHitPoints(worker);
+        check(game.issueAttackForTesting(scout,worker),"Order the mounted scout to fire at the worker");
+        for (int visit=0;visit<24 && game.objectHitPoints(worker)==hp;++visit) game.update(.075f,{});
+        check(game.objectHitPoints(worker)<hp && game.projectilesLaunchedForTesting()==1,
+              "An ordinary mounted projectile hits the worker once");
+        for (int visit=0;visit<10;++visit) game.update(.075f,{});
+        if (stance<2)
+            check(game.attackTargetForTesting(worker)==scout && game.objectPosition(worker)[1]>start[1],
+                  "An Aggressive or Defensive counter pursues the mounted shooter");
+        else
+            check(!game.attackTargetForTesting(worker) && game.objectPosition(worker)==start,
+                  "A Stand Ground or Passive counter retires outside melee reach");
+    }
+    for (int stance=0;stance<4;++stance) {
+        Game game(assets);
+        initialize(game,4);
+        const auto worker=game.spawnObjectForTesting(4,83,1,20,17);
+        const auto trooper=game.spawnObjectForTesting(4,454,2,20,20);
+        game.setAttackModeForTesting(trooper,3);
+        game.setAttackModeForTesting(worker,stance);
+        const auto hp=game.objectHitPoints(worker);
+        check(game.issueAttackForTesting(trooper,worker),"Order the Naboo trooper to fire");
+        for (int visit=1;visit<=4;++visit) game.update(.075f,{});
+        check(game.objectHitPoints(worker)==hp && game.projectilesLaunchedForTesting()==1,
+              "The bolt is airborne before the worker receives its move order");
+        check(game.issuePointMoveForTesting(worker,21.5f,17.5f),"Give the worker a point move on the contact visit");
+        const auto start=game.objectPosition(worker);
+        game.update(.075f,{});
+        check(game.objectHitPoints(worker)<hp && game.objectPosition(worker)==start,
+              "The route is installed as the incoming shot lands");
+        game.update(.075f,{});
+        const auto firstStep=game.objectPosition(worker);
+        check(firstStep[0]>start[0] && firstStep[1]>start[1],
+              "An incoming hit preserves the route and the worker's first scheduled step");
+        check(game.pointMovementDestinationForTesting(worker)==std::array<float,2>{21.5f,17.5f},
+              "The worker retains the selected point destination");
+    }
+    std::puts("PASS: worker counterattack stance and point movement on projectile contact");
+}
+
 static void workerRaidFlightChecks(swgb::Assets &assets) {
     workerFirstHitStanceChecks(assets);
+    workerCounterAndMoveOnHitChecks(assets);
     using namespace swgb;
     constexpr int troops[]{448,452,460,454,315,462,1556,1560};
     for (int civ=1;civ<=8;++civ) for (int role : {156,222}) for (bool release : {false,true}) {
