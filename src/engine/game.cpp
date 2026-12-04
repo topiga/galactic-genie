@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include "../core/genie_target_selection.h"
 #include "game.h"
+#include "rms_slopes.h"
 #include "combat_height.h"
 #include "production_exit.h"
 #include "ai_conversion_eligibility.h"
@@ -1411,6 +1412,20 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         }
     }
     buildTileElevation();
+    if (!scenario.version.empty()) {
+        // Original scenarios store tile base elevations. 496170 assigns their slope.
+        std::vector<uint8_t> bases, slopes;
+        bases.reserve(scenario.map.tiles.size());
+        for (const auto &tile:scenario.map.tiles) bases.push_back(tile.elevation);
+        if (!generateRmsSlopes(mapSize_,mapSize_,bases,slopes,err)) return false;
+        for (int y=0;y<mapSize_;++y) for (int x=0;x<mapSize_;++x) {
+            const size_t native=size_t(y)*mapSize_+x;
+            const size_t original=size_t(x)*mapSize_+mapSize_-1-y;
+            tileElevation_[native]=bases[original];
+            tileSlope_[native]=slopes[original];
+        }
+        rmsTileElevation_=true;
+    }
     std::set<std::pair<int32_t, uint8_t>> canonicalSlopes;
     for (size_t i = 0; i < terrain_.size(); i++) {
         const uint8_t slope = tileSlope_[i];

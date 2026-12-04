@@ -37,8 +37,47 @@ static void fellingTerrainGradeChecks(swgb::Assets &assets) {
     std::puts("PASS: original level-ground, uphill and downhill felling damage");
 }
 
+static void importedFellingSlopeChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    Scenario scene;
+    scene.version="1.21";
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(40*40);
+    scene.nextUnitId=3;
+    scene.enabledPlayerCount=scene.playerSlotCount=1;
+    scene.players[0].active=scene.players[0].human=true;
+    scene.players[0].civilization=1;
+    scene.civilizations.fill(1);
+    for (auto &tile:scene.map.tiles) tile.elevation=3;
+    const auto setBase=[&](int x,int y,int z) {scene.map.tiles[y*40+x].elevation=uint8_t(z);};
+    setBase(34,27,5);
+    setBase(35,27,4);
+    setBase(36,27,4);
+    setBase(35,28,5);
+    setBase(36,28,4);
+    ScenarioUnit worker;
+    worker.player=1; worker.unitId=83; worker.spawnId=1; worker.state=2;
+    worker.x=36.2592f; worker.y=27.5f;
+    ScenarioUnit tree=worker;
+    tree.player=0; tree.unitId=217; tree.spawnId=2; tree.x=35.5f;
+    scene.units={worker,tree};
+    Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const float treeY=40.f-35.5f,workerY=40.f-36.2592f;
+    check(game.elevationForTesting(27.5f,treeY)==4.5f &&
+          game.elevationForTesting(27.5f,workerY)==4.5f,
+          "The imported source tile bases reconstruct the two original slopes and equal actor heights");
+    check(game.objectHitPoints(tree.spawnId)==100.f && game.issueGatherForTesting(worker.spawnId,tree.spawnId),
+          "Order a worker to cut the tree at the same elevation on the adjacent slope");
+    for (int tick=0;tick<30 && game.objectHitPoints(tree.spawnId)==100.f;++tick) game.update(.075f,{});
+    check(game.objectHitPoints(tree.spawnId)==75.f,"The first strike on the original imported slopes deals 25 damage");
+    std::puts("PASS: original scenario tile elevations preserve equal-height felling across slopes");
+}
+
 static void fellingAnimationChecks(swgb::Assets &assets) {
     fellingTerrainGradeChecks(assets);
+    importedFellingSlopeChecks(assets);
     swgb::Game game(assets);std::string error;
     swgb::Scenario scene;
     scene.map.width=scene.map.height=96;
