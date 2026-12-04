@@ -15687,7 +15687,9 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         if (std::find(threats.begin(),threats.end(),attacker->spawnId)==threats.end())
             threats.push_back(attacker->spawnId);
         wakeObject(object);
-    } else if (!computerWorker && !workerThreat) {
+    } else if (!computerWorker && !workerThreat &&
+        !(attacker && object.player>0 && genieGenericTroopController(object.unit->cls))) {
+        // Normal troopers consume their queued hit at the end of their owner visit.
         respondToAttackThreat(object,attacker,false);
     }
 
@@ -15747,7 +15749,7 @@ bool Game::respondToHuntHit(Object &animal, uint32_t attackerId) {
     return false;
 }
 
-void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat) {
+void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat,bool rankedAttacker) {
     const bool neutralLivestock = object.unit->cls == 1 && !object.player &&
         attacker && attacker->player > 0;
     if (!conversionThreat && (neutralLivestock || object.unit->cls == 60 ||
@@ -15806,7 +15808,7 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
                 : homeDx * homeDx + homeDy * homeDy <= leash * leash;
         bool selected=canReach && object.attackTargetId!=attackerId;
         if(selected && (originalHit || conversionThreat)) {
-            selected=chooseCombatTarget(object,attacker)==attacker;
+            selected=rankedAttacker || chooseCombatTarget(object,attacker)==attacker;
             if(selected && retainCurrentTargetOnHit(object))selected=false;
         }
         if (selected) {

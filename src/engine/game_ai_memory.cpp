@@ -182,7 +182,6 @@ void Game::warnOfProjectile(const Object &source,const Object *target,float x,fl
         }
         const int cls=source.unit->cls;
         const bool artillery=cls==32 || cls==36 || cls==49;
-        if (!artillery) queueTrooperRetreatThreat(victim,source.spawnId);
         queueActorAttackerEvent(victim,source.spawnId,false,artillery);
     };
     if(target) {

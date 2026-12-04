@@ -173,7 +173,8 @@ static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
         trials.push_back({civ,rangedFootTroopers[civ-1],0,true,false,false});
     for (int excluded : {72,50,63,109,83}) trials.push_back({1,excluded,0,true,false,false});
     trials.insert(trials.end(),{{1,448,0,false,false,false},{1,448,255,true,false,false},
-                               {1,448,255,true,true,false},{1,448,0,true,false,true}});
+                               {1,448,255,true,true,false},{1,448,0,true,false,true},
+                               {1,448,50,true,false,false}});
     for (const auto &trial:trials) {
         Scenario scene;
         scene.map.width=scene.map.height=40;
@@ -208,20 +209,25 @@ static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
         game.seedLegacyRandomForTesting(1);
         check(game.issueAttackForTesting(shooter,target),"Order a computer trooper to fire at an enemy");
         const auto advance=[&] { game.update(.075f,{}); };
+        const bool suppressedRelease=trial.suppression==50;
         int visit=0;
-        while (visit++<18 && !game.projectilesLaunchedForTesting()) advance();
+        while (visit++<18 && !game.projectilesLaunchedForTesting()) {
+            // The first owner's verified save-and-restore maps 10023 to 1.
+            if (suppressedRelease && visit==6) game.seedLegacyRandomForTesting(10023);
+            advance();
+        }
         check(game.projectilesLaunchedForTesting()==1 && game.objectPosition(shooter)==start,
               "The first projectile leaves before the shooter displaces");
-        if (trial.impactOnly) {
+        if (trial.impactOnly || suppressedRelease) {
             check(game.tacticalMovementStateForTesting(shooter)<0,
                   "The suppressed Event 512 at release leaves the attack active");
-            configure(0);
+            if (trial.impactOnly) configure(0);
             for (int wait=0;wait<12 && game.tacticalMovementStateForTesting(shooter)<0;++wait) advance();
             check(game.objectHitPoints(target)<hp,
                   "The real impact admits retreat after the PER ability changes");
         }
         const bool retreats=trial.target==opposingTrooper && trial.computer &&
-            (trial.suppression==0 || trial.impactOnly);
+            (trial.suppression==0 || trial.impactOnly || suppressedRelease);
         if (!retreats) {
             for (int wait=0;wait<20;++wait) advance();
             check(game.objectPosition(shooter)==start && game.attackTargetForTesting(shooter)==target,

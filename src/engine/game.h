@@ -2249,7 +2249,7 @@ private:
     const Object &damageReceiver(const Object &hit) const;
     void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false);
     bool respondToHuntHit(Object &animal, uint32_t attackerId);
-    void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat);
+    void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat,bool rankedAttacker=false);
     void destroyByOrder(Object &object,bool countKill);
     void killObject(Object &object, bool countKill = true, DeathMode mode = DeathMode::Normal);
     void objectScreenPosition(const Object &object, int screenW, int screenH,

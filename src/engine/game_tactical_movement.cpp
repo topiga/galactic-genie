@@ -40,23 +40,51 @@ void Game::pruneActorAttackers(Object &victim) {
 void Game::drainActorAttackerEvents(Object &victim) {
     auto &attackers=victim.actorAttackers;
     unsigned distanceChecks=0;
+    const bool troop=victim.player>0 && victim.unit->type>=dat::UT_Combatant &&
+        genieGenericTroopController(victim.unit->cls);
+    const Object *selectedTarget=nullptr;
     for (const auto &event:victim.pendingActorAttackEvents) {
-        if (event.artilleryWarning) {
-            // Process event 512 messages that arrived before this 527 warning.
-            if (event.earlierDistanceChecks>distanceChecks) {
-                drainTrooperDistanceChecks(victim,event.earlierDistanceChecks-distanceChecks);
-                distanceChecks=event.earlierDistanceChecks;
-            }
-            if (dodgeArtilleryWarning(victim,event.attackerId)) continue;
+        // The owner handles its queued 512 messages in arrival order with hits and warnings.
+        if (event.earlierDistanceChecks>distanceChecks) {
+            drainTrooperDistanceChecks(victim,event.earlierDistanceChecks-distanceChecks);
+            distanceChecks=event.earlierDistanceChecks;
         }
+        if (event.artilleryWarning && dodgeArtilleryWarning(victim,event.attackerId)) continue;
         const auto found=std::find(attackers.begin(),attackers.end(),event.attackerId);
         if (event.released) {
             if (found!=attackers.end()) attackers.erase(found);
-        } else {
-            // 41f425 records each 500/527 sender once, then virtual +178 raises object bit 86.0.
-            if (found==attackers.end()) attackers.push_back(event.attackerId);
-            victim.actorUnderAttack=true;
+            continue;
         }
+        const bool firstHit=found==attackers.end();
+        const bool responds=troop && victim.active && victim.hitPoints>=1.f;
+        if (responds) {
+            // The forwarded 500/527 and owner 513 each restore a fresh draw (5d2fda).
+            legacyRandomState_=genieRandomDraw(legacyRandomState_);
+            legacyRandomState_=genieRandomDraw(legacyRandomState_);
+        }
+        // 41f425 records each 500/527 sender once, then virtual +178 raises object bit 86.0.
+        if (firstHit) attackers.push_back(event.attackerId);
+        victim.actorUnderAttack=true;
+        if (!responds) continue;
+
+        auto *attacker=findObject(event.attackerId);
+        if (!attacker || !isEnemy(victim,*attacker,true) || victim.attackTargetId==event.attackerId)
+            continue;
+        const bool human=players_[size_t(victim.player-1)].human;
+        // A newly remembered attacker can prompt the human assistance query (41e820).
+        if (human && firstHit && !victim.marchGroupId)
+            legacyRandomState_=genieRandomDraw(legacyRandomState_);
+        const bool higherOrder=victim.moveGoalActive || victim.pointMovement.independentPlayerOrder ||
+            victim.tacticalMovement.present || victim.guardTargetId || victim.followTargetId ||
+            victim.patrolActive || victim.exploration || (victim.attackTargetId && !victim.attackAutomatic);
+        if (human ? higherOrder : victim.exploration && attacker->player) continue;
+
+        // 41f67d caches a successful 41a150 search until the next owner visit.
+        if (!selectedTarget) {
+            legacyRandomState_=genieRandomDraw(legacyRandomState_);
+            selectedTarget=chooseCombatTarget(victim,attacker);
+        }
+        if (selectedTarget==attacker) respondToAttackThreat(victim,attacker,false,true);
     }
     victim.pendingActorAttackEvents.clear();
 }

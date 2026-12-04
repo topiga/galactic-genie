@@ -212,6 +212,7 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
         game.setAttackModeForTesting(soldier,0);
         const auto goal=game.pointMovementDestinationForTesting(soldier);
         check(game.damageObjectForTesting(soldier,1,worker),"Resolve the worker's hit against the trooper");
+        game.update(.075f,{});
         const bool retaliates=!human || order!=march;
         check((game.attackTargetForTesting(soldier)==worker)==retaliates,"Idle troops answer the worker while a human's active point order takes precedence");
         if (!retaliates) {
