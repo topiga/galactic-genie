@@ -180,12 +180,10 @@ void Game::warnOfProjectile(const Object &source,const Object *target,float x,fl
             victim.pendingWorkerProjectileWarnings.push_back(source.spawnId);
             wakeObject(victim);
         }
-        // Artillery warnings run the separate dodge handler at 5b71ea first.
-        if (source.unit->cls!=32 && source.unit->cls!=36 && source.unit->cls!=49)
-            queueTrooperRetreatThreat(victim,source.spawnId);
-        if (victim.unit->type==dat::UT_Building ||
-            (source.unit->cls!=32 && source.unit->cls!=36 && source.unit->cls!=49))
-            queueActorAttackerEvent(victim,source.spawnId,false);
+        const int cls=source.unit->cls;
+        const bool artillery=cls==32 || cls==36 || cls==49;
+        if (!artillery) queueTrooperRetreatThreat(victim,source.spawnId);
+        queueActorAttackerEvent(victim,source.spawnId,false,artillery);
     };
     if(target) {
         // Targeted projectile creation at 44436a sends 527 to its computer-owned victim.

@@ -441,6 +441,58 @@ static void shelteredArmyChecks(swgb::Assets &assets) {
     std::puts("PASS: human and computer shelter responses for mounted troopers, foot troopers and assault mechs across eight civilizations");
 }
 
+static void trooperArtilleryWarningChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=100;
+    scene.playerSlotCount=scene.enabledPlayerCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=true;
+        slot.civilization=1;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    for (int control=0;control<4;++control) {
+        const bool human=control==1;
+        const bool ordered=control!=2;
+        const bool artillery=control!=3;
+        scene.players[0].human=human;
+        check(game.initScenario(scene,&error),error.c_str());
+        if (!human) check(game.loadAiSourceForTesting(1,"missile-warning",
+            "(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 100) (disable-self))",{},&error),error.c_str());
+        const auto cannon=game.spawnObjectForTesting(1,artillery?983:448,2,20.5f,26.5f);
+        const auto trooper=game.spawnObjectForTesting(1,448,1,20.5f,artillery?20.5f:23.5f);
+        const auto target=game.spawnObjectForTesting(1,448,2,22,22);
+        for (auto id:{cannon,trooper,target}) game.setAttackModeForTesting(id,3);
+        if (ordered) check(game.issueAttackForTesting(trooper,target),"The defending trooper receives an ordinary attack");
+        check(game.issueAttackForTesting(cannon,trooper),"The ranged unit targets the defending trooper");
+        const auto start=game.objectPosition(trooper);
+        bool dodged=false;
+        for (int tick=0;tick<17;++tick) {
+            game.update(.075f,{});
+            if (game.tacticalMovementStateForTesting(trooper)<0) continue;
+            const auto goal=game.moveAnchorForTesting(trooper);
+            check(goal[0]!=start[0] && goal[1]!=start[1] &&
+                  std::abs(goal[0]-start[0])<=4.f && std::abs(goal[1]-start[1])<=4.f,
+                  "Artillery warning chooses an offset on both local axes");
+            check(!game.actorUnderAttackForTesting(trooper) && !game.attackTargetForTesting(trooper) &&
+                  game.objectTaskReferencesForTesting(target),
+                  "A successful warning interrupts the trooper's attack while holding its reference");
+            dodged=true;
+            break;
+        }
+        check(dodged==(control==0),"An active computer trooper dodges artillery before impact");
+        if (control==2) check(game.actorUnderAttackForTesting(trooper),
+                              "An idle computer trooper handles the warning through the normal attacker list");
+    }
+    std::puts("PASS: original computer trooper artillery warning, idle fallback and owner controls");
+}
+
 static void trooperOccupiedStructureSelectionChecks(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;

@@ -1180,7 +1180,7 @@ private:
         uint8_t attackOrderPriority = 100;
         unsigned pendingTrooperDistanceChecks = 0;
         uint32_t trooperRetreatTarget = 0;
-        struct AttackerEvent { uint32_t attackerId; bool released; };
+        struct AttackerEvent { uint32_t attackerId; bool released; bool artilleryWarning; unsigned earlierDistanceChecks; };
         std::vector<uint32_t> actorAttackers;
         std::vector<AttackerEvent> pendingActorAttackEvents;
         bool actorUnderAttack = false;
@@ -1776,7 +1776,7 @@ private:
     bool updateTacticalMovement(Object &object,int previousGraphic);
     void faceGroundMovement(Object &object,const GenieGroundMotion &motion);
     void queueTrooperDistanceCheck(uint32_t sourceId);
-    void drainTrooperDistanceChecks(Object &source);
+    void drainTrooperDistanceChecks(Object &source,unsigned count);
     void queueTrooperRetreatThreat(Object &source,uint32_t attacker);
     void drainTrooperRetreatThreats(Object &source);
     void restoreTrooperAttack(Object &source);
@@ -2276,7 +2276,9 @@ private:
     void updateAiExplorationRevisit(int player);
     void notifyAiAttackMemory(Object &victim,const Object *attacker);
     void warnOfProjectile(const Object &source,const Object *target,float x,float y);
-    void queueActorAttackerEvent(Object &victim,uint32_t attacker,bool released);
+    void queueActorAttackerEvent(Object &victim,uint32_t attacker,bool released,bool artilleryWarning=false);
+    bool dodgeArtilleryWarning(Object &victim,uint32_t attacker);
+    void interruptTrooperAttack(Object &source,uint32_t target,float x,float y);
     void pruneActorAttackers(Object &victim);
     void drainActorAttackerEvents(Object &victim);
     void respondToAiTownAttack(const Object &victim,const Object &attacker);

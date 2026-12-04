@@ -24389,7 +24389,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (!finalize && !o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
             if (!finalize && !o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
             // ActorAI drains the trooper's queued release and impact events after its action.
-            if (!finalize && o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o);
+            if (!finalize && o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o,o.pendingTrooperDistanceChecks);
             if (!finalize && scansAfterStructureAttack(o)) scanAfterStructureAttack(o);
             // 56e390 runs inside the producer's turn, after its base actor timers.
             if (!finalize && !o.productionQueue.empty()) updateBuildingProduction(o,dt);

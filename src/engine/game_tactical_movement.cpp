@@ -11,14 +11,14 @@ void Game::faceGroundMovement(Object &object,const GenieGroundMotion &motion) {
     object.facing=motion.spriteAngle(graphic ? graphic->angleCount : 8)-halfPi;
 }
 
-void Game::queueActorAttackerEvent(Object &victim,uint32_t attacker,bool released) {
+void Game::queueActorAttackerEvent(Object &victim,uint32_t attacker,bool released,bool artilleryWarning) {
     if (!victim.active || victim.player<=0 || !attacker || attacker==victim.spawnId) return;
     const bool human=players_[size_t(victim.player-1)].human;
     // The computer worker delegates 500/527 to its owner at 5b344e without setting bit 0.
     if (victim.unit->type!=dat::UT_Building && !genieGenericTroopController(victim.unit->cls) &&
         !(human && isWorker(victim))) return;
     if (released && victim.actorAttackers.empty() && victim.pendingActorAttackEvents.empty()) return;
-    victim.pendingActorAttackEvents.push_back({attacker,released});
+    victim.pendingActorAttackEvents.push_back({attacker,released,artilleryWarning,victim.pendingTrooperDistanceChecks});
     wakeObject(victim);
     setBuildingFrozen(victim,false);
 }
@@ -39,7 +39,16 @@ void Game::pruneActorAttackers(Object &victim) {
 
 void Game::drainActorAttackerEvents(Object &victim) {
     auto &attackers=victim.actorAttackers;
+    unsigned distanceChecks=0;
     for (const auto &event:victim.pendingActorAttackEvents) {
+        if (event.artilleryWarning) {
+            // Process event 512 messages that arrived before this 527 warning.
+            if (event.earlierDistanceChecks>distanceChecks) {
+                drainTrooperDistanceChecks(victim,event.earlierDistanceChecks-distanceChecks);
+                distanceChecks=event.earlierDistanceChecks;
+            }
+            if (dodgeArtilleryWarning(victim,event.attackerId)) continue;
+        }
         const auto found=std::find(attackers.begin(),attackers.end(),event.attackerId);
         if (event.released) {
             if (found!=attackers.end()) attackers.erase(found);
@@ -61,9 +70,9 @@ void Game::queueTrooperDistanceCheck(uint32_t sourceId) {
     wakeObject(*source);
 }
 
-void Game::drainTrooperDistanceChecks(Object &source) {
-    const unsigned pending=source.pendingTrooperDistanceChecks;
-    source.pendingTrooperDistanceChecks=0;
+void Game::drainTrooperDistanceChecks(Object &source,unsigned count) {
+    const unsigned pending=std::min(count,source.pendingTrooperDistanceChecks);
+    source.pendingTrooperDistanceChecks-=pending;
     if (!pending || !source.active || source.garrisonedInId>=0 ||
         source.player<=0 || players_[size_t(source.player-1)].human)
         return;
@@ -102,17 +111,44 @@ void Game::drainTrooperDistanceChecks(Object &source) {
         const float x=float(std::floor(float(start[0]+dx/length*distance)))+.5f;
         const float y=float(std::floor(float(start[1]+dy/length*distance)))+.5f;
         if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) continue;
-        setTaskReference(source.trooperRetreatTarget,target->spawnId);
-        const bool commandActive=source.attackCommandActive;
-        setAttackTarget(source,0);
-        source.attackCommandActive=commandActive;
-        source.attackShotPending=false;
-        source.path.clear();
-        source.pathIndex=0;
-        source.moveGoalActive=false;
-        source.state=State::Idle;
-        installPointMoveAction(source,y,mapSize_-x,0.f,1);
+        interruptTrooperAttack(source,target->spawnId,y,mapSize_-x);
     }
+}
+
+void Game::interruptTrooperAttack(Object &source,uint32_t target,float x,float y) {
+    setTaskReference(source.trooperRetreatTarget,target);
+    const bool commandActive=source.attackCommandActive;
+    setAttackTarget(source,0);
+    source.attackCommandActive=commandActive;
+    source.attackShotPending=false;
+    source.path.clear();
+    source.pathIndex=0;
+    source.moveGoalActive=false;
+    source.state=State::Idle;
+    setTaskReference(source.tacticalMovement.targetId,0);
+    source.tacticalMovement.cancel();
+    installPointMoveAction(source,x,y,0.f,1);
+}
+
+bool Game::dodgeArtilleryWarning(Object &victim,uint32_t attackerId) {
+    const auto *attacker=findObject(attackerId);
+    if (!attacker || !victim.active || victim.hitPoints<1.f || victim.garrisonedInId>=0 ||
+        !genieGenericTroopController(victim.unit->cls) || victim.unit->speed<=0.f) return false;
+    const int cls=attacker->unit->cls;
+    if (cls!=32 && cls!=36 && cls!=49) return false;
+    const uint32_t target=victim.trooperRetreatTarget ? victim.trooperRetreatTarget : victim.attackTargetId;
+    if (!target) return false;
+    // 5b7216 saves the higher order before 5b722c rolls both original map axes.
+    const auto position=originalObjectPosition(victim);
+    const auto offset=[&](float coordinate) {
+        const int step=int(genieRandomDraw(legacyRandomState_)%8)-4;
+        return coordinate+(step ? step : coordinate>10.f ? -2 : 2);
+    };
+    const float x=offset(position[0]);
+    const float y=offset(position[1]);
+    if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return false;
+    interruptTrooperAttack(victim,target,y,mapSize_-x);
+    return true;
 }
 
 void Game::restoreTrooperAttack(Object &source) {
