@@ -53,6 +53,45 @@ static void trooperWindupChecks(swgb::Assets &assets) {
     std::puts("PASS: stock ranged and melee fighters complete their committed attacks at fleeing workers");
 }
 
+static void rangedVolleyBearingChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr float pi=3.141592741f;
+    Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=100;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true; slot.human=true; slot.civilization=1;
+    }
+    scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+    ScenarioUnit trooper;
+    trooper.unitId=448; trooper.player=2; trooper.spawnId=1; trooper.state=2;
+    trooper.x=19.5f; trooper.y=20.5f; trooper.rotation=1.5f*pi;
+    auto worker=trooper;
+    worker.unitId=83; worker.player=1; worker.spawnId=2; worker.x+=2.f;
+    scene.units={trooper,worker};
+    Game game(assets);
+    std::string err;
+    check(game.initScenario(scene,&err),err.c_str());
+    for (auto id:{1u,2u}) game.setAttackModeForTesting(id,3);
+    check(game.issueAttackForTesting(1,2), "The trooper can attack the crossing worker");
+    check(game.issuePointMoveForTesting(2,22.f,19.f), "The worker can cross the firing line");
+    for (int tick=1;tick<=33;++tick) {
+        game.update(.075f,{});
+        if (tick==14 || tick==15 || tick==33) {
+            const float expected=tick==14 ? 0.f : .43071762f;
+            const float originalAngle=game.objectFacing(1)+.5f*pi;
+            check(std::abs(std::remainder(originalAngle-expected,2.f*pi))<.00005f,
+                  "The trooper holds its firing angle until the stock sprite finishes");
+        }
+    }
+    check(game.projectilesLaunchedForTesting()==2, "The trooper completes both original volleys");
+    std::puts("PASS: original firing bearing through a moving worker crossing, recovery and second volley");
+}
+
 static void trooperShelterChecks(swgb::Assets &assets) {
     using namespace swgb;
     constexpr float dt=.025f;

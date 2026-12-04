@@ -16726,8 +16726,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.blockedTime = 0;
         source.attackStallTime = 0;
         source.attackBestDistance = distance;
+        // State 7 holds its heading through the last firing frame after release.
+        const bool finishingVolley=source.unit->projectileUnitId>=0 && source.state==State::Attack &&
+            source.attackCooldown>0.f && attackAnimationPlaying(source);
         if (source.unit->type < dat::UT_Building && !source.attackShotPending && !committedMelee &&
-            !orientToward(source,target->x,target->y)) {
+            !finishingVolley && !orientToward(source,target->x,target->y)) {
             source.state=State::Idle;
             if (usesMeleeAttackCycle(*source.unit)) attackReleaseReady(source,dt,false);
             return;
