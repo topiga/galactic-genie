@@ -18,6 +18,41 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     delayedDefeat.conditions={timer};delayedDefeat.effects.front().fields[7]=2;
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
+    {
+        swgb::Scenario combat=scenario;
+        combat.players[0].diplomacy[2]=combat.players[1].diplomacy[1]=3;
+        auto soldier=center;
+        soldier.unitId=448;soldier.spawnId=70;soldier.x=5;soldier.y=5;
+        auto peer=soldier;peer.spawnId=186;peer.x=6;
+        auto victim=center;victim.spawnId=187;victim.player=2;victim.x=22;
+        combat.units={soldier,peer,victim};combat.nextUnitId=188;
+        auto adjustment=[](int type,int amount,std::vector<uint32_t> ids) {
+            swgb::ScenarioEffect e;e.type=type;e.fields.resize(8,-1);
+            e.fields[1]=amount;e.selectedUnitIds=std::move(ids);return e;
+        };
+        swgb::ScenarioTrigger initial,targeted;initial.enabled=targeted.enabled=true;
+        initial.effects={adjustment(28,5,{70,70}),adjustment(28,-1,{186}),
+                         adjustment(24,124,{187}),adjustment(24,-1,{187})};
+        swgb::ScenarioCondition target;target.type=14;target.fields.resize(5,-1);
+        target.fields[2]=70;target.fields[3]=186;target.fields[4]=83;
+        targeted.conditions={target};
+        auto invalid=targeted;invalid.conditions[0].fields[3]=99999;
+        combat.triggers={initial,targeted,invalid};combat.triggerOrder={0,1,2};
+        check(game.initScenario(combat,&error),error.c_str());
+        const int base=game.unitAttackForTesting(70,3);
+        const float hp=game.objectHitPoints(187);
+        game.setAttackModeForTesting(70,3);
+        game.issuePointMoveForTesting(70,5,12);
+        for (int n=0;n<28 && !game.triggerFired(0);++n) game.update(.075f,{});
+        check(game.triggerFired(0) && !game.triggerFired(1) &&
+              game.unitAttackForTesting(70,3)==base+10 && game.unitAttackForTesting(186,3)==base &&
+              game.objectHitPoints(187)==hp-123,
+              "Scenario adjustments stack on each selected instance and a point order has no target");
+        check(game.issueAttackForTesting(70,187),"Scenario soldier can attack the opposing Command Center");
+        for (int n=0;n<28 && !game.triggerFired(1);++n) game.update(.075f,{});
+        check(game.triggerFired(1) && !game.triggerFired(2),
+              "Object Has Target reads the current action after both authored references resolve");
+    }
     swgb::Scenario advanced=scenario;
     advanced.version="1.21";
     advanced.players[0].startingAge=2;

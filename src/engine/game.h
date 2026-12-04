@@ -1764,7 +1764,7 @@ private:
     bool installHerdRegionPath(Object &animal,const Object &home);
     void captureLivestockHerd(Object &first, int player);
     void updateTriggers(float dt);
-    bool conditionMet(const ScenarioCondition &condition, int64_t triggerElapsed);
+    bool conditionMet(const ScenarioCondition &condition, TriggerRuntime &runtime);
     void executeEffect(const ScenarioEffect &effect);
     void taskScenarioObject(Object &actor, Object &target, std::optional<std::array<float,2>> orderPoint);
     void approachTaskObject(Object &actor, Object &target);

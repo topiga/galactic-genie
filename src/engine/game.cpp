@@ -5958,23 +5958,29 @@ bool Game::inSourceArea(const Object &object, int x1, int y1, int x2, int y2) co
 
 std::vector<Game::Object *> Game::effectTargets(const ScenarioEffect &effect) {
     std::vector<Object *> targets;
+    const int player = triggerField(effect.fields, 7);
+    const bool combatEffect=effect.type==24 || effect.type==28;
+    if (combatEffect && (player < -1 || player > int(worldPlayerCount_))) return targets;
     if (!effect.selectedUnitIds.empty()) {
+        // 5f42ce retains each registered ID, including repeats. Its final lookup validates the list.
+        if (combatEffect && !findObject(effect.selectedUnitIds.back())) return targets;
         for (uint32_t id : effect.selectedUnitIds) {
             Object *object = findObject(id);
-            if (object && object->active) targets.push_back(object);
+            if (object && (combatEffect || object->active)) targets.push_back(object);
         }
         return targets;
     }
 
     const int unitId = triggerField(effect.fields, 6);
-    const int player = triggerField(effect.fields, 7);
     const int x1 = triggerField(effect.fields, 16), y1 = triggerField(effect.fields, 17);
     const int x2 = triggerField(effect.fields, 18), y2 = triggerField(effect.fields, 19);
     const int group = triggerField(effect.fields, 20);
     const int type = triggerField(effect.fields, 21);
     const bool hasArea = x1 >= 0 && y1 >= 0 && x2 >= 0 && y2 >= 0;
-    if (!hasArea && unitId < 0 && group < 0 && type < 0) return targets;
+    if (combatEffect ? player<0 : (!hasArea && unitId<0 && group<0 && type<0)) return targets;
     for (Object &object : objects_) {
+        // Unselected combat effects scan this owner's primary and sleep lists for state 2.
+        if (combatEffect && (object.updateList>1 || object.underConstruction || object.resourceDeathState)) continue;
         if (!objectMatches(object, unitId, player, group, type)) continue;
         if (hasArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
         targets.push_back(&object);
@@ -19878,7 +19884,7 @@ void Game::queueInstruction(
     log("instruction: " + text);
 }
 
-bool Game::conditionMet(const ScenarioCondition &condition, int64_t triggerElapsed) {
+bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runtime) {
     const int amount = triggerField(condition.fields, 0);
     const int attribute = triggerField(condition.fields, 1);
     const int unitObject = triggerField(condition.fields, 2);
@@ -19922,7 +19928,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, int64_t triggerElaps
     case 8:
         return resource(player, attribute) >= amount;
     case 10:
-        return triggerElapsed >= triggerField(condition.fields, 7);
+        return runtime.elapsed >= triggerField(condition.fields, 7);
     case 11: {
         if (unitObject >= 0) {
             const Object *object = findObject((uint32_t)unitObject);
@@ -19940,6 +19946,22 @@ bool Game::conditionMet(const ScenarioCondition &condition, int64_t triggerElaps
     }
     case 13: // Player Defeated
         return player>0 && size_t(player)<resignedPlayers_.size() && resignedPlayers_[player];
+    case 14: { // Object Has Target
+        const Object *actor=findObject(uint32_t(unitObject));
+        const int other=triggerField(condition.fields,3);
+        if (!actor || (other!=-1 && !findObject(uint32_t(other)))) {
+            // 5f2710 returns invalid for a missing object. 5f4a2d disables this trigger.
+            runtime.enabled=false;
+            return false;
+        }
+        // 5f2435 asks the current action for its target. After a successful
+        // lookup even a different target or master falls through to true at 5f24c8.
+        if (!actor->active || actor->resourceDeathState) return false;
+        return actor->attackTargetId || actor->tacticalMovement.targetId ||
+            actor->gatherPrimaryReference || actor->dropOffTargetId || actor->constructionTargetId ||
+            actor->repairTargetId || actor->garrisonTargetId || actor->healTargetId ||
+            actor->conversionTargetId || actor->holocronTargetId || actor->cannonTarget;
+    }
     case 15: {
         const Object *object = findObject((uint32_t)unitObject);
         if (!object || !object->active || object->hidden || !object->draw) return false;
@@ -20268,6 +20290,45 @@ void Game::executeEffect(const ScenarioEffect &effect) {
             if (effect.type==22) unit->attackMode=AttackMode::StandGround;
         }
         break;
+    case 24: // Damage Object
+        for (auto *object:effectTargets(effect)) {
+            // 5f3a98 edits these fields directly; a negative amount restores HP above the maximum.
+            const double absorbed=std::min(double(std::max(object->shieldPoints,0.f)),double(std::max(amount,0)));
+            object->shieldPoints=float(object->shieldPoints-absorbed);
+            object->hitPoints=float(double(object->hitPoints)-(double(amount)-absorbed));
+            if (object->hitPoints<1.f) {
+                object->hitPoints=0.f;
+                object->scenarioKill=true;
+                object->countDroidDeath=false;
+            }
+            if (object->unit->type==dat::UT_Building) setBuildingFrozen(*object,false);
+        }
+        break;
+    case 28: // Change Object Attack
+        if (amount==-1) break; // Required by the effect's field mask.
+        for (auto *object:effectTargets(effect)) {
+            if (object->unit->type!=dat::UT_Creatable && object->unit->type!=dat::UT_Building) continue;
+            // 55f350 gives just this actor a private copy of its current master.
+            auto base=std::make_shared<UnitPrototype>(UnitPrototype{*object->unit,objectUnitCommands(*object)});
+            auto current=base;
+            if (object->jobUnit) {
+                current=std::make_shared<UnitPrototype>(workerRolePrototype(*object,*object->jobUnit));
+                object->privateJobPrototype=current;
+                object->jobUnit=&current->unit;
+            }
+            object->privatePrototype=base;
+            object->unit=&base->unit;
+            // Materialize earlier attack research, then add to each class 3/4 row as a signed word.
+            auto &rows=current->unit.attacks;
+            for (auto &row:rows) {
+                int value=adjustedCombatRow(rows,row,9,current->commands);
+                if (row.cls==3 || row.cls==4) value+=int16_t(amount);
+                row.amount=int16_t(value);
+            }
+            auto &commands=current->commands;
+            commands.erase(std::remove_if(commands.begin(),commands.end(),[](const auto &c){return c.c==9;}),commands.end());
+        }
+        break;
     case 32:
         if (sourcePlayer >= 0 &&
             (size_t)sourcePlayer <
@@ -20335,7 +20396,7 @@ void Game::updateTriggers(float dt) {
         runtime.elapsed += int64_t(seconds);
         const auto &trigger = triggers_[i];
         if (!std::all_of(trigger.conditions.begin(),trigger.conditions.end(),[&](const auto &condition) {
-                return conditionMet(condition,runtime.elapsed);
+                return conditionMet(condition,runtime);
             })) continue;
         log("trigger " + std::to_string(i) + " fired: " + trigger.name);
         for (const auto &effect : trigger.effects) executeEffect(effect);
