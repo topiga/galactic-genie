@@ -94,7 +94,7 @@ The goal is a playable SWGB: Clone Campaigns skirmish on the PS Vita, running on
   player units and provoke retaliation. Animal Nurseries produce food at their DAT work rate per
   garrisoned animal. Live-animal slaughter, farms,
   automatic adjacent-node retargeting, and DAT-driven population use/capacity are implemented.
-  Production waits at 100% when housing is full and resumes after capacity is added. Fishing
+  A human player's queue waits before training starts when housing or the population limit is full. Fishing
   remains.
 - Researched technology effects apply packed DAT attack/armor modifiers plus generic health, speed,
   and reload-time modifiers, along with chained unit/building upgrade and age effects. Civilization

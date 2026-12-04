@@ -69,8 +69,11 @@ static void aiControllerChecks(swgb::Assets &assets) {
     for (int i=0;i<80 && game.garrisonContainerForTesting(worker)<0;++i) game.update(.1f,{});
     check(game.garrisonContainerForTesting(worker)==int(center) && populations(3,2),
           "Garrisoned civilians remain in original AI population count");
-    check(game.queueUnitForTesting(center,83) && populations(3,2),"Paid queued unit does not yet count");
-    check(game.cancelProductionForTesting(center),"Cancel queued-unit counter fixture");
+    check(game.setBuildingFrozenForTesting(center,true) && game.queueUnitForTesting(center,83) &&
+          populations(3,2) && game.productionQueueSizeForTesting(center)==1,
+          "A worker waiting at the producer does not yet count as a civilian");
+    check(game.cancelProductionForTesting(center) && game.setBuildingFrozenForTesting(center,false),
+          "Cancel the waiting worker and resume the producer");
 
     run(1,"(defconst my-civ 1)(defrule (civ-selected my-civ) => (set-goal 902 1))"
           "(defrule (civ-selected 2) => (set-goal 903 1))"

@@ -427,13 +427,18 @@ resource 50355 once for that ownership transition.
 
 ## Population, attack alerts, and instruction colors
 
-DAT resource-storage type 4 is population accounting. Negative storage
-consumes population and positive storage supplies capacity. Completed
-buildings supply capacity; foundations do not. The effective capacity is the
-sum of positive storage clamped to the scenario population limit. Existing
-units may remain above that value, but a completed production item waits at
-100 percent until enough capacity exists. The original housing warning uses
-string 3005 and `needhous.wav` resource 50354.
+DAT resource-storage type 4 accounts for housing. Units consume space and
+completed housing buildings supply it. At the start of training, the producer
+checks the scenario limit first and then free housing, including slots already
+reserved by other producers. A human player's blocked unit stays paid and
+waits with its full training time. A blocked computer producer refunds its
+queued units. An admitted unit can finish even if housing is lost during
+training. Player rows 80 and 81 track queued and reserved population.
+
+Scenario condition 23 reads the local resource panel after validating the
+authored player. Housing and hard-cap warnings use strings 3075 and 3076,
+respectively. The first local producer blocked for either reason plays
+`needhous.wav` (50354). Each warning clears when its last producer unblocks.
 
 The executable interface table at `0x544ba0` binds `atakwarn.wav` to resource
 50315. Hostile damage to a local object emits that warning and a visible

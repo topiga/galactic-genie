@@ -1100,6 +1100,7 @@ private:
         const dat::Unit *unit = nullptr;
         int technologyId = -1;
         float duration = 0;
+        float reservedPopulation = -1.f;
     };
 
     struct UnitPrototype;
@@ -1437,7 +1438,7 @@ private:
         float marchRepath = 0;
         uint32_t blockerId = 0;     // unit that blocked the last step
         float productionRemaining = 0;
-        bool productionPopulationBlocked = false;
+        int8_t productionBlockResource = -1;
         float constructionRemaining = 0;
         bool awaitingResourceRemoval() const {
             return resourceDeathState==7 || resourceDeathState==8;

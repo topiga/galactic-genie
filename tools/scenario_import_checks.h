@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "scenario_training_queue_checks.h"
 static void scenarioImportChecks(swgb::Assets &assets) {
+    scenarioTrainingQueueChecks(assets);
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;scenario.map.tiles.resize(32*32);
     scenario.playerSlotCount=2;scenario.civilizations.fill(1);

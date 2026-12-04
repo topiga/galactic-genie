@@ -5376,8 +5376,18 @@ float Game::resource(int player, int resourceId) const {
     if (player < 0 || (size_t)player >= resources_.size()) return 0;
     const auto found = resources_[(size_t)player].find(resourceId);
     const float recorded = found == resources_[(size_t)player].end() ? 0.f : found->second;
-    // The scenario resource condition reads live population in player row 11 (5F2312).
-    return player>0 && resourceId==11 ? recorded+populationUsed(player) : recorded;
+    if (player>0 && resourceId==11) return recorded+populationUsed(player);
+    if (resourceId!=80 && resourceId!=81) return recorded;
+    float total=recorded;
+    for (const Object &object:objects_) {
+        if (!object.active || object.player!=player || object.productionQueue.empty()) continue;
+        if (resourceId==81)
+            total+=std::max(0.f,object.productionQueue.front().reservedPopulation);
+        else
+            for (const ProductionItem &item:object.productionQueue)
+                if (item.unit) total+=populationUse(*item.unit);
+    }
+    return total;
 }
 
 bool Game::researchTechnology(int player, int technologyId) {
@@ -5865,8 +5875,9 @@ void Game::setResourceForTesting(
         (size_t)player >= resources_.size() ||
         resourceType < 0)
         return;
-    const float live = player>0 && resourceType==11 ? populationUsed(player) : 0.f;
-    resources_[(size_t)player][resourceType] = std::max(0.0f, amount)-live;
+    float &recorded=resources_[(size_t)player][resourceType];
+    const float live=resource(player,resourceType)-recorded;
+    recorded=std::max(0.0f,amount)-live;
 }
 
 void Game::setDiplomacyForTesting(
@@ -12380,11 +12391,13 @@ bool Game::cancelProductionItem(Object &building,
     building.productionQueue.erase(
         building.productionQueue.begin() +
         (ptrdiff_t)index);
-    if (index == 0)
+    if (index == 0) {
+        building.productionBlockResource=-1;
         building.productionRemaining =
             building.productionQueue.empty()
                 ? 0.0f
                 : building.productionQueue.front().duration;
+    }
     if(feedback) {
         statusMessage_ = "QUEUE ITEM CANCELLED";
         statusTime_ = 2.0f;
@@ -20042,6 +20055,15 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
                 selected++;
         return selected >= std::max(1, amount);
     }
+    case 23:
+        if (player<0 || uint32_t(player)>worldPlayerCount_) {
+            runtime.enabled=false;
+            return false;
+        }
+        // 5F1E25 reads the local resource panel even for a different authored player.
+        return std::any_of(objects_.begin(),objects_.end(),[&](const Object &producer) {
+            return producer.active && producer.player==localPlayer_ && producer.productionBlockResource>=0;
+        });
     default:
         if (warnedConditions_.insert(condition.type).second)
             log(std::string("unsupported trigger condition ") + conditionLabel(condition.type) +
@@ -22190,6 +22212,37 @@ void Game::updateBuildingProduction(Object &building, float dt) {
         building.productionRemaining=building.productionQueue.empty()?0.f:building.productionQueue.front().duration;
         return;
     }
+    ProductionItem &head=building.productionQueue.front();
+    if (head.unit && head.reservedPopulation<0 && building.player>0) {
+        const int owner=building.player;
+        const float population=populationUse(*head.unit);
+        const float required=resource(owner,81)+population;
+        // 557998 checks the hard cap first, then free housing, before starting training.
+        const int reason=resource(owner,11)+required>players_[size_t(owner-1)].populationLimit ? 32 :
+                         housingCapacity(owner)-populationUsed(owner)<required ? 4 : -1;
+        if (reason>=0) {
+            if (!players_[size_t(owner-1)].human) {
+                for (size_t i=building.productionQueue.size();i>0;--i)
+                    if (building.productionQueue[i-1].unit) cancelProductionItem(building,i-1,false);
+                return;
+            }
+            if (owner==localPlayer_ && building.productionBlockResource!=reason &&
+                std::none_of(objects_.begin(),objects_.end(),[&](const Object &other) {
+                    return other.active && other.player==owner && other.productionBlockResource==reason;
+                })) {
+                statusMessage_=assets_.localizedString(reason==4 ? 3075 : 3076);
+                if (statusMessage_.empty()) statusMessage_=reason==4 ?
+                    "You need more prefab shelters to continue unit production." :
+                    "Unit production stopped because you are at your unit limit.";
+                statusTime_=3.f;
+                playInterfaceFeedback(kInterfaceNeedHousingSound);
+            }
+            building.productionBlockResource=int8_t(reason);
+            return;
+        }
+        building.productionBlockResource=-1;
+        head.reservedPopulation=population;
+    }
     if (forceBuildCheat_ && building.player == localPlayer_)
         building.productionRemaining = 0.0f;
     else {
@@ -22240,29 +22293,6 @@ void Game::updateBuildingProduction(Object &building, float dt) {
         const auto *alternate=findUnit(civilizationForPlayer(building.player),293);
         if(alternate)unit=effectiveUnitForPlayer(building.player,alternate);
     }
-    const float population =
-        populationUse(*unit);
-    const float capacity =
-        populationCapacity(building.player);
-    if (population > 0.f && building.player > 0 &&
-        populationUsed(building.player) + population > capacity + 0.001f) {
-        building.productionRemaining = 0.0f;
-        if (!building.productionPopulationBlocked &&
-            building.player == localPlayer_) {
-            statusMessage_ =
-                assets_.localizedString(3005);
-            if (statusMessage_.empty())
-                statusMessage_ =
-                    "YOU NEED TO BUILD MORE SHELTERS";
-            statusTime_ = 3.0f;
-            playInterfaceFeedback(
-                kInterfaceNeedHousingSound);
-        }
-        building.productionPopulationBlocked =
-            true;
-        return;
-    }
-    building.productionPopulationBlocked = false;
     float exitX = 0.0f;
     float exitY = 0.0f;
     if (!findBuildingExit(building, *unit, exitX, exitY)) {
