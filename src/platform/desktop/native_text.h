@@ -2,6 +2,11 @@
 #pragma once
 #ifdef __APPLE__
 #include <CoreText/CoreText.h>
+#ifdef SWGB_FREETYPE
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include <climits>
+#endif
 #include <map>
 #include <array>
 #include <vector>
@@ -19,6 +24,38 @@ class NativeText {
     std::map<std::string,Label> labels_;
     std::string family_;
     bool integerAdvances_;
+#ifdef SWGB_FREETYPE
+    FT_Library hintLibrary_=nullptr;
+    std::map<std::string,FT_Face> hintFaces_;
+
+    FT_Face hintedFace(CTFontRef font,int pixels) {
+        char name[256],path[PATH_MAX];
+        auto ps=CTFontCopyPostScriptName(font);
+        const bool named=ps && CFStringGetCString(ps,name,sizeof(name),kCFStringEncodingUTF8);
+        if(ps) CFRelease(ps);
+        if(!named) return nullptr;
+        auto found=hintFaces_.find(name);
+        if(found==hintFaces_.end()) {
+            auto url=static_cast<CFURLRef>(CTFontCopyAttribute(font,kCTFontURLAttribute));
+            const bool local=url && CFURLGetFileSystemRepresentation(url,true,reinterpret_cast<UInt8 *>(path),sizeof(path));
+            if(url) CFRelease(url);
+            FT_Face face=nullptr;
+            if(local && (hintLibrary_ || !FT_Init_FreeType(&hintLibrary_))) {
+                FT_Long count=1;
+                for(FT_Long index=0;index<count;++index) {
+                    if(FT_New_Face(hintLibrary_,path,index,&face)) {face=nullptr;break;}
+                    count=face->num_faces;
+                    const char *postscript=FT_Get_Postscript_Name(face);
+                    if(postscript && std::string(postscript)==name) break;
+                    FT_Done_Face(face);face=nullptr;
+                }
+            }
+            found=hintFaces_.emplace(name,face).first;
+        }
+        FT_Face face=found->second;
+        return face && !FT_Set_Pixel_Sizes(face,0,pixels) ? face : nullptr;
+    }
+#endif
     static unsigned word(const uint8_t *p) {return (unsigned(p[0])<<8)|p[1];}
     static int deviceLineHeight(CTFontRef font,int pixels,int fallback) {
         auto table=CTFontCopyTable(font,kCTFontTableVDMX,kCTFontTableOptionNoOptions);
@@ -47,7 +84,12 @@ class NativeText {
     }
 public:
     explicit NativeText(swgb::Renderer &renderer,bool integerAdvances=false) : renderer_(renderer), integerAdvances_(integerAdvances) {}
-    ~NativeText() { clear(); }
+    ~NativeText() {
+        clear();
+#ifdef SWGB_FREETYPE
+        if(hintLibrary_) FT_Done_FreeType(hintLibrary_);
+#endif
+    }
     void clear() { for(auto &entry:labels_) renderer_.destroyTexture(entry.second.texture); labels_.clear(); }
     void family(const std::string &name) { clear(); family_=name; }
     const Label &label(const std::string &value,int pixels,bool bold,bool monochrome=false) {
@@ -107,6 +149,10 @@ public:
                             if(record[0]==pixels) {deviceWidths=record+2;glyphCount=stride-2;break;}
                         }
                 }
+#ifdef SWGB_FREETYPE
+                // GDI grid-fits the TrueType advance when hdmx omits this pixel size.
+                auto hinted=deviceWidths ? nullptr : hintedFace(row.font,pixels);
+#endif
                 std::vector<CGSize> unkerned(count);
                 CTFontGetAdvancesForGlyphs(row.font,kCTFontOrientationHorizontal,row.glyphs.data(),unkerned.data(),count);
                 for(CFIndex j=0;j<count;++j) {
@@ -114,6 +160,10 @@ public:
                     row.positions[j].y+=2+descent;
                     if(deviceWidths && row.glyphs[j]<glyphCount)
                         advance+=deviceWidths[row.glyphs[j]]+std::round(widths[j].width-unkerned[j].width);
+#ifdef SWGB_FREETYPE
+                    else if(hinted && !FT_Load_Glyph(hinted,row.glyphs[j],FT_LOAD_TARGET_MONO))
+                        advance+=hinted->glyph->advance.x/64;
+#endif
                     else advance+=std::round(widths[j].width);
                 }
                 if(metrics) CFRelease(metrics);

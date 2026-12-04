@@ -17,6 +17,10 @@ build_lock = (build/'desktop-build.lock').open('a')
 fcntl.flock(build_lock, fcntl.LOCK_EX)
 libraries = shlex.split(subprocess.check_output(
     ['/opt/homebrew/bin/pkg-config', '--cflags', '--libs', 'sdl2', 'vorbisfile'], text=True))
+freetype = subprocess.run(['/opt/homebrew/bin/pkg-config', '--cflags', '--libs', 'freetype2'],
+                          capture_output=True, text=True)
+if freetype.returncode == 0:
+    libraries.extend(['-DSWGB_FREETYPE', *shlex.split(freetype.stdout)])
 
 
 def build_plan():
