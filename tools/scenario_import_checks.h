@@ -206,6 +206,52 @@ static void scenarioImportChecks(swgb::Assets &assets) {
               "The scenario loss condition fires when the scripted foundation is destroyed");
     }
     {
+        swgb::Scenario research;
+        research.map.width=research.map.height=40;
+        research.map.tiles.resize(40*40);
+        research.playerSlotCount=1;
+        research.civilizations.fill(1);
+        auto &player=research.players[0];
+        player.active=player.human=true;player.civilization=1;player.populationLimit=25;
+        player.resources[0]=700;
+        research.nextUnitId=40;
+        const std::array<int,4> prototypes{109,68,319,87};
+        for (size_t i=0;i<prototypes.size();++i) {
+            swgb::ScenarioUnit building;
+            building.spawnId=10+i;building.unitId=prototypes[i];building.player=1;building.state=2;
+            building.x=7+7*i;building.y=19;
+            research.units.push_back(building);
+        }
+        for (int type : {17,9}) {
+            swgb::ScenarioCondition condition;
+            condition.type=type;condition.fields.assign(16,-1);condition.fields[5]=condition.fields[6]=1;
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;trigger.conditions={condition};
+            research.triggers.push_back(trigger);
+        }
+        check(game.initScenario(research,&error),error.c_str());
+        game.setClassicHud(true);
+        check(game.selectObjectForTesting(10),"Select a Command Center to compare research states");
+        const auto press=[&](int slot) {
+            swgb::InputState click;
+            click.screenW=800;click.screenH=600;
+            click.pointerX=click.boxStartX=26+41*(slot%4);
+            click.pointerY=click.boxStartY=453+41*(slot/4);
+            click.pointerPressed=click.pointerHeld=true;game.update(0,click);
+            click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
+        };
+        press(assets.dat().civs[1].units[83].buttonId-1);
+        press(assets.dat().techs[1].buttonId-1);
+        check(game.productionQueueSizeForTesting(10)==2,"Queue the actual Tech Level 2 order behind a worker");
+        game.update(1.05f,{});
+        check(!game.triggerFired(0) && !game.triggerFired(1),"Queued research is neither active nor completed");
+        check(game.cancelProductionForTesting(10),"Allow the Tech Level 2 order to move to the front");
+        game.update(1.05f,{});
+        check(game.triggerFired(0) && !game.triggerFired(1),"Researching Technology sees the active paid order");
+        for (int tick=0;tick<1500 && !game.triggerFired(1);++tick)game.update(.075f,{});
+        check(game.triggerFired(1) && game.technologyResearched(1,1),"Research Technology sees genuine completion");
+    }
+    {
         swgb::Scenario combat;
         combat.map.width=combat.map.height=40;
         combat.map.tiles.resize(40*40);

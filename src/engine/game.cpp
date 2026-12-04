@@ -20075,6 +20075,23 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
     }
     case 8:
         return resource(player, attribute) >= amount;
+    case 9: // Research Technology.
+    case 17: { // Researching Technology.
+        if (player < 0 || uint32_t(player) > worldPlayerCount_) {
+            setTriggerState(triggerId,TriggerRuntime::Invalid);
+            return false;
+        }
+        const int technology = int16_t(triggerField(condition.fields,6));
+        if (technology < 0 || size_t(technology) >= assets_.dat().techs.size()) return false;
+        const bool researched = technologyResearched(player,technology);
+        if (condition.type == 9) return researched;
+        if (researched || disabledTechs_[size_t(player)].count(technology)) return false;
+        return std::any_of(objects_.begin(),objects_.end(),[&](const Object &producer) {
+            if (!producer.active || producer.player != player || producer.productionQueue.empty()) return false;
+            const auto &order = producer.productionQueue.front();
+            return order.technologyId == technology && order.researchStarted;
+        });
+    }
     case 10:
         return triggerRuntime_[triggerId].elapsed >= triggerField(condition.fields, 7);
     case 11: {
@@ -22353,6 +22370,8 @@ void Game::updateBuildingProduction(Object &building, float dt) {
         building.productionBlockResource=-1;
         head.reservedPopulation=population;
     }
+    // The original action marks research active on activation (572420).
+    if (head.technologyId >= 0) head.researchStarted = true;
     if (forceBuildCheat_ && building.player == localPlayer_)
         building.productionRemaining = 0.0f;
     else {

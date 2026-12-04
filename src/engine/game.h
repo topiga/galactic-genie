@@ -1104,6 +1104,7 @@ private:
         int technologyId = -1;
         float duration = 0;
         float reservedPopulation = -1.f;
+        bool researchStarted = false;
     };
 
     struct UnitPrototype;
