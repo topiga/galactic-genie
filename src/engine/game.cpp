@@ -15650,14 +15650,14 @@ void Game::requestWorkerHelp(Object &worker,Object &attacker) {
     }
 }
 
-void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket) {
+void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket, int damageOwner) {
     if (!object.active) return;
     const bool foodAnimal = object.unit->cls==1 || isHuntPrey(*object.unit);
     if (foodAnimal && object.resourceDeathState && object.hitPoints <= 0.f) return;
     if (object.annexParentId) {
         const Object &receiver=damageReceiver(object);
         if (&receiver!=&object) {
-            damageObject(*findObject(receiver.spawnId),damage,attackerId,attackPacket);
+            damageObject(*findObject(receiver.spawnId),damage,attackerId,attackPacket,damageOwner);
             return;
         }
     }
@@ -15702,6 +15702,11 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     }
     if (attacker) queueActorAttackerEvent(object,attackerId,false);
     if (object.hitPoints <= 0) {
+        // 55B4EC credits a lethal hit on an owned creatable to the damage owner.
+        if (mobile && object.player>0) {
+            const int owner=damageOwner>=0 ? damageOwner : attacker ? attacker->player : -1;
+            addResource(owner,20,1.f);
+        }
         // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
         if (object.unit->type==dat::UT_Building) {
             object.pendingBuildingDestruction=true;
@@ -16387,7 +16392,7 @@ void Game::applyContactDamage(const Object &source,uint32_t attackerId,Object *t
         queueTrooperDistanceCheck(source.spawnId); // 44478a sends 512 before direct damage rolls.
         if (!directDamageRoll(source)) return;
     }
-    damageObject(*target,attackDamage(source,*target,strength),attackerId,true);
+    damageObject(*target,attackDamage(source,*target,strength),attackerId,true,source.player);
 }
 
 void Game::applyBlast(const Object &source,uint32_t attackerId,float x,float y,
@@ -16417,7 +16422,7 @@ void Game::applyBlast(const Object &source,uint32_t attackerId,float x,float y,
             if (dx*dx+dy*dy>=width*width) continue;
             const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
             if (roll<=modifiedUnitAttribute(source,11,master.accuracyPercent))
-                damageObject(body,attackDamage(source,body),attackerId,true);
+                damageObject(body,attackDamage(source,body),attackerId,true,source.player);
         }
     }
 }

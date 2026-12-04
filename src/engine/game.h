@@ -2258,7 +2258,7 @@ private:
 
     void updateRemains(float dt);
     const Object &damageReceiver(const Object &hit) const;
-    void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false);
+    void damageObject(Object &object, float damage, uint32_t attackerId, bool attackPacket = false, int damageOwner = -1);
     bool respondToHuntHit(Object &animal, uint32_t attackerId);
     void respondToAttackThreat(Object &object,Object *attacker,bool conversionThreat,bool rankedAttacker=false);
     void destroyByOrder(Object &object,bool countKill);

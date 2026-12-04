@@ -19,6 +19,49 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        swgb::Scenario combat;
+        combat.map.width=combat.map.height=40;
+        combat.map.tiles.resize(40*40);
+        combat.playerSlotCount=2;
+        combat.civilizations.fill(1);
+        for (size_t owner=0;owner<2;++owner) {
+            auto &p=combat.players[owner];p.active=p.human=true;p.civilization=1;
+        }
+        combat.nextUnitId=50;
+        const auto add=[&](uint32_t id,int prototype,int owner,float x,float y) {
+            swgb::ScenarioUnit actor;
+            actor.spawnId=id;actor.unitId=prototype;actor.player=owner;actor.state=2;actor.x=x;actor.y=y;
+            combat.units.push_back(actor);
+        };
+        add(10,83,1,16,16);
+        add(11,83,2,20,16);
+        add(12,83,0,20,20);
+        add(13,83,1,16,20);
+        add(14,109,2,28,28);
+        add(15,83,2,20,23);
+        swgb::ScenarioCondition kills;
+        kills.type=8;kills.fields.assign(16,-1);kills.fields[0]=2;kills.fields[1]=20;kills.fields[5]=1;
+        swgb::ScenarioTrigger victory;victory.enabled=true;victory.conditions={kills};
+        combat.triggers={victory};
+        check(game.initScenario(combat,&error),error.c_str());
+        check(game.damageObjectForTesting(11,1,10) && game.resource(1,20)==0,
+              "Nonlethal hits do not change the unit-kill resource");
+        check(game.damageObjectForTesting(11,1000,10) && game.resource(1,20)==1,
+              "A lethal hit on a hostile unit credits its damage owner");
+        check(game.damageObjectForTesting(12,1000,10) && game.resource(1,20)==1,
+              "A Gaia casualty does not credit the unit-kill resource");
+        check(game.damageObjectForTesting(14,100000,10) && game.objectHitPoints(14)==0 && game.resource(1,20)==1,
+              "Building destruction does not credit the unit-kill resource");
+        check(game.damageObjectForTesting(15,1000) && game.resource(1,20)==1,
+              "Unattributed damage does not credit a player");
+        game.update(1.05f,{});
+        check(!game.triggerFired(0),"The authored kill threshold has one qualifying casualty");
+        check(game.damageObjectForTesting(13,1000,10) && game.resource(1,20)==2,
+              "The damage owner receives credit for an owned unit regardless of diplomacy");
+        game.update(1.05f,{});
+        check(game.triggerFired(0),"The authored kill threshold fires after the second casualty");
+    }
+    {
         swgb::Scenario shelter;
         shelter.map.width=shelter.map.height=40;
         shelter.map.tiles.resize(40*40);
