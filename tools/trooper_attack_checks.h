@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../src/core/genie_random.h"
 
 static constexpr int rangedFootTroopers[]{448,452,460,454,315,462,1556,1560};
 static constexpr int rangedMountedScouts[]{550,552,556,554,258,558,927,932};
@@ -355,6 +356,69 @@ static void activeTrooperSecondaryCheck(swgb::Assets &assets) {
           "The selected owner visits an attack in progress");
     check(game.idleRandomFieldsForTesting(shooter)[0]==due*75,
           "A computer foot trooper checks its secondary timer during its firing cycle");
+}
+static void activeMobileTargetScanCheck(swgb::Assets &assets,bool human,int otherTargets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(5);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0 || human;
+        slot.civilization=5;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto shooter=game.spawnObjectForTesting(5,315,2,20.5f,20.5f);
+    game.setAttackModeForTesting(shooter,3);
+    const auto initial=game.idleRandomFieldsForTesting(shooter);
+    unsigned visit=0;
+    while (visit<30 && game.idleRandomFieldsForTesting(shooter)==initial) {
+        game.update(.075f,{});
+        ++visit;
+    }
+    const auto clock=game.idleRandomFieldsForTesting(shooter);
+    check(clock[0]==visit*75,"The idle trooper starts its next secondary interval");
+    const unsigned due=3*((clock[0]+clock[1]+224)/225);
+    const auto target=game.spawnObjectForTesting(5,315,1,20.5f,15.5f);
+    game.setAttackModeForTesting(shooter,0);
+    game.setAttackModeForTesting(target,3);
+    const std::array<std::array<float,2>,4> offsets{{{2.f,-2.f},{-2.f,-2.f},{2.f,-3.f},{-2.f,-3.f}}};
+    uint32_t alternate=0;
+    for (int i=0;i<otherTargets;++i) {
+        const auto id=game.spawnObjectForTesting(5,315,1,20.5f+offsets[i][0],20.5f+offsets[i][1]);
+        game.setAttackModeForTesting(id,3);
+        if (!i) {
+            alternate=id;
+            check(game.damageObjectForTesting(alternate,game.objectHitPoints(alternate)-2.f),
+                  "The closer alternative is wounded");
+        }
+    }
+    check(game.issueGroupAttackForTesting({shooter},target),"Order the trooper to pursue a visible mobile target");
+    while (visit+1<due) { game.update(.075f,{}); ++visit; }
+    check(game.attackTargetForTesting(shooter)==target && game.projectilesLaunchedForTesting()==0 &&
+              game.objectPosition(shooter)[1]<20.5f && game.objectPosition(shooter)[1]>18.4f,
+          "The attack timer expires during the bound pursuit");
+    uint32_t expected=1;
+    game.seedLegacyRandomForTesting(expected);
+    expected=swgb::genieRandomDraw(expected); // Player 1 owner wrapper.
+    swgb::genieRandomDraw(expected); // Update the due secondary interval.
+    expected=swgb::genieRandomDraw(expected); // First visible-target search.
+    expected=swgb::genieRandomDraw(expected); // Target ranking's second search.
+    expected=swgb::genieRandomDraw(expected); // Player 2 owner wrapper.
+    expected=swgb::genieRandomDraw(expected); // Restore the draw for the auxiliary pass.
+    swgb::genieRandomDraw(expected); // The world records its next checkpoint.
+    game.update(.075f,{});
+    check(game.idleRandomFieldsForTesting(shooter)[0]==due*75,"The mobile pursuit checks its due secondary timer");
+    check(game.attackTargetForTesting(shooter)==(otherTargets>=4 ? alternate : target),
+          "The current target is retained below five visible troopers");
+    if (!otherTargets)
+        check(game.legacyRandomForTesting()==expected,"An active mobile pursuit runs both original target searches");
 }
 static void computerFiringPursuitCheck(swgb::Assets &assets) {
     swgb::Scenario scene;

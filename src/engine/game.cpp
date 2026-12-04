@@ -15090,16 +15090,21 @@ bool Game::withinTroopPostRange(const Object &source,const Object &target,float 
     return distance<=double(modifiedUnitAttribute(source,12,source.unit->maxRange))+allowance;
 }
 
-bool Game::scansAfterStructureAttack(const Object &source) const {
+bool Game::scansDuringAttack(const Object &source) const {
     if (!source.active || source.hidden || source.player<=0 || source.garrisonedInId>=0 ||
-        players_[size_t(source.player-1)].human || !genieGenericTroopController(source.unit->cls)) return false;
+        !genieGenericTroopController(source.unit->cls)) return false;
     const auto *target=findObject(source.attackTargetId);
     if (!target || !target->active || target->player<=0) return false;
+    const bool human=players_[size_t(source.player-1)].human;
     const int cls=target->unit->cls;
-    return cls==18 || (cls>=6 && cls<=10);
+    if (cls==18 || (cls>=6 && cls<=10)) return !human;
+    // 421824 admits a human ranged pursuit up to three tiles. 42197d skips firing and ordinary reload.
+    return source.attackCommandActive && !source.attackAutomatic && source.attackChildReference &&
+        usesExplicitFootReloadPursuit(*source.unit) &&
+        (!human || modifiedUnitAttribute(source,12,source.unit->maxRange)<=3.f);
 }
 
-void Game::scanAfterStructureAttack(Object &source) {
+void Game::scanDuringAttack(Object &source) {
     const auto now=uint32_t(std::llround(gameTime_*1000.0));
     if (!source.idleAcquisition.updateSecondary(now,legacyRandomState_)) return;
     // 42199f queries around the current target before 41a150 repeats the sight lookup.
@@ -15268,7 +15273,9 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         // Original bank is shared across actors/players and survives query resets.
         static GenieTargetSlots slots;
         slots.update(ranked);
-        if(current && hitAttacker && genieRetainHitTarget(mobileCount,effectiveSpeed(*current)>0,threatens(*current),threatCount))
+        // Mobile pursuit scans pass the same retention flags as incoming-hit selection (41ab4d).
+        if (current && (hitAttacker || (activeAttackScan && effectiveSpeed(*current)>0)) &&
+            genieRetainHitTarget(mobileCount,effectiveSpeed(*current)>0,threatens(*current),threatCount))
             return current;
         for (int phase=0;phase<2 && !best;++phase)
         for (size_t attempt=0;attempt<std::min<size_t>(3,candidates.size());++attempt) {
@@ -24300,7 +24307,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
                 const bool footAttack=player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0 && o.attackTargetId;
-                if (secondary && !footAttack && o.volleyExit==Object::VolleyExit::None && !scansAfterStructureAttack(o))
+                if (secondary && !footAttack && o.volleyExit==Object::VolleyExit::None && !scansDuringAttack(o))
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
                     o.idleAcquisition.advance(delta, actorIdle)) {
@@ -24843,7 +24850,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if ((o.trooperRetreatTarget || o.retreatingBelowMinimumRange) && !o.tacticalMovement.present)
                     restoreTrooperAttack(o);
                 if (o.cannonTransformWork<0.f && o.cannonTarget) activateDeployedCannonAttack(o);
-                if (scansAfterStructureAttack(o)) scanAfterStructureAttack(o);
+                if (scansDuringAttack(o)) scanDuringAttack(o);
                 // 4217cc still advances the secondary timer during attack and retreat.
                 else if (player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0 &&
                          (o.attackTargetId || o.trooperRetreatTarget))

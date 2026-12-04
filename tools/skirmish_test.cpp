@@ -615,6 +615,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     trooperMinimumRangeChecks(assets);
     restoredTrooperPursuitCheck(assets);
     activeTrooperSecondaryCheck(assets);
+    for (bool human:{false,true}) for (int nearby:{0,3,4}) activeMobileTargetScanCheck(assets,human,nearby);
     computerFiringPursuitCheck(assets);
     reachableRetreatThreatCheck(assets);
     trooperRetreatRetargetChecks(assets);
