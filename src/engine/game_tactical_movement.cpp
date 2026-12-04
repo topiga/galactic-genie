@@ -1,9 +1,104 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "game.h"
+#include "../core/genie_target_selection.h"
 #include <algorithm>
 #include <cmath>
 
 namespace swgb {
+void Game::faceGroundMovement(Object &object,const GenieGroundMotion &motion) {
+    constexpr float halfPi=1.5707963705062866f;
+    const auto *graphic=assets_.dat().graphic(objectGraphic(object,*object.unit));
+    object.facing=motion.spriteAngle(graphic ? graphic->angleCount : 8)-halfPi;
+}
+
+void Game::queueTrooperDistanceCheck(uint32_t sourceId) {
+    auto *source=findObject(sourceId);
+    if (!source || !source->active || source->player<=0 ||
+        players_[size_t(source->player-1)].human || !genieGenericTroopController(source->unit->cls))
+        return;
+    ++source->pendingTrooperDistanceChecks;
+    wakeObject(*source);
+}
+
+void Game::drainTrooperDistanceChecks(Object &source) {
+    const unsigned pending=source.pendingTrooperDistanceChecks;
+    source.pendingTrooperDistanceChecks=0;
+    if (!pending || !source.active || source.garrisonedInId>=0 ||
+        source.player<=0 || players_[size_t(source.player-1)].human)
+        return;
+
+    const float range=modifiedUnitAttribute(source,12,source.unit->maxRange);
+    if (range<1.f) return;
+    for (unsigned event=0;event<pending;++event) {
+        const auto *target=findObject(source.trooperRetreatTarget ? source.trooperRetreatTarget : source.attackTargetId);
+        if (target) {
+            switch (target->unit->cls) {
+            case 6: case 7: case 8: case 18: case 58: continue;
+            }
+        }
+        // 5b7317 applies the difficulty byte before checking that task 600 is active.
+        const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
+        if (roll<aiPlayers_[size_t(source.player)].distanceMaintenanceSuppression || !target ||
+            !target->active || source.trooperRetreatTarget || source.tacticalMovement.present ||
+            source.unit->speed<=0.f) continue;
+        const float gap=objectEdgeDistance(source,*target);
+        if (gap>=.9f*range) continue;
+
+        // 422570 chooses a retreat point, then task 610 moves to the center of that tile.
+        const auto start=originalObjectPosition(source);
+        const auto enemy=originalObjectPosition(*target);
+        float dx=start[0]-enemy[0],dy=start[1]-enemy[1];
+        for (auto id:source.trooperAttackers) {
+            const auto *attacker=findObject(id);
+            if (!attacker || !attacker->active || attacker==target) continue;
+            const auto position=originalObjectPosition(*attacker);
+            dx+=start[0]-position[0];
+            dy+=start[1]-position[1];
+        }
+        const double length=std::hypot(double(dx),double(dy));
+        if (length==0) continue;
+        const float distance=std::max(1.5f,range-gap);
+        const float x=float(std::floor(float(start[0]+dx/length*distance)))+.5f;
+        const float y=float(std::floor(float(start[1]+dy/length*distance)))+.5f;
+        if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) continue;
+        setTaskReference(source.trooperRetreatTarget,target->spawnId);
+        const bool commandActive=source.attackCommandActive;
+        setAttackTarget(source,0);
+        source.attackCommandActive=commandActive;
+        source.attackShotPending=false;
+        source.path.clear();
+        source.pathIndex=0;
+        source.moveGoalActive=false;
+        source.state=State::Idle;
+        installPointMoveAction(source,y,mapSize_-x,0.f,1);
+    }
+}
+
+void Game::restoreTrooperAttack(Object &source) {
+    auto *target=findObject(source.trooperRetreatTarget);
+    setTaskReference(source.trooperRetreatTarget,0);
+    if (!target || !target->active || !isEnemy(source,*target,!source.attackAutomatic) ||
+        !canAttackTarget(source,*target,!source.attackAutomatic)) {
+        source.attackCommandActive=false;
+        return;
+    }
+    setAttackTarget(source,target->spawnId);
+    const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
+    if (objectEdgeDistance(source,*target)>range) {
+        if (source.attackMode==AttackMode::Passive || source.attackMode==AttackMode::StandGround) {
+            source.attackRecovery=Object::AttackRecovery::RejectedRestore;
+            return;
+        }
+        startAttackPursuit(source,*target);
+    } else if (orientToward(source,target->x,target->y) && source.attackCooldown<=0.f) {
+        // A ready weapon can enter state 7 on the visit that restores task 600.
+        source.state=State::Attack;
+        beginAttackCycle(source);
+        return;
+    }
+    source.attackRecovery=Object::AttackRecovery::Reloading;
+}
+
 bool Game::queueTacticalMove(Object &object,float x,float y,float range) {
     if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(range) ||
        x<0 || y<0 || x>=mapSize_ || y>=mapSize_ || range<0)return false;
@@ -109,6 +204,17 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     }
     const int graphic=objectGraphic(object,*object.unit);
     if(graphic!=previousGraphic)resetObjectGraphicAnimation(object,graphic);
+    if (prepared && object.trooperRetreatTarget && object.pathIndex<object.path.size()) {
+        const auto destination=originalMotionWaypoints(object).second;
+        const auto position=originalObjectPosition(object);
+        GenieGroundMotion motion;
+        motion.position=position;
+        motion.destination=destination;
+        motion.heading=GenieGroundMotion::normalized(destination[0]-position[0],destination[1]-position[1]);
+        object.fellingMotion=motion;
+        object.pointMovement.phase=GenieMovementAction::Phase::Moving;
+        faceGroundMovement(object,motion);
+    }
     if(outcome==1 || outcome==3) {
         setTaskReference(action.targetId,0);action.cancel();object.pointMovement.cancel();return true;
     }

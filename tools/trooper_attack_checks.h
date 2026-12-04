@@ -145,6 +145,98 @@ static void rangedVolleyBearingChecks(swgb::Assets &assets) {
     std::puts("PASS: original firing bearing through a moving worker crossing, recovery and second volley");
 }
 
+static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    struct Trial { int civ, target, suppression; bool computer, impactOnly, replaceOrder; };
+    std::vector<Trial> trials;
+    for (int civ=1;civ<=8;++civ)
+        trials.push_back({civ,rangedFootTroopers[civ-1],0,true,false,false});
+    for (int excluded : {72,50,63,109,83}) trials.push_back({1,excluded,0,true,false,false});
+    trials.insert(trials.end(),{{1,448,0,false,false,false},{1,448,255,true,false,false},
+                               {1,448,255,true,true,false},{1,448,0,true,false,true}});
+    for (const auto &trial:trials) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=100;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(trial.civ);
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=true;
+            slot.human=i==0 || !trial.computer;
+            slot.civilization=trial.civ;
+            slot.diplomacy[i?1:2]=3;
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto configure=[&](int limit) {
+            const std::string script="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance "+
+                std::to_string(limit)+") (disable-self))";
+            check(game.loadAiSourceForTesting(2,"distance",script,{},&error),error.c_str());
+        };
+        if (trial.computer) configure(trial.suppression);
+        const auto shooter=game.spawnObjectForTesting(trial.civ,rangedFootTroopers[trial.civ-1],2,20.5f,20.5f);
+        const int opposingTrooper=rangedFootTroopers[trial.civ-1];
+        const float targetY=trial.target==opposingTrooper ? 18.5f : 17.5f;
+        const auto target=game.spawnObjectForTesting(trial.civ,trial.target,1,20.5f,targetY);
+        game.setAttackModeForTesting(shooter,3);
+        game.setAttackModeForTesting(target,3);
+        const auto start=game.objectPosition(shooter);
+        const float hp=game.objectHitPoints(target);
+        game.seedLegacyRandomForTesting(1);
+        check(game.issueAttackForTesting(shooter,target),"Order a computer trooper to fire at an enemy");
+        const auto advance=[&] { game.update(.075f,{}); };
+        int visit=0;
+        while (visit++<18 && !game.projectilesLaunchedForTesting()) advance();
+        check(game.projectilesLaunchedForTesting()==1 && game.objectPosition(shooter)==start,
+              "The first projectile leaves before the shooter displaces");
+        if (trial.impactOnly) {
+            check(game.tacticalMovementStateForTesting(shooter)<0,
+                  "The suppressed Event 512 at release leaves the attack active");
+            configure(0);
+            for (int wait=0;wait<12 && game.tacticalMovementStateForTesting(shooter)<0;++wait) advance();
+            check(game.objectHitPoints(target)<hp,
+                  "The real impact admits retreat after the PER ability changes");
+        }
+        const bool retreats=trial.target==opposingTrooper && trial.computer &&
+            (trial.suppression==0 || trial.impactOnly);
+        if (!retreats) {
+            for (int wait=0;wait<20;++wait) advance();
+            check(game.objectPosition(shooter)==start && game.attackTargetForTesting(shooter)==target,
+                  "Human owners, suppression and excluded target classes keep the attack in place");
+            continue;
+        }
+        check(game.tacticalMovementStateForTesting(shooter)==3 && !game.attackTargetForTesting(shooter),
+              "Event 512 installs the retreat while preserving the previous attack");
+        advance();
+        check(game.tacticalMovementStateForTesting(shooter)==4 && game.objectPosition(shooter)==start,
+              "The retreat's first owner visit plans and faces without moving");
+        advance();
+        auto position=game.objectPosition(shooter);
+        check(position[0]==start[0] && std::abs(position[1]-start[1]-.0675f)<.00005f,
+              "The retreat starts with one original trooper movement step");
+        if (trial.replaceOrder) {
+            check(game.issuePointMoveForTesting(shooter,22,21),"Replace the retreat with an ordinary point command");
+            for (int wait=0;wait<60;++wait) advance();
+            check(game.objectPosition(shooter)==std::array<float,2>{22.f,21.f} &&
+                  !game.attackTargetForTesting(shooter) && game.projectilesLaunchedForTesting()==1,
+                  "The explicit replacement cancels restoration of the saved attack");
+            continue;
+        }
+        for (int wait=0;wait<16 && !game.attackTargetForTesting(shooter);++wait) advance();
+        position=game.objectPosition(shooter);
+        check(position==std::array<float,2>{start[0],start[1]+1.f} &&
+              game.attackTargetForTesting(shooter)==target && game.projectilesLaunchedForTesting()==1,
+              "The retreat arrives at the tile center and restores the same attack");
+        for (int wait=0;wait<15 && game.projectilesLaunchedForTesting()<2;++wait) advance();
+        check(game.projectilesLaunchedForTesting()==2 && game.objectHitPoints(target)<hp,
+              "The restored attack fires again without resetting the weapon reload");
+    }
+    std::puts("PASS: computer trooper retreat at release and impact, restoration and replacement across eight civilizations");
+}
+
 static void trooperShelterChecks(swgb::Assets &assets) {
     using namespace swgb;
     constexpr float dt=.025f;

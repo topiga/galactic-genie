@@ -1162,9 +1162,12 @@ private:
         AttackMode attackMode = AttackMode::Aggressive;
         bool attackAutomatic = false;
         uint8_t attackOrderPriority = 100;
+        unsigned pendingTrooperDistanceChecks = 0;
+        uint32_t trooperRetreatTarget = 0;
+        std::vector<uint32_t> trooperAttackers;
         bool attackCommandActive = false;
         bool attackShotPending = false;
-        enum class AttackRecovery : uint8_t { None, Starting, StartingNewSprite, Firing, Reloading };
+        enum class AttackRecovery : uint8_t { None, Starting, StartingNewSprite, Firing, Reloading, RejectedRestore };
         AttackRecovery attackRecovery=AttackRecovery::None;
         bool attackGroundActive = false;
         float attackGroundX = 0;
@@ -1459,6 +1462,7 @@ private:
         std::array<AiAttackMemoryQuarter,16> explorationQuarters{};
         std::vector<uint32_t> processedAttackMemoryVictims;
         uint8_t missileDodgeSuppression = 100;
+        uint8_t distanceMaintenanceSuppression = 100;
         std::unordered_map<int32_t,size_t> militaryKnownSlots;
         std::vector<int32_t> militarySoldiers;
         std::vector<int32_t> militaryHomes;
@@ -1749,6 +1753,10 @@ private:
     void installPointMoveAction(Object &object,float x,float y,float range,uint8_t priority);
     bool issueTacticalMove(Object &object,const TacticalCommandQueue::Order &order);
     bool updateTacticalMovement(Object &object,int previousGraphic);
+    void faceGroundMovement(Object &object,const GenieGroundMotion &motion);
+    void queueTrooperDistanceCheck(uint32_t sourceId);
+    void drainTrooperDistanceChecks(Object &source);
+    void restoreTrooperAttack(Object &source);
     void applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> &orders);
     enum class MoveOrder { Internal, PlayerPoint, Reform };
     void issueGroupMove(std::vector<Object *> targets, float targetX, float targetY,

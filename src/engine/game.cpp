@@ -2041,6 +2041,7 @@ bool Game::loadAiScript(
     state.buildPositions=std::move(aiPlayers_[size_t(player)].buildPositions);
     state.lastTrainingProducer=aiPlayers_[size_t(player)].lastTrainingProducer;
     state.missileDodgeSuppression=aiPlayers_[size_t(player)].missileDodgeSuppression;
+    state.distanceMaintenanceSuppression=aiPlayers_[size_t(player)].distanceMaintenanceSuppression;
     state.explorationRevisitTime = aiPlayers_[size_t(player)].explorationRevisitTime;
     state.economy.foodRefreshTime = aiPlayers_[size_t(player)].economy.foodRefreshTime;
     state.loaded = true;
@@ -2082,6 +2083,7 @@ bool Game::loadAiSourceForTesting(
     state.buildPositions=std::move(aiPlayers_[size_t(player)].buildPositions);
     state.lastTrainingProducer=aiPlayers_[size_t(player)].lastTrainingProducer;
     state.missileDodgeSuppression=aiPlayers_[size_t(player)].missileDodgeSuppression;
+    state.distanceMaintenanceSuppression=aiPlayers_[size_t(player)].distanceMaintenanceSuppression;
     state.explorationRevisitTime = aiPlayers_[size_t(player)].explorationRevisitTime;
     state.economy.foodRefreshTime = aiPlayers_[size_t(player)].economy.foodRefreshTime;
     state.loaded = true;
@@ -2363,6 +2365,8 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         if (oldTarget) {
             auto &known=oldTarget->unit->cls == 1 ? oldTarget->huntingAttackers : oldTarget->reportedWorkerAttackers;
             known.erase(std::remove(known.begin(),known.end(),source.spawnId),known.end());
+            auto &troopAttackers=oldTarget->trooperAttackers;
+            troopAttackers.erase(std::remove(troopAttackers.begin(),troopAttackers.end(),source.spawnId),troopAttackers.end());
         }
         setTaskReference(source.attackChildReference,0);
         source.attackPursuit={};
@@ -2451,6 +2455,8 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.reportedWorkerAttackers.clear();
     object.pendingWorkerHelp.clear();
     object.pendingWorkerProjectileWarnings.clear();
+    object.pendingTrooperDistanceChecks=0;
+    object.trooperAttackers.clear();
     object.huntingAttackers.clear();
     object.shelterAttackers.clear();
     object.shelterUnderAttack=false;
@@ -8119,6 +8125,10 @@ void Game::clearUnitCommandOrder(
     unit.herdWaitPosition.reset();
     unit.retainedGatherGraphic=-1;
     unit.pointMovement.cancel();
+    if (unit.trooperRetreatTarget) {
+        setTaskReference(unit.trooperRetreatTarget,0);
+        unit.attackCommandActive=false;
+    }
     setTaskReference(unit.tacticalMovement.targetId,0);
     unit.tacticalMovement.cancel();
     unit.exploration.reset();
@@ -15430,6 +15440,11 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         notifyAiAttackMemory(object, attacker);
     }
     if(attacker)recordShelterAttacker(object,attackerId);
+    if (attacker && object.player>0 && !players_[size_t(object.player-1)].human &&
+        genieGenericTroopController(object.unit->cls) && isEnemy(object,*attacker)) {
+        auto &attackers=object.trooperAttackers;
+        if (std::find(attackers.begin(),attackers.end(),attackerId)==attackers.end()) attackers.push_back(attackerId);
+    }
     if (object.hitPoints <= 0) {
         // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
         if (object.unit->type==dat::UT_Building) {
@@ -15722,6 +15737,7 @@ void Game::launchProjectile(const Object &source,const Object *target,float x,fl
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
 
+    if (target) queueTrooperDistanceCheck(source.spawnId); // 444327 sends 512 after primary creation.
     warnSheltersOfProjectile(source,target,x,y);
 
     int soundId = graphicSound(projectileUnit->standingGraphic[0]);
@@ -16109,7 +16125,11 @@ void Game::applyContactDamage(const Object &source,uint32_t attackerId,Object *t
         if (!direct) return;
         const int roll=int(genieRandomDraw(legacyRandomState_))*100/32767;
         if (roll>modifiedUnitAttribute(source,11,source.unit->accuracyPercent)) return;
-    } else if (!target || !directDamageRoll(source)) return;
+    } else {
+        if (!target) return;
+        queueTrooperDistanceCheck(source.spawnId); // 44478a sends 512 before direct damage rolls.
+        if (!directDamageRoll(source)) return;
+    }
     damageObject(*target,attackDamage(source,*target,strength),attackerId,true);
 }
 
@@ -16535,8 +16555,7 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
                 const auto position=originalObjectPosition(source);
                 GenieGroundMotion motion;
                 motion.heading={waypoint[0]-position[0],waypoint[1]-position[1]};
-                const auto *graphic=assets_.dat().graphic(pursuit.movingGraphic);
-                source.facing=motion.spriteAngle(graphic ? graphic->angleCount : 8)-kPi*.5f;
+                faceGroundMovement(source,motion);
             }
         }
         return true;
@@ -16575,6 +16594,18 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     if (!scheduledScan.has_value()) source.autoAcquireTime -= dt;
     if (source.attackGroundActive) {
         updateAttackGround(source, dt);
+        return;
+    }
+    if (source.attackRecovery==Object::AttackRecovery::RejectedRestore) {
+        finishAttack(source,false);
+        if (source.attackMode==AttackMode::StandGround) {
+            acquireAutomaticTarget(source);
+            if (const auto *target=findObject(source.attackTargetId)) {
+                if (objectEdgeDistance(source,*target)>attackRange(source,*target))
+                    startAttackPursuit(source,*target);
+                source.attackRecovery=Object::AttackRecovery::Reloading;
+            }
+        }
         return;
     }
     if (source.volleyExit == Object::VolleyExit::AttackFailed) {
@@ -21270,12 +21301,17 @@ bool Game::executeAiAction(
         const auto &symbol=action.children[1].value;
         bool known=false;
         const int parameter=resolveAiValue(player,state,symbol,known);
-        if (normalizeAiSymbol(symbol)=="ability-to-dodge-missiles" || (known && parameter==0)) {
+        const std::string name=normalizeAiSymbol(symbol);
+        const bool dodge=name=="ability-to-dodge-missiles" || (known && parameter==0);
+        const bool distance=name=="ability-to-maintain-distance";
+        if (dodge || distance) {
             const int value=resolveAiValue(player,state,action.children[2].value,known);
             if (!known) return false;
-            // Command 103/11 stores the low byte of the PER value at owner +242c.
-            return localCommands_.enqueue([this,player,value] {
-                aiPlayers_[size_t(player)].missileDodgeSuppression=uint8_t(value);
+            // Command 103/11 stores the low byte at owner +242c (dodge) or +242d (distance).
+            return localCommands_.enqueue([this,player,value,dodge] {
+                auto &ai=aiPlayers_[size_t(player)];
+                if (dodge) ai.missileDodgeSuppression=uint8_t(value);
+                else ai.distanceMaintenanceSuppression=uint8_t(value);
             });
         }
     }
@@ -22013,10 +22049,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         using Phase=GenieMovementAction::Phase;
         auto &phase=o.pointMovement.phase;
-        const auto faceMovement=[&](const GenieGroundMotion &motion) {
-            const auto *graphic=assets_.dat().graphic(objectGraphic(o,*o.unit));
-            o.facing=motion.spriteAngle(graphic ? graphic->angleCount : 8)-kPi*.5f;
-        };
         // An independent unit switches to its moving sprite before asking for a path slot.
         if (phase==Phase::Plan) {
             const float dx=o.pointMovement.destinationX-o.x,dy=o.pointMovement.destinationY-o.y;
@@ -22047,7 +22079,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             motion->position=originalObjectPosition(o);
             motion->destination=originalMotionWaypoints(o).second;
             const bool turnLimited=motion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
-            faceMovement(*motion);
+            faceGroundMovement(o,*motion);
             // 4a66d5 can clear an existing velocity while the replacement path turns.
             phase=hadMotion && turnLimited ? Phase::TurningInPlace : Phase::Moving;
             return false;
@@ -22055,7 +22087,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (phase==Phase::TurningInPlace && o.fellingMotion) {
             if (!o.fellingMotion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond))
                 phase=Phase::Moving;
-            faceMovement(*o.fellingMotion);
+            faceGroundMovement(o,*o.fellingMotion);
             return false;
         }
         const bool independentPointLeg=phase==Phase::Moving;
@@ -22861,7 +22893,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0]) {
                     groundMotion=groundStep;
                     if (independentPointLeg) {
-                        faceMovement(*groundStep);
+                        faceGroundMovement(o,*groundStep);
                         if (turnLimited) phase=Phase::TurningInPlace;
                     }
                 } else if (nextX!=o.x || nextY!=o.y) {
@@ -22905,7 +22937,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (boundAttack && usesMountedRangedPursuit(*o.unit)) {
                     GenieGroundMotion motion;
                     motion.heading={-dy,dx};
-                    faceMovement(motion);
+                    faceGroundMovement(o,motion);
                 } else if (!independentPointLeg) o.facing = std::atan2(dy, dx);
                 if (newRegionPath) return false;
                 o.blockedTime = std::max(0.0f, o.blockedTime - dt);
@@ -23565,6 +23597,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             updateAnimation(o);
             return updateTacticalMovement(o,previousGraphic);
         };
+        if (o.trooperRetreatTarget) {
+            o.attackCooldown=std::max(0.f,o.attackCooldown-dt);
+            advanceTactical();
+            if (!o.tacticalMovement.present) restoreTrooperAttack(o);
+            return false;
+        }
         // 444da0 advances the action (409870) before polling ActorAI (419250).
         // Gaia wildlife can retire task 610 and run its overdue idle callback on this turn.
         const bool wildlifeMove=tacticalAtStart && o.player==0 && (o.unit->cls==4 || o.unit->cls==60);
@@ -24214,6 +24252,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 409870 publishes the movement obstruction flag after updating the actor's action.
             o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
                 o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;
+            // ActorAI drains the trooper's queued release and impact events after its action.
+            if (!finalize && o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o);
             // 56e390 runs inside the producer's turn, after its base actor timers.
             if (!finalize && !o.productionQueue.empty()) updateBuildingProduction(o,dt);
         }
