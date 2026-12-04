@@ -392,6 +392,55 @@ static void mountedFiringCycleCheck(swgb::Assets &assets) {
     check(game.objectGraphicForTesting(shooter)==unit.standingGraphic[0],
           "The scout enters standing reload when the post-release sprite cycle completes");
 }
+static void mountedReloadPursuitCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=true;
+        slot.civilization=1;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto shooter=game.spawnObjectForTesting(1,550,2,20.5f,20.5f);
+    const auto target=game.spawnObjectForTesting(1,550,1,20.5f,18.5f);
+    game.setAttackModeForTesting(shooter,0);
+    game.setAttackModeForTesting(target,3);
+    check(game.issueGroupAttackForTesting({shooter},target),"Order the scout to fire before its target moves");
+    const auto &unit=assets.dat().civs.at(1).units.at(550);
+    for (int visit=0;visit<8 && !game.projectilesLaunchedForTesting();++visit) game.update(.075f,{});
+    check(game.projectilesLaunchedForTesting()==1,"The scout fires at the stationary target");
+    for (int visit=0;visit<2;++visit) game.update(.075f,{});
+    const auto start=game.objectPosition(shooter);
+    check(game.objectGraphicForTesting(shooter)==unit.standingGraphic[0],"The scout is reloading while standing");
+    check(game.issuePointMoveForTesting(target,20.5f,13.5f),"Move the target outside the scout's firing range");
+    const float range=unit.maxRange+2.f*unit.collisionSize[0];
+    bool crossed=false;
+    for (int visit=0;visit<12 && !crossed;++visit) {
+        game.update(.075f,{});
+        crossed=game.objectPosition(shooter)[1]-game.objectPosition(target)[1]>range+.001f;
+    }
+    check(crossed && game.objectPosition(shooter)==start && game.attackTargetForTesting(shooter)==target,
+          "The reloading scout installs a movement child when its target leaves range");
+    game.update(.075f,{});
+    check(game.objectPosition(shooter)==start,"The movement child plans before the scout moves");
+    game.update(.075f,{});
+    check(game.objectPosition(shooter)[1]<start[1],"The scout takes its first pursuit step after planning");
+    float previousY=game.objectPosition(shooter)[1];
+    for (int visit=0;visit<8;++visit) {
+        game.update(.075f,{});
+        const float y=game.objectPosition(shooter)[1];
+        check(y<previousY,"The mounted scout follows its previous leg on target refresh");
+        previousY=y;
+    }
+}
 static void idleFootTimerOrderCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;

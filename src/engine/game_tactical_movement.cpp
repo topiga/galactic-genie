@@ -264,9 +264,9 @@ void Game::restoreTrooperAttack(Object &source) {
         return;
     }
     const bool pursuingStance=source.attackMode==AttackMode::Aggressive || source.attackMode==AttackMode::Defensive;
-    const bool restoresFootPursuit=pursuingStance && source.unit->cls==52 &&
+    const bool restoresRangedPursuit=pursuingStance && (source.unit->cls==47 || source.unit->cls==52) &&
         source.unit->projectileUnitId>=0 && target->unit->speed>0.f;
-    if (gap>range || restoresFootPursuit) {
+    if (gap>range || restoresRangedPursuit) {
         startAttackPursuit(source,*target);
     } else if (orientToward(source,target->x,target->y) && source.attackCooldown<=0.f &&
                !(minimumRangeRetreat && source.attackMode==AttackMode::Aggressive)) {
@@ -294,7 +294,7 @@ bool Game::replaceTrooperRetreat(Object &source,Object &attacker) {
     issueAttack(source,attacker,std::atan2(source.y-attacker.y,source.x-attacker.x),true);
     orientToward(source,attacker.x,attacker.y);
     // A replacement pursuit installs its movement child even while the trooper is reloading.
-    if (source.unit->cls==52 && source.unit->projectileUnitId>=0 && canPursue &&
+    if ((source.unit->cls==47 || source.unit->cls==52) && source.unit->projectileUnitId>=0 && canPursue &&
         (source.attackCooldown>0.f || (outsideRange && defensive)) &&
         attacker.unit->speed>0.f &&
         source.attackTargetId==attacker.spawnId && !source.attackChildReference &&
