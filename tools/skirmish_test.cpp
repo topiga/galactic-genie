@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string_view>
 #include <stdexcept>
 
@@ -286,10 +287,36 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
         }
         check(node && game.issueGatherForTesting(worker,node), "Player worker receives gather order");
     }
+    constexpr size_t startingWorkers=5;
+    uint32_t builder=6;
+    bool recoveringEconomy=false;
+    const auto gatherNearHome=[&](uint32_t worker,bool timber) {
+        uint32_t node=0;
+        float closest=std::numeric_limits<float>::max();
+        const auto home=game.objectPosition(game.commandCenterId(1));
+        for (auto id:game.activeObjectIdsForTesting()) {
+            if (game.objectPlayer(id)!=0 || !game.objectVisibleForTesting(id) || game.objectResourceAmount(id)<=0.f) continue;
+            const auto &unit=assets.dat().civs[0].units[game.objectUnitId(id)];
+            if (unit.name.find(timber?"OBJ-TIMBER":"OBJ-VEGETABLE")!=0) continue;
+            const auto position=game.objectPosition(id);
+            const float dx=position[0]-home[0],dy=position[1]-home[1];
+            const float distance=dx*dx+dy*dy;
+            if (distance<closest) {closest=distance;node=id;}
+        }
+        return node && game.issueGatherForTesting(worker,node);
+    };
     for(int frame=0;frame<30*(conquest?2700:1200) && game.matchResult()<0;++frame) {
         if(frame%90==0) {
+            std::vector<uint32_t> workers;
+            for (auto id:game.activeObjectIdsForTesting()) {
+                if (game.objectPlayer(id)==1 && game.objectHitPoints(id)>0.f &&
+                    assets.dat().civs[1].units[game.objectUnitId(id)].cls==58) workers.push_back(id);
+            }
+            recoveringEconomy |= workers.size()<startingWorkers;
+            if (std::find(workers.begin(),workers.end(),builder)==workers.end())
+                builder=workers.empty()?0:workers.front();
             const auto open=game.underConstructionObjectIds();
-            const bool busy=std::any_of(open.begin(),open.end(),[&](uint32_t id){return game.constructionBuilderId(id)==6;});
+            const bool busy=std::any_of(open.begin(),open.end(),[&](uint32_t id){return builder && game.constructionBuilderId(id)==builder;});
             if (pendingInfrastructure) {
                 if (!game.objectActive(pendingInfrastructure) || game.objectHitPoints(pendingInfrastructure)<=0) {
                     if (pendingInfrastructure==factory) factory=0;
@@ -297,26 +324,26 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                 } else if (std::find(open.begin(),open.end(),pendingInfrastructure)==open.end()) {
                     pendingInfrastructure=0;
                     ++nextBuild;
-                } else if (!busy && game.objectHitPoints(6)>0 && !game.attackTargetForTesting(6) &&
-                           game.pointMovementStatusForTesting(6)<0) {
-                    check(game.selectObjectForTesting(6),"Player selects the builder to resume construction");
+                } else if (!busy && builder && !game.attackTargetForTesting(builder) &&
+                           game.pointMovementStatusForTesting(builder)<0) {
+                    check(game.selectObjectForTesting(builder),"Player selects the builder to resume construction");
                     game.lookAtObject(pendingInfrastructure);
                     swgb::InputState order;
                     order.pointerX=480;order.pointerY=272;order.cursorVisible=true;order.commandPressed=true;
                     pulse(order);
                 }
             }
-            if (!pendingInfrastructure && !busy && nextBuild<std::size(infrastructure) && game.objectHitPoints(6)>0) {
+            if (!pendingInfrastructure && !busy && nextBuild<std::size(infrastructure) && builder) {
                 const auto plan=infrastructure[nextBuild];
                 const bool military=plan.type==49;
-                const auto options=game.buildingOptionIds(6,military?10:2);
+                const auto options=game.buildingOptionIds(builder,military?10:2);
                 const auto choice=std::find(options.begin(),options.end(),plan.type);
                 if(choice!=options.end() && game.placementValidForTesting(1,plan.type,plan.x,plan.y)) {
-                    menu(6,size_t(choice-options.begin()),military);
+                    menu(builder,size_t(choice-options.begin()),military);
                     game.lookAt(plan.x,plan.y);
                     swgb::InputState click;click.pointerX=480;click.pointerY=272;click.cursorVisible=true;
                     pulse(click);click.selectPressed=true;pulse(click);
-                    for(auto id:game.underConstructionObjectIds()) if(game.constructionBuilderId(id)==6 && game.objectUnitId(id)==plan.type) {
+                    for(auto id:game.underConstructionObjectIds()) if(game.constructionBuilderId(id)==builder && game.objectUnitId(id)==plan.type) {
                         if (military) factory=id;
                         pendingInfrastructure=id;
                         break;
@@ -332,6 +359,34 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                     menu(center,size_t(choice-technologies.begin()),true);
                     if(game.productionQueueSizeForTesting(center)>0)++nextAge;
                     swgb::InputState back;back.menuBack=true;pulse(back);
+                }
+            }
+            if (workers.size()<startingWorkers && !game.productionQueueSizeForTesting(center) && game.resource(1,0)>=50 &&
+                game.populationUsedForTesting(1)<game.populationCapacityForTesting(1)) {
+                const auto options=game.productionOptionIds(center);
+                const auto worker=std::find_if(options.begin(),options.end(),[&](int unit) {
+                    return assets.dat().civs[1].units[unit].cls==58;
+                });
+                if (worker!=options.end()) {
+                    menu(center,size_t(worker-options.begin()));
+                    swgb::InputState back;back.menuBack=true;pulse(back);
+                }
+            }
+            if (recoveringEconomy) {
+                const auto harvestingFood=[&](uint32_t worker) {
+                    const uint32_t target=game.aiGatherTargetForTesting(worker);
+                    return target && game.objectResourceAmount(target)>0.f &&
+                        assets.dat().civs[0].units[game.objectUnitId(target)].name.find("OBJ-VEGETABLE")==0;
+                };
+                size_t foodWorkers=std::count_if(workers.begin(),workers.end(),harvestingFood);
+                // Rebuild the food income needed to pay for Tech Level 3 after hiring replacements.
+                const size_t desiredFoodWorkers=nextAge<=2?4:2;
+                for (auto worker:workers) {
+                    if ((worker==builder && pendingInfrastructure) || game.garrisonContainerForTesting(worker)>=0 ||
+                        game.attackTargetForTesting(worker) || game.pointMovementStatusForTesting(worker)>=0 ||
+                        game.objectResourceAmount(game.aiGatherTargetForTesting(worker))>0.f) continue;
+                    if (foodWorkers<desiredFoodWorkers && gatherNearHome(worker,false)) ++foodWorkers;
+                    else gatherNearHome(worker,true);
                 }
             }
             if(factory && game.objectActive(factory) && game.productionQueueSizeForTesting(factory)<2) {
