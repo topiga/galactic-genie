@@ -54,6 +54,42 @@ static void scenarioImportChecks(swgb::Assets &assets) {
               "Ownership and area thresholds count the finished Shelter");
     }
     {
+        swgb::Scenario selectors;
+        selectors.map.width=selectors.map.height=40;
+        selectors.map.tiles.resize(40*40);
+        selectors.playerSlotCount=1;
+        selectors.civilizations.fill(1);
+        auto &player=selectors.players[0];
+        player.active=player.human=true;player.civilization=1;player.populationLimit=20;
+        selectors.nextUnitId=50;
+        swgb::ScenarioUnit nerf;
+        nerf.spawnId=11;nerf.unitId=594;nerf.player=1;nerf.state=2;nerf.x=19;nerf.y=18;
+        selectors.units={nerf};
+
+        // An explicit Nerf overrides class and category, and class overrides category.
+        const std::array<std::array<int,4>,5> trials{{
+            {3,594,295,1}, {5,594,295,1}, {4,-1,1,1}, {3,-1,-1,3}, {3,-1,-1,4},
+        }};
+        for (const auto &[operation,prototype,group,category] : trials) {
+            swgb::ScenarioCondition condition;
+            condition.type=operation;condition.fields.assign(16,-1);
+            condition.fields[0]=operation==4 ? 0 : 1;
+            condition.fields[4]=prototype;condition.fields[5]=1;
+            condition.fields[9]=condition.fields[10]=0;
+            condition.fields[11]=condition.fields[12]=39;
+            condition.fields[13]=group;condition.fields[14]=category;
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;trigger.conditions={condition};
+            selectors.triggers.push_back(trigger);
+        }
+        check(game.initScenario(selectors,&error),error.c_str());
+        game.update(1.05f,{});
+        check(game.triggerFired(0) && game.triggerFired(1),
+              "A Nerf counts by prototype despite different class and category filters");
+        check(!game.triggerFired(2) && game.triggerFired(3) && !game.triggerFired(4),
+              "Scenario counts select by class before falling back to the DAT combat level");
+    }
+    {
         swgb::Scenario combat;
         combat.map.width=combat.map.height=40;
         combat.map.tiles.resize(40*40);

@@ -19971,7 +19971,16 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
         int count = 0;
         for (const Object &object : objects_) {
             // 4AF980 compares live actor state 2 for the ownership and area counts.
-            if (object.underConstruction || !objectMatches(object, unitId, player, group, type)) continue;
+            if (object.underConstruction || !object.active || !object.triggerAddressable) continue;
+            if (player >= 0 && object.player != player) continue;
+            // Prototype, class, and DAT combat level are alternative selectors in that order.
+            if (unitId >= 0) {
+                if (object.unit->id != unitId) continue;
+            } else if (group >= 0) {
+                if (object.unit->cls != group) continue;
+            } else if (type >= 0 && object.unit->combatLevel != type) {
+                continue;
+            }
             if (requireArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
             count++;
         }
