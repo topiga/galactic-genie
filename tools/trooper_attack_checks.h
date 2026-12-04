@@ -319,24 +319,24 @@ static void restoredTrooperPursuitCheck(swgb::Assets &assets) {
         last=y;
     }
 }
-static void activeTrooperSecondaryCheck(swgb::Assets &assets) {
+static void activeRangedSecondaryCheck(swgb::Assets &assets,int civilization,int unitId,unsigned windupVisits) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);
     scene.nextUnitId=1;
     scene.playerSlotCount=2;
-    scene.civilizations.fill(8);
+    scene.civilizations.fill(civilization);
     for (int i=0;i<2;++i) {
         auto &slot=scene.players[i];
         slot.active=true;
         slot.human=i==0;
-        slot.civilization=8;
+        slot.civilization=civilization;
         slot.diplomacy[i?1:2]=3;
     }
     swgb::Game game(assets);
     std::string error;
     check(game.initScenario(scene,&error),error.c_str());
-    const auto shooter=game.spawnObjectForTesting(8,1560,2,20.5f,20.5f);
+    const auto shooter=game.spawnObjectForTesting(civilization,unitId,2,20.5f,20.5f);
     game.setAttackModeForTesting(shooter,3);
     const auto initial=game.idleRandomFieldsForTesting(shooter);
     unsigned visit=0;
@@ -347,15 +347,50 @@ static void activeTrooperSecondaryCheck(swgb::Assets &assets) {
     const auto clock=game.idleRandomFieldsForTesting(shooter);
     check(clock[0]==visit*75,"Idle trooper initializes the next secondary deadline");
     const unsigned due=3*((clock[0]+clock[1]+224)/225);
-    while (visit+3<due) { game.update(.075f,{}); ++visit; }
-    const auto enemy=game.spawnObjectForTesting(8,1560,1,23.5f,20.5f);
+    while (visit+windupVisits<due) { game.update(.075f,{}); ++visit; }
+    const auto enemy=game.spawnObjectForTesting(civilization,unitId,1,22.5f,20.5f);
+    game.setAttackModeForTesting(shooter,0);
     game.setAttackModeForTesting(enemy,3);
-    check(game.issueGroupAttackForTesting({shooter},enemy),"Order the Confederate trooper to fire");
+    check(game.issueGroupAttackForTesting({shooter},enemy),"Order the ranged unit to fire");
     while (visit<due) { game.update(.075f,{}); ++visit; }
-    check(game.attackTargetForTesting(shooter)==enemy && game.objectGraphicForTesting(shooter)==9691,
+    const auto &unit=assets.dat().civs.at(civilization).units.at(unitId);
+    check(game.attackTargetForTesting(shooter)==enemy && game.objectGraphicForTesting(shooter)==unit.attackGraphic &&
+              !game.projectilesLaunchedForTesting(),
           "The selected owner visits an attack in progress");
     check(game.idleRandomFieldsForTesting(shooter)[0]==due*75,
-          "A computer foot trooper checks its secondary timer during its firing cycle");
+          "A computer ranged unit checks its secondary timer during its firing cycle");
+}
+static void mountedFiringCycleCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=true;
+        slot.civilization=1;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto shooter=game.spawnObjectForTesting(1,550,2,20.5f,20.5f);
+    const auto enemy=game.spawnObjectForTesting(1,550,1,22.5f,20.5f);
+    game.setAttackModeForTesting(enemy,3);
+    check(game.issueGroupAttackForTesting({shooter},enemy),"Order the mounted Empire scout to fire");
+    const auto &unit=assets.dat().civs.at(1).units.at(550);
+    for (int visit=0;visit<8 && !game.projectilesLaunchedForTesting();++visit) game.update(.075f,{});
+    check(game.projectilesLaunchedForTesting()==1 && game.objectGraphicForTesting(shooter)==unit.attackGraphic,
+          "The mounted scout releases its first bolt in the firing sprite");
+    game.update(.075f,{});
+    check(game.projectilesLaunchedForTesting()==1 && game.objectGraphicForTesting(shooter)==unit.attackGraphic,
+          "The scout keeps its firing sprite until the next complete cycle after release");
+    game.update(.075f,{});
+    check(game.objectGraphicForTesting(shooter)==unit.standingGraphic[0],
+          "The scout enters standing reload when the post-release sprite cycle completes");
 }
 static void idleFootTimerOrderCheck(swgb::Assets &assets) {
     swgb::Scenario scene;

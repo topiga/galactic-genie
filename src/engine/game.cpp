@@ -14709,6 +14709,10 @@ static bool usesMountedRangedPursuit(const dat::Unit &unit) {
     return unit.cls==47 && unit.flyMode==0 && unit.speed>0.f && unit.projectileUnitId>=0;
 }
 
+static bool usesRangedTroopControllerClock(const dat::Unit &unit) {
+    return (unit.cls==52 && unit.projectileUnitId>=0) || usesMountedRangedPursuit(unit);
+}
+
 static bool usesExplicitFootReloadPursuit(const dat::Unit &unit) {
     return unit.cls==52 && unit.type==dat::UT_Creatable && unit.projectileUnitId>=0 && unit.speed>0;
 }
@@ -17159,6 +17163,16 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 source, 12,
                 source.unit->maxRange));
     if (updateAttackPursuit(source,*target,maximumRange,edgeGap)) return;
+    bool mountedCycleCompleted=false;
+    if (usesMountedRangedPursuit(*source.unit) && source.unit->frameDelay>0 && source.state==State::Attack &&
+        !source.attackShotPending && source.attackCooldown>0.f) {
+        const auto config=attackAnimationConfig(source,attackActionGraphic(source));
+        if (supportsGenieWorkAttack(config) && advanceGenieAttackAnimation(config,source.workAttack,dt)) {
+            // State 7 waits for the next firing sprite wrap after the release.
+            if (!source.workAttack.cycleCompleted) return;
+            mountedCycleCompleted=true;
+        }
+    }
     // Action 9 admits a half-tile melee reach. Its separate target-movement
     // child (40174e, 4083d0) receives the unmodified range until it arrives.
     const float reach = source.attackChildReference ? std::max(maximumRange,.01f) :
@@ -17266,7 +17280,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.blockedTime = 0;
         source.attackStallTime = 0;
         source.attackBestDistance = distance;
-        const bool spritePlaying=attackAnimationPlaying(source);
+        const bool spritePlaying=!mountedCycleCompleted && attackAnimationPlaying(source);
         // 4018c5 installs the standing sprite once the firing sprite finishes.
         if (rangedTrooper && source.state==State::Attack && !source.attackShotPending &&
             source.attackCooldown>0.f && !spritePlaying) {
@@ -24484,12 +24498,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
-                const bool footActor=player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0;
-                const bool footAttack=footActor && o.attackTargetId;
+                const bool rangedActor=player>0 && usesRangedTroopControllerClock(*o.unit);
+                const bool rangedAttack=rangedActor && o.attackTargetId;
                 // 4217cc follows the warning or hit even when task 600 is inactive.
-                secondaryAfterMessages=footActor && !footAttack && secondary &&
+                secondaryAfterMessages=rangedActor && !rangedAttack && secondary &&
                     o.volleyExit==Object::VolleyExit::None && !o.pendingActorAttackEvents.empty();
-                if (secondary && !footAttack && !secondaryAfterMessages &&
+                if (secondary && !rangedAttack && !secondaryAfterMessages &&
                     o.volleyExit==Object::VolleyExit::None && !scansDuringAttack(o))
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
@@ -25057,7 +25071,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (o.cannonTransformWork<0.f && o.cannonTarget) activateDeployedCannonAttack(o);
                 if (scansDuringAttack(o)) scanDuringAttack(o);
                 // 4217cc still advances the secondary timer during attack and retreat.
-                else if (player>0 && o.unit->cls==52 && o.unit->projectileUnitId>=0 &&
+                else if (player>0 && usesRangedTroopControllerClock(*o.unit) &&
                          (secondaryAfterMessages || o.attackTargetId || o.trooperRetreatTarget))
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
                 // 419ae6 polls sight after processing messages, even without MainAI.
