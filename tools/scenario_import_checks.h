@@ -21,6 +21,39 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        swgb::Scenario construction;
+        construction.map.width=construction.map.height=40;
+        construction.map.tiles.resize(40*40);
+        construction.playerSlotCount=1;
+        construction.civilizations.fill(1);
+        auto &player=construction.players[0];
+        player.active=player.human=true;player.civilization=1;player.populationLimit=20;
+        construction.nextUnitId=50;
+        swgb::ScenarioUnit worker;
+        worker.spawnId=11;worker.unitId=83;worker.player=1;worker.state=2;worker.x=19;worker.y=18;
+        construction.units={worker};
+        for (int type : {3,4,5}) {
+            swgb::ScenarioCondition condition;
+            condition.type=type;condition.fields.assign(16,-1);
+            condition.fields[0]=type==4 ? 0 : 1;
+            condition.fields[4]=70;condition.fields[5]=1;
+            condition.fields[9]=condition.fields[10]=0;
+            condition.fields[11]=condition.fields[12]=39;
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;trigger.conditions={condition};
+            construction.triggers.push_back(trigger);
+        }
+        check(game.initScenario(construction,&error),error.c_str());
+        const auto shelter=game.spawnFoundationForTesting(1,70,1,18.5f,18.5f,{11});
+        check(shelter && game.underConstructionObjectCount()==1,"Place a Shelter foundation with a builder");
+        game.update(1.05f,{});
+        check(game.triggerFired(1) && !game.triggerFired(0) && !game.triggerFired(2),
+              "Ownership and area thresholds exclude a Shelter foundation");
+        for (int tick=0;tick<800 && !game.triggerFired(2);++tick)game.update(.075f,{});
+        check(game.underConstructionObjectCount()==0 && game.triggerFired(0) && game.triggerFired(2),
+              "Ownership and area thresholds count the finished Shelter");
+    }
+    {
         swgb::Scenario combat;
         combat.map.width=combat.map.height=40;
         combat.map.tiles.resize(40*40);

@@ -19970,7 +19970,8 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
     auto countMatching = [&](bool requireArea) {
         int count = 0;
         for (const Object &object : objects_) {
-            if (!objectMatches(object, unitId, player, group, type)) continue;
+            // 4AF980 compares live actor state 2 for the ownership and area counts.
+            if (object.underConstruction || !objectMatches(object, unitId, player, group, type)) continue;
             if (requireArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
             count++;
         }
