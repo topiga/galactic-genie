@@ -489,6 +489,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     techGeneration_++;
     disabledTechs_ = {};
     disabledUnits_ = {};
+    scenarioUnitAvailability_ = {};
     triggers_.clear();
     objectivesChanged_=false;
     triggerClock_ = 0.f;
@@ -1318,6 +1319,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     techGeneration_++;
     disabledTechs_ = {};
     disabledUnits_ = {};
+    scenarioUnitAvailability_ = {};
     for (size_t i = 0; i < players_.size(); i++) {
         const int player = (int)i + 1;
         resources_[(size_t)player][0] = players_[i].resources[0]; // food
@@ -5409,7 +5411,7 @@ bool Game::researchTechnology(int player, int technologyId) {
              .second)
         return true;
     researchedTechOrder_[(size_t)player].push_back(technologyId);
-    applyTechnologyDisables(player,assets_.dat().techs[size_t(technologyId)].effectId);
+    applyTechnologyRestrictions(player,assets_.dat().techs[size_t(technologyId)].effectId);
     techGeneration_++;
     refreshAutomaticTechnologies(player);
     recordResearchStatistics(player,assets_.dat().techs[size_t(technologyId)]);
@@ -7279,7 +7281,8 @@ std::vector<const dat::Unit *> Game::productionOptions(
             continue;
         const dat::Unit *unit =
             effectiveUnitForPlayer(building.player, &source);
-        if (!unit || unit->disabled || unit->hideInEditor ||
+        if (!unit || (unit->disabled && !scenarioUnitAvailability(building.player,unit->id).value_or(false)) ||
+            unit->hideInEditor ||
             unit->heroMode || unit->buttonId == 0 ||
             unit->type < dat::UT_Creatable ||
             unit->type == dat::UT_Building)
@@ -7430,7 +7433,7 @@ void Game::refreshAutomaticTechnologies(int player) {
             techGeneration_++;
             if (technology.effectId>=0 && size_t(technology.effectId)<assets_.dat().effects.size())
                 effects.push_back(technology.effectId);
-            applyTechnologyDisables(player,technology.effectId);
+            applyTechnologyRestrictions(player,technology.effectId);
             changed = true;
             break; // Original completion recursively refreshes from the first technology.
         }
@@ -7465,7 +7468,7 @@ void Game::initializeCivilizationBonuses() {
         const float grants=buildingPopulationCapacity(int(i)+1)-populationUsed(int(i)+1);
         float base=playerAttribute(int(i)+1,4), total=base+grants;
         for (int effect:effects) {
-            applyTechnologyDisables(int(i)+1,effect);
+            applyTechnologyRestrictions(int(i)+1,effect);
             for (const auto &command:assets_.dat().effects[size_t(effect)].commands) {
                 if (command.a!=4) continue;
                 if (command.type==1) {
@@ -7481,10 +7484,17 @@ void Game::initializeCivilizationBonuses() {
     techGeneration_++;
 }
 
-void Game::applyTechnologyDisables(int player,int effectId) {
+void Game::applyTechnologyRestrictions(int player,int effectId) {
     if (player<=0 || size_t(player)>=disabledTechs_.size() || effectId<0 ||
         size_t(effectId)>=assets_.dat().effects.size()) return;
     for (const auto &command:assets_.dat().effects[size_t(effectId)].commands) {
+        // An authored enable clears the prototype lock. Later type-2 commands can
+        // change its enabled byte again (4C1954, 48EA40).
+        if (command.type==2) {
+            auto &units=scenarioUnitAvailability_[size_t(player)];
+            auto found=units.find(command.a);
+            if (found!=units.end()) found->second=command.b!=0;
+        }
         if (command.type!=102) continue;
         const double value=std::trunc(double(command.d));
         uint32_t raw=0;
@@ -7516,7 +7526,7 @@ void Game::initializeCivilizationRestrictions() {
             (size_t)effectId >=
                 assets_.dat().effects.size())
             continue;
-        applyTechnologyDisables(player,effectId);
+        applyTechnologyRestrictions(player,effectId);
     }
     techGeneration_++;
 }
@@ -7524,6 +7534,13 @@ void Game::initializeCivilizationRestrictions() {
 void Game::refreshAllAutomaticTechnologies() {
     for (int player = 1; player <= 8; player++)
         refreshAutomaticTechnologies(player);
+}
+
+std::optional<bool> Game::scenarioUnitAvailability(int player,int unitId) const {
+    const auto &units=scenarioUnitAvailability_[size_t(player)];
+    const auto found=units.find(unitId);
+    if (found==units.end()) return {};
+    return found->second;
 }
 
 bool Game::unitAvailable(int player, int unitId) const {
@@ -7535,6 +7552,7 @@ bool Game::unitAvailable(int player, int unitId) const {
           player == localPlayer_) &&
         disabledUnits_[(size_t)player].count(unitId))
         return false;
+    if (const auto authored=scenarioUnitAvailability(player,unitId)) return *authored;
     // Farm availability cannot depend on its MADE technology because
     // that automatic technology is only granted after a farm exists.
     if (unitId == 50) return true;
@@ -9412,7 +9430,8 @@ std::vector<const dat::Unit *> Game::buildingOptions(
         const dat::Unit *location =
             unit.trainLocationId >= 0 ? findUnit(civilization, unit.trainLocationId) : nullptr;
         if (!unit.exists || unit.type != dat::UT_Building ||
-            !location || (boat ? location->id != worker.unit->id : location->cls != 58) || unit.disabled ||
+            !location || (boat ? location->id != worker.unit->id : location->cls != 58) ||
+            (unit.disabled && !scenarioUnitAvailability(worker.player,unit.id).value_or(false)) ||
             unit.heroMode || unit.buttonId == 0 ||
             !unitAvailable(worker.player, unit.id))
             continue;
@@ -20471,25 +20490,23 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         }
         break;
     case 34:
-        if (sourcePlayer >= 0 &&
-            (size_t)sourcePlayer <
-                disabledUnits_.size()) {
-            techGeneration_++;
-            disabledUnits_[(size_t)sourcePlayer].erase(
-                technology);
+    case 35: {
+        const int unitId=triggerField(effect.fields,6);
+        if (sourcePlayer<0 || uint32_t(sourcePlayer)>worldPlayerCount_ ||
+            !findUnit(civilizationForPlayer(sourcePlayer),unitId)) break;
+        // 5F2FF0/5F3017 write both the enabled byte and the disable lock.
+        auto &locked=disabledUnits_[size_t(sourcePlayer)];
+        auto &availability=scenarioUnitAvailability_[size_t(sourcePlayer)];
+        if (effect.type==34) {
+            locked.erase(unitId);
+            availability[unitId]=true;
+        } else if (!(fullTechTreeCheat_ && sourcePlayer==localPlayer_)) {
+            locked.insert(unitId);
+            availability.erase(unitId);
         }
+        ++techGeneration_;
         break;
-    case 35:
-        if (sourcePlayer >= 0 &&
-            (size_t)sourcePlayer <
-                disabledUnits_.size() &&
-            !(fullTechTreeCheat_ &&
-              sourcePlayer == localPlayer_)) {
-            techGeneration_++;
-            disabledUnits_[(size_t)sourcePlayer].insert(
-                technology);
-        }
-        break;
+    }
     case 36:
         for (Object *object : effectTargets(effect)) object->flashTime = 7.0f;
         break;
@@ -20753,6 +20770,7 @@ bool Game::aiBaseUnitEnabled(int player,int unitId) const {
     if(!unit || unit->baseId<0)return false;
     const auto *base=effectiveUnitForPlayer(player,findUnit(civilizationForPlayer(player),unit->baseId));
     if(!base || disabledUnits_[size_t(player)].count(base->id))return false;
+    if (const auto authored=scenarioUnitAvailability(player,base->id)) return *authored;
     bool enabled=base->enabled!=0;
     for(int effect:playerEffects_[size_t(player)])for(const auto &command:assets_.dat().effects[size_t(effect)].commands)
         if(command.type==2 && command.a==base->id)enabled=command.b!=0;

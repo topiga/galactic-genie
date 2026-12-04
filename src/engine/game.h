@@ -2042,6 +2042,7 @@ private:
     std::vector<const dat::Unit *> buildingOptions(
         const Object &worker,
         ActionMenuTab category) const;
+    std::optional<bool> scenarioUnitAvailability(int player,int unitId) const;
     bool unitAvailable(int player, int unitId) const;
     struct UnitPrototype {
         dat::Unit unit;
@@ -2064,7 +2065,7 @@ private:
     bool technologyRequirementsMet(int player,
                                   const dat::Tech &technology) const;
     void initializeCivilizationBonuses();
-    void applyTechnologyDisables(int player,int effectId);
+    void applyTechnologyRestrictions(int player,int effectId);
     void initializeCivilizationRestrictions();
     void refreshAutomaticTechnologies(int player);
     bool technologyVisible(int player, const dat::Tech &technology) const;
@@ -2554,6 +2555,8 @@ private:
     std::array<std::array<float,4>,17> aiEscrow_{},aiEscrowPercent_{};
     std::array<std::set<int>, 17> disabledTechs_{};
     std::array<std::set<int>, 17> disabledUnits_{};
+    // A scenario-unlocked master can subsequently be enabled or disabled by research.
+    std::array<std::unordered_map<int,bool>,17> scenarioUnitAvailability_{};
     std::vector<ScenarioTrigger> triggers_;
     float triggerClock_ = 0.f;
     std::vector<TriggerRuntime> triggerRuntime_;
