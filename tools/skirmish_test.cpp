@@ -610,6 +610,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     rangedVolleyBearingChecks(assets);
     mountedRangedApproachChecks(assets);
     trooperDistanceMaintenanceChecks(assets);
+    trooperMinimumRangeChecks(assets);
     trooperRetreatRetargetChecks(assets);
     trooperTargetTrackingChecks(assets);
     trooperOccupiedStructureSelectionChecks(assets);

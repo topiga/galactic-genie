@@ -94,28 +94,45 @@ void Game::drainTrooperDistanceChecks(Object &source,unsigned count) {
         const float gap=objectEdgeDistance(source,*target);
         if (gap>=.9f*range) continue;
 
-        // 422570 chooses a retreat point, then task 610 moves to the center of that tile.
-        const auto start=originalObjectPosition(source);
-        const auto enemy=originalObjectPosition(*target);
-        float dx=start[0]-enemy[0],dy=start[1]-enemy[1];
-        for (auto id:source.actorAttackers) {
-            const auto *attacker=findObject(id);
-            if (!attacker || !attacker->active || attacker==target) continue;
-            const auto position=originalObjectPosition(*attacker);
-            dx+=start[0]-position[0];
-            dy+=start[1]-position[1];
-        }
-        const double length=std::hypot(double(dx),double(dy));
-        if (length==0) continue;
-        const float distance=std::max(1.5f,range-gap);
-        const float x=float(std::floor(float(start[0]+dx/length*distance)))+.5f;
-        const float y=float(std::floor(float(start[1]+dy/length*distance)))+.5f;
-        if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) continue;
-        interruptTrooperAttack(source,target->spawnId,y,mapSize_-x);
+        retreatFromTrooperTarget(source,*target,std::max(1.5f,range-gap));
     }
 }
 
+void Game::drainTrooperMinimumRange(Object &source) {
+    const auto *target=findObject(source.pendingTrooperMinimumTarget);
+    source.pendingTrooperMinimumTarget=0;
+    if (!target || !target->active || !source.active || source.hitPoints<1.f ||
+        source.garrisonedInId>=0 || source.tacticalMovement.present)
+        return;
+
+    // Event 510 bypasses the difficulty roll and uses minimum range in 422570.
+    const float gap=objectEdgeDistance(source,*target);
+    source.retreatingBelowMinimumRange=retreatFromTrooperTarget(source,*target,std::max(1.5f,minimumRange(source)-gap));
+}
+
+bool Game::retreatFromTrooperTarget(Object &source,const Object &target,float distance) {
+    // 422570 chooses a retreat point, then task 610 moves to the center of that tile.
+    const auto start=originalObjectPosition(source);
+    const auto enemy=originalObjectPosition(target);
+    float dx=start[0]-enemy[0],dy=start[1]-enemy[1];
+    for (auto id:source.actorAttackers) {
+        const auto *attacker=findObject(id);
+        if (!attacker || !attacker->active || id==source.attackTargetId) continue;
+        const auto position=originalObjectPosition(*attacker);
+        dx+=start[0]-position[0];
+        dy+=start[1]-position[1];
+    }
+    const double length=std::hypot(double(dx),double(dy));
+    if (length==0) return false;
+    const float x=float(std::floor(float(start[0]+dx/length*distance)))+.5f;
+    const float y=float(std::floor(float(start[1]+dy/length*distance)))+.5f;
+    if (x<0 || y<0 || x>=mapSize_ || y>=mapSize_) return false;
+    interruptTrooperAttack(source,source.attackTargetId,y,mapSize_-x);
+    return true;
+}
+
 void Game::interruptTrooperAttack(Object &source,uint32_t target,float x,float y) {
+    source.retreatingBelowMinimumRange=false;
     setTaskReference(source.trooperRetreatTarget,target);
     const bool commandActive=source.attackCommandActive;
     setAttackTarget(source,0);
@@ -152,6 +169,8 @@ bool Game::dodgeArtilleryWarning(Object &victim,uint32_t attackerId) {
 }
 
 void Game::restoreTrooperAttack(Object &source) {
+    const bool minimumRangeRetreat=source.retreatingBelowMinimumRange;
+    source.retreatingBelowMinimumRange=false;
     auto *target=findObject(source.trooperRetreatTarget);
     setTaskReference(source.trooperRetreatTarget,0);
     if (!target || !target->active || !isEnemy(source,*target,!source.attackAutomatic) ||
@@ -161,13 +180,23 @@ void Game::restoreTrooperAttack(Object &source) {
     }
     setAttackTarget(source,target->spawnId);
     const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
-    if (objectEdgeDistance(source,*target)>range) {
+    const float gap=objectEdgeDistance(source,*target);
+    if (minimumRangeRetreat && gap<minimumRange(source)) {
+        // For a stationary stance the restored action fails its range check.
+        // Its higher attack order supersedes the next retreat on the same visit.
+        if (source.attackMode==AttackMode::Passive || source.attackMode==AttackMode::StandGround)
+            source.attackRecovery=Object::AttackRecovery::MinimumRangeRetry;
+        else source.attackRecovery=Object::AttackRecovery::Reloading;
+        return;
+    }
+    if (gap>range) {
         if (source.attackMode==AttackMode::Passive || source.attackMode==AttackMode::StandGround) {
             source.attackRecovery=Object::AttackRecovery::RejectedRestore;
             return;
         }
         startAttackPursuit(source,*target);
-    } else if (orientToward(source,target->x,target->y) && source.attackCooldown<=0.f) {
+    } else if (orientToward(source,target->x,target->y) && source.attackCooldown<=0.f &&
+               !(minimumRangeRetreat && source.attackMode==AttackMode::Aggressive)) {
         // A ready weapon can enter state 7 on the visit that restores task 600.
         source.state=State::Attack;
         beginAttackCycle(source);
@@ -193,6 +222,7 @@ void Game::drainTrooperRetreatThreats(Object &source) {
         if (!selected) selected=chooseCombatTarget(source,attacker);
         if (selected!=attacker || objectEdgeDistance(source,*attacker)>attackRange(source,*attacker)) continue;
         // 41f6da accepts the event sender selected by CombatActorAI and replaces task 610.
+        source.retreatingBelowMinimumRange=false;
         setTaskReference(source.trooperRetreatTarget,0);
         setTaskReference(source.tacticalMovement.targetId,0);
         source.tacticalMovement.cancel();
@@ -309,7 +339,8 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     }
     const int graphic=objectGraphic(object,*object.unit);
     if(graphic!=previousGraphic)resetObjectGraphicAnimation(object,graphic);
-    if (prepared && object.trooperRetreatTarget && object.pathIndex<object.path.size()) {
+    if (prepared && (object.trooperRetreatTarget || object.retreatingBelowMinimumRange) &&
+        object.pathIndex<object.path.size()) {
         const auto destination=originalMotionWaypoints(object).second;
         const auto position=originalObjectPosition(object);
         GenieGroundMotion motion;

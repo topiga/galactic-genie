@@ -8188,6 +8188,8 @@ void Game::clearUnitCommandOrder(
     unit.retainedGatherGraphic=-1;
     unit.pointMovement.cancel();
     unit.pendingTrooperRetreatThreats.clear();
+    unit.pendingTrooperMinimumTarget=0;
+    unit.retreatingBelowMinimumRange=false;
     if (unit.trooperRetreatTarget) {
         setTaskReference(unit.trooperRetreatTarget,0);
         unit.attackCommandActive=false;
@@ -14609,6 +14611,14 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     const bool acceptsAttack=canAttackTarget(source,target,!automatic);
     if (!acceptsAttack && issueConversionCommand(source,target)) return;
     if (!acceptsAttack || !isEnemy(source,target,!automatic)) return;
+    // 55efe6 queues event 510 instead of installing an AI attack below minimum range.
+    if (source.player>0 && !players_[size_t(source.player-1)].human &&
+        genieGenericTroopController(source.unit->cls) && source.unit->speed>0.f &&
+        objectEdgeDistance(source,target)<minimumRange(source)) {
+        source.pendingTrooperMinimumTarget=target.spawnId;
+        wakeObject(source);
+        return;
+    }
     if (isWorker(source)) {
         const auto *role=effectiveUnitForPlayer(source.player,workerTaskUnit(source,7));
         const auto *current=source.jobUnit ? source.jobUnit : source.unit;
@@ -15069,6 +15079,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
     // The original generic controller uses mobile-first scoring for these classes.
     const int actorClass = source.unit->cls;
     const bool scored = genieGenericTroopController(actorClass);
+    const float minimum = scored ? minimumRange(source) : 0.f;
     Object *current=(hitAttacker || activeAttackScan)?findObject(source.attackTargetId):nullptr;
     if(current && !isEnemy(source,*current))current=nullptr;
     const auto effectiveSpeed=[&](const Object &object) {
@@ -15158,6 +15169,9 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         }
         if (!scored && distanceSquared > bestDistanceSquared) continue;
         if (scored) {
+            // 41a97e rejects a newly scanned candidate inside the weapon minimum.
+            if (minimum>0.f && !currentRow && !explicitRow && objectEdgeDistance(source,candidate)<minimum)
+                continue;
             const bool defendingPost = source.attackMode == AttackMode::Defensive &&
                 !source.patrolActive && !source.marchGroupId;
             if (!hitAttacker && (defendingPost || (!guarded && source.attackMode==AttackMode::StandGround)) &&
@@ -16954,6 +16968,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     const float range = attackRange(source, *target);
     const bool buildingVolley = usesBuildingVolley(*source.unit);
     const float edgeGap = objectEdgeDistance(source,*target);
+    if (source.attackRecovery==Object::AttackRecovery::MinimumRangeRetry) {
+        if (edgeGap<minimumRange(source)) return;
+        source.attackRecovery=Object::AttackRecovery::Reloading;
+    }
     const float maximumRange =
         std::max(
             0.0f,
@@ -17122,9 +17140,14 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
 
-    // 402768 waits below minimum range. 41eba0 keeps an active higher order
-    // or a mobile attacker in Aggressive or Defensive stance.
+    // 402768 sends event 510 for a unit target below minimum range.
     if (edgeGap < minimumRange(source)) {
+        if (source.player>0 && source.unit->speed>0.f && genieGenericTroopController(source.unit->cls)) {
+            if (source.state==State::Attack && source.attackCooldown>0.f && attackAnimationPlaying(source))
+                return;
+            source.pendingTrooperMinimumTarget=target->spawnId;
+            return;
+        }
         const bool higherOrder = source.attackCommandActive || source.patrolActive ||
             source.guardTargetId || source.followTargetId;
         if (source.unit->speed <= 0 ||
@@ -23866,7 +23889,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             updateAnimation(o);
             return updateTacticalMovement(o,previousGraphic);
         };
-        if (o.trooperRetreatTarget) {
+        if (o.trooperRetreatTarget || o.retreatingBelowMinimumRange) {
             o.attackCooldown=std::max(0.f,o.attackCooldown-dt);
             advanceTactical();
             if (!o.tacticalMovement.present) restoreTrooperAttack(o);
@@ -24539,6 +24562,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 409870 publishes the movement obstruction flag after updating the actor's action.
             o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
                 o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;
+            if (!finalize && o.pendingTrooperMinimumTarget) drainTrooperMinimumRange(o);
             if (!finalize && !o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
             if (!finalize && !o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
             // ActorAI drains the trooper's queued release and impact events after its action.

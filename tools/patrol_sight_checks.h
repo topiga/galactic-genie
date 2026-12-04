@@ -6,11 +6,11 @@ static void patrolSightChecks(swgb::Assets &assets) {
     const int infantry[]={307,238,282,280,309,286,1548,1552};
     const int scouts[]={550,552,556,554,258,558,927,932};
     const int strikeMechs[]={485,489,495,493,246,497,911,915};
-    enum Trial { Move, Patrol, DelayedContact, PassivePatrol, LostContact, Replacement };
+    enum Trial { Move, Patrol, DelayedContact, PassivePatrol, LostContact, Replacement, BelowMinimum };
     for (int civ=1;civ<=8;++civ) for (int unit:{infantry[civ-1],scouts[civ-1],strikeMechs[civ-1]}) {
-        for (const Trial trial:{Move,Patrol,DelayedContact,PassivePatrol,LostContact,Replacement}) {
+        for (const Trial trial:{Move,Patrol,DelayedContact,PassivePatrol,LostContact,Replacement,BelowMinimum}) {
             const bool patrol=trial!=Move;
-            const bool engages=patrol && trial!=PassivePatrol;
+            const bool engages=patrol && trial!=PassivePatrol && trial!=BelowMinimum;
             const bool losesSight=trial==LostContact || trial==Replacement;
             swgb::Scenario scenario;
             scenario.map.width=scenario.map.height=mapSize;
@@ -27,9 +27,14 @@ static void patrolSightChecks(swgb::Assets &assets) {
             std::string error;
             check(game.initScenario(scenario,&error),error.c_str());
             const auto actor=game.spawnObjectForTesting(civ,unit,1,20.5f,20.5f);
-            const bool startsOutOfSight=trial==DelayedContact || losesSight;
+            const float minimum=game.minimumRangeForTesting(actor);
+            if (trial==BelowMinimum && minimum<=0.f) continue;
+            const bool startsOutOfSight=trial==DelayedContact || losesSight || trial==BelowMinimum;
+            // This encounter isolates the sight scan and patrol resumption. Keep
+            // the enemy's lane outside the actor's minimum firing distance.
+            const float contactY=21.5f+minimum;
             const auto foe=game.spawnObjectForTesting(civ,infantry[civ-1],2,
-                startsOutOfSight ? 58.f : 23.5f, startsOutOfSight ? 50.f : 21.5f);
+                startsOutOfSight ? 58.f : 23.5f, startsOutOfSight ? 50.f : contactY);
             game.setAttackModeForTesting(actor,trial==DelayedContact ? 1 : trial==PassivePatrol ? 3 : 0);
             game.setAttackModeForTesting(foe,3);
             game.setClassicHud(true);
@@ -60,16 +65,21 @@ static void patrolSightChecks(swgb::Assets &assets) {
             for (int tick=0;tick<57;++tick) game.update(1.f/30,{});
             check(game.objectPosition(actor)[0]>20.5f && !game.attackTargetForTesting(actor),
                   "A moving troop has no target before the first two-second Patrol scan");
+            if (trial==BelowMinimum) {
+                const float position=game.objectPosition(actor)[0];
+                check(game.moveObjectForTesting(foe,position+.9f,21.f),
+                      "Place a visible target inside the patrolling troop's minimum range");
+            }
             if (losesSight) {
                 const float position=game.objectPosition(actor)[0];
-                check(game.moveObjectForTesting(foe,position-.9f,21.5f),
+                check(game.moveObjectForTesting(foe,position-.9f,contactY),
                       "Place the newly visible threat behind the walking troop");
             }
             for (int tick=0;tick<11;++tick) game.update(1.f/30,{});
             if (trial==DelayedContact) {
                 check(!game.attackTargetForTesting(actor),"An empty Patrol scan leaves the route active");
                 const float position=game.objectPosition(actor)[0];
-                check(game.moveObjectForTesting(foe,position+3.f,21.5f),"Enemy enters sight after the first scan");
+                check(game.moveObjectForTesting(foe,position+3.f,contactY),"Enemy enters sight after the first scan");
                 for (int tick=0;tick<46;++tick) game.update(1.f/30,{});
                 check(!game.attackTargetForTesting(actor),"Entering sight waits for the next Patrol scan");
                 for (int tick=0;tick<15;++tick) game.update(1.f/30,{});
@@ -86,7 +96,7 @@ static void patrolSightChecks(swgb::Assets &assets) {
                     check(game.damageObjectForTesting(foe,10000),"Remove the acquired threat");
                 if (trial==Replacement) {
                     const auto position=game.objectPosition(actor);
-                    const auto replacement=game.spawnObjectForTesting(civ,infantry[civ-1],2,position[0]+2.f,21.5f);
+                    const auto replacement=game.spawnObjectForTesting(civ,infantry[civ-1],2,position[0]+2.f,contactY);
                     game.setAttackModeForTesting(replacement,3);
                     for (int tick=0;tick<12 && game.attackTargetForTesting(actor)!=replacement;++tick)
                         game.update(1.f/30,{});

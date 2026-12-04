@@ -1196,6 +1196,8 @@ private:
         uint8_t attackOrderPriority = 100;
         unsigned pendingTrooperDistanceChecks = 0;
         uint32_t trooperRetreatTarget = 0;
+        uint32_t pendingTrooperMinimumTarget = 0;
+        bool retreatingBelowMinimumRange = false;
         struct AttackerEvent { uint32_t attackerId; bool released; bool artilleryWarning; unsigned earlierDistanceChecks; };
         std::vector<uint32_t> actorAttackers;
         std::vector<AttackerEvent> pendingActorAttackEvents;
@@ -1203,7 +1205,7 @@ private:
         std::vector<uint32_t> pendingTrooperRetreatThreats;
         bool attackCommandActive = false;
         bool attackShotPending = false;
-        enum class AttackRecovery : uint8_t { None, Starting, StartingNewSprite, Firing, Reloading, RejectedRestore };
+        enum class AttackRecovery : uint8_t { None, Starting, StartingNewSprite, Firing, Reloading, RejectedRestore, MinimumRangeRetry };
         AttackRecovery attackRecovery=AttackRecovery::None;
         bool attackGroundActive = false;
         float attackGroundX = 0;
@@ -1795,6 +1797,8 @@ private:
     void faceGroundMovement(Object &object,const GenieGroundMotion &motion);
     void queueTrooperDistanceCheck(uint32_t sourceId);
     void drainTrooperDistanceChecks(Object &source,unsigned count);
+    void drainTrooperMinimumRange(Object &source);
+    bool retreatFromTrooperTarget(Object &source,const Object &target,float distance);
     void queueTrooperRetreatThreat(Object &source,uint32_t attacker);
     void drainTrooperRetreatThreats(Object &source);
     void restoreTrooperAttack(Object &source);

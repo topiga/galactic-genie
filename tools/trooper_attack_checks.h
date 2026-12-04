@@ -257,6 +257,55 @@ static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
     std::puts("PASS: computer trooper retreat at release and impact, restoration and replacement across eight civilizations");
 }
 
+static void trooperMinimumRangeChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    struct Trial { int source, target; bool computer; };
+    for (const auto &trial : {Trial{485,448,true}, Trial{489,83,true}, Trial{485,448,false}}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=100;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(1);
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=true;
+            slot.human=i==0 || !trial.computer;
+            slot.civilization=1;
+            slot.diplomacy[i?1:2]=3;
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        if (trial.computer) check(game.loadAiSourceForTesting(2,"distance",
+            "(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 255) (disable-self))",{},&error),
+            error.c_str());
+        const auto mech=game.spawnObjectForTesting(1,trial.source,2,20.5f,20.5f);
+        const auto target=game.spawnObjectForTesting(1,trial.target,1,20.5f,18.5f);
+        game.setAttackModeForTesting(mech,3);
+        game.setAttackModeForTesting(target,3);
+        game.issueAttackForTesting(mech,target);
+        check((game.attackTargetForTesting(mech)==target)!=trial.computer,
+              "A computer order inside minimum range queues retreat without installing a weapon attack");
+        game.update(.075f,{});
+        const auto start=game.objectPosition(mech);
+        check(game.tacticalMovementStateForTesting(mech)==3 && !game.attackTargetForTesting(mech),
+              "A below-minimum target prompts retreat for either owner even when distance maintenance is suppressed");
+        game.update(.075f,{});
+        check(game.tacticalMovementStateForTesting(mech)==4 && game.objectPosition(mech)==start,
+              "The retreat's next owner visit plans the route without displacement");
+        game.update(.075f,{});
+        check(game.objectPosition(mech)[1]>start[1],"The mech's first retreat step is away from its target");
+        for (int visit=3;visit<15;++visit) game.update(.075f,{});
+        check(game.objectPosition(mech)==std::array<float,2>{20.5f,21.5f} &&
+              !game.projectilesLaunchedForTesting(),
+              "The retreat ends at the original tile center without firing during movement");
+        check((game.attackTargetForTesting(mech)==target)!=trial.computer,
+              "Only the human's previously installed attack survives the minimum-range retreat");
+    }
+    std::puts("PASS: minimum-range attack retreat and attack restoration for either owner");
+}
+
 static void trooperRetreatRetargetChecks(swgb::Assets &assets) {
     using namespace swgb;
     for (int civilization=1;civilization<=8;++civilization) for (float flankDistance:{1.5f,2.5f}) {
