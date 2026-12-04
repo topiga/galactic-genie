@@ -1324,9 +1324,18 @@ private:
         uint8_t resourcePreparationState = 0;
         double gatherOrderIssuedAt = -1;
         static constexpr uint8_t gatherOrderReleasePending=19;
-        enum LostGatherPhase : uint8_t { LostTargetPending=24, LostTargetMove, LostTargetArrived, LostTargetSearch };
+        enum LostGatherPhase : uint8_t {
+            LostTargetPending=24, LostTargetMove, LostTargetArrived, LostTargetSearch,
+            InterruptedHuntPending=30, InterruptedHuntMove, InterruptedHuntWait
+        };
+        bool movingToLostGatherPoint() const {
+            return resourcePreparationState==LostTargetMove || resourcePreparationState==InterruptedHuntMove;
+        }
+        bool interruptedHunt() const {
+            return resourcePreparationState>=InterruptedHuntPending && resourcePreparationState<=InterruptedHuntWait;
+        }
         bool followingLostGatherTarget() const {
-            return resourcePreparationState>=LostTargetPending && resourcePreparationState<=LostTargetSearch;
+            return (resourcePreparationState>=LostTargetPending && resourcePreparationState<=LostTargetSearch) || interruptedHunt();
         }
         bool hasEconomicGatherTask() const {
             return gatherTargetId || dropOffTargetId || resourcePreparationState==gatherOrderReleasePending || followingLostGatherTarget();
@@ -2106,6 +2115,7 @@ private:
     using FoundationCompletions = std::vector<FoundationCompletion>;
     bool firstWorkOverlapsOtherUnit(const Object &building,const Object &builder) const;
     void finishFoundationAppearance(Object &building);
+    void searchInterruptedHunt(Object &worker);
     void finishComputerBuilderTask(Object &worker);
     FoundationCompletions updateConstruction(float dt,int player);
     struct ContextCommand {

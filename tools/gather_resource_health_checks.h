@@ -329,7 +329,74 @@ static void neutralLivestockHitChecks(swgb::Assets &assets) {
     }
 }
 
+static void shelteredLivestockHuntChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (int civilization : {1,4,8}) for (int variant : {0,1,2,3}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=6;
+        scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=civilization;
+        const auto place=[&](uint32_t id,int master,float x,float y) {
+            ScenarioUnit unit;
+            unit.spawnId=id; unit.unitId=master; unit.player=1; unit.state=2;
+            unit.x=x; unit.y=y;
+            scene.units.push_back(unit);
+        };
+        place(1,83,20.28f,20.5f);
+        place(2,833,20.5f,20.5f);
+        place(3,319,22.5f,20.5f);
+        if (variant!=2) place(4,833,20.5f,19.f);
+        place(5,109,17.f,22.5f);
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        check(game.issueGatherForTesting(1,2),"The worker starts slaughtering its livestock");
+        for (int tick=1;tick<=5;++tick) game.update(.075f,{});
+        const float health=game.objectHitPoints(2);
+        const int attacking=game.objectGraphicForTesting(1);
+        check(game.garrisonForTesting(2,3),"Send the animal to its Nursery during the hunter's blow");
+        for (int tick=6;tick<=68;++tick) {
+            if (tick==16 && variant==1)
+                check(game.ejectGarrisonedUnitForTesting(3,2),"Release the livestock while the hunter approaches");
+            game.update(.075f,{});
+            if (tick==8) {
+                check(game.objectTaskReferencesForTesting(2)==1 && game.aiGatherTargetForTesting(1)==2,
+                      "The interrupted weapon child releases the animal and the hunt parent keeps it");
+                check(game.objectGraphicForTesting(1)!=attacking,"The hunter changes from striking to walking");
+            }
+        }
+        const auto position=game.objectPosition(1);
+        check(std::abs(position[0]-21.7f)<.001f && std::abs(position[1]-18.7f)<.001f,
+              "The hunter reaches the exterior corner of the Nursery's recorded footprint");
+        check(game.aiGatherTargetForTesting(1)==2 && game.objectHitPoints(2)==health,
+              "The parent keeps the unhurt animal until its approach and retries finish");
+        if (variant==3) {
+            check(game.issueGatherForTesting(1,4) && game.objectTaskReferencesForTesting(2)==0,
+                  "A fresh hunt order releases the previous animal during the retries");
+        } else if (variant==2) {
+            for (int tick=69;tick<=100;++tick) game.update(.075f,{});
+            const auto animal=game.spawnObjectForTesting(civilization,833,1,20.5f,19.f);
+            for (int tick=101;tick<=195;++tick) game.update(.075f,{});
+            check(game.aiGatherTargetForTesting(1)==2,"An empty search waits ten seconds before repeating");
+            for (int tick=196;tick<=215;++tick) game.update(.075f,{});
+            check(game.aiGatherTargetForTesting(1)==animal,"The next search finds newly visible livestock");
+        } else {
+            for (int tick=69;tick<=81;++tick) game.update(.075f,{});
+            const auto target=game.aiGatherTargetForTesting(1);
+            check(target==(variant==1 ? 2u : 4u),
+                  "The hunter chooses available livestock after finishing the Nursery approach");
+            check(game.objectTaskReferencesForTesting(target)>=1,"The new hunt owns its selected animal");
+        }
+        for (int tick=0;tick<200 && game.objectCarriedAmount(1)==0;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(1)>0.f,"The worker resumes slaughter and collection");
+    }
+}
+
 static void gatherLivestockWaitChecks(swgb::Assets &assets) {
+    shelteredLivestockHuntChecks(assets);
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;
     scenario.map.tiles.resize(32*32);
