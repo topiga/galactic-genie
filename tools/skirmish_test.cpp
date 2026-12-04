@@ -275,8 +275,8 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     for (uint32_t worker=7;worker<=10;++worker) {
         uint32_t node=0; float nearest=1e9f;
         const auto position=game.objectPosition(worker);
-        for (uint32_t id=1;id<256;++id) {
-            if (!game.objectActive(id) || game.objectPlayer(id)!=0) continue;
+        for (uint32_t id : game.activeObjectIdsForTesting()) {
+            if (game.objectPlayer(id)!=0) continue;
             const int unitId=game.objectUnitId(id);
             const auto &unit=assets.dat().civs[0].units[unitId];
             if (unit.name.find(worker<9 ? "OBJ-VEGETABLE" : "OBJ-TIMBERA") != 0) continue;
@@ -351,9 +351,9 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                 swgb::InputState back;back.menuBack=true;pulse(back);
             }
             std::vector<swgb::MovingObjectInfo> mobile;
-            // This bounded fixture creates fewer than 2048 objects, including expired ones.
-            for(uint32_t id=1;id<2048;++id) {
-                if(!game.objectActive(id) || game.objectPlayer(id)<1) continue;
+            const auto activeIds=game.activeObjectIdsForTesting();
+            for(uint32_t id : activeIds) {
+                if(game.objectPlayer(id)<1) continue;
                 const int unitId=game.objectUnitId(id);
                 if(assets.dat().civs[1].units[unitId].speed<=0) continue;
                 const auto p=game.objectPosition(id);
@@ -386,8 +386,8 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                 }
                 if(conquest && game.objectHitPoints(game.commandCenterId(2))<=0) {
                     target=0;nearest=1e9f;
-                    for(uint32_t id=1;id<2048;++id) {
-                        if(!game.objectActive(id) || game.objectHitPoints(id)<=0 || game.objectPlayer(id)!=2 || !game.objectVisibleForTesting(id) ||
+                    for(uint32_t id : activeIds) {
+                        if(game.objectHitPoints(id)<=0 || game.objectPlayer(id)!=2 || !game.objectVisibleForTesting(id) ||
                            !game.canAttackTargetForTesting(unit.spawnId,id)) continue;
                         const auto p=game.objectPosition(id);
                         const float distance=(unit.x-p[0])*(unit.x-p[0])+(unit.y-p[1])*(unit.y-p[1]);
@@ -420,8 +420,8 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     check(gathered && recruited,"Player gathers and recruits through normal costs and queues");
     check(houseFinished,"Player house finishes");
     check(game.technologyResearched(1,2) && attackLaunched,"Paid Tech Level 3 and a trained Pummel lead the assault");
-    if(game.matchResult()!=1) for(uint32_t id=1;id<2048;++id) {
-        if(!game.objectActive(id) || game.objectPlayer(id)<1 || game.objectHitPoints(id)<=0) continue;
+    if(game.matchResult()!=1) for(uint32_t id : game.activeObjectIdsForTesting()) {
+        if(game.objectPlayer(id)<1 || game.objectHitPoints(id)<=0) continue;
         const auto p=game.objectPosition(id);
         std::printf("SURVIVOR id=%u player=%d unit=%d hp=%.0f pos=%.1f,%.1f visible=%d attack=%u\n",
             id,game.objectPlayer(id),game.objectUnitId(id),game.objectHitPoints(id),p[0],p[1],

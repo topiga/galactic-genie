@@ -37,6 +37,7 @@
 #include "../core/genie_orientation.h"
 #include "../core/genie_ground_motion.h"
 
+#include <algorithm>
 #include <array>
 #include <bitset>
 #include <cmath>
@@ -422,6 +423,13 @@ public:
         return unitAvailable(player,unitId);
     }
     size_t activeObjectCount() const;
+    std::vector<uint32_t> activeObjectIdsForTesting() const {
+        std::vector<uint32_t> ids;
+        for (const Object &object : objects_)
+            if (object.active) ids.push_back(object.spawnId);
+        std::sort(ids.begin(), ids.end());
+        return ids;
+    }
     size_t underConstructionObjectCount() const;
     size_t selectedObjectCount() const;
     size_t selectedMovingObjectCount() const;
