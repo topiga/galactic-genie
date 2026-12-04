@@ -250,6 +250,58 @@ def skirmish_results(research, out):
     return {}, ''
 
 
+def seed2_chart(research, out):
+    folder = research/'windows-reference/full-seed2-474-a-2026-12-01'
+    finish = 3_910_134
+    runs = []
+    for path in folder.glob('comparison-*.txt'):
+        name = re.fullmatch(r'comparison-([0-9a-f]{7,40})(?:-repeat-\d+)?', path.stem)
+        if not name:
+            continue
+        report = path.read_text(errors='replace')
+        header = re.search(r'^Original steps 52068 native steps \d+ compared (\d+) native end \d+$', report, re.M)
+        rng = re.search(r'^Paired RNG exact (\d+) first miss (\d+|None) work exact ', report, re.M)
+        if not header or not rng or 'FINISH original [(3910134, 2, 1)]' not in report:
+            continue
+        complete = rng[2] == 'None'
+        if complete and (int(header[1]) != 52068 or int(rng[1]) != 52068):
+            continue
+        ms = finish if complete else int(rng[2])
+        if 0 < ms <= finish:
+            runs.append((path.stat().st_mtime, name[1], ms, complete, path))
+    if not runs:
+        return ''
+    runs.sort()
+    def elapsed(ms):
+        minutes, rest = divmod(ms, 60000)
+        hours, minute = divmod(minutes, 60)
+        prefix = f'{hours}:{minute:02}' if hours else str(minute)
+        return f'{prefix}:{rest//1000:02}.{rest%1000:03}'
+
+    last_time, revision, latest, complete, path = runs[-1]
+    result = ('Both random-number states matched through the Windows finish' if complete else
+              f'The first recorded difference was at <b>{elapsed(latest)}</b>')
+    top = ((max(row[2] for row in runs) + 119999)//120000)*120000
+    points = []
+    dots = []
+    records = []
+    for i, (stamp, rev, ms, matched, report) in enumerate(runs):
+        x, y = 2+596*i/max(1,len(runs)-1), 102-100*ms/top
+        points.append(f'{x:.2f},{y:.2f}')
+        label = f'{rev} · {elapsed(ms)} · ' + ('matched through finish' if matched else 'first difference')
+        records.append(f'<li><span>{date_label(stamp)} · <a href="{relative_link(report,out)}">{rev}</a></span> <b>{elapsed(ms)}</b></li>')
+        dots.append(f'<a href="{relative_link(report,out)}"><title>{label}</title><circle cx="{x:.2f}" cy="{y:.2f}" r="2.6"/></a>')
+    return f'''<h2>Seed 2 replay agreement</h2><p>{result} on <a href="{relative_link(path,out)}">{revision}</a>.
+That reaches {100*latest/finish:.1f}% of the Windows match clock ({elapsed(finish)}).</p>
+<figure class="trend"><figcaption>Time of first RNG difference across {len(runs)} recorded {"comparison" if len(runs)==1 else "comparisons"}, in run order</figcaption>
+<div class="trend-row"><div class="axis"><span>{top//60000}:00</span><span>{top//120000}:00</span><span>0:00</span></div>
+<svg viewBox="0 0 600 104" preserveAspectRatio="none" role="img" aria-label="Game time until the first observed difference in world or CRT random state">
+<path class="grid" d="M0 2H600 M0 52H600 M0 102H600"/><path class="step" d="M{' L'.join(points)}"/>{''.join(dots)}</svg></div>
+<div class="dates"><small>{date_label(runs[0][0])}</small><small>{date_label(last_time)}</small></div></figure>
+<p>The comparison uses the same scenario, session seed 474 and recorded Windows AI work budgets. Matching RNG checks can coexist with differences in unit positions or orders.</p>
+<details id="replay-revisions"><summary>Recorded revisions</summary><ul class="match-list">{''.join(reversed(records))}</ul></details>'''
+
+
 def history_chart(history):
     if len(history) < 2:
         return ''
@@ -340,7 +392,7 @@ def refresh(research):
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
                             ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
-                            EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html,
+                            EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html, REPLAY=seed2_chart(research,out),
                             CHARACTER=('<a href="../Character%20comparisons/index.html">Character comparisons ↗</a>'
                                        if (research/'Character comparisons/index.html').is_file() else ''))
         for key,value in replacements.items():

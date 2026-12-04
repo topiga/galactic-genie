@@ -64,6 +64,26 @@ class ProgressTest(unittest.TestCase):
             refresh(root)
             self.assertNotIn('Native skirmish results', page.read_text())
 
+    def test_rng_chart_uses_comparable_measured_runs(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root/'windows-reference/full-seed2-474-a-2026-12-01'
+            folder.mkdir(parents=True)
+            report = ('Original steps 52068 native steps 52068 compared 52068 native end 3910134\n'
+                      'Paired RNG exact 6032 first miss 453136 work exact 49999 first miss 1088829\n'
+                      'FINISH original [(3910134, 2, 1)] native []\n')
+            (folder/'comparison-123abcd.txt').write_text(report)
+            (folder/'comparison-234abcd.txt').write_text(report.replace('6032 first miss 453136','6000 first miss None'))
+            (folder/'comparison-345abcd.txt').write_text(report.replace('3910134, 2, 1','30000, 2, 1'))
+            html = refresh(root).read_text()
+            self.assertIn('7:33.136', html)
+            self.assertIn('11.6% of the Windows match clock', html)
+            self.assertIn('1 recorded comparison', html)
+            (folder/'comparison-456abcd.txt').write_text(report.replace('6032 first miss 453136','52068 first miss None'))
+            html = refresh(root).read_text()
+            self.assertIn('matched through the Windows finish', html)
+            self.assertIn('100.0% of the Windows match clock', html)
+
     def test_partial_run_keeps_earlier_evidence_for_unreached_checks(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
