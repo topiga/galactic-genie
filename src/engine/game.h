@@ -58,6 +58,7 @@
 namespace swgb {
 struct AiPlayerFactPlayer;
 struct LocalPocketSearch;
+enum class LocalApproachStart;
 
 class RmsScript;
 
@@ -1733,7 +1734,8 @@ private:
     LocalPocketSearch localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> goal,const Object *target,float range,
         const std::vector<uint32_t> &contacts,const Object *excluded,
-        std::vector<Object::SteeringWaypoint> *steering=nullptr,bool blockedWaypoint=false) const;
+        std::vector<Object::SteeringWaypoint> *steering=nullptr,bool blockedWaypoint=false,
+        std::optional<LocalApproachStart> terrainFaces={}) const;
     std::vector<std::array<float,2>> localObjectContactPath(const Object &mover,
         std::array<float,2> from, std::array<float,2> goal, const Object &target, float range,
         const std::vector<uint32_t> &contacts={},

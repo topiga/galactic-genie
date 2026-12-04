@@ -18251,7 +18251,8 @@ std::vector<std::array<float,2>> Game::localObjectContactPath(const Object &move
 LocalPocketSearch Game::localContactPath(const Object &mover,
         std::array<float,2> from,std::array<float,2> destination,const Object *target,float range,
         const std::vector<uint32_t> &contacts,const Object *excluded,
-        std::vector<Object::SteeringWaypoint> *steering,bool blockedWaypoint) const {
+        std::vector<Object::SteeringWaypoint> *steering,bool blockedWaypoint,
+        std::optional<LocalApproachStart> terrainFaces) const {
     // A predicted contact can start from the physical step before the object publishes its map position.
     const auto start=originalObjectPosition(mover,from);
     const LocalPathPoint goal{mapSize_-destination[1],destination[0]};
@@ -18273,7 +18274,7 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         const auto [left,top,right,bottom]=tiles;
         const bool first=tiles==initial;
         std::vector<LocalPathRect> tileBlocks,expanded;
-        const auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
+        auto objects=localObstacleBounds(mover,tiles,true,0.f,excluded,&tileBlocks,contacts,&expanded);
         if (blockedWaypoint && first && std::none_of(objects.begin(),objects.end(),
             [&](const auto &box){return localRectContains(box,goal);})) return {};
         // Only the initial row scan (4a9330) includes structure-only map flags.
@@ -18304,12 +18305,22 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
                 return {{projectPathWaypoint(*side,steering),destination}};
             }
         }
+        // 4abe40 receives impassable terrain cells as faces on these point searches.
+        if (terrainFaces) {
+            for (size_t i=firstTerrain;i<tileBlocks.size();++i) {
+                const auto &tile=tileBlocks[i];
+                if (std::find(objects.begin(),objects.end(),tile)!=objects.end()) continue;
+                objects.push_back(tile);
+                expanded.push_back({tile[0]-radius,tile[1]-radius,tile[2]+radius,tile[3]+radius});
+            }
+            tileBlocks.resize(firstTerrain);
+        }
         LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
         // A widened search also stops at the loaded edge when 4a9880 cannot enlarge it again.
         const bool bounded=mayExpand || blockedWaypoint || (target && localRectContains(targetBounds,goal));
         const bool returningToStump=mover.resourcePreparationState==kGatherReturnApproach && target && target->felled;
         auto result=localObjectApproachPath(start,goal,window.bounds,radius,objects,targetBounds,range,
-                                            tileBlocks,LocalApproachStart::Any,std::move(expanded),
+                                            tileBlocks,terrainFaces.value_or(LocalApproachStart::Any),std::move(expanded),
                                             bounded ? &window : nullptr,blockedWaypoint,returningToStump);
         if (window.clipped && first && mayExpand) {
             initialFootprints.assign(tileBlocks.begin(),tileBlocks.begin()+firstTerrain);
