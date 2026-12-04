@@ -84,15 +84,17 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
     check(found,"Actual PER build creates a prefab foundation through the shared placement provider");
     reset();
     const auto &farmMaster=assets.dat().civs[1].units[50];
-    check(game.chooseAiPrefabPositionForTesting(1,farmMaster,x,y,&error)==1,error.c_str());
-    check(game.placementValidForTesting(1,50,x,y),"Original farm scoring chooses a valid native foundation");
-    for(int type=0;type<4;++type)game.setResourceForTesting(1,type,1000);
-    check(game.loadAiSourceForTesting(1,"farm-production-build",
+    check(game.chooseAiPrefabPositionForTesting(2,farmMaster,x,y,&error)==1,error.c_str());
+    check(game.placementValidForTesting(2,50,x,y),"Original farm scoring chooses a valid native foundation");
+    for(int type=0;type<4;++type)game.setResourceForTesting(2,type,1000);
+    check(game.loadAiSourceForTesting(2,"farm-production-build",
           "(defrule (true) => (build BLDG-FARM) (disable-self))",{},&error),error.c_str());
-    check(game.loadAiSourceForTesting(2,"farm-passive-opponent","",{},&error),error.c_str());
+    // Give the human worker a peaceful approach to the computer-built site.
+    game.setDiplomacyForTesting(1,2,0);
+    game.setDiplomacyForTesting(2,1,0);
     game.update(0,{});game.update(0,{});
     uint32_t farm=0;
-    for(uint32_t id:game.underConstructionObjectIds())if(game.objectUnitId(id)==50)farm=id;
+    for(uint32_t id:game.underConstructionObjectIds())if(game.objectUnitId(id)==50 && game.objectPlayer(id)==2)farm=id;
     check(farm!=0,"Actual PER farm construction uses the shared original scoring provider");
     bool completed=false;
     for(int tick=0;tick<1800 && !completed;++tick) {
@@ -102,11 +104,14 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
     }
     const auto remainingFood=[&] { return game.objectResourceAmount(farm)+game.foodReserveForTesting(farm); };
     check(completed && remainingFood()>0,"A builder reaches and completes the scored farm site");
-    const auto cc=game.objectPosition(game.commandCenterId(1));
+    // Keep the site and its actual obstructions while the human controls the harvest.
+    check(game.transferObjectForTesting(farm,1),"Assign the completed farm to the human player");
+    const auto cc=game.objectPosition(game.commandCenterId(2));
     const auto farmer=game.spawnObjectForTesting(1,83,1,cc[0]+3,cc[1]);
     check(farmer && game.issueGatherForTesting(farmer,farm),"Worker receives gather task for the newly placed farm");
     const float remaining=remainingFood();
-    for(int tick=0;tick<900 && remainingFood()>=remaining;++tick)game.update(.1f,{});
-    check(remainingFood()<remaining,"The completed original-scored farm supports a real gather path");
+    for(int tick=0;tick<900 && game.workerCargoForTesting(farmer)<=0.f;++tick)game.update(.1f,{});
+    check(game.aiGatherTargetForTesting(farmer)==farm && game.workerCargoForTesting(farmer)>0.f &&
+          remainingFood()<remaining,"The ordered worker reaches and gathers from the completed original-scored farm");
     std::puts("PASS: original prefab/farm scoring, placement RNG, PER construction and farm gathering");
 }
