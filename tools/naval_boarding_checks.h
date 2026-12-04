@@ -213,5 +213,42 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         check(game.garrisonForTesting(2,1) && game.garrisonContainerForTesting(2)==1,
               "A naval passenger in range boards during the order before either owner visit");
     }
+    // The queued coastal pickup crosses two water corners before reaching the ship.
+    swgb::Scenario shore;
+    shore.map.width=shore.map.height=120;
+    shore.map.tiles.resize(120*120);
+    for (auto &tile:shore.map.tiles) tile.terrain=6;
+    constexpr const char *rows[]={".+++~~++.TTT",".+~~~~~++TTT","++~~~~~~+.TT","~~~~~~~++TTT",
+        "~~~~~~++..TT","~~~~~~+.TTTT","~~~~+++...TT","~~~~+.....TT","+++++....TTT",".........TTT","...........T"};
+    for (int y=0;y<11;++y) for (int x=0;x<12;++x) {
+        const char cell=rows[y][x];
+        shore.map.tiles[(104+y)*120+90+x].terrain=cell=='~' ? 1 : cell=='+' ? 2 : cell=='T' ? 21 : 6;
+    }
+    shore.nextUnitId=100;
+    shore.playerSlotCount=shore.enabledPlayerCount=1;
+    shore.players[0].active=shore.players[0].human=true;
+    for (int civ=1;civ<=8;++civ) {
+        shore.players[0].civilization=shore.civilizations[0]=civ;
+        std::string err;
+        check(game.initScenario(shore,&err),err.c_str());
+        const auto ship=game.spawnObjectForTesting(civ,ships[civ-1],1,107.5f,26.5f);
+        const auto worker=game.spawnObjectForTesting(civ,83,1,114.5f,26.5f);
+        check(game.issuePointMoveForTesting(ship,107,22) && game.garrisonForTesting(worker,ship),
+              "Queue boarding before the transport begins moving");
+        const auto near=[&](uint32_t id,float x,float y) {
+            const auto p=game.objectPosition(id);
+            return std::abs((120.f-p[1])-x)<.0001f && std::abs(p[0]-y)<.0001f;
+        };
+        for (int visit=1;visit<=143;++visit) {
+            game.update(.075f,{});
+            if (visit==84) check(near(worker,96.5f,110.5f),"Keep the regional turn that clears the first water tile");
+            if (visit==109) check(near(worker,97.21716f,109.18284f),"Approach the ship along the exposed shore face");
+            if (visit==132) check(near(worker,97.21716f,107.78284f),"Refine the final region against the stationary ship");
+            if (visit==142) check(near(worker,97.3f,107.2f) && near(ship,98,107) && game.garrisonContainerForTesting(worker)<0,
+                "The berth child finishes against the hull while the ship holds position");
+        }
+        check(game.garrisonContainerForTesting(worker)==int(ship) && near(ship,98,107),
+              "The parent boards the worker on the following visit");
+    }
     std::puts("PASS: original naval, air and mech boarding, occupied beaches, capacity and contact distances");
 }

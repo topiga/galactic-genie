@@ -17835,7 +17835,10 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
             const int minY = std::max(0, (int)std::floor(std::min(prevY, y) - radius));
             const int maxY = std::min(mapSize_ - 1, (int)std::floor(std::max(prevY, y) + radius));
             for (int cellY = minY; cellY <= maxY; cellY++)
-                for (int cellX = minX; cellX <= maxX; cellX++)
+                for (int cellX = minX; cellX <= maxX; cellX++) {
+                    if (bounds==SegmentBounds::Coarse && !terrainPassable(object,cellX+.5f,cellY+.5f) &&
+                        sweptFootprint(ax,ay,bx,by,cellX+.5f,cellY+.5f,.5f+object.unit->collisionSize[0],
+                                       .5f+object.unit->collisionSize[1],true)) return false;
                     for (uint32_t index :
                          staticObstructionCells_[(size_t)cellY * mapSize_ + cellX]) {
                         const Object &other = objects_[(size_t)index];
@@ -17846,6 +17849,7 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
                             return false;
                         }
                     }
+                }
         }
         prevX = x;
         prevY = y;
@@ -22273,6 +22277,19 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         using Phase=GenieMovementAction::Phase;
         auto &move=o.navalPickupApproach==Object::NavalPickupApproach::Moving ? o.navalPickupMove : o.pointMovement;
         auto &phase=move.phase;
+        const bool navalApproach=o.navalPickupApproach==Object::NavalPickupApproach::Moving;
+        // Each regional point gets a fresh local search at the passenger’s current visit.
+        const auto nextBerthRegion=[&] {
+            auto &regions=o.retainedRegionGoals;
+            if (regions.empty()) return;
+            const auto goal=regions.front();
+            regions.erase(regions.begin());
+            o.pathSteering.clear();
+            o.path=localContactPath(o,{o.x,o.y},goal,nullptr,0.f,{},nullptr,&o.pathSteering,
+                                    false,LocalApproachStart::Any).path;
+            if (o.path.empty()) o.path.push_back(goal);
+            o.pathIndex=0;
+        };
         // An independent unit switches to its moving sprite before asking for a path slot.
         if (phase==Phase::Plan) {
             const float dx=move.destinationX-o.x,dy=move.destinationY-o.y;
@@ -22297,6 +22314,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
             if (!admitMovementPath(o.player,move.pathWaitVisits)) return false;
+            if (navalApproach && std::hypot(move.destinationX-o.x,move.destinationY-o.y)>5.f) {
+                const LocalPathPoint goal{move.destinationX,move.destinationY};
+                const auto tiles=coarseTargetRoute(coarsePathGrid(o),int(mapSize_-o.y),int(o.x),
+                    mapSize_-goal[1],goal[0],o.unit->collisionSize[0],false);
+                if (tiles.size()>1) {
+                    auto &regions=o.retainedRegionGoals;
+                    regions={{o.x,o.y}};
+                    for (const auto tile:tiles) regions.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
+                    regions.back()=goal;
+                    pruneCoarsePath(o,regions);
+                    regions.erase(regions.begin());
+                    nextBerthRegion();
+                }
+            }
             auto &motion=o.fellingMotion;
             const bool hadMotion=motion.has_value();
             if (!motion) motion.emplace();
@@ -22824,6 +22855,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 staticOk=segmentClear(o,o.x,o.y,nextX,nextY,nullptr,nullptr,SegmentBounds::Local);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
+            if (navalApproach && blocker && blocker->spawnId==o.garrisonTargetId) {
+                const auto &a=o.unit->collisionSize,&b=blocker->unit->collisionSize;
+                // The corrected final step ends on the hull even when its velocity would carry it past.
+                const bool finalStep=o.pathIndex+1==o.path.size() && o.retainedRegionGoals.empty() && dist<=step;
+                const auto to=finalStep ? originalMotionWaypoints(o).first : originalObjectPosition(o,{nextX,nextY});
+                const auto hit=footprintEntry(originalObjectPosition(o),to,originalObjectPosition(*blocker),
+                                              {a[1]+b[1],a[0]+b[0]});
+                if (!hit || *hit>=1.f) blocker=unitBlockerAt(o,nextX,nextY,blocker);
+            }
             // The retained herd leg integrates the step admitted by its preceding prediction.
             if ((predictRegionContact || (explorePoint && !o.retainedRegionGoals.empty())) && o.regionStepAdmitted && (regionalFeller || ((!snapExplorePoint && dist>step) || admittedHerdSnap))) blocker=nullptr;
             // The predictor admitted this turn before the peer moved. Commit the
@@ -23392,6 +23432,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         }
                     }
                     o.pathIndex++;
+                    if (navalApproach && o.pathIndex>=o.path.size()) nextBerthRegion();
                     o.explorationWaypointSnap=false;
                     if (herdContact && snapExplorePoint && predictNextRegionStep(step,false)) return false;
                     if (exploreLeg) {
