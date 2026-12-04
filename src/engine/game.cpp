@@ -4729,6 +4729,29 @@ bool Game::beginLivestockApproach(Object &worker,const Object &animal,float rang
     return true;
 }
 
+bool Game::hasOtherStaticContact(const Object &mover, const LocalPathPoint &from,
+                                 const LocalPathPoint &to, const Object &target) const {
+    const auto &size=mover.unit->collisionSize;
+    const LocalPathPoint half{size[0],size[1]};
+    const int minX=std::max(0,int(std::floor(std::min(from[1],to[1])-half[0])));
+    const int maxX=std::min(mapSize_-1,int(std::floor(std::max(from[1],to[1])+half[0])));
+    const int minY=std::max(0,int(std::floor(mapSize_-std::max(from[0],to[0])-half[1])));
+    const int maxY=std::min(mapSize_-1,int(std::floor(mapSize_-std::min(from[0],to[0])+half[1])));
+    for (int y=minY;y<=maxY;++y)
+        for (int x=minX;x<=maxX;++x)
+            for (uint32_t index : staticObstructionCells_[size_t(y)*mapSize_+x]) {
+                const auto &other=objects_[index];
+                if (&other==&target || other.hidden ||
+                    (!other.active && !other.retainsStaticObstruction()) ||
+                    (other.gate && !gateBlocks(other,mover))) continue;
+                const auto &extent=other.unit->collisionSize;
+                if (extent[0]<=0.f || extent[1]<=0.f || extent[2]<=0.f) continue;
+                const auto bounds=originalSweepBounds(mapSize_-other.y,other.x,{extent[0],extent[1]},half);
+                if (!localRectSegmentClear(from,to,bounds,0.f,false)) return true;
+            }
+    return false;
+}
+
 bool Game::hasOtherMobileContact(const Object &mover,float x,float y,const Object *target) const {
     const auto &a=mover.unit->collisionSize;
     for (auto index:mobileObjectIndices_) {
@@ -22876,17 +22899,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     groundStep && markExplorePoint &&
                     localRectSegmentClear(groundStep->position,groundStep->predictTowardDestination(step),
                                           targetBounds,0.f,false);
+                const bool usesOriginalSweep=finalGatherLeg && groundStep &&
+                    nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0];
+                const LocalPathPoint sweepStart=usesOriginalSweep ? groundStep->position
+                    : LocalPathPoint{mapSize_-prediction[1],prediction[0]};
+                const LocalPathPoint sweepEnd=usesOriginalSweep ? groundStep->predictTowardDestination(step)
+                    : LocalPathPoint{mapSize_-predictedEnd[1],predictedEnd[0]};
                 const auto hitsGatherTarget=[&] {
                     const LocalPathPoint half{o.unit->collisionSize[0]+gatherGoal->unit->collisionSize[0],
                                               o.unit->collisionSize[1]+gatherGoal->unit->collisionSize[1]};
-                    if (finalGatherLeg && groundStep && nextX==groundStep->position[1] && nextY==mapSize_-groundStep->position[0])
-                        return footprintEntry(groundStep->position,groundStep->predictTowardDestination(step),
+                    if (usesOriginalSweep)
+                        return footprintEntry(sweepStart,sweepEnd,
                                               {mapSize_-gatherGoal->y,gatherGoal->x},{half[1],half[0]});
                     return footprintEntry(prediction,predictedEnd,{gatherGoal->x,gatherGoal->y},half);
                 };
                 const bool nextHitsTarget=!incomingCornerClear && gatherGoal && o.pathGoalClearance==0.f && (dist>step || correctedGatherCorner) &&
                     hitsGatherTarget() &&
-                    !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal);
+                    !hasOtherMobileContact(o,predictedEnd[0],predictedEnd[1],gatherGoal) &&
+                    // 4a5b87 completes the terminal step only for a sweep hitting one object.
+                    (!finalGatherLeg || !hasOtherStaticContact(o,sweepStart,sweepEnd,*gatherGoal));
                 const bool depotDelivery=o.resourcePreparationState==kGatherDeliveryApproach;
                 if (nextHitsTarget && (depotDelivery || (gatherGoal->felled && gatherGoal->unit->cls==31)) &&
                     o.pathIndex+1<o.path.size() && !markExplorePoint && !snapExplorePoint) {

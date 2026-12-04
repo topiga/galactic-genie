@@ -174,6 +174,38 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
         }
         check(gathered,"The final approach reaches the stump and resumes carbon gathering");
     }
+    for (const bool adjacentTree : {false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=120;
+        scene.map.tiles.resize(120*120);
+        scene.nextUnitId=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        scene.civilizations.fill(1);
+        swgb::Game field(assets);
+        check(field.initScenario(scene,&error),error.c_str());
+        const auto stump=field.spawnObjectForTesting(0,217,0,99.5f,120.f-85.5f);
+        const auto cutter=field.spawnObjectForTesting(1,293,1,98.8f,120.f-85.5f);
+        check(field.issueGatherForTesting(cutter,stump),"Fell the tree for the diagonal approach");
+        for (int tick=0;tick<800 && !field.objectFelled(stump);++tick) field.update(.075f,{});
+        check(field.objectFelled(stump) && field.stopUnitForTesting(cutter) && field.moveObjectForTesting(cutter,90.f,40.f),
+              "Clear the stump for the second worker");
+        if (adjacentTree)
+            check(field.spawnObjectForTesting(0,217,0,100.5f,120.f-85.5f)!=0,"Place a tree beside the stump");
+        const auto worker=field.spawnObjectForTesting(1,293,1,99.94339f,120.f-86.53234f);
+        check(field.issueGatherForTesting(worker,stump),"Approach the stump past the tree corner");
+        for (int tick=0;tick<10;++tick) field.update(.075f,{});
+        const float carry=field.objectCarriedAmount(worker);
+        check(adjacentTree ? carry==0.f : carry>0.f,
+              "A sweep touching both registered trees delays stump gathering by one update");
+        field.update(.075f,{});
+        const auto pose=field.objectPosition(worker);
+        const float expectedX=adjacentTree ? 86.14643f : 86.20156f;
+        const float expectedY=adjacentTree ? 99.77762f : 99.80130f;
+        check(field.objectCarriedAmount(worker)>carry &&
+              std::abs(120.f-pose[1]-expectedX)<.0001f && std::abs(pose[0]-expectedY)<.0001f,
+              "The gatherer takes the additional physical step before harvesting beside a tree");
+    }
     auto &raw=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(0).units.at(349);
     struct Restore { swgb::dat::Unit &unit, original; ~Restore(){unit=std::move(original);} } restore{raw,raw};
     for(auto &storage:raw.resourceStorages)
