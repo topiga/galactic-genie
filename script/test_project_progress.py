@@ -41,6 +41,25 @@ class ProgressTest(unittest.TestCase):
             self.assertEqual(row['status'], 'Unverified')
             self.assertEqual(row['detail'], item['detail'])
 
+    def test_complete_match_series_includes_unfinished_games(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root/'windows-reference'/'matches'
+            archive.mkdir(parents=True)
+            log = archive/'original-ai.log'
+            lines = [f'PASS: original RandomGame Arid Conquest seed{i} at 60.123s result0 attacks5' for i in (1, 2, 4)]
+            lines.append('FAIL: original RandomGame Arid Conquest seed3 at 12000.001s result-1 attacks4')
+            log.write_text('\n'.join(lines))
+            page = refresh(root)
+            self.assertNotIn('Native skirmish results', page.read_text())
+            log.with_suffix('.exit').write_text('1\n')
+            refresh(root)
+            self.assertIn('Seed 3 · 200:00</span><b>No winner', page.read_text())
+            self.assertIn('won 3 of 4 seeds', page.read_text())
+            log.write_text('\n'.join(lines[:-1]))
+            refresh(root)
+            self.assertNotIn('Native skirmish results', page.read_text())
+
     def test_completed_and_interrupted_run(self):
         with TemporaryDirectory() as temp:
             path = Path(temp)

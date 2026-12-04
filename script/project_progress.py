@@ -8,6 +8,7 @@ import hashlib
 from html import escape
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import NamedTemporaryFile
@@ -192,6 +193,31 @@ def character_trials(research):
     return totals, html
 
 
+def skirmish_results(research, out):
+    pattern = re.compile(r'^(PASS|FAIL): original RandomGame Arid Conquest seed([1-4]) at (\d+)\.\d+s result(-?\d+) attacks\d+$', re.M)
+    logs = (research/'windows-reference').glob('*/original-ai.log')
+    for path in sorted(logs, key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        if not path.with_suffix('.exit').is_file():
+            continue
+        rows = sorted(pattern.findall(path.read_text(errors='replace')), key=lambda row: row[1])
+        if [row[1] for row in rows] != ['1', '2', '3', '4']:
+            continue
+        wins = sum(status == 'PASS' for status, *_ in rows)
+        items = []
+        for status, seed, seconds, result in rows:
+            minutes, sec = divmod(int(seconds), 60)
+            outcome = 'AI victory' if status == 'PASS' else 'No winner' if result == '-1' else 'Failed check'
+            items.append(f'<li><span>Seed {seed} · {minutes}:{sec:02}</span><b>{outcome}</b></li>')
+        title = 'Packaged AI skirmish victories'
+        link = relative_link(path, out)
+        rev = escape(revision_for(path))
+        return {title: [wins, 4]}, (f'<h2>Native skirmish results</h2><p>The packaged AI plays Arid Conquest '
+            f'against an idle player. It won {wins} of 4 seeds. Times are minutes of simulation. '
+            f'<a href="{link}">Match log</a> · {date_label(path.stat().st_mtime)} {rev}</p>'
+            f'<ul class="trials">{"".join(items)}</ul>')
+    return {}, ''
+
+
 def history_chart(history):
     if len(history) < 2:
         return ''
@@ -234,6 +260,8 @@ def refresh(research):
         # Store real observed changes, including regressions and changes of scope.
         results = {r['id']: [r['status'], r['detail']] for r in rows}
         trials, trial_html = character_trials(research)
+        match_trials, match_html = skirmish_results(research, out)
+        trials.update(match_trials)
         if not history or results != history[-1]['results'] or trials != history[-1].get('trials', {}):
             history.append(dict(time=int(time.time()), counts=values, results=results, trials=trials))
             write_if_changed(history_path, json.dumps(history, ensure_ascii=False))
@@ -267,7 +295,7 @@ def refresh(research):
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
                             ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
-                            EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html,
+                            EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html,
                             CHARACTER=('<a href="../Character%20comparisons/index.html">Character comparisons ↗</a>'
                                        if (research/'Character comparisons/index.html').is_file() else ''))
         for key,value in replacements.items():
