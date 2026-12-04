@@ -21669,23 +21669,28 @@ void Game::updateBuildingProduction(Object &building, float dt) {
                  ? 0.0f
             : building.productionQueue.front().duration;
     const uint32_t buildingId = building.spawnId;
-    Object *created = addObject(unit,building.player,exitX,exitY,-kPi * 0.5f,nextSpawnId_++);
+    float facing=-kPi*.5f, animationTime=0.f, idleDelay=0.f;
+    uint16_t initialFrame=0;
+    // 56e406 constructs the standing sprite before the actor controller.
+    const auto *createdUnit=effectiveUnitForPlayer(building.player,unit);
+    const int standing=createdUnit->standingGraphic[0];
+    if (const auto *graphic=assets_.dat().graphic(standing)) {
+        const int angles=graphic->angleCount;
+        genieScenarioBaseFacetRandom(legacyRandomState_,graphic->sequenceType,angles);
+        resetGraphicPhase(standing,animationTime,idleDelay,initialFrame);
+        if (createdUnit->type>=dat::UT_DeadFish && (graphic->sequenceType&2) && angles>1) {
+            const unsigned heading=genieRandomDraw(legacyRandomState_)*unsigned(angles)/32767u;
+            facing=facingForGraphicFacet((heading+angles-1)%angles,angles);
+        }
+    }
+    Object *created=addObject(createdUnit,building.player,exitX,exitY,facing,nextSpawnId_++,initialFrame);
     if (!created) return;
     created->wander = false;
     created->state = State::Idle;
-    if (isWorker(*created)) {
-        const int standing = created->unit->standingGraphic[0];
-        if (const auto *graphic=assets_.dat().graphic(standing)) {
-            const int angles=graphic->angleCount;
-            genieScenarioBaseFacetRandom(legacyRandomState_,graphic->sequenceType,angles);
-            resetObjectGraphicAnimation(*created,standing);
-            if ((graphic->sequenceType&2) && angles>1) {
-                const unsigned heading=genieRandomDraw(legacyRandomState_)*unsigned(angles)/32767u;
-                created->facing=facingForGraphicFacet((heading+angles-1)%angles,angles);
-            }
-        }
+    created->animTime=animationTime;
+    created->initialIdleDelay=idleDelay;
+    if (isWorker(*created))
         created->idleAcquisition.initializeBase(legacyRandomState_);
-    }
     classifyObject(objects_.size() - 1);
     rebuildMobileOccupancy();
     if (Object *producer = findObject(buildingId)) sendToGatherPoint(*producer,*created);

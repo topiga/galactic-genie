@@ -52,6 +52,29 @@ static void localSimulationChecks(swgb::Assets &assets) {
         trainedB|=trained==293;
     }
     check(trainedA && trainedB,"Standard worker orders produce both original worker variants");
+    for (const bool human : {true,false}) {
+        swgb::Scenario troopTraining=scenario;
+        troopTraining.players[0].human=human;
+        troopTraining.players[1].active=false;
+        auto barracks=center;
+        barracks.unitId=87;
+        barracks.spawnId=2;
+        barracks.x=16.5f;
+        barracks.y=18.5f;
+        troopTraining.units={center,barracks};
+        check(game.initScenario(troopTraining,&error),error.c_str());
+        check(game.queueUnitForTesting(2,307),"Queue a basic Trooper in the Barracks");
+        game.seedLegacyRandomForTesting(3296);
+        game.update(.6f,{});
+        check(game.objectUnitId(3)==307 && game.objectGraphicForTesting(3)==6951,
+              "The completed Barracks order creates the Trooper with its original standing graphic");
+        check(game.idleRandomFieldsForTesting(3)==std::array<uint32_t,3>{276,870,1654} &&
+              game.worldCheckpointForTesting()==20757u && game.legacyRandomForTesting()==3507849938u,
+              "The standing sprite initializes before the trained Trooper's actor timers");
+        check(std::abs(game.objectAnimationForTesting(3)[0]-1.8f)<.00001f &&
+              std::abs(game.objectFacing(3)+2.819842f)<.0001f,
+              "The trained Trooper retains its sampled frame and facing during its first owner visit");
+    }
     {
         swgb::Scenario twoCenters=scenario;
         auto second=center;
