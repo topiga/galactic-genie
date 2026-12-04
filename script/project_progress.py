@@ -300,13 +300,32 @@ def paired_results(ref):
             break
 
 
+def native_continuation(path, revision, cutoff):
+    log = path.with_name(f'continuation-{revision}.log')
+    if not log.is_file():
+        return None
+    data = log.read_text()
+    if not data.startswith(f'WINDOWS_END {cutoff} {revision}\n'):
+        return None
+    last = re.search(r'^LAST (\d+)\s*\Z', data, re.M)
+    result = re.search(r'^RESULT (\d+) -?\d+ P2=([01]) P3=([01]) pop=\d+/\d+$', data, re.M)
+    if last and result and last[1] == result[1] and int(last[1]) > cutoff and result[2] != result[3]:
+        return int(last[1]), 2 if result[2] == '1' else 3, log
+    return None
+
+
 def paired_matches(research, out):
     rows = []
     for seed, path, revision, end, finish, winner in paired_results(research/'windows-reference'):
+        extended = native_continuation(path, revision, end) if finish is None else None
+        if extended:
+            finish, winner, log = extended
         if finish is None:
             native, delta = 'No winner by Windows finish', '—'
         else:
             native = f'P{winner} · {elapsed(finish)}'
+            if extended:
+                native += f'<small><a href="{relative_link(log, out)}">Native clock after Windows finish</a></small>'
             gap = abs(end - finish)
             delta = (f'{elapsed(gap)} {"earlier" if finish < end else "later"}' if gap else 'Same time')
         rows.append(f'<tr><th scope="row"><a href="{relative_link(path, out)}">{seed}</a>'

@@ -118,6 +118,15 @@ class ProgressTest(unittest.TestCase):
             for expected in ('No winner by Windows finish', '54:35.071', '7:48.032 earlier', '123abcd', '345abcd'):
                 self.assertIn(expected, page)
             self.assertNotIn('234abcd', page)
+            extension = two/'continuation-123abcd.log'
+            measured = 'WINDOWS_END 3910134 123abcd\nRESULT 5665040 0 P2=0 P3=1 pop=4/48\nLAST 5665040\n'
+            extension.write_text(measured.replace('LAST 5665040', 'LAST 5600000'))
+            self.assertIn('No winner by Windows finish', refresh(root).read_text())
+            extension.write_text(measured)
+            extended = refresh(root).read_text()
+            self.assertIn('P3 · 1:34:25.040', extended)
+            self.assertIn('29:14.906 later', extended)
+            self.assertIn('Native clock after Windows finish', extended)
             seed = next(r for r in collect(root, root/'Project progress') if r['id'] == 'seed2')
             self.assertEqual((seed['status'], seed['revision']), ('Differs', '123abcd'))
             win = finish.replace('native []', "native [['3910134', '0', 'P2=0', 'P3=1', 'pop=1/10']]")
