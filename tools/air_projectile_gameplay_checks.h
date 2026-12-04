@@ -119,7 +119,7 @@ static void airAttackApproachChecks(swgb::Assets &assets) {
     struct Approach { int aircraft; float dx,dy; int release; bool redirect=false; };
     // These are original 75 ms action updates after a scenario Task Object order.
     constexpr Approach cases[]{
-        {733,0,-4,8}, {762,0,7,35}, {733,4,-4,13}, {773,7,0,13},
+        {733,0,-4,7}, {762,0,7,34}, {733,4,-4,12}, {773,7,0,12},
         {733,0,-7,43,true}
     };
     swgb::Game game(assets);
@@ -150,17 +150,40 @@ static void airAttackApproachChecks(swgb::Assets &assets) {
             }
             game.update(.075f,{});
             const auto position=game.objectPosition(aircraft);
-            if (tick<3)
+            if (tick==1)
                 check(position==origin,"Aircraft installs a route and turns before its first displacement");
-            if (tick==3)
+            if (tick==2)
                 check((position[0]-origin[0])*test.dx+(position[1]-origin[1])*test.dy>0,
-                      "Aircraft makes its first step toward the target on original update 3");
-            if (test.redirect && (tick==6 || tick==7))
+                      "Aircraft makes its first step toward the target on original update 2");
+            if (test.redirect && tick==6)
                 check(position==redirectPoint,"A replacement order installs and turns a new flight leg");
-            if (test.redirect && tick==8)
-                check(position[1]>redirectPoint[1],"Aircraft starts flying toward the replacement on update 8");
+            if (test.redirect && tick==7)
+                check(position[1]>redirectPoint[1],"Aircraft starts flying toward the replacement on update 7");
             check(game.projectilesLaunchedForTesting()==(tick==test.release?1u:0u),
                   "Aircraft starts firing on the original update after reaching the target footprint");
+        }
+    }
+    for (int deniedVisits : {0,1,12}) {
+        check(game.initScenario(scene,&error),error.c_str());
+        std::array<uint32_t,6> transports{};
+        for (size_t i=0;i<transports.size();++i)
+            transports[i]=game.spawnObjectForTesting(1,1036,1,4.f+4.f*i,8.f);
+        const auto bomber=game.spawnObjectForTesting(1,762,1,20.f,20.f);
+        const auto worker=game.spawnObjectForTesting(1,83,2,20.f,18.f);
+        for (auto id:{bomber,worker}) game.setAttackModeForTesting(id,3);
+        check(game.issueAttackForTesting(bomber,worker),"Order a bomber to pursue the worker");
+        const int firstMove=2+std::min(deniedVisits,11);
+        for (int visit=1;visit<=firstMove+3;++visit) {
+            if (visit<=deniedVisits) {
+                for (size_t i=0;i<transports.size();++i)
+                    check(game.issuePointMoveForTesting(transports[i],4.f+4.f*i,16.f),
+                          "Fill the owner's six path slots before the bomber's turn");
+            }
+            game.update(.075f,{});
+            const int steps=std::clamp(visit-firstMove+1,0,3);
+            check(std::abs(game.objectPosition(bomber)[1]-(20.f-.1125f*steps))<.00002f &&
+                  game.projectilesLaunchedForTesting()==(visit==firstMove+3 ? 1u : 0u),
+                  "The bomber advances and releases on the original visits for its owner's path allowance");
         }
     }
     std::puts("PASS: original aircraft approach, first firing update and flight reversal on retarget");
@@ -204,20 +227,20 @@ static void airDestroyedTargetChecks(swgb::Assets &assets) {
     };
     // Update numbers and displacements measured from original Action 9 at 75 ms.
     constexpr Flight flights[]{
-        {733,109,0,-7,1,4,52,0.f,5.5125f,0},
-        {733,109,0,-7,2,4,52,0.f,5.5125f,0},
-        {733,109,0,-7,7,10,53,.5625f,5.5125f,0},
-        {733,109,7,0,7,10,53,.5625f,5.5125f,0},
-        {733,109,0,-4,8,11,28,.5625f,2.5875f,0},
-        {773,109,0,-4,4,7,10,0.f,.63f,1},
-        {733,83,0,-7,7,10,53,.5625f,5.5125f,0},
-        {733,83,4.5f,0,6,8,36,.3375f,3.5973f,0,true,0,true},
-        {733,83,0,-7,7,0,7,.45f,.45f,0,true,0,false,true},
-        {733,109,0,-7,7,10,53,.5625f,5.5125f,0,true,0,false,false,true},
-        {733,109,0,-7,7,0,7,.5625f,.5625f,0,false},
-        {733,109,0,-7,7,0,7,.5625f,.5625f,0,true,1},
-        {733,109,0,-7,7,0,7,.5625f,.5625f,0,true,2},
-        {733,109,0,-7,7,0,7,.5625f,.5625f,0,true,3},
+        {733,109,0,-7,1,3,51,0.f,5.5125f,0},
+        {733,109,0,-7,2,4,51,.1125f,5.5125f,0},
+        {733,109,0,-7,7,9,51,.675f,5.5125f,0},
+        {733,109,7,0,7,9,51,.675f,5.5125f,0},
+        {733,109,0,-4,8,10,27,.5625f,2.5875f,1},
+        {773,109,0,-4,4,6,9,0.f,.63f,1},
+        {733,83,0,-7,7,9,51,.675f,5.5125f,0},
+        {733,83,4.5f,0,6,8,34,.5617f,3.5963f,0,true,0,true},
+        {733,83,0,-7,7,0,7,.5625f,.5625f,0,true,0,false,true},
+        {733,109,0,-7,7,9,51,.675f,5.5125f,0,true,0,false,false,true},
+        {733,109,0,-7,7,0,7,.675f,.675f,0,false},
+        {733,109,0,-7,7,0,7,.675f,.675f,0,true,1},
+        {733,109,0,-7,7,0,7,.675f,.675f,0,true,2},
+        {733,109,0,-7,7,0,7,.675f,.675f,0,true,3},
     };
     swgb::Game game(assets);
     std::string error;

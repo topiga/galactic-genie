@@ -16431,6 +16431,14 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
     return false;
 }
 
+// 4a49b9 admits one search against the owner's allowance or a request whose priority exceeds ten.
+bool Game::admitMovementPath(int player,int &waitVisits) {
+    auto &slots=pathAttemptsLeft_[player];
+    if (slots) --slots;
+    else if (waitVisits++<=10) return false;
+    return true;
+}
+
 void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledScan) {
     source.attackCooldown = std::max(0.0f, source.attackCooldown - dt);
     source.attackRepathTime -= dt;
@@ -16484,7 +16492,6 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const bool automaticFootAttack=source.attackAutomatic && usesAutomaticFootTrooperPursuit(*source.unit,*target->unit);
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         const auto previousState=source.state;
-        const auto previousAirStep=source.airAttackStep;
         const auto lastSeen=std::array<float,2>{source.attackLastSeenX,source.attackLastSeenY};
         finishAttack(source,false);
         source.moveGoalActive=false;
@@ -16499,12 +16506,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 if (independent && players_[size_t(source.player-1)].human &&
                     source.attackMode==AttackMode::Aggressive) {
                     source.pointMovement.begin(lastSeen[0],lastSeen[1]);
-                    using AirStep=Object::AirAttackStep;
-                    switch (previousAirStep) {
-                    case AirStep::Turn: source.airAttackStep=AirStep::PointPlanAndTurn; break;
-                    case AirStep::Wait: source.airAttackStep=AirStep::PointPlanAndWait; break;
-                    default: source.airAttackStep=AirStep::PointPlan; break;
-                    }
+                    source.airAttackStep=Object::AirAttackStep::PointPlan;
+                    source.airPathWaitVisits=0;
                     source.state=previousState;
                 } else if (returnToPost) {
                     finishAttack(source,true);
@@ -16831,6 +16834,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             source.pathGoalId=target->spawnId;
             source.pathGoalClearance=maximumRange;
             // A refreshed leg keeps the previous facing during the setup update.
+            source.airPathWaitVisits=0;
             source.airAttackStep=newChild ? Object::AirAttackStep::Turn : Object::AirAttackStep::Wait;
             setTaskReference(source.attackChildReference,target->spawnId);
         } else {
@@ -21898,10 +21902,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.pointMovement.fail();
                 return false;
             }
-            // 4a49b9 asks the owner for a slot. Priority above ten can proceed even on a busy visit.
-            auto &slots=pathAttemptsLeft_[o.player];
-            if (slots) --slots;
-            else if (o.pointMovement.pathWaitVisits++ <= 10) return false;
+            if (!admitMovementPath(o.player,o.pointMovement.pathWaitVisits)) return false;
             auto &motion=o.fellingMotion;
             const bool hadMotion=motion.has_value();
             if (!motion) motion.emplace();
@@ -23754,21 +23755,21 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.pathIndex=0;
                 o.state=State::Idle;
             };
-            if (o.airAttackStep<=AirStep::PointPlanAndWait) {
-                o.moveAnchorX=point.destinationX;
-                o.moveAnchorY=point.destinationY;
-                if (inPointRange() || !issueMove(o,point.destinationX,point.destinationY)) {
-                    finishPoint();
-                } else {
-                    o.moveGoalActive=true;
-                    // If the previous route was still setting up, perform that step
-                    // while the fresh coordinate route is being installed.
-                    if (o.airAttackStep==AirStep::PointPlanAndTurn) turnAircraft();
-                    o.airAttackStep=o.airAttackStep==AirStep::PointPlan ? AirStep::PointTurn : AirStep::PointMove;
+            if (o.airAttackStep==AirStep::PointPlan || o.airAttackStep==AirStep::PointSearch) {
+                if (o.airAttackStep==AirStep::PointPlan) {
+                    o.moveAnchorX=point.destinationX;
+                    o.moveAnchorY=point.destinationY;
+                    if (inPointRange() || !issueMove(o,point.destinationX,point.destinationY)) {
+                        finishPoint();
+                    } else {
+                        o.moveGoalActive=true;
+                        o.airAttackStep=AirStep::PointSearch;
+                    }
                 }
-            } else if (o.airAttackStep==AirStep::PointTurn) {
-                if (o.pathIndex<o.path.size()) turnAircraft();
-                o.airAttackStep=AirStep::PointMove;
+                if (o.airAttackStep==AirStep::PointSearch && admitMovementPath(o.player,o.airPathWaitVisits)) {
+                    if (o.pathIndex<o.path.size()) turnAircraft();
+                    o.airAttackStep=AirStep::PointMove;
+                }
             } else {
                 // Child 1 tests range from the full step, using the point in place of a footprint.
                 updateMovement(o);
@@ -23786,12 +23787,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 !o.attackOrderPoint && actorOwnerSchedule_.selected==uint32_t(o.player);
             if (target && target->garrisonedInId<0 && !ownerDropsTarget) {
                 advancedAirAttack=true;
-                if (o.airAttackStep==AirStep::Move) {
-                    finishedAirMove=updateMovement(o);
-                } else if (target->active) {
-                    if (o.airAttackStep==AirStep::Turn) turnAircraft();
-                    o.airAttackStep=AirStep::Move;
-                }
+                if (o.airAttackStep==AirStep::Move) finishedAirMove=updateMovement(o);
             }
         }
         // Passengers and garrisoned units don't fight from inside (a
@@ -23806,11 +23802,17 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             updateAttack(o, dt, scheduledScan);
         }
         if (!o.active) return false;
+        if ((o.airAttackStep==AirStep::Turn || o.airAttackStep==AirStep::Wait) &&
+            o.attackChildReference && o.pathGoalId==o.attackChildReference && o.pathIndex<o.path.size()) {
+            if (admitMovementPath(o.player,o.airPathWaitVisits)) {
+                if (o.airAttackStep==AirStep::Turn) turnAircraft();
+                o.airAttackStep=AirStep::Move;
+            }
+            return false;
+        }
         if (advancedAirAttack) return finishedAirMove;
         if (advancedTrooper) return finishedTrooperMove;
         if (o.airAttackStep>=AirStep::PointPlan) return false;
-        if (o.airAttackStep!=AirStep::Move && o.attackChildReference &&
-            o.pathGoalId==o.attackChildReference && o.pathCreatedAt==gameTime_) return false;
         if (preparingHerd || followingHerd || tacticalAtStart || o.holocronTargetId) return false;
         if (o.explorationChild.present && o.explorationRetryWait>0.f) {
             // 4a4818 retries on the frame the timer crosses zero; overshoot is discarded.

@@ -1153,9 +1153,10 @@ private:
         } attackPursuit;
         bool attackChildRefresh = false;
         enum class AirAttackStep : uint8_t {
-            Move, Turn, Wait, PointPlan, PointPlanAndTurn, PointPlanAndWait, PointTurn, PointMove
+            Move, Turn, Wait, PointPlan, PointSearch, PointMove
         };
         AirAttackStep airAttackStep = AirAttackStep::Move;
+        int airPathWaitVisits = 0;
         float homeX = 0, homeY = 0;
         float moveAnchorX = 0, moveAnchorY = 0;
         AttackMode attackMode = AttackMode::Aggressive;
@@ -2134,6 +2135,7 @@ private:
     float automaticPursuitLeash(const Object &source) const;
     void approachLastAttackPoint(Object &source, const std::array<float,2> &goal);
     bool updateShelteredAttackTarget(Object &source, const Object &target, bool visible);
+    bool admitMovementPath(int player,int &waitVisits);
     void updateAttack(Object &source, float dt, std::optional<bool> scheduledScan);
     void updateAttackGround(
         Object &source, float dt);

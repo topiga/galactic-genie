@@ -268,10 +268,10 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
                 check(game.objectPosition(attacker)[1]==20.f,"The route refresh still integrates the old leg");
                 const auto beforeTurn=game.objectPosition(attacker);
                 game.update(.075f,{});
-                check(game.objectPosition(attacker)==beforeTurn,"The aircraft prepares the refreshed heading before moving");
-                game.update(.075f,{});
-                check(game.objectPosition(attacker)[1]>20.f && game.projectilesLaunchedForTesting()==0,
-                      "The next displacement follows the refreshed leg before firing");
+                const auto afterTurn=game.objectPosition(attacker);
+                check(afterTurn[0]>beforeTurn[0] && afterTurn[1]>beforeTurn[1] &&
+                      game.projectilesLaunchedForTesting()==0,
+                      "On approach visit six the aircraft advances along the refreshed route before firing");
                 for (int tick=0;tick<60 && game.projectilesLaunchedForTesting()==0;++tick) game.update(.075f,{});
                 check(game.attackTargetForTesting(attacker)==target && game.projectilesLaunchedForTesting()==1,
                       "The aircraft releases its first weapon at the tracked target");
