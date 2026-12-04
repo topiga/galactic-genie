@@ -11590,7 +11590,37 @@ bool Game::issueGarrisonOrder(Object &unit, Object &container) {
     unit.wander = false;
     work.bellRecall=isWorker(unit) && townBellShelter(*container.unit);
     unit.shelteredWork=work;
+    if (inRange && transport && (container.unit->trait&2) && !tooDamagedToBoard(container)) {
+        boardPassenger(unit,container);
+        syncSelectionOrder();
+        rebuildMobileOccupancy();
+    }
     return true;
+}
+
+void Game::boardPassenger(Object &unit,Object &building) {
+    building.criticalGarrisonCleared=false;
+    unit.hidden = true;
+    updateTileMembership(size_t(&unit-objects_.data()));
+    projectileContacts_.removeBody(size_t(&unit-objects_.data()));
+    unit.selected = false;
+    unit.garrisonedInId =
+        (int32_t)building.spawnId;
+    garrisonContents_[building.spawnId].push_back(size_t(&unit-objects_.data()));
+    adjustGarrisonVolley(building,unit,false);
+    if (unit.unit->cls==28) recordStoredHolocron(building,1);
+    setTaskReference(unit.garrisonTargetId, 0);
+    unit.navalPickupApproach=Object::NavalPickupApproach::None;
+    unit.moveGoalActive = false;
+    unit.moveGroupId = 0;
+    unit.path.clear();
+    unit.pathIndex = 0;
+    setAttackTarget(unit, 0);
+    unit.state = State::Idle;
+    unit.x = unit.homeX = building.x;
+    unit.y = unit.homeY = building.y;
+    playWorldUnitSound(
+        building, assets_.dat().garrisonSound);
 }
 
 void Game::updateGarrisoning(int player,float dt) {
@@ -11679,29 +11709,8 @@ void Game::updateGarrisoning(int player,float dt) {
             }
             continue;
         }
-        building->criticalGarrisonCleared=false;
-        unit.hidden = true;
-        updateTileMembership(size_t(&unit-objects_.data()));
-        projectileContacts_.removeBody(size_t(&unit-objects_.data()));
-        unit.selected = false;
-        unit.garrisonedInId =
-            (int32_t)building->spawnId;
-        garrisonContents_[building->spawnId].push_back(size_t(&unit-objects_.data()));
-        adjustGarrisonVolley(*building,unit,false);
-        if (unit.unit->cls==28) recordStoredHolocron(*building,1);
-        setTaskReference(unit.garrisonTargetId, 0);
-        approach=Approach::None;
-        unit.moveGoalActive = false;
-        unit.moveGroupId = 0;
-        unit.path.clear();
-        unit.pathIndex = 0;
-        setAttackTarget(unit, 0);
-        unit.state = State::Idle;
-        unit.x = unit.homeX = building->x;
-        unit.y = unit.homeY = building->y;
-        changed = true;
-        playWorldUnitSound(
-            *building, assets_.dat().garrisonSound);
+        boardPassenger(unit,*building);
+        changed=true;
     }
     if (changed) {
         syncSelectionOrder();

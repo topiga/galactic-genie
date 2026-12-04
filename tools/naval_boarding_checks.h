@@ -210,8 +210,8 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         // At this separation the gap between rectangular footprints is 0.95 tiles.
         scene.units={actor(1,ships[civ-1],16,8),actor(2,83,17.65f,8)};
         check(game.initScenario(scene,&err),err.c_str());
-        board();
-        check(game.garrisonContainerForTesting(2)==1,"The one-tile stock boarding range admits the worker immediately");
+        check(game.garrisonForTesting(2,1) && game.garrisonContainerForTesting(2)==1,
+              "A naval passenger in range boards during the order before either owner visit");
     }
     std::puts("PASS: original naval, air and mech boarding, occupied beaches, capacity and contact distances");
 }

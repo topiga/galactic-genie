@@ -2123,6 +2123,7 @@ private:
     bool issueGarrisonCommand(Object &building, const std::vector<Object *> &selected);
     bool issueGarrisonOrder(
         Object &unit, Object &container);
+    void boardPassenger(Object &unit,Object &building);
     void updateGarrisoning(int player,float dt);
     void updateGarrisonClock(Object &host);
     void healGarrisonPassenger(Object &passenger,float amount);
