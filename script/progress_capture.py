@@ -37,7 +37,8 @@ def record_run(name, command, *, cwd=None, timeout=None, inputs=None):
                     if rev.returncode == 0:
                         log.write(f'\nGG_CHECKOUT {rev.stdout.strip()} (checkout at run start)\n')
                     log.write(f'GG_EXIT {status}\n')
-                os.replace(pending, inputs/(name+'.log'))
+                suffix = '.log' if status == 0 else '-failed.log'
+                os.replace(pending, inputs/(name+suffix))
             except OSError as exc:
                 print(f'Could not publish progress log: {exc}', file=sys.stderr)
         if timed_out:

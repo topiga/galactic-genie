@@ -88,27 +88,34 @@ def collect(research, output):
     ids = {c['id'] for c in checks}
     assert len(ids) == len(checks)
     ref = research / 'windows-reference'
-    logs = {
-        'suite': newest([*ref.glob('*/gameplay-suite.log'), *ref.glob('*/exact-standard.log'),
-                        *ref.glob('*/exact-full.log'), *ref.glob('*/standard-suite.log'), output/'inputs/gameplay-suite.log']),
-        'smoke': newest([*ref.glob('*/desktop-smoke.log'), *ref.glob('*/owner-budget/desktop-*.log'), output/'inputs/desktop-smoke.log'])
+    candidates = {
+        'suite': [*ref.glob('*/gameplay-suite.log'), *ref.glob('*/exact-standard.log'),
+                  *ref.glob('*/exact-full.log'), *ref.glob('*/standard-suite.log'), output/'inputs/gameplay-suite.log',
+                  output/'inputs/gameplay-suite-failed.log'],
+        'smoke': [*ref.glob('*/desktop-smoke.log'), *ref.glob('*/owner-budget/desktop-*.log'),
+                  output/'inputs/desktop-smoke.log', output/'inputs/desktop-smoke-failed.log']
     }
-    lines = {k: (p.read_text(errors='replace').splitlines() if p else []) for k,p in logs.items()}
+    logs = {kind: newest(paths) for kind, paths in candidates.items()}
     observations = reference_results(ref)
-    for check in checks:
-        kind, marker = check['source'], check['marker']
-        if kind in logs:
-            matching = next((line for line in lines[kind] if marker in line and
-                             (line.startswith('PASS') if kind == 'suite' else ' PASS:' in line)), None)
-            if matching:
-                path = logs[kind]
-                rev = next((l.removeprefix('GG_CHECKOUT ') for l in lines[kind] if l.startswith('GG_CHECKOUT ')), revision_for(path))
-                if kind == 'smoke' and path.stem == 'desktop-559':
-                    rev = '559c845'
-                observations[check['id']] = observed(path, 1, 1, matching, rev)
-            failure = next((line for line in lines[kind] if marker in line and 'FAIL' in line[:20]), None)
-            if failure:
-                observations[check['id']] = observed(logs[kind], 0, 1, failure, revision_for(logs[kind]))
+    for kind, paths in candidates.items():
+        runs = []
+        for path in sorted((p for p in paths if p.is_file()), key=lambda p: p.stat().st_mtime_ns, reverse=True):
+            lines = path.read_text(errors='replace').splitlines()
+            rev = next((l.removeprefix('GG_CHECKOUT ') for l in lines if l.startswith('GG_CHECKOUT ')), revision_for(path))
+            if kind == 'smoke' and path.stem == 'desktop-559':
+                rev = '559c845'
+            runs.append((path, lines, rev))
+            if not (lines and lines[-1].startswith('GG_EXIT ') and lines[-1] != 'GG_EXIT 0'):
+                break
+        for check in (c for c in checks if c['source'] == kind):
+            marker = check['marker']
+            for path, lines, rev in runs:
+                failure = next((l for l in lines if marker in l and 'FAIL' in l[:20]), None)
+                match = next((l for l in lines if marker in l and
+                              (l.startswith('PASS') if kind == 'suite' else ' PASS:' in l)), None)
+                if failure or match:
+                    observations[check['id']] = observed(path, int(not failure), 1, failure or match, rev)
+                    break
     for path in sorted([*(output/'observations').glob('*.json'), *ref.glob('*/progress/*.json')]):
         obj = json.loads(path.read_text())
         key = obj['check']
@@ -292,9 +299,19 @@ def refresh(research):
             h = entry['counts']
             changes.append(f'<li><time>{date_label(entry["time"])}</time><b>{h[0]}/{sum(h)} verified</b><span>{title}</span></li>')
         page = TEMPLATE.read_text()
+        attempts = []
+        for name, title in [('gameplay-suite', 'gameplay suite'), ('desktop-smoke', 'desktop smoke test')]:
+            path = newest([out/'inputs'/f'{name}.log', out/'inputs'/f'{name}-failed.log'])
+            if path:
+                ending = path.read_text(errors='replace').splitlines()[-1:]
+                code = ending[0].removeprefix('GG_EXIT ') if ending else ''
+                if ending and ending[0].startswith('GG_EXIT ') and code != '0' and code.lstrip('-').isdigit():
+                    reason = 'reached its time limit' if code == '124' else f'exited with status {code}'
+                    attempts.append(f'<p>Local {title} {reason} on {date_label(path.stat().st_mtime)}. '
+                                    f'Each check shows its latest measured result. <a href="{relative_link(path, out)}">Run log</a></p>')
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
-                            ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
+                            ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
                             EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html,
                             CHARACTER=('<a href="../Character%20comparisons/index.html">Character comparisons ↗</a>'
                                        if (research/'Character comparisons/index.html').is_file() else ''))

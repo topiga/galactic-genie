@@ -60,15 +60,29 @@ class ProgressTest(unittest.TestCase):
             refresh(root)
             self.assertNotIn('Native skirmish results', page.read_text())
 
+    def test_partial_run_keeps_earlier_evidence_for_unreached_checks(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            inputs = out/'inputs'
+            done = inputs/'gameplay-suite.log'
+            done.write_text('PASS: computer workers shelter during a local raid\nPASS: original AI research gates\nGG_EXIT 0\n')
+            failed = inputs/'gameplay-suite-failed.log'
+            failed.write_text('FAIL: original AI research gates\nGG_CHECKOUT test-build\nGG_EXIT 124\n')
+            rows = {r['id']: r for r in collect(root, out)}
+            self.assertEqual((rows['raid']['status'], rows['raid']['file']), ('Verified', str(done)))
+            self.assertEqual((rows['escrow']['status'], rows['escrow']['revision']), ('Differs', 'test-build'))
+            self.assertIn('gameplay suite reached its time limit', refresh(root).read_text())
+
     def test_completed_and_interrupted_run(self):
         with TemporaryDirectory() as temp:
             path = Path(temp)
             status = record_run('sample', [sys.executable, '-c', 'print("PASS");raise SystemExit(4)'], inputs=path)
             self.assertEqual(status, 4)
-            self.assertIn('GG_EXIT 4', (path/'sample.log').read_text())
+            self.assertIn('GG_EXIT 4', (path/'sample-failed.log').read_text())
             with self.assertRaises(subprocess.TimeoutExpired):
                 record_run('sample', [sys.executable, '-c', 'import time;time.sleep(2)'], inputs=path, timeout=.05)
-            self.assertIn('GG_EXIT 124', (path/'sample.log').read_text())
+            self.assertIn('GG_EXIT 124', (path/'sample-failed.log').read_text())
 
 
 if __name__ == '__main__':
