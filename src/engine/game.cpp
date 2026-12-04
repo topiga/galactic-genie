@@ -20062,7 +20062,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
     }
     case 23:
         if (player<0 || uint32_t(player)>worldPlayerCount_) {
-            runtime.enabled=false;
+            runtime.state=TriggerRuntime::Inactive;
             return false;
         }
         // 5F1E25 reads the local resource panel even for a different authored player.
