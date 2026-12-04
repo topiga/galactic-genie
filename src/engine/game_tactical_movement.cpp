@@ -5,6 +5,18 @@
 #include <cmath>
 
 namespace swgb {
+void Game::prepareGroundMovement(Object &object,GenieMovementAction &move,float dt) {
+    auto &motion=object.fellingMotion;
+    const bool hadMotion=motion.has_value();
+    if (!motion) motion.emplace();
+    motion->position=originalObjectPosition(object);
+    motion->destination=originalMotionWaypoints(object).second;
+    const bool turnLimited=motion->turnTowardDestination(dt*object.unit->maxMovingYawPerSecond);
+    faceGroundMovement(object,*motion);
+    // 4a66d5 can clear an existing velocity while the replacement path turns.
+    move.phase=hadMotion && turnLimited ? GenieMovementAction::Phase::TurningInPlace : GenieMovementAction::Phase::Moving;
+}
+
 void Game::faceGroundMovement(Object &object,const GenieGroundMotion &motion) {
     constexpr float halfPi=1.5707963705062866f;
     const auto *graphic=assets_.dat().graphic(objectGraphic(object,*object.unit));
@@ -291,7 +303,7 @@ void Game::installPointMoveAction(Object &object,float x,float y,float range,uin
 }
 
 // Returns true when this admitted owner pass must not run the native Walk provider.
-bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
+bool Game::updateTacticalMovement(Object &object,int previousGraphic,float dt) {
     auto &action=object.tacticalMovement;
     if(!action.present)return false;
     const bool unset = action.destinationX == -1.f && action.destinationY == -1.f;
@@ -369,15 +381,7 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic) {
     if(graphic!=previousGraphic)resetObjectGraphicAnimation(object,graphic);
     if (prepared && (object.trooperRetreatTarget || object.retreatingBelowMinimumRange) &&
         object.pathIndex<object.path.size()) {
-        const auto destination=originalMotionWaypoints(object).second;
-        const auto position=originalObjectPosition(object);
-        GenieGroundMotion motion;
-        motion.position=position;
-        motion.destination=destination;
-        motion.heading=GenieGroundMotion::normalized(destination[0]-position[0],destination[1]-position[1]);
-        object.fellingMotion=motion;
-        object.pointMovement.phase=GenieMovementAction::Phase::Moving;
-        faceGroundMovement(object,motion);
+        prepareGroundMovement(object,object.pointMovement,dt);
     }
     if(outcome==1 || outcome==3) {
         setTaskReference(action.targetId,0);action.cancel();object.pointMovement.cancel();return true;

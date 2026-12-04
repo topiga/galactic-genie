@@ -266,18 +266,21 @@ static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
 static void trooperMinimumRangeChecks(swgb::Assets &assets) {
     using namespace swgb;
     struct Trial { int source, target; bool computer; };
-    for (const auto &trial : {Trial{485,448,true}, Trial{489,83,true}, Trial{485,448,false}}) {
+    for (const auto &trial : {Trial{485,448,true}, Trial{489,83,true}, Trial{485,448,false},
+                              Trial{249,460,false}, Trial{277,460,true}}) {
+        const bool heavy=trial.source==249 || trial.source==277;
+        const int civilization=heavy ? 3 : 1;
         Scenario scene;
         scene.map.width=scene.map.height=40;
         scene.map.tiles.resize(1600);
         scene.nextUnitId=100;
         scene.playerSlotCount=2;
-        scene.civilizations.fill(1);
+        scene.civilizations.fill(civilization);
         for (int i=0;i<2;++i) {
             auto &slot=scene.players[i];
             slot.active=true;
             slot.human=i==0 || !trial.computer;
-            slot.civilization=1;
+            slot.civilization=civilization;
             slot.diplomacy[i?1:2]=3;
         }
         Game game(assets);
@@ -286,8 +289,8 @@ static void trooperMinimumRangeChecks(swgb::Assets &assets) {
         if (trial.computer) check(game.loadAiSourceForTesting(2,"distance",
             "(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 255) (disable-self))",{},&error),
             error.c_str());
-        const auto mech=game.spawnObjectForTesting(1,trial.source,2,20.5f,20.5f);
-        const auto target=game.spawnObjectForTesting(1,trial.target,1,20.5f,18.5f);
+        const auto mech=game.spawnObjectForTesting(civilization,trial.source,2,20.5f,20.5f);
+        const auto target=game.spawnObjectForTesting(civilization,trial.target,1,20.5f,20.5f-(heavy ? 3.45f : 2.f));
         game.setAttackModeForTesting(mech,3);
         game.setAttackModeForTesting(target,3);
         game.issueAttackForTesting(mech,target);
@@ -301,15 +304,29 @@ static void trooperMinimumRangeChecks(swgb::Assets &assets) {
         check(game.tacticalMovementStateForTesting(mech)==4 && game.objectPosition(mech)==start,
               "The retreat's next owner visit plans the route without displacement");
         game.update(.075f,{});
-        check(game.objectPosition(mech)[1]>start[1],"The mech's first retreat step is away from its target");
-        for (int visit=3;visit<15;++visit) game.update(.075f,{});
+        int visit=3;
+        if (heavy) {
+            const auto firstStep=game.objectPosition(mech);
+            check(std::abs(firstStep[0]-20.47916f)<.0001f && std::abs(firstStep[1]-20.46882f)<.0001f,
+                  "The Heavy Assault Mech takes its first step with the original partially turned heading");
+            for (;visit<7;++visit) {
+                game.update(.075f,{});
+                check(game.objectPosition(mech)==firstStep,"The Heavy Assault Mech pauses while its heading turns");
+            }
+            game.update(.075f,{});
+            ++visit;
+            check(game.objectPosition(mech)[1]>firstStep[1],"The Heavy Assault Mech resumes retreat after turning");
+        } else {
+            check(game.objectPosition(mech)[1]>start[1],"The mech's first retreat step is away from its target");
+        }
+        for (;visit<(heavy ? 36 : 15);++visit) game.update(.075f,{});
         check(game.objectPosition(mech)==std::array<float,2>{20.5f,21.5f} &&
               !game.projectilesLaunchedForTesting(),
               "The retreat ends at the original tile center without firing during movement");
         check((game.attackTargetForTesting(mech)==target)!=trial.computer,
               "Only the human's previously installed attack survives the minimum-range retreat");
     }
-    std::puts("PASS: minimum-range attack retreat and attack restoration for either owner");
+    std::puts("PASS: minimum-range retreat, turn-limited movement and attack restoration for either owner");
 }
 
 static void trooperRetreatRetargetChecks(swgb::Assets &assets) {

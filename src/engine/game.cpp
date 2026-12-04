@@ -22398,15 +22398,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     nextBerthRegion();
                 }
             }
-            auto &motion=o.fellingMotion;
-            const bool hadMotion=motion.has_value();
-            if (!motion) motion.emplace();
-            motion->position=originalObjectPosition(o);
-            motion->destination=originalMotionWaypoints(o).second;
-            const bool turnLimited=motion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
-            faceGroundMovement(o,*motion);
-            // 4a66d5 can clear an existing velocity while the replacement path turns.
-            phase=hadMotion && turnLimited ? Phase::TurningInPlace : Phase::Moving;
+            prepareGroundMovement(o,move,dt);
             return false;
         }
         if (phase==Phase::TurningInPlace && o.fellingMotion) {
@@ -23949,7 +23941,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const int previousGraphic=objectGraphic(o,*o.unit);
             if (o.tacticalMovement.localRetryAt<0.f) updateMovement(o);
             updateAnimation(o);
-            return updateTacticalMovement(o,previousGraphic);
+            return updateTacticalMovement(o,previousGraphic,dt);
         };
         if (o.trooperRetreatTarget || o.retreatingBelowMinimumRange) {
             o.attackCooldown=std::max(0.f,o.attackCooldown-dt);

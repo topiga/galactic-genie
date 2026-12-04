@@ -1793,7 +1793,8 @@ private:
     bool queueTacticalMove(Object &object,float x,float y,float range);
     void installPointMoveAction(Object &object,float x,float y,float range,uint8_t priority);
     bool issueTacticalMove(Object &object,const TacticalCommandQueue::Order &order);
-    bool updateTacticalMovement(Object &object,int previousGraphic);
+    bool updateTacticalMovement(Object &object,int previousGraphic,float dt);
+    void prepareGroundMovement(Object &object,GenieMovementAction &move,float dt);
     void faceGroundMovement(Object &object,const GenieGroundMotion &motion);
     void queueTrooperDistanceCheck(uint32_t sourceId);
     void drainTrooperDistanceChecks(Object &source,unsigned count);
