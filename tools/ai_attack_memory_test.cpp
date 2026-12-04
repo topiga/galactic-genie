@@ -41,10 +41,11 @@ int main() {
     // predicates affect other strategy state, not this admission result.
     {
         std::vector<uint32_t> processed;
+        AiTownAttackMemory town;
         AiAttackMemoryNotification event{1,true,true,1,2,70,-1,0,0};
-        check(admitAiAttackMemoryNotification(processed,event) && processed==std::vector<uint32_t>{1},
+        check(admitAiAttackNotification(processed,town,event) && processed==std::vector<uint32_t>{1},
               "Original full513 ordinary hostile notification reaches memory");
-        check(!admitAiAttackMemoryNotification(processed,event) && processed.size()==1,
+        check(!admitAiAttackNotification(processed,town,event) && processed.size()==1,
               "Original full513 repeated victim is suppressed before memory");
     }
     const AiAttackMemoryNotification rejected[]={
@@ -55,13 +56,15 @@ int main() {
         {1,false,true,1,2,70,-1,0,0}};
     for(size_t i=0;i<5;++i) {
         std::vector<uint32_t> processed;
-        check(!admitAiAttackMemoryNotification(processed,rejected[i]) && processed.size()==(i==0?1u:0u),
+        AiTownAttackMemory town;
+        check(admitAiAttackNotification(processed,town,rejected[i])==(i==0) && town.victims==processed && processed.size()==(i==0?1u:0u),
               "Original full513 rejected objects preserve dedup ordering");
     }
     for(int group:{101,103,109}) {
         std::vector<uint32_t> processed;
-        check(!admitAiAttackMemoryNotification(processed,{1,true,true,1,2,70,group,0,0}) &&
-              processed==std::vector<uint32_t>{1},"Original group rejection still consumes victim dedup");
+        AiTownAttackMemory town;
+        check(!admitAiAttackNotification(processed,town,{1,true,true,1,2,70,group,0,0}) &&
+              town.victims==processed && processed==std::vector<uint32_t>{1},"Original group rejection retains the attacked victim");
     }
     std::array<AiAttackMemoryQuarter,16> quarters{};
     check(recordAiAttackMemoryQuarter(quarters,120,120,120,120,1,2,1)==

@@ -2036,6 +2036,7 @@ bool Game::loadAiScript(
     if (!loadGameAiProgram(state.program,assets_,path,aiScriptContext(player,defines),err))
         return false;
     state.knownCategoryMemory=std::move(aiPlayers_[size_t(player)].knownCategoryMemory);
+    state.townAttack=std::move(aiPlayers_[size_t(player)].townAttack);
     state.buildRequests=std::move(aiPlayers_[size_t(player)].buildRequests);
     state.nextBuildRequestSequence=aiPlayers_[size_t(player)].nextBuildRequestSequence;
     state.buildPositions=std::move(aiPlayers_[size_t(player)].buildPositions);
@@ -2078,6 +2079,7 @@ bool Game::loadAiSourceForTesting(
             name, source, context.defines, err,{},context.constants))
         return false;
     state.knownCategoryMemory=std::move(aiPlayers_[size_t(player)].knownCategoryMemory);
+    state.townAttack=std::move(aiPlayers_[size_t(player)].townAttack);
     state.buildRequests=std::move(aiPlayers_[size_t(player)].buildRequests);
     state.nextBuildRequestSequence=aiPlayers_[size_t(player)].nextBuildRequestSequence;
     state.buildPositions=std::move(aiPlayers_[size_t(player)].buildPositions);
@@ -20733,6 +20735,10 @@ Game::AiTruth Game::evaluateAiCondition(
         return AiTruth::True;
     if (fact == "false")
         return AiTruth::False;
+    if (fact=="town-under-attack") {
+        if(condition.children.size()!=1) return AiTruth::Unknown;
+        return state.townAttack.underAttack ? AiTruth::True : AiTruth::False;
+    }
     if (fact=="civ-selected") {
         if (condition.children.size()!=2) return AiTruth::Unknown;
         bool known=false;
@@ -21595,6 +21601,7 @@ void Game::updateAi(int player,float dt) {
             updateAiPlayer(int(player),state);
             militaryTick=true;
         }
+        refreshAiTownAttack(player);
         updateAiExplorationInformation(player);
         if (state.scripted) updateAiFoodMetrics(player);
         updateAiExplorationRevisit(player);

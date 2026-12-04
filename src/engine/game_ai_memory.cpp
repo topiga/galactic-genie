@@ -34,17 +34,16 @@ void Game::notifyAiAttackMemory(Object &victim,const Object *attacker) {
     // Verified596d10 profile+2a4 ->597300 SN168 setter is50, notzero.
     const auto sn=state.strategicNumbers.find(168);
     event.sn168=sn==state.strategicNumbers.end()?50:sn->second;
-    if(!admitAiAttackMemoryNotification(state.processedAttackMemoryVictims,event))return;
-    const float originalX=float(mapSize_)-victim.y;
-    // Counter reads only original X endpoints; point wrapper repeats X.
-    // Actual map objects fit int32. Reject malformed imported coordinates.
-    if(!std::isfinite(originalX) || originalX<double(INT32_MIN) || originalX>double(INT32_MAX))return;
-    recordAiAttackMemoryQuarter(state.explorationQuarters,int(mapSize_),int(mapSize_),
-                               int32_t(originalX),int32_t(originalX),victim.player,
-                               attacker->player,victim.player);
-    if(!players_[size_t(victim.player-1)].human && isEnemy(victim,*attacker) &&
-        !(isWorker(victim) && attacker->unit->cls==60))
-        shelterAiWorkers(victim,*attacker);
+    if(!admitAiAttackNotification(state.processedAttackMemoryVictims,state.townAttack,event))return;
+    if(attacker->player!=0) {
+        const float originalX=float(mapSize_)-victim.y;
+        if(!std::isfinite(originalX) || originalX<double(INT32_MIN) || originalX>double(INT32_MAX))return;
+        // The quarter counter uses original X for both endpoints.
+        recordAiAttackMemoryQuarter(state.explorationQuarters,int(mapSize_),int(mapSize_),
+                                   int32_t(originalX),int32_t(originalX),victim.player,
+                                   attacker->player,victim.player);
+    }
+    if(!(isWorker(victim) && attacker->unit->cls==60)) respondToAiTownAttack(victim,*attacker);
 }
 
 const Game::Object *Game::aiTownCenter(int player) const {
@@ -54,22 +53,37 @@ const Game::Object *Game::aiTownCenter(int player) const {
     return home==objects_.end()?nullptr:&*home;
 }
 
-void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
+void Game::refreshAiTownAttack(int player) {
+    auto &ai=aiPlayers_[size_t(player)];
+    auto &town=ai.townAttack;
+    const uint32_t now=uint32_t(std::llround(gameTime_*1000.0));
+    if(now-town.lastRefresh<=10000u) return;
+    town.lastRefresh=now;
+    town.underAttack=false;
+    const auto *home=aiTownCenter(player);
+    const auto radius=ai.strategicNumbers.find(74);
+    const float limit=float(radius==ai.strategicNumbers.end()?20:radius->second)+4.f;
+    town.victims.erase(std::remove_if(town.victims.begin(),town.victims.end(),[&](uint32_t id) {
+        const auto *victim=findObject(id);
+        if(!victim || !victim->active || !victim->actorUnderAttack) return true;
+        if(home && objectEdgeDistance(*home,*victim)<limit) town.underAttack=true;
+        return false;
+    }),town.victims.end());
+}
+
+void Game::respondToAiTownAttack(const Object &victim,const Object &attacker) {
     auto &ai=aiPlayers_[size_t(victim.player)];
     const auto number=[&](int index,int fallback) {
         const auto it=ai.strategicNumbers.find(index);
         return it==ai.strategicNumbers.end()?fallback:it->second;
     };
-    const auto *home=aiTownCenter(victim.player);
-    if(!home || objectEdgeDistance(*home,victim)>=number(74,20)+4) return;
-
     // 5ad260 gives a gathered response group first opportunity, using its destination's integer distance.
     for(const int type:{100,108,102}) {
         if((attacker.unit->trait & 2) && type!=102)continue;
-        const AiMilitaryGatherGroup *nearest=nullptr;
+        AiMilitaryGatherGroup *nearest=nullptr;
         int closest=number(20,25);
         const auto from=originalObjectPosition(attacker);
-        for(const auto &group:ai.militaryGroups) {
+        for(auto &group:ai.militaryGroups) {
             if(group.type!=type || !(group.flags&1) || group.members.empty() ||
                 int(group.members.size())<group.desiredCount)continue;
             const int dx=int(from[0])-int(float(mapSize_)-group.destination[1]);
@@ -82,9 +96,18 @@ void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
         if(!nearest)continue;
         const auto *leader=findObject(uint32_t(nearest->members.front()));
         // The native route provider supplies the original leader's path-to-attacker callback.
-        if(leader && canReachAttackRange(*leader,attacker)) return;
+        if(leader && canReachAttackRange(*leader,attacker)) {
+            nearest->targetId=int32_t(attacker.spawnId);
+            nearest->state=2;
+            queueAiMilitaryAttack(victim.player,*nearest,attacker);
+            return;
+        }
         break;
     }
+    const auto *home=aiTownCenter(victim.player);
+    if(!home || objectEdgeDistance(*home,victim)>=float(number(74,20))+4.f) return;
+    ai.townAttack.underAttack=true;
+    if(players_[size_t(victim.player-1)].human || !isEnemy(victim,attacker)) return;
     const Object *shelter=&victim;
     if(!townBellShelter(*victim.unit)) {
         // 5b1040 asks for the closest building in each class on the victim's terrain zone.

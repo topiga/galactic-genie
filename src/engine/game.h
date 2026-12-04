@@ -1474,6 +1474,7 @@ private:
         std::optional<uint32_t> explorationRevisitTime;
         std::array<AiAttackMemoryQuarter,16> explorationQuarters{};
         std::vector<uint32_t> processedAttackMemoryVictims;
+        AiTownAttackMemory townAttack;
         uint8_t missileDodgeSuppression = 100;
         uint8_t distanceMaintenanceSuppression = 100;
         std::unordered_map<int32_t,size_t> militaryKnownSlots;
@@ -2263,7 +2264,8 @@ private:
     void queueActorAttackerEvent(Object &victim,uint32_t attacker,bool released);
     void pruneActorAttackers(Object &victim);
     void drainActorAttackerEvents(Object &victim);
-    void shelterAiWorkers(const Object &victim,const Object &attacker);
+    void respondToAiTownAttack(const Object &victim,const Object &attacker);
+    void refreshAiTownAttack(int player);
     const Object *aiTownCenter(int player) const;
     std::optional<AiMilitaryGatherMember> aiGatherMember(int player,int32_t id,const std::array<float,3> &destination) const;
     void releaseSafeAiGarrisons(int player);
