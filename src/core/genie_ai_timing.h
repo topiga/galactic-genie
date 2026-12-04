@@ -36,10 +36,11 @@ struct GenieTroopIdleClock {
         initializeBase(randomState);
         threshold = 3750 + genieRandomDraw(randomState) % 2500; // 5b7646 replaces the base interval with 5000 ms.
     }
-    void updateSecondary(uint32_t worldMilliseconds, uint32_t &randomState) {
-        if (!secondaryThreshold || worldMilliseconds - initialOffset < secondaryThreshold) return;
+    bool updateSecondary(uint32_t worldMilliseconds, uint32_t &randomState) {
+        if (!secondaryThreshold || worldMilliseconds - initialOffset < secondaryThreshold) return false;
         initialOffset = worldMilliseconds;
         secondaryThreshold = 750 + genieRandomDraw(randomState) % 500;
+        return true;
     }
     bool updateSight(uint32_t ownerMilliseconds, uint32_t &randomState) {
         sightElapsed += ownerMilliseconds;

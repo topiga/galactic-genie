@@ -14933,13 +14933,39 @@ bool Game::withinTroopPostRange(const Object &source,const Object &target,float 
     return distance<=double(modifiedUnitAttribute(source,12,source.unit->maxRange))+allowance;
 }
 
-Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,int unitClass) {
+bool Game::scansAfterStructureAttack(const Object &source) const {
+    if (!source.active || source.hidden || source.player<=0 || source.garrisonedInId>=0 ||
+        players_[size_t(source.player-1)].human || !genieGenericTroopController(source.unit->cls)) return false;
+    const auto *target=findObject(source.attackTargetId);
+    if (!target || !target->active || target->player<=0) return false;
+    const int cls=target->unit->cls;
+    return cls==18 || (cls>=6 && cls<=10);
+}
+
+void Game::scanAfterStructureAttack(Object &source) {
+    const auto now=uint32_t(std::llround(gameTime_*1000.0));
+    if (!source.idleAcquisition.updateSecondary(now,legacyRandomState_)) return;
+    // 42199f queries around the current target before 41a150 repeats the sight lookup.
+    legacyRandomState_=genieRandomDraw(legacyRandomState_);
+    legacyRandomState_=genieRandomDraw(legacyRandomState_);
+    auto *target=chooseCombatTarget(source,nullptr,-1,true);
+    if (!target || target->spawnId==source.attackTargetId) return;
+    const bool automatic=source.attackAutomatic,command=source.attackCommandActive;
+    const int priority=source.attackOrderPriority;
+    issueAttack(source,*target,std::atan2(source.y-target->y,source.x-target->x),true);
+    // 421a37 replaces the attack action while preserving the original controller order.
+    source.attackAutomatic=automatic;
+    source.attackCommandActive=command;
+    source.attackOrderPriority=priority;
+}
+
+Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,int unitClass,bool activeAttackScan) {
     constexpr float cellSize = 4.0f;
     // A stationary predator still uses its full sight search.
     const float radius = source.player==0 && isSarlaccOrLava(*source.unit)
         ? genieTargetQueryRadius(unitSearchRadius(source),source.unit->lineOfSight)
         : automaticAcquisitionRadius(source);
-    if (radius <= 0 && !hitAttacker) return nullptr;
+    if (radius <= 0 && !hitAttacker && !activeAttackScan) return nullptr;
     const bool recordsGaiaSight=!hitAttacker && isHostileGaiaAnimal(source);
     if(recordsGaiaSight) {
         gaiaSightHostiles_.clear();
@@ -14959,7 +14985,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
     // The original generic controller uses mobile-first scoring for these classes.
     const int actorClass = source.unit->cls;
     const bool scored = genieGenericTroopController(actorClass);
-    Object *current=hitAttacker?findObject(source.attackTargetId):nullptr;
+    Object *current=(hitAttacker || activeAttackScan)?findObject(source.attackTargetId):nullptr;
     if(current && !isEnemy(source,*current))current=nullptr;
     const auto effectiveSpeed=[&](const Object &object) {
         float speed=modifiedUnitAttribute(object,5,object.unit->speed);
@@ -14998,6 +15024,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         const auto &origin=guarded ? *guarded : current ? *current : source;
         const int searchRadius=guarded
             ? int(modifiedUnitAttribute(*guarded,1,guarded->unit->lineOfSight))
+            : activeAttackScan && current ? 8
             : genieTargetQueryRadius(unitSearchRadius(source),modifiedUnitAttribute(source,1,source.unit->lineOfSight));
         const auto groups=visibleTargets_.query(size_t(viewer-1),int(mapSize_-origin.y),int(origin.x),
                                                 searchRadius,classes,partitions);
@@ -15080,7 +15107,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         // Original bank is shared across actors/players and survives query resets.
         static GenieTargetSlots slots;
         slots.update(ranked);
-        if(current && genieRetainHitTarget(mobileCount,effectiveSpeed(*current)>0,threatens(*current),threatCount))
+        if(current && hitAttacker && genieRetainHitTarget(mobileCount,effectiveSpeed(*current)>0,threatens(*current),threatCount))
             return current;
         for (int phase=0;phase<2 && !best;++phase)
         for (size_t attempt=0;attempt<std::min<size_t>(3,candidates.size());++attempt) {
@@ -23831,7 +23858,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
-                if (secondary && o.volleyExit==Object::VolleyExit::None)
+                if (secondary && o.volleyExit==Object::VolleyExit::None && !scansAfterStructureAttack(o))
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
                     o.idleAcquisition.advance(delta, actorIdle)) {
@@ -24355,6 +24382,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (!finalize && !o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
             // ActorAI drains the trooper's queued release and impact events after its action.
             if (!finalize && o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o);
+            if (!finalize && scansAfterStructureAttack(o)) scanAfterStructureAttack(o);
             // 56e390 runs inside the producer's turn, after its base actor timers.
             if (!finalize && !o.productionQueue.empty()) updateBuildingProduction(o,dt);
         }

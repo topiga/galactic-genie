@@ -441,6 +441,41 @@ static void shelteredArmyChecks(swgb::Assets &assets) {
     std::puts("PASS: human and computer shelter responses for mounted troopers, foot troopers and assault mechs across eight civilizations");
 }
 
+static void trooperOccupiedStructureSelectionChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=100;
+    scene.playerSlotCount=scene.enabledPlayerCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=true;
+        slot.civilization=1;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    for (bool human:{false,true}) for (bool workerNear:{false,true}) {
+        scene.players[1].human=human;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto shooter=game.spawnObjectForTesting(1,448,2,20,20);
+        const auto center=game.spawnObjectForTesting(1,109,1,21.5f,16.5f);
+        const auto crew=game.spawnObjectForTesting(1,83,1,23,16);
+        const auto trooper=game.spawnObjectForTesting(1,448,1,21.5f,21.5f);
+        const auto worker=game.spawnObjectForTesting(1,83,1,workerNear?19.5f:18,workerNear?19:17.5f);
+        for (auto id:{shooter,center,trooper,worker}) game.setAttackModeForTesting(id,3);
+        check(game.garrisonForTesting(crew,center),"The hostile Command Center receives its crew");
+        check(game.issueAttackForTesting(shooter,center),"Order a passive trooper to attack the occupied center");
+        for (int tick=0;tick<24 && game.attackTargetForTesting(shooter)==center;++tick)
+            game.update(.075f,{});
+        check(game.attackTargetForTesting(shooter)==(human?center:workerNear?worker:trooper),
+              "Only the computer trooper replaces its ordered structure with the higher ranked visible target");
+    }
+    std::puts("PASS: original active target selection around an occupied Command Center");
+}
+
 static void trooperTargetTrackingChecks(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;

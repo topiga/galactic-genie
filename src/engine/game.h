@@ -2169,7 +2169,9 @@ private:
     bool pollPredatorPrey(Object &source, uint32_t ownerMs, bool idle);
     bool finishPredatorAttackOnCasualty(Object &source);
     bool withinTroopPostRange(const Object &source,const Object &target,float allowance) const;
-    Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr,int unitClass=-1);
+    Object *chooseCombatTarget(Object &source,const Object *hitAttacker=nullptr,int unitClass=-1,bool activeAttackScan=false);
+    bool scansAfterStructureAttack(const Object &source) const;
+    void scanAfterStructureAttack(Object &source);
     bool combatTargetVisible(const Object &source,const Object &target) const;
     void finishAttack(Object &source, bool returnToPost);
     bool canReachAttackRange(const Object &source, const Object &target) const;
