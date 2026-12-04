@@ -536,9 +536,12 @@
         check(herd.loadAiSourceForTesting(2,"depot-clock","",{},&error),error.c_str());
         herd.spawnObjectForTesting(1,109,2,80,14);
         herd.spawnObjectForTesting(1,550,2,90.5f,12.5f);
-        for (int tick=0;tick<136;++tick) herd.update(.075f,{});
+        for (int tick=0;tick<131;++tick) herd.update(.075f,{});
+        // Isolate the shared CRT input for the visit that runs both callbacks.
+        herd.seedLegacyRandomForTesting(1);
+        herd.update(.075f,{});
         const auto clock=herd.idleRandomFieldsForTesting(animal.spawnId);
-        check(clock[0]==9900 && clock[1]==1127,
+        check(clock[0]==9900 && clock[1]==755,
               "The return-home child draws its standing animation before the coincident ActorAI timer");
     }
     // Original flat 32x32 searches to a Command Center at (14,10), in original axes.
