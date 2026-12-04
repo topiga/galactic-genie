@@ -52,6 +52,19 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         scene.civilizations[0]=scene.players[0].civilization=civ;
         scene.nextUnitId=40;
         std::string err;
+        // A straight beach isolates the two point actions issued by the Garrison command.
+        for (int y=0;y<size;++y) for (int x=0;x<size;++x)
+            scene.map.tiles[y*size+x].terrain=x<16 ? 1 : x==16 ? 2 : 6;
+        scene.units={actor(1,ships[civ-1],11.5f,8.5f),actor(2,83,18.5f,8.5f)};
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto shipStart=game.objectPosition(1),workerStart=game.objectPosition(2);
+        check(game.garrisonForTesting(2,1),"Order the naval transport to collect the worker");
+        game.update(.075f,{});
+        check(game.objectPosition(1)==shipStart && game.objectPosition(2)==workerStart,
+              "Both point actions prepare on the first owner visit to an idle pickup");
+        game.update(.075f,{});
+        check(game.objectPosition(1)!=shipStart && game.objectPosition(2)!=workerStart,
+              "The ship and the passenger start their approach on the second visit");
         for (int fixture=0;fixture<8;++fixture) {
             for (int y=0;y<size;++y) for (int x=0;x<size;++x)
                 scene.map.tiles[y*size+x].terrain=x<16 ? 22 : 0;

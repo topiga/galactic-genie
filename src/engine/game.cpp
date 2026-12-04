@@ -8211,6 +8211,7 @@ void Game::clearUnitCommandOrder(
     setTaskReference(unit.holocronTargetId,0);
     setTaskReference(unit.garrisonTargetId, 0);
     unit.navalPickupApproach=Object::NavalPickupApproach::None;
+    unit.navalPickupMove.cancel();
     clearConstructionAssignment(unit);
     if (unit.state == State::Heal) unit.state = State::Idle;
     unit.rememberedAttackId=0;
@@ -11497,6 +11498,10 @@ std::optional<LocalPathPoint> Game::orderCarrierPickup(const Object &passenger,O
         carrier.homeX=carrier.moveAnchorX=x;
         carrier.homeY=carrier.moveAnchorY=y;
         carrier.moveGoalActive=issueMove(carrier,x,y) && !carrier.path.empty();
+        if (carrier.moveGoalActive && (carrier.unit->trait&2)) {
+            carrier.pointMovement.phase=GenieMovementAction::Phase::Plan;
+            carrier.state=State::Idle;
+        }
     }
     return meeting;
 }
@@ -22218,14 +22223,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
     }
     const auto updateMovement = [&](Object &o, bool pursuingLivestock=false) {
         using Phase=GenieMovementAction::Phase;
-        auto &phase=o.pointMovement.phase;
+        auto &move=o.navalPickupApproach==Object::NavalPickupApproach::Moving ? o.navalPickupMove : o.pointMovement;
+        auto &phase=move.phase;
         // An independent unit switches to its moving sprite before asking for a path slot.
         if (phase==Phase::Plan) {
-            const float dx=o.pointMovement.destinationX-o.x,dy=o.pointMovement.destinationY-o.y;
+            const float dx=move.destinationX-o.x,dy=move.destinationY-o.y;
             if (std::abs(dx)<=o.unit->collisionSize[0] && std::abs(dy)<=o.unit->collisionSize[1]) {
                 o.path.clear();o.pathIndex=0;
                 o.state=State::Idle;o.moveGoalActive=false;
-                o.pointMovement.complete();
+                move.complete();
                 return false;
             } else if (o.pathIndex<o.path.size()) {
                 const bool changed=o.state!=State::Walk;
@@ -22233,16 +22239,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (changed) resetObjectGraphicAnimation(o,objectGraphic(o,*o.unit));
                 phase=Phase::PathSearch;
             } else {
-                o.pointMovement.fail();
+                move.fail();
                 return false;
             }
         }
         if (phase==Phase::PathSearch) {
             if (o.pathIndex>=o.path.size()) {
-                o.pointMovement.fail();
+                move.fail();
                 return false;
             }
-            if (!admitMovementPath(o.player,o.pointMovement.pathWaitVisits)) return false;
+            if (!admitMovementPath(o.player,move.pathWaitVisits)) return false;
             auto &motion=o.fellingMotion;
             const bool hadMotion=motion.has_value();
             if (!motion) motion.emplace();
@@ -22497,7 +22503,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.animTime = 0;
                     o.path.clear();
                     o.pathIndex = 0;
-                    o.pointMovement.complete();
+                    move.complete();
                     o.explorationChild.complete();
                     o.moveGoalActive = false;
                     o.moveSpeedLimit = 0;
@@ -22530,7 +22536,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         o.x = o.targetX;
                         o.y = o.targetY;
                     }
-                    o.pointMovement.complete();
+                    move.complete();
                     o.explorationChild.complete();
                     o.moveGoalActive = false;
                     o.moveSpeedLimit = 0;
@@ -22558,7 +22564,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     std::max(0.20f, collisionRadius(o) * 0.75f);
                 if (o.moveGoalActive &&
                     goalDx * goalDx + goalDy * goalDy <= arrival * arrival) {
-                    o.pointMovement.complete();
+                    move.complete();
                     o.explorationChild.complete();
                     o.moveGoalActive = false;
                     o.moveSpeedLimit = 0;
@@ -23380,7 +23386,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if (o.moveGoalActive &&
                             goalDx * goalDx + goalDy * goalDy <=
                                 arrival * arrival) {
-                            o.pointMovement.complete();
+                            move.complete();
                             o.explorationChild.complete();
                             o.moveGoalActive = false;
                             o.moveSpeedLimit = 0;
@@ -23408,7 +23414,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.animTime = 0;
                     o.path.clear();
                     o.pathIndex = 0;
-                    o.pointMovement.complete();
+                    move.complete();
                     o.explorationChild.complete();
                     o.moveGoalActive = false;
                     o.moveSpeedLimit = 0;
@@ -23430,7 +23436,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.animTime = 0;
                     o.path.clear();
                     o.pathIndex = 0;
-                    o.pointMovement.complete();
+                    move.complete();
                     o.explorationChild.complete();
                     o.moveGoalActive = false;
                     o.moveSpeedLimit = 0;
@@ -23523,7 +23529,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         o.state = State::Idle;
                         o.path.clear();
                         o.pathIndex = 0;
-                        o.pointMovement.fail();
+                        move.fail();
                         o.explorationChild.fail();
                         o.moveGoalActive = false;
                         o.moveSpeedLimit = 0;
@@ -24255,7 +24261,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.navalPickupApproach==Object::NavalPickupApproach::Planning) {
             // The berth's Move child installs its route on its first owner visit.
             o.navalPickupApproach=Object::NavalPickupApproach::Moving;
-            return false;
+            o.navalPickupMove.begin(o.targetX,o.targetY);
+            o.navalPickupMove.phase=GenieMovementAction::Phase::Plan;
         }
         // The tree work action installs its movement child after this tick's displacement.
         if (o.state == State::Walk && o.pathCreatedAt == gameTime_ &&
