@@ -156,6 +156,54 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check(game.triggerFired(3),"The powered threshold sees the completed receiver");
     }
     {
+        swgb::Scenario scripted;
+        scripted.map.width=scripted.map.height=40;
+        scripted.map.tiles.resize(40*40);
+        scripted.playerSlotCount=1;
+        scripted.civilizations.fill(1);
+        auto &player=scripted.players[0];
+        player.active=player.human=true;player.civilization=1;player.populationLimit=20;
+        scripted.nextUnitId=40;
+
+        const auto place=[](int prototype,int x,int y) {
+            swgb::ScenarioEffect effect;
+            effect.type=25;effect.fields.assign(23,-1);
+            effect.fields[6]=prototype;effect.fields[7]=1;
+            effect.fields[14]=x;effect.fields[15]=y;
+            return effect;
+        };
+        swgb::ScenarioTrigger placement;
+        placement.enabled=true;
+        placement.effects={place(276,12,14),place(276,12,14),place(109,20,20),place(83,30,30)};
+        scripted.triggers.push_back(placement);
+        constexpr std::array<std::array<int,3>,3> checks{{{20,276,0},{3,276,1},{3,109,1}}};
+        for (const auto &[operation,prototype,amount] : checks) {
+            swgb::ScenarioCondition condition;
+            condition.type=operation;condition.fields.assign(16,-1);
+            condition.fields[0]=amount;condition.fields[4]=prototype;condition.fields[5]=1;
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;trigger.conditions={condition};
+            scripted.triggers.push_back(trigger);
+        }
+        check(game.initScenario(scripted,&error),error.c_str());
+        const float carbon=game.resource(1,1);
+        game.update(1.05f,{});
+        check(game.objectCountForTesting(1,276)==1 && game.objectHitPoints(40)==1.f &&
+              game.underConstructionObjectCount()==2 && !game.triggerFired(1) && !game.triggerFired(2),
+              "Scripted Monument placement creates an unfinished foundation at an unobstructed site");
+        check(game.objectCountForTesting(1,83)==1 && game.resource(1,1)==carbon,
+              "Scripted placement creates a normal worker and charges no resources");
+        check(game.objectHitPoints(41)==game.objectMaxHitPoints(41) && !game.triggerFired(3),
+              "A scripted Command Center starts at full work while in foundation state");
+        game.update(1.05f,{});
+        check(game.triggerFired(3) && game.underConstructionObjectCount()==1 && !game.triggerFired(1),
+              "The Command Center completes on its next owner visit while the Monument remains unfinished");
+        check(game.damageObjectForTesting(40,10000),"Destroy scripted unfinished Monument");
+        game.update(1.05f,{});
+        check(game.triggerFired(1) && !game.triggerFired(2),
+              "The scenario loss condition fires when the scripted foundation is destroyed");
+    }
+    {
         swgb::Scenario combat;
         combat.map.width=combat.map.height=40;
         combat.map.tiles.resize(40*40);

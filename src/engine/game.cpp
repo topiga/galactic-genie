@@ -20312,13 +20312,23 @@ void Game::executeEffect(const ScenarioEffect &effect) {
             break;
         }
         if (!found) break;
-        Object *created = addObject(unit, sourcePlayer, worldX, worldY, -kPi * 0.5f, nextSpawnId_++);
-        const uint32_t parentId = created ? created->spawnId : 0;
-        if (created) {
-            created->wander = false;
-            created->drawShadows = unit->name != "BLDG-LLAMBDASH";
-        }
-        if (unit->type == dat::UT_Building) {
+        const bool foundation = effect.type == 25 && unit->type == dat::UT_Building;
+        Object *created = foundation
+            ? createFoundation(*unit, sourcePlayer, worldX, worldY)
+            : addObject(unit, sourcePlayer, worldX, worldY, -kPi * 0.5f, nextSpawnId_++);
+        if (!created) break;
+        const uint32_t parentId = created->spawnId;
+        created->wander = false;
+        created->drawShadows = unit->name != "BLDG-LLAMBDASH";
+        if (foundation) {
+            created->facing = -kPi * 0.5f;
+            // 553D13–553D99 seeds full work for head units and the already-built forms.
+            if (unit->headUnit >= 0 || unit->cls == 34 || unit->id == 357 ||
+                unitTrainingTime(sourcePlayer,*unit) < 1.f) {
+                created->constructionRemaining = 0.f;
+                created->hitPoints = created->maxHitPoints;
+            }
+        } else if (unit->type == dat::UT_Building) {
             for (const dat::BuildingAnnex &annex : unit->annexes) {
                 const dat::Unit *part = findUnit(civilizationForPlayer(sourcePlayer), annex.unitId);
                 if (!part) continue;
