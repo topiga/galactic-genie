@@ -80,6 +80,13 @@ def reference_results(ref):
                             for rows in groups for r in rows)
                 results['air'] = observed(flight, count, 1932, f'{count:,}/1,932 routes across two order types and two path budgets.',
                                           '559c845' if flight.parent.parent.name == 'independent-flight-2026-12-04' else '')
+    for seed, path, revision, end, finish, winner in paired_results(ref):
+        if seed != 2:
+            continue
+        detail = (f'P{winner} won at {elapsed(finish)} on native.' if finish is not None
+                  else 'The native match was still in progress at the Windows finish.')
+        results['seed2'] = observed(path, int(finish == end and winner == 3), 1,
+                                    f'P3 won at {elapsed(end)} on Windows. {detail}', revision)
     return results
 
 
@@ -128,12 +135,17 @@ def collect(research, output):
             continue
         timestamp = datetime.fromisoformat(obj['recorded_at']).timestamp()
         measurement = observed(evidence, obj['passed'], obj['total'], obj['detail'], obj.get('revision',''), timestamp)
+        tested = obj.get('tested', obj['total'])
+        if type(tested) is not int or not obj['passed'] <= tested <= obj['total']:
+            raise ValueError(f'Invalid tested count in {path}')
+        if tested < obj['total'] and obj['passed'] == tested:
+            measurement['status'] = UNKNOWN
         if 'series' in obj:
             name = obj['series']
             if not isinstance(name, str) or not name.strip():
                 raise ValueError(f'Empty comparison series in {path}')
             if timestamp > series[key].get(name, {}).get('timestamp', 0):
-                series[key][name] = dict(measurement, passed=obj['passed'], total=obj['total'])
+                series[key][name] = dict(measurement, passed=obj['passed'], total=obj['total'], tested=tested)
             continue
         if timestamp <= observations.get(key, {}).get('timestamp', 0):
             continue
@@ -183,7 +195,9 @@ def section(name, rows, out):
         for name, result in r['series'].items():
             link = relative_link(result['file'], out)
             rev = ' · ' + escape(result['revision']) if result['revision'] else ''
-            series.append(f'<small><a href="{link}">{escape(name)}</a> · {result["passed"]:,}/{result["total"]:,}. '
+            remaining = result['total'] - result['tested']
+            coverage = f' {remaining:,} untested.' if remaining else ''
+            series.append(f'<small><a href="{link}">{escape(name)}</a> · {result["passed"]:,}/{result["total"]:,}.{coverage} '
                           f'{escape(result["detail"])} · {date_label(result["timestamp"])}{rev}</small>')
         details.append(f'<li><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small>'
                        f'{"".join(series)}</div><em>{r["status"]}</em></li>')
@@ -257,9 +271,7 @@ def elapsed(ms):
     return f'{prefix}:{rest//1000:02}.{rest%1000:03}'
 
 
-def paired_matches(research, out):
-    ref = research/'windows-reference'
-    rows = []
+def paired_results(ref):
     for seed, folder, end, steps in [(2, 'full-seed2-474-a-2026-12-01', 3910134, 52068),
                                      (4, 'full-seed4-607-a-2026-12-02', 3743103, 49843)]:
         reports = sorted((ref/folder).glob('comparison-*.txt'), key=lambda p: p.stat().st_mtime_ns, reverse=True)
@@ -279,16 +291,26 @@ def paired_matches(research, out):
             outcome = re.fullmatch(r"\[\[?(?:'RESULT', )?'(\d+)', '-?\d+', 'P2=([01])', 'P3=([01])', 'pop=\d+/\d+'\]\]?", result[1])
             if outcome and outcome[2] != outcome[3] and int(outcome[1]) > 0:
                 finish = int(outcome[1])
-                native = f'P{2 if outcome[2] == "1" else 3} · {elapsed(finish)}'
-                gap = abs(end - finish)
-                delta = (f'{elapsed(gap)} {"earlier" if finish < end else "later"}' if gap else 'Same time')
+                winner = 2 if outcome[2] == '1' else 3
             elif result[1] == '[]' and int(counts[1]) >= steps and (seed != 2 or int(counts[2]) >= end):
-                native, delta = 'No winner by Windows finish', '—'
+                finish, winner = None, None
             else:
                 continue
-            rows.append(f'<tr><th scope="row"><a href="{relative_link(path, out)}">{seed}</a>'
-                        f'<small>{name[1]}</small></th><td>P3 · {elapsed(end)}</td><td>{native}</td><td>{delta}</td></tr>')
+            yield seed, path, name[1], end, finish, winner
             break
+
+
+def paired_matches(research, out):
+    rows = []
+    for seed, path, revision, end, finish, winner in paired_results(research/'windows-reference'):
+        if finish is None:
+            native, delta = 'No winner by Windows finish', '—'
+        else:
+            native = f'P{winner} · {elapsed(finish)}'
+            gap = abs(end - finish)
+            delta = (f'{elapsed(gap)} {"earlier" if finish < end else "later"}' if gap else 'Same time')
+        rows.append(f'<tr><th scope="row"><a href="{relative_link(path, out)}">{seed}</a>'
+                    f'<small>{revision}</small></th><td>P3 · {elapsed(end)}</td><td>{native}</td><td>{delta}</td></tr>')
     if not rows:
         return ''
     return ('<h2>Two-AI match outcomes</h2><p>Latest completed comparison for each seed. Both engines use the '

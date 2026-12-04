@@ -101,6 +101,12 @@ class ProgressTest(unittest.TestCase):
             for expected in ('No winner by Windows finish', '54:35.071', '7:48.032 earlier', '123abcd', '345abcd'):
                 self.assertIn(expected, page)
             self.assertNotIn('234abcd', page)
+            seed = next(r for r in collect(root, root/'Project progress') if r['id'] == 'seed2')
+            self.assertEqual((seed['status'], seed['revision']), ('Differs', '123abcd'))
+            win = finish.replace('native []', "native [['3910134', '0', 'P2=0', 'P3=1', 'pop=1/10']]")
+            (two/'comparison-456abcd.txt').write_text(original + win)
+            seed = next(r for r in collect(root, root/'Project progress') if r['id'] == 'seed2')
+            self.assertEqual((seed['status'], seed['revision']), ('Verified', '456abcd'))
 
     def test_partial_run_keeps_earlier_evidence_for_unreached_checks(self):
         with TemporaryDirectory() as temp:
@@ -135,6 +141,22 @@ class ProgressTest(unittest.TestCase):
             totals = json.loads((out/'history.json').read_text())[-1]['trials']
             self.assertEqual([3, 3], totals['Character behavior · Retreat'])
             self.assertIn('Hunting</a> · 3/3', page.read_text())
+
+    def test_unplayed_missions_do_not_count_as_failed_comparisons(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            archive = root/'windows-reference'/'tutorial'
+            (archive/'progress').mkdir(parents=True)
+            (archive/'report.md').write_text('First tutorial verified')
+            item = dict(check='campaign', partial=True, series='Paired missions', passed=1, total=57,
+                        detail='First tutorial completed.', evidence='windows-reference/tutorial/report.md',
+                        recorded_at='2026-12-04T01:00+01:00')
+            for tested, status in [(1, 'Unverified'), (2, 'Differs')]:
+                (archive/'progress'/'result.json').write_text(json.dumps(dict(item, tested=tested)))
+                row = next(r for r in collect(root, out) if r['id']=='campaign')
+                self.assertEqual(row['status'], status)
+                self.assertIn(f'{57-tested} untested', refresh(root).read_text())
 
     def test_completed_and_interrupted_run(self):
         with TemporaryDirectory() as temp:
