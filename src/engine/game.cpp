@@ -464,6 +464,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     players_ = {};
     startingHolocrons_ = 0;
     holocronControl_ = {};
+    holocronWarnings_ = {};
     worldPlayerCount_=2;
     resources_ = {};
     researchedTechs_ = {};
@@ -535,6 +536,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     statusMessage_.clear();
     statusTime_ = 0;
     objectIndices_.clear();
+    aiTownCenters_ = {};
     pendingCombatBirths_.clear();
     freeAttackMarkerSlots_.clear();
     projectiles_.clear();
@@ -1335,6 +1337,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     automaticTargetsAcquired_ = retaliationOrders_ = armedBuildingsEngaged_ = 0;
     attackModeChanges_ = 0;
     objectIndices_.clear();
+    aiTownCenters_ = {};
     pendingCombatBirths_.clear();
     freeAttackMarkerSlots_.clear();
     projectiles_.clear();
@@ -1610,6 +1613,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         lookAt(mapSize_ * 0.5f, mapSize_ * 0.5f);
     }
     holocronControl_ = {};
+    holocronWarnings_ = {};
     // 601f1b counts physical master 285 at world startup, across owners.
     startingHolocrons_=int(std::count_if(objects_.begin(),objects_.end(),[](const Object &object) {
         return object.active && object.updateList==0 && object.unit && object.unit->id==285;
@@ -2431,6 +2435,7 @@ void Game::setObjectOwner(Object &object, int player) {
     if (object.gate) pathGridCache_.clear();
     const size_t index = size_t(&object - objects_.data());
     unregisterObjectUpdate(object);
+    unregisterAiTownCenter(object);
     if (object.storedHolocrons) {
         if (object.player>0) addResource(object.player,7,-object.storedHolocrons);
         if (player>0) addResource(player,7,object.storedHolocrons);
@@ -15409,9 +15414,9 @@ void Game::killObject(Object &object, bool countKill, DeathMode mode) {
             break;
         }
     }
-    if (object.scenarioKill && !object.resourceDeathState) {
-        object.scenarioDyingTime = remains.dyingDuration;
-        if (object.scenarioDyingTime <= 0.f) object.resourceDeathState = 7;
+    if ((object.scenarioKill || object.unit->id==109) && !object.resourceDeathState) {
+        object.dyingTime = remains.dyingDuration;
+        if (object.dyingTime <= 0.f) object.resourceDeathState = object.unit->id==109 ? 5 : 7;
     }
     if (mode == DeathMode::Normal && (remains.dyingGraphic >= 0 || remains.deadUnit)) remains_.push_back(remains);
 
@@ -23571,9 +23576,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return true;
         }
         if (!o.active) {
-            if (o.scenarioKill && o.scenarioDyingTime > 0.f) {
-                o.scenarioDyingTime -= dt;
-                if (o.scenarioDyingTime <= 0.f) o.resourceDeathState = 7;
+            if (o.dyingTime > 0.f) {
+                o.dyingTime -= dt;
+                if (o.dyingTime <= 0.f) o.resourceDeathState = o.unit->id==109 ? 5 : 7;
+            } else if (o.unit->id==109 && o.resourceDeathState==5) {
+                // A dying Command Center remains in MainAI until the owner list retires state 8.
+                o.resourceDeathState = 7;
             }
             return false;
         }
@@ -24415,6 +24423,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         Object &object = objects_[index];
         const bool removeObstruction=object.retainsStaticObstruction();
+        unregisterAiTownCenter(object);
         objectIndices_.erase(object.spawnId);
         object.resourceDeathState = 9;
         if (removeObstruction) rebuildAdjacency();
@@ -25291,7 +25300,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         updatePlayerObjects(dt,int(player),true);
     legacyRandomState_=auxiliaryRandom;
     actorOwnerSchedule_.finish(worldPlayerCount_+1);
-    updateHolocronControl(); // World virtual e0, 603290.
+    updateHolocronControl(dt); // World virtual e0, 603290.
     worldRandomCheckpoint_=genieRandomDraw(legacyRandomState_); // 61f9c1 stores world+90
     // 6052ef runs after the owners, with the world's integer step converted at 61f70f.
     updateTriggers(float(stepMilliseconds) * .001f);

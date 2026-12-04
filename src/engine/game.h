@@ -510,6 +510,10 @@ public:
     }
     AiMilitaryPhase militaryPhaseForTesting(int player) const {return aiPlayers_.at(size_t(player)).militaryCycle.phase;}
     AiAttackMemoryQuarter attackMemoryQuarterForTesting(int player,size_t quarter) const {return aiPlayers_.at(player).explorationQuarters.at(quarter);}
+    uint32_t aiTownCenterForTesting(int player) const {
+        const auto *home=aiTownCenter(player);
+        return home ? home->spawnId : 0;
+    }
     size_t attackMemoryVictimCountForTesting(int player) const {return aiPlayers_.at(player).processedAttackMemoryVictims.size();}
     void setGameTimeForTesting(float seconds) { gameTime_=seconds; }
     void runAiMilitaryPhaseForTesting(int player,int phase) {
@@ -1432,7 +1436,7 @@ private:
         int32_t garrisonedInId = -1;
         std::optional<DeathMode> containerDeath;
         bool scenarioKill = false;
-        float scenarioDyingTime = 0.f;
+        float dyingTime = 0.f;
         int storedHolocrons = 0;
         uint32_t lastGarrisonUpdateMs = 0;
         int powerOverlay = -1,shieldFieldGraphic = -1;
@@ -2105,7 +2109,10 @@ private:
     void healGarrisonPassenger(Object &passenger,float amount);
     bool payRepairFraction(int player,const std::array<dat::ResourceCost,3> &costs,float fraction);
     void recordStoredHolocron(Object &host,int delta);
-    void updateHolocronControl();
+    void updateHolocronControl(float dt);
+    bool sharesVictory(int leader,int other) const;
+    void showHolocronNotice(int stringId,int days=0);
+    float advanceHolocronTimer(float remaining,float dt,bool localWins);
     void revealStockedTemples();
     void retireHolocronMarkers();
     bool enemyCapturedHolocrons(int player) const;
@@ -2366,6 +2373,7 @@ private:
         int player, const dat::Unit &unit);
     bool aiBuildPositionRejected(int player,int prototype,float x,float y) const;
     void registerAiOwnedObject(const Object &object);
+    void unregisterAiTownCenter(const Object &object);
     bool chooseAiBuildPosition(int player,const dat::Unit&,float &x,float &y,AiBuildSearch *search,uint32_t start,uint32_t budget);
     uint32_t nearestAiBuilder(int player,float x,float y);
     void resumeAiConstruction(int player);
@@ -2471,6 +2479,7 @@ private:
     std::array<float, 17> startupPopulationAdjustment_{};
     std::array<std::vector<int>, 17> civilizationEffects_{}, playerEffects_{};
     std::array<AiPlayerState, 17> aiPlayers_{};
+    std::array<std::vector<uint32_t>, 17> aiTownCenters_{};
     struct AiWallSegment : RmsWallSegment {
         int wallMaster=-1, unexplored=0, buildable=0;
         bool gateReserved=false;
@@ -2517,10 +2526,14 @@ private:
     std::array<bool,17> resignedPlayers_{};
     int victoryState_ = -1;
     struct HolocronControl {
-        bool held = false;
+        float remaining = -1.f;
         bool announced = false;
     };
     std::array<HolocronControl,17> holocronControl_{};
+    struct {
+        bool extended=false;
+        std::array<bool,2> warned{};
+    } holocronWarnings_;
     int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
     bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false;

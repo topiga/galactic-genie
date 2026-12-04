@@ -46,11 +46,19 @@ void Game::notifyAiAttackMemory(Object &victim,const Object *attacker) {
     if(!(isWorker(victim) && attacker->unit->cls==60)) respondToAiTownAttack(victim,*attacker);
 }
 
+void Game::unregisterAiTownCenter(const Object &object) {
+    if (!object.unit || object.unit->id!=109 || object.player<=0 ||
+        size_t(object.player)>=aiTownCenters_.size()) return;
+    auto &registry=aiTownCenters_[size_t(object.player)];
+    const auto entry=std::find(registry.begin(),registry.end(),object.spawnId);
+    if (entry!=registry.end()) registry.erase(entry);
+}
+
 const Game::Object *Game::aiTownCenter(int player) const {
-    const auto home=std::find_if(objects_.begin(),objects_.end(),[&](const Object &o) {
-        return o.active && !o.hidden && !o.underConstruction && o.player==player && o.unit && o.unit->id==109;
-    });
-    return home==objects_.end()?nullptr:&*home;
+    // 413870 takes the first admitted master 109 with an ActorAI, regardless of state.
+    for (uint32_t id:aiTownCenters_[size_t(player)])
+        if (const auto *home=findObject(id); home && home->unit->id==109) return home;
+    return nullptr;
 }
 
 void Game::refreshAiTownAttack(int player) {

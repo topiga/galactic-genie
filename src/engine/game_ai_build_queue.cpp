@@ -21,6 +21,11 @@ bool Game::aiBuild(int player,const dat::Unit &unit) {
 void Game::registerAiOwnedObject(const Object &object) {
     if(object.player<=0 || size_t(object.player)>=aiPlayers_.size() || !object.unit ||
        !std::isfinite(object.x) || !std::isfinite(object.y))return;
+    if (object.active && object.spawnId && object.unit->id==109) {
+        auto &registry=aiTownCenters_[size_t(object.player)];
+        if (std::find(registry.begin(),registry.end(),object.spawnId)==registry.end())
+            registry.push_back(object.spawnId);
+    }
     const int cls=object.unit->cls;
     auto &ai=aiPlayers_[size_t(object.player)];
     if (cls==58 && ai.loaded && object.active && object.hitPoints>0) {
