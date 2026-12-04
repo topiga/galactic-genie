@@ -2139,6 +2139,7 @@ private:
         Object &source, float dt);
     bool orientToward(Object &source, float x, float y);
     bool usesStandingAttackSprite(const Object &source) const;
+    bool usesOneShotBuildingAttack(const Object &source) const;
     void beginAttackCycle(Object &source);
     bool attackReleaseReady(Object &source,float dt,bool facingReady=true);
     void startAttackPursuit(Object &source,const Object &target);

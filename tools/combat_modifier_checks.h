@@ -289,6 +289,51 @@ static void mobileVolleyCadenceChecks(swgb::Assets &assets) {
     std::puts("PASS: Simon and ship mobile volleys on the original release frames");
 }
 
+static void deployedSiegeCannonFiringChecks(swgb::Assets &assets) {
+    struct Trial { int civ, cannon, firingGraphic, releaseFrame, firstVolley, secondVolley; };
+    const Trial trials[]={
+        {1,983,5751,6,8,142},
+        {2,984,5767,3,4,0},
+        {3,986,5784,6,8,0},
+        {4,985,5775,6,8,0},
+        {5,468,5759,6,8,0},
+        {6,987,5793,6,8,0},
+        {7,1537,9069,6,8,0},
+        {8,1538,9071,5,7,0},
+    };
+    for (const auto &trial:trials) {
+        swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;scene.playerSlotCount=2;scene.civilizations.fill(trial.civ);
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];slot.active=slot.human=true;
+            slot.civilization=trial.civ;slot.diplomacy[i?1:2]=3;
+        }
+        swgb::Game game(assets);std::string error;check(game.initScenario(scene,&error),error.c_str());
+        const auto cannon=game.spawnObjectForTesting(trial.civ,trial.cannon,2,20,20);
+        const auto worker=game.spawnObjectForTesting(trial.civ,83,1,20,13);
+        game.setAttackModeForTesting(cannon,3);game.setAttackModeForTesting(worker,3);
+        const int standing=game.objectGraphicForTesting(cannon);
+        check(game.issueAttackForTesting(cannon,worker),"Order the deployed cannon to attack the worker");
+        check(game.objectGraphicForTesting(cannon)==trial.firingGraphic &&
+              game.objectInitialFrameForTesting(cannon)==0,"The attack order starts the deployed cannon's firing graphic");
+        const int lastVisit=trial.secondVolley ? trial.secondVolley : trial.firstVolley;
+        for (int visit=1;visit<=lastVisit;++visit) {
+            // The original cannon misses an idle worker with this release draw.
+            game.seedLegacyRandomForTesting(6000);
+            game.update(.075f,{});
+            const size_t expected=(visit>=trial.firstVolley)+(trial.secondVolley && visit>=trial.secondVolley);
+            check(game.projectilesLaunchedForTesting()==expected,"The deployed cannon fires on the original owner visit");
+            if (visit==trial.firstVolley)
+                check(game.objectGraphicForTesting(cannon)==trial.firingGraphic &&
+                      game.objectInitialFrameForTesting(cannon)==trial.releaseFrame,
+                      "The cannon releases on its configured one-shot sprite frame");
+            if (trial.secondVolley && visit==11)
+                check(game.objectGraphicForTesting(cannon)==standing,"The completed one-shot sprite returns to the reload pose");
+        }
+    }
+    std::puts("PASS: deployed siege cannon firing and reload frames across eight civilizations");
+}
+
 static void projectileAccuracyChecks(swgb::Assets &assets) {
     struct Trial {
         int civ, shooter, victim;
@@ -350,6 +395,7 @@ static void projectileAccuracyChecks(swgb::Assets &assets) {
 static void combatModifierChecks(swgb::Assets &assets) {
     projectileAccuracyChecks(assets);
     mobileVolleyCadenceChecks(assets);
+    deployedSiegeCannonFiringChecks(assets);
     interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
     mixedGarrisonFireChecks(assets);

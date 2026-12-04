@@ -14503,6 +14503,12 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     source.blockedTime = 0;
     source.state = State::Idle;
     source.wander = false;
+    if (usesOneShotBuildingAttack(source) && source.attackCooldown<=0.f) {
+        const float gap=objectEdgeDistance(source,target);
+        // Task Object installs an in-range building's firing sprite before its first owner visit.
+        if (gap>=minimumRange(source) && gap<=attackRange(source,target))
+            beginAttackCycle(source);
+    }
     // A distant order binds its movement child before the first actor update.
     // Close orders keep the attack parent's ordinary melee reach.
     if ((!automatic && usesExplicitPredatorPursuit(*source.unit)) ||
@@ -16076,6 +16082,13 @@ bool Game::usesStandingAttackSprite(const Object &source) const {
         source.unit->standingGraphic[0]>=0 && attackActionGraphic(source)==source.unit->standingGraphic[0];
 }
 
+bool Game::usesOneShotBuildingAttack(const Object &source) const {
+    if (!source.attackTargetId || source.unit->type!=dat::UT_Building || source.unit->projectileUnitId<0)
+        return false;
+    const auto config=attackAnimationConfig(source,attackActionGraphic(source));
+    return (config.flags & 8) && supportsGenieAttackAnimation(config);
+}
+
 void Game::beginAttackCycle(Object &source) {
     if (source.attackRecovery==Object::AttackRecovery::StartingNewSprite)
         resetObjectGraphicAnimation(source,source.unit->standingGraphic[0]);
@@ -16085,6 +16098,12 @@ void Game::beginAttackCycle(Object &source) {
     if (!usesStandingVolleySprite(*source.unit) && !usesStandingAttackSprite(source)) source.animTime=0.f;
     if (source.attackTargetId && source.unit->projectileUnitId>=0 && source.unit->type==dat::UT_Creatable)
         source.workAttack={};
+    if (usesOneShotBuildingAttack(source)) {
+        const int sprite=attackActionGraphic(source);
+        source.workAttack={};
+        source.state=State::Attack;
+        resetObjectGraphicAnimation(source,sprite);
+    }
 }
 
 GenieWorkAttackConfig Game::attackAnimationConfig(const Object &source,int sprite) const {
@@ -16100,6 +16119,16 @@ static bool usesMeleeAttackCycle(const dat::Unit &unit) {
 }
 
 bool Game::attackReleaseReady(Object &source,float dt,bool facingReady) {
+    if (usesOneShotBuildingAttack(source)) {
+        const auto config=attackAnimationConfig(source,attackActionGraphic(source));
+        if (!advanceGenieAttackAnimation(config,source.workAttack,dt)) return false;
+        source.initialFrame=uint16_t(source.workAttack.frame);
+        source.animTime=source.workAttack.frameRemainder;
+        if (!source.attackShotPending || !genieAttackFrameCrossed(source.workAttack,source.unit->frameDelay))
+            return false;
+        source.attackShotPending=false;
+        return true;
+    }
     if (source.attackTargetId && usesMeleeAttackCycle(*source.unit)) {
         const int sprite=attackActionGraphic(source);
         const auto config=attackAnimationConfig(source,sprite);
@@ -16628,6 +16657,16 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         return;
     }
+    const bool oneShotBuilding=usesOneShotBuildingAttack(source);
+    if (oneShotBuilding && source.attackRecovery==Object::AttackRecovery::Firing) {
+        if (!source.workAttack.cycleCompleted) attackReleaseReady(source,dt);
+        if (source.workAttack.cycleCompleted) {
+            source.attackRecovery=Object::AttackRecovery::Reloading;
+            source.state=State::Idle;
+            resetObjectGraphicAnimation(source,source.unit->standingGraphic[0]);
+        }
+        return;
+    }
     if (source.attackRecovery==Object::AttackRecovery::Firing) {
         // Action 9 stays in the firing state until the sprite finishes or
         // reload expires. A movement-driven sprite does not cycle while hovering.
@@ -16647,7 +16686,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     // Original state 7 releases the committed attack before state 6 rechecks range.
     const bool committedMelee=source.meleeCycleGraphic>=0 && source.workAttack.actionState==7;
     const bool committedShot = source.attackShotPending &&
-        (attackingAircraft || rangedTrooper || meleeFighter ||
+        (attackingAircraft || rangedTrooper || meleeFighter || oneShotBuilding ||
          (source.unit->projectileUnitId>=0 && edgeGap<minimumRange(source)));
     if (committedMelee || committedShot || (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
@@ -16665,6 +16704,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             !orientToward(source,target->x,target->y)) {
             source.state=State::Idle;
             if (usesMeleeAttackCycle(*source.unit)) attackReleaseReady(source,dt,false);
+            return;
+        }
+        if (oneShotBuilding && !source.attackShotPending) {
+            if (source.attackCooldown<=0.f) beginAttackCycle(source);
             return;
         }
         source.state =
@@ -16687,7 +16730,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 return;
             }
             const auto *firingSprite=assets_.dat().graphic(attackActionGraphic(source));
-            if (attackingAircraft || (source.unit->type==dat::UT_Creatable && source.unit->projectileUnitId>=0 &&
+            if (oneShotBuilding || attackingAircraft || (source.unit->type==dat::UT_Creatable && source.unit->projectileUnitId>=0 &&
                 firingSprite && (!(firingSprite->sequenceType&1) || usesStandingAttackSprite(source)))) source.attackRecovery=Object::AttackRecovery::Firing;
             const float damage = attackDamage(source, *target);
             if (buildingVolley || (source.unit->type>=dat::UT_Creatable && source.unit->projectileUnitId>=0)) {
