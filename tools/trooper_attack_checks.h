@@ -237,6 +237,63 @@ static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
     std::puts("PASS: computer trooper retreat at release and impact, restoration and replacement across eight civilizations");
 }
 
+static void trooperRetreatRetargetChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    for (int civilization=1;civilization<=8;++civilization) for (float flankDistance:{1.5f,2.5f}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=100;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(civilization);
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=true;
+            slot.human=i==0;
+            slot.civilization=civilization;
+            slot.diplomacy[i?1:2]=3;
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 0) (disable-self))";
+        check(game.loadAiSourceForTesting(2,"retreat target",rules,{},&error),error.c_str());
+        const auto troop=rangedFootTroopers[civilization-1];
+        const auto defender=game.spawnObjectForTesting(civilization,troop,2,20.5f,20.5f);
+        const auto primary=game.spawnObjectForTesting(civilization,troop,1,20.5f,18.5f);
+        const auto flanker=game.spawnObjectForTesting(civilization,troop,1,20.5f+flankDistance,20.5f);
+        for (auto id:{defender,primary,flanker}) game.setAttackModeForTesting(id,3);
+        game.seedLegacyRandomForTesting(1);
+        check(game.issueAttackForTesting(flanker,defender),"The flank trooper attacks before the defender receives an order");
+        const float initialHealth=game.objectHitPoints(defender);
+        for (int i=0;i<12 && (i<9 || game.objectHitPoints(defender)==initialHealth);++i) game.update(.075f,{});
+        check(game.objectHitPoints(defender)<initialHealth,"The first flank projectile really hits");
+        check(game.issueAttackForTesting(defender,primary),"The defender fires toward the primary target");
+        for (int i=0;i<18 && game.tacticalMovementStateForTesting(defender)!=4;++i) game.update(.075f,{});
+        check(game.tacticalMovementStateForTesting(defender)==4 && game.projectilesLaunchedForTesting()==2,
+              "The first outgoing projectile installs the diagonal retreat");
+        const float healthBeforeWarning=game.objectHitPoints(defender);
+        for (int i=0;i<30 && game.projectilesLaunchedForTesting()==2;++i) game.update(.075f,{});
+        const uint32_t target=game.attackTargetForTesting(defender);
+        if (flankDistance>2.f) {
+            check(game.projectilesLaunchedForTesting()==3 && !target &&
+                  game.tacticalMovementStateForTesting(defender)==4,
+                  "A lower-ranked projectile sender does not interrupt the retreat");
+            continue;
+        }
+        check(game.projectilesLaunchedForTesting()==3 && target==flanker &&
+              game.tacticalMovementStateForTesting(defender)<0 && game.objectHitPoints(defender)==healthBeforeWarning,
+              "The flank projectile interrupts the retreat on release before contact and replaces the target");
+        const auto position=game.objectPosition(defender);
+        const float primaryHealth=game.objectHitPoints(primary),flankerHealth=game.objectHitPoints(flanker);
+        for (int i=0;i<18 && game.objectHitPoints(flanker)==flankerHealth;++i) game.update(.075f,{});
+        check(game.objectHitPoints(flanker)<flankerHealth && game.objectHitPoints(primary)==primaryHealth,
+              "The preserved reload fires on the new target instead of resuming the original order");
+        check(position[0]<20.5f && position[1]>20.5f,"The switch follows actual movement away from both targets");
+    }
+    std::puts("PASS: a new projectile interrupts computer trooper retreat and replaces the target across eight civilizations");
+}
+
 static void trooperShelterChecks(swgb::Assets &assets) {
     using namespace swgb;
     constexpr float dt=.025f;

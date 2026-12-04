@@ -2457,6 +2457,7 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.pendingWorkerProjectileWarnings.clear();
     object.pendingTrooperDistanceChecks=0;
     object.trooperAttackers.clear();
+    object.pendingTrooperRetreatThreats.clear();
     object.huntingAttackers.clear();
     object.shelterAttackers.clear();
     object.shelterUnderAttack=false;
@@ -8125,6 +8126,7 @@ void Game::clearUnitCommandOrder(
     unit.herdWaitPosition.reset();
     unit.retainedGatherGraphic=-1;
     unit.pointMovement.cancel();
+    unit.pendingTrooperRetreatThreats.clear();
     if (unit.trooperRetreatTarget) {
         setTaskReference(unit.trooperRetreatTarget,0);
         unit.attackCommandActive=false;
@@ -14906,7 +14908,7 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
     const float radius = source.player==0 && isSarlaccOrLava(*source.unit)
         ? genieTargetQueryRadius(unitSearchRadius(source),source.unit->lineOfSight)
         : automaticAcquisitionRadius(source);
-    if (radius <= 0) return nullptr;
+    if (radius <= 0 && !hitAttacker) return nullptr;
     const bool recordsGaiaSight=!hitAttacker && isHostileGaiaAnimal(source);
     if(recordsGaiaSight) {
         gaiaSightHostiles_.clear();
@@ -15601,6 +15603,10 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         }
         return;
     }
+    if (!conversionThreat && attacker && object.trooperRetreatTarget) {
+        queueTrooperRetreatThreat(object,attacker->spawnId);
+        return;
+    }
     const bool playerTroop = object.player > 0 && genieGenericTroopController(object.unit->cls);
     const bool humanTroop = playerTroop && players_[size_t(object.player - 1)].human;
     // On damage, 41f56e keeps a human Explore and 41f5d1 keeps a computer Explore against player fire.
@@ -15756,7 +15762,7 @@ void Game::launchProjectile(const Object &source,const Object *target,float x,fl
     projectilesLaunched_++;
 
     if (target) queueTrooperDistanceCheck(source.spawnId); // 444327 sends 512 after primary creation.
-    warnSheltersOfProjectile(source,target,x,y);
+    warnOfProjectile(source,target,x,y);
 
     int soundId = graphicSound(projectileUnit->standingGraphic[0]);
     if (soundId < 0) soundId = graphicSound(source.unit->attackGraphic);
@@ -24277,6 +24283,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 409870 publishes the movement obstruction flag after updating the actor's action.
             o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
                 o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;
+            if (!finalize && !o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
             // ActorAI drains the trooper's queued release and impact events after its action.
             if (!finalize && o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o);
             // 56e390 runs inside the producer's turn, after its base actor timers.

@@ -141,7 +141,7 @@ void Game::shelterAiWorkers(const Object &victim,const Object &attacker) {
     });
 }
 
-void Game::warnSheltersOfProjectile(const Object &source,const Object *target,float x,float y) {
+void Game::warnOfProjectile(const Object &source,const Object *target,float x,float y) {
     if(modifiedUnitAttribute(source,12,source.unit->maxRange)<=1.f)return;
     const auto warn=[&](Object &victim) {
         if (victim.player<=0 || players_[size_t(victim.player-1)].human) return;
@@ -149,6 +149,9 @@ void Game::warnSheltersOfProjectile(const Object &source,const Object *target,fl
             victim.pendingWorkerProjectileWarnings.push_back(source.spawnId);
             wakeObject(victim);
         }
+        // Artillery warnings run the separate dodge handler at 5b71ea first.
+        if (source.unit->cls!=32 && source.unit->cls!=36 && source.unit->cls!=49)
+            queueTrooperRetreatThreat(victim,source.spawnId);
         recordShelterAttacker(victim,source.spawnId);
     };
     if(target) {

@@ -1165,6 +1165,7 @@ private:
         unsigned pendingTrooperDistanceChecks = 0;
         uint32_t trooperRetreatTarget = 0;
         std::vector<uint32_t> trooperAttackers;
+        std::vector<uint32_t> pendingTrooperRetreatThreats;
         bool attackCommandActive = false;
         bool attackShotPending = false;
         enum class AttackRecovery : uint8_t { None, Starting, StartingNewSprite, Firing, Reloading, RejectedRestore };
@@ -1756,6 +1757,8 @@ private:
     void faceGroundMovement(Object &object,const GenieGroundMotion &motion);
     void queueTrooperDistanceCheck(uint32_t sourceId);
     void drainTrooperDistanceChecks(Object &source);
+    void queueTrooperRetreatThreat(Object &source,uint32_t attacker);
+    void drainTrooperRetreatThreats(Object &source);
     void restoreTrooperAttack(Object &source);
     void applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> &orders);
     enum class MoveOrder { Internal, PlayerPoint, Reform };
@@ -2243,7 +2246,7 @@ private:
     void updateAiExplorationInformation(int player);
     void updateAiExplorationRevisit(int player);
     void notifyAiAttackMemory(Object &victim,const Object *attacker);
-    void warnSheltersOfProjectile(const Object &source,const Object *target,float x,float y);
+    void warnOfProjectile(const Object &source,const Object *target,float x,float y);
     void recordShelterAttacker(Object &building,uint32_t sender);
     void updateShelterAttackers(Object &building);
     void shelterAiWorkers(const Object &victim,const Object &attacker);

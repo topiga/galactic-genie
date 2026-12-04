@@ -99,6 +99,34 @@ void Game::restoreTrooperAttack(Object &source) {
     source.attackRecovery=Object::AttackRecovery::Reloading;
 }
 
+void Game::queueTrooperRetreatThreat(Object &source,uint32_t attacker) {
+    if (!source.active || source.hitPoints<1.f || !source.trooperRetreatTarget) return;
+    source.pendingTrooperRetreatThreats.push_back(attacker);
+    wakeObject(source);
+}
+
+void Game::drainTrooperRetreatThreats(Object &source) {
+    auto threats=std::move(source.pendingTrooperRetreatThreats);
+    source.pendingTrooperRetreatThreats.clear();
+    if (!source.active || source.hitPoints<1.f || !source.trooperRetreatTarget) return;
+    Object *selected=nullptr;
+    for (auto id:threats) {
+        auto *attacker=findObject(id);
+        if (!attacker || !attacker->active || !isEnemy(source,*attacker) || !canAttackTarget(source,*attacker)) continue;
+        if (!selected) selected=chooseCombatTarget(source,attacker);
+        if (selected!=attacker || objectEdgeDistance(source,*attacker)>attackRange(source,*attacker)) continue;
+        // 41f6da accepts the event sender selected by CombatActorAI and replaces task 610.
+        setTaskReference(source.trooperRetreatTarget,0);
+        setTaskReference(source.tacticalMovement.targetId,0);
+        source.tacticalMovement.cancel();
+        issueAttack(source,*attacker,std::atan2(source.y-attacker->y,source.x-attacker->x),true);
+        orientToward(source,attacker->x,attacker->y);
+        source.attackRecovery=Object::AttackRecovery::Reloading;
+        ++retaliationOrders_;
+        return;
+    }
+}
+
 bool Game::queueTacticalMove(Object &object,float x,float y,float range) {
     if(!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(range) ||
        x<0 || y<0 || x>=mapSize_ || y>=mapSize_ || range<0)return false;
