@@ -463,6 +463,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     resignedPlayers_ = {};
     players_ = {};
     startingHolocrons_ = 0;
+    holocronControl_ = {};
     worldPlayerCount_=2;
     resources_ = {};
     researchedTechs_ = {};
@@ -1608,6 +1609,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     } else {
         lookAt(mapSize_ * 0.5f, mapSize_ * 0.5f);
     }
+    holocronControl_ = {};
     // 601f1b counts physical master 285 at world startup, across owners.
     startingHolocrons_=int(std::count_if(objects_.begin(),objects_.end(),[](const Object &object) {
         return object.active && object.updateList==0 && object.unit && object.unit->id==285;
@@ -1645,6 +1647,11 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
         player.color=uint32_t(i);player.populationLimit=200;
         for(size_t other=0;other<=playerCount;++other)
             player.diplomacy[other]=diplomacy.empty()?(other==0 || other==i+1?0:3):diplomacy[i+1][other];
+        if (!diplomacy.empty()) {
+            for (size_t other=1;other<=playerCount;++other)
+                if (other!=i+1 && player.diplomacy[other]==0 && diplomacy[other][i+1]==0)
+                    player.alliedVictory=true;
+        }
     }
     scenario.map.width=scenario.map.height=generated.width;
     scenario.map.tiles.resize(generated.terrain.size());
@@ -20783,6 +20790,10 @@ Game::AiTruth Game::evaluateAiCondition(
         if (!known) return AiTruth::Unknown;
         return civilizationForPlayer(player)==civilization ? AiTruth::True : AiTruth::False;
     }
+    if(fact=="enemy-captured-holocrons") {
+        if(condition.children.size()!=1)return AiTruth::Unknown;
+        return enemyCapturedHolocrons(player) ? AiTruth::True : AiTruth::False;
+    }
     if(fact=="hold-holocrons" || fact=="hold-koh-ruin") {
         if(condition.children.size()!=1)return AiTruth::Unknown;
         int captured=0;
@@ -25247,6 +25258,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         updatePlayerObjects(dt,int(player),true);
     legacyRandomState_=auxiliaryRandom;
     actorOwnerSchedule_.finish(worldPlayerCount_+1);
+    updateHolocronControl(); // World virtual e0, 603290.
     worldRandomCheckpoint_=genieRandomDraw(legacyRandomState_); // 61f9c1 stores world+90
     // 6052ef runs after the owners, with the world's integer step converted at 61f70f.
     updateTriggers(float(stepMilliseconds) * .001f);

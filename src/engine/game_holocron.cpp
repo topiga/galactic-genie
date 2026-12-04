@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "game.h"
+#include <cmath>
 
 namespace swgb {
 namespace {
@@ -151,5 +152,98 @@ void Game::finishHolocronReturn(size_t carrierIndex) {
     Object &carrier=objects_[carrierIndex];
     stopUnit(carrier);
     changeHolocronUnit(carrier,holocronUnladenUnitId(carrier.unit->id));
+}
+void Game::revealStockedTemples() {
+    std::vector<std::array<float,3>> positions;
+    for (uint32_t owner=1;owner<=worldPlayerCount_;++owner) {
+        const auto &list=objectUpdateList(int(owner),0);
+        for (size_t slot=0;slot<list.size();++slot) {
+            const size_t entry=list[slot];
+            if (entry&projectileEntry) continue;
+            const auto &temple=objects_[entry];
+            if (temple.active && temple.unit->id==104 && temple.storedHolocrons>0)
+                positions.push_back({temple.x,temple.y,temple.heightAboveGround});
+        }
+    }
+    // 5ead93 creates a show-jewel object for each owner at every stocked Temple.
+    for (const auto &pose:positions) {
+        for (uint32_t owner=1;owner<=worldPlayerCount_;++owner) {
+            const auto *master=findUnit(civilizationForPlayer(int(owner)),201);
+            if (!master) continue;
+            auto *marker=addObject(master,int(owner),pose[0],pose[1],0.f,nextSpawnId_++);
+            marker->heightAboveGround=pose[2];
+        }
+    }
+}
+
+void Game::retireHolocronMarkers() {
+    const auto retire=[&](size_t entry) {
+        if (entry&projectileEntry) return;
+        auto &marker=objects_[entry];
+        if (!marker.active || marker.unit->id!=201) return;
+        marker.hitPoints=0.f;
+        marker.scenarioKill=true;
+        wakeObject(marker);
+    };
+    // 5eaeef and 5eaf2a retire the primary list forward and the sleeping list backward.
+    for (uint32_t owner=1;owner<=worldPlayerCount_;++owner) {
+        const auto &active=objectUpdateList(int(owner),0);
+        for (size_t slot=0, size=active.size();slot<size;++slot) retire(active[slot]);
+        const auto &sleeping=objectUpdateList(int(owner),1);
+        for (size_t size=sleeping.size();size>0;--size) retire(sleeping[size-1]);
+    }
+}
+
+void Game::updateHolocronControl() {
+    if (startingHolocrons_<=0) return;
+    const bool standardVictory=!skirmishConquest_ && aiSessionContext_.victory.value_or(0)==0;
+    std::array<bool,17> grouped{};
+    const int owners=int(worldPlayerCount_);
+    bool sightChanged=false;
+    for (int leader=1;leader<=owners;++leader) {
+        if (grouped[leader]) continue;
+        std::array<int,17> members{leader};
+        size_t count=1;
+        if (players_[leader-1].alliedVictory) {
+            for (int other=leader+1;other<=owners;++other) {
+                if (grouped[other] || !players_[other-1].alliedVictory ||
+                    !isFriendlyPlayer(leader,other) || !isFriendlyPlayer(other,leader)) continue;
+                grouped[other]=true;
+                members[count++]=other;
+            }
+        }
+
+        double stored=0.;
+        for (size_t i=0;i<count;++i) {
+            const int owner=members[i];
+            if (!resignedPlayers_[owner]) stored+=std::trunc(resource(owner,7));
+        }
+        const bool held=stored==startingHolocrons_;
+        const bool wasHeld=holocronControl_[leader].held;
+        if (!held && !wasHeld) continue;
+        for (size_t i=0;i<count;++i) {
+            const int owner=members[i];
+            if (held!=wasHeld) resources_[owner][55]=held ? 1.f : 0.f;
+            if (standardVictory) holocronControl_[owner].held=held;
+        }
+        if (standardVictory && held!=wasHeld) {
+            // 114/115 name the first member. The world broadcasts the same
+            // change to every normal owner through the 5d2fda RNG wrapper.
+            holocronControl_[leader].announced=held;
+            for (int recipient=1;recipient<=owners;++recipient)
+                legacyRandomState_=genieRandomDraw(legacyRandomState_);
+            if (held) revealStockedTemples();
+            else retireHolocronMarkers();
+            sightChanged=true;
+        }
+    }
+    if (sightChanged) refreshVisibility();
+}
+
+bool Game::enemyCapturedHolocrons(int player) const {
+    // 57c600 consults the owner's outgoing diplomacy byte and the last broadcast.
+    for (int owner=1;owner<=int(worldPlayerCount_);++owner)
+        if (owner!=player && holocronControl_[owner].announced && !isFriendlyPlayer(player,owner)) return true;
+    return false;
 }
 } // namespace swgb

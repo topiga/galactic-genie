@@ -2105,6 +2105,10 @@ private:
     void healGarrisonPassenger(Object &passenger,float amount);
     bool payRepairFraction(int player,const std::array<dat::ResourceCost,3> &costs,float fraction);
     void recordStoredHolocron(Object &host,int delta);
+    void updateHolocronControl();
+    void revealStockedTemples();
+    void retireHolocronMarkers();
+    bool enemyCapturedHolocrons(int player) const;
     void detachFromGarrison(Object &passenger);
     void syncGarrisonedTransports();
     bool ejectGarrisonedUnit(
@@ -2510,6 +2514,11 @@ private:
     TacticalCommandQueue tacticalCommands_;
     std::array<bool,17> resignedPlayers_{};
     int victoryState_ = -1;
+    struct HolocronControl {
+        bool held = false;
+        bool announced = false;
+    };
+    std::array<HolocronControl,17> holocronControl_{};
     int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
     bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false;

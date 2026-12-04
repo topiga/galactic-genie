@@ -29,6 +29,11 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         check(game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),"Locate the holocron in the viewport");
         game.update(.125f,click);
     };
+    const auto newHolocron=[](const swgb::Game &game,uint32_t previousId) {
+        for (const uint32_t id:game.activeObjectIdsForTesting())
+            if (id>previousId && game.objectUnitId(id)==285 && game.objectPlayer(id)==0) return id;
+        return uint32_t(0);
+    };
     for (int civ=1;civ<=8;++civ) {
         scene.players[0].civilization=scene.civilizations[0]=civ;
         for (const auto &rank:ranks[civ-1]) {
@@ -169,7 +174,7 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         const auto carrier=game.spawnObjectForTesting(1,36,1,16.5f,20.5f);
         rightClick(game,carrier,temple.spawnId);
         for (int i=0;i<150 && game.objectUnitId(carrier)==36;++i) game.update(.1f,{});
-        const auto newRelic=carrier+1;
+        const auto newRelic=newHolocron(game,carrier);
         check(game.objectUnitId(carrier)==44 && game.objectActive(newRelic) &&
               game.objectPlayer(newRelic)==0 && game.objectUnitId(newRelic)==285,
               "A carrier restores its normal form and creates a new Gaia holocron at the temple");
@@ -192,6 +197,118 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         for(int i=0;i<100;++i) game.update(.1f,{});
         check(game.objectUnitId(carrier)==36 && game.garrisonedCount(temple)==0,
               "Returning a holocron requires an owned or mutually allied player temple");
+    }
+    const auto place=[](swgb::Scenario &setup,uint32_t id,int master,int owner,float x,float y) {
+        swgb::ScenarioUnit unit;
+        unit.spawnId=id;unit.unitId=master;unit.player=owner;unit.state=2;unit.x=x;unit.y=y;
+        setup.units.push_back(unit);
+        setup.nextUnitId=std::max(setup.nextUnitId,id+1);
+    };
+    const auto expectsCapture=[](swgb::Game &game,int viewer,bool captured) {
+        const std::string rules=R"(
+            (defrule (enemy-captured-holocrons) => (set-goal 1 1))
+            (defrule (not (enemy-captured-holocrons)) => (set-goal 1 2))
+        )";
+        std::string error;
+        check(game.loadAiSourceForTesting(viewer,"holocron-control",rules,{},&error),error.c_str());
+        game.update(0,{});
+        check(game.aiGoalForTesting(viewer,1)==(captured ? 1 : 2),
+              "Enemy holocron control follows the announced owner and the reader's outgoing diplomacy");
+    };
+    for (int civ=1;civ<=8;++civ) {
+        auto setup=scene;
+        setup.players[0].civilization=setup.civilizations[0]=civ;
+        setup.players[0].diplomacy[2]=setup.players[1].diplomacy[1]=3;
+        const auto &rank=ranks[civ-1][0];
+        place(setup,1,rank[0],1,24.5f,13.5f);
+        place(setup,2,285,0,24.5f,17.5f);
+        place(setup,3,104,1,20.5f,22.5f);
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(setup,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        expectsCapture(game,2,false);
+        rightClick(game,1,2);
+        for (int i=0;i<100 && game.objectUnitId(1)!=rank[1];++i) game.update(.1f,{});
+        check(game.objectUnitId(1)==rank[1] && game.resource(1,7)==0,
+              "The Temple ledger stays empty while a Jedi carries the last holocron");
+        expectsCapture(game,2,false);
+        rightClick(game,1,3);
+        for (int i=0;i<220 && game.garrisonedCount(3)==0;++i) game.update(.1f,{});
+        check(game.garrisonedCount(3)==1 && game.resource(1,7)==1 && game.resource(1,55)==1,
+              "Depositing the last holocron gives the Temple's owner control");
+        expectsCapture(game,2,true);
+        const auto location=game.objectPosition(3);
+        game.setLocalPlayerForTesting(2);
+        check(game.objectCountForTesting(1,201)==1 && game.objectCountForTesting(2,201)==1 &&
+              game.tileVisibilityForTesting(int(location[0]),int(location[1]))==2,
+              "Event 114 grants every normal player sight of the stocked Temple");
+        game.setLocalPlayerForTesting(1);
+        game.setDiplomacyForTesting(2,1,0);
+        expectsCapture(game,2,false);
+        game.setDiplomacyForTesting(2,1,1);
+        expectsCapture(game,2,true);
+        check(game.transferObjectForTesting(3,2),"Capture the Temple with its stored holocron");
+        game.update(.075f,{});
+        expectsCapture(game,1,true);
+        expectsCapture(game,2,false);
+        const auto returned=newHolocron(game,3);
+        check(returned && game.ejectGarrisonedUnitForTesting(3,returned) && game.objectActive(returned) && game.resource(2,7)==0,
+              "Ejecting the holocron puts it back on the ground");
+        game.update(.075f,{});
+        expectsCapture(game,1,false);
+        game.update(.075f,{});
+        check(game.objectCountForTesting(1,201)==0 && game.objectCountForTesting(2,201)==0,
+              "Event 115 retires the Temple reveal markers");
+    }
+    uint32_t conquestCheckpoint=0;
+    for (const int mode : {1,0}) {
+        auto setup=scene;
+        setup.victoryType=mode;
+        setup.playerSlotCount=3;
+        setup.players[2]=setup.players[1];
+        setup.civilizations[2]=setup.civilizations[1];
+        setup.players[0].alliedVictory=setup.players[1].alliedVictory=true;
+        setup.players[2].diplomacy[1]=setup.players[2].diplomacy[2]=3;
+        place(setup,1,285,0,18.5f,20.5f);
+        place(setup,2,285,0,22.5f,20.5f);
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(setup,&error),error.c_str());
+        game.setResourceForTesting(1,7,1);
+        game.setResourceForTesting(2,7,1);
+        game.seedLegacyRandomForTesting(16473);
+        game.update(.075f,{});
+        if (mode==1) conquestCheckpoint=game.worldCheckpointForTesting().value();
+        else {
+            uint32_t expected=conquestCheckpoint;
+            expected=swgb::genieRandomDraw(expected);
+            expected=swgb::genieRandomDraw(expected);
+            const auto checkpoint=swgb::genieRandomDraw(expected);
+            check(game.legacyRandomForTesting()==expected && game.worldCheckpointForTesting()==checkpoint,
+                  "The Standard capture reseeds the world stream once for each of the three recipients");
+        }
+        check(game.resource(1,55)==1 && game.resource(2,55)==1,"Both opted-in allies hold the shared total");
+        expectsCapture(game,3,mode==0);
+        game.setDiplomacyForTesting(3,1,0);
+        expectsCapture(game,3,false);
+        game.setDiplomacyForTesting(3,1,3);
+        game.setDiplomacyForTesting(2,1,1);
+        game.update(.075f,{});
+        expectsCapture(game,3,false);
+        if (mode==1) continue;
+        game.setDiplomacyForTesting(1,2,3);
+        game.setDiplomacyForTesting(2,1,3);
+        game.setResourceForTesting(1,7,0);
+        game.setResourceForTesting(2,7,2);
+        game.update(.075f,{});
+        expectsCapture(game,3,true);
+        game.setDiplomacyForTesting(1,2,0);
+        game.setDiplomacyForTesting(2,1,0);
+        game.update(.075f,{});
+        game.setResourceForTesting(2,7,0);
+        game.update(.075f,{});
+        expectsCapture(game,3,true); // Losing the new group sends 115 only for its leader.
+        game.setDiplomacyForTesting(3,2,0);
+        expectsCapture(game,3,false);
     }
     std::puts("PASS: stock Jedi and Sith holocron pickup and temple returns across eight civilizations, competing orders, full temples and campaign units");
 }
