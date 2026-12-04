@@ -61,6 +61,7 @@ static void check(bool value, const char *message) {
 #include "selection_checks.h"
 #include "civilization_checks.h"
 #include "scenario_import_checks.h"
+#include "mobile_death_checks.h"
 #include "scenario_ai_checks.h"
 #include "actor_ai_timing_checks.h"
 #include "explore_action_checks.h"
@@ -588,6 +589,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
 
 // Keep independent fixture batches out of one oversized sanitizer stack frame.
 [[gnu::noinline]] static void aiAndMovementChecks(swgb::Assets &assets) {
+    mobileDeathChecks(assets);
     scenarioImportChecks(assets);
     aiSourceChecks(assets);
     aiContextGameplayChecks(assets);

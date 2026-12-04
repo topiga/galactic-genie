@@ -107,6 +107,13 @@
         check(g.tacticalMovementStateForTesting(aa)==3,"A larger displacement requests a new target snapshot");
         g.damageObjectForTesting(troop,10000);
         g.update(.075f,{});
+        check(g.resourceDeathStateForTesting(troop)==4 && g.objectTaskReferencesForTesting(troop)>0,
+              "The tracked move holds its target through the death animation");
+        // 4084bb tests the target's stage against seven. Owner 1 visits before owner 2.
+        for (int visit=2;visit<=27;++visit) g.update(.075f,{});
+        check(g.resourceDeathStateForTesting(troop)==7 && g.objectTaskReferencesForTesting(troop)>0,
+              "The tracked trooper reaches stage seven on its own visit");
+        g.update(.075f,{});
         check(g.tacticalMovementStateForTesting(aa)==-1 && !g.objectTaskReferencesForTesting(troop),
               "A retired target releases the tracked action and reference");
     }

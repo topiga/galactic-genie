@@ -7550,7 +7550,8 @@ const dat::Unit *Game::effectiveUnitForPlayer(int player,const dat::Unit *unit) 
 }
 
 int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
-    if ((o.resourceDeathState == 4 || o.resourceDeathState == 5) && base.dyingGraphic >= 0)
+    if ((o.resourceDeathState == 4 || o.resourceDeathState == 5 ||
+         (!o.active && base.type==dat::UT_Creatable && o.resourceDeathState>=7 && o.dyingSoundPlayed)) && base.dyingGraphic >= 0)
         return base.dyingGraphic;
     if (o.cannonTransformWork>=0 && !o.cannonAwaitingDeployment && base.constructionGraphic>=0)
         return base.constructionGraphic;
@@ -15511,11 +15512,18 @@ void Game::killObject(Object &object, bool countKill, DeathMode mode) {
             break;
         }
     }
-    if ((object.scenarioKill || object.unit->id==109 || object.unit->id==276) && !object.resourceDeathState) {
+    const bool mobileDeath = mode==DeathMode::Normal && object.unit->type==dat::UT_Creatable &&
+        !object.resourceDeathState && !object.felled && !(object.resourceType==0 && object.resourceAmount>0.f &&
+        (object.unit->cls==1 || isHuntPrey(*object.unit)));
+    if (mobileDeath) {
+        object.resourceDeathState=2;
+        // The Jedi's Force pool is original resource 34 in the same live field used by death decay.
+        if (object.unit->cls==50) object.resourceType=34;
+    } else if ((object.scenarioKill || object.unit->id==109 || object.unit->id==276) && !object.resourceDeathState) {
         object.dyingTime = remains.dyingDuration;
         if (object.dyingTime <= 0.f) object.resourceDeathState = (object.unit->id==109 || object.unit->id==276) ? 5 : 7;
     }
-    if (mode == DeathMode::Normal && (remains.dyingGraphic >= 0 || remains.deadUnit)) remains_.push_back(remains);
+    if (!mobileDeath && mode == DeathMode::Normal && (remains.dyingGraphic >= 0 || remains.deadUnit)) remains_.push_back(remains);
 
     int soundId = object.unit->dyingSound;
     if (soundId < 0) soundId = graphicSound(object.unit->dyingGraphic);
@@ -23765,6 +23773,62 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         killObject(source,false,pendingDead ? DeathMode::WithoutRemains : DeathMode::Normal);
     };
+    const auto beginDeathGraphic=[&](Object &o,const dat::Graphic *dying) {
+        resetObjectGraphicAnimation(o, o.unit->dyingGraphic);
+        if (dying && (dying->sequenceType & kSequenceAnimated) &&
+            (dying->sequenceType & kSequenceStopAtEnd) && dying->frameDuration>0.f &&
+            dying->frameCount>0 && dying->replayDelay==0.f) {
+            o.resourceDeathFrame=static_cast<int16_t>(std::lround(o.animTime/dying->frameDuration));
+            o.animTime=0.f;
+        }
+    };
+    const auto deathGraphicFinished=[](const Object &o,const dat::Graphic *dying) {
+        return !dying || !(dying->sequenceType & kSequenceAnimated) ||
+                    (o.resourceDeathFrame>=0 ? o.resourceDeathFrame>=dying->frameCount :
+                     ((dying->sequenceType & kSequenceStopAtEnd) && o.animTime >= dying->frameCount * dying->frameDuration));
+    };
+    const auto advanceDeathGraphic=[&](Object &o,const dat::Graphic *dying) {
+        o.animTime+=dt;
+        // 423ef0 keeps only the fractional time left after each frame crossing.
+        if (o.resourceDeathFrame>=0 && o.animTime>=dying->frameDuration) {
+            const int steps=static_cast<int>(std::min<float>(dying->frameCount,o.animTime/dying->frameDuration));
+            o.animTime-=steps*dying->frameDuration;
+            o.resourceDeathFrame=std::min<int>(dying->frameCount,o.resourceDeathFrame+steps);
+        }
+    };
+    const auto advanceMobileDeath=[&](Object &o) {
+        const auto *dying=assets_.dat().graphic(o.unit->dyingGraphic);
+        if (o.resourceDeathState==5) {
+            if (o.resourceType>=0 && o.resourceAmount>0.f) {
+                if (o.unit->resourceDecay>0.f)
+                    o.resourceAmount=std::max(0.f,float(double(o.resourceAmount)-double(dt)*o.unit->resourceDecay));
+                if (o.unit->cls==50) o.conversionCharge=o.resourceAmount;
+                return;
+            }
+            o.resourceDeathState=7;
+            const auto *dead=findUnit(civilizationForPlayer(o.player),o.unit->deadUnitId);
+            if (dead && dead->type==dat::UT_DeadFish && assets_.dat().graphic(dead->standingGraphic[0])) {
+                for (const auto &storage:dead->resourceStorages) if (storage.type==12 && storage.flag==0) {
+                    pendingDead=DeadCreation{dead,o.player,o.x,o.y,storage.amount,o.facing};
+                    break;
+                }
+            }
+            return;
+        }
+        if (o.resourceDeathState==2) {
+            if (o.unit->cls==50) {
+                o.conversionCharge=genieConversionCharge(o.conversionCharge,playerAttribute(o.player,35),dt);
+                o.resourceAmount=o.conversionCharge;
+            }
+            o.resourceDeathState=dying ? 4 : 5;
+            if (!dying) return;
+            beginDeathGraphic(o,dying);
+        } else if (deathGraphicFinished(o,dying)) {
+            o.resourceDeathState=5;
+            return;
+        }
+        advanceDeathGraphic(o,dying);
+    };
     const auto updateRecovery = [&](Object &o) {
         if (!o.active || o.hitPoints < 1.f || o.hitPoints >= o.maxHitPoints) return;
         const auto recover = [&](float period) {
@@ -23797,6 +23861,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             return true;
         }
         if (!o.active) {
+            if (o.unit->type==dat::UT_Creatable && (o.resourceDeathState==2 || o.resourceDeathState==4 || o.resourceDeathState==5)) {
+                advanceMobileDeath(o);
+                return false;
+            }
             if (o.dyingTime > 0.f) {
                 o.dyingTime -= dt;
                 if (o.dyingTime <= 0.f) o.resourceDeathState = (o.unit->id==109 || o.unit->id==276) ? 5 : 7;
@@ -23824,6 +23892,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.resourceDeathState = 2;
             else {
                 killObject(o,false);
+                if (o.resourceDeathState==2 && !o.active) advanceMobileDeath(o);
                 return false;
             }
         }
@@ -23839,12 +23908,14 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 55a869 detonates on the Explosive Droid's owner turn, regardless of the lethal hit's source.
             applyBlast(o,o.spawnId,o.x,o.y,nullptr,nullptr);
             killObject(o,o.countDroidDeath);
+            if (o.resourceDeathState==2) advanceMobileDeath(o);
             return false;
         }
         if (o.unit->type == dat::UT_Creatable && o.hitPoints < 1.f &&
             (o.hitPoints>0.f || isTransport(o))) {
             // 54ef00 retires a mobile left below one HP by the final 55b240 minimum.
             killObject(o);
+            if (o.resourceDeathState==2) advanceMobileDeath(o);
             return false;
         }
         if (o.unit->type==dat::UT_Building && o.unit->garrisonCapacity && !o.underConstruction &&
@@ -23895,21 +23966,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.moveGoalActive = false;
                 o.state = State::Idle;
                 o.resourceDeathState = dying ? 4 : 5;
-                resetObjectGraphicAnimation(o, o.unit->dyingGraphic);
-                if (dying && (dying->sequenceType & kSequenceAnimated) &&
-                    (dying->sequenceType & kSequenceStopAtEnd) && dying->frameDuration>0.f &&
-                    dying->frameCount>0 && dying->replayDelay==0.f) {
-                    o.resourceDeathFrame=static_cast<int16_t>(std::lround(o.animTime/dying->frameDuration));
-                    o.animTime=0.f;
-                }
+                beginDeathGraphic(o,dying);
                 const int sound = o.unit->dyingSound >= 0 ? o.unit->dyingSound : graphicSound(o.unit->dyingGraphic);
                 playWorldUnitSound(o, sound);
                 o.dyingSoundPlayed = true;
             } else if (o.resourceDeathState == 4) {
                 // 422cd0 checks whether the dying sprite finished before advancing its clock.
-                if (!dying || !(dying->sequenceType & kSequenceAnimated) ||
-                    (o.resourceDeathFrame>=0 ? o.resourceDeathFrame>=dying->frameCount :
-                     ((dying->sequenceType & kSequenceStopAtEnd) && o.animTime >= dying->frameCount * dying->frameDuration)))
+                if (deathGraphicFinished(o,dying))
                     o.resourceDeathState = 5;
             } else if (o.resourceDeathState == 5) {
                 if (o.resourceAmount <= 0.f) {
@@ -23920,13 +23983,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
             }
             if (o.resourceDeathState==4) {
-                o.animTime+=dt;
-                // 423ef0 keeps only the fractional time left after each frame crossing.
-                if (o.resourceDeathFrame>=0 && o.animTime>=dying->frameDuration) {
-                    const int steps=static_cast<int>(std::min<float>(dying->frameCount,o.animTime/dying->frameDuration));
-                    o.animTime-=steps*dying->frameDuration;
-                    o.resourceDeathFrame=std::min<int>(dying->frameCount,o.resourceDeathFrame+steps);
-                }
+                advanceDeathGraphic(o,dying);
             }
             return false;
         }
@@ -24640,6 +24697,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             Object *child=addObject(creation.unit,creation.owner,creation.x,creation.y,facing,nextSpawnId_++);
             if (child) {
+                child->hitPoints = creation.unit->hitPoints;
                 child->resourceType = 12;
                 child->resourceAmount = creation.amount;
                 child->resourceDeathState = 2;
@@ -25919,14 +25977,15 @@ void Game::render(Renderer &r, int screenW, int screenH) {
     g_draws.clear();
     std::vector<std::pair<const Object *, bool>> visibleObjects;
     for (const auto &o : objects_)
-        if (renderObjectVisible(o)) visibleObjects.push_back({&o,false});
+        if (renderObjectVisible(o) || (!o.active && o.unit->type==dat::UT_Creatable &&
+            (o.resourceDeathState==4 || o.resourceDeathState==5) && renderPointVisible(o.x,o.y))) visibleObjects.push_back({&o,false});
     for (const auto &entry : rememberedObjects_)
         if (!renderObjectVisible(entry.second) && tileVisibility(int(entry.second.x),int(std::ceil(entry.second.y))-1)>0) visibleObjects.push_back({&entry.second,true});
     for (const auto &entry : visibleObjects) {
         const Object &o=*entry.first;
         const bool remembered=entry.second;
         const size_t firstDraw=g_draws.size();
-        if (!o.active || o.hidden || !o.draw || o.carcassHidden > 0.0f) continue;
+        if (o.hidden || !o.draw || o.carcassHidden > 0.0f) continue;
         if (overview &&
             (o.unit->type == dat::UT_Trees || o.unit->type == dat::UT_AoeTrees)) {
             const uint32_t x = (uint32_t)std::lround(o.x * 2.0f);
