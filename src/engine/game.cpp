@@ -1815,7 +1815,8 @@ void Game::recordStartupResources(const dat::Unit &unit,uint16_t owner) {
         resources_[owner][unit.type==dat::UT_Building?165:164]+=cost;
         // Original54c395 grants flags1/2; completed buildings grant flags>=4 at5544c8.
         for(const auto &storage:unit.resourceStorages)
-            if(storage.type>=0 && (storage.flag==1 || storage.flag==2 || (unit.type==dat::UT_Building && storage.flag>=4)))
+            if(storage.type>=0 && (storage.type!=11 || owner==0) &&
+               (storage.flag==1 || storage.flag==2 || (unit.type==dat::UT_Building && storage.flag>=4)))
                 resources_[owner][storage.type]+=storage.amount;
         if(unit.cls==58 || unit.cls==47 || unit.cls==59 || unit.cls==54)
             resources_[owner][unit.cls==58?37:40]+=1;
@@ -5349,7 +5350,9 @@ bool Game::objectActive(uint32_t spawnId) const {
 float Game::resource(int player, int resourceId) const {
     if (player < 0 || (size_t)player >= resources_.size()) return 0;
     const auto found = resources_[(size_t)player].find(resourceId);
-    return found == resources_[(size_t)player].end() ? 0 : found->second;
+    const float recorded = found == resources_[(size_t)player].end() ? 0.f : found->second;
+    // The scenario resource condition reads live population in player row 11 (5F2312).
+    return player>0 && resourceId==11 ? recorded+populationUsed(player) : recorded;
 }
 
 bool Game::researchTechnology(int player, int technologyId) {
@@ -5837,8 +5840,8 @@ void Game::setResourceForTesting(
         (size_t)player >= resources_.size() ||
         resourceType < 0)
         return;
-    resources_[(size_t)player][resourceType] =
-        std::max(0.0f, amount);
+    const float live = player>0 && resourceType==11 ? populationUsed(player) : 0.f;
+    resources_[(size_t)player][resourceType] = std::max(0.0f, amount)-live;
 }
 
 void Game::setDiplomacyForTesting(

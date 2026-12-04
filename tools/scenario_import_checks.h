@@ -19,6 +19,51 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        swgb::Scenario population;
+        population.map.width=population.map.height=40;
+        population.map.tiles.resize(40*40);
+        population.playerSlotCount=2;
+        population.civilizations.fill(1);
+        for (size_t owner=0;owner<2;++owner) {
+            auto &p=population.players[owner];p.active=p.human=true;p.civilization=1;p.populationLimit=20;
+        }
+        population.nextUnitId=50;
+        swgb::ScenarioUnit center;
+        center.spawnId=10;center.unitId=109;center.player=1;center.state=2;center.x=20;center.y=20;
+        population.units={center};
+        for (int i=0;i<3;++i) {
+            auto worker=center;
+            worker.spawnId=11+i;worker.unitId=83;worker.x=14+i;
+            population.units.push_back(worker);
+        }
+        for (int owner : {1,2}) {
+            swgb::ScenarioCondition filled;
+            filled.type=8;filled.fields.assign(16,-1);
+            filled.fields[0]=owner==1 ? 4 : 1;filled.fields[1]=11;filled.fields[5]=owner;
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;trigger.conditions={filled};
+            population.triggers.push_back(trigger);
+        }
+        check(game.initScenario(population,&error),error.c_str());
+        game.update(1.05f,{});
+        check(game.resource(1,11)==3 && game.resource(2,11)==0 && !game.triggerFired(0),
+              "The imported population resource counts workers before training");
+        check(game.garrisonForTesting(11,10) && game.resource(1,11)==3,
+              "Sheltering an active worker preserves its population");
+        check(game.queueUnitForTesting(10,83), "Queue another worker at the existing Command Center");
+        check(game.resource(1,11)==3, "Pending production does not change live population");
+        for (int tick=0;tick<45 && !game.triggerFired(0);++tick)game.update(.075f,{});
+        check(game.triggerFired(0) && game.resource(1,11)==4,
+              "The population trigger fires on the completed fourth worker");
+        check(game.transferObjectForTesting(12,2), "Transfer an active worker to the second owner");
+        for (int tick=0;tick<45 && !game.triggerFired(1);++tick)game.update(.075f,{});
+        check(game.triggerFired(1) && game.resource(1,11)==3 && game.resource(2,11)==1,
+              "Ownership transfer changes each owner's live resource");
+        check(game.damageObjectForTesting(12,1000), "Kill the transferred worker");
+        game.update(.075f,{});
+        check(game.resource(2,11)==0,"A dead worker releases its owner's population");
+    }
+    {
         swgb::Scenario combat=scenario;
         combat.players[0].diplomacy[2]=combat.players[1].diplomacy[1]=3;
         auto soldier=center;
