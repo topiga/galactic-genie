@@ -618,9 +618,11 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     idleFootTimerOrderCheck(assets);
     for (bool human:{false,true}) for (int nearby:{0,3,4}) activeMobileTargetScanCheck(assets,human,nearby);
     computerFiringPursuitCheck(assets);
-    reachableRetreatThreatCheck(assets);
-    retreatReloadGraphicCheck(assets);
-    readyRetreatAttackCheck(assets);
+    for (int stance:{0,1}) {
+        reachableRetreatThreatCheck(assets,stance);
+        retreatReloadGraphicCheck(assets,stance);
+        readyRetreatAttackCheck(assets,stance);
+    }
     passiveRejectedRestoreCheck(assets);
     standGroundRestoreCheck(assets,2.f,false);
     standGroundRestoreCheck(assets,1.65f,true);

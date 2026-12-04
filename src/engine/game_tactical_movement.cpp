@@ -263,7 +263,8 @@ void Game::restoreTrooperAttack(Object &source) {
         source.attackRecovery=Object::AttackRecovery::RejectedRestore;
         return;
     }
-    const bool restoresFootPursuit=source.attackMode==AttackMode::Aggressive && source.unit->cls==52 &&
+    const bool pursuingStance=source.attackMode==AttackMode::Aggressive || source.attackMode==AttackMode::Defensive;
+    const bool restoresFootPursuit=pursuingStance && source.unit->cls==52 &&
         source.unit->projectileUnitId>=0 && target->unit->speed>0.f;
     if (gap>range || restoresFootPursuit) {
         startAttackPursuit(source,*target);
@@ -280,8 +281,11 @@ void Game::restoreTrooperAttack(Object &source) {
 bool Game::replaceTrooperRetreat(Object &source,Object &attacker) {
     if (!attacker.active || !isEnemy(source,attacker) || !canAttackTarget(source,attacker)) return false;
     // 41f6da checks a route to attack range before replacing the retreat with the selected sender.
-    if (objectEdgeDistance(source,attacker)>attackRange(source,attacker) &&
-        (source.attackMode!=AttackMode::Aggressive || !canReachAttackRange(source,attacker))) return false;
+    const bool outsideRange=objectEdgeDistance(source,attacker)>attackRange(source,attacker);
+    const bool defensive=source.attackMode==AttackMode::Defensive;
+    const bool canPursue=source.attackMode==AttackMode::Aggressive ||
+        (defensive && withinTroopPostRange(source,attacker,5.f));
+    if (outsideRange && (!canPursue || !canReachAttackRange(source,attacker))) return false;
     const int retreatGraphic=objectGraphic(source,*source.unit);
     source.retreatingBelowMinimumRange=false;
     setTaskReference(source.trooperRetreatTarget,0);
@@ -289,9 +293,10 @@ bool Game::replaceTrooperRetreat(Object &source,Object &attacker) {
     source.tacticalMovement.cancel();
     issueAttack(source,attacker,std::atan2(source.y-attacker.y,source.x-attacker.x),true);
     orientToward(source,attacker.x,attacker.y);
-    // An in-range warning still installs a Move child while the trooper is reloading.
-    if (source.unit->cls==52 && source.unit->projectileUnitId>=0 && source.attackCooldown>0.f &&
-        source.attackMode==AttackMode::Aggressive && attacker.unit->speed>0.f &&
+    // A replacement pursuit installs its movement child even while the trooper is reloading.
+    if (source.unit->cls==52 && source.unit->projectileUnitId>=0 && canPursue &&
+        (source.attackCooldown>0.f || (outsideRange && defensive)) &&
+        attacker.unit->speed>0.f &&
         source.attackTargetId==attacker.spawnId && !source.attackChildReference &&
         retreatGraphic!=objectGraphic(source,*source.unit)) {
         startAttackPursuit(source,attacker);

@@ -515,7 +515,7 @@ static void computerFiringPursuitCheck(swgb::Assets &assets) {
     for (int i=0;i<18 && game.objectPosition(shooter)==start;++i) game.update(.075f,{});
     check(game.objectPosition(shooter)[0]>start[0],"The computer trooper pursues after the target keeps moving");
 }
-static void retreatReloadGraphicCheck(swgb::Assets &assets) {
+static void retreatReloadGraphicCheck(swgb::Assets &assets,int stance) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);
@@ -536,7 +536,7 @@ static void retreatReloadGraphicCheck(swgb::Assets &assets) {
     for (int owner:{1,2}) check(game.loadAiSourceForTesting(owner,"retreat",rules,{},&error),error.c_str());
     const auto source=game.spawnObjectForTesting(2,452,2,20.5f,20.5f);
     const auto rival=game.spawnObjectForTesting(2,452,1,20.5f,18.5f);
-    for (auto id:{source,rival}) game.setAttackModeForTesting(id,0);
+    for (auto id:{source,rival}) game.setAttackModeForTesting(id,stance);
     game.seedLegacyRandomForTesting(1);
     check(game.issueGroupAttackForTesting({rival},source),"Order the two Gungan troopers to exchange fire");
     check(game.issueGroupAttackForTesting({source},rival),"Order the second Gungan trooper to return fire");
@@ -558,7 +558,7 @@ static void retreatReloadGraphicCheck(swgb::Assets &assets) {
               game.projectilesLaunchedForTesting()==2,
           "The child finishes in range and restores the standing sprite while the weapon reloads");
 }
-static void readyRetreatAttackCheck(swgb::Assets &assets) {
+static void readyRetreatAttackCheck(swgb::Assets &assets,int stance) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);
@@ -579,7 +579,7 @@ static void readyRetreatAttackCheck(swgb::Assets &assets) {
     check(game.loadAiSourceForTesting(2,"retreat",rules,{},&error),error.c_str());
     const auto source=game.spawnObjectForTesting(2,452,2,20.5f,20.25f);
     const auto rival=game.spawnObjectForTesting(2,452,1,20.5f,18.25f);
-    game.setAttackModeForTesting(source,0);
+    game.setAttackModeForTesting(source,stance);
     game.setAttackModeForTesting(rival,3);
     game.seedLegacyRandomForTesting(1);
     check(game.issueGroupAttackForTesting({source},rival),"Order the Gungan trooper to attack before retreating");
@@ -765,7 +765,7 @@ static void retreatEventSequenceCheck(swgb::Assets &assets) {
     check(game.worldCheckpointForTesting()==expected,
           "A successful hit response discards the later distance check without drawing");
 }
-static void reachableRetreatThreatCheck(swgb::Assets &assets) {
+static void reachableRetreatThreatCheck(swgb::Assets &assets,int stance) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);
@@ -788,7 +788,7 @@ static void reachableRetreatThreatCheck(swgb::Assets &assets) {
     const auto &unit=assets.dat().civs.at(5).units.at(315);
     const auto shooter=game.spawnObjectForTesting(5,315,2,20.5f,20.5f);
     const auto retreater=game.spawnObjectForTesting(5,315,1,20.5f,18.5f);
-    for (auto id:{shooter,retreater}) game.setAttackModeForTesting(id,0);
+    for (auto id:{shooter,retreater}) game.setAttackModeForTesting(id,stance);
     game.seedLegacyRandomForTesting(1);
     check(game.issueGroupAttackForTesting({retreater},shooter),"Order the first trooper to fire and retreat");
     check(game.issueGroupAttackForTesting({shooter},retreater),"Order the second trooper to return fire");
