@@ -23,10 +23,14 @@ static void obstructedPointMoveChecks(swgb::Assets &assets) {
         const auto point=game.objectPosition(actor);
         check(std::hypot(120.f-point[1]-expectedX,point[0]-expectedY)<.0001f,
               "Independent mover follows the original terrain waypoint on the same visit");
+        return game.objectFacing(actor);
     };
     follow(2,502,{{88,99}},119,89.3967056f,98.6700897f);
     follow(2,502,{{88,95},{88,96},{88,97},{88,99},{88,100},{88,101}},150,87.6874924f,102.5f);
     follow(1,448,{{90,99}},150,89.6304474f,98.8469238f);
+    const float facing=follow(1,542,{{90,99}},150,89.8086548f,98.5380630f);
+    check(std::abs(facing-4.712389f)<.00001f,
+          "Podracer holds its heading when the next waypoint is within one movement step");
 }
 
 static void pointMoveChecks(swgb::Assets &assets) {

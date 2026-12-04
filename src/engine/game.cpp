@@ -23509,7 +23509,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if (o.pathIndex==o.path.size() && move.continueLocalPath && !planLocalPoint()) return false;
                         if (o.pathIndex<o.path.size()) {
                             groundMotion->destination=originalMotionWaypoints(o).second;
-                            const bool turning=groundMotion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
+                            const auto &from=groundMotion->position, &to=groundMotion->destination;
+                            const bool turning=std::hypot(to[0]-from[0],to[1]-from[1])>step &&
+                                groundMotion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
                             faceGroundMovement(o,*groundMotion);
                             phase=turning ? Phase::TurningInPlace : Phase::Moving;
                         }
