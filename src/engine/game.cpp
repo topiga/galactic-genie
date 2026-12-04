@@ -16908,7 +16908,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     }
     const bool explicitFootReload=source.player>0 && players_[size_t(source.player-1)].human &&
         !source.attackAutomatic && usesExplicitFootReloadPursuit(*source.unit);
-    if (explicitFootReload && !source.attackChildReference && source.state!=State::Walk) {
+    // A replacement order can inherit weapon cooldown before its own range admission.
+    const bool acceptedFootRange=explicitFootReload &&
+        source.attackRecovery!=Object::AttackRecovery::Starting &&
+        source.attackRecovery!=Object::AttackRecovery::StartingNewSprite;
+    if (acceptedFootRange && !source.attackChildReference && source.state!=State::Walk) {
         const bool finishingSprite=source.state==State::Attack && source.attackCooldown>0.f &&
             !source.attackShotPending && attackAnimationPlaying(source);
         const auto position=attackRangeCheckPosition(*target);
@@ -17077,7 +17081,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
 
     source.attackShotPending = false;
     source.meleeCycleGraphic=-1;
-    if ((explicitFootReload && wasReloading) ||
+    if ((acceptedFootRange && wasReloading) ||
         (!source.attackAutomatic && usesExplicitPredatorPursuit(*source.unit)) ||
         (source.attackAutomatic && source.attackMode==AttackMode::Aggressive &&
          usesAutomaticFootTrooperPursuit(*source.unit,*target->unit))) {
