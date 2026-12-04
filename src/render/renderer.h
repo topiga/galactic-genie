@@ -50,6 +50,7 @@ public:
     virtual float measureInterfaceText(const std::string &, int) { return -1; }
     virtual void drawInterfaceText(const std::string &, float, float, int, uint8_t, uint8_t, uint8_t) {}
     virtual void endFrame() = 0;
+    virtual bool drawScenarioInstruction(const std::string &,float,float,uint8_t,uint8_t,uint8_t) { return false; }
 };
 
 } // namespace swgb

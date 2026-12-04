@@ -14,12 +14,39 @@
 namespace desktop {
 // Cache complete UTF-8 labels so CoreText keeps kerning and accented glyphs.
 class NativeText {
-    struct Label { swgb::Texture *texture; int width, height; };
+    struct Label { swgb::Texture *texture; int width, height, lineHeight; };
     swgb::Renderer &renderer_;
     std::map<std::string,Label> labels_;
     std::string family_;
+    bool integerAdvances_;
+    static unsigned word(const uint8_t *p) {return (unsigned(p[0])<<8)|p[1];}
+    static int deviceLineHeight(CTFontRef font,int pixels,int fallback) {
+        auto table=CTFontCopyTable(font,kCTFontTableVDMX,kCTFontTableOptionNoOptions);
+        if(!table) return fallback;
+        const auto *data=CFDataGetBytePtr(table);
+        const size_t size=CFDataGetLength(table);
+        int height=fallback;
+        if(size>=6 && word(data+4)<=(size-6)/6) {
+            const size_t ratios=word(data+4);
+            for(size_t i=0;i<ratios;++i) {
+                const auto ratio=data+6+4*i;
+                if(ratio[1]!=1 || ratio[2]!=1 || ratio[3]!=1) continue;
+                const size_t offset=word(data+6+4*ratios+2*i);
+                if(offset+4>size) continue;
+                const size_t rows=word(data+offset);
+                if(rows>(size-offset-4)/6) continue;
+                for(size_t j=0;j<rows;++j) {
+                    const auto row=data+offset+4+6*j;
+                    if(int(word(row))==pixels) {height=int16_t(word(row+2))-int16_t(word(row+4));break;}
+                }
+                break;
+            }
+        }
+        CFRelease(table);
+        return height;
+    }
 public:
-    explicit NativeText(swgb::Renderer &renderer) : renderer_(renderer) {}
+    explicit NativeText(swgb::Renderer &renderer,bool integerAdvances=false) : renderer_(renderer), integerAdvances_(integerAdvances) {}
     ~NativeText() { clear(); }
     void clear() { for(auto &entry:labels_) renderer_.destroyTexture(entry.second.texture); labels_.clear(); }
     void family(const std::string &name) { clear(); family_=name; }
@@ -44,7 +71,56 @@ public:
         auto attributed=CFAttributedStringCreate(nullptr,string,attributes);
         auto line=CTLineCreateWithAttributedString(attributed);
         CGFloat ascent=0,descent=0;
-        const int width=std::max(1,int(std::ceil(CTLineGetTypographicBounds(line,&ascent,&descent,nullptr)))+4);
+        double advance=CTLineGetTypographicBounds(line,&ascent,&descent,nullptr);
+        struct GlyphRun {
+            CTFontRef font;
+            std::vector<CGGlyph> glyphs;
+            std::vector<CGPoint> positions;
+        };
+        std::vector<GlyphRun> runs;
+        if(integerAdvances_) {
+            // The original GDI panel advances and wraps at whole glyph widths.
+            advance=0;
+            const auto shaped=CTLineGetGlyphRuns(line);
+            for(CFIndex i=0;i<CFArrayGetCount(shaped);++i) {
+                auto run=static_cast<CTRunRef>(CFArrayGetValueAtIndex(shaped,i));
+                const auto count=CTRunGetGlyphCount(run);
+                if(!count) continue;
+                GlyphRun row{static_cast<CTFontRef>(CFDictionaryGetValue(CTRunGetAttributes(run),kCTFontAttributeName)),{},{}};
+                row.glyphs.resize(count);row.positions.resize(count);
+                std::vector<CGSize> widths(count);
+                const auto all=CFRangeMake(0,0);
+                CTRunGetGlyphs(run,all,row.glyphs.data());
+                CTRunGetPositions(run,all,row.positions.data());
+                CTRunGetAdvances(run,all,widths.data());
+                // TrueType's hdmx table records Windows device widths at a particular ppem.
+                auto metrics=CTFontCopyTable(row.font,kCTFontTableHdmx,kCTFontTableOptionNoOptions);
+                const uint8_t *deviceWidths=nullptr;
+                size_t glyphCount=0;
+                if(metrics && CFDataGetLength(metrics)>=8) {
+                    const uint8_t *data=CFDataGetBytePtr(metrics);
+                    const size_t size=CFDataGetLength(metrics), records=(size_t(data[2])<<8)|data[3];
+                    const size_t stride=(size_t(data[4])<<24)|(size_t(data[5])<<16)|(size_t(data[6])<<8)|data[7];
+                    if(data[0]==0 && data[1]==0 && stride>=2 && records<=(size-8)/stride)
+                        for(size_t n=0;n<records;++n) {
+                            const auto record=data+8+n*stride;
+                            if(record[0]==pixels) {deviceWidths=record+2;glyphCount=stride-2;break;}
+                        }
+                }
+                std::vector<CGSize> unkerned(count);
+                CTFontGetAdvancesForGlyphs(row.font,kCTFontOrientationHorizontal,row.glyphs.data(),unkerned.data(),count);
+                for(CFIndex j=0;j<count;++j) {
+                    row.positions[j].x=2+advance;
+                    row.positions[j].y+=2+descent;
+                    if(deviceWidths && row.glyphs[j]<glyphCount)
+                        advance+=deviceWidths[row.glyphs[j]]+std::round(widths[j].width-unkerned[j].width);
+                    else advance+=std::round(widths[j].width);
+                }
+                if(metrics) CFRelease(metrics);
+                runs.push_back(std::move(row));
+            }
+        }
+        const int width=std::max(1,int(std::ceil(advance))+4);
         const int height=std::max(1,int(std::ceil(ascent+descent))+4);
         std::vector<uint8_t> rgba(size_t(width)*height*4,0);
         auto space=CGColorSpaceCreateDeviceRGB();
@@ -53,18 +129,24 @@ public:
         if(context) {
             if(monochrome) CGContextSetShouldAntialias(context,false);
             CGContextSetRGBFillColor(context,1,1,1,1);
-            CGContextSetTextPosition(context,2,2+descent);
-            CTLineDraw(line,context);
+            if(integerAdvances_) {
+                for(const auto &run:runs)
+                    CTFontDrawGlyphs(run.font,run.glyphs.data(),run.positions.data(),run.glyphs.size(),context);
+            } else {
+                CGContextSetTextPosition(context,2,2+descent);
+                CTLineDraw(line,context);
+            }
             CGContextRelease(context);
         }
+        const int lineHeight=integerAdvances_ ? deviceLineHeight(font,pixels,height-4) : height-4;
         CFRelease(line); CFRelease(attributed); CFRelease(attributes); CFRelease(string); CFRelease(font);
         if(!context) throw std::runtime_error("Cannot rasterize interface label");
         std::vector<uint8_t> alpha(size_t(width)*height);
         for(int y=0;y<height;++y) for(int x=0;x<width;++x)
             alpha[size_t(y)*width+x]=rgba[(size_t(y)*width+x)*4+3];
-        return labels_.emplace(key,Label{renderer_.createMaskTexture(width,height,alpha.data()),width,height}).first->second;
+        return labels_.emplace(key,Label{renderer_.createMaskTexture(width,height,alpha.data()),width,height,lineHeight}).first->second;
     }
-    int height(const std::string &value,int pixels=11,bool bold=true) { return label(value,pixels,bold).height-4; }
+    int height(const std::string &value,int pixels=11,bool bold=true) { return label(value,pixels,bold).lineHeight; }
     int width(const std::string &value,int pixels=11,bool bold=true) { return label(value,pixels,bold).width-4; }
     void draw(const std::string &value,float x,float y,bool bright,int pixels=11,bool bold=true,bool focus=false,const std::array<uint8_t,3> &focusColor={102,152,203}) {
         drawColored(value,x,y,focus?focusColor[0]:bright?255:140,

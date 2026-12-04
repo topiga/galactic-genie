@@ -20,6 +20,9 @@ namespace {
 #ifdef __APPLE__
 class DesktopRenderer : public swgb::SoftRenderer {
     desktop::NativeText text_{*this};
+    desktop::NativeText instructionText_{*this,true};
+    int instructionPixels_=12;
+    bool instructionBold_=true;
     float textScale_=1;
 public:
     explicit DesktopRenderer(const std::string &root) {
@@ -27,6 +30,9 @@ public:
         if(!strings.load(root+"/language.dll",&error) || strings.get(102).empty())
             throw std::runtime_error("Missing gameplay font definition: "+error);
         text_.family(strings.get(102));
+        instructionText_.family(strings.get(170));
+        instructionPixels_=int(std::lround(std::stoi(strings.get(171))*96./72.));
+        instructionBold_=strings.get(172)=="B";
     }
     void beginFrame(int w,int h,float scale,uint8_t r,uint8_t g,uint8_t b) override {
         textScale_=scale;
@@ -35,6 +41,24 @@ public:
     float measureInterfaceText(const std::string &value,int pixels) override { return text_.width(value,pixels,false); }
     void drawInterfaceText(const std::string &value,float x,float y,int pixels,uint8_t r,uint8_t g,uint8_t b) override {
         text_.drawColored(value,x,y,r,g,b,pixels,false,textScale_);
+    }
+    bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b) override {
+        const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
+            return instructionText_.width(line,instructionPixels_,instructionBold_);
+        });
+        const float step=1.f/textScale_;
+        const int height=instructionText_.height("Ag",instructionPixels_,instructionBold_);
+        int offset=1;
+        for(const auto &line:lines) {
+            if(offset+height>51) break;
+            const auto draw=[&](int dx,int dy,uint8_t red,uint8_t green,uint8_t blue) {
+                instructionText_.drawColored(line,x+step*(1+dx),y+step*(offset+dy),
+                    red,green,blue,instructionPixels_,instructionBold_,textScale_,false,0,true);
+            };
+            for(int dx:{-1,1}) for(int dy:{-1,1}) draw(dx,dy,0,0,0);
+            draw(0,0,r,g,b);offset+=height;
+        }
+        return true;
     }
 };
 #endif
@@ -179,9 +203,18 @@ public:
         return accepted ? float(clip->frameCount()) / 44100 : 0;
     }
     static constexpr int narrationKey=-1;
-    void stopNarration() {
+    static constexpr int instructionKey=-2;
+    bool instructionPlaying() {
         SDL_LockAudioDevice(device_);
-        for(auto &voice:voices_) if(voice.soundKey==narrationKey) voice={};
+        const bool active=std::any_of(voices_.begin(),voices_.end(),[](const auto &v){
+            return v.soundKey==instructionKey && v.clip && v.at<v.clip->samples.size();
+        });
+        SDL_UnlockAudioDevice(device_);
+        return active;
+    }
+    void stopNarration(int key=narrationKey) {
+        SDL_LockAudioDevice(device_);
+        for(auto &voice:voices_) if(voice.soundKey==key) voice={};
         SDL_UnlockAudioDevice(device_);
     }
     float file(const std::string &path, bool wav, int key=0) {
@@ -341,6 +374,12 @@ int run(const std::string &root, bool smoke) {
     game.setSoundPlayer([&](const std::string &name) {
         return audio.file(root + "/Sound/Scenario/" + name + ".mp3", false);
     });
+    game.setScenarioInstructionClock([]{return double(SDL_GetPerformanceCounter())/SDL_GetPerformanceFrequency();});
+    game.setScenarioInstructionAudio([&](const std::string &name) {
+        const std::string path=root+"/Sound/Scenario/"+name;
+        const float duration=audio.file(path+".mp3",false,Audio::instructionKey);
+        return duration>0 ? duration : audio.file(path+".wav",true,Audio::instructionKey);
+    },[&]{return audio.instructionPlaying();},[&]{audio.stopNarration(Audio::instructionKey);});
     game.setAmbientSoundPlayer([&](const std::string &name) {
         return audio.file(root + "/Sound/Terrain/" + name + ".wav", true);
     });

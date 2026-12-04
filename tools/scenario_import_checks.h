@@ -69,6 +69,38 @@ static void scenarioImportChecks(swgb::Assets &assets) {
                   "Scenario dialogue uses the installed language or the authored literal");
         }
     }
+    {
+        swgb::Scenario dialogue=scenario;
+        const auto line=[](int channel,std::string text,int duration,std::string sound={}) {
+            swgb::ScenarioEffect e;e.type=20;e.fields.resize(23,-1);
+            e.fields[12]=duration;e.fields[22]=channel;e.message=std::move(text);e.sound=std::move(sound);
+            return e;
+        };
+        swgb::ScenarioTrigger show,clear;show.enabled=clear.enabled=true;
+        show.effects={line(-1,"<BLUE>Report",2),line(1,"2. Hold",0),line(2,"Guide",-1),
+                      line(8,"Report",5),line(1,"Narration",1,"voice"),line(2,"Queued",0)};
+        clear.conditions={timer};
+        swgb::ScenarioEffect erase;erase.type=21;erase.fields.resize(23,-1);erase.fields[22]=1;
+        clear.effects={erase};
+        dialogue.triggers={show,clear};dialogue.triggerOrder={0,1};
+        int plays=0,stops=0;
+        game.setScenarioInstructionAudio([&](const std::string &name){++plays;return name=="voice"?8.f:0.f;},
+                                         []{return true;},[&]{++stops;});
+        check(game.initScenario(dialogue,&error),error.c_str());
+        for(int i=0;i<20 && !game.triggerFired(0);++i)game.update(.075f,{});
+        const auto &panels=game.scenarioInstructions();
+        check(panels.text(0)=="Report" && panels.color(0)==21 && panels.text(1)=="Narration" &&
+              panels.text(2)=="Guide" && plays==1,"Three authored instruction channels can remain visible during speech");
+        game.updatePaused(1.999f,{});
+        check(panels.text(0)=="Report","Repeated instructions keep the original deadline and color");
+        game.updatePaused(.002f,{});
+        check(panels.text(0).empty() && panels.text(1)=="Narration" && panels.text(2)=="Guide",
+              "Wall-clock expiration continues while paused and playing narration holds its panel");
+        for(int i=0;i<72 && !game.triggerFired(1);++i)game.update(.075f,{});
+        check(game.triggerFired(1) && stops==1 && panels.text(1).empty() && panels.text(2)=="Queued",
+              "Clearing one speaking panel stops its sound and releases the pending instruction");
+        game.setSoundPlayer({});
+    }
     swgb::Scenario advanced=scenario;
     advanced.version="1.21";
     advanced.players[0].startingAge=2;

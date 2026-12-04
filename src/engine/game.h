@@ -18,6 +18,7 @@
 #include "../core/genie_explore_search.h"
 
 #include "local_simulation_clock.h"
+#include "scenario_instructions.h"
 #include "projectile_contact_grid.h"
 #include "local_command_queue.h"
 #include "tactical_command_queue.h"
@@ -319,7 +320,14 @@ public:
     void setLogger(std::function<void(const std::string &)> fn) { log_ = std::move(fn); }
     void setSoundPlayer(std::function<float(const std::string &)> fn) {
         playSound_ = std::move(fn);
+        scenarioInstructions_.audio(playSound_,{},{});
     }
+    void setScenarioInstructionClock(std::function<double()> read) {scenarioInstructions_.clock(std::move(read));}
+    void setScenarioInstructionAudio(std::function<float(const std::string&)> play,
+                                     std::function<bool()> playing,std::function<void()> stop) {
+        scenarioInstructions_.audio(std::move(play),std::move(playing),std::move(stop));
+    }
+    const ScenarioInstructions &scenarioInstructions() const { return scenarioInstructions_; }
     // Plays an interface sound by sounds-DRS resource id.
     void setInterfaceSoundPlayer(std::function<void(int)> fn) {
         playInterfaceSound_ = std::move(fn);
@@ -407,7 +415,7 @@ public:
     }
     float resource(int player, int resourceId) const;
     bool researchTechnology(int player, int technologyId);
-    const std::string &currentInstruction() const { return currentInstruction_; }
+    const std::string &currentInstruction() const { return currentInstruction_.empty() ? scenarioInstructions_.text(0) : currentInstruction_; }
     int currentInstructionPlayerForTesting() const {
         return currentInstructionPlayer_;
     }
@@ -2544,6 +2552,7 @@ private:
     std::vector<ScenarioTrigger> triggers_;
     float triggerClock_ = 0.f;
     std::vector<TriggerRuntime> triggerRuntime_;
+    ScenarioInstructions scenarioInstructions_;
     std::deque<Instruction> instructions_;
     std::string currentInstruction_;
     int currentInstructionPlayer_ = -1;

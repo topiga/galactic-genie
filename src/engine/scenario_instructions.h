@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <string>
+#include <sstream>
+#include <vector>
+
+namespace swgb {
+
+// Source interface rectangle 622 by 51 pixels, with a one-pixel text inset.
+template<class Width>
+std::vector<std::string> scenarioInstructionLines(const std::string &text,Width width) {
+    std::vector<std::string> lines;
+    std::istringstream paragraphs(text);
+    std::string paragraph;
+    while(std::getline(paragraphs,paragraph)) {
+        if(!paragraph.empty() && paragraph.back()=='\r') paragraph.pop_back();
+        std::string line;
+        size_t start=0;
+        while(start<paragraph.size()) {
+            const size_t word=paragraph.find_first_not_of(' ',start);
+            if(word==std::string::npos) break;
+            const size_t end=paragraph.find(' ',word);
+            const auto part=paragraph.substr(start,end-start);
+            if(!line.empty() && width(line+part)>620) {
+                lines.push_back(std::move(line));
+                line=paragraph.substr(word,end-word);
+            } else line+=part;
+            if(end==std::string::npos) break;
+            start=end;
+        }
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
+
+class ScenarioInstructions {
+    struct Line {
+        std::string text, sound;
+        int duration=0;
+        uint8_t color=243;
+        double submitted=0;
+    };
+    struct Panel {
+        Line visible;
+        std::deque<Line> waiting;
+        double started=0;
+    };
+    std::array<Panel,3> panels_;
+    double now_=0, audioEnd_=0, lastPoll_=0;
+    int speaking_=-1;
+    std::string lastSound_;
+    std::function<double()> clock_;
+    std::function<float(const std::string &)> play_;
+    std::function<bool()> playing_;
+    std::function<void()> stop_;
+
+    void present(int channel,Line line) {
+        auto &panel=panels_[channel];
+        panel.visible=std::move(line);
+        panel.started=now_;
+        lastSound_=panel.visible.sound;
+        const double seconds=!lastSound_.empty() && play_ ? play_(lastSound_) : 0.;
+        if(seconds>0) {
+            speaking_=channel;
+            audioEnd_=now_+seconds;
+            lastPoll_=now_;
+        }
+    }
+
+    void releaseVoice(int channel) {
+        if(stop_) stop_();
+        speaking_=-1;
+        // 4cd9e0 examines its own FIFO first, then its two linked panels.
+        int next=-1;
+        const auto consider=[&](int i) {
+            const auto &q=panels_[i].waiting;
+            if(!q.empty() && (next<0 || q.front().submitted<panels_[next].waiting.front().submitted)) next=i;
+        };
+        consider(channel);
+        for(int i=0;i<3;++i) if(i!=channel) consider(i);
+        if(next>=0) {
+            auto &q=panels_[next].waiting;
+            auto line=std::move(q.front());q.pop_front();
+            present(next,std::move(line));
+        }
+    }
+
+public:
+    void clock(std::function<double()> read) {clock_=std::move(read);}
+    void audio(std::function<float(const std::string&)> play,std::function<bool()> playing,
+               std::function<void()> stop) {
+        play_=std::move(play); playing_=std::move(playing); stop_=std::move(stop);
+    }
+    void reset() {
+        if(speaking_>=0 && stop_) stop_();
+        panels_={};lastSound_.clear();speaking_=-1;now_=0;
+    }
+    const std::string &text(int channel) const {return panels_.at(channel).visible.text;}
+    uint8_t color(int channel) const {return panels_.at(channel).visible.color;}
+    static int channel(int number) {return number==1 || number==2 ? number : 0;}
+    void clear(int index) {
+        panels_[index].visible={};
+        if(speaking_==index) releaseVoice(index);
+    }
+    void show(int index,std::string text,int duration,const std::string &sound) {
+        if(text.empty()) { clear(index);return; }
+        uint8_t color=243;
+        const struct {const char *tag;uint8_t color;} colors[]={
+            {"<BLUE>",21},{"<RED>",37},{"<GREEN>",241},{"<YELLOW>",243},{"<ORANGE>",85},
+            {"<PURPLE>",117},{"<AQUA>",251},{"<GREY>",133},{"<WHITE>",243}
+        };
+        if(text.front()=='<') for(const auto &item:colors) {
+            const std::string tag=item.tag;
+            if(text.find(tag)!=std::string::npos) {text.erase(0,tag.size());color=item.color;break;}
+        }
+        // The original panel has room for 511 single-byte language characters.
+        size_t characters=0;
+        for(size_t i=0;i<text.size();++i) if((uint8_t(text[i])&0xc0)!=0x80 && ++characters>511) {
+            text.resize(i);break;
+        }
+        const auto &visible=panels_[index].visible;
+        if(!visible.text.empty() && visible.text==text && (visible.duration>0)==(duration>0) &&
+           lastSound_==sound) return;
+        Line line{std::move(text),sound,duration,color,now_};
+        if(speaking_>=0) panels_[index].waiting.push_back(std::move(line));
+        else present(index,std::move(line));
+    }
+    void advance(double elapsed) {
+        now_=clock_ ? clock_() : now_+elapsed;
+        for(int i=0;i<3;++i) {
+            auto &panel=panels_[i];
+            if(speaking_==i) {
+                if(now_-lastPoll_>=1.) {
+                    lastPoll_=now_;
+                    if(!(playing_ ? playing_() : now_<audioEnd_)) releaseVoice(i);
+                }
+            } else if(panel.visible.duration>0 && now_-panel.started>=panel.visible.duration) {
+                panel.visible={};
+            }
+        }
+    }
+};
+
+} // namespace swgb

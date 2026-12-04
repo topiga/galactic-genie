@@ -492,6 +492,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     triggers_.clear();
     triggerClock_ = 0.f;
     triggerRuntime_.clear();
+    scenarioInstructions_.reset();
     instructions_.clear();
     currentInstruction_.clear();
     currentInstructionPlayer_ = -1;
@@ -1329,6 +1330,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         triggerRuntime_[i].enabled = triggers_[i].enabled;
         triggerRuntime_[i].elapsed = triggers_[i].initialElapsed;
     }
+    scenarioInstructions_.reset();
     instructions_.clear();
     currentInstruction_.clear();
     currentInstructionPlayer_ = -1;
@@ -20285,17 +20287,15 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         break;
     }
     case 20: {
-        // Display Instructions resolves a nonnegative DLL ID before queuing the authored sound.
-        const int id = triggerField(effect.fields, 10);
-        queueInstruction(id >= 0 ? assets_.localizedString(id) : effect.message,
-                         triggerField(effect.fields, 12), effect.sound, sourcePlayer);
+        const int id=triggerField(effect.fields,10);
+        const auto text=id>=0 ? assets_.localizedString(id) : effect.message;
+        scenarioInstructions_.show(ScenarioInstructions::channel(triggerField(effect.fields,22)),text,
+                                   triggerField(effect.fields,12),effect.sound);
+        if(!text.empty()) log("instruction: "+text);
         break;
     }
     case 21:
-        instructions_.clear();
-        currentInstruction_.clear();
-        currentInstructionPlayer_ = -1;
-        instructionTime_ = 0;
+        scenarioInstructions_.clear(ScenarioInstructions::channel(triggerField(effect.fields,22)));
         break;
     case 22: // Freeze Unit
     case 29: // Stop Unit
@@ -22093,6 +22093,7 @@ void Game::updateCamera(float dt,const InputState &in,bool blocked) {
 
 void Game::updatePaused(float uiDt,const InputState &incoming) {
     localClock_.suspend();
+    scenarioInstructions_.advance(uiDt);
     refreshVisibility();
     soundViewWidth_=std::max(1,incoming.screenW);
     InputState in=incoming;
@@ -24929,6 +24930,7 @@ void Game::updateLocal(uint32_t hostMilliseconds,float uiDt,const InputState &in
 }
 
 void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advanceWorld,double worldTime) {
+    scenarioInstructions_.advance(uiDt);
     refreshVisibility();
     soundViewWidth_=std::max(1,incoming.screenW);
     InputState in=incoming;
@@ -29345,6 +29347,20 @@ void Game::render(Renderer &r, int screenW, int screenH) {
              rows * kCheatMenuRowHeight) *
                 invZoom,
             0.95f * invZoom, 194, 202, 210);
+    }
+
+    if(!cheatMenuOpen_) for(int channel=0;channel<3;++channel) {
+        const auto &text=scenarioInstructions_.text(channel);
+        if(text.empty()) continue;
+        const auto &color=assets_.palette()[scenarioInstructions_.color(channel)];
+        const float x=4.f/zoom_, y=(34.f+60.f*channel)/zoom_;
+        if(!r.drawScenarioInstruction(text,x,y,color.r,color.g,color.b)) {
+            const float size=12.f/(9.f*zoom_);
+            const auto lines=scenarioInstructionLines(text,[&](const std::string &line) {
+                return textWidth(r,line,size)*zoom_;
+            });
+            drawBitmapText(r,lines,x,y,size,color.r,color.g,color.b);
+        }
     }
 
     if (!currentInstruction_.empty() && !cheatMenuOpen_) {
