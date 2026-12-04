@@ -1,0 +1,44 @@
+id	subsystem	acceptance	source	marker
+raid	AI and economy	Workers shelter on a raid and return when the threat leaves	suite	computer workers shelter during a local raid
+escrow	AI and economy	Research gates and resource escrow follow the original rules	suite	original AI research gates
+groups	AI and economy	Military groups admit units, choose targets and issue movement	suite	production PER military admission
+seed2	AI and economy	Seed 2 produces the Windows winner on the same simulation update	receipt	-
+economy	AI and economy	Worker assignments and resource deliveries match through age-up on seeds 2 and 4	receipt	-
+jobs	Character behavior	All 176 scenario worker variants can change jobs	suite	all 176 scenario worker variants
+medic	Character behavior	Medics treat eligible units with civilization and research effects	suite	medic UI, Republic bonus/upgrade
+conversion	Character behavior	Moving-target conversion pulse and ownership ticks match in 48 trials	conversion	-
+impact	Character behavior	Every HP update matches in the 86 projectile encounters	hp	-
+roster	Character behavior	All actor types pass their applicable orders, interruptions and death cases in all eight civilizations	receipt	-
+air	Movement and pathfinding	Independent aircraft match positions, facing and sprite on all sampled open routes	air	-
+formation	Movement and pathfinding	Column and line movement pass across all eight civilizations	suite	original automatic column and line movement
+congestion	Movement and pathfinding	Gatherers reach alternate entrances when the drop-off is blocked	suite	congested object-goal delivery
+landwater	Movement and pathfinding	Independent land and naval units match both open and obstructed route fixtures	receipt	-
+boarding	Movement and pathfinding	Transport boarding reaches contact on the original update on all sampled shores	receipt	-
+maps	Map generation	Packaged map grids and start objects match the recorded fixtures	suite	full packaged Reytha/Arid/Hoth
+hills	Map generation	Hill import reproduces all 17 triangulations	suite	original RMS hill import
+starts	Map generation	RMS workers retain starting variant, facing and population	suite	full original RMS worker placement
+mapmatrix	Map generation	Every packaged map matches terrain and objects across supported sizes and player counts	receipt	-
+fog	Graphics and rendering	Fog masks and slope handling pass the original decoder checks	suite	original fog edge decoder
+transport	Graphics and rendering	Transport sprites, shadows and screen projection pass their reference checks	suite	original transport sprite, shadow and screen projection
+rubble	Graphics and rendering	The sampled buildings use their original rubble and decay	suite	original farm, food processor, house, wall and airbase rubble
+present	Graphics and rendering	Render and present 60 frames on the native desktop path	smoke	SMOKE PASS: 60 update/render/present frames
+pixels	Graphics and rendering	Compare complete match frames at each original resolution against Windows	receipt	-
+launcher	Interface and controls	Navigate launcher, main menu, setup, match and pause menu	smoke	MENU PASS: launcher, main
+hud	Interface and controls	HUD commands, formations and garrison ejection pass	suite	classic HUD slots, formations, individual/all garrison ejection
+pause	Interface and controls	Select and inspect units while paused	suite	live/paused additive selection
+fonts	Interface and controls	Verify fonts, geometry and interaction on every enabled original screen	receipt	-
+mix	Audio	Mix effects and streamed music through end-of-track looping	smoke	effects + streamed music + EOF loop verified
+sight	Audio	Play spatial sounds using the tested camera and sight rules	suite	original sight audio, slope interpolation and viewport camera
+audible	Audio	Hear both unit effects and music during a native skirmish	receipt	-
+levels	Audio	Match Windows levels, attenuation and voice priority in a crowded battle	receipt	-
+win	Single player and campaigns	Finish a paid native player skirmish through normal combat	suite	scripted player victory at
+result	Single player and campaigns	Conquest detects victory, defeat and draw	suite	Conquest survivors, victory/defeat/draw
+scenario	Single player and campaigns	Scenario triggers operate on original object IDs	suite	scenario ID0 registration
+save	Single player and campaigns	Save, quit, reload and continue a match with equivalent simulation state	receipt	-
+campaign	Single player and campaigns	Finish every original campaign mission through the native menu	receipt	-
+host	Windows multiplayer	Discover a native-hosted LAN session from original Clone Campaigns	receipt	-
+join	Windows multiplayer	Join an original Windows host and reach a shared starting state	receipt	-
+lockstep	Windows multiplayer	Finish a mixed native/Windows match with synchronized state	receipt	-
+efload	Expanding Fronts	Load the EF data profile and enter a native match	receipt	-
+efrules	Expanding Fronts	Verify EF-specific units, research and civilization bonuses in play	receipt	-
+efmatch	Expanding Fronts	Finish an EF skirmish with its HUD, AI and sound	receipt	-

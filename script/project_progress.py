@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Refresh Galactic Genie's offline dashboard from local comparison evidence."""
+import argparse
+import csv
+from datetime import datetime
+import fcntl
+import hashlib
+from html import escape
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import NamedTemporaryFile
+import time
+from urllib.parse import quote
+
+REPO = Path(__file__).resolve().parents[1]
+RESEARCH = Path.home() / 'Library/Application Support/Galactic Genie/Research'
+CHECKS = Path(__file__).with_name('progress_checks.tsv')
+TEMPLATE = Path(__file__).with_name('progress_template.html')
+EF = 'Expanding Fronts'
+PASS, DIFFER, UNKNOWN = 'Verified', 'Differs', 'Unverified'
+
+
+def newest(paths):
+    return max((p for p in paths if p.is_file()), key=lambda p: (p.stat().st_mtime_ns, str(p)), default=None)
+
+
+def table(path, delimiter=','):
+    with path.open(newline='') as stream:
+        return list(csv.DictReader(stream, delimiter=delimiter))
+
+
+def observed(path, passed, total, detail, revision='', timestamp=None):
+    if not (type(passed) is int and type(total) is int and 0 <= passed <= total and total > 0):
+        raise ValueError(f'Invalid measurement in {path}')
+    return dict(status=PASS if passed == total else DIFFER, detail=detail,
+                revision=revision, timestamp=timestamp or int(path.stat().st_mtime), file=str(path))
+
+
+def revision_for(path):
+    if path:
+        for name in ('gameplay-revision', 'revision', 'commit', 'pickup-commit', 'base-revision'):
+            candidate = path.parent / name
+            if candidate.is_file():
+                return candidate.read_text().strip()[:12]
+    return ''
+
+
+def relative_link(path, output):
+    return quote(os.path.relpath(path, output), safe='/')
+
+
+def reference_results(ref):
+    results = {}
+    path = newest(ref.glob('mobile-projectile-path-budget-*/summary.csv'))
+    if path:
+        rows = table(path)
+        fields = {r['case'] for r in rows}
+        if len(rows) == len(fields) == 86 and all(r['same_hp'] in ('True', 'False') for r in rows):
+            n = sum(r['same_hp'] == 'True' for r in rows)
+            results['impact'] = observed(path, n, 86, f'{n}/86 HP timelines agree through 36 updates.', revision_for(path))
+    path = newest(ref.glob('moving-target-conversion-*/summary.csv'))
+    if path:
+        rows = table(path)
+        if len(rows) == len({(r['civ'], r['actor'], r['mode']) for r in rows}) == 48:
+            n = sum((r['fixed_same_pulses'], r['fixed_same_transfer']) == ('True', 'True') for r in rows)
+            results['conversion'] = observed(path, n, 48, f'{n}/48 trials match pulse and ownership ticks.', revision_for(path))
+    # Each CSV summarizes 151 pose comparisons per independent route.
+    flight = newest(ref.glob('independent-flight-*/owner-budget/ready-player.csv'))
+    if flight:
+        files = [flight.with_name(f'{slots}-{order}.csv') for slots in ('ready','crowded') for order in ('player','scenario')]
+        if all(p.is_file() for p in files):
+            groups = [table(p) for p in files]
+            keys = [{(r['civ'], r['unit'], r['dx'], r['dy']) for r in rows} for rows in groups]
+            if all(len(rows) == 483 and k == keys[0] and len(k) == 483 for rows, k in zip(groups, keys)):
+                count = sum(r['matched_poses'] == '151' and float(r['max_error']) < 0.000004
+                            and r['stock_first'] == r['native_first'] and r['stock_last'] == r['native_last']
+                            for rows in groups for r in rows)
+                results['air'] = observed(flight, count, 1932, f'{count:,}/1,932 routes across two order types and two path budgets.',
+                                          '559c845' if flight.parent.parent.name == 'independent-flight-2026-12-04' else '')
+    return results
+
+
+def collect(research, output):
+    checks = table(CHECKS, '\t')
+    ids = {c['id'] for c in checks}
+    assert len(ids) == len(checks)
+    ref = research / 'windows-reference'
+    logs = {
+        'suite': newest([*ref.glob('*/gameplay-suite.log'), *ref.glob('*/exact-standard.log'),
+                        *ref.glob('*/exact-full.log'), output/'inputs/gameplay-suite.log']),
+        'smoke': newest([*ref.glob('*/desktop-smoke.log'), *ref.glob('*/owner-budget/desktop-*.log'), output/'inputs/desktop-smoke.log'])
+    }
+    lines = {k: (p.read_text(errors='replace').splitlines() if p else []) for k,p in logs.items()}
+    observations = reference_results(ref)
+    for check in checks:
+        kind, marker = check['source'], check['marker']
+        if kind in logs:
+            matching = next((line for line in lines[kind] if marker in line and
+                             (line.startswith('PASS') if kind == 'suite' else ' PASS:' in line)), None)
+            if matching:
+                path = logs[kind]
+                rev = revision_for(path) if path.parent != output/'inputs' else ''
+                if kind == 'smoke' and path.stem == 'desktop-559':
+                    rev = '559c845'
+                observations[check['id']] = observed(path, 1, 1, matching, rev)
+            failure = next((line for line in lines[kind] if marker in line and 'FAIL' in line[:20]), None)
+            if failure:
+                observations[check['id']] = observed(logs[kind], 0, 1, failure, revision_for(logs[kind]))
+    for path in sorted((output/'observations').glob('*.json')):
+        obj = json.loads(path.read_text())
+        key = obj['check']
+        if key not in ids:
+            raise ValueError(f'Unknown acceptance check in {path}')
+        evidence = (research / obj['evidence']).resolve()
+        evidence.relative_to(research.resolve())
+        if not evidence.is_file():
+            continue
+        timestamp = int(datetime.fromisoformat(obj['recorded_at']).timestamp())
+        if timestamp <= observations.get(key, {}).get('timestamp', 0):
+            continue
+        observations[key] = observed(evidence, obj['passed'], obj['total'], obj['detail'], obj.get('revision',''), timestamp)
+    for check in checks:
+        check.update(observations.get(check['id'], dict(status=UNKNOWN, detail='No qualifying result recorded.', timestamp=0, revision='', file='')))
+        if check['source'] in logs and check['status'] == UNKNOWN and logs[check['source']]:
+            check['detail'] = 'The latest registered run has no passing result for this check.'
+            check['file'] = str(logs[check['source']])
+            check['timestamp'] = int(logs[check['source']].stat().st_mtime)
+    return checks
+
+
+def counts(rows):
+    return [sum(r['status'] == status for r in rows) for status in (PASS, DIFFER, UNKNOWN)]
+
+
+def bar(values):
+    return '<span class="bar" aria-hidden="true">' + ''.join(
+        f'<i class="c{i}" style="width:{100*n/sum(values):.4f}%"></i>' for i,n in enumerate(values)) + '</span>'
+
+
+def date_label(ts):
+    return datetime.fromtimestamp(ts).astimezone().strftime('%d %b %Y %H:%M %Z')
+
+
+def section(name, rows, out):
+    values = counts(rows)
+    latest = max(r['timestamp'] for r in rows)
+    details = []
+    for r in rows:
+        meta = ''
+        if r['file']:
+            link = relative_link(r['file'], out)
+            rev = ' · ' + escape(r['revision']) if r['revision'] else ''
+            meta = f' <a href="{link}">Evidence</a> · {date_label(r["timestamp"])}{rev}'
+        details.append(f'<li><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small></div><em>{r["status"]}</em></li>')
+    label = f'{values[0]} verified · {values[1]} differ · {values[2]} unverified'
+    return f'''<details id="{rows[0]['id']}"><summary><span class="name">{escape(name)}</span>
+<span class="plot">{bar(values)}<small>{label}</small></span><strong>{round(100*values[0]/len(rows))}%</strong></summary>
+<p>Latest evidence · {date_label(latest) if latest else 'none recorded'}.</p><ul>{''.join(details)}</ul></details>'''
+
+
+def character_trials(research):
+    path = research/'Character comparisons/characters.csv'
+    if not path.is_file():
+        return {}, ''
+    rows = table(path)
+    totals = {}
+    for field in ('Initial orders matching', 'Mutual encounters matching', 'Ranged release timeline',
+                  'Fixed-seed volleys matching', 'Move-to-attack trials matching', 'Independent aircraft routes matching'):
+        passed = total = 0
+        for row in rows:
+            value = row.get(field, '')
+            if value in ('Match', 'Differs'):
+                passed += value == 'Match'
+                total += 1
+            elif '/' in value:
+                numerator, denominator = value.split('/')
+                if numerator.isdigit() and denominator.isdigit() and int(numerator) <= int(denominator):
+                    passed += int(numerator)
+                    total += int(denominator)
+        if total:
+            totals[field] = [passed, total]
+    items = ''.join(f'<li><span>{escape(k)}</span><b>{n:,} / {d:,}</b></li>' for k,(n,d) in totals.items())
+    html = (f'<h2>Character trial results</h2><p>Matching / recorded trials across {len(rows):,} civilization and unit entries. '
+            f'Each line counts its own tested cases. Updated {date_label(int(path.stat().st_mtime))}.</p>'
+            f'<ul class="trials">{items}</ul>')
+    return totals, html
+
+
+def write_if_changed(path, body):
+    if path.is_file() and path.read_text() == body:
+        return
+    with NamedTemporaryFile('w', dir=path.parent, delete=False) as temp:
+        temp.write(body)
+    os.replace(temp.name, path)
+
+
+def refresh(research):
+    out = research/'Project progress'
+    out.mkdir(parents=True, exist_ok=True)
+    with (out/'.refresh.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        rows = collect(research, out)
+        grouped = {s: [r for r in rows if r['subsystem'] == s] for s in dict.fromkeys(r['subsystem'] for r in rows)}
+        cc = [r for r in rows if r['subsystem'] != EF]
+        values = counts(cc)
+        history_path = out/'history.json'
+        history = json.loads(history_path.read_text()) if history_path.exists() else []
+        # Store real observed changes, including regressions and changes of scope.
+        results = {r['id']: [r['status'], r['detail']] for r in rows}
+        trials, trial_html = character_trials(research)
+        if not history or results != history[-1]['results'] or trials != history[-1].get('trials', {}):
+            history.append(dict(time=int(time.time()), counts=values, results=results, trials=trials))
+            write_if_changed(history_path, json.dumps(history, ensure_ascii=False))
+        try:
+            head = subprocess.check_output(['git', '-C', str(REPO), 'rev-parse', '--short', 'HEAD'],
+                                           stderr=subprocess.DEVNULL, text=True).strip()
+        except (OSError, subprocess.SubprocessError):
+            head = 'unavailable'
+        latest = max((r['timestamp'] for r in rows), default=0)
+        changes = []
+        for i in range(len(history)-1, max(-1,len(history)-11), -1):
+            entry = history[i]
+            prior = history[i-1]['results'] if i else {}
+            changed = [r['acceptance'] for r in rows if entry['results'].get(r['id']) != prior.get(r['id'])]
+            if i and entry.get('trials', {}) != history[i-1].get('trials', {}):
+                changed.append('Character trial results')
+            title = ', '.join(changed) if i else 'First recorded snapshot'
+            h = entry['counts']
+            changes.append(f'<li><time>{date_label(entry["time"])}</time><b>{h[0]}/{sum(h)} verified</b><span>{escape(title)}</span></li>')
+        page = TEMPLATE.read_text()
+        replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
+                            STAMP=date_label(latest) if latest else 'No evidence', REV=head,
+                            ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
+                            EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TRIALS=trial_html,
+                            CHARACTER=('<a href="../Character%20comparisons/index.html">Character comparisons ↗</a>'
+                                       if (research/'Character comparisons/index.html').is_file() else ''))
+        for key,value in replacements.items():
+            page = page.replace('{{'+key+'}}', str(value))
+        version = hashlib.sha256(page.encode()).hexdigest()[:16]
+        write_if_changed(out/'index.html', page.replace('{{VERSION}}', version))
+        write_if_changed(out/'version.js', f'window.ggProgressVersion="{version}";')
+    return out/'index.html'
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--research', type=Path, default=RESEARCH)
+    parser.add_argument('--watch', action='store_true', help='open the dashboard and refresh every minute while running')
+    args = parser.parse_args()
+    page = refresh(args.research)
+    print(page, flush=True)
+    if args.watch:
+        subprocess.run(['open', str(page)], check=True)
+        try:
+            while True:
+                time.sleep(60)
+                refresh(args.research)
+        except KeyboardInterrupt:
+            pass
