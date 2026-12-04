@@ -23905,7 +23905,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                             legacyRandomState_ = genieRandomDraw(legacyRandomState_); // 419ee0 saves one draw.
                             scheduledScan = o.attackMode != AttackMode::Passive;
                         }
-                    } else scheduledScan = o.idleAcquisition.advance(delta, canScan && !o.conversionTargetId);
+                    } else {
+                        scheduledScan = o.idleAcquisition.advance(delta, canScan && !o.conversionTargetId);
+                        // Idle troop 420930 runs the spatial lookup even if it cannot acquire a target.
+                        if (*scheduledScan && player>0 && genieGenericTroopController(o.unit->cls))
+                            legacyRandomState_ = genieRandomDraw(legacyRandomState_);
+                    }
                     if (*scheduledScan && player>0 && o.unit->cls==54) seekHealingPatient(o);
                     if (*scheduledScan && player>0 && o.unit->cls==50) {
                         // 5b53a0 first queries sight for either owner. Each 419ee0

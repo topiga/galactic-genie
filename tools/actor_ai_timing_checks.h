@@ -211,6 +211,52 @@ static void predatorCasualtyChecks(swgb::Assets &assets) {
         }
 }
 
+static void troopIdleQueryRandomChecks(swgb::Assets &assets,swgb::Scenario scene) {
+    using namespace swgb;
+    for (int civ : {1,4}) for (int owner : {1,2}) for (int stance : {0,3}) {
+        scene.nextUnitId=1;
+        scene.civilizations.fill(civ);
+        for (auto &slot:scene.players) slot.civilization=civ;
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto troop=game.spawnObjectForTesting(civ,307,owner,15,16);
+        check(troop!=0,"Create an idle trooper with no target");
+        game.setAttackModeForTesting(troop,stance);
+        const auto fields=game.idleRandomFieldsForTesting(troop);
+        GenieTroopIdleClock original;
+        original.initialOffset=fields[0];
+        original.secondaryThreshold=fields[1];
+        original.threshold=fields[2];
+        unsigned scans=0;
+        uint32_t ownerMs=0;
+        for (uint32_t visit=1;visit<=60 && scans<2;++visit) {
+            uint32_t state=*game.worldCheckpointForTesting();
+            ownerMs+=75;
+            for (int p : {1,2}) {
+                if (p==owner && game.selectedActorOwnerForTesting()==uint32_t(owner)) {
+                    original.updateSecondary(visit*75,state);
+                    if (original.advance(ownerMs,true)) {
+                        // Each completed idle scan restores the 419ee0 draw, including Passive.
+                        state=genieRandomDraw(state);
+                        ++scans;
+                    }
+                    ownerMs=0;
+                }
+                state=genieRandomDraw(state);
+            }
+            state=genieRandomDraw(state); // Auxiliary world pass.
+            const auto checkpoint=genieRandomDraw(state);
+            game.update(.075f,{});
+            check(game.worldCheckpointForTesting()==checkpoint && game.legacyRandomForTesting()==state,
+                  "Idle trooper restores exactly one sight draw on its scheduled owner turn");
+            check(!game.attackTargetForTesting(troop),"The empty sight lookup leaves the trooper idle");
+        }
+        check(scans==2,"The trooper visits two idle acquisition deadlines");
+    }
+    std::puts("PASS: human and computer troopers restore the original idle sight draw in either stance");
+}
+
 static void actorAiTimingChecks(swgb::Assets &assets) {
     stationaryPredatorAcquisitionChecks(assets);
     predatorCasualtyChecks(assets);
@@ -287,6 +333,7 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
     troopControllerRosterChecks(assets,scenario);
+    troopIdleQueryRandomChecks(assets,scenario);
     {
         swgb::Game field(assets);
         std::string error;
