@@ -16499,7 +16499,13 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         target->unit->type==dat::UT_Building && target->unit->speed<=0 &&
         target->x==source.attackLastSeenX && target->y==source.attackLastSeenY &&
         objectEdgeDistance(source,*target)>attackRange(source,*target);
-    if (target && ((!visible && !approachingKnownBuilding) || outsideVolley)) {
+    const bool automaticPursuit=target && source.attackAutomatic && !source.patrolActive &&
+        !source.guardTargetId && !source.followTargetId && !source.attackCommandActive &&
+        source.attackPursuit.phase!=Object::AttackPursuit::Phase::None;
+    // 401a47 checks visibility of a pursued target only after its coordinates change.
+    const bool atLastSeenPoint=automaticPursuit &&
+        target->x==source.attackLastSeenX && target->y==source.attackLastSeenY;
+    if (target && ((!visible && !approachingKnownBuilding && !atLastSeenPoint) || outsideVolley)) {
         if (source.attackAutomatic && usesStandingVolleySprite(*source.unit)) {
             if (outsideVolley && !source.attackShotPending && source.attackCooldown>0.f)
                 source.state=State::Idle;
@@ -16513,6 +16519,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const float x=source.attackLastSeenX,y=source.attackLastSeenY;
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
         finishAttack(source,returnToPost);
+        if (automaticPursuit) {
+            // 401af3 ends an automatic attack with no parent order to continue.
+            source.moveGoalActive=false;
+            return;
+        }
         if (source.patrolActive && source.player > 0 && genieGenericTroopController(source.unit->cls)) {
             // 420930 looks for another visible enemy before reinstalling the saved leg (422090).
             legacyRandomState_ = genieRandomDraw(legacyRandomState_);
@@ -23613,12 +23624,20 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
         };
         // The pursuit child re-snapshots after the previous walking leg advances.
-        const bool refreshingTrooper=o.attackAutomatic && o.state==State::Walk &&
-            o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning && o.attackChildReference &&
+        const bool walkingTrooper=o.attackAutomatic && o.state==State::Walk &&
+            o.attackPursuit.phase!=Object::AttackPursuit::Phase::None && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathIndex<o.path.size();
+        const auto *trooperTarget=walkingTrooper ? findObject(o.attackChildReference) : nullptr;
+        const bool endsPursuitInFog=trooperTarget && trooperTarget->active &&
+            trooperTarget->garrisonedInId<0 && !concealedFrom(o.player,*trooperTarget) &&
+            !o.patrolActive && !o.guardTargetId && !o.followTargetId && !o.attackCommandActive &&
+            (trooperTarget->x!=o.attackLastSeenX || trooperTarget->y!=o.attackLastSeenY) &&
+            !combatTargetVisible(o,*trooperTarget);
+        const bool advancedTrooper=walkingTrooper &&
+            (o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
         bool advancedAirAttack=false;
         bool finishedAirMove=false;
-        const bool finishedTrooperMove=refreshingTrooper && updateMovement(o);
+        const bool finishedTrooperMove=advancedTrooper && updateMovement(o);
         if (o.airAttackStep>=AirStep::PointPlan && !o.pointMovement.present)
             o.airAttackStep=AirStep::Move;
         if (o.airAttackStep>=AirStep::PointPlan) {
@@ -23690,7 +23709,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         if (!o.active) return false;
         if (advancedAirAttack) return finishedAirMove;
-        if (refreshingTrooper) return finishedTrooperMove;
+        if (advancedTrooper) return finishedTrooperMove;
         if (o.airAttackStep>=AirStep::PointPlan) return false;
         if (o.airAttackStep!=AirStep::Move && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathCreatedAt==gameTime_) return false;

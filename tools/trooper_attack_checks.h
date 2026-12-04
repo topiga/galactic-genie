@@ -241,5 +241,36 @@ static void trooperTargetTrackingChecks(swgb::Assets &assets) {
     game.update(.075f,{});
     check(game.objectPosition(attacker)[0]<corner[0] && game.objectPosition(attacker)[1]<corner[1],
           "The same pursuit order continues from the corrected turn on the next update");
+    for (bool human:{false,true}) {
+        scene.players[0].human=human;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto pursuer=game.spawnObjectForTesting(1,307,1,20.f,20.f);
+        const auto scout=game.spawnObjectForTesting(1,550,2,28.f,20.f);
+        const auto observer=game.spawnObjectForTesting(1,550,1,27.f,18.f);
+        game.setAttackModeForTesting(scout,3);
+        game.setAttackModeForTesting(observer,3);
+        check(game.issueAttackForTesting(pursuer,scout,true),"Start a pursuit using the observer's sight");
+        for (int tick=0;tick<5;++tick) game.update(.075f,{});
+        const auto beforeFog=game.objectPosition(pursuer);
+        check(beforeFog[0]>20.f && game.attackTargetForTesting(pursuer)==scout,
+              "The trooper has started walking toward the spotted scout");
+        check(game.moveObjectForTesting(observer,35.f,35.f) && !game.targetVisibleForTesting(1,scout),
+              "The observer leaves a stationary scout in fog");
+        game.update(.075f,{});
+        const auto fogPosition=game.objectPosition(pursuer);
+        check(fogPosition[0]>beforeFog[0] && game.attackTargetForTesting(pursuer)==scout,
+              "A stationary scout remains the pursuit target after leaving sight");
+        check(game.moveObjectForTesting(scout,28.2f,20.2f) && !game.targetVisibleForTesting(1,scout),
+              "The scout changes position in fog");
+        game.update(.075f,{});
+        const auto stopped=game.objectPosition(pursuer);
+        check(std::abs((stopped[0]-fogPosition[0])-(fogPosition[0]-beforeFog[0]))<.0001f &&
+              std::abs((stopped[1]-fogPosition[1])-(fogPosition[1]-beforeFog[1]))<.0001f &&
+              !game.attackTargetForTesting(pursuer) && !game.objectTaskReferencesForTesting(scout),
+              "The trooper completes its old step and releases the moving scout after losing sight");
+        game.update(.3f,{});
+        check(game.objectPosition(pursuer)==stopped,
+              "The automatic pursuit stops without a coordinate move");
+    }
     std::puts("PASS: original automatic trooper pursuit tracks the moving target and lands on intermediate turns");
 }
