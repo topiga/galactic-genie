@@ -1,7 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void obstructedPointMoveChecks(swgb::Assets &assets) {
+    // Measured positions in original map coordinates, one visit every 75 ms.
+    auto follow=[&](int civ,int unit,const std::vector<std::array<int,2>> &water,
+                    int visits,float expectedX,float expectedY) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=120;
+        scene.map.tiles.resize(120*120);
+        for (auto &tile:scene.map.tiles) tile.terrain=5;
+        for (const auto &tile:water) scene.map.tiles[tile[1]*120+tile[0]].terrain=1;
+        scene.nextUnitId=100;
+        scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=civ;
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto actor=game.spawnObjectForTesting(civ,unit,1,99.5f,34.5f);
+        game.setAttackModeForTesting(actor,3);
+        check(game.issuePointMoveForTesting(actor,99.f,30.f),"Issue independent point order across terrain");
+        for (int i=0;i<visits;++i) game.update(.075f,{});
+        const auto point=game.objectPosition(actor);
+        check(std::hypot(120.f-point[1]-expectedX,point[0]-expectedY)<.0001f,
+              "Independent mover follows the original terrain waypoint on the same visit");
+    };
+    follow(2,502,{{88,99}},119,89.3967056f,98.6700897f);
+    follow(2,502,{{88,95},{88,96},{88,97},{88,99},{88,100},{88,101}},150,87.6874924f,102.5f);
+    follow(1,448,{{90,99}},150,89.6304474f,98.8469238f);
+}
+
 static void pointMoveChecks(swgb::Assets &assets) {
+    obstructedPointMoveChecks(assets);
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;
     scenario.map.tiles.resize(32*32);

@@ -12,6 +12,7 @@ struct GenieMovementAction {
     enum class Phase { None, Plan, PathSearch, Moving, TurningInPlace };
     Phase phase = Phase::None;
     int pathWaitVisits = 0;
+    bool continueLocalPath = false;
     bool present = false;
     bool independentPlayerOrder = false;
     GenieMovementStatus status = GenieMovementStatus::Active;
@@ -22,6 +23,7 @@ struct GenieMovementAction {
     void begin(float x, float y) {
         phase = Phase::None;
         pathWaitVisits = 0;
+        continueLocalPath = false;
         present = true;
         independentPlayerOrder = false;
         status = GenieMovementStatus::Active;

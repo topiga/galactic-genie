@@ -5,7 +5,7 @@
 #include <optional>
 
 namespace swgb {
-enum class LocalApproachStart { Any, Exterior, ExteriorOrSharedHull };
+enum class LocalApproachStart { Any, Exterior, ExteriorOrSharedHull, IndependentPoint };
 
 // 4aac07 tests the point before loading terrain or collecting nearby obstacles.
 inline bool localPointWithinMoveRange(LocalPathPoint start,LocalPathPoint goal,float radius,float range) {
@@ -68,6 +68,15 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         if (!origin && containsStart(hull,start)) origin=polygons.size();
         if (!destination && localHullContains(hull,goal)) destination=polygons.size();
         polygons.push_back(std::move(hull));
+    }
+    const bool independentPoint=allowedStart==LocalApproachStart::IndependentPoint;
+    if (independentPoint) {
+        if (!origin && !destination) {
+            auto path=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},nullptr,&start,{},window);
+            const bool partial=!path.empty() && path.back()!=goal;
+            return {std::move(path),false,partial};
+        }
+        allowedStart=origin ? LocalApproachStart::Any : LocalApproachStart::Exterior;
     }
     if (allowedStart==LocalApproachStart::ExteriorOrSharedHull)
         allowedStart=origin && origin==destination ? LocalApproachStart::Any : LocalApproachStart::Exterior;
@@ -174,7 +183,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
     }
     if (goalExits.empty()) {
         // The goal can be in free space inside a hull with no navigable entry.
-        if (blockedWaypoint || (openGoal && !pointTarget && range>0.f && coversGoal(targetBounds))) {
+        if (blockedWaypoint || independentPoint || (openGoal && !pointTarget && range>0.f && coversGoal(targetBounds))) {
             auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},&target,&start,{},window);
             if (!route.empty()) {
                 const bool partial=!target.reached(route.back(),moverRadius);
@@ -191,9 +200,13 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         // A blocked regional waypoint still belongs to the tracked object's movement child.
         const bool blockedObjectWaypoint=buriedApproach && !pointTarget;
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},blockedObjectWaypoint ? &target : reachableTarget,
-                                       nullptr,goalExits,blockedObjectWaypoint ? window : nullptr,goalInsideObject,&goalExit,
+                                       independentPoint ? &start : nullptr,goalExits,
+                                       blockedObjectWaypoint || independentPoint ? window : nullptr,goalInsideObject,&goalExit,
                                        returningToStump && openGoal && goalInsideObject && !coversGoal(targetBounds));
-        if (window && window->clipped) return {};
+        if (window && window->clipped) {
+            if (independentPoint && !route.empty()) return {std::move(route),false,true};
+            return {};
+        }
         if (goalExit==LocalGoalExit::ReturnedToStart) return {{},false,false,true};
         // 4ab7f3 also tests the direct segment from the last exterior vertex.
         if (reachableTarget && route.size()>2 && route.back()==goal &&
@@ -212,6 +225,7 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
         // A regional waypoint outside its tracked object may be inside the
         // obstacle's clearance margin. A route ending short reports status 2.
         const bool partial=partialExit ||
+            (independentPoint && !route.empty() && route.back()!=goal) ||
             (!pointTarget && !coversGoal(targetBounds) && !route.empty() &&
              route.back()!=goal && !target.reached(route.back(),moverRadius));
         return {std::move(route),false,partial};

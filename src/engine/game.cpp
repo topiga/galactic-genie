@@ -18312,7 +18312,8 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
                 tileBlocks.push_back({float(col),float(row),float(col+1),float(row+1)});
         }
         // 4aa650 tries the tangent around a single admitted obstruction before searching the hull.
-        const bool pointMove=!target && mover.tacticalMovement.present && !blockedWaypoint;
+        const bool independentPoint=terrainFaces==LocalApproachStart::IndependentPoint;
+        const bool pointMove=!target && (mover.tacticalMovement.present || independentPoint) && !blockedWaypoint;
         const bool foundationLeg=target && target->underConstruction && excluded==target &&
             destination!=LocalPathPoint{target->x,target->y};
         if (first && (pointMove || foundationLeg || ((target || mover.movingToLostGatherPoint()) &&
@@ -18344,7 +18345,7 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         }
         LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
         // A widened search also stops at the loaded edge when 4a9880 cannot enlarge it again.
-        const bool bounded=mayExpand || blockedWaypoint || (target && localRectContains(targetBounds,goal));
+        const bool bounded=independentPoint || mayExpand || blockedWaypoint || (target && localRectContains(targetBounds,goal));
         const bool returningToStump=mover.resourcePreparationState==kGatherReturnApproach && target && target->felled;
         auto result=localObjectApproachPath(start,goal,window.bounds,radius,objects,targetBounds,range,
                                             tileBlocks,terrainFaces.value_or(LocalApproachStart::Any),std::move(expanded),
@@ -22313,6 +22314,25 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (o.path.empty()) o.path.push_back(goal);
             o.pathIndex=0;
         };
+        const auto planLocalPoint=[&] {
+            const LocalPathPoint goal{move.destinationX,move.destinationY};
+            std::vector<Object::SteeringWaypoint> steering;
+            auto leg=localContactPath(o,{o.x,o.y},goal,nullptr,0.f,{},nullptr,&steering,false,
+                                      LocalApproachStart::IndependentPoint);
+            // An occupied destination ends at its reachable edge. A clipped approach resumes there.
+            const float tileX=std::floor(goal[0])+.5f;
+            const float tileY=mapSize_-std::floor(mapSize_-goal[1])-.5f;
+            move.continueLocalPath=leg.partial && !leg.path.empty() && terrainPassable(o,tileX,tileY) &&
+                                   !staticObjectAtPoint(o,goal[0],goal[1]);
+            if (leg.path.empty()) return;
+            if (leg.partial && !move.continueLocalPath) {
+                o.targetX=leg.path.back()[0];
+                o.targetY=leg.path.back()[1];
+            }
+            o.path=std::move(leg.path);
+            o.pathIndex=0;
+            o.pathSteering=std::move(steering);
+        };
         // An independent unit switches to its moving sprite before asking for a path slot.
         if (phase==Phase::Plan) {
             const float dx=move.destinationX-o.x,dy=move.destinationY-o.y;
@@ -22337,6 +22357,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
             if (!admitMovementPath(o.player,move.pathWaitVisits)) return false;
+            if (!navalApproach && !isAirUnit(o) &&
+                std::hypot(o.x-move.destinationX,o.y-move.destinationY)<5.f)
+                planLocalPoint();
             if (navalApproach && std::hypot(move.destinationX-o.x,move.destinationY-o.y)>5.f) {
                 const LocalPathPoint goal{move.destinationX,move.destinationY};
                 const auto tiles=coarseTargetRoute(coarsePathGrid(o),int(mapSize_-o.y),int(o.x),
@@ -22799,7 +22822,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 }
                 if (independentPointLeg) {
                     advanceGround(true);
-                    turnLimited=groundStep->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
+                    // 4a58fb holds the incoming heading when the next translation reaches this waypoint.
+                    const auto &pos=groundStep->position;
+                    if (navalApproach || std::hypot(destination[0]-pos[0],destination[1]-pos[1])>step)
+                        turnLimited=groundStep->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
                 } else advanceGround();
             } else if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingWorkLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
@@ -23187,7 +23213,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     const bool huntCorner=pursuingLivestock && nextX==waypoint[0] && nextY==waypoint[1];
                     if (huntCorner && !groundMotion) groundMotion.emplace();
                     if (groundMotion) {
-                        if (!herdContact || !snapExplorePoint) groundMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
+                        if (!snapExplorePoint || (!herdContact && (!independentPointLeg || navalApproach)))
+                            groundMotion->heading=GenieGroundMotion::normalized(o.y-nextY,nextX-o.x);
                         if (targetCorner && nextX==waypoint[0] && nextY==waypoint[1])
                             groundMotion->position=*targetCorner;
                         else
@@ -23456,6 +23483,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                     o.pathIndex++;
                     if (navalApproach && o.pathIndex>=o.path.size()) nextBerthRegion();
+                    if (independentPointLeg && !navalApproach && groundMotion) {
+                        if (o.pathIndex==o.path.size() && move.continueLocalPath) planLocalPoint();
+                        if (o.pathIndex<o.path.size()) {
+                            groundMotion->destination=originalMotionWaypoints(o).second;
+                            const bool turning=groundMotion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
+                            faceGroundMovement(o,*groundMotion);
+                            phase=turning ? Phase::TurningInPlace : Phase::Moving;
+                        }
+                    }
                     o.explorationWaypointSnap=false;
                     if (herdContact && snapExplorePoint && predictNextRegionStep(step,false)) return false;
                     if (exploreLeg) {
