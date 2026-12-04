@@ -931,7 +931,11 @@ void Game::finishMatch(int result) {
 }
 
 void Game::resignSkirmish() {
-    if (!skirmish_ || victoryState_ >= 0) return;
+    if (skirmish_) resignMatch();
+}
+
+void Game::resignMatch() {
+    if (localPlayer_ <= 0 || victoryState_ >= 0) return;
     finishMatch(0);
     currentInstruction_ = "DEFEAT - you resigned. Enter: main menu.";
 }

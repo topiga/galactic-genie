@@ -240,15 +240,20 @@ void checkPreferences() {
     auto require=[](bool ok) {if(!ok) throw std::runtime_error("Preferences self-check failed");};
     desktop::Preferences settings{30,80,7,8,25,true},loaded;std::string error;
     require(!desktop::readPreferences(path,loaded));
+    settings.campaignDifficulty=2;settings.completedMissions[5]=4;
     require(desktop::writePreferences(path,settings,error) && desktop::readPreferences(path,loaded));
+    require(loaded.campaignDifficulty==2 && loaded.completedMissions==settings.completedMissions);
     require(loaded.music==30 && loaded.effects==80 && loaded.humanCiv==7 && loaded.aiCiv==8 && loaded.population==25 && loaded.explored);
     {std::ofstream file(path);file<<"1 30 80 7 8 25 1\n";}
     require(desktop::readPreferences(path,loaded) && !loaded.conquest && loaded.explored);
+    {std::ofstream file(path);file<<"2 30 80 7 8 25 1 1\n";}
+    require(desktop::readPreferences(path,loaded) && loaded.conquest && loaded.campaignDifficulty==3 &&
+            loaded.completedMissions==std::array<int,8>{});
     settings.music=60;require(desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.music==60);
     settings.population=0;require(!desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.population==25);
-    for(const char *bad:{"", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
+    for(const char *bad:{"3 30 80 7 8 25 1 1 3 0 0", "3 30 80 7 8 25 1 1 3 0 0 0 0 0 0 13 0", "", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
                         "1 30 80 0 8 25 1", "1 30 80 7 9 25 1", "1 30 80 7 8 26 1",
                         "1 30 80 7 8 25 2", "1 30 80 7 8 25 1 junk"}) {
         {std::ofstream file(path);file<<bad;}
@@ -354,7 +359,10 @@ int run(const std::string &root, bool smoke) {
         audio.effect(wave);
     }
     const auto startMatch=[&]() {
-        const bool started=menu.aridMap()
+        swgb::Scenario mission;
+        const bool started=menu.campaignSelected()
+            ?menu.loadMission(mission,error) && game.initScenario(mission,&error,menu.difficulty())
+            :menu.aridMap()
             ?game.initAridSkirmish(1,&error,menu.initiallyExplored(),menu.populationLimit(),menu.conquest(),menu.humanCiv(),menu.aiCiv())
             :game.initSkirmish(0x5A17,&error,menu.initiallyExplored(),menu.humanCiv(),menu.aiCiv(),menu.populationLimit(),menu.conquest());
         if(!started) {
@@ -378,6 +386,36 @@ int run(const std::string &root, bool smoke) {
         require(menu.event(disabled,false)==desktop::Action::None && menu.screen()==desktop::Screen::Main);
         key(SDLK_RETURN); require(menu.screen() == desktop::Screen::SinglePlayer);
         menu.render(false); require(renderer.savePng("single-player-smoke.png"));
+        const auto choose=[&](int x,int y) {
+            SDL_Event e{};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;
+            e.button.x=x;e.button.y=y;menu.event(e,false);
+            e.type=SDL_MOUSEBUTTONUP;return menu.event(e,false);
+        };
+        for(bool episodeII:{false,true}) {
+            choose(580,episodeII?170:112);
+            require(menu.screen()==desktop::Screen::Campaigns);
+            menu.render(false);require(renderer.savePng(episodeII?"episode-ii-smoke.png":"classic-campaigns-smoke.png"));
+            key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Missions);
+            menu.render(false);require(renderer.savePng(episodeII?"confederacy-menu-smoke.png":"oom9-menu-smoke.png"));
+            key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Difficulty);
+            menu.render(false);require(renderer.savePng("campaign-difficulty-smoke.png"));
+            choose(193,263);require(menu.difficulty()==2);key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Missions && menu.difficulty()==3);
+            key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::Start);
+            require(startMatch() && menu.campaignSelected() && game.matchResult()<0);
+            game.update(.075f,{});game.render(renderer,960,544);
+            require(renderer.savePng(episodeII?"confederacy-mission-smoke.png":"oom9-mission-smoke.png"));
+            if(episodeII) require(game.technologyResearched(1,2));
+            menu.pause();key(SDLK_DOWN);key(SDLK_RETURN);
+            require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
+            game.resignMatch();require(game.matchResult()==0);
+            menu.finishGame();require(menu.screen()==desktop::Screen::Missions);
+            key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::Campaigns);
+            key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::Main);
+            key(SDLK_RETURN);require(menu.screen()==desktop::Screen::SinglePlayer);
+        }
+        std::fprintf(stderr,"CAMPAIGN PASS: base and Episode II selectors, difficulty, normal mission start, restart, resignation and return\n");
+        menu.render(false);
         const size_t buttonInterior=(220*800+460)*4;
         require(std::equal(menuBackground.begin()+buttonInterior,menuBackground.begin()+buttonInterior+4,
                            renderer.pixels().begin()+buttonInterior));
@@ -572,7 +610,7 @@ int run(const std::string &root, bool smoke) {
                         paused = false; held = false; moved = false;
                     }
                 }
-                if (action == desktop::Action::Resign) game.resignSkirmish();
+                if (action == desktop::Action::Resign) game.resignMatch();
                 continue;
             }
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
@@ -597,7 +635,7 @@ int run(const std::string &root, bool smoke) {
                     menu.pause(); game.suspendLocalSimulation(); held = false; moved = false; input = {}; continue;
                 }
                 if (key == SDLK_RETURN && game.matchResult() >= 0) {
-                    menu.main(); game.suspendLocalSimulation(); paused = false; input = {}; continue;
+                    menu.finishGame(); game.suspendLocalSimulation(); paused = false; input = {}; continue;
                 }
                 input.menuUp = key == SDLK_UP; input.menuDown = key == SDLK_DOWN;
                 input.menuLeft = key == SDLK_LEFT; input.menuRight = key == SDLK_RIGHT;
@@ -651,6 +689,7 @@ int run(const std::string &root, bool smoke) {
             else game.updateLocal(smoke ? 1000u+uint32_t(frames)*33u : SDL_GetTicks(),
                                   smoke ? 1.f/30 : dt,input);
         }
+        if(game.matchResult()==1 && menu.recordCampaignVictory()) saveSettings();
         if (game.takeHudMenuRequest()) { menu.pause(); held=false; }
         if(!menu.playing())game.suspendLocalSimulation();
         if (input.selectPressed || input.commandPressed || input.cycleAttackMode || input.boxSelectCommit)

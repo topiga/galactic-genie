@@ -193,6 +193,7 @@ public:
         return player >= 1 && player <= 2 ? skirmishCenters_[(size_t)player] : 0;
     }
     void resignSkirmish();
+    void resignMatch();
     bool initCompactTestMap(
         uint32_t seed, int mapSize,
         std::string *err);
