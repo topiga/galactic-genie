@@ -176,13 +176,19 @@ void skipPlayerData(ByteReader &reader, Scenario &scenario) {
                     count = reader.u32();
                     if (count > slots) throw FormatError("scenario restriction count exceeds slot count");
                 }
+                // 5f66f4 reads the old packed block in one call. 5f78f5 indexes
+                // the loaded data at 60 IDs per player even for those shorter files.
+                constexpr size_t runtimeSlots = 60;
+                std::array<int32_t, kPlayers * runtimeSlots> table;
+                table.fill(-1);
+                for (size_t j = 0; j < kPlayers * slots; ++j) table[j] = reader.i32();
                 for (size_t i = 0; i < kPlayers; ++i) {
                     auto &ids = scenario.players[i].*field;
                     for (size_t j = 0; j < counts[i]; ++j) {
-                        const int id = reader.i32();
-                        if (id >= 0) ids.push_back(id);
+                        const int id = table[i * runtimeSlots + j];
+                        if (field == &ScenarioPlayer::disabledTechnologies || id >= 0)
+                            ids.push_back(id);
                     }
-                    reader.skip((slots - counts[i]) * 4);
                 }
             };
             readRestrictions(techSlots, &ScenarioPlayer::disabledTechnologies);

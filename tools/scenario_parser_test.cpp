@@ -44,6 +44,23 @@ int main(int argc,char**argv){if(argc<3)return 2;try{
  check(s.players[0].disabledTechnologies==std::vector<int>{61} &&
        s.players[0].disabledUnits==std::vector<int>({83,109}) && s.players[1].disabledUnits.empty(),
        "Use only the declared entries in each owner's technology, unit and building tables");
+ // The expansion bulk-loads classic tables, then indexes them at its own 60-ID stride.
+ auto classic=body;
+ classic.erase(classic.begin()+restrictedTech,classic.begin()+restrictedTech+3*tableSize);
+ std::vector<uint8_t> tables;
+ for (int slots : {30,30,20}) {
+     const size_t at=tables.size();
+     tables.resize(at+(16+16*slots)*4,0xff);
+     for (size_t owner=0;owner<16;++owner) put(tables,at+owner*4,owner==1?2:0);
+     put(tables,at+(16+slots)*4,99); // Editor's second row.
+     put(tables,at+(16+60)*4,slots==20?109:61);
+ }
+ classic.insert(classic.begin()+restrictedTech,tables.begin(),tables.end());
+ const float oldVersion=1.22f;std::memcpy(classic.data()+4,&oldVersion,sizeof(oldVersion));
+ check(s.load(pack(editor,classic),&error),error.c_str());
+ check(s.players[1].disabledTechnologies==std::vector<int>({61,-1}) &&
+       s.players[1].disabledUnits==std::vector<int>({61,109}),
+       "Classic restriction counts select the runtime row, including a negative research ID");
  put(restricted,restrictedTech,61);
  check(!s.load(pack(editor,restricted),&error),"Reject a restriction count beyond the fixed-width table");
  const size_t typesOffset=resourceOffset-4-16,payloadOffset=typesOffset-16*12;

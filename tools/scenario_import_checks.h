@@ -31,6 +31,14 @@ static void scenarioImportChecks(swgb::Assets &assets) {
           !game.technologyResearched(1,61) && !game.unitAvailableForTesting(1,83) &&
           game.resource(1,0)==123 && game.tileVisibilityForTesting(0,0)==0,
           "Authored players receive their selected starting ages before play and distant terrain starts unexplored");
+    advanced.players[0].disabledTechnologies={-1};
+    advanced.players[0].startingAge=1;
+    advanced.players[1].disabledTechnologies={-1};
+    check(game.initScenario(advanced,&error),error.c_str());
+    check(game.technologyResearched(1,1) && !game.technologyResearched(1,0) &&
+          !game.technologyResearched(1,486) && !game.technologyResearched(2,0) &&
+          !game.technologyResearched(2,1) && !game.technologyResearched(2,486),
+          "A wildcard restricts automatic and building research while the explicit starting age still completes");
     check(game.initScenario(scenario,&error),error.c_str());
     check(game.objectRegisteredForTesting(2)&&game.objectUnitId(2)==109&&game.objectRegisteredForTesting(1),
           "Imported ID0 gets an addressable unused ID without changing nonzero IDs");

@@ -1496,7 +1496,17 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     }
     for (size_t i = 0; i < scenario.players.size(); ++i) {
         const auto &player = scenario.players[i];
-        disabledTechs_[i+1].insert(player.disabledTechnologies.begin(), player.disabledTechnologies.end());
+        // Original 5c1497 takes a signed word. Negative research IDs disable
+        // every unfinished entry before the authored starting age is applied.
+        auto &disabled=disabledTechs_[i+1];
+        for (int id : player.disabledTechnologies) {
+            const int target=int16_t(id);
+            if (target<0) {
+                for (size_t tech=0;tech<assets_.dat().techs.size();++tech) disabled.insert(int(tech));
+                break;
+            }
+            disabled.insert(target);
+        }
         disabledUnits_[i+1].insert(player.disabledUnits.begin(), player.disabledUnits.end());
     }
     // Player startup research precedes building-completion technologies.
