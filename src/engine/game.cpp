@@ -16793,6 +16793,12 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         if (edgeGap<=range) {
             source.path.clear();
             source.pathIndex=0;
+            if (source.state==State::Idle && automaticFoot && pursuit.movingGraphic>=0) {
+                // A warning retains the retreat graphic until the new movement child finishes.
+                pursuit={};
+                resetObjectGraphicAnimation(source,objectGraphic(source,*source.unit));
+                return false;
+            }
             pursuit.phase=Phase::Arrived;
         } else {
             pursuit.goal={target.x,target.y};

@@ -461,6 +461,49 @@ static void computerFiringPursuitCheck(swgb::Assets &assets) {
     for (int i=0;i<18 && game.objectPosition(shooter)==start;++i) game.update(.075f,{});
     check(game.objectPosition(shooter)[0]>start[0],"The computer trooper pursues after the target keeps moving");
 }
+static void retreatReloadGraphicCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(2);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=false;
+        slot.civilization=2;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 0) (disable-self))";
+    for (int owner:{1,2}) check(game.loadAiSourceForTesting(owner,"retreat",rules,{},&error),error.c_str());
+    const auto source=game.spawnObjectForTesting(2,452,2,20.5f,20.5f);
+    const auto rival=game.spawnObjectForTesting(2,452,1,20.5f,18.5f);
+    for (auto id:{source,rival}) game.setAttackModeForTesting(id,0);
+    game.seedLegacyRandomForTesting(1);
+    check(game.issueGroupAttackForTesting({rival},source),"Order the two Gungan troopers to exchange fire");
+    check(game.issueGroupAttackForTesting({source},rival),"Order the second Gungan trooper to return fire");
+    const auto &unit=assets.dat().civs.at(2).units.at(452);
+    for (int visit=0;visit<24 && game.tacticalMovementStateForTesting(rival)!=4;++visit)
+        game.update(.075f,{});
+    check(game.tacticalMovementStateForTesting(rival)==4 && game.objectHitPoints(rival)<unit.hitPoints,
+          "The Gungan trooper retreats after the real exchange");
+    const int walking=game.objectGraphicForTesting(rival);
+    for (int visit=0;visit<8 && !game.attackTargetForTesting(rival);++visit)
+        game.update(.075f,{});
+    check(game.attackTargetForTesting(rival)==source && game.tacticalMovementStateForTesting(rival)<0,
+          "The projectile interrupts the retreat and installs the new attack");
+    const auto position=game.objectPosition(rival);
+    check(walking!=unit.standingGraphic[0] && game.objectGraphicForTesting(rival)==walking,
+          "The new attack child keeps the walking sprite until its next update");
+    game.update(.075f,{});
+    check(game.objectPosition(rival)==position && game.objectGraphicForTesting(rival)==unit.standingGraphic[0] &&
+              game.projectilesLaunchedForTesting()==2,
+          "The child finishes in range and restores the standing sprite while the weapon reloads");
+}
 static void reachableRetreatThreatCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
