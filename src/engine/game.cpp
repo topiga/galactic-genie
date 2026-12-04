@@ -14745,7 +14745,7 @@ static bool usesMountedRangedPursuit(const dat::Unit &unit) {
 }
 
 static bool usesRangedTroopControllerClock(const dat::Unit &unit) {
-    return (unit.cls==52 && unit.projectileUnitId>=0) || usesMountedRangedPursuit(unit);
+    return ((unit.cls==52 || unit.cls==53) && unit.projectileUnitId>=0) || usesMountedRangedPursuit(unit);
 }
 
 static bool usesExplicitFootReloadPursuit(const dat::Unit &unit) {
@@ -17097,7 +17097,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         if (pursue) approachLastAttackPoint(source,lastSeen);
         return;
     }
-    const bool rangedTrooper=(source.unit->cls==47 || source.unit->cls==52) &&
+    const bool rangedTrooper=(source.unit->cls==47 || source.unit->cls==52 || source.unit->cls==53) &&
         source.unit->projectileUnitId>=0 && source.unit->speed>0;
     const bool visible=target && combatTargetVisible(source,*target);
     if (target && (target->garrisonedInId >= 0 || source.pointMovement.present) &&
@@ -17201,14 +17201,15 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 source, 12,
                 source.unit->maxRange));
     if (updateAttackPursuit(source,*target,maximumRange,edgeGap)) return;
-    bool mountedCycleCompleted=false;
-    if (usesMountedRangedPursuit(*source.unit) && source.unit->frameDelay>0 && source.state==State::Attack &&
+    bool firingCycleCompleted=false;
+    if ((usesMountedRangedPursuit(*source.unit) || (source.unit->cls==53 && rangedTrooper)) &&
+        source.unit->frameDelay>0 && source.state==State::Attack &&
         !source.attackShotPending && source.attackCooldown>0.f) {
         const auto config=attackAnimationConfig(source,attackActionGraphic(source));
         if (supportsGenieWorkAttack(config) && advanceGenieAttackAnimation(config,source.workAttack,dt)) {
             // State 7 waits for the next firing sprite wrap after the release.
             if (!source.workAttack.cycleCompleted) return;
-            mountedCycleCompleted=true;
+            firingCycleCompleted=true;
         }
     }
     // Action 9 admits a half-tile melee reach. Its separate target-movement
@@ -17318,7 +17319,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.blockedTime = 0;
         source.attackStallTime = 0;
         source.attackBestDistance = distance;
-        const bool spritePlaying=!mountedCycleCompleted && attackAnimationPlaying(source);
+        const bool spritePlaying=!firingCycleCompleted && attackAnimationPlaying(source);
         // 4018c5 installs the standing sprite once the firing sprite finishes.
         if (rangedTrooper && source.state==State::Attack && !source.attackShotPending &&
             source.attackCooldown>0.f && !spritePlaying) {

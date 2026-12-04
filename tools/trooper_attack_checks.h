@@ -319,7 +319,7 @@ static void restoredTrooperPursuitCheck(swgb::Assets &assets) {
         last=y;
     }
 }
-static void activeRangedSecondaryCheck(swgb::Assets &assets,int civilization,int unitId,unsigned windupVisits) {
+static void activeRangedSecondaryCheck(swgb::Assets &assets,int civilization,int unitId,unsigned windupVisits,float targetDistance=2.f) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);
@@ -345,10 +345,10 @@ static void activeRangedSecondaryCheck(swgb::Assets &assets,int civilization,int
         ++visit;
     }
     const auto clock=game.idleRandomFieldsForTesting(shooter);
-    check(clock[0]==visit*75,"Idle trooper initializes the next secondary deadline");
+    check(clock[0]==visit*75,"Idle ranged actor initializes the next secondary deadline");
     const unsigned due=3*((clock[0]+clock[1]+224)/225);
     while (visit+windupVisits<due) { game.update(.075f,{}); ++visit; }
-    const auto enemy=game.spawnObjectForTesting(civilization,unitId,1,22.5f,20.5f);
+    const auto enemy=game.spawnObjectForTesting(civilization,unitId,1,20.5f+targetDistance,20.5f);
     game.setAttackModeForTesting(shooter,0);
     game.setAttackModeForTesting(enemy,3);
     check(game.issueGroupAttackForTesting({shooter},enemy),"Order the ranged unit to fire");
@@ -360,37 +360,37 @@ static void activeRangedSecondaryCheck(swgb::Assets &assets,int civilization,int
     check(game.idleRandomFieldsForTesting(shooter)[0]==due*75,
           "A computer ranged unit checks its secondary timer during its firing cycle");
 }
-static void mountedFiringCycleCheck(swgb::Assets &assets) {
+static void rangedFiringCycleCheck(swgb::Assets &assets,int civilization,int unitId,float distance) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);
     scene.nextUnitId=1;
     scene.playerSlotCount=2;
-    scene.civilizations.fill(1);
+    scene.civilizations.fill(civilization);
     for (int i=0;i<2;++i) {
         auto &slot=scene.players[i];
         slot.active=true;
         slot.human=true;
-        slot.civilization=1;
+        slot.civilization=civilization;
         slot.diplomacy[i?1:2]=3;
     }
     swgb::Game game(assets);
     std::string error;
     check(game.initScenario(scene,&error),error.c_str());
-    const auto shooter=game.spawnObjectForTesting(1,550,2,20.5f,20.5f);
-    const auto enemy=game.spawnObjectForTesting(1,550,1,22.5f,20.5f);
+    const auto shooter=game.spawnObjectForTesting(civilization,unitId,2,20.5f,20.5f);
+    const auto enemy=game.spawnObjectForTesting(civilization,unitId,1,20.5f+distance,20.5f);
     game.setAttackModeForTesting(enemy,3);
-    check(game.issueGroupAttackForTesting({shooter},enemy),"Order the mounted Empire scout to fire");
-    const auto &unit=assets.dat().civs.at(1).units.at(550);
+    check(game.issueGroupAttackForTesting({shooter},enemy),"Order the ranged unit to fire");
+    const auto &unit=assets.dat().civs.at(civilization).units.at(unitId);
     for (int visit=0;visit<8 && !game.projectilesLaunchedForTesting();++visit) game.update(.075f,{});
     check(game.projectilesLaunchedForTesting()==1 && game.objectGraphicForTesting(shooter)==unit.attackGraphic,
-          "The mounted scout releases its first bolt in the firing sprite");
+          "The ranged unit releases its first bolt in the firing sprite");
     game.update(.075f,{});
     check(game.projectilesLaunchedForTesting()==1 && game.objectGraphicForTesting(shooter)==unit.attackGraphic,
-          "The scout keeps its firing sprite until the next complete cycle after release");
+          "The ranged unit keeps its firing sprite until the next complete cycle after release");
     game.update(.075f,{});
     check(game.objectGraphicForTesting(shooter)==unit.standingGraphic[0],
-          "The scout enters standing reload when the post-release sprite cycle completes");
+          "The ranged unit enters standing reload when the post-release sprite cycle completes");
 }
 static void mountedReloadPursuitCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
