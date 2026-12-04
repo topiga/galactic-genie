@@ -56,6 +56,10 @@ class ProgressTest(unittest.TestCase):
             refresh(root)
             self.assertIn('Seed 3 · 200:00</span><b>No winner', page.read_text())
             self.assertIn('won 3 of 4 seeds', page.read_text())
+            captured = page.parent/'inputs'/'original-ai-failed.log'
+            captured.write_text('\n'.join([*lines, 'GG_CHECKOUT fixture-commit', 'GG_EXIT 1']))
+            self.assertIn('fixture-commit', refresh(root).read_text())
+            captured.unlink()
             log.write_text('\n'.join(lines[:-1]))
             refresh(root)
             self.assertNotIn('Native skirmish results', page.read_text())

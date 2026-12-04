@@ -202,11 +202,13 @@ def character_trials(research):
 
 def skirmish_results(research, out):
     pattern = re.compile(r'^(PASS|FAIL): original RandomGame Arid Conquest seed([1-4]) at (\d+)\.\d+s result(-?\d+) attacks\d+$', re.M)
-    logs = (research/'windows-reference').glob('*/original-ai.log')
-    for path in sorted(logs, key=lambda p: p.stat().st_mtime_ns, reverse=True):
-        if not path.with_suffix('.exit').is_file():
+    logs = [*(research/'windows-reference').glob('*/original-ai.log'),
+            out/'inputs/original-ai.log', out/'inputs/original-ai-failed.log']
+    for path in sorted((p for p in logs if p.is_file()), key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        log = path.read_text(errors='replace')
+        if not path.with_suffix('.exit').is_file() and not re.search(r'^GG_EXIT -?\d+\s*\Z', log, re.M):
             continue
-        rows = sorted(pattern.findall(path.read_text(errors='replace')), key=lambda row: row[1])
+        rows = sorted(pattern.findall(log), key=lambda row: row[1])
         if [row[1] for row in rows] != ['1', '2', '3', '4']:
             continue
         wins = sum(status == 'PASS' for status, *_ in rows)
@@ -217,7 +219,8 @@ def skirmish_results(research, out):
             items.append(f'<li><span>Seed {seed} · {minutes}:{sec:02}</span><b>{outcome}</b></li>')
         title = 'Packaged AI skirmish victories'
         link = relative_link(path, out)
-        rev = escape(revision_for(path))
+        checkout = re.search(r'^GG_CHECKOUT (.+)$', log, re.M)
+        rev = escape(checkout[1] if checkout else revision_for(path))
         return {title: [wins, 4]}, (f'<h2>Native skirmish results</h2><p>The packaged AI plays Arid Conquest '
             f'against an idle player. It won {wins} of 4 seeds. Times are minutes of simulation. '
             f'<a href="{link}">Match log</a> · {date_label(path.stat().st_mtime)} {rev}</p>'
