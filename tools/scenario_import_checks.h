@@ -172,5 +172,24 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check((game.objectHitPoints(11)<before)==(type==14),
               "Only Kill Object lets the explosive droid run its death blast");
     }
+    // A zero-quantity bridge objective waits until the last matching object is gone.
+    swgb::Scenario counted=cliffs;
+    counted.units={center};
+    counted.units[0].spawnId=7;
+    counted.triggers.clear();
+    auto addCount=[&](int type,int quantity,int x1,int x2) {
+        swgb::ScenarioCondition c;
+        c.type=type;c.fields.assign(16,-1);c.fields[0]=quantity;c.fields[4]=109;c.fields[5]=1;
+        c.fields[9]=x1;c.fields[10]=0;c.fields[11]=x2;c.fields[12]=31;
+        swgb::ScenarioTrigger trigger;trigger.enabled=true;trigger.conditions={c};
+        counted.triggers.push_back(trigger);
+    };
+    addCount(3,0,0,31);addCount(5,0,13,18);addCount(5,0,20,25);
+    addCount(5,1,13,18);addCount(5,2,13,18);addCount(5,-1,20,25);
+    check(game.initScenario(counted,&error),error.c_str());
+    game.update(1.01f,{});
+    check(!game.triggerFired(0) && !game.triggerFired(1) && game.triggerFired(2) &&
+          game.triggerFired(3) && !game.triggerFired(4) && !game.triggerFired(5),
+          "Own Objects and Objects in Area match zero only for an empty selection");
     std::puts("PASS: scenario ID0 registration, garrison and trigger references, source immutability, scripted unloading, killing and removal");
 }

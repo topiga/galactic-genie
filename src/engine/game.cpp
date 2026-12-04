@@ -19866,17 +19866,21 @@ bool Game::conditionMet(const ScenarioCondition &condition, int64_t triggerElaps
         return count;
     };
 
+    // 5f1f7e and 5f20b7 treat a requested zero as an empty set.
+    const auto hasQuantity = [amount](int count) {
+        return amount == 0 ? count == 0 : amount > 0 && count >= amount;
+    };
     switch (condition.type) {
     case 1: {
         const Object *object = findObject((uint32_t)unitObject);
         return object && object->active && inSourceArea(*object, x1, y1, x2, y2);
     }
     case 3:
-        return countMatching(false) >= amount;
+        return hasQuantity(countMatching(false));
     case 4:
         return countMatching(false) <= amount;
     case 5:
-        return countMatching(true) >= amount;
+        return hasQuantity(countMatching(true));
     case 6: {
         const Object *object = findObject((uint32_t)unitObject);
         return unitObject >= 0 && (!object || (!object->active && !object->scenarioKill &&
