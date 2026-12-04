@@ -5,6 +5,20 @@
 static void localObjectApproachChecks() {
     using namespace swgb;
     {
+        const LocalPathPoint start{85.5f,99.5f},goal{90.f,99.f};
+        const LocalPathRect tile{90.f,99.f,91.f,100.f},point{90.f,99.f,90.f,99.f};
+        const auto terminal=[&](float radius) {
+            LocalSearchWindow window{{83+radius,97+radius,93-radius,102-radius},120};
+            auto route=localObjectApproachPath(start,goal,window.bounds,radius,{tile},point,0.f,{},
+                                               LocalApproachStart::IndependentPoint,{},&window);
+            check(route.partial && route.path.size()==2,"Blocked point ends at its reachable ring sample");
+            return route.path.back();
+        };
+        check(terminal(.25f)==LocalPathPoint{89.8086548f,98.5380630f} &&
+              terminal(.2f)==LocalPathPoint{89.6304474f,98.8469238f},
+              "Equal-cost search nodes retain the original exit for both footprint sizes");
+    }
+    {
         const LocalPathPoint start{31.5726166f,80.8043442f}, goal{30.5f,82.5f};
         const LocalPathRect obstacle{30.0726166f,81.3043442f,31.0726166f,82.3043442f};
         LocalSearchWindow window{{24.f,74.f,38.f,90.f},120};

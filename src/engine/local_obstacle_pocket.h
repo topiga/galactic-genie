@@ -355,9 +355,13 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
                 if (nodes[*previous].cost <= cost) continue;
                 open.erase(previous);
             }
-            const auto position = std::find_if(open.begin(), open.end(), [&](int n) {
-                return cost + remaining < nodes[n].cost + nodes[n].remaining;
-            });
+            const auto estimate=[&](int n) { return nodes[n].cost+nodes[n].remaining; };
+            const float total=cost+remaining;
+            auto position=std::find_if(open.begin(),open.end(),[&](int n){return total<estimate(n);});
+            // 4aa130 restarts at the head when the first scan finds no greater cost.
+            if (position==open.end()) {
+                while (position!=open.begin() && estimate(position[-1])==total) --position;
+            }
             open.insert(position, int(nodes.size()));
             nodes.push_back({next, cost, remaining, index, obstacle, side, dir});
         }
