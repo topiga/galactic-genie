@@ -1220,6 +1220,45 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::hypot(actual[0]-expected[0],actual[1]-expected[1])<.001f,
               "A grazing movement contact preserves the clear regional leg to the depot");
     }
+    for (const int civilization : {1,7}) {
+        auto scene=scenario;
+        scene.playerSlotCount=1;
+        scene.civilizations[0]=scene.players[0].civilization=civilization;
+        check(game.initScenario(scene,&error),error.c_str());
+        // The recorded crossing translated into this fixture's 32-tile map.
+        const auto point=[](float x,float y) { return std::array<float,2>{y,64.f-x}; };
+        const auto place=[&](int master,float x,float y) {
+            const auto p=point(x,y);
+            return game.spawnObjectForTesting(civilization,master,1,p[0],p[1]);
+        };
+        const auto depot=place(109,47,13),carcass=place(833,54,18),worker=place(83,54.68f,18);
+        check(game.damageObjectForTesting(carcass,100.f),"Prepare food for the automatic depot return");
+        for (int tick=0;tick<24;++tick) game.update(.075f,{});
+        check(game.issueGatherForTesting(worker,carcass),"Gather before crossing the final depot leg");
+        for (int tick=0;tick<48 && !game.objectCarriedAmount(worker);++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)>0 && game.setWorkerCargoForTesting(worker,0,9.99f),
+              "Fill the carrier before the final approach");
+        game.update(.075f,{}); game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)==10.f,"The worker starts a normal food return");
+        const auto from=point(47.761222839f,15.46745968f),end=point(47,13);
+        check(game.moveObjectForTesting(worker,from[0],from[1]) &&
+              game.restoreMovementRouteForTesting(worker,end[0],end[1],{point(47.563232f,15.269469f)},depot,.1f),
+              "Restore the carrier's final depot approach");
+        const auto peer=place(83,47.237346649f,15.6867237f);
+        const auto across=point(48,15.6867237f);
+        check(game.restoreMovementRouteForTesting(peer,across[0],across[1],{across}),
+              "Walk another worker into grazing contact with the carrier");
+        const float food=game.resource(1,0);
+        game.update(.075f,{}); game.update(.075f,{});
+        const auto before=game.objectPosition(worker);
+        game.update(.075f,{});
+        const auto after=game.objectPosition(worker);
+        check(after[1]>before[1] && after[0]<before[0] && game.objectCarriedAmount(worker)==10.f,
+              "The carrier takes the clear final ray to the depot after the moving contact");
+        for (int tick=0;tick<16 && game.objectCarriedAmount(worker)>0;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(worker)==0.f && game.resource(1,0)==food+10.f,
+              "The final leg delivers the entire food load");
+    }
     {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto peer=game.spawnObjectForTesting(1,83,1,11,14);

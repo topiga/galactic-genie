@@ -18379,13 +18379,18 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         if (first && (pointMove || foundationLeg || ((target || mover.movingToLostGatherPoint()) &&
                                     excluded==target && !contacts.empty()))) {
             // A movement sweep can touch a peer while the narrower planning ray still clears the leg.
-            if (mover.resourcePreparationState==kGatherDeliveryApproach && target &&
-                destination!=LocalPathPoint{target->x,target->y}) {
+            if (mover.resourcePreparationState==kGatherDeliveryApproach && target) {
                 const auto clears=[&](const LocalPathRect &rect) {
                     return localRectSegmentClear(start,goal,rect,radius*.5f,false);
                 };
-                if (std::all_of(objects.begin(),objects.end(),clears) &&
-                    std::all_of(tileBlocks.begin(),tileBlocks.end(),clears)) return {{destination}};
+                if (std::all_of(objects.begin(),objects.end(),clears)) {
+                    // The local ray may reach the destination building itself.
+                    const bool finalLeg=destination==LocalPathPoint{target->x,target->y};
+                    if (finalLeg ? segmentClear(mover,from[0],from[1],destination[0],destination[1],
+                                                nullptr,target,SegmentBounds::Local)
+                                 : std::all_of(tileBlocks.begin(),tileBlocks.end(),clears))
+                        return {{destination}};
+                }
             }
             auto bounds=objects;
             bounds.insert(bounds.end(),tileBlocks.begin()+firstTerrain,tileBlocks.end());
