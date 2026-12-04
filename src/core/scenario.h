@@ -40,7 +40,7 @@ struct ScenarioPlayer {
     std::string aiSource;
     uint8_t aiType = 2; // Editor: 0 custom, 1 standard, 2 none.
     uint32_t civilization = 0;
-    uint32_t color = 0;
+    uint32_t color = UINT32_MAX;
     bool active = false;
     bool human = false;
     bool alliedVictory = false;
@@ -49,6 +49,7 @@ struct ScenarioPlayer {
     std::array<float, 6> resources{};
     std::array<uint32_t, 16> diplomacy{};
     float populationLimit = 0;
+    int32_t startingAge = -1; // Editor values 0–3 are Tech Levels 1–4, 4 is post-Tech Level 4.
 };
 
 struct ScenarioEffect {

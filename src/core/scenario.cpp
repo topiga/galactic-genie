@@ -180,7 +180,9 @@ void skipPlayerData(ByteReader &reader, Scenario &scenario) {
     }
     if (versionAbove(version, 1.04f)) reader.u32();
     if (versionAbove(version, 1.11f)) reader.skip(8);
-    if (versionAbove(version, 1.05f)) reader.skip(kPlayers * 4);
+    if (versionAbove(version, 1.05f)) {
+        for (auto &player : scenario.players) player.startingAge = reader.i32();
+    }
     if (versionAbove(version, 1.01f)) expectSeparator(reader, "camera");
     if (versionAbove(version, 1.18f)) {
         scenario.cameraX = (float)reader.i32();

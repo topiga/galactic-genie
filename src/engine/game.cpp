@@ -1451,7 +1451,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
     unitPrototypes_ = {}; unitPrototypeEffects_ = {}; unitPrototypesReady_ = {};
-    visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;initiallyExplored_=true;
+    visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;
+    initiallyExplored_=scenario.version.empty();
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
     classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=false;
@@ -1492,6 +1493,14 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     // Player startup research precedes building-completion technologies.
     initializeCivilizationRestrictions();
     refreshAllAutomaticTechnologies();
+    for (size_t i = 0; i < scenario.players.size(); ++i) {
+        const auto &player = scenario.players[i];
+        if (!player.active || player.startingAge <= 0) continue;
+        if (player.startingAge > 4 || !initializeStartingAge(int(i + 1), player.startingAge + 2)) {
+            if (err) *err = "invalid scenario starting age for player " + std::to_string(i + 1);
+            return false;
+        }
+    }
     for (const ScenarioUnit &source : scenario.units) {
         const int civilization = civilizationFor(source.player);
         const dat::Unit *unit = findUnit(civilization, source.unitId);
@@ -20282,19 +20291,8 @@ int Game::playerColorBase(int player) const {
     if (player <= 0)
         return pc.size() > 6 ? pc[6].playerColorBase : 128;
     const size_t playerIndex = (size_t)(player - 1);
-    size_t colorIndex = playerIndex < players_.size() ? players_[playerIndex].color : playerIndex;
-    if (localPlayer_ > 0) {
-        if (player == localPlayer_) {
-            colorIndex = 0; // blue
-        } else {
-            const ScenarioPlayer &local = players_[(size_t)localPlayer_ - 1];
-            const uint32_t stance = (size_t)player < local.diplomacy.size()
-                                        ? local.diplomacy[(size_t)player]
-                                        : UINT32_MAX;
-            if (stance == 0) colorIndex = 3; // yellow ally
-            if (stance == 3) colorIndex = 1; // red enemy
-        }
-    }
+    const size_t colorIndex = playerIndex < players_.size() && players_[playerIndex].color < pc.size()
+                                ? players_[playerIndex].color : playerIndex;
     return colorIndex < pc.size() ? pc[colorIndex].playerColorBase : 16;
 }
 

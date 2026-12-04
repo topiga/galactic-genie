@@ -18,6 +18,16 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     delayedDefeat.conditions={timer};delayedDefeat.effects.front().fields[7]=2;
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
+    swgb::Scenario advanced=scenario;
+    advanced.version="1.21";
+    advanced.players[0].startingAge=2;
+    advanced.players[0].resources[0]=123;
+    advanced.players[1].startingAge=0;
+    check(game.initScenario(advanced,&error),error.c_str());
+    check(game.technologyResearched(1,1) && game.technologyResearched(1,2) &&
+          !game.technologyResearched(1,3) && !game.technologyResearched(2,1) &&
+          game.resource(1,0)==123 && game.tileVisibilityForTesting(0,0)==0,
+          "Authored players receive their selected starting ages before play and distant terrain starts unexplored");
     check(game.initScenario(scenario,&error),error.c_str());
     check(game.objectRegisteredForTesting(2)&&game.objectUnitId(2)==109&&game.objectRegisteredForTesting(1),
           "Imported ID0 gets an addressable unused ID without changing nonzero IDs");

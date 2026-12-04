@@ -303,8 +303,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const auto &f=skin->frames.front();
         r.draw(f.tex,{0,layout.top*unit,width*unit,170*layout.scale*unit,f.u,f.v,f.u+f.w,f.v+f.h});
     }
-    int level=1; for(int id=1;id<=3;++id) if(researchedTechs_[size_t(localPlayer_)].count(id)) level=id+1;
-    text("Tech "+std::to_string(level),280,4);
+    const std::string &ageLabel=assets_.localizedString(4200+aiTechLevel(localPlayer_));
+    const float ageFont=11*layout.scale*unit/9;
+    drawBitmapText(r,{ageLabel},layout.x(354)*unit-textWidth(r,ageLabel,ageFont)/2,layout.y(4)*unit,ageFont);
     const int resources[]={1,0,3,2};
     for(int i=0;i<4;++i) text(std::to_string(int(resource(localPlayer_,resources[i]))),469+i*73,5,10);
     text(std::to_string(int(populationUsed(localPlayer_)))+"/"+std::to_string(int(populationCapacity(localPlayer_))),758,5,9);
