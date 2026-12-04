@@ -78,6 +78,26 @@ class ProgressTest(unittest.TestCase):
             self.assertEqual((rows['escrow']['status'], rows['escrow']['revision']), ('Differs', 'test-build'))
             self.assertIn('gameplay suite reached its time limit', refresh(root).read_text())
 
+    def test_parallel_series_retain_independent_results(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            archive = root/'windows-reference'/'roster'
+            (archive/'progress').mkdir(parents=True)
+            (archive/'report.md').write_text('Recorded trials')
+            for index, (series, n) in enumerate([('Retreat', 2), ('Hunting', 3), ('Retreat', 3)]):
+                item = dict(check='roster', series=series, passed=n, total=3, partial=True,
+                            detail='Observed encounters.', evidence='windows-reference/roster/report.md',
+                            recorded_at=f'2026-12-04T01:00:00.{index:06}+01:00', revision='fixture')
+                (archive/f'progress/{index}.json').write_text(json.dumps(item))
+                row = next(r for r in collect(root, out) if r['id']=='roster')
+                self.assertEqual('Differs' if index < 2 else 'Unverified', row['status'])
+            self.assertEqual(set(row['series']), {'Retreat', 'Hunting'})
+            page = refresh(root)
+            totals = json.loads((out/'history.json').read_text())[-1]['trials']
+            self.assertEqual([3, 3], totals['Character behavior · Retreat'])
+            self.assertIn('Hunting</a> · 3/3', page.read_text())
+
     def test_completed_and_interrupted_run(self):
         with TemporaryDirectory() as temp:
             path = Path(temp)

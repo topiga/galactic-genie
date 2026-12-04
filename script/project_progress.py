@@ -116,6 +116,7 @@ def collect(research, output):
                 if failure or match:
                     observations[check['id']] = observed(path, int(not failure), 1, failure or match, rev)
                     break
+    series = {key: {} for key in ids}
     for path in sorted([*(output/'observations').glob('*.json'), *ref.glob('*/progress/*.json')]):
         obj = json.loads(path.read_text())
         key = obj['check']
@@ -125,10 +126,17 @@ def collect(research, output):
         evidence.relative_to(research.resolve())
         if not evidence.is_file():
             continue
-        timestamp = int(datetime.fromisoformat(obj['recorded_at']).timestamp())
+        timestamp = datetime.fromisoformat(obj['recorded_at']).timestamp()
+        measurement = observed(evidence, obj['passed'], obj['total'], obj['detail'], obj.get('revision',''), timestamp)
+        if 'series' in obj:
+            name = obj['series']
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError(f'Empty comparison series in {path}')
+            if timestamp > series[key].get(name, {}).get('timestamp', 0):
+                series[key][name] = dict(measurement, passed=obj['passed'], total=obj['total'])
+            continue
         if timestamp <= observations.get(key, {}).get('timestamp', 0):
             continue
-        measurement = observed(evidence, obj['passed'], obj['total'], obj['detail'], obj.get('revision',''), timestamp)
         if obj.get('partial') and measurement['status'] == PASS:
             measurement['status'] = UNKNOWN
         observations[key] = measurement
@@ -138,6 +146,13 @@ def collect(research, output):
             check['detail'] = 'The latest registered run has no passing result for this check.'
             check['file'] = str(logs[check['source']])
             check['timestamp'] = int(logs[check['source']].stat().st_mtime)
+        check['series'] = dict(sorted(series[check['id']].items()))
+        if check['series'] and not check['file']:
+            check['detail'] = 'The recorded comparisons cover part of this check.'
+        check['latest'] = max([check['timestamp'], *(r['timestamp'] for r in check['series'].values())])
+        if any(r['status'] == DIFFER and (check['status'] != PASS or r['timestamp'] > check['timestamp'])
+               for r in check['series'].values()):
+            check['status'] = DIFFER
     return checks
 
 
@@ -156,7 +171,7 @@ def date_label(ts):
 
 def section(name, rows, out):
     values = counts(rows)
-    latest = max(r['timestamp'] for r in rows)
+    latest = max(r['latest'] for r in rows)
     details = []
     for r in rows:
         meta = ''
@@ -164,7 +179,14 @@ def section(name, rows, out):
             link = relative_link(r['file'], out)
             rev = ' · ' + escape(r['revision']) if r['revision'] else ''
             meta = f' <a href="{link}">Evidence</a> · {date_label(r["timestamp"])}{rev}'
-        details.append(f'<li><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small></div><em>{r["status"]}</em></li>')
+        series = []
+        for name, result in r['series'].items():
+            link = relative_link(result['file'], out)
+            rev = ' · ' + escape(result['revision']) if result['revision'] else ''
+            series.append(f'<small><a href="{link}">{escape(name)}</a> · {result["passed"]:,}/{result["total"]:,}. '
+                          f'{escape(result["detail"])} · {date_label(result["timestamp"])}{rev}</small>')
+        details.append(f'<li><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small>'
+                       f'{"".join(series)}</div><em>{r["status"]}</em></li>')
     label = f'{values[0]} verified · {values[1]} differ · {values[2]} unverified'
     return f'''<details id="{rows[0]['id']}"><summary><span class="name">{escape(name)}</span>
 <span class="plot">{bar(values)}<small>{label}</small></span><strong>{round(100*values[0]/len(rows))}%</strong></summary>
@@ -272,6 +294,9 @@ def refresh(research):
         trials, trial_html = character_trials(research)
         match_trials, match_html = skirmish_results(research, out)
         trials.update(match_trials)
+        for row in rows:
+            for name, sample in row['series'].items():
+                trials[f'{row["subsystem"]} · {name}'] = [sample['passed'], sample['total']]
         if not history or results != history[-1]['results'] or trials != history[-1].get('trials', {}):
             history.append(dict(time=int(time.time()), counts=values, results=results, trials=trials))
             write_if_changed(history_path, json.dumps(history, ensure_ascii=False))
@@ -280,7 +305,7 @@ def refresh(research):
                                            stderr=subprocess.DEVNULL, text=True).strip()
         except (OSError, subprocess.SubprocessError):
             head = 'unavailable'
-        latest = max((r['timestamp'] for r in rows), default=0)
+        latest = max((r['latest'] for r in rows), default=0)
         changes = []
         for i in range(len(history)-1, max(-1,len(history)-11), -1):
             entry = history[i]
