@@ -20269,12 +20269,13 @@ void Game::executeEffect(const ScenarioEffect &effect) {
                 issuePatrolOrder(*unit,targetX,targetY);
         break;
     }
-    case 20:
-        queueInstruction(
-            effect.message,
-            triggerField(effect.fields, 12),
-            effect.sound, sourcePlayer);
+    case 20: {
+        // Display Instructions resolves a nonnegative DLL ID before queuing the authored sound.
+        const int id = triggerField(effect.fields, 10);
+        queueInstruction(id >= 0 ? assets_.localizedString(id) : effect.message,
+                         triggerField(effect.fields, 12), effect.sound, sourcePlayer);
         break;
+    }
     case 21:
         instructions_.clear();
         currentInstruction_.clear();

@@ -53,6 +53,22 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check(game.triggerFired(1) && !game.triggerFired(2),
               "Object Has Target reads the current action after both authored references resolve");
     }
+    {
+        swgb::Scenario dialogue=scenario;
+        swgb::ScenarioEffect line;
+        line.type=20;line.fields.resize(13,-1);line.fields[10]=52006;
+        line.message="Authored fallback";line.sound="TU1_WNARN_L08";
+        for (int id : {52006,-1}) {
+            line.fields[10]=id;
+            swgb::ScenarioTrigger show;show.enabled=true;show.effects={line};
+            dialogue.triggers={show};dialogue.triggerOrder={0};
+            check(game.initScenario(dialogue,&error),error.c_str());
+            for(int i=0;i<20 && !game.triggerFired(0);++i)game.update(.075f,{});
+            const auto &expected=id<0?line.message:assets.localizedString(id);
+            check(!expected.empty() && game.currentInstruction()==expected,
+                  "Scenario dialogue uses the installed language or the authored literal");
+        }
+    }
     swgb::Scenario advanced=scenario;
     advanced.version="1.21";
     advanced.players[0].startingAge=2;
