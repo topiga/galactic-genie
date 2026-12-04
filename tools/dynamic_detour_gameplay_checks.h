@@ -248,7 +248,51 @@ static void attackDetourProgressChecks(swgb::Assets &assets) {
     check(!game.attackTargetForTesting(attacker), "Unreachable firing range releases the failed pursuit");
 }
 
+[[gnu::noinline]] static void sceneryObstructionGameplayChecks(swgb::Assets &assets) {
+    swgb::Scenario scenario;
+    scenario.map.width=scenario.map.height=64;
+    scenario.map.tiles.resize(64*64);
+    scenario.playerSlotCount=1;
+    scenario.nextUnitId=1;
+    scenario.civilizations.fill(1);
+    auto &player=scenario.players[0];
+    player.active=player.human=true;
+    player.civilization=1;
+
+    const std::array<int,5> prototypes={1177,1231,600,1215,1232};
+    for (const int prototype : prototypes) {
+        auto game=std::make_unique<swgb::Game>(assets);
+        std::string error;
+        check(game->initScenario(scenario,&error),error.c_str());
+        const auto scenery=game->spawnObjectForTesting(1,prototype,1,20.5f,20.5f);
+        const auto worker=game->spawnObjectForTesting(1,83,1,16.5f,20.5f);
+        check(scenery && worker,"Create the DAT scenery and the ground mover");
+        game->update(0,{});
+
+        const bool solid=prototype==1232;
+        check(game->positionPassableForTesting(worker,20.5f,20.5f)!=solid,
+              "Ground passability uses the DAT scenery's collision height");
+        check(game->segmentClearForTesting(worker,16.5f,20.5f,20.5f,20.5f)!=solid,
+              "Swept movement applies the same scenery obstruction");
+        check(game->issuePointMoveForTesting(worker,20.5f,20.5f),
+              "Order movement to the scenery's center");
+        for (int i=0;i<200;++i) game->update(.05f,{});
+        const auto atMarker=game->objectPosition(worker);
+        const bool reached=std::hypot(atMarker[0]-20.5f,atMarker[1]-20.5f)<.1f;
+        check(reached!=solid,"The worker can enter zero-height scenery and stops outside solid scenery");
+        if (solid) continue;
+
+        check(game->issuePointMoveForTesting(worker,24.5f,20.5f),
+              "Order movement out of the scenery");
+        for (int i=0;i<200;++i) game->update(.05f,{});
+        const auto beyond=game->objectPosition(worker);
+        check(std::hypot(beyond[0]-24.5f,beyond[1]-20.5f)<.1f,
+              "The worker exits the scenery and reaches the next destination");
+    }
+}
+
 [[gnu::noinline]] static void dynamicDetourGameplayChecks(swgb::Assets &assets) {
+    sceneryObstructionGameplayChecks(assets);
     attackDetourProgressChecks(assets);
     circularObstacleDetourChecks(assets);
     localExteriorPathChecks();

@@ -2863,7 +2863,9 @@ void Game::classifyObject(size_t index) {
         mobileObjectIndices_.push_back((uint32_t)index);
         return;
     }
-    if (object.hidden || obstructionUnit->obstructionType == 0 || object.awaitingConstructionWork())
+    // The original registers an actor's obstruction only with positive collision height (54F9BD).
+    if (object.hidden || obstructionUnit->obstructionType == 0 ||
+        obstructionUnit->collisionSize[2] <= 0.f || object.awaitingConstructionWork())
         return;
     coarsePathGrids_.clear();
     staticObstructionIndices_.push_back((uint32_t)index);
