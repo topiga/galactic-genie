@@ -194,7 +194,44 @@ void Game::retireHolocronMarkers() {
     }
 }
 
-void Game::updateHolocronControl() {
+bool Game::sharesVictory(int leader,int other) const {
+    if (other<=0 || size_t(other)>players_.size()) return false;
+    return leader==other || (players_[leader-1].alliedVictory && players_[other-1].alliedVictory &&
+           isFriendlyPlayer(leader,other) && isFriendlyPlayer(other,leader));
+}
+
+void Game::showHolocronNotice(int stringId,int days) {
+    std::string text=assets_.localizedString(stringId);
+    const auto number=text.find("%d");
+    if (number!=std::string::npos) text.replace(number,2,std::to_string(days));
+    playInterfaceFeedback(stringId==3030 ? 50312 : 50311); // artlost.wav / artheld.wav
+    queueInstruction(text,5.f,{});
+}
+
+float Game::advanceHolocronTimer(float remaining,float dt,bool localWins) {
+    if (remaining<1.f) return remaining;
+    remaining=float(double(remaining)-2.0*dt);
+    constexpr std::array<float,2> thresholds{1000.f,500.f};
+    for (size_t i=0;i<thresholds.size();++i) {
+        if (remaining<thresholds[i] && !holocronWarnings_.warned[i]) {
+            holocronWarnings_.warned[i]=true;
+            if (!localWins) showHolocronNotice(3104,int(thresholds[i])/10);
+        }
+    }
+    if (remaining<1.f) finishMatch(localWins ? 1 : 0);
+
+    // 603837 applies player one's positive time extension once, after testing victory.
+    const float extra=resource(1,196);
+    if (extra>0.f && !holocronWarnings_.extended) {
+        remaining+=extra;
+        holocronWarnings_.extended=true;
+        for (size_t i=0;i<thresholds.size();++i)
+            if (remaining>thresholds[i]) holocronWarnings_.warned[i]=false;
+    }
+    return remaining;
+}
+
+void Game::updateHolocronControl(float dt) {
     if (startingHolocrons_<=0) return;
     const bool standardVictory=!skirmishConquest_ && aiSessionContext_.victory.value_or(0)==0;
     std::array<bool,17> grouped{};
@@ -204,13 +241,10 @@ void Game::updateHolocronControl() {
         if (grouped[leader]) continue;
         std::array<int,17> members{leader};
         size_t count=1;
-        if (players_[leader-1].alliedVictory) {
-            for (int other=leader+1;other<=owners;++other) {
-                if (grouped[other] || !players_[other-1].alliedVictory ||
-                    !isFriendlyPlayer(leader,other) || !isFriendlyPlayer(other,leader)) continue;
-                grouped[other]=true;
-                members[count++]=other;
-            }
+        for (int other=leader+1;other<=owners;++other) {
+            if (grouped[other] || !sharesVictory(leader,other)) continue;
+            grouped[other]=true;
+            members[count++]=other;
         }
 
         double stored=0.;
@@ -219,12 +253,30 @@ void Game::updateHolocronControl() {
             if (!resignedPlayers_[owner]) stored+=std::trunc(resource(owner,7));
         }
         const bool held=stored==startingHolocrons_;
-        const bool wasHeld=holocronControl_[leader].held;
+        float remaining=holocronControl_[leader].remaining;
+        const bool wasHeld=remaining!=-1.f;
         if (!held && !wasHeld) continue;
+        const bool localWins=sharesVictory(leader,localPlayer_);
+        if (standardVictory && held) {
+            if (wasHeld) remaining=advanceHolocronTimer(remaining,dt,localWins);
+            else {
+                // App map-size selection 5eec70, including the default branch at 6036c4.
+                constexpr std::array<int,6> durations{2000,2000,2000,3000,3500,4000};
+                const int size=aiSessionContext_.mapSizeIndex.value_or(0);
+                const float extra=resource(1,196);
+                remaining=float(size>=0 && size<int(durations.size()) ? durations[size] : 3000)+std::max(0.f,extra);
+                holocronWarnings_={};
+                holocronWarnings_.extended=extra>0.f;
+                showHolocronNotice(localWins ? 3028 : 3029,int(remaining)/10);
+            }
+        } else if (standardVictory) {
+            remaining=-1.f;
+            showHolocronNotice(3030);
+        }
         for (size_t i=0;i<count;++i) {
             const int owner=members[i];
             if (held!=wasHeld) resources_[owner][55]=held ? 1.f : 0.f;
-            if (standardVictory) holocronControl_[owner].held=held;
+            if (standardVictory) holocronControl_[owner].remaining=remaining;
         }
         if (standardVictory && held!=wasHeld) {
             // 114/115 name the first member. The world broadcasts the same

@@ -310,5 +310,34 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         game.setDiplomacyForTesting(3,2,0);
         expectsCapture(game,3,false);
     }
+    for (const int holder : {1,2}) {
+        auto setup=scene;
+        place(setup,1,285,0,18.5f,20.5f);
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(setup,&error),error.c_str());
+        std::vector<int> sounds;
+        game.setInterfaceSoundPlayer([&](int id){sounds.push_back(id);});
+        game.setResourceForTesting(holder,7,1);
+        game.update(.25f,{});
+        const int acquisition=holder==1 ? 3028 : 3029;
+        auto message=assets.localizedString(acquisition);
+        message.replace(message.find("%d"),2,"200");
+        check(game.currentInstruction()==message && sounds==std::vector<int>{50311},
+              "Acquiring every holocron announces the original 200-day clock and plays artheld");
+        game.setResourceForTesting(holder,7,0);
+        game.update(.25f,{});
+        check(sounds==std::vector<int>({50311,50312}),"Losing a holocron cancels the clock and plays artlost");
+        game.setResourceForTesting(holder,7,1);
+        for (int step=1;step<=4000;++step) {
+            game.update(.25f,{});
+            if (step==2001 || step==2002 || step==3001 || step==3002) {
+                const size_t warnings=holder==1 ? 0u : (step>=2002)+(step>=3002);
+                check(sounds.size()==3+warnings,"Only enemies hear the 100- and 50-day warnings after crossing each threshold");
+            }
+            if (step==3999) check(game.matchResult()==-1,"One remaining countdown unit keeps the game in progress");
+        }
+        check(game.matchResult()==(holder==1 ? 1 : 0),"Standard holocron control gives its owner victory on original update 4000");
+    }
+    std::puts("PASS: Standard holocron victory, defeat, cancellation and enemy countdown warnings");
     std::puts("PASS: stock Jedi and Sith holocron pickup and temple returns across eight civilizations, competing orders, full temples and campaign units");
 }
