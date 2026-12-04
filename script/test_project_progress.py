@@ -5,11 +5,28 @@ from progress_capture import record_run
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree
 
 from project_progress import collect, refresh
 
 
 class ProgressTest(unittest.TestCase):
+    def test_exported_chart_tracks_the_same_checks_as_the_dashboard(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = refresh(root)
+            chart = page.with_name('progress.svg')
+            ns = {'s': 'http://www.w3.org/2000/svg'}
+            def labels():
+                return [t.text for t in ElementTree.parse(chart).findall('.//s:text', ns)]
+            self.assertEqual(len(ElementTree.parse(chart).findall('s:g', ns)), 10)
+            self.assertIn('0/40 Clone Campaigns checks verified · 0%', labels())
+            self.assertIn('Expanding Fronts (separate)', labels())
+            (page.parent/'inputs/gameplay-suite.log').write_text('PASS: computer workers shelter during a local raid\nGG_EXIT 0\n')
+            refresh(root)
+            self.assertIn('1/40 Clone Campaigns checks verified · 2.5%', labels())
+            self.assertIn('href="progress.svg"', page.read_text())
+
     def test_follow_evidence_and_keep_history(self):
         with TemporaryDirectory() as temp:
             research = Path(temp)

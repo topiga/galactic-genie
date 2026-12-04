@@ -385,6 +385,40 @@ def history_chart(history):
 <div class="dates"><small>{date_label(first)}</small><small>{date_label(last)}</small></div></figure>'''
 
 
+def export_chart(grouped, totals, latest, revision):
+    colors = ('#21735c', '#ba5d35', '#d2d7d4')
+    width, chart_x, chart_width = 800, 303, 334
+    height = 172 + 40*len(grouped)
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title description">',
+             '<title id="title">Galactic Genie project progress</title>',
+             '<desc id="description">Verified Clone Campaigns acceptance checks by subsystem. Expanding Fronts is tracked separately.</desc>',
+             '<style>text{font-family:Arial,Helvetica,sans-serif;fill:#172f28}</style>',
+             f'<rect width="{width}" height="{height}" fill="#f7f8f4"/>',
+             '<text x="24" y="46" font-size="30" font-weight="700">Galactic Genie</text>',
+             f'<text x="24" y="79" font-size="18">{totals[0]}/{sum(totals)} Clone Campaigns checks verified · {100*totals[0]/sum(totals):g}%</text>']
+    for (x, label), color in zip([(24,'Verified'), (152,'Differs'), (265,'Unverified')],colors):
+        parts += [f'<rect x="{x}" y="104" width="13" height="13" rx="2" fill="{color}"/>',
+                  f'<text x="{x+20}" y="116" font-size="14">{label}</text>']
+    for index,(name, checks) in enumerate(grouped.items()):
+        y = 154+40*index
+        values = counts(checks)
+        total = len(checks)
+        label = f'{name} (separate)' if name == EF else name
+        parts += [f'<g><title>{escape(label)}. {values[0]} verified, {values[1]} differ, {values[2]} unverified.</title>',
+                  f'<text x="24" y="{y}" font-size="16">{escape(label)}</text>']
+        x = float(chart_x)
+        for n,color in zip(values,colors):
+            length = chart_width*n/total
+            if n:
+                parts.append(f'<rect x="{x:g}" y="{y-13}" width="{length:g}" height="15" fill="{color}"/>')
+            x += length
+        ratio = f'{values[0]}/{total} · {round(100*values[0]/total)}%'
+        parts.append(f'<text x="775" y="{y}" text-anchor="end" font-size="16">{ratio}</text></g>')
+    date = date_label(latest) if latest else 'No results recorded'
+    parts.append(f'<text x="24" y="{height-14}" font-size="13">Latest evidence {escape(date)} · Checkout {escape(revision)}</text></svg>')
+    return '\n'.join(parts)
+
+
 def write_if_changed(path, body):
     if path.is_file() and path.read_text() == body:
         return
@@ -460,6 +494,7 @@ def refresh(research):
                                        if (research/'Character comparisons/index.html').is_file() else ''))
         for key,value in replacements.items():
             page = page.replace('{{'+key+'}}', str(value))
+        write_if_changed(out/'progress.svg', export_chart(grouped, values, latest, head))
         version = hashlib.sha256(page.encode()).hexdigest()[:16]
         write_if_changed(out/'index.html', page.replace('{{VERSION}}', version))
         write_if_changed(out/'version.js', f'window.ggProgressVersion="{version}";window.ggCheckedAt={int(time.time())};')
