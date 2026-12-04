@@ -393,6 +393,40 @@ static void shelteredLivestockHuntChecks(swgb::Assets &assets) {
         for (int tick=0;tick<200 && game.objectCarriedAmount(1)==0;++tick) game.update(.075f,{});
         check(game.objectCarriedAmount(1)>0.f,"The worker resumes slaughter and collection");
     }
+    for (int civilization : {1,4,8}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        for (int i=0;i<2;++i) {
+            scene.players[i].active=true;
+            scene.players[i].human=i==0;
+            scene.players[i].civilization=scene.civilizations[i]=civilization;
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto hunter=game.spawnObjectForTesting(civilization,83,1,20.28f,20.5f);
+        const auto animal=game.spawnObjectForTesting(civilization,833,1,20.5f,20.5f);
+        const auto other=game.spawnObjectForTesting(civilization,833,1,20.5f,19.f);
+        game.spawnObjectForTesting(civilization,109,1,17.f,22.5f);
+        const auto scout=game.spawnObjectForTesting(civilization,550,2,12.5f,15.5f);
+        game.setAttackModeForTesting(scout,3);
+        check(game.issueGatherForTesting(hunter,animal),"Order the hunter to slaughter its animal");
+        for (int tick=1;tick<=24;++tick) {
+            if (tick==3) check(game.damageObjectForTesting(animal,100.f,scout),"The enemy scout spoils the animal");
+            game.update(.075f,{});
+            if (tick>=3 && tick<=22) {
+                check(game.objectResourceAmount(animal)==0.f && game.aiGatherTargetForTesting(hunter)!=other,
+                      "The worker finishes the interrupted strike and checks the empty carcass while it remains visible");
+                if (tick==8 || tick==11 || tick==14 || tick==17 || tick==20)
+                    check(game.aiGatherTargetForTesting(hunter)==animal,"The worker can still select the dying animal");
+            }
+        }
+        check(game.aiGatherTargetForTesting(hunter)==other && game.objectCarriedAmount(hunter)==0.f,
+              "After the empty carcass retires, the worker targets the other animal");
+    }
 }
 
 static void gatherLivestockWaitChecks(swgb::Assets &assets) {

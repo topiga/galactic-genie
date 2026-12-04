@@ -10297,20 +10297,32 @@ void Game::searchInterruptedHunt(Object &worker) {
     legacyRandomState_=genieRandomDraw(legacyRandomState_);
     constexpr int classes[]={1};
     std::array<uint8_t,17> partitions{};
+    partitions.fill(4);
+    partitions[0]=0;
     partitions[size_t(worker.player)]=1;
     const auto groups=visibleTargets_.query(size_t(worker.player-1),int(mapSize_-worker.y),int(worker.x),
         genieTargetQueryRadius(unitSearchRadius(worker),modifiedUnitAttribute(worker,1,worker.unit->lineOfSight)),
         classes,partitions);
     int distance=256;
     Object *nearest=nullptr;
-    for (const auto &record : groups[1]) {
+    for (const int group : {0,1}) for (const auto &record : groups[group]) {
         auto *animal=findObject(record.id);
-        if (record.distance<distance && animal && canGatherFrom(worker,*animal,true)) {
+        if (!animal || animal->garrisonedInId>=0 || record.distance>=distance) continue;
+        const bool dying=animal->active && animal->resourceDeathState>=2 && animal->resourceDeathState<=5;
+        if ((animal->player==worker.player && canGatherFrom(worker,*animal,true)) ||
+            (animal->player==0 && dying)) {
             nearest=animal;
             distance=record.distance;
         }
     }
-    if (nearest) executeGatherOrder(worker,*nearest);
+    if (!nearest) return;
+    if (executeGatherOrder(worker,*nearest)) return;
+    // 41bc70 ranks the visible dying animal until state 7, even when it has no food.
+    setGatherTarget(worker,nearest->spawnId);
+    setGatherChildTarget(worker,nearest->spawnId);
+    worker.resourceWorkTargetId=nearest->spawnId;
+    worker.resourcePreparationState=4;
+    worker.state=State::Idle;
 }
 
 void Game::updateGathering(Object &worker, float dt) {
@@ -10521,7 +10533,19 @@ void Game::updateGathering(Object &worker, float dt) {
         task && task->actionType == 110;
     const bool waitsForFood=resource && resource->active && !resource->hidden && !resource->underConstruction &&
         resource->foodProducer.task && resource->unit->cls==7 && worker.gatherTargetId==resource->spawnId;
-    const bool canWork = resource && (isGatherable(*resource) || waitsForFood || finishingGather);
+    const bool spoiledHerd=resource && resource->active && resource->unit->cls==1 &&
+        resource->resourceDeathState>=2 && resource->resourceDeathState<=5 && resource->resourceAmount<=0.f &&
+        worker.resourceWorkTargetId==resource->spawnId && worker.player>0 &&
+        players_[size_t(worker.player-1)].human && task && task->actionType==110;
+    if (spoiledHerd && worker.resourcePreparationState==6) {
+        setGatherTarget(worker,0);
+        worker.state=State::Idle;
+        worker.resourcePreparationState=Object::InterruptedHuntWait;
+        worker.regionRetryAt=-1.f;
+        searchInterruptedHunt(worker);
+        return;
+    }
+    const bool canWork = resource && (isGatherable(*resource) || waitsForFood || finishingGather || spoiledHerd);
     if (worker.resourcePreparationState==7 && !worker.manualDropOff &&
         !canWork && hasCarry(worker)) {
         if (task && task->actionType==110 && scheduleDelivery()) return;
