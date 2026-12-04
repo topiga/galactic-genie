@@ -23912,7 +23912,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (holocronReacted) o.idleAcquisition.elapsed = 0;
             if (o.idleAcquisition.secondaryThreshold || stationaryPredator) {
                 // Workers override the base callback. Explore (705/605) polls while its child walks.
-                const bool secondary = player ? (idle || herdApproach || o.exploration) && !isWorker(o) :
+                // The standing building attack also runs the secondary clock at 4217cc.
+                const bool standingVolley = o.attackTargetId && usesStandingVolleySprite(*o.unit);
+                const bool secondary = player ? (idle || herdApproach || o.exploration || standingVolley) && !isWorker(o) :
                     (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
@@ -23937,7 +23939,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         // A failed attack requests a lookup before installing the last-seen point move.
                         scheduledScan=true;
                         o.idleAcquisition.elapsed=o.productionQueue.empty()?o.idleAcquisition.elapsed+delta:0;
-                    } else if (o.attackTargetId && usesStandingVolleySprite(*o.unit)) {
+                    } else if (standingVolley) {
                         scheduledScan=false;
                         o.idleAcquisition.elapsed=0;
                     } else if (o.unit->cls==54 && (!canScan || o.healTargetId)) {

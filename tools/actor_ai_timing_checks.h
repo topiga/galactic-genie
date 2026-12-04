@@ -1313,6 +1313,48 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
                   "Computer Command Center checks its target before reporting sight on the same owner turn");
         }
         check(coincided, "The Command Center test crosses both acquisition and sight deadlines together");
+        for (const int civilization : {1, 7}) {
+            for (const bool human : {false, true}) {
+                computer.human = human;
+                computer.civilization = civilization;
+                opening.civilizations[1] = civilization;
+                check(game.initScenario(opening, &error, 2, 474), error.c_str());
+                uint32_t t = 0;
+                const auto startupClock = game.idleRandomFieldsForTesting(center.spawnId);
+                do {
+                    game.update(.075f, {});
+                    t += 75;
+                } while (t < 2400 && game.idleRandomFieldsForTesting(center.spawnId) == startupClock);
+                const auto initial = game.idleRandomFieldsForTesting(center.spawnId);
+                check(initial[0] == t, "The idle Command Center refreshes before the attack begins");
+                const uint32_t firstEligible = t + ((initial[1] + 224) / 225) * 225;
+                while (t + 150 < firstEligible) {
+                    game.update(.075f, {});
+                    t += 75;
+                }
+                const auto scout = game.spawnObjectForTesting(1, 550, 1, center.y + 4.f, float(opening.map.height) - center.x);
+                check(scout, "Spawn a Scout in the Command Center firing range");
+                game.setDiplomacyForTesting(2, 1, 3);
+                game.setAttackModeForTesting(scout, 3);
+                check(game.issueAttackForTesting(center.spawnId, scout), "Order a standing volley at the Scout");
+                uint32_t firstRefresh = 0;
+                for (const uint32_t stop = t + 2400; t < stop;) {
+                    t += 75;
+                    const bool centerTurn = game.selectedActorOwnerForTesting() == 2;
+                    game.update(.075f, {});
+                    check(game.attackTargetForTesting(center.spawnId) == scout, "The volley keeps its target while the timer runs");
+                    if (!centerTurn || t - initial[0] < initial[1]) {
+                        check(game.idleRandomFieldsForTesting(center.spawnId) == initial,
+                              "A building volley timer waits for its deadline on its owner turn");
+                        continue;
+                    }
+                    firstRefresh = game.idleRandomFieldsForTesting(center.spawnId)[0];
+                    check(firstRefresh == t, "A building volley refreshes its secondary timer on the first eligible owner turn");
+                    break;
+                }
+                check(firstRefresh, "The active Command Center reaches its original timer deadline");
+            }
+        }
     }
     auto second=troop;second.spawnId=2;second.player=2;second.x=20;second.y=20;
     scenario.units.push_back(second);scenario.nextUnitId=3;
