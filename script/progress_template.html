@@ -17,7 +17,7 @@ details{border-bottom:1px solid var(--rule)}summary{display:grid;grid-template-c
 <h2>Expansion compatibility</h2><p>Tracked separately from the Clone Campaigns score.</p>{{EF}}
 {{TRIALS}}
 <h2>Recent changes</h2><ol class="history">{{HISTORY}}</ol>
-<footer>Latest recorded evidence {{STAMP}}. Checkout {{REV}} when refreshed. Individual checks may come from earlier revisions. Open Progress.command in the fork to refresh and follow new results.</footer>
+<footer><span id="last-read"></span>Latest recorded evidence {{STAMP}}. Checkout {{REV}} when refreshed. Individual checks may come from earlier revisions. Open Progress.command in the fork to refresh and follow new results.</footer>
 </main><script>
 const storageKey = 'galactic-genie-open-sections';
 try {
@@ -30,15 +30,21 @@ try {
   });
   window.addEventListener('pagehide', storeExpanded);
 } catch {}
-setInterval(() => {
+function checkVersion() {
   if (document.hidden || getSelection().toString()) return;
   const script = document.createElement('script');
   script.src = 'version.js?t=' + Date.now();
   script.onload = () => {
     script.remove();
     if (window.ggProgressVersion !== '{{VERSION}}') location.reload();
+    else if (window.ggCheckedAt) {
+      const value = new Date(window.ggCheckedAt * 1000).toLocaleString();
+      document.getElementById('last-read').textContent = 'Last checked for new results ' + value + '. ';
+    }
   };
   script.onerror = () => script.remove();
   document.head.append(script);
-}, 60000);
+}
+checkVersion();
+setInterval(checkVersion, 60000);
 </script></html>

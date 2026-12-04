@@ -170,7 +170,8 @@ def character_trials(research):
     rows = table(path)
     totals = {}
     for field in ('Initial orders matching', 'Mutual encounters matching', 'Ranged release timeline',
-                  'Fixed-seed volleys matching', 'Move-to-attack trials matching', 'Independent aircraft routes matching'):
+                  'Fixed-seed volleys matching', 'Move-to-attack trials matching', 'Independent aircraft routes matching',
+                  'Open ground routes matching', 'Ground routes with verified graphics', 'Open water routes matching'):
         passed = total = 0
         for row in rows:
             value = row.get(field, '')
@@ -253,7 +254,7 @@ def refresh(research):
             page = page.replace('{{'+key+'}}', str(value))
         version = hashlib.sha256(page.encode()).hexdigest()[:16]
         write_if_changed(out/'index.html', page.replace('{{VERSION}}', version))
-        write_if_changed(out/'version.js', f'window.ggProgressVersion="{version}";')
+        write_if_changed(out/'version.js', f'window.ggProgressVersion="{version}";window.ggCheckedAt={int(time.time())};')
     return out/'index.html'
 
 
