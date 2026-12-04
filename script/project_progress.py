@@ -40,7 +40,7 @@ def observed(path, passed, total, detail, revision='', timestamp=None):
 
 def revision_for(path):
     if path:
-        for name in ('gameplay-revision', 'revision', 'commit', 'pickup-commit', 'base-revision'):
+        for name in ('gameplay-revision', 'revision', 'commit', 'commit.txt', 'pickup-commit', 'base-revision'):
             candidate = path.parent / name
             if candidate.is_file():
                 return candidate.read_text().strip()[:12]
@@ -89,7 +89,7 @@ def collect(research, output):
     ref = research / 'windows-reference'
     logs = {
         'suite': newest([*ref.glob('*/gameplay-suite.log'), *ref.glob('*/exact-standard.log'),
-                        *ref.glob('*/exact-full.log'), output/'inputs/gameplay-suite.log']),
+                        *ref.glob('*/exact-full.log'), *ref.glob('*/standard-suite.log'), output/'inputs/gameplay-suite.log']),
         'smoke': newest([*ref.glob('*/desktop-smoke.log'), *ref.glob('*/owner-budget/desktop-*.log'), output/'inputs/desktop-smoke.log'])
     }
     lines = {k: (p.read_text(errors='replace').splitlines() if p else []) for k,p in logs.items()}
@@ -108,7 +108,7 @@ def collect(research, output):
             failure = next((line for line in lines[kind] if marker in line and 'FAIL' in line[:20]), None)
             if failure:
                 observations[check['id']] = observed(logs[kind], 0, 1, failure, revision_for(logs[kind]))
-    for path in sorted((output/'observations').glob('*.json')):
+    for path in sorted([*(output/'observations').glob('*.json'), *ref.glob('*/progress/*.json')]):
         obj = json.loads(path.read_text())
         key = obj['check']
         if key not in ids:
@@ -120,7 +120,10 @@ def collect(research, output):
         timestamp = int(datetime.fromisoformat(obj['recorded_at']).timestamp())
         if timestamp <= observations.get(key, {}).get('timestamp', 0):
             continue
-        observations[key] = observed(evidence, obj['passed'], obj['total'], obj['detail'], obj.get('revision',''), timestamp)
+        measurement = observed(evidence, obj['passed'], obj['total'], obj['detail'], obj.get('revision',''), timestamp)
+        if obj.get('partial') and measurement['status'] == PASS:
+            measurement['status'] = UNKNOWN
+        observations[key] = measurement
     for check in checks:
         check.update(observations.get(check['id'], dict(status=UNKNOWN, detail='No qualifying result recorded.', timestamp=0, revision='', file='')))
         if check['source'] in logs and check['status'] == UNKNOWN and logs[check['source']]:

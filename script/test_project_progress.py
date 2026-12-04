@@ -26,6 +26,21 @@ class ProgressTest(unittest.TestCase):
             self.assertNotIn('{{', page.read_text())
             self.assertEqual(10, page.read_text().count('<details id='))
 
+    def test_passing_subset_leaves_the_full_criterion_open(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            archive = root/'windows-reference'/'movement'
+            (archive/'progress').mkdir(parents=True)
+            (archive/'cases.csv').write_text('matching,expected\n534,534\n')
+            item = dict(check='landwater', passed=534, total=534, partial=True,
+                        recorded_at='2026-12-04T01:00:00+01:00', revision='local',
+                        evidence='windows-reference/movement/cases.csv', detail='All open water routes matched.')
+            (archive/'progress/landwater.json').write_text(json.dumps(item))
+            row = next(r for r in collect(root, out) if r['id']=='landwater')
+            self.assertEqual(row['status'], 'Unverified')
+            self.assertEqual(row['detail'], item['detail'])
+
     def test_completed_and_interrupted_run(self):
         with TemporaryDirectory() as temp:
             path = Path(temp)
