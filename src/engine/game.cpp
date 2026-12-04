@@ -11826,8 +11826,7 @@ void Game::detachFromGarrison(Object &passenger) {
         if (auto *container=findObject(uint32_t(passenger.garrisonedInId))) {
             if (slots.empty()) container->occupiedVolley.reset();
             else adjustGarrisonVolley(*container,passenger,true);
-        }
-        if (slots.empty()) garrisonContents_.erase(host);
+        } else if (slots.empty()) garrisonContents_.erase(host);
     }
     if (passenger.unit->cls==28)
         if (auto *host=findObject(uint32_t(passenger.garrisonedInId))) recordStoredHolocron(*host,-1);
@@ -19986,6 +19985,12 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
         const float halfW = 480.0f / zoom_, halfH = 272.0f / zoom_;
         return std::fabs(sx - camX_) <= halfW && std::fabs(sy - camY_) <= halfH;
     }
+    case 18: { // Units Garrisoned, 5F25D2.
+        if (amount<0 || unitObject<0 || !findObject(uint32_t(unitObject))) return false;
+        // The original keeps an initialized garrison list after the last unit leaves.
+        const auto host=garrisonContents_.find(uint32_t(unitObject));
+        return host!=garrisonContents_.end() && host->second.size()>=size_t(amount);
+    }
     case 19:
         return difficulty_ == amount;
     case 21: {
@@ -24907,6 +24912,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         Object &object = objects_[index];
         const bool removeObstruction=object.retainsStaticObstruction();
         unregisterAiTownCenter(object);
+        const auto garrison=garrisonContents_.find(object.spawnId);
+        if (garrison!=garrisonContents_.end() && garrison->second.empty()) garrisonContents_.erase(garrison);
         objectIndices_.erase(object.spawnId);
         object.resourceDeathState = 9;
         if (removeObstruction) rebuildAdjacency();

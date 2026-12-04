@@ -19,6 +19,53 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        swgb::Scenario shelter;
+        shelter.map.width=shelter.map.height=40;
+        shelter.map.tiles.resize(40*40);
+        shelter.playerSlotCount=1;
+        shelter.civilizations.fill(1);
+        auto &player=shelter.players[0];
+        player.active=player.human=true;player.civilization=1;
+        shelter.nextUnitId=50;
+        swgb::ScenarioUnit center;
+        center.spawnId=10;center.unitId=109;center.player=1;center.state=2;center.x=20;center.y=20;
+        shelter.units={center};
+        for (int i=0;i<2;++i) {
+            auto worker=center;
+            worker.spawnId=11+i;worker.unitId=83;worker.x=14+i;
+            shelter.units.push_back(worker);
+        }
+        for (int i=0;i<4;++i) {
+            swgb::ScenarioCondition filled;
+            filled.type=18;filled.fields.assign(16,-1);
+            filled.fields[0]=i==1 ? 2 : 0;filled.fields[2]=i==2 ? 99 : 10;
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;trigger.conditions={filled};
+            if (i==3) {
+                swgb::ScenarioCondition delay;
+                delay.type=10;delay.fields.assign(16,-1);delay.fields[7]=30;
+                trigger.conditions.push_back(delay);
+            }
+            shelter.triggers.push_back(trigger);
+        }
+        check(game.initScenario(shelter,&error),error.c_str());
+        game.update(1.05f,{});
+        check(!game.triggerFired(0) && !game.triggerFired(2),
+              "A never-used or missing garrison does not satisfy a zero minimum");
+        check(game.garrisonForTesting(11,10),"Shelter the first worker");
+        for (int tick=0;tick<150 && !game.triggerFired(0);++tick)game.update(.075f,{});
+        check(game.triggerFired(0) && !game.triggerFired(1),
+              "A registered garrison satisfies only the reached minimum");
+        check(game.garrisonForTesting(12,10),"Shelter the second worker");
+        for (int tick=0;tick<150 && !game.triggerFired(1);++tick)game.update(.075f,{});
+        check(game.triggerFired(1),"The scenario garrison trigger sees both occupants");
+        check(game.ejectGarrisonedUnitForTesting(10,11) && game.ejectGarrisonedUnitForTesting(10,12),
+              "Evacuate the same shelter");
+        for (int tick=0;tick<31 && !game.triggerFired(3);++tick)game.update(1.05f,{});
+        check(game.garrisonedCount(10)==0 && game.triggerFired(3),
+              "An emptied garrison still satisfies a zero minimum");
+    }
+    {
         swgb::Scenario population;
         population.map.width=population.map.height=40;
         population.map.tiles.resize(40*40);
