@@ -23724,10 +23724,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     const int standing=objectGraphic(o,*o.unit);
                     if (standing!=carrying) resetObjectGraphicAnimation(o,standing);
                 }
+                // The normal owner forwards 505/613 even without a strategic AI (5d2fda).
+                if (player) legacyRandomState_=genieRandomDraw(legacyRandomState_);
                 if (player && aiPlayers_[size_t(player)].loaded) {
-                    // ActorAI releases the failed gather order. The economic AI
-                    // selects the next target and starts a fresh delivery batch.
-                    legacyRandomState_=genieRandomDraw(legacyRandomState_);
+                    // The economic AI selects the next target and starts a fresh delivery batch.
                     setGatherTarget(o,0);
                     o.resourcePreparationState=0;
                 } else {

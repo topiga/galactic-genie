@@ -1944,9 +1944,18 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const int standing=game.objectGraphicForTesting(worker);
         check(game.objectPosition(worker)==end && standing!=walking,"The gather parent retires the failed movement");
         if (!carrying) {
+            check(game.selectedActorOwnerForTesting()==1,"Release the empty gather on its owner turn");
+            uint32_t expected=16473;
+            game.seedLegacyRandomForTesting(expected);
+            expected=swgb::genieRandomDraw(expected); // ActorAI forwards 505/613 to the owner.
+            expected=swgb::genieRandomDraw(expected); // Normal owner update.
+            expected=swgb::genieRandomDraw(expected); // Auxiliary world pass.
+            const auto checkpoint=swgb::genieRandomDraw(expected);
             game.update(.075f,{});
             check(game.objectPosition(worker)==end && game.objectGraphicForTesting(worker)==standing,
                   "Releasing the gather action keeps the standing graphic");
+            check(game.worldCheckpointForTesting()==checkpoint && game.legacyRandomForTesting()==expected,
+                  "The gather failure reaches the normal owner even without a strategic AI");
         }
         for (int tick=0;tick<25 && game.objectCarriedAmount(worker)==initialCargo;++tick) game.update(.075f,{});
         check(std::abs(game.objectPosition(worker)[0]-7.2f)<.0001f && game.objectCarriedAmount(worker)>initialCargo,
