@@ -1153,6 +1153,7 @@ private:
         uint32_t rememberedAttackId=0;
         float attackLastSeenX=0,attackLastSeenY=0;
         std::optional<std::array<float,2>> attackOrderPoint;
+        std::array<float,3> attackRangeCheckPoint{};
         uint32_t moveGroupId = 0;
         uint8_t attackSlotRetries = 0;
         uint8_t moveSpreadRetries = 0;
@@ -1594,6 +1595,7 @@ private:
     void queueHuntAttackerRelease(Object &prey, uint32_t attackerId);
     void setAttackTarget(Object &source, uint32_t target);
     void setAttackChildTarget(Object &source,uint32_t target);
+    std::array<float,3> attackRangeCheckPosition(const Object &target) const;
     void setGatherChildTarget(Object &worker, uint32_t target);
     void setGatherTarget(Object &worker, uint32_t target);
     void setDropOffTarget(Object &worker, uint32_t target);

@@ -2350,6 +2350,10 @@ void Game::queueHuntAttackerRelease(Object &prey, uint32_t attackerId) {
     wakeObject(prey);
 }
 
+std::array<float,3> Game::attackRangeCheckPosition(const Object &target) const {
+    return {target.x,target.y,elevationAt(target.x,target.y)+target.heightAboveGround};
+}
+
 void Game::setAttackTarget(Object &source, uint32_t target) {
     Object *oldTarget = nullptr;
     if (!target || source.attackTargetId != target) source.airAttackStep=Object::AirAttackStep::Move;
@@ -2373,7 +2377,11 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
         source.predatorSnapshot=Object::PredatorSnapshot::Current;
         source.attackChildRefresh=false;
     }
+    const bool changed=source.attackTargetId!=target;
     setTaskReference(source.attackTargetId,target);
+    if (changed && source.player>0 && players_[size_t(source.player-1)].human && source.unit->cls==52) {
+        if (const auto *next=findObject(target)) source.attackRangeCheckPoint=attackRangeCheckPosition(*next);
+    }
     if (oldTarget) {
         queueHuntAttackerRelease(*oldTarget,source.spawnId);
         queueActorAttackerEvent(*oldTarget,source.spawnId,true);
@@ -14491,6 +14499,10 @@ static bool usesMountedRangedPursuit(const dat::Unit &unit) {
     return unit.cls==47 && unit.flyMode==0 && unit.speed>0.f && unit.projectileUnitId>=0;
 }
 
+static bool usesExplicitFootReloadPursuit(const dat::Unit &unit) {
+    return unit.cls==52 && unit.type==dat::UT_Creatable && unit.projectileUnitId>=0 && unit.speed>0;
+}
+
 static bool usesExplicitPredatorPursuit(const dat::Unit &unit) {
     return unit.cls==5 && unit.speed>0.f && unit.projectileUnitId<0;
 }
@@ -16546,6 +16558,8 @@ void Game::startAttackPursuit(Object &source,const Object &target) {
 bool Game::updateAttackPursuit(Object &source,const Object &target,float range,float edgeGap) {
     using Phase = Object::AttackPursuit::Phase;
     auto &pursuit=source.attackPursuit;
+    const bool explicitFoot=source.player>0 && players_[size_t(source.player-1)].human &&
+        !source.attackAutomatic && usesExplicitFootReloadPursuit(*source.unit);
     switch (pursuit.phase) {
     case Phase::None:
         return false;
@@ -16580,7 +16594,7 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
                         break;
                     }
             resetObjectGraphicAnimation(source,pursuit.movingGraphic);
-            if (usesMountedRangedPursuit(*source.unit) && source.pathIndex<source.path.size()) {
+            if ((usesMountedRangedPursuit(*source.unit) || explicitFoot) && source.pathIndex<source.path.size()) {
                 // Child 1 publishes the moving graphic and heading when it installs the route.
                 const auto waypoint=originalMotionWaypoints(source).second;
                 const auto position=originalObjectPosition(source);
@@ -16597,8 +16611,9 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         } else if (edgeGap<=range || (!source.path.empty() && source.pathIndex==source.path.size())) {
             source.path.clear();
             source.pathIndex=0;
-            if (usesMountedRangedPursuit(*source.unit)) {
-                // The mounted parent consumes arrival after this visit's movement.
+            if (usesMountedRangedPursuit(*source.unit) || explicitFoot) {
+                // The ranged parent consumes arrival after this visit's movement.
+                if (explicitFoot) source.attackRangeCheckPoint=attackRangeCheckPosition(target);
                 pursuit={};
                 return false;
             }
@@ -16852,6 +16867,26 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         return;
     }
+    const bool explicitFootReload=source.player>0 && players_[size_t(source.player-1)].human &&
+        !source.attackAutomatic && usesExplicitFootReloadPursuit(*source.unit);
+    if (explicitFootReload && !source.attackChildReference && source.state!=State::Walk) {
+        const bool finishingSprite=source.state==State::Attack && source.attackCooldown>0.f &&
+            !source.attackShotPending && attackAnimationPlaying(source);
+        const auto position=attackRangeCheckPosition(*target);
+        const bool targetMoved=std::abs(source.attackRangeCheckPoint[0]-position[0])>.5f ||
+            std::abs(source.attackRangeCheckPoint[1]-position[1])>.5f ||
+            std::abs(source.attackRangeCheckPoint[2]-position[2])>.5f;
+        // State 7 finishes the firing sprite. State 6 uses its last in-range target position (40269f).
+        if (firingGap>reach && source.attackCooldown>0.f && !source.attackShotPending) {
+            if (finishingSprite) return;
+            if (!targetMoved) {
+                source.state=State::Idle;
+                return;
+            }
+        } else if (firingGap<=reach && targetMoved && !finishingSprite && !source.attackShotPending) {
+            source.attackRangeCheckPoint=position;
+        }
+    }
     const bool oneShotBuilding=usesOneShotBuildingAttack(source);
     if (oneShotBuilding && source.attackRecovery==Object::AttackRecovery::Firing) {
         if (!source.workAttack.cycleCompleted) attackReleaseReady(source,dt);
@@ -16885,6 +16920,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
          (source.unit->projectileUnitId>=0 && edgeGap<minimumRange(source)));
     if (committedMelee || committedShot || (firingGap <= reach && edgeGap >= minimumRange(source))) {
         const bool completedPursuit=source.attackChildReference!=0;
+        if (completedPursuit && explicitFootReload && firingGap<=reach)
+            source.attackRangeCheckPoint=attackRangeCheckPosition(*target);
         if (completedPursuit && usesStandingAttackSprite(source) &&
             objectGraphic(source,*source.unit)!=source.unit->standingGraphic[0])
             source.attackRecovery=Object::AttackRecovery::StartingNewSprite;
@@ -16997,7 +17034,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
 
     source.attackShotPending = false;
     source.meleeCycleGraphic=-1;
-    if ((!source.attackAutomatic && usesExplicitPredatorPursuit(*source.unit)) ||
+    if ((explicitFootReload && source.attackCooldown>0.f) ||
+        (!source.attackAutomatic && usesExplicitPredatorPursuit(*source.unit)) ||
         (source.attackAutomatic && source.attackMode==AttackMode::Aggressive &&
          usesAutomaticFootTrooperPursuit(*source.unit,*target->unit))) {
         startAttackPursuit(source,*target);
@@ -23957,7 +23995,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         // The pursuit child re-snapshots after the previous walking leg advances.
         const bool mountedPursuit=usesMountedRangedPursuit(*o.unit) &&
             o.attackPursuit.phase==Object::AttackPursuit::Phase::Following;
-        const bool walkingTrooper=(o.attackAutomatic || mountedPursuit) && o.state==State::Walk &&
+        const bool footReloadPursuit=o.player>0 && players_[size_t(o.player-1)].human &&
+            !o.attackAutomatic && usesExplicitFootReloadPursuit(*o.unit) &&
+            o.attackPursuit.phase==Object::AttackPursuit::Phase::Following;
+        const bool walkingTrooper=(o.attackAutomatic || mountedPursuit || footReloadPursuit) && o.state==State::Walk &&
             o.attackPursuit.phase!=Object::AttackPursuit::Phase::None && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathIndex<o.path.size();
         const auto *trooperTarget=walkingTrooper ? findObject(o.attackChildReference) : nullptr;
@@ -23967,7 +24008,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             (trooperTarget->x!=o.attackLastSeenX || trooperTarget->y!=o.attackLastSeenY) &&
             !combatTargetVisible(o,*trooperTarget);
         const bool advancedTrooper=walkingTrooper &&
-            (mountedPursuit || o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
+            (mountedPursuit || footReloadPursuit || o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
         bool advancedAirAttack=false;
         bool finishedAirMove=false;
         const bool finishedTrooperMove=advancedTrooper && updateMovement(o);
