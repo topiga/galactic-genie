@@ -236,6 +236,29 @@ static void scenarioImportChecks(swgb::Assets &assets) {
               "Clearing one speaking panel stops its sound and releases the pending instruction");
         game.setSoundPlayer({});
     }
+    {
+        swgb::Scenario goals=scenario;
+        goals.triggers.clear();goals.triggerOrder.clear();
+        for(int order : {2,1,1,-1,999999,0}) {
+            swgb::ScenarioTrigger t;t.objective=true;t.objectiveOrder=order;
+            t.description=std::to_string(goals.triggers.size());
+            t.completed=goals.triggers.empty();t.enabled=!t.completed && order!=0;
+            goals.triggers.push_back(t);
+        }
+        check(game.initScenario(goals,&error),error.c_str());
+        const std::vector<std::pair<std::string,bool>> expected={{"1",false},{"2",false},{"0",true}};
+        check(game.missionObjectives()==expected,"Active and completed objectives use the original display order and bounds");
+    }
+    {
+        swgb::Scenario opening=scenario;
+        opening.cameraX=3;opening.cameraY=8;
+        opening.mapCameraX=center.x;opening.mapCameraY=center.y;
+        check(game.initScenario(opening,&error),error.c_str());
+        float sx,sy;
+        check(game.objectScreenPosition(2,800,600,sx,sy) &&
+              std::abs(sx-400)<1 && std::abs(sy-300)<1,
+              "Mission opens on the authored map camera when the player-data view is elsewhere");
+    }
     swgb::Scenario advanced=scenario;
     advanced.version="1.21";
     advanced.players[0].startingAge=2;

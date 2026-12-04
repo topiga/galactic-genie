@@ -18,7 +18,7 @@ struct CampaignSlot {
 class CampaignArt {
     swgb::Renderer &renderer_;
     swgb::ResourceSet &resources_;
-    std::vector<swgb::Texture *> pictures_, dialog_, buttons_, storyFrames_;
+    std::vector<swgb::Texture *> pictures_, dialog_, buttons_, storyFrames_, objectiveArt_, objectiveTabs_;
     void clear(std::vector<swgb::Texture *> &frames) {
         for(auto *frame:frames) renderer_.destroyTexture(frame);
         frames.clear();
@@ -47,7 +47,7 @@ public:
     std::array<uint8_t,3> focus{};
     int shadePercent=0;
     CampaignArt(swgb::Renderer &renderer,swgb::ResourceSet &resources):renderer_(renderer),resources_(resources) {}
-    ~CampaignArt() { clear(pictures_);clear(dialog_);clear(buttons_);clear(storyFrames_); }
+    ~CampaignArt() { clear(pictures_);clear(dialog_);clear(buttons_);clear(storyFrames_);clear(objectiveArt_);clear(objectiveTabs_); }
     void load(bool episodeII,int campaign) {
         clear(pictures_);clear(dialog_);clear(buttons_);slots.clear();
         // XCAM8 (the tutorial) shares XCAM4's difficulty controls.
@@ -113,6 +113,21 @@ public:
         }
         if(slots.empty()) throw std::runtime_error("Empty campaign selector");
     }
+    void loadObjectives() {
+        if(!objectiveTabs_.empty()) return;
+        std::vector<uint8_t> bytes;swgb::Palette palette;std::string error;
+        if(!resources_.read(50500,bytes) || !palette.parse(bytes,&error))
+            throw std::runtime_error("Missing objectives palette: "+error);
+        loadFrames(53208,palette,objectiveArt_);
+        loadFrames(53005,palette,objectiveTabs_);
+        if(objectiveArt_.size()!=1 || objectiveTabs_.size()!=6)
+            throw std::runtime_error("Invalid objectives artwork");
+        constexpr int edges[]={219,0,20,20,0,219}; // DLG_OBJX.SIN
+        for(size_t i=0;i<6;++i) objectiveBevel[i]=palette[edges[i]];
+    }
+    std::array<swgb::Rgba,6> objectiveBevel{};
+    swgb::Texture *objectiveFrame() const { return objectiveArt_.at(0); }
+    swgb::Texture *objectiveTab(int index,bool active) const { return objectiveTabs_.at(2*index+int(active)); }
     void loadBriefing(const std::string &dir,const std::string &background,const std::string &track,CampaignStory &story) {
         clear(storyFrames_);
         auto bytes=[&](const std::string &name) {

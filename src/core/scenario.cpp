@@ -113,8 +113,12 @@ void skipPlayerData(ByteReader &reader, Scenario &scenario) {
     skipTimeline(reader);
     scenario.originalFilename = sizedString16(reader);
 
-    if (versionAbove(version, 1.15f)) reader.skip(5 * 4);
-    if (versionAbove(version, 1.21f)) reader.skip(4);
+    if (versionAbove(version, 1.15f)) {
+        scenario.briefingStringIds[0] = reader.i32();
+        scenario.briefingStringIds[1] = reader.i32();
+        reader.skip(3 * 4); // Victory, loss and history strings.
+    }
+    if (versionAbove(version, 1.21f)) scenario.briefingStringIds[2] = reader.i32();
     scenario.instructions = sizedString16(reader);
     if (versionAbove(version, 1.1f)) {
         scenario.hints = sizedString16(reader);
@@ -245,7 +249,9 @@ ScenarioCondition readCondition(ByteReader &reader) {
 
 ScenarioTrigger readTrigger(ByteReader &reader, double version) {
     ScenarioTrigger trigger;
-    trigger.enabled = reader.i32() == 1;
+    const int32_t state = reader.i32();
+    trigger.enabled = state == 1;
+    trigger.completed = state == 2;
     trigger.looping = reader.u8() != 0;
     trigger.objectiveStringId = reader.i32();
     trigger.objective = reader.u8() != 0;

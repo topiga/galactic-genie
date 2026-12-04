@@ -219,6 +219,8 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         }
     } else if(clicked && x>=743 && x<793 && y>=37 && y<56) {
         classicHudMenuRequested_=true;
+    } else if(clicked && x>=743 && x<793 && y>=62 && y<81) {
+        classicHudObjectivesRequested_=true;
     } else if(clicked && subject && subject->player==localPlayer_) {
         const auto selected=selectedObjectsInOrder(false);
         if(selected.size()>1 && x>=185 && x<425 && y>=82 && y<162) {
@@ -338,7 +340,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         corners[size_t(i)]=layout.project(std::clamp(tx,0.f,float(mapSize_)),std::clamp(ty,0.f,float(mapSize_)),mapSize_);
     }
     for(int i=0;i<4;++i) r.drawLine(corners[i][0]*unit,corners[i][1]*unit,corners[(i+1)%4][0]*unit,corners[(i+1)%4][1]*unit,unit,255,255,255,255);
-    rect(743,37,50,19,4,20,30); text(assets_.localizedString(10020),751,41);
+    croppedIcon(50754,0,743,37,743,37,50,19);
+    if(!triggers_.empty()) croppedIcon(50754,8,743,62,743,62,50,19);
     const auto buttons=classicHudButtons();
     for(size_t i=0;i<buttons.size();++i) if(buttons[i].kind!=HudButton::Empty) {
         const float x=6+float(i%4)*41,y=3+float(i/4)*41;

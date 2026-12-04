@@ -416,7 +416,7 @@ int run(const std::string &root, bool smoke) {
         if(!started) {
             std::fprintf(stderr,"Could not start game: %s\n",error.c_str());
             menu.startFailed(error);
-        }
+        } else if(menu.campaignSelected()) menu.prepareMissionObjectives(mission,game.missionObjectives());
         return started;
     };
     if (smoke) {
@@ -457,6 +457,17 @@ int run(const std::string &root, bool smoke) {
             menu.render(false);require(renderer.savePng(episodeII?"confederacy-briefing-smoke.png":"oom9-briefing-smoke.png"));
             require(key(SDLK_ESCAPE)==desktop::Action::Start);audio.stopNarration();
             require(startMatch() && menu.campaignSelected() && game.matchResult()<0);
+            require(menu.screen()==desktop::Screen::Objectives && menu.overlay());
+            game.render(renderer,960,544);renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(episodeII?"confederacy-objectives-smoke.png":"oom9-objectives-smoke.png"));
+            key(SDLK_RETURN);require(menu.playing());
+            swgb::InputState objectiveClick{};
+            objectiveClick.screenW=800;objectiveClick.screenH=600;
+            objectiveClick.selectPressed=true;objectiveClick.pointerX=768;objectiveClick.pointerY=502;
+            game.updatePaused(.075f,objectiveClick);
+            require(game.takeHudObjectivesRequest() && !game.takeHudObjectivesRequest());
+            menu.showMissionObjectives(game.missionObjectives());
+            key(SDLK_ESCAPE);require(menu.playing());
             game.update(.075f,{});game.render(renderer,960,544);
             require(renderer.savePng(episodeII?"confederacy-mission-smoke.png":"oom9-mission-smoke.png"));
             if(episodeII) require(game.technologyResearched(1,2));
@@ -468,6 +479,7 @@ int run(const std::string &root, bool smoke) {
                 key(SDLK_RETURN);key(SDLK_RETURN);
                 require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::Start && startMatch());
             }
+            if(menu.screen()==desktop::Screen::Objectives) key(SDLK_RETURN);
             menu.pause();key(SDLK_DOWN);key(SDLK_RETURN);
             require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
             game.resignMatch();require(game.matchResult()==0);
@@ -763,6 +775,9 @@ int run(const std::string &root, bool smoke) {
                                   smoke ? 1.f/30 : dt,input);
         }
         if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) saveSettings();
+        if(game.takeHudObjectivesRequest() && menu.playing() && menu.campaignSelected()) {
+            menu.showMissionObjectives(game.missionObjectives());held=false;
+        }
         if (game.takeHudMenuRequest()) { menu.pause(); held=false; }
         if(!menu.playing())game.suspendLocalSimulation();
         if (input.selectPressed || input.commandPressed || input.cycleAttackMode || input.boxSelectCommit)

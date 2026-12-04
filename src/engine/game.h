@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Genie-style simulation using the original SWGB data and presentation.
 #pragma once
+#include <utility>
 #include "../core/genie_tactical_movement.h"
 #include "ai_military_scheduler.h"
 #include "ai_build_placement.h"
@@ -168,6 +169,7 @@ public:
     void setKeyboardMouseControls(bool enabled) { keyboardMouseControls_ = enabled; }
     void setClassicHud(bool enabled) { classicHud_=enabled; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
+    bool takeHudObjectivesRequest() { return std::exchange(classicHudObjectivesRequested_,false); }
     bool takeHudMenuRequest() { const bool requested=classicHudMenuRequested_; classicHudMenuRequested_=false; return requested; }
     bool skirmishActive() const { return skirmish_; }
     int matchResult() const { return victoryState_; }
@@ -353,6 +355,7 @@ public:
     bool debug() const { return debug_; }
     bool triggerEnabled(size_t id) const;
     bool triggerFired(size_t id) const;
+    std::vector<std::pair<std::string,bool>> missionObjectives() const;
     bool gateLocked(uint32_t spawnId) const;
     size_t gateCount() const;
     void setLocalPlayerForTesting(int player) { localPlayer_ = player; }
@@ -1585,7 +1588,7 @@ private:
     };
 
     struct TriggerRuntime {
-        bool enabled = false;
+        enum State { Inactive, Active, Completed } state = Inactive;
         bool fired = false;
         int64_t elapsed = 0;
     };
@@ -2579,7 +2582,7 @@ private:
     } holocronWarnings_;
     int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
-    bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false;
+    bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false, classicHudObjectivesRequested_=false;
     uint32_t classicGarrisonPressed_=0;
     uint32_t classicHudSubject_=0;
     ActionMenuTab classicHudTab_=ActionMenuTab::Units;

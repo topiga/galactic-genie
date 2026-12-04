@@ -87,7 +87,7 @@ int main(int argc,char**argv){if(argc<3)return 2;try{
  timed.insert(timed.begin()+countAt+4,header.begin(),header.end());
  check(s.load(pack(editor,timed),&error) && s.triggers.size()==1,"Read a serialized v1.6 trigger record");
  const auto &trigger=s.triggers.front();
- check(!trigger.enabled && trigger.objective && trigger.objectiveStringId==70001 &&
+ check(!trigger.enabled && trigger.completed && trigger.objective && trigger.objectiveStringId==70001 &&
        trigger.objectiveOrder==3 && trigger.initialElapsed==-1,"Retain status, objective and signed elapsed as distinct fields");
  auto withFiles=body;
  check(word(withFiles,withFiles.size()-8)==0 && word(withFiles,withFiles.size()-4)==0,"Editor fixture has no included files");

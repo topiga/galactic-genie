@@ -517,7 +517,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;initiallyExplored_=true;
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
-    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=false;
+    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=false;
     actionMenuOpen_ = false;
     actionMenuObjectId_ = 0;
     actionMenuTab_ = ActionMenuTab::Units;
@@ -1327,7 +1327,9 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     triggerClock_ = 0.f;
     triggerRuntime_.assign(triggers_.size(),{});
     for (size_t i = 0; i < triggers_.size(); i++) {
-        triggerRuntime_[i].enabled = triggers_[i].enabled;
+        triggerRuntime_[i].state = triggers_[i].enabled ? TriggerRuntime::Active :
+            triggers_[i].completed ? TriggerRuntime::Completed : TriggerRuntime::Inactive;
+        triggerRuntime_[i].fired = triggers_[i].completed;
         triggerRuntime_[i].elapsed = triggers_[i].initialElapsed;
     }
     scenarioInstructions_.reset();
@@ -1461,7 +1463,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     initiallyExplored_=scenario.version.empty();
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
-    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=false;
+    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=false;
     actionMenuOpen_ = false;
     actionMenuObjectId_ = 0;
     actionMenuTab_ = ActionMenuTab::Units;
@@ -1649,7 +1651,10 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         hero = &object;
         heroCount++;
     }
-    if (heroCount == 1) {
+    if (!rmsCompletionOrder && scenario.mapCameraX>=0 && scenario.mapCameraX<mapSize_ &&
+        scenario.mapCameraY>=0 && scenario.mapCameraY<mapSize_) {
+        lookAt(scenario.mapCameraY,mapSize_-scenario.mapCameraX);
+    } else if (heroCount == 1) {
         lookAt(hero->x, hero->y);
         log("camera focused on human player hero " + hero->unit->name);
     } else if (scenario.cameraX >= 0 && scenario.cameraY >= 0) {
@@ -5314,7 +5319,27 @@ void Game::log(const std::string &message) const {
 }
 
 bool Game::triggerEnabled(size_t id) const {
-    return id < triggerRuntime_.size() && triggerRuntime_[id].enabled;
+    return id < triggerRuntime_.size() && triggerRuntime_[id].state == TriggerRuntime::Active;
+}
+
+std::vector<std::pair<std::string,bool>> Game::missionObjectives() const {
+    // 5f60e0 starts at display rank zero. 5f60f0 breaks ties in stored trigger order.
+    std::vector<size_t> visible;
+    for (size_t i=0; i<triggers_.size(); ++i) {
+        const auto &t=triggers_[i];
+        if (t.objective && t.objectiveOrder>=0 && t.objectiveOrder<999999 &&
+            triggerRuntime_[i].state!=TriggerRuntime::Inactive) visible.push_back(i);
+    }
+    std::stable_sort(visible.begin(),visible.end(),[&](size_t a,size_t b) {
+        return triggers_[a].objectiveOrder<triggers_[b].objectiveOrder;
+    });
+    std::vector<std::pair<std::string,bool>> rows;
+    for (size_t i:visible) {
+        const auto &t=triggers_[i];
+        const auto &localized=assets_.localizedString(t.objectiveStringId);
+        rows.emplace_back(localized.empty()?t.description:localized,triggerRuntime_[i].state==TriggerRuntime::Completed);
+    }
+    return rows;
 }
 
 bool Game::triggerFired(size_t id) const {
@@ -19806,11 +19831,11 @@ void Game::setTriggerEnabled(int id, bool enabled) {
         return;
     }
     TriggerRuntime &runtime = triggerRuntime_[(size_t)id];
-    if (enabled && !runtime.enabled) {
-        runtime.enabled = true;
+    if (enabled && runtime.state!=TriggerRuntime::Active) {
+        runtime.state = TriggerRuntime::Active;
         runtime.fired = false;
     } else if (!enabled) {
-        runtime.enabled = false;
+        runtime.state = TriggerRuntime::Inactive;
     }
 }
 
@@ -19980,7 +20005,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, TriggerRuntime &runt
         const int other=triggerField(condition.fields,3);
         if (!actor || (other!=-1 && !findObject(uint32_t(other)))) {
             // 5f2710 returns invalid for a missing object. 5f4a2d disables this trigger.
-            runtime.enabled=false;
+            runtime.state=TriggerRuntime::Inactive;
             return false;
         }
         // 5f2435 asks the current action for its target. After a successful
@@ -20426,7 +20451,7 @@ void Game::updateTriggers(float dt) {
     // 5f49e0 visits each stored record once. The parallel order arrays are for the editor.
     for (size_t i = 0; i < triggers_.size(); ++i) {
         auto &runtime = triggerRuntime_[i];
-        if (!runtime.enabled) continue;
+        if (runtime.state!=TriggerRuntime::Active) continue;
         runtime.elapsed += int64_t(seconds);
         const auto &trigger = triggers_[i];
         if (!std::all_of(trigger.conditions.begin(),trigger.conditions.end(),[&](const auto &condition) {
@@ -20436,7 +20461,7 @@ void Game::updateTriggers(float dt) {
         for (const auto &effect : trigger.effects) executeEffect(effect);
         runtime.fired = true;
         runtime.elapsed = 0;
-        if (!trigger.looping) runtime.enabled = false;
+        if (!trigger.looping) runtime.state=TriggerRuntime::Completed;
     }
 }
 

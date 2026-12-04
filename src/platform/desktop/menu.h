@@ -11,9 +11,10 @@
 #include "preferences.h"
 #include "campaign_menu.h"
 #include "../../core/language_strings.h"
+#include "../../core/scenario.h"
 
 namespace desktop {
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Pause, Resign, Restart };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Pause, Resign, Restart };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -31,6 +32,11 @@ class Menu {
     std::array<int,8> completed_{};
     Screen errorReturn_=Screen::Setup;
 
+    std::array<std::string,3> missionText_;
+    std::vector<std::pair<std::string,bool>> activeObjectives_;
+    int objectiveTab_=0, objectiveScroll_=0;
+    bool initialObjectives_=true, objectiveBold_=true;
+    int objectivePixels_=13;
     CampaignStory story_;
     bool beginStory(bool ending) {
         const std::string prefix=episodeII_?"1":"x";
@@ -106,38 +112,107 @@ class Menu {
         }
         return result;
     }
+    int lineWidth(const std::string &line,int pixels,bool bold) {
+#ifdef __APPLE__
+        return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
+#else
+        int width=0;
+        for(unsigned char c:line) if(c>=32 && c<=126) width+=swgb::font::faces[2].glyphs[c-32].advance;
+        return width;
+#endif
+    }
+    template<typename Emit>
+    void wrapText(const std::string &value,int width,int pixels,bool bold,Emit emit) {
+        std::istringstream paragraphs(value);std::string paragraph;
+        while(std::getline(paragraphs,paragraph)) {
+            if(screen_==Screen::Objectives) {
+                if(!paragraph.empty() && paragraph.back()=='\r') paragraph.pop_back();
+                size_t start=0,end=0;
+                while(end<paragraph.size()) {
+                    const auto word=paragraph.find_first_not_of(" \t",end);
+                    if(word==std::string::npos) break;
+                    auto next=paragraph.find_first_of(" \t",word);
+                    if(next==std::string::npos) next=paragraph.size();
+                    if(end>start && lineWidth(paragraph.substr(start,next-start),pixels,bold)>width) {
+                        emit(paragraph.substr(start,end-start));start=word;
+                    }
+                    end=next;
+                }
+                emit(paragraph.substr(start,end-start));continue;
+            }
+            std::istringstream words(paragraph);std::string word,line;
+            while(words>>word) {
+                const auto next=line.empty()?word:line+" "+word;
+                if(!line.empty() && lineWidth(next,pixels,bold)>width) {emit(line);line=word;} else line=next;
+            }
+            emit(line);
+        }
+    }
     void campaignText(const std::string &value,SDL_Rect box,int pixels,bool bold,bool center=false,
                       std::array<uint8_t,3> color={255,255,255}) {
-        if(value.empty()) return;
-        auto measure=[&](const std::string &line) {
-#ifdef __APPLE__
-            return nativeText_.width(line,pixels,bold);
-#else
-            int width=0;
-            for(unsigned char c:line) if(c>=32 && c<=126) width+=swgb::font::faces[2].glyphs[c-32].advance;
-            return width;
-#endif
-        };
         int y=box.y;
-        auto emit=[&](const std::string &line) {
+        wrapText(value,box.w,pixels,bold,[&](const std::string &line) {
             if(y+pixels>box.y+box.h) return;
-            const int x=box.x+(center?(box.w-measure(line))/2:0);
+            const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold))/2:0);
 #ifdef __APPLE__
-            const bool indexed=screen_==Screen::Story;
-            nativeText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
+            const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
+            (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
             text(line,float(x),float(y));
 #endif
             y+=pixels+(screen_==Screen::Story?3:5);
-        };
-        std::istringstream paragraphs(value);std::string paragraph;
-        while(std::getline(paragraphs,paragraph)) {
-            std::istringstream words(paragraph);std::string word,line;
-            while(words>>word) {
-                const auto next=line.empty()?word:line+" "+word;
-                if(!line.empty() && measure(next)>box.w) {emit(line);line=word;} else line=next;
+        });
+    }
+    std::vector<Button> objectiveButtons() const {
+        const int x=(width()-607)/2,y=(height()-523)/2;
+        std::vector<Button> controls={{{x+421,y+450,145,30},original(4001),Resume}};
+        constexpr int labels[]={10910,10912,10913};
+        if(!missionText_[1].empty() || !missionText_[2].empty()) {
+            for(int i=0;i<3;++i) if(i==0 || !missionText_[i].empty())
+                controls.push_back({{x+59+i*118,y+430,118,64},original(labels[i]),ObjectiveTab+i});
+        }
+        return controls;
+    }
+    void renderObjectives() {
+        const int x=(width()-607)/2,y=(height()-523)/2;
+        image(campaignArt_.objectiveFrame(),x+4,y+5);
+        constexpr int labels[]={10910,10912,10913};
+        campaignText(original(labels[objectiveTab_]),{x+40,y+21,516,37},27,true,true);
+        std::vector<std::pair<std::string,bool>> lines;
+        const int font=objectivePixels_,step=font+6,visible=359/step;
+        lines.emplace_back("",false);
+        if(objectiveTab_==0 && !initialObjectives_ && !activeObjectives_.empty()) {
+            for(const auto &row:activeObjectives_) {
+                wrapText(row.first,495,font,objectiveBold_,[&](const auto &line){lines.emplace_back(line,row.second);});
+                lines.emplace_back("",false);
             }
-            emit(line);
+        } else {
+            wrapText(missionText_[objectiveTab_],495,font,objectiveBold_,[&](const auto &line){lines.emplace_back(line,false);});
+        }
+        objectiveScroll_=std::clamp(objectiveScroll_,0,std::max(0,int(lines.size())-visible));
+        for(int i=0;i<visible && i+objectiveScroll_<int(lines.size());++i) {
+            const auto &[line,done]=lines[i+objectiveScroll_];
+            if(line.empty()) continue;
+            const int top=y+67+step*i;
+            campaignText(line,{x+46,top,503,step},font,objectiveBold_);
+            if(done) renderer_.fillRect(x+46,top+font/2+1,lineWidth(line,font,objectiveBold_),1,255,255,255,255);
+        }
+        const auto controls=objectiveButtons();
+        for(size_t i=0;i<controls.size();++i) {
+            const auto &b=controls[i];const auto &r=b.rect;
+            if(b.command==Resume) {
+                for(int line=1;line<r.h-1;++line) {
+                    const bool rule=line%5==1;
+                    renderer_.fillRect(r.x+1,r.y+line,r.w-2,1,0,rule?0:37,rule?0:41,255);
+                }
+                bevel(r,campaignArt_.objectiveBevel,pressed_==int(i) && hovered_==pressed_);
+                campaignText(b.label,{r.x,r.y+3,r.w,25},19,false,true,
+                    focus_==int(i)?std::array<uint8_t,3>{110,166,235}:std::array<uint8_t,3>{255,255,255});
+            } else {
+                const int tab=b.command-ObjectiveTab;
+                image(campaignArt_.objectiveTab(tab,tab==objectiveTab_),r.x+7,r.y+14);
+                campaignText(b.label,{r.x+1,r.y+24,r.w,20},12,true,true);
+            }
         }
     }
     void bevel(SDL_Rect r,const std::array<swgb::Rgba,6> &colors,bool pushed) {
@@ -218,6 +293,7 @@ class Menu {
     }
 #ifdef __APPLE__
     NativeText nativeText_;
+    NativeText objectiveText_{renderer_,true};
 #endif
     swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *optionsArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
@@ -227,7 +303,7 @@ class Menu {
     std::string startError_;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
-                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
+                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
     swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
@@ -282,6 +358,8 @@ public:
             // shortcut: font-role assignments and 96-DPI sizing need runtime GDI confirmation.
             pixels=int(std::lround(points*96.0/72.0)); bold=original(id+2)=="B";
         };
+        objectiveText_.family(original(170));
+        fontRole(170,objectivePixels_,objectiveBold_);
         fontRole(119,captionPixels_,captionBold_);
         fontRole(146,buttonPixels_,buttonBold_);
         fontRole(110,dialogPixels_,dialogBold_);
@@ -380,13 +458,26 @@ public:
         std::vector<uint8_t> bytes;
         return archive_ && mission_>0 && archive_->read(size_t(mission_-1),bytes,&error) && scene.load(bytes,&error);
     }
+    void showMissionObjectives(std::vector<std::pair<std::string,bool>> rows,bool initial=false) {
+        activeObjectives_=std::move(rows);initialObjectives_=initial;
+        objectiveTab_=objectiveScroll_=0;set(Screen::Objectives);
+    }
+    void prepareMissionObjectives(const swgb::Scenario &scene,std::vector<std::pair<std::string,bool>> rows) {
+        campaignArt_.loadObjectives();
+        missionText_={scene.instructions,scene.hints,scene.scouts};
+        for(size_t i=0;i<missionText_.size();++i) {
+            const auto &value=strings_.get(scene.briefingStringIds[i]);
+            if(!value.empty()) missionText_[i]=value;
+        }
+        showMissionObjectives(std::move(rows),true);
+    }
     int difficulty() const {return difficulty_;}
     void startFailed(const std::string &error) {startError_=error;errorReturn_=campaignSelected()?Screen::Missions:Screen::Setup;set(Screen::SetupError);}
     bool initiallyExplored() const { return initiallyExplored_; }
     int musicVolume() const { return music_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
-        return screen_ == Screen::Pause || screen_ == Screen::Resign || screen_ == Screen::Restart ||
+        return screen_ == Screen::Objectives || screen_ == Screen::Pause || screen_ == Screen::Resign || screen_ == Screen::Restart ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? 960 : 800; }
@@ -457,6 +548,7 @@ public:
                     {{x,280,65,38},"-",EffectsDown},{{x+235,280,65,38},"+",EffectsUp},
                     {{x,345,300,38},muted?"Unmute (F8)":"Mute (F8)",Mute},{{x,405,145,38},original(4001),ApplyOptions},{{x+155,405,145,38},original(9275),Back}};
         }
+        case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
         case Screen::Pause: return {{{367,116,226,28},original(9273),Resign},
             {{367,156,226,28},original(9272),Help,false},{{367,190,226,28},original(9276),Help,false},
@@ -498,6 +590,10 @@ public:
         if(command>DifficultyChoice && command<=DifficultyChoice+3) {
             difficulty_=command-DifficultyChoice;
             if(screen_==Screen::Missions) {difficultyList_=false;focus_=0;}
+            return Action::None;
+        }
+        if(command>=ObjectiveTab && command<ObjectiveTab+3) {
+            objectiveTab_=command-ObjectiveTab;objectiveScroll_=0;initialObjectives_=false;
             return Action::None;
         }
         const bool cancelOptions=screen_==Screen::Options &&
@@ -557,6 +653,14 @@ public:
                 return finishStory();
             return Action::None;
         }
+        if(screen_==Screen::Objectives) {
+            if(event.type==SDL_MOUSEWHEEL) {
+                objectiveScroll_-=3*std::clamp(event.wheel.y,-1,1);return Action::None;
+            }
+            if(event.type==SDL_KEYDOWN && (event.key.keysym.sym==SDLK_PAGEUP || event.key.keysym.sym==SDLK_PAGEDOWN)) {
+                objectiveScroll_+=event.key.keysym.sym==SDLK_PAGEUP?-17:17;return Action::None;
+            }
+        }
         const auto controls = buttons(muted);
         if (controls.empty()) return Action::None;
         if (event.type == SDL_MOUSEMOTION) {
@@ -592,7 +696,7 @@ public:
             auto key=event.key.keysym.sym;
             if(key==SDLK_ESCAPE) {
                 if(setupOpen_) {closeSetupChoices();return Action::None;}
-                if(screen_==Screen::Pause) play();
+                if(screen_==Screen::Pause || screen_==Screen::Objectives) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
@@ -616,6 +720,7 @@ public:
         if(screen_==Screen::Campaigns || screen_==Screen::Missions || screen_==Screen::Difficulty) {
             renderCampaign();renderer_.endFrame();return;
         }
+        if(screen_==Screen::Objectives) {renderObjectives();renderer_.endFrame();return;}
         if(overlay()) {
             if(screen_==Screen::Options) image(optionsArt_,144,35);
             else if(screen_==Screen::Pause) image(pauseArt_,333,108);

@@ -70,6 +70,7 @@ struct ScenarioCondition {
 struct ScenarioTrigger {
     bool enabled = false;
     bool looping = false;
+    bool completed = false;
     bool objective = false;
     int32_t objectiveOrder = -1;
     int32_t objectiveStringId = -1;
@@ -93,6 +94,7 @@ struct Scenario {
     uint32_t nextUnitId = 0;
     float playerDataVersion = 0;
     std::string originalFilename;
+    std::array<int32_t,3> briefingStringIds{-1,-1,-1}; // Objectives, hints, scouting report.
     std::string hints;
     std::string scouts;
     float cameraX = -1;
