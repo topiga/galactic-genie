@@ -1095,7 +1095,7 @@ void Game::updateSkirmish(float dt) {
     const dat::Unit *recruit = nullptr;
     for (const Object &building : objects_) {
         if (!building.active || building.player != player || building.underConstruction) continue;
-        for (const auto *unit : productionOptions(building)) {
+        for (const auto *unit : productionOptions(building, true)) {
             if (!unit || unit->cls == 58 || unit->speed <= 0 || unit->attacks.empty()) continue;
             recruit = unit; break;
         }
@@ -7267,9 +7267,11 @@ void Game::applyFormation(FormationType formation) {
 }
 
 std::vector<const dat::Unit *> Game::productionOptions(
-    const Object &building) const {
+    const Object &building, bool includeDuringResearch) const {
     std::vector<const dat::Unit *> options;
-    if (building.gate) return options;
+    if (building.gate || (!includeDuringResearch && !building.productionQueue.empty() &&
+                          building.productionQueue.front().technologyId >= 0))
+        return options;
     const int civilization =
         civilizationForPlayer(building.player);
     const auto &civs = assets_.dat().civs;
@@ -7977,16 +7979,10 @@ void Game::applyUnitUpgrades(int player,const std::vector<int> &previousEffects)
 
 const std::vector<int> &Game::researchOptions(
     const Object &building) const {
-    uint64_t queueSignature =
-        building.productionQueue.size();
-    for (const ProductionItem &item :
-         building.productionQueue) {
-        queueSignature ^=
-            (uint64_t)(uint32_t)
-                (item.technologyId + 2) +
-            0x9e3779b97f4a7c15ULL +
-            (queueSignature << 6) +
-            (queueSignature >> 2);
+    // A selected producer offers research once its production queue empties.
+    if (!building.productionQueue.empty()) {
+        static const std::vector<int> unavailable;
+        return unavailable;
     }
     ResearchMenuCacheEntry &cache =
         researchMenuCache_[building.spawnId];
@@ -7994,13 +7990,10 @@ const std::vector<int> &Game::researchOptions(
         building.unit ? building.unit->id : -1;
     if (cache.techGeneration ==
             techGeneration_ &&
-        cache.queueSignature ==
-            queueSignature &&
         cache.unitId == unitId)
         return cache.options;
 
     cache.techGeneration = techGeneration_;
-    cache.queueSignature = queueSignature;
     cache.unitId = unitId;
     cache.options.clear();
     cache.hasTab = false;
@@ -8026,15 +8019,7 @@ const std::vector<int> &Game::researchOptions(
             assets_.localizedString(
                 technology.languageDllName).empty())
             continue;
-        bool queued = false;
-        for (const ProductionItem &item :
-             building.productionQueue)
-            if (item.technologyId == (int)id) {
-                queued = true;
-                break;
-            }
-        if (!queued)
-            cache.options.push_back((int)id);
+        cache.options.push_back((int)id);
     }
     std::stable_sort(
         cache.options.begin(),
@@ -8060,12 +8045,6 @@ const std::vector<int> &Game::researchOptions(
         cache.hasTab = true;
         return cache.options;
     }
-    for (const ProductionItem &item :
-         building.productionQueue)
-        if (item.technologyId >= 0) {
-            cache.hasTab = true;
-            return cache.options;
-        }
     for (const dat::Tech &technology :
          assets_.dat().techs)
         if (technology.researchTime > 0 &&
@@ -8086,10 +8065,10 @@ const std::vector<int> &Game::researchOptions(
     return cache.options;
 }
 
-// The research page stays available for a building that has researches at
-// all, even when every one is researched or queued (the original always
-// shows the page; it may just be empty).
+// The alternate panel keeps the research page accessible to cancel an active order.
 bool Game::hasResearchTab(const Object &building) const {
+    if (!building.productionQueue.empty())
+        return building.productionQueue.front().technologyId >= 0;
     researchOptions(building);
     const auto found =
         researchMenuCache_.find(
@@ -8104,7 +8083,7 @@ bool Game::canSetGatherPoint(const Object &building) const {
     return building.active && building.player == localPlayer_ &&
            building.unit->type == dat::UT_Building && !building.underConstruction &&
            !building.gate &&
-           (!productionOptions(building).empty() ||
+           (!productionOptions(building, true).empty() ||
             (building.unit->garrisonCapacity > 0 && building.unit->garrisonType != 0));
 }
 

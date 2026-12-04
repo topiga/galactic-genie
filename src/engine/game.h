@@ -2031,7 +2031,7 @@ private:
     void enqueueGarrisonEjection(Object &building, Object &unit, bool feedback);
     bool openSelectedActionMenu();
     std::vector<const dat::Unit *> productionOptions(
-        const Object &building) const;
+        const Object &building, bool includeDuringResearch = false) const;
     bool buildingMatchesLocation(
         const Object &building, int locationId) const;
     const std::vector<int> &researchOptions(
@@ -2753,7 +2753,6 @@ private:
     mutable std::array<bool,17> unitPrototypesReady_{};
     struct ResearchMenuCacheEntry {
         uint64_t techGeneration = 0;
-        uint64_t queueSignature = 0;
         int unitId = -1;
         std::vector<int> options;
         bool hasTab = false;

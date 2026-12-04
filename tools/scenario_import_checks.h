@@ -215,7 +215,7 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         player.active=player.human=true;player.civilization=1;player.populationLimit=25;
         player.resources[0]=700;
         research.nextUnitId=40;
-        const std::array<int,4> prototypes{109,68,319,87};
+        const std::array<int,5> prototypes{109,68,319,87,109};
         for (size_t i=0;i<prototypes.size();++i) {
             swgb::ScenarioUnit building;
             building.spawnId=10+i;building.unitId=prototypes[i];building.player=1;building.state=2;
@@ -229,27 +229,71 @@ static void scenarioImportChecks(swgb::Assets &assets) {
             trigger.enabled=true;trigger.conditions={condition};
             research.triggers.push_back(trigger);
         }
-        check(game.initScenario(research,&error),error.c_str());
-        game.setClassicHud(true);
-        check(game.selectObjectForTesting(10),"Select a Command Center to compare research states");
+        swgb::Game researchGame(assets);
+        check(researchGame.initScenario(research,&error),error.c_str());
+        researchGame.setClassicHud(true);
+        check(researchGame.selectObjectForTesting(10),"Select a Command Center to compare research states");
         const auto press=[&](int slot) {
             swgb::InputState click;
             click.screenW=800;click.screenH=600;
             click.pointerX=click.boxStartX=26+41*(slot%4);
             click.pointerY=click.boxStartY=453+41*(slot/4);
-            click.pointerPressed=click.pointerHeld=true;game.update(0,click);
-            click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;game.update(0,click);
+            click.pointerPressed=click.pointerHeld=true;researchGame.update(0,click);
+            click.pointerPressed=click.pointerHeld=false;click.selectPressed=true;researchGame.update(0,click);
         };
-        press(assets.dat().civs[1].units[83].buttonId-1);
-        press(assets.dat().techs[1].buttonId-1);
-        check(game.productionQueueSizeForTesting(10)==2,"Queue the actual Tech Level 2 order behind a worker");
-        game.update(1.05f,{});
-        check(!game.triggerFired(0) && !game.triggerFired(1),"Queued research is neither active nor completed");
-        check(game.cancelProductionForTesting(10),"Allow the Tech Level 2 order to move to the front");
-        game.update(1.05f,{});
-        check(game.triggerFired(0) && !game.triggerFired(1),"Researching Technology sees the active paid order");
-        for (int tick=0;tick<1500 && !game.triggerFired(1);++tick)game.update(.075f,{});
-        check(game.triggerFired(1) && game.technologyResearched(1,1),"Research Technology sees genuine completion");
+        const int workerSlot=assets.dat().civs[1].units[83].buttonId-1;
+        const int ageSlot=assets.dat().techs[1].buttonId-1;
+        const int workerIcon=assets.dat().civs[1].units[83].iconId;
+        const int ageIcon=assets.dat().techs[1].iconId;
+        check(researchGame.classicHudIconForTesting(ageSlot)==ageIcon,
+              "An idle Command Center offers Tech Level 2");
+        press(workerSlot);
+        researchGame.update(1.05f,{});
+        check(researchGame.classicHudIconForTesting(ageSlot)!=ageIcon &&
+              researchGame.classicHudIconForTesting(workerSlot)==workerIcon,
+              "A busy Command Center keeps training buttons and hides research");
+        check(researchGame.selectObjectForTesting(14) &&
+              researchGame.classicHudIconForTesting(ageSlot)==ageIcon &&
+              researchGame.selectObjectForTesting(10),
+              "Training at one Command Center leaves the other free to research");
+        const float trainingFood=researchGame.resource(1,0);
+        press(ageSlot);
+        check(researchGame.productionQueueSizeForTesting(10)==1 && researchGame.resource(1,0)==trainingFood,
+              "Clicking the hidden Tech Level 2 slot leaves the worker order and bank alone");
+        check(!researchGame.triggerFired(0) && !researchGame.triggerFired(1),
+              "Training never activates a research condition");
+        check(researchGame.cancelProductionForTesting(10) &&
+              researchGame.classicHudIconForTesting(ageSlot)==ageIcon,
+              "Research returns when the Command Center's queue empties");
+        const float idleFood=researchGame.resource(1,0);
+        press(ageSlot);
+        researchGame.update(1.05f,{});
+        check(researchGame.productionQueueSizeForTesting(10)==1 && researchGame.resource(1,0)==idleFood-500.f &&
+              researchGame.triggerFired(0) && !researchGame.triggerFired(1),
+              "The idle producer can start paid research and satisfy Researching Technology");
+        check(researchGame.classicHudIconForTesting(workerSlot)!=workerIcon,
+              "Active research hides the worker button");
+        press(workerSlot);
+        check(researchGame.productionQueueSizeForTesting(10)==1,
+              "Clicking the hidden worker slot leaves active research alone");
+        researchGame.setClassicHud(false);
+        swgb::InputState open;
+        open.cycleAttackMode=true;
+        researchGame.update(0,open);
+        check(researchGame.actionMenuOpenForTesting(),"The alternate panel can still manage the active research order");
+        researchGame.setClassicHud(true);
+        for (int tick=0;tick<1500 && !researchGame.triggerFired(1);++tick)researchGame.update(.075f,{});
+        check(researchGame.triggerFired(1) && researchGame.technologyResearched(1,1) &&
+              researchGame.classicHudIconForTesting(workerSlot)==workerIcon,
+              "Genuine completion satisfies Research Technology and restores training");
+
+        check(researchGame.initScenario(research,&error),error.c_str());
+        check(researchGame.selectObjectForTesting(10),"Select the Command Center for the internal queue control");
+        press(workerSlot);
+        check(researchGame.queueTechnologyForTesting(10,1),"Install an internal research action behind the worker");
+        researchGame.update(1.05f,{});
+        check(!researchGame.triggerFired(0) && !researchGame.triggerFired(1),
+              "Internally queued research is neither active nor complete while waiting");
     }
     {
         swgb::Scenario combat;
