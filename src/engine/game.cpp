@@ -22319,12 +22319,28 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             std::vector<Object::SteeringWaypoint> steering;
             auto leg=localContactPath(o,{o.x,o.y},goal,nullptr,0.f,{},nullptr,&steering,false,
                                       LocalApproachStart::IndependentPoint);
+            if (leg.noCloserNode || (phase==Phase::RetryLocalPath && leg.path.empty())) {
+                o.path.clear();
+                o.pathIndex=0;
+                if (--move.localRetriesLeft>0) {
+                    // 4a4808 counts down the quarter-second wait while the walking sprite stays selected.
+                    move.localRetryDelay=.25f;
+                    phase=Phase::RetryLocalPath;
+                } else {
+                    move.complete();
+                    o.state=State::Idle;
+                    o.moveGoalActive=false;
+                    o.moveSpeedLimit=0.f;
+                }
+                return false;
+            }
             // An occupied destination ends at its reachable edge. A clipped approach resumes there.
             const float tileX=std::floor(goal[0])+.5f;
             const float tileY=mapSize_-std::floor(mapSize_-goal[1])-.5f;
             move.continueLocalPath=leg.partial && !leg.path.empty() && terrainPassable(o,tileX,tileY) &&
                                    !staticObjectAtPoint(o,goal[0],goal[1]);
-            if (leg.path.empty()) return;
+            if (leg.path.empty()) return true;
+            move.localRetriesLeft=10;
             if (leg.partial && !move.continueLocalPath) {
                 o.targetX=leg.path.back()[0];
                 o.targetY=leg.path.back()[1];
@@ -22332,7 +22348,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.path=std::move(leg.path);
             o.pathIndex=0;
             o.pathSteering=std::move(steering);
+            return true;
         };
+        const bool retryingPoint=phase==Phase::RetryLocalPath;
+        if (retryingPoint) {
+            move.localRetryDelay-=dt;
+            if (move.localRetryDelay>0.f) return false;
+        }
         // An independent unit switches to its moving sprite before asking for a path slot.
         if (phase==Phase::Plan) {
             const float dx=move.destinationX-o.x,dy=move.destinationY-o.y;
@@ -22351,15 +22373,15 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
         }
-        if (phase==Phase::PathSearch) {
-            if (o.pathIndex>=o.path.size()) {
+        if (phase==Phase::PathSearch || retryingPoint) {
+            if (!retryingPoint && o.pathIndex>=o.path.size()) {
                 move.fail();
                 return false;
             }
             if (!admitMovementPath(o.player,move.pathWaitVisits)) return false;
-            if (!navalApproach && !isAirUnit(o) &&
-                std::hypot(o.x-move.destinationX,o.y-move.destinationY)<5.f)
-                planLocalPoint();
+            const bool shortPoint=!navalApproach && !isAirUnit(o) &&
+                std::hypot(o.x-move.destinationX,o.y-move.destinationY)<5.f;
+            if ((shortPoint || retryingPoint) && !planLocalPoint()) return false;
             if (navalApproach && std::hypot(move.destinationX-o.x,move.destinationY-o.y)>5.f) {
                 const LocalPathPoint goal{move.destinationX,move.destinationY};
                 const auto tiles=coarseTargetRoute(coarsePathGrid(o),int(mapSize_-o.y),int(o.x),
@@ -23484,7 +23506,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     o.pathIndex++;
                     if (navalApproach && o.pathIndex>=o.path.size()) nextBerthRegion();
                     if (independentPointLeg && !navalApproach && groundMotion) {
-                        if (o.pathIndex==o.path.size() && move.continueLocalPath) planLocalPoint();
+                        if (o.pathIndex==o.path.size() && move.continueLocalPath && !planLocalPoint()) return false;
                         if (o.pathIndex<o.path.size()) {
                             groundMotion->destination=originalMotionWaypoints(o).second;
                             const bool turning=groundMotion->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);

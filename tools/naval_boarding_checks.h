@@ -24,6 +24,39 @@ static void selectTransportUnload(swgb::Game &game,uint32_t carrier,uint32_t see
     game.update(0,click);
 }
 
+static void coastalPointRetryChecks(swgb::Game &game,swgb::Scenario shore) {
+    shore.civilizations[0]=shore.players[0].civilization=1;
+    for (int y=106;y<=108;++y) shore.map.tiles[y*120+96].terrain=0;
+    swgb::ScenarioUnit shellfish;
+    shellfish.spawnId=1; shellfish.unitId=285; shellfish.state=2;
+    shellfish.x=97.5f; shellfish.y=105.5f;
+    shore.units={shellfish};
+    for (const bool replace:{false,true}) {
+        std::string err;
+        check(game.initScenario(shore,&err),err.c_str());
+        const auto ship=game.spawnObjectForTesting(1,13,1,107.5f,26.5f);
+        check(game.issuePointMoveForTesting(ship,107,22),"Issue the boat a point order along the obstructed coast");
+        const auto near=[&](float x,float y) {
+            const auto p=game.objectPosition(ship);
+            return std::abs((120.f-p[1])-x)<.0001f && std::abs(p[0]-y)<.0001f;
+        };
+        for (int visit=1;visit<=102;++visit) {
+            if (replace && visit==60)
+                check(game.issuePointMoveForTesting(ship,107,26),"Replace the waiting boat's point order");
+            game.update(.075f,{});
+            if (visit==22) check(near(95.5f,107.2777786f),"The boat clips its first leg against the shore");
+            if (visit==58 || (!replace && visit<=94 && visit>58)) {
+                check(near(96.699997f,105.5f),"The boat holds the nearest point after searching the connected hull");
+                check(game.objectGraphicForTesting(ship)==(visit==94 ? 4854 : 4885),
+                      "The boat keeps its walking sprite until the tenth failed local search");
+            }
+            if (!replace && visit==95)
+                check(game.pointMovementStatusForTesting(ship)<0,"The boat removes the exhausted order on the next visit");
+        }
+        if (replace) check(near(94,107),"A new order takes the waiting boat to the requested point");
+    }
+}
+
 static void navalBoardingChecks(swgb::Assets &assets) {
     constexpr int size=32;
     constexpr int ships[]={838,839,841,840,191,842,1513,1515};
@@ -250,5 +283,6 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         check(game.garrisonContainerForTesting(worker)==int(ship) && near(ship,98,107),
               "The parent boards the worker on the following visit");
     }
-    std::puts("PASS: original naval, air and mech boarding, occupied beaches, capacity and contact distances");
+    coastalPointRetryChecks(game,shore);
+    std::puts("PASS: original naval, air and mech boarding, occupied beaches, capacity and coastal boat retries");
 }
