@@ -58,7 +58,10 @@ void Game::drainActorAttackerEvents(Object &victim) {
     for (const auto &event:victim.pendingActorAttackEvents) {
         // The owner handles its queued 512 messages in arrival order with hits and warnings.
         if (event.earlierDistanceChecks>distanceChecks) {
-            drainTrooperDistanceChecks(victim,event.earlierDistanceChecks-distanceChecks);
+            if (drainTrooperDistanceChecks(victim,event.earlierDistanceChecks-distanceChecks)) {
+                victim.pendingActorAttackEvents.clear();
+                return;
+            }
             distanceChecks=event.earlierDistanceChecks;
         }
         if (event.artilleryWarning && dodgeArtilleryWarning(victim,event.attackerId)) continue;
@@ -94,7 +97,10 @@ void Game::drainActorAttackerEvents(Object &victim) {
         // 41f67d caches a successful 41a150 search until the next owner visit.
         if (!selectedTarget) {
             legacyRandomState_=genieRandomDraw(legacyRandomState_);
-            selectedTarget=chooseCombatTarget(victim,attacker);
+            const auto *candidate=chooseCombatTarget(victim,attacker);
+            // 5b81af declines an idle passive actor's target. A later message can query again.
+            if (victim.attackMode!=AttackMode::Passive || victim.attackTargetId || victim.trooperRetreatTarget)
+                selectedTarget=candidate;
         }
         if (selectedTarget==attacker) respondToAttackThreat(victim,attacker,false,true);
     }
@@ -110,15 +116,15 @@ void Game::queueTrooperDistanceCheck(uint32_t sourceId) {
     wakeObject(*source);
 }
 
-void Game::drainTrooperDistanceChecks(Object &source,unsigned count) {
+bool Game::drainTrooperDistanceChecks(Object &source,unsigned count) {
     const unsigned pending=std::min(count,source.pendingTrooperDistanceChecks);
     source.pendingTrooperDistanceChecks-=pending;
     if (!pending || !source.active || source.garrisonedInId>=0 ||
         source.player<=0 || players_[size_t(source.player-1)].human)
-        return;
+        return false;
 
     const float range=modifiedUnitAttribute(source,12,source.unit->maxRange);
-    if (range<1.f) return;
+    if (range<1.f) return false;
     for (unsigned event=0;event<pending;++event) {
         const auto *target=findObject(source.trooperRetreatTarget ? source.trooperRetreatTarget : source.attackTargetId);
         if (target) {
@@ -134,8 +140,13 @@ void Game::drainTrooperDistanceChecks(Object &source,unsigned count) {
         const float gap=objectEdgeDistance(source,*target);
         if (gap>=.9f*range) continue;
 
-        retreatFromTrooperTarget(source,*target,std::max(1.5f,range-gap));
+        if (retreatFromTrooperTarget(source,*target,std::max(1.5f,range-gap))) {
+            // Event 512 returns 3 on retreat. 419824 discards the rest of the queued messages.
+            source.pendingTrooperDistanceChecks=0;
+            return true;
+        }
     }
+    return false;
 }
 
 void Game::drainTrooperMinimumRange(Object &source) {

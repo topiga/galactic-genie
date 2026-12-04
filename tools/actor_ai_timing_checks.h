@@ -241,6 +241,7 @@ static void troopIdleQueryRandomChecks(swgb::Assets &assets,swgb::Scenario scene
                         state=genieRandomDraw(state);
                         ++scans;
                     }
+                    if (!scene.players[size_t(p-1)].human) original.updateSight(ownerMs,state);
                     ownerMs=0;
                 }
                 state=genieRandomDraw(state);
@@ -249,7 +250,7 @@ static void troopIdleQueryRandomChecks(swgb::Assets &assets,swgb::Scenario scene
             const auto checkpoint=genieRandomDraw(state);
             game.update(.075f,{});
             check(game.worldCheckpointForTesting()==checkpoint && game.legacyRandomForTesting()==state,
-                  "Idle trooper restores exactly one sight draw on its scheduled owner turn");
+                  "The selected owner processes idle acquisition and computer sight in original order");
             check(!game.attackTargetForTesting(troop),"The empty sight lookup leaves the trooper idle");
         }
         check(scans==2,"The trooper visits two idle acquisition deadlines");

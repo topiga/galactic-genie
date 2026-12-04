@@ -1618,6 +1618,7 @@ private:
     void setTaskReference(uint32_t &slot, uint32_t target);
     bool beginCannonTransform(Object &cannon, Object *target = nullptr);
     bool updateCannonTransform(Object &cannon, float dt);
+    void activateDeployedCannonAttack(Object &cannon);
     void queueHuntAttackerRelease(Object &prey, uint32_t attackerId);
     void setAttackTarget(Object &source, uint32_t target);
     void setAttackChildTarget(Object &source,uint32_t target);
@@ -1800,7 +1801,7 @@ private:
     void prepareGroundMovement(Object &object,GenieMovementAction &move,float dt);
     void faceGroundMovement(Object &object,const GenieGroundMotion &motion);
     void queueTrooperDistanceCheck(uint32_t sourceId);
-    void drainTrooperDistanceChecks(Object &source,unsigned count);
+    bool drainTrooperDistanceChecks(Object &source,unsigned count);
     void drainTrooperMinimumRange(Object &source);
     bool retreatFromTrooperTarget(Object &source,const Object &target,float distance);
     void queueTrooperRetreatThreat(Object &source,uint32_t attacker);

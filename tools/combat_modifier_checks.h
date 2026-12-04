@@ -423,8 +423,12 @@ static void deployedSiegeCannonOrderChecks(swgb::Assets &assets) {
             check(game.objectUnitId(cannon)==951,"Deployment stays active through replacement orders");
             game.update(.075f,{});
             check(game.objectUnitId(cannon)==983,"Deployment completes after the approach and 149 work updates");
+            check(!game.attackTargetForTesting(cannon),
+                  "The deployment target waits until the cannon's owner is selected");
+            check(game.selectedActorOwnerForTesting()==2,"Deployment completes just before the selected owner visit");
+            game.update(.075f,{});
             check(game.attackTargetForTesting(cannon)==(resumes?replacement:0),
-                  "Deployment resumes the eligible target on the completing visit when stance allows");
+                  "The cannon's selected owner admits its eligible deployment target when stance allows");
         }
     }
     std::puts("PASS: deployed cannon range boundaries and uninterrupted transformations");
@@ -632,7 +636,9 @@ static void combatModifierChecks(swgb::Assets &assets) {
                   "Cancel preserves the packed cannon and restores its command");
             const auto enemy=duel.spawnObjectForTesting(2,109,2,18.5f,7.5f);
             check(duel.issueGroupAttackForTesting({cannon},enemy),"A packed cannon accepts an enemy target");
-            for (int i=0;i<151;++i) duel.update(.075f,{});
+            for (int i=0;i<150;++i) duel.update(.075f,{});
+            while (duel.selectedActorOwnerForTesting()!=1) duel.update(.075f,{});
+            duel.update(.075f,{});
             check(duel.objectUnitId(cannon)==468 && duel.attackTargetForTesting(cannon)==enemy,
                   "Targeted deployment retains the original enemy for the attack action");
             check(duel.issuePointMoveForTesting(cannon,3.5f,7.5f),"A move request starts packing a deployed cannon");

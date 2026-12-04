@@ -211,13 +211,23 @@ static void trooperDistanceMaintenanceChecks(swgb::Assets &assets) {
         const auto advance=[&] { game.update(.075f,{}); };
         const bool suppressedRelease=trial.suppression==50;
         int visit=0;
-        while (visit++<18 && !game.projectilesLaunchedForTesting()) {
+        while (visit<18 && !game.projectilesLaunchedForTesting()) {
+            ++visit;
             // The first owner's verified save-and-restore maps 10023 to 1.
             if (suppressedRelease && visit==6) game.seedLegacyRandomForTesting(10023);
             advance();
         }
         check(game.projectilesLaunchedForTesting()==1 && game.objectPosition(shooter)==start,
               "The first projectile leaves before the shooter displaces");
+        if (trial.computer && trial.target==opposingTrooper && trial.suppression==0) {
+            const int selectedVisit=((visit+2)/3)*3;
+            while (visit<selectedVisit) {
+                check(game.tacticalMovementStateForTesting(shooter)<0,
+                      "Release waits for the selected ActorAI owner before admitting retreat");
+                advance();
+                ++visit;
+            }
+        }
         if (trial.impactOnly || suppressedRelease) {
             check(game.tacticalMovementStateForTesting(shooter)<0,
                   "The suppressed Event 512 at release leaves the attack active");
@@ -296,6 +306,11 @@ static void trooperMinimumRangeChecks(swgb::Assets &assets) {
         game.issueAttackForTesting(mech,target);
         check((game.attackTargetForTesting(mech)==target)!=trial.computer,
               "A computer order inside minimum range queues retreat without installing a weapon attack");
+        while (game.selectedActorOwnerForTesting()!=2) {
+            game.update(.075f,{});
+            check(game.tacticalMovementStateForTesting(mech)<0,
+                  "A minimum-range event waits for the selected ActorAI owner");
+        }
         game.update(.075f,{});
         const auto start=game.objectPosition(mech);
         check(game.tacticalMovementStateForTesting(mech)==3 && !game.attackTargetForTesting(mech),
@@ -323,6 +338,8 @@ static void trooperMinimumRangeChecks(swgb::Assets &assets) {
         check(game.objectPosition(mech)==std::array<float,2>{20.5f,21.5f} &&
               !game.projectilesLaunchedForTesting(),
               "The retreat ends at the original tile center without firing during movement");
+        if (game.selectedActorOwnerForTesting()!=0)
+            do game.update(.075f,{}); while (game.selectedActorOwnerForTesting()!=0);
         check((game.attackTargetForTesting(mech)==target)!=trial.computer,
               "Only the human's previously installed attack survives the minimum-range retreat");
     }
@@ -366,6 +383,11 @@ static void trooperRetreatRetargetChecks(swgb::Assets &assets) {
               "The first outgoing projectile installs the diagonal retreat");
         const float healthBeforeWarning=game.objectHitPoints(defender);
         for (int i=0;i<30 && game.projectilesLaunchedForTesting()==2;++i) game.update(.075f,{});
+        check(game.objectHitPoints(defender)==healthBeforeWarning,"The new shot is still in flight on release");
+        const auto finishDefenderOwnerTurn=[&] {
+            while (game.selectedActorOwnerForTesting()!=0) game.update(.075f,{});
+        };
+        finishDefenderOwnerTurn();
         const uint32_t target=game.attackTargetForTesting(defender);
         if (flankDistance>2.f) {
             check(game.projectilesLaunchedForTesting()==3 && !target &&
@@ -373,6 +395,7 @@ static void trooperRetreatRetargetChecks(swgb::Assets &assets) {
                   "A lower-ranked projectile sender does not interrupt the retreat");
             if (civilization<=3) {
                 for (int i=0;i<24 && game.projectilesLaunchedForTesting()==3;++i) game.update(.075f,{});
+                finishDefenderOwnerTurn();
                 check(game.projectilesLaunchedForTesting()==4 && game.tacticalMovementStateForTesting(defender)==3,
                       "The resumed attack fires and starts a second retreat");
                 const auto before=game.objectPosition(defender);
@@ -400,8 +423,8 @@ static void trooperRetreatRetargetChecks(swgb::Assets &assets) {
             continue;
         }
         check(game.projectilesLaunchedForTesting()==3 && target==flanker &&
-              game.tacticalMovementStateForTesting(defender)<0 && game.objectHitPoints(defender)==healthBeforeWarning,
-              "The flank projectile interrupts the retreat on release before contact and replaces the target");
+              game.tacticalMovementStateForTesting(defender)<0,
+              "The selected owner processes the flank warning and replaces the retreat target");
         const auto position=game.objectPosition(defender);
         const float primaryHealth=game.objectHitPoints(primary),flankerHealth=game.objectHitPoints(flanker);
         for (int i=0;i<18 && game.objectHitPoints(flanker)==flankerHealth;++i) game.update(.075f,{});

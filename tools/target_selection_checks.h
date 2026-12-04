@@ -5,6 +5,11 @@
 #include <cstdint>
 #include <cstring>
 
+static void advanceSelectedCombatOwner(swgb::Game &game,uint32_t owner) {
+    while (game.selectedActorOwnerForTesting()!=owner) game.update(.075f,{});
+    game.update(.075f,{});
+}
+
 static void targetSelectionChecks() {
     // Actual original 41b050/41b300/41b450 controls retained locally as
     // visible-score-{producer,stage}-controls-oracle-2026-11-17.json.
@@ -186,7 +191,7 @@ static void targetSelectionGameplayChecks(swgb::Assets &assets) {
     check(pursuit.objectTaskReferencesForTesting(distant)==2,
           "The attack action and its movement child both reference the distant target");
     pursuit.damageObjectForTesting(pursuer,1,hitter);
-    pursuit.update(.075f,{});
+    advanceSelectedCombatOwner(pursuit,1);
     check(pursuit.attackTargetForTesting(pursuer)==distant && pursuit.objectTaskReferencesForTesting(distant)==2 &&
           pursuit.objectTaskReferencesForTesting(hitter)==0,"Human troop retains both references to the distant target when hit");
     auto &special=const_cast<swgb::dat::DatFile &>(assets.dat()).civs.at(1).units.at(72);
@@ -199,7 +204,7 @@ static void targetSelectionGameplayChecks(swgb::Assets &assets) {
     const auto newAttacker=exception.spawnObjectForTesting(1,307,2,28.f,40.5f);
     check(exception.issueAttackForTesting(defender,specialTarget,true),"Special current-class retaliation discriminator");
     exception.damageObjectForTesting(defender,1,newAttacker);
-    exception.update(.075f,{});
+    advanceSelectedCombatOwner(exception,1);
     check(exception.attackTargetForTesting(defender)==newAttacker,
           "Current class6 is not blocked by the ordinary-target retention veto");
     troop.cls=43;special=restoreSpecial.original;
@@ -236,7 +241,7 @@ static void hitReselectionGameplayChecks(swgb::Assets &assets) {
         check(game.targetVisibleForTesting(1,attacker),"Hit attacker is visible in controlled fixture");
         game.visibleTargetsForTesting(1,52);
         game.damageObjectForTesting(actor,1,attacker);
-        game.update(.075f,{});
+        advanceSelectedCombatOwner(game,1);
         check(game.attackTargetForTesting(actor)==(thirdWins?current:attacker),
               "Hit response switches only when the attacker wins; it never redirects to a third winner");
         check(!third || game.objectTaskReferencesForTesting(third)==0,"Unchosen hit-query winner owns no attack reference");
@@ -245,7 +250,7 @@ static void hitReselectionGameplayChecks(swgb::Assets &assets) {
         check(game.targetVisibleForTesting(1,attacker),"Hit attacker is visible in controlled fixture");
         game.visibleTargetsForTesting(1,52);
         game.damageObjectForTesting(actor,1,attacker);
-        game.update(.075f,{});
+        advanceSelectedCombatOwner(game,1);
         check(game.attackTargetForTesting(actor)==current,"Unmapped explicit-order replacement retains native policy");
     }
     const auto &troop=assets.dat().civs.at(1).units.at(307);
@@ -265,7 +270,7 @@ static void hitReselectionGameplayChecks(swgb::Assets &assets) {
         game.visibleTargetsForTesting(1,52);
         check(game.issueAttackForTesting(actor,current,true),"Mobile-capability current retention boundary fixture");
         game.damageObjectForTesting(actor,1,attacker);
-        game.update(.075f,{});
+        advanceSelectedCombatOwner(game,1);
         check(game.attackTargetForTesting(actor)==(mobileCount==4?current:attacker),
               "Native hit selector retains four mobile records but ranks at five");
     }
@@ -288,7 +293,7 @@ static void hitReselectionGameplayChecks(swgb::Assets &assets) {
               "Idle computer hit fixture has a worker, Anti-Air Turret and Power Core");
         game.visibleTargetsForTesting(2,52);
         game.damageObjectForTesting(defender,1,worker);
-        game.update(.075f,{});
+        advanceSelectedCombatOwner(game,2);
         check(game.attackTargetForTesting(defender) == (trial.retaliates ? worker : 0),
               "Idle computer trooper retaliates only when the worker that hit it wins the mixed target search");
     }
@@ -309,7 +314,7 @@ static void hitReselectionGameplayChecks(swgb::Assets &assets) {
         const float health = game.objectHitPoints(scout);
         check(game.targetVisibleForTesting(2,attacker),"The scout sees the attacker when struck");
         game.damageObjectForTesting(scout,1,attacker);
-        game.update(.075f,{});
+        advanceSelectedCombatOwner(game,2);
         const bool preservesExplore = human || attackerOwner > 0;
         check(game.objectHitPoints(scout) < health &&
               (game.attackTargetForTesting(scout) == (preservesExplore ? 0 : attacker)) &&

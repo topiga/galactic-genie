@@ -8798,22 +8798,24 @@ bool Game::updateCannonTransform(Object &cannon,float dt) {
     cannon.maxHitPoints=modifiedUnitAttribute(cannon,0,next->hitPoints);
     cannon.hitPoints=float((healthRatio+1e-7f)*cannon.maxHitPoints);
     cannon.cannonTransformWork=-1.f;
-    setTaskReference(cannon.cannonTarget,0);
     resetObjectGraphicAnimation(cannon,objectGraphic(cannon,*next));
     pathGridCache_.clear();
     rebuildObjectClassification();
     rebuildMobileOccupancy();
-    // Action 125's follow-up uses ActorAI command 700, with its stance and cannon target checks.
-    if (target && cannon.attackMode!=AttackMode::Passive && isEnemy(cannon,*target)) {
-        switch (target->unit->cls) {
-        case 6: case 7: case 8: case 9: case 10: case 18: case 34: case 36:
-            // 419933 consumes the queued command on this same actor visit.
-            issueAttack(cannon,*target,std::atan2(cannon.y-target->y,cannon.x-target->x));
-            cannon.attackCommandActive=cannon.attackTargetId!=0;
-            break;
-        }
-    }
     return true;
+}
+
+void Game::activateDeployedCannonAttack(Object &cannon) {
+    auto *target=findObject(cannon.cannonTarget);
+    setTaskReference(cannon.cannonTarget,0);
+    // Action 125 queues command 700, whose stance and target checks run on the selected owner visit.
+    if (!target || cannon.attackMode==AttackMode::Passive || !isEnemy(cannon,*target)) return;
+    switch (target->unit->cls) {
+    case 6: case 7: case 8: case 9: case 10: case 18: case 34: case 36:
+        issueAttack(cannon,*target,std::atan2(cannon.y-target->y,cannon.x-target->x));
+        cannon.attackCommandActive=cannon.attackTargetId!=0;
+        break;
+    }
 }
 
 void Game::executeBuildingCommand(Object &building, BuildingCommand command) {
@@ -24061,7 +24063,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (o.trooperRetreatTarget || o.retreatingBelowMinimumRange) {
             o.attackCooldown=std::max(0.f,o.attackCooldown-dt);
             advanceTactical();
-            if (!o.tacticalMovement.present) restoreTrooperAttack(o);
             return false;
         }
         // 444da0 advances the action (409870) before polling ActorAI (419250).
@@ -24137,8 +24138,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (actorOwnerSchedule_.selected==uint32_t(player)) finishComputerBuilderTask(o);
             }
         }
-        if (!auxiliary && !o.hidden && o.actorUnderAttack) pruneActorAttackers(o);
-        if (!o.hidden && actorOwnerSchedule_.selected == uint32_t(player)) {
+        if (!o.hidden && actorOwnerSchedule_.selected==uint32_t(player)) {
+            if (!auxiliary && o.actorUnderAttack) pruneActorAttackers(o);
             for (const auto event : o.pendingHuntEvents) {
                 if (event.released) {
                     auto &attackers = o.huntingAttackers;
@@ -24266,8 +24267,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // While retiring an attack, the owner lookup precedes the secondary timer (4217fe).
                 if (secondary && o.volleyExit!=Object::VolleyExit::None)
                     o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
-                if (player && aiPlayers_[size_t(player)].loaded && !players_[size_t(player-1)].human &&
-                    o.idleAcquisition.updateSight(delta,legacyRandomState_))
+                if (player && !patrolController && aiPlayers_[size_t(player)].loaded &&
+                    !players_[size_t(player-1)].human && o.idleAcquisition.updateSight(delta,legacyRandomState_))
                     reportSightedAiResources(o);
             }
         }
@@ -24376,6 +24377,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.pendingBuildGraphic = -1;
         }
         if (updateCannonTransform(o,dt)) return false;
+        if (o.cannonTransformWork<0.f && o.cannonTarget) {
+            updateAnimation(o);
+            return false;
+        }
         if (!gatherAtStart) updateGathering(o,dt);
         o.approachRetry = std::max(0.0f, o.approachRetry - dt);
         updateUnitCommandOrder(o, dt);
@@ -24731,12 +24736,24 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 409870 publishes the movement obstruction flag after updating the actor's action.
             o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
                 o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;
-            if (!finalize && o.pendingTrooperMinimumTarget) drainTrooperMinimumRange(o);
-            if (!finalize && !o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
-            if (!finalize && !o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
-            // ActorAI drains the trooper's queued release and impact events after its action.
-            if (!finalize && o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o,o.pendingTrooperDistanceChecks);
-            if (!finalize && scansAfterStructureAttack(o)) scanAfterStructureAttack(o);
+            // 4450aa drains ActorAI messages after the action, when 61fdd0 selects this owner.
+            if (!finalize && actorOwnerSchedule_.selected==uint32_t(player)) {
+                if (o.pendingTrooperMinimumTarget) drainTrooperMinimumRange(o);
+                if (!o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
+                if (!o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
+                if (o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o,o.pendingTrooperDistanceChecks);
+                // Movement sends 506 (408852); ActorAI restores the higher attack on its selected visit.
+                if ((o.trooperRetreatTarget || o.retreatingBelowMinimumRange) && !o.tacticalMovement.present)
+                    restoreTrooperAttack(o);
+                if (o.cannonTransformWork<0.f && o.cannonTarget) activateDeployedCannonAttack(o);
+                if (scansAfterStructureAttack(o)) scanAfterStructureAttack(o);
+                // 419ae6 polls sight after processing messages, even without MainAI.
+                if (player>0 && !o.hidden && o.idleAcquisition.secondaryThreshold &&
+                    genieGenericTroopController(o.unit->cls) && !players_[size_t(player-1)].human &&
+                    o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(player)),legacyRandomState_) &&
+                    aiPlayers_[size_t(player)].loaded)
+                    reportSightedAiResources(o);
+            }
             // 56e390 runs inside the producer's turn, after its base actor timers.
             if (!finalize && !o.productionQueue.empty()) updateBuildingProduction(o,dt);
         }
