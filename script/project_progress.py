@@ -192,6 +192,26 @@ def character_trials(research):
     return totals, html
 
 
+def history_chart(history):
+    if len(history) < 2:
+        return ''
+    first, last = history[0]['time'], history[-1]['time']
+    duration = max(1, last-first)
+    line = []
+    dots = []
+    for entry in history:
+        n, total = entry['counts'][0], sum(entry['counts'])
+        percent = 100*n/total
+        x, y = 2+596*(entry['time']-first)/duration, 102-percent
+        line.append(f'M{x:.2f} {y:.2f}' if not line else f'H{x:.2f} V{y:.2f}')
+        dots.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="2.3"><title>{date_label(entry["time"])} · {n}/{total} ({percent:g}%)</title></circle>')
+    return f'''<figure class="trend"><figcaption>Clone Campaigns checks verified over time</figcaption>
+<div class="trend-row"><div class="axis"><span>100%</span><span>50%</span><span>0%</span></div>
+<svg viewBox="0 0 600 104" preserveAspectRatio="none" role="img" aria-label="Verified checks over time, on a scale from zero to one hundred percent">
+<path class="grid" d="M0 2H600 M0 52H600 M0 102H600"/><path class="step" d="{' '.join(line)}"/>{''.join(dots)}</svg></div>
+<div class="dates"><small>{date_label(first)}</small><small>{date_label(last)}</small></div></figure>'''
+
+
 def write_if_changed(path, body):
     if path.is_file() and path.read_text() == body:
         return
@@ -247,7 +267,7 @@ def refresh(research):
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
                             ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
-                            EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TRIALS=trial_html,
+                            EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html,
                             CHARACTER=('<a href="../Character%20comparisons/index.html">Character comparisons ↗</a>'
                                        if (research/'Character comparisons/index.html').is_file() else ''))
         for key,value in replacements.items():

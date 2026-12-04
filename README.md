@@ -2,6 +2,8 @@
 
 This fork currently targets native macOS skirmishes with the original Clone Campaigns assets. For launch instructions, controls and verified matches, see [DESKTOP.md](DESKTOP.md); for the current whole-project status and remaining parity work, see [EXPERIENCE.md](EXPERIENCE.md#current-status-and-acceptance-order--18-november-2026).
 
+Open **Progress.command** beside **Play.command** for the local subsystem dashboard, comparison history and character results. [Progress tracking](docs/PROGRESS.md)
+
 
 A from-scratch, portable reimplementation of the Genie engine, as used by *Star Wars: Galactic Battlegrounds Saga*. The upstream targets are PS Vita and PC; those platforms have not been revalidated during this macOS work. It loads the original Clone Campaigns data files from your own copy of the game; no game assets are included in this repository.
 
