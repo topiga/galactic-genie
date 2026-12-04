@@ -646,6 +646,65 @@ static void passiveRejectedRestoreCheck(swgb::Assets &assets) {
     check(game.idleClockForTesting(source)[0]==225,
           "The passive trooper starts its idle acquisition timer on the cancellation visit");
 }
+static void standGroundRestoreCheck(swgb::Assets &assets,float distance,bool resumes) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(4);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=4;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 0) (disable-self))";
+    check(game.loadAiSourceForTesting(2,"retreat",rules,{},&error),error.c_str());
+    const auto source=game.spawnObjectForTesting(4,454,2,20.5f,20.5f);
+    const auto rival=game.spawnObjectForTesting(4,454,1,20.5f,20.5f-distance);
+    game.setAttackModeForTesting(source,2);
+    game.setAttackModeForTesting(rival,3);
+    game.seedLegacyRandomForTesting(1);
+    check(game.issueGroupAttackForTesting({source},rival),"Order the Stand Ground Naboo trooper to attack before retreating");
+    const auto &unit=assets.dat().civs.at(4).units.at(454);
+    const float footprintReach=unit.maxRange+2.f*unit.collisionSize[0];
+    bool retreatStarted=false,completedOutsideRange=false;
+    for (int visit=0;visit<56 && !completedOutsideRange;++visit) {
+        game.update(.075f,{});
+        const auto movement=game.tacticalMovementStateForTesting(source);
+        retreatStarted=retreatStarted || movement==4;
+        const float gap=game.objectPosition(source)[1]-game.objectPosition(rival)[1];
+        completedOutsideRange=retreatStarted && movement<0 && gap>footprintReach &&
+            !game.selectedActorOwnerForTesting();
+    }
+    check(completedOutsideRange,"The Stand Ground trooper reaches a retreat endpoint beyond weapon range");
+    const auto endpoint=game.objectPosition(source);
+    const auto projectiles=game.projectilesLaunchedForTesting();
+    if (resumes) {
+        check(game.attackTargetForTesting(source)==rival,
+              "Stand Ground admits the original target within the new post's extra half tile");
+        for (int visit=0;visit<2;++visit) {
+            game.update(.075f,{});
+            check(game.attackTargetForTesting(source)==rival && game.objectPosition(source)==endpoint,
+                  "The failed attack stays pending until the next selected owner callback");
+        }
+        for (int visit=0;visit<12 && game.projectilesLaunchedForTesting()==projectiles;++visit)
+            game.update(.075f,{});
+        check(game.projectilesLaunchedForTesting()>projectiles,
+              "The trooper can reacquire and shoot when the rival passes the post restriction");
+    } else {
+        check(!game.attackTargetForTesting(source),
+              "Stand Ground rejects the original target outside the new post's extra half tile");
+        for (int visit=0;visit<24;++visit) game.update(.075f,{});
+        check(game.objectPosition(source)==endpoint && game.projectilesLaunchedForTesting()==projectiles,
+              "Stand Ground stays at the retreat endpoint through the next idle target lookup");
+    }
+}
 static void retreatEventSequenceCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;

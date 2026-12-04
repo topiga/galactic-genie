@@ -237,6 +237,17 @@ void Game::restoreTrooperAttack(Object &source) {
         source.attackCommandActive=false;
         return;
     }
+    if (source.attackMode==AttackMode::StandGround && source.unit->cls==52 && source.unit->projectileUnitId>=0) {
+        // 5b6f50 checks the target footprint from the post just recorded by event 506.
+        source.homeX=source.x;
+        source.homeY=source.y;
+        if (!withinTroopPostRange(source,*target,.5f)) {
+            source.attackCommandActive=false;
+            source.attackAutomatic=false;
+            source.idleAcquisition.elapsed=actorOwnerSchedule_.delta(uint32_t(source.player));
+            return;
+        }
+    }
     setAttackTarget(source,target->spawnId);
     const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
     const float gap=objectEdgeDistance(source,*target);

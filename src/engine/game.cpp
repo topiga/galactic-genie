@@ -15141,10 +15141,9 @@ bool Game::scansDuringAttack(const Object &source) const {
     const int cls=target->unit->cls;
     if (cls==18 || (cls>=6 && cls<=10)) return !human;
     // 421824 admits a human ranged pursuit up to three tiles. 42197d skips firing and ordinary reload.
-    const bool passiveRejection=source.attackMode==AttackMode::Passive &&
-        source.attackRecovery==Object::AttackRecovery::RejectedRestore;
+    const bool rejectedRestore=source.attackRecovery==Object::AttackRecovery::RejectedRestore;
     return source.attackCommandActive && !source.attackAutomatic &&
-        (source.attackChildReference || passiveRejection) &&
+        (source.attackChildReference || rejectedRestore) &&
         usesExplicitFootReloadPursuit(*source.unit) &&
         (!human || modifiedUnitAttribute(source,12,source.unit->maxRange)<=3.f);
 }
@@ -16922,8 +16921,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         return;
     }
     if (source.attackRecovery==Object::AttackRecovery::RejectedRestore) {
-        // The rejected passive task remains until ActorAI processes its completion.
-        if (source.attackMode==AttackMode::Passive) return;
+        // The failed lower task remains until the selected controller processes completion.
+        if (source.attackMode==AttackMode::Passive || usesExplicitFootReloadPursuit(*source.unit)) return;
         finishAttack(source,false);
         if (source.attackMode==AttackMode::StandGround) {
             acquireAutomaticTarget(source);
@@ -16961,6 +16960,13 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             if (!scheduledScan.has_value()) source.autoAcquireTime =
                 0.45f + (source.spawnId % 5) * 0.04f;
             acquireAutomaticTarget(source);
+            if (!source.attackTargetId && scheduledScan.value_or(false) && source.player>0 &&
+                source.attackMode==AttackMode::StandGround && usesExplicitFootReloadPursuit(*source.unit) &&
+                !source.patrolActive && !source.guardTargetId && source.volleyExit==Object::VolleyExit::None &&
+                !players_[size_t(source.player-1)].human) {
+                // The computer controller checks its fallback target list at 41bc8a.
+                legacyRandomState_=genieRandomDraw(legacyRandomState_);
+            }
             // The new attack first enters its firing state on the next object update.
             if (source.attackTargetId && usesBuildingVolley(*source.unit)) return;
         }
@@ -24928,8 +24934,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const Object &actor=objects_[index];
         const bool creatableTurn=actor.player==player && !actor.pendingSleep && !actor.buildingFrozen &&
             (actor.unit->type==dat::UT_Creatable || actor.unit->type==dat::UT_Building);
-        const bool rejectedPassiveRestore=actor.attackMode==AttackMode::Passive &&
-            actor.attackRecovery==Object::AttackRecovery::RejectedRestore;
+        const bool rejectedRestore=actor.attackRecovery==Object::AttackRecovery::RejectedRestore &&
+            (actor.attackMode==AttackMode::Passive || usesExplicitFootReloadPursuit(*actor.unit));
         bool secondaryAfterMessages=false;
         const bool finalize = updateObject(index,secondaryAfterMessages);
         if (returnHolocron) {
@@ -24950,17 +24956,29 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (o.pendingTrooperMinimumTarget) drainTrooperMinimumRange(o);
                 if (!o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
                 if (o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o,o.pendingTrooperDistanceChecks);
-                if (rejectedPassiveRestore && o.attackRecovery==Object::AttackRecovery::RejectedRestore) {
+                if (rejectedRestore && o.attackRecovery==Object::AttackRecovery::RejectedRestore) {
                     // Event 505 runs the target lookup while retiring the rejected lower attack.
                     legacyRandomState_=genieRandomDraw(legacyRandomState_);
                     finishAttack(o,false);
                     // The cancellation visit counts as the first elapsed interval of the idle order.
                     o.idleAcquisition.elapsed=actorOwnerSchedule_.delta(uint32_t(player));
+                    if (o.attackMode==AttackMode::StandGround) {
+                        acquireAutomaticTarget(o);
+                        if (const auto *target=findObject(o.attackTargetId)) {
+                            o.idleAcquisition.elapsed=0;
+                            if (objectEdgeDistance(o,*target)>attackRange(o,*target))
+                                startAttackPursuit(o,*target);
+                            o.attackRecovery=Object::AttackRecovery::Reloading;
+                        }
+                    }
                     secondaryAfterMessages=true;
                 }
                 // Movement sends 506 (408852); ActorAI restores the higher attack on its selected visit.
-                if ((o.trooperRetreatTarget || o.retreatingBelowMinimumRange) && !o.tacticalMovement.present)
+                if ((o.trooperRetreatTarget || o.retreatingBelowMinimumRange) && !o.tacticalMovement.present) {
                     restoreTrooperAttack(o);
+                    // A rejected Stand Ground restoration still visits the secondary clock.
+                    secondaryAfterMessages=secondaryAfterMessages || o.attackMode==AttackMode::StandGround;
+                }
                 if (o.cannonTransformWork<0.f && o.cannonTarget) activateDeployedCannonAttack(o);
                 if (scansDuringAttack(o)) scanDuringAttack(o);
                 // 4217cc still advances the secondary timer during attack and retreat.
