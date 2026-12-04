@@ -20084,7 +20084,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
         return difficulty_ == amount;
     case 20: // Own Fewer Foundations, 5F1FE6.
         if (player < 0 || uint32_t(player) > worldPlayerCount_) {
-            runtime.state = TriggerRuntime::Inactive;
+            setTriggerState(triggerId,TriggerRuntime::Invalid);
             return false;
         }
         return countMatching(false, true) <= amount;
