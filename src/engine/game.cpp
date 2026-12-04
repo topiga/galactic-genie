@@ -14360,6 +14360,10 @@ static bool usesAutomaticFootTrooperPursuit(const dat::Unit &attacker,const dat:
         attacker.projectileUnitId>=0 && target.speed>0;
 }
 
+static bool usesMountedRangedPursuit(const dat::Unit &unit) {
+    return unit.cls==47 && unit.flyMode==0 && unit.speed>0.f && unit.projectileUnitId>=0;
+}
+
 static bool usesExplicitPredatorPursuit(const dat::Unit &unit) {
     return unit.cls==5 && unit.speed>0.f && unit.projectileUnitId<0;
 }
@@ -14534,7 +14538,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     }
     // A distant order binds its movement child before the first actor update.
     // Close orders keep the attack parent's ordinary melee reach.
-    if ((!automatic && usesExplicitPredatorPursuit(*source.unit)) ||
+    if ((!automatic && (usesExplicitPredatorPursuit(*source.unit) || usesMountedRangedPursuit(*source.unit))) ||
         (automatic && source.attackMode==AttackMode::Aggressive &&
          usesAutomaticFootTrooperPursuit(*source.unit,*target.unit))) {
         const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
@@ -16440,6 +16444,15 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
                         break;
                     }
             resetObjectGraphicAnimation(source,pursuit.movingGraphic);
+            if (usesMountedRangedPursuit(*source.unit) && source.pathIndex<source.path.size()) {
+                // Child 1 publishes the moving graphic and heading when it installs the route.
+                const auto waypoint=originalMotionWaypoints(source).second;
+                const auto position=originalObjectPosition(source);
+                GenieGroundMotion motion;
+                motion.heading={waypoint[0]-position[0],waypoint[1]-position[1]};
+                const auto *graphic=assets_.dat().graphic(pursuit.movingGraphic);
+                source.facing=motion.spriteAngle(graphic ? graphic->angleCount : 8)-kPi*.5f;
+            }
         }
         return true;
     case Phase::Following:
@@ -16449,6 +16462,11 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         } else if (edgeGap<=range || (!source.path.empty() && source.pathIndex==source.path.size())) {
             source.path.clear();
             source.pathIndex=0;
+            if (usesMountedRangedPursuit(*source.unit)) {
+                // The mounted parent consumes arrival after this visit's movement.
+                pursuit={};
+                return false;
+            }
             pursuit.phase=Phase::Arrived;
         } else if (source.state!=State::Walk) {
             pursuit.phase=Phase::Failed;
@@ -22798,7 +22816,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool newRegionPath=(predictRegionContact || pursuingLivestock || o.resourcePreparationState==kFellingDirectApproach) && !o.waypointYieldTo && !blocker && !snapExplorePoint && dist>step &&
                     replanRegionLeg(o,nextX,nextY,nextX+(nextX-o.x),nextY+(nextY-o.y),RegionReplan::Contact,pursuingLivestock);
                 setMovementPosition(o,nextX,nextY);
-                if (!independentPointLeg) o.facing = std::atan2(dy, dx);
+                if (boundAttack && usesMountedRangedPursuit(*o.unit)) {
+                    GenieGroundMotion motion;
+                    motion.heading={-dy,dx};
+                    faceMovement(motion);
+                } else if (!independentPointLeg) o.facing = std::atan2(dy, dx);
                 if (newRegionPath) return false;
                 o.blockedTime = std::max(0.0f, o.blockedTime - dt);
                 const float newGoalDx = o.targetX - o.x;
@@ -23766,7 +23788,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.facing=std::atan2(waypoint[1]-o.y,waypoint[0]-o.x);
         };
         // The pursuit child re-snapshots after the previous walking leg advances.
-        const bool walkingTrooper=o.attackAutomatic && o.state==State::Walk &&
+        const bool mountedPursuit=usesMountedRangedPursuit(*o.unit) &&
+            o.attackPursuit.phase==Object::AttackPursuit::Phase::Following;
+        const bool walkingTrooper=(o.attackAutomatic || mountedPursuit) && o.state==State::Walk &&
             o.attackPursuit.phase!=Object::AttackPursuit::Phase::None && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathIndex<o.path.size();
         const auto *trooperTarget=walkingTrooper ? findObject(o.attackChildReference) : nullptr;
@@ -23776,7 +23800,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             (trooperTarget->x!=o.attackLastSeenX || trooperTarget->y!=o.attackLastSeenY) &&
             !combatTargetVisible(o,*trooperTarget);
         const bool advancedTrooper=walkingTrooper &&
-            (o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
+            (mountedPursuit || o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
         bool advancedAirAttack=false;
         bool finishedAirMove=false;
         const bool finishedTrooperMove=advancedTrooper && updateMovement(o);

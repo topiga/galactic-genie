@@ -53,6 +53,59 @@ static void trooperWindupChecks(swgb::Assets &assets) {
     std::puts("PASS: stock ranged and melee fighters complete their committed attacks at fleeing workers");
 }
 
+static void mountedRangedApproachChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    constexpr int walking[]{6503,6514,6523,6518,6508,6528,9507,9512};
+    constexpr int firing[]{6501,6511,6521,6516,6506,6526,9506,9511};
+    constexpr float pi=3.141592741f;
+    const std::array<float,2> start{20.f,20.f};
+    for (int civ=1;civ<=8;++civ) for (bool movingWorker : {false,true}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(civ);
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=slot.human=true;
+            slot.civilization=civ;
+            slot.diplomacy[i?1:2]=3;
+        }
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto scout=game.spawnObjectForTesting(civ,rangedMountedScouts[civ-1],2,start[0],start[1]);
+        const auto worker=game.spawnObjectForTesting(civ,83,1,start[0],start[1]-3.f);
+        game.setAttackModeForTesting(scout,3);
+        game.setAttackModeForTesting(worker,3);
+        check(game.issueAttackForTesting(scout,worker),"Order the mounted scout to attack beyond weapon range");
+        if (movingWorker)
+            check(game.issuePointMoveForTesting(worker,21.5f,17.5f),"Give the worker the original crossing order");
+        const int arrival=movingWorker ? 4 : 5;
+        const int release=arrival+(civ==2 ? 9 : 2);
+        for (int visit=1;visit<=release;++visit) {
+            game.seedLegacyRandomForTesting(1);
+            game.update(.075f,{});
+            const auto position=game.objectPosition(scout);
+            if (visit==1)
+                check(position==start,"The mounted target child plans before the first movement step");
+            if (visit==2) {
+                const float speed=civ==1 ? .1815f : .165f;
+                check(std::abs(position[1]-(start[1]-speed))<.00005f &&
+                      std::abs(std::remainder(game.objectFacing(scout)+.5f*pi,2.f*pi))<.00005f,
+                      "The first mounted movement step keeps the original heading facet");
+            }
+            const int expected=visit<arrival ? walking[civ-1] : firing[civ-1];
+            check(game.objectGraphicForTesting(scout)==expected,
+                  "The mounted attack starts its firing graphic on the arrival visit");
+            check(game.projectilesLaunchedForTesting()==size_t(visit==release),
+                  "The mounted scout releases on the original visit against the stationary or moving worker");
+        }
+    }
+    std::puts("PASS: original mounted attack planning, arrival and first release across eight civilizations");
+}
+
 static void rangedVolleyBearingChecks(swgb::Assets &assets) {
     using namespace swgb;
     constexpr float pi=3.141592741f;
