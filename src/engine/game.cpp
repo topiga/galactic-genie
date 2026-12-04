@@ -2447,6 +2447,12 @@ void Game::setDropOffTarget(Object &worker, uint32_t target) {
 
 void Game::setObjectOwner(Object &object, int player) {
     if (object.player == player) return;
+    if (isWorker(object)) {
+        const auto *role=object.jobUnit ? object.jobUnit : object.unit;
+        // 55b937 preserves the actor's visual civilization unless the master specifies one or Gaia releases it.
+        if (role->civilization) object.visualCivilization=role->civilization;
+        else if (!object.player) object.visualCivilization=civilizationForPlayer(player);
+    }
     if (object.gate) pathGridCache_.clear();
     const size_t index = size_t(&object - objects_.data());
     unregisterObjectUpdate(object);
@@ -2561,6 +2567,7 @@ Game::Object *Game::addObject(const dat::Unit *unit, int player, float x, float 
         object.heightAboveGround=1.f;
     object.registeredAt=gameTime_;
     object.player = player;
+    if (isWorker(object)) object.visualCivilization=civilizationForPlayer(player);
     object.x = object.homeX = object.moveAnchorX = object.targetX = x;
     object.y = object.homeY = object.moveAnchorY = object.targetY = y;
     object.hitPoints = object.maxHitPoints = std::max(
@@ -7559,7 +7566,9 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                               ? o.jobUnit
                               : &base;
     if (!visualUnit) visualUnit = &base;
-    int gid = visualUnit->standingGraphic[0];
+    const auto &appearance=workerVisualMaster(o,*visualUnit);
+    const int visualCivilization=workerVisualCivilization(o);
+    int gid = appearance.standingGraphic[0];
     if (o.trade && o.state==State::Walk) {
         const auto *task=o.trade->task;
         if (task) {
@@ -7587,48 +7596,48 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
     if (o.state==State::Idle && (o.movingToLostGatherPoint() ||
         o.resourcePreparationState==kCarcassRegionApproach ||
         o.resourcePreparationState==kLivestockApproachComplete ||
-        o.resourcePreparationState==kLivestockAttackPending) && visualUnit->walkingGraphic>=0)
-        gid=visualUnit->walkingGraphic;
+        o.resourcePreparationState==kLivestockAttackPending) && appearance.walkingGraphic>=0)
+        gid=appearance.walkingGraphic;
     if (o.state==State::Idle && o.resourcePreparationState==kGatherReturnApproach)
-        gid=visualUnit->walkingGraphic;
+        gid=appearance.walkingGraphic;
     if (o.state==State::Idle && (o.resourcePreparationState==kGatherDeliveryApproach ||
             o.resourcePreparationState==kGatherReturnPending)) {
         const auto *task=gatherTask(o,*visualUnit);
         if (task && task->carryingGraphic>=0)
-            gid=visualUnit->cls==58 ? civilizationGraphic(task->carryingGraphic,o.player) : task->carryingGraphic;
+            gid=visualUnit->cls==58 ? civilizationGraphicForCiv(task->carryingGraphic,visualCivilization) : task->carryingGraphic;
     }
     if (o.state == State::Idle && o.resourcePreparationState == 10 && o.gatherTargetId) {
         if (const auto *task = gatherTask(o,*visualUnit); task && task->proceedingGraphic >= 0)
-            gid = visualUnit->cls == 58 ? civilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
+            gid = visualUnit->cls == 58 ? civilizationGraphicForCiv(task->proceedingGraphic,visualCivilization) : task->proceedingGraphic;
     }
     if (o.state == State::Gather) {
         const dat::Task *task =
             gatherTask(o, *visualUnit);
-        if (o.resourcePreparationState == 12 && visualUnit->attackGraphic >= 0) {
-            gid = o.lastGatherClass==4 && o.workAttack.actionState!=7 ? visualUnit->standingGraphic[0] : visualUnit->attackGraphic;
+        if (o.resourcePreparationState == 12 && appearance.attackGraphic >= 0) {
+            gid = o.lastGatherClass==4 && o.workAttack.actionState!=7 ? appearance.standingGraphic[0] : appearance.attackGraphic;
         } else if (o.resourcePreparationState == kPostFellingMovePending && task && task->actionType == 110) {
-            gid = visualUnit->standingGraphic[0];
+            gid = appearance.standingGraphic[0];
         } else if (task) {
             const bool felling = task->actionType == 110 && o.lastGatherClass == 31;
             if (felling && (o.resourcePreparationState == 4 || o.resourcePreparationState == kPostFellingStepPending)) {
                 if (o.carriedAmount>0.f && o.carriedResourceType==task->resourceIn && task->carryingGraphic>=0)
-                    gid=visualUnit->cls==58 ? civilizationGraphic(task->carryingGraphic,o.player) : task->carryingGraphic;
-                else if (visualUnit->walkingGraphic>=0) gid=visualUnit->walkingGraphic;
+                    gid=visualUnit->cls==58 ? civilizationGraphicForCiv(task->carryingGraphic,visualCivilization) : task->carryingGraphic;
+                else if (appearance.walkingGraphic>=0) gid=appearance.walkingGraphic;
             }
             else if (task->actionType == 110 && o.lastGatherClass == 1 && o.resourcePreparationState == 4 &&
                      !o.workAttack.pendingHit && o.gatherChildReference == o.gatherTargetId)
-                gid = visualUnit->standingGraphic[0]; // A stationary herder keeps its post-strike sprite.
+                gid = appearance.standingGraphic[0]; // A stationary herder keeps its post-strike sprite.
             else if (task->actionType == 110 && o.resourcePreparationState == 6) {
                 const int travel = o.carriedAmount > 0 && o.carriedResourceType == task->resourceIn &&
                     task->carryingGraphic >= 0 ? task->carryingGraphic : task->movingGraphic;
                 if (travel >= 0)
-                    gid = visualUnit->cls == 58 ? civilizationGraphic(travel, o.player) : travel;
+                    gid = visualUnit->cls == 58 ? civilizationGraphicForCiv(travel,visualCivilization) : travel;
             } else if (task->workingGraphic >= 0)
                 gid = task->actionType == 110 && visualUnit->cls == 58
-                    ? civilizationGraphic(task->workingGraphic, o.player) : task->workingGraphic;
+                    ? civilizationGraphicForCiv(task->workingGraphic,visualCivilization) : task->workingGraphic;
             else if (task->proceedingGraphic >= 0)
                 gid = task->actionType == 5 && (visualUnit->cls == 14 || visualUnit->cls == 58)
-                    ? taskCivilizationGraphic(task->proceedingGraphic,o.player) : task->proceedingGraphic;
+                    ? taskCivilizationGraphic(task->proceedingGraphic,visualCivilization) : task->proceedingGraphic;
         }
     }
     if (o.underConstruction &&
@@ -7645,9 +7654,9 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
                 : nullptr;
         if (task && task->carryingGraphic >= 0)
             gid = task->actionType==110 && visualUnit->cls==58 ?
-                civilizationGraphic(task->carryingGraphic,o.player) : task->carryingGraphic;
-        else if (visualUnit->walkingGraphic >= 0)
-            gid = visualUnit->walkingGraphic;
+                civilizationGraphicForCiv(task->carryingGraphic,visualCivilization) : task->carryingGraphic;
+        else if (appearance.walkingGraphic >= 0)
+            gid = appearance.walkingGraphic;
     }
     if (o.attackPursuit.movingGraphic>=0) return o.attackPursuit.movingGraphic;
     if (o.state == State::Attack) {
@@ -9370,22 +9379,36 @@ char Game::factionAbbreviation(int civilization) const {
                : '?';
 }
 
-int Game::taskCivilizationGraphic(int graphicId,int player) const {
+int Game::workerVisualCivilization(const Object &worker) const {
+    const int civilization=worker.visualCivilization;
+    return civilization>0 && civilization<9 ? civilization : civilizationForPlayer(worker.player);
+}
+
+const dat::Unit &Game::workerVisualMaster(const Object &worker,const dat::Unit &master) const {
+    if (!isWorker(worker)) return master;
+    const int civilization=workerVisualCivilization(worker);
+    if (civilization==master.civilization) return master;
+    // 48b8b0 and 48ac80 use the actor's visual civilization and the role's copy ID.
+    const auto *appearance=findUnit(civilization,master.copyId);
+    return appearance ? *appearance : master;
+}
+
+int Game::taskCivilizationGraphic(int graphicId,int civilization) const {
     // The gather action indexes the sprite table even when the base sprite already has an SLP.
     const auto *base=assets_.dat().graphic(graphicId);
     if (!base) return graphicId;
-    const int index=base->id+civilizationForPlayer(player);
+    const int index=base->id+civilization;
     return assets_.dat().graphic(index) ? index : graphicId;
 }
 
-int Game::civilizationGraphic(int graphicId,
-                              int player) const {
-    const dat::Graphic *graphic =
-        assets_.dat().graphic(graphicId);
+int Game::civilizationGraphic(int graphicId,int player) const {
+    return civilizationGraphicForCiv(graphicId,civilizationForPlayer(player));
+}
+
+int Game::civilizationGraphicForCiv(int graphicId,int civilization) const {
+    const dat::Graphic *graphic = assets_.dat().graphic(graphicId);
     if (!graphic || graphic->slp >= 0)
         return graphicId;
-    const int civilization =
-        civilizationForPlayer(player);
     const std::pair<int, int> key{
         graphicId, civilization};
     const auto cached =
@@ -9556,7 +9579,7 @@ int Game::builderWorkingGraphic(
         if (!task.pickForConstruction && task.actionType != 101) continue;
         // 5664d5 selects the working graphic for a farm and the proceeding graphic elsewhere.
         const int graphic = target && target->unit->id == 50 ? task.workingGraphic : task.proceedingGraphic;
-        if (graphic >= 0) return taskCivilizationGraphic(graphic,worker.player);
+        if (graphic >= 0) return taskCivilizationGraphic(graphic,workerVisualCivilization(worker));
     }
     return -1;
 }
@@ -9574,7 +9597,7 @@ int Game::repairWorkingGraphic(
              .unitHeaders[(size_t)repairer->id]
              .tasks)
         if (task.actionType == 106 && task.proceedingGraphic >= 0)
-            return taskCivilizationGraphic(task.proceedingGraphic,worker.player);
+            return taskCivilizationGraphic(task.proceedingGraphic,workerVisualCivilization(worker));
     return -1;
 }
 
@@ -9851,7 +9874,7 @@ bool Game::executeGatherOrder(Object &worker,Object &resource) {
     // The gathered resource selects the task master when opcode 2 executes.
     // 55eeab installs its standing graphic before the first movement action.
     if (const auto *role=gathererUnit(worker)) {
-        if (role->id!=previousRole) resetObjectGraphicAnimation(worker,role->standingGraphic[0]);
+        if (role->id!=previousRole) resetObjectGraphicAnimation(worker,workerVisualMaster(worker,*role).standingGraphic[0]);
         worker.jobUnit=role;
     }
     return true;
@@ -10524,12 +10547,13 @@ void Game::updateGathering(Object &worker, float dt) {
         return;
     }
     const auto &role = workerRolePrototype(worker, *gatherer);
+    const auto &appearance=workerVisualMaster(worker,role.unit);
     const auto finishAttackChild = [&] {
         // The completed attack restores its saved standing sprite (40191c).
         setTaskReference(worker.gatherPursuitReference,0);
         worker.resourcePreparationState = kPostFellingMovePending;
-        if (role.unit.attackGraphic != role.unit.standingGraphic[0])
-            resetObjectGraphicAnimation(worker, role.unit.standingGraphic[0]);
+        if (appearance.attackGraphic != appearance.standingGraphic[0])
+            resetObjectGraphicAnimation(worker, appearance.standingGraphic[0]);
     };
     Object *resource =
         findObject(worker.gatherTargetId);
@@ -10692,7 +10716,7 @@ void Game::updateGathering(Object &worker, float dt) {
             // 4083d0 completes an object move during construction at contact.
             if (gatherDelivery && objectEdgeDistance(worker,*resource)<=.01f) {
                 beginGatherContactApproach(worker,*resource,kGatherReturnApproach,returnTask->workRange);
-                worker.retainedGatherGraphic=role.unit.standingGraphic[0];
+                worker.retainedGatherGraphic=appearance.standingGraphic[0];
                 if (deliveryGraphic!=worker.retainedGatherGraphic)
                     resetObjectGraphicAnimation(worker,worker.retainedGatherGraphic);
             }
@@ -11091,7 +11115,7 @@ void Game::updateGathering(Object &worker, float dt) {
             (startingPostFellingMove || slaughteredLivestock);
         if (!immediateChild && resource->felled && resource->unit->cls == 31) {
             const int travel=objectGraphic(worker,*worker.unit);
-            if (startingPostFellingMove && travel!=role.unit.standingGraphic[0])
+            if (startingPostFellingMove && travel!=appearance.standingGraphic[0])
                 resetObjectGraphicAnimation(worker,travel);
             continueFelledTreeApproach(worker, *resource, dt);
         }
@@ -12714,7 +12738,7 @@ bool Game::assignBuilder(Object &worker,
     const int previousRole = worker.jobUnit ? worker.jobUnit->id : worker.unit->id;
     if(isWorker(worker) && !prepareConvertedWorkerRole(worker,builder))return false;
     if (builder && builder->id != previousRole) {
-        resetObjectGraphicAnimation(worker,builder->standingGraphic[0]);
+        resetObjectGraphicAnimation(worker,workerVisualMaster(worker,*builder).standingGraphic[0]);
         worker.jobUnit = builder;
     }
     clearUnitCommandOrder(worker);
@@ -14590,7 +14614,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
                 source.maxHitPoints=modifiedUnitAttribute(source,0,role->hitPoints);
                 source.hitPoints=float((healthRatio+1.e-7f)*source.maxHitPoints);
             }
-            resetObjectGraphicAnimation(source,role->standingGraphic[0]);
+            resetObjectGraphicAnimation(source,workerVisualMaster(source,*role).standingGraphic[0]);
         }
     }
     const int previousGraphic=objectGraphic(source,*source.unit);
@@ -16472,7 +16496,7 @@ int Game::attackActionGraphic(const Object &source) const {
     if (source.attackTargetId && size_t(source.unit->id)<headers.size())
         for (const auto &task:headers[source.unit->id].tasks)
             if (task.actionType==7 && task.proceedingGraphic>=0) return task.proceedingGraphic;
-    return source.unit->attackGraphic;
+    return workerVisualMaster(source,*source.unit).attackGraphic;
 }
 
 bool Game::attackAnimationPlaying(
@@ -20054,7 +20078,11 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         break;
     }
     case 18:
-        for (Object *object : effectTargets(effect)) setObjectOwner(*object, targetPlayer);
+        for (Object *object : effectTargets(effect)) {
+            // 5f38b7 uses the worker's ownership virtual 55b820.
+            if (isWorker(*object) && object->player!=targetPlayer && transferConvertedObject(*object,targetPlayer)) continue;
+            setObjectOwner(*object,targetPlayer);
+        }
         refreshAllAutomaticTechnologies();
         rebuildAdjacency();
         break;

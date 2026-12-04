@@ -170,3 +170,84 @@
           "Other mobile containers retain their old-owner passengers inside");
     std::puts("PASS private converted troop statistics and recipient research isolation");
 }
+
+static void convertedWorkerVisualIdentityChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=100;
+    scene.playerSlotCount=scene.enabledPlayerCount=2;
+    scene.civilizations[0]=3;
+    scene.civilizations[1]=1;
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=true;
+        slot.civilization=scene.civilizations[i];
+        slot.diplomacy[i?1:2]=3;
+    }
+    Game game(assets);
+    std::string error;
+    for (int mode:{0,1,2}) {
+        constexpr uint32_t worker=1;
+        ScenarioUnit originalWorker;
+        originalWorker.spawnId=worker;
+        originalWorker.unitId=83;
+        originalWorker.player=mode==1?0:2;
+        originalWorker.state=2;
+        originalWorker.x=19.5f;
+        originalWorker.y=20.5f;
+        scene.units={originalWorker};
+        scene.triggers.clear();
+        scene.triggerOrder.clear();
+        if (mode!=0) {
+            ScenarioTrigger trigger;
+            trigger.enabled=true;
+            for (int owner=mode==2?0:1;owner<=1;++owner) {
+                ScenarioEffect effect;effect.type=18;effect.fields.assign(23,-1);
+                effect.fields[8]=owner;
+                effect.selectedUnitIds={worker};
+                trigger.effectOrder.push_back(int(trigger.effects.size()));
+                trigger.effects.push_back(effect);
+            }
+            scene.triggers.push_back(trigger);
+            scene.triggerOrder={0};
+        }
+        check(game.initScenario(scene,&error),error.c_str());
+        check(game.objectActive(worker),"Create an ordinary worker for the visual ownership check");
+        game.setAttackModeForTesting(worker,3);
+        if (mode==0) {
+            const auto jedi=game.spawnObjectForTesting(3,115,1,18.5f,20.5f);
+            check(game.issueConversionForTesting(jedi,worker),"A Jedi orders a real enemy worker conversion");
+            for (int tick=0;tick<600 && game.objectPlayer(worker)==2;++tick) game.update(.075f,{});
+        } else {
+            for (int tick=0;tick<20 && game.objectPlayer(worker)!=1;++tick) game.update(.075f,{});
+        }
+        check(game.objectPlayer(worker)==1 && game.privateMasterForTesting(worker),
+              "The new owner receives the existing worker with private statistics");
+        const int civilization=mode==0?1:3;
+        const auto &workerArt=assets.dat().civs[civilization].units[83];
+        check(game.objectGraphicForTesting(worker)==workerArt.standingGraphic[0],
+              "An ordinary conversion keeps the original worker art and a Gaia acquisition adopts the new art");
+        check(game.issuePointMoveForTesting(worker,24.5f,20.5f),"Order the captured worker to walk");
+        game.update(.075f,{});
+        check(game.objectGraphicForTesting(worker)==workerArt.walkingGraphic,
+              "The worker walks using the same visual civilization");
+        const auto berries=game.spawnObjectForTesting(0,59,0,24.5f,21.5f);
+        check(game.issueGatherForTesting(worker,berries) && !game.privateMasterForTesting(worker),
+              "The first new gathering role retires the captured statistics");
+        const auto &gathererArt=assets.dat().civs[civilization].units[120];
+        check(game.objectGraphicForTesting(worker)==gathererArt.standingGraphic[0],
+              "The new gatherer's standing sprite uses the worker's visual civilization");
+        bool walking=false;
+        for (int tick=0;tick<120 && !game.objectCarriedAmount(worker);++tick) {
+            game.update(.075f,{});
+            walking |= game.objectGraphicForTesting(worker)==gathererArt.walkingGraphic;
+        }
+        check(walking && game.objectCarriedAmount(worker)>0.f &&
+              game.objectGraphicForTesting(worker)==10396+civilization,
+              "The worker gathers normally with the original civilization's walking and work sprites");
+    }
+    std::puts("PASS: original worker visual identity after Jedi conversion and Gaia acquisition");
+}

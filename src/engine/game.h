@@ -1108,6 +1108,7 @@ private:
         const dat::Unit *gateEndUnit = nullptr;
         std::deque<ProductionItem> productionQueue;
         int player = 0; // 0 = gaia
+        uint8_t visualCivilization = 0;
         float x = 0, y = 0;
         float heightAboveGround = 0;
         float facing = 0; // radians, 0 = +x world axis
@@ -2048,7 +2049,10 @@ private:
     std::string ownershipLabel(int player) const;
     std::string factionName(int civilization) const;
     char factionAbbreviation(int civilization) const;
-    int taskCivilizationGraphic(int graphicId,int player) const;
+    int taskCivilizationGraphic(int graphicId,int civilization) const;
+    int civilizationGraphicForCiv(int graphicId,int civilization) const;
+    int workerVisualCivilization(const Object &worker) const;
+    const dat::Unit &workerVisualMaster(const Object &worker,const dat::Unit &master) const;
     int civilizationGraphic(int graphicId, int player) const;
     bool isWorker(const Object &object) const;
     bool isWorkboat(const Object &object) const;

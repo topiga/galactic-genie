@@ -697,6 +697,7 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
     workerHelpChecks(assets);
     workerRaidFlightChecks(assets);
     conversionOwnershipGameplayChecks(assets);
+    convertedWorkerVisualIdentityChecks(assets);
     combatModifierChecks(assets);
     unitCostChecks(assets);
     researchCostChecks(assets);
