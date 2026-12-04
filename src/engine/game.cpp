@@ -10367,12 +10367,6 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     if (worker.resourcePreparationState==kGatherFailedOrder) {
         // Gather state 13 releases the action and reports 505/613 to ActorAI.
-        if (worker.retainedGatherGraphic>=0) {
-            const int carrying=worker.retainedGatherGraphic;
-            worker.retainedGatherGraphic=-1;
-            const int standing=objectGraphic(worker,*worker.unit);
-            if (standing!=carrying) resetObjectGraphicAnimation(worker,standing);
-        }
         setTaskReference(worker.gatherPrimaryReference,0);
         worker.resourcePreparationState=kGatherReissuePending;
         return;
@@ -23717,6 +23711,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     queueAiMilitaryStop(player,int32_t(o.spawnId));
             }
             if (o.resourcePreparationState==kGatherReissuePending) {
+                // ActorAI restores the standing sprite before forwarding the failure event.
+                if (o.retainedGatherGraphic>=0) {
+                    const int carrying=o.retainedGatherGraphic;
+                    o.retainedGatherGraphic=-1;
+                    const int standing=objectGraphic(o,*o.unit);
+                    if (standing!=carrying) resetObjectGraphicAnimation(o,standing);
+                }
                 if (player && aiPlayers_[size_t(player)].loaded) {
                     // ActorAI releases the failed gather order. The economic AI
                     // selects the next target and starts a fresh delivery batch.

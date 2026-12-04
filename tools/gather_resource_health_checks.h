@@ -1898,7 +1898,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(std::abs(step[0]-7.44f)<.0001f && step[1]==end[1],
               "The cutter moves toward the trunk on the very next update");
     }
-    for (const bool carrying : {false,true}) {
+    for (const auto [carrying,offTurn] : {std::pair{false,false},std::pair{true,false},std::pair{true,true}}) {
         auto clearing=scenario;
         clearing.map.width=clearing.map.height=120;
         clearing.map.tiles.resize(120*120);
@@ -1914,6 +1914,7 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         for (int tick=0;tick<200 && !game.objectFelled(stump);++tick) game.update(.075f,{});
         check(game.objectFelled(stump) && game.stopUnitForTesting(helper) && game.moveObjectForTesting(helper,20,20),
               "Leave the stump available to a second cutter");
+        if (offTurn) game.update(.075f,{});
         const auto worker=place(1,83,49.161682f,14.504064f);
         check(game.issueGatherForTesting(worker,stump),"Send the second cutter back to the stump");
         const float initialCargo=carrying ? 3.308757f : 0.f;
@@ -1932,7 +1933,13 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         if (carrying) {
             check(game.objectPosition(worker)==end && game.objectGraphicForTesting(worker)==walking,
                   "A failed gather action retains its carrying graphic until the parent releases");
+            check((game.selectedActorOwnerForTesting()!=1)==offTurn,"Schedule the gather release on the intended owner turn");
             game.update(.075f,{});
+            if (offTurn) {
+                check(game.objectPosition(worker)==end && game.objectGraphicForTesting(worker)==walking,
+                      "An unselected owner keeps the carrying graphic after the gather action releases");
+                game.update(.075f,{});
+            }
         }
         const int standing=game.objectGraphicForTesting(worker);
         check(game.objectPosition(worker)==end && standing!=walking,"The gather parent retires the failed movement");
