@@ -16761,6 +16761,7 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
     auto &pursuit=source.attackPursuit;
     const bool explicitFoot=source.player>0 && !source.attackAutomatic &&
         usesExplicitFootReloadPursuit(*source.unit);
+    const bool automaticFoot=source.attackAutomatic && usesAutomaticFootTrooperPursuit(*source.unit,*target.unit);
     switch (pursuit.phase) {
     case Phase::None:
         return false;
@@ -16812,7 +16813,7 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         } else if (edgeGap<=range || (!source.path.empty() && source.pathIndex==source.path.size())) {
             source.path.clear();
             source.pathIndex=0;
-            if (usesMountedRangedPursuit(*source.unit) || explicitFoot) {
+            if (usesMountedRangedPursuit(*source.unit) || explicitFoot || automaticFoot) {
                 // The ranged parent consumes arrival after this visit's movement.
                 if (explicitFoot) source.attackRangeCheckPoint=attackRangeCheckPosition(target);
                 pursuit={};
@@ -24437,8 +24438,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             !o.patrolActive && !o.guardTargetId && !o.followTargetId && !o.attackCommandActive &&
             (trooperTarget->x!=o.attackLastSeenX || trooperTarget->y!=o.attackLastSeenY) &&
             !combatTargetVisible(o,*trooperTarget);
+        const bool automaticFootPursuit=o.attackAutomatic && trooperTarget &&
+            usesAutomaticFootTrooperPursuit(*o.unit,*trooperTarget->unit);
         const bool advancedTrooper=walkingTrooper &&
-            (mountedPursuit || footReloadPursuit || o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
+            (mountedPursuit || footReloadPursuit || automaticFootPursuit ||
+             o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
         bool advancedAirAttack=false;
         bool finishedAirMove=false;
         const bool finishedTrooperMove=advancedTrooper && updateMovement(o);

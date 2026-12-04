@@ -437,7 +437,15 @@ static void reachableRetreatThreatCheck(swgb::Assets &assets) {
             game.attackTargetForTesting(retreater)==shooter && game.tacticalMovementStateForTesting(retreater)<0) {
             check(game.objectHitPoints(retreater)==healthOnRelease,
                   "The projectile warning interrupts the retreat before the shot hits");
-            return;
+            for (int step=0;step<12;++step) {
+                game.update(.075f,{});
+                const auto distance=game.objectPosition(shooter)[1]-game.objectPosition(retreater)[1];
+                if (distance>footprintReach) continue;
+                check(game.objectGraphicForTesting(retreater)==unit.attackGraphic,
+                      "The retaliating trooper enters its firing sprite on the step that reaches weapon range");
+                return;
+            }
+            check(false,"The warning's pursuit reaches weapon range");
         }
     }
     check(false,"The selected shooter interrupts the retreat while still outside firing range");
