@@ -356,6 +356,92 @@ static void activeTrooperSecondaryCheck(swgb::Assets &assets) {
     check(game.idleRandomFieldsForTesting(shooter)[0]==due*75,
           "A computer foot trooper checks its secondary timer during its firing cycle");
 }
+static void computerFiringPursuitCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(5);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=5;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto &unit=assets.dat().civs.at(5).units.at(315);
+    const auto shooter=game.spawnObjectForTesting(5,315,2,20.5f,20.5f);
+    const float edge=20.5f+unit.maxRange+2.f*unit.collisionSize[0]-.02f;
+    const auto target=game.spawnObjectForTesting(5,315,1,edge,20.5f);
+    game.setAttackModeForTesting(shooter,0);
+    game.setAttackModeForTesting(target,3);
+    check(game.issueGroupAttackForTesting({shooter},target),"Order the ranged trooper to fire at the edge");
+    for (int i=0;i<15 && !game.projectilesLaunchedForTesting();++i) game.update(.075f,{});
+    check(game.projectilesLaunchedForTesting()==1,"The target starts inside the trooper's range");
+    const auto start=game.objectPosition(shooter);
+    const auto firing=game.objectGraphicForTesting(shooter);
+    check(game.issuePointMoveForTesting(target,edge+4.f,20.5f),"The target crosses out of range after release");
+    for (int i=0;i<2;++i) {
+        game.update(.075f,{});
+        check(game.objectPosition(shooter)==start && game.objectGraphicForTesting(shooter)==firing,
+              "The computer trooper finishes its firing sprite before pursuing");
+    }
+    check(game.objectPosition(target)[0]>edge+.02f,"The target moves beyond the weapon's footprint gap");
+    game.update(.075f,{});
+    check(game.objectPosition(shooter)==start && game.objectGraphicForTesting(shooter)==unit.standingGraphic[0],
+          "Pursuit begins by restoring the standing sprite once firing finishes");
+    for (int i=0;i<18 && game.objectPosition(shooter)==start;++i) game.update(.075f,{});
+    check(game.objectPosition(shooter)[0]>start[0],"The computer trooper pursues after the target keeps moving");
+}
+static void reachableRetreatThreatCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(5);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=false;
+        slot.civilization=5;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance ";
+    check(game.loadAiSourceForTesting(1,"retreat",rules+"0) (disable-self))",{},&error),error.c_str());
+    check(game.loadAiSourceForTesting(2,"keep firing",rules+"100) (disable-self))",{},&error),error.c_str());
+    const auto &unit=assets.dat().civs.at(5).units.at(315);
+    const auto shooter=game.spawnObjectForTesting(5,315,2,20.5f,20.5f);
+    const auto retreater=game.spawnObjectForTesting(5,315,1,20.5f,18.5f);
+    for (auto id:{shooter,retreater}) game.setAttackModeForTesting(id,0);
+    game.seedLegacyRandomForTesting(1);
+    check(game.issueGroupAttackForTesting({retreater},shooter),"Order the first trooper to fire and retreat");
+    check(game.issueGroupAttackForTesting({shooter},retreater),"Order the second trooper to return fire");
+    bool retreatStarted=false;
+    float healthOnRelease=0.f;
+    const float footprintReach=unit.maxRange+2.f*unit.collisionSize[0];
+    for (int visit=0;visit<54;++visit) {
+        game.update(.075f,{});
+        const float gap=game.objectPosition(shooter)[1]-game.objectPosition(retreater)[1];
+        retreatStarted=retreatStarted || game.tacticalMovementStateForTesting(retreater)>=0;
+        if (game.projectilesLaunchedForTesting()==3 && !healthOnRelease)
+            healthOnRelease=game.objectHitPoints(retreater);
+        if (retreatStarted && healthOnRelease>0.f && gap>footprintReach &&
+            game.attackTargetForTesting(retreater)==shooter && game.tacticalMovementStateForTesting(retreater)<0) {
+            check(game.objectHitPoints(retreater)==healthOnRelease,
+                  "The projectile warning interrupts the retreat before the shot hits");
+            return;
+        }
+    }
+    check(false,"The selected shooter interrupts the retreat while still outside firing range");
+}
 static void trooperMinimumRangeChecks(swgb::Assets &assets) {
     using namespace swgb;
     struct Trial { int source, target; bool computer; };

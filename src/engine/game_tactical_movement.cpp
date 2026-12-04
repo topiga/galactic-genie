@@ -271,8 +271,10 @@ void Game::drainTrooperRetreatThreats(Object &source) {
         auto *attacker=findObject(id);
         if (!attacker || !attacker->active || !isEnemy(source,*attacker) || !canAttackTarget(source,*attacker)) continue;
         if (!selected) selected=chooseCombatTarget(source,attacker);
-        if (selected!=attacker || objectEdgeDistance(source,*attacker)>attackRange(source,*attacker)) continue;
-        // 41f6da accepts the event sender selected by CombatActorAI and replaces task 610.
+        if (selected!=attacker) continue;
+        // 41f6da checks a route to attack range before replacing the retreat with the selected sender.
+        if (objectEdgeDistance(source,*attacker)>attackRange(source,*attacker) &&
+            (source.attackMode!=AttackMode::Aggressive || !canReachAttackRange(source,*attacker))) continue;
         source.retreatingBelowMinimumRange=false;
         setTaskReference(source.trooperRetreatTarget,0);
         setTaskReference(source.tacticalMovement.targetId,0);

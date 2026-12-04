@@ -2433,7 +2433,7 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
     }
     const bool changed=source.attackTargetId!=target;
     setTaskReference(source.attackTargetId,target);
-    if (changed && source.player>0 && players_[size_t(source.player-1)].human && source.unit->cls==52) {
+    if (changed && source.player>0 && source.unit->cls==52) {
         if (const auto *next=findObject(target)) source.attackRangeCheckPoint=attackRangeCheckPosition(*next);
     }
     if (oldTarget) {
@@ -17073,8 +17073,8 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         return;
     }
-    const bool explicitFootReload=source.player>0 && players_[size_t(source.player-1)].human &&
-        !source.attackAutomatic && usesExplicitFootReloadPursuit(*source.unit);
+    const bool explicitFootReload=source.player>0 && !source.attackAutomatic &&
+        usesExplicitFootReloadPursuit(*source.unit);
     // A replacement order can inherit weapon cooldown before its own range admission.
     const bool acceptedFootRange=explicitFootReload &&
         source.attackRecovery!=Object::AttackRecovery::Starting &&
@@ -17089,6 +17089,12 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         // State 7 finishes the firing sprite. State 6 uses its last in-range target position (40269f).
         if (firingGap>reach && wasReloading && !source.attackShotPending) {
             if (finishingSprite) return;
+            if (source.state==State::Attack && source.attackCooldown>0.f) {
+                const int firing=objectGraphic(source,*source.unit);
+                source.state=State::Idle;
+                const int standing=objectGraphic(source,*source.unit);
+                if (standing!=firing) resetObjectGraphicAnimation(source,standing);
+            }
             if (!targetMoved) {
                 if (source.attackCooldown>0.f) {
                     source.state=State::Idle;
