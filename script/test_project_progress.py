@@ -129,6 +129,7 @@ class ProgressTest(unittest.TestCase):
             self.assertIn('Native clock after Windows finish', extended)
             seed = next(r for r in collect(root, root/'Project progress') if r['id'] == 'seed2')
             self.assertEqual((seed['status'], seed['revision']), ('Differs', '123abcd'))
+            self.assertIn('P3 won at 1:34:25.040', seed['detail'])
             win = finish.replace('native []', "native [['3910134', '0', 'P2=0', 'P3=1', 'pop=1/10']]")
             (two/'comparison-456abcd.txt').write_text(original + win)
             seed = next(r for r in collect(root, root/'Project progress') if r['id'] == 'seed2')

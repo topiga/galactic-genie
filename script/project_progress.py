@@ -85,6 +85,10 @@ def reference_results(ref):
             continue
         detail = (f'P{winner} won at {elapsed(finish)} on native.' if finish is not None
                   else 'The native match was still in progress at the Windows finish.')
+        extension = native_continuation(path, revision, end) if finish is None else None
+        if extension:
+            time_ms, native_winner, _ = extension
+            detail += f' With the native clock afterward, P{native_winner} won at {elapsed(time_ms)}.'
         results['seed2'] = observed(path, int(finish == end and winner == 3), 1,
                                     f'P3 won at {elapsed(end)} on Windows. {detail}', revision)
     return results
