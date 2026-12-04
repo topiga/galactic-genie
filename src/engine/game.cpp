@@ -20006,7 +20006,11 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
     const int group = triggerField(condition.fields, 13);
     const int type = triggerField(condition.fields, 14);
 
-    auto countMatching = [&](bool requireArea, bool foundations = false) {
+    auto countMatching = [&]() {
+        const bool foundations = condition.type == 20;
+        const bool powered = condition.type == 22;
+        const bool requireArea = condition.type == 5 || powered;
+        if (requireArea && (x1 < 0 || y1 < 0 || x2 < 0 || y2 < 0)) return 0;
         int count = 0;
         for (const Object &object : objects_) {
             // 4AF980 counts state 0 foundations or state 2 completed actors.
@@ -20020,7 +20024,14 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
             } else if (type >= 0 && object.unit->combatLevel != type) {
                 continue;
             }
-            if (requireArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
+            if (requireArea) {
+                // 4AF980 compares integer tiles at the actor or its immediate host.
+                const Object *anchor = object.garrisonedInId < 0 ? &object : findObject(uint32_t(object.garrisonedInId));
+                if (!anchor) continue;
+                const int x = int(mapSize_ - anchor->y), y = int(anchor->x);
+                if (x < x1 || x > x2 || y < y1 || y > y2) continue;
+            }
+            if (powered && !isPowered(object,true)) continue;
             count++;
         }
         return count;
@@ -20036,11 +20047,11 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
         return object && object->active && inSourceArea(*object, x1, y1, x2, y2);
     }
     case 3:
-        return hasQuantity(countMatching(false));
+        return hasQuantity(countMatching());
     case 4:
-        return countMatching(false) <= amount;
+        return countMatching() <= amount;
     case 5:
-        return hasQuantity(countMatching(true));
+        return hasQuantity(countMatching());
     case 6: {
         const Object *object = findObject((uint32_t)unitObject);
         return unitObject >= 0 && (!object || (!object->active && !object->scenarioKill &&
@@ -20106,7 +20117,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
             setTriggerState(triggerId,TriggerRuntime::Invalid);
             return false;
         }
-        return countMatching(false, true) <= amount;
+        return countMatching() <= amount;
     case 21: {
         int selected = 0;
         for (const Object &object : objects_)
@@ -20115,6 +20126,14 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
                 selected++;
         return selected >= std::max(1, amount);
     }
+    case 22: // Powered Objects in Area, 5F2227.
+        if (player < 0 || uint32_t(player) > worldPlayerCount_ ||
+            x1 < 0 || y1 < 0 || x2 < 0 || y2 < 0 ||
+            x1 >= mapSize_ || x2 >= mapSize_ || y1 >= mapSize_ || y2 >= mapSize_) {
+            setTriggerState(triggerId,TriggerRuntime::Invalid);
+            return false;
+        }
+        return hasQuantity(countMatching());
     case 23:
         if (player<0 || uint32_t(player)>worldPlayerCount_) {
             setTriggerState(triggerId,TriggerRuntime::Invalid);

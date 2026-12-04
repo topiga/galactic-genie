@@ -96,6 +96,66 @@ static void scenarioImportChecks(swgb::Assets &assets) {
               "Scenario counts select by class before falling back to the DAT combat level");
     }
     {
+        swgb::Scenario powered;
+        powered.map.width=powered.map.height=64;
+        powered.map.tiles.resize(64*64);
+        powered.playerSlotCount=2;
+        powered.civilizations.fill(1);
+        powered.nextUnitId=40;
+        for (size_t owner=0;owner<2;++owner) {
+            auto &player=powered.players[owner];
+            player.active=player.human=true;player.civilization=1;player.populationLimit=20;
+        }
+        powered.players[0].diplomacy[2]=0;
+        powered.players[1].diplomacy[1]=3;
+        const auto addActor=[&](uint32_t id,int prototype,int owner,float x,float y,int host=-1) {
+            swgb::ScenarioUnit actor;
+            actor.spawnId=id;actor.unitId=prototype;actor.player=owner;actor.state=2;
+            actor.x=x;actor.y=y;actor.garrisonedInId=host;
+            powered.units.push_back(actor);
+        };
+        addActor(1,12,2,21.5f,24.5f);
+        addActor(2,1302,1,22.5f,20.5f);
+        addActor(3,1302,1,45.5f,45.5f);
+        addActor(4,50,1,45.5f,49.5f);
+        addActor(5,83,1,26.f,23.5f);
+        addActor(6,109,1,25.5f,28.5f);
+        addActor(7,83,1,10.5f,10.5f,6);
+        const auto addCondition=[&](int operation,int prototype,int amount,std::array<int,4> area) {
+            swgb::ScenarioCondition condition;
+            condition.type=operation;condition.fields.assign(16,-1);
+            condition.fields[0]=amount;condition.fields[4]=prototype;condition.fields[5]=1;
+            std::copy(area.begin(),area.end(),condition.fields.begin()+9);
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;trigger.conditions={condition};
+            powered.triggers.push_back(trigger);
+        };
+        addCondition(22,1302,1,{22,20,22,20});
+        addCondition(22,1302,1,{45,45,45,45});
+        addCondition(22,50,1,{45,49,45,49});
+        addCondition(22,84,1,{18,24,18,24});
+        addCondition(5,83,1,{25,28,25,28});
+        addCondition(5,83,1,{25,23,25,23});
+        addCondition(22,1302,0,{45,45,45,45});
+        check(game.initScenario(powered,&error),error.c_str());
+        const auto foundation=game.spawnFoundationForTesting(1,84,1,24.5f,45.5f,{});
+        check(foundation,"Place a receiver foundation in the emitter field");
+        game.update(1.05f,{});
+        check(!game.triggerFired(0) && !game.triggerFired(1) && game.triggerFired(2) &&
+              !game.triggerFired(3) && game.triggerFired(6),
+              "Powered Objects in Area counts the self-powered Farm and honors zero and directional alliance");
+        check(game.triggerFired(4) && !game.triggerFired(5),
+              "Objects in Area uses the garrison host and excludes the next integer tile");
+        game.setDiplomacyForTesting(2,1,0);
+        game.setDiplomacyForTesting(1,2,3);
+        game.update(1.05f,{});
+        check(game.triggerFired(0) && !game.triggerFired(1) && !game.triggerFired(3),
+              "An allied core powers eligible finished receivers within the rectangle");
+        check(game.completeFoundationForTesting(foundation),"Finish the receiver through construction");
+        for (int tick=0;tick<40 && !game.triggerFired(3);++tick)game.update(.075f,{});
+        check(game.triggerFired(3),"The powered threshold sees the completed receiver");
+    }
+    {
         swgb::Scenario combat;
         combat.map.width=combat.map.height=40;
         combat.map.tiles.resize(40*40);
