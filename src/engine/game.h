@@ -1456,6 +1456,7 @@ private:
         float constructionTotal = 0;
         uint32_t constructionBuilderId = 0;
         bool builderPathPending = false;
+        float foundationClearRetry = 0.f;
         int pendingBuildGraphic = -1;
         unsigned pendingBuildCompletions = 0;
         uint32_t constructionTargetId = 0; // owned action target
@@ -2201,7 +2202,8 @@ private:
         Phase phase;
     };
     using FoundationCompletions = std::vector<FoundationCompletion>;
-    bool firstWorkOverlapsOtherUnit(const Object &building,const Object &builder) const;
+    bool clearFoundationSite(Object &building,Object &builder);
+    std::optional<std::array<float,2>> foundationExit(const Object &occupant,const Object &building) const;
     void finishFoundationAppearance(Object &building);
     void searchInterruptedHunt(Object &worker);
     void finishComputerBuilderTask(Object &worker);

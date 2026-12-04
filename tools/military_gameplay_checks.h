@@ -364,18 +364,17 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
     }
     for (float troopX:{19.0753937f,20.24f,20.251f}) {
         check(game.initScenario(scenario,&error),error.c_str());
-        // Original builder 566297, Research Center 209, troop 469. Coordinates
-        // are rotated from the stock engine into the scenario map.
+        // A paid, unworked foundation has a private zero-height master. Task
+        // 101 clears units whose centers are strictly inside its footprint.
         const auto builder=game.spawnObjectForTesting(1,83,1,22.f,64.f-15.7f);
         const auto troop=game.spawnObjectForTesting(1,469,1,23.72116f,64.f-troopX);
         const auto site=game.spawnFoundationForTesting(1,209,1,22.f,46.f,{builder});
         check(site && game.objectBuildingTarget(builder,site),"Admit the builder's pending foundation order");
         const auto before=game.objectPosition(troop);
-        for (int tick=0;tick<36;++tick) game.update(.075f,{});
-        const bool overlap=troopX<20.25f;
-        check(game.objectBuildingTarget(builder,site)!=overlap &&
-              (game.objectHitPoints(site)>1.f)!=overlap && game.objectPosition(troop)==before,
-              "First work rejects a unit footprint overlap and accepts when the gap exceeds the troop radius");
+        for (int tick=0;tick<100;++tick) game.update(.075f,{});
+        check(game.objectBuildingTarget(builder,site) && game.objectHitPoints(site)>1.f &&
+              (game.objectPosition(troop)!=before)==(troopX<20.f),
+              "First work clears an interior troop and leaves a troop overlapping only the edge in place");
     }
     for (bool enclosed:{false,true}) {
         check(game.initScenario(scenario,&error),error.c_str());

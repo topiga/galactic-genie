@@ -12755,6 +12755,7 @@ void Game::clearConstructionAssignment(Object &worker) {
             building->constructionBuilderId = 0;
     }
     worker.builderPathPending = false;
+    worker.foundationClearRetry = 0.f;
     worker.pendingBuildGraphic = -1;
     worker.pendingBuildCompletions = 0;
     setTaskReference(worker.constructionTargetId, 0);
@@ -13434,25 +13435,73 @@ void Game::finishFoundationAppearance(Object &building) {
     legacyRandomState_ = saved;
 }
 
-// 566297 validates the foundation again when a builder enters work state 7.
-// The final argument enables 5c92e0's unit collision check even for allies
-// which 5c7b50 allowed when the site was first placed.
-bool Game::firstWorkOverlapsOtherUnit(const Object &building,const Object &builder) const {
-    if (building.unit->collisionSize[2]<=0.f) return false;
-    const auto &site=building.unit->collisionSize;
+// 4a6c20 walks both sides of the perimeter in alternation. Equal distances keep
+// the earlier tile, including the first candidate one tile outside the side.
+std::optional<std::array<float,2>> Game::foundationExit(const Object &occupant,const Object &building) const {
     const auto center=originalObjectPosition(building);
-    for (const Object &other:objects_) {
-        if (&other==&builder || !other.active || other.hidden || other.garrisonedInId>=0 || !other.unit) continue;
-        const auto &unit=*other.unit;
-        if (unit.speed<=0.f || unit.type<dat::UT_DeadFish || unit.canBeBuiltOn==1 ||
-            other.awaitingResourceRemoval() || unit.collisionSize[0]<=0.f || unit.collisionSize[1]<=0.f ||
-            (unit.collisionSize[2]<=0.f && unit.cls!=27)) continue;
-        const auto position=originalObjectPosition(other);
-        if (genieStartRectanglesOverlap(center[0],center[1],site[1],site[0],
-                                        position[0],position[1],unit.collisionSize[1],unit.collisionSize[0]))
-            return true;
+    const auto from=originalObjectPosition(occupant);
+    const auto &half=building.unit->collisionSize;
+    const int left=int(double(center[0])-half[1]-2),right=int(double(center[0])+half[1]+1);
+    const int top=int(double(center[1])-half[0]-1),bottom=int(double(center[1])+half[0]+1);
+    const int x=int(from[0]),y=int(from[1]);
+    const int side=(x-left<=right-x ? left-1 : right+1);
+    std::optional<std::array<float,2>> best;
+    float nearest=999.f;
+    auto visit=[&](int col,int row) {
+        const float ox=col+.5f,oy=row+.5f;
+        const float nx=oy,ny=mapSize_-ox;
+        if (!staticPassableAt(occupant,nx,ny,&building) || unitBlockerAt(occupant,nx,ny)) return;
+        const double distance=geniePointFootprintDistance(from[0],from[1],ox,oy,
+            occupant.unit->collisionSize[1],occupant.unit->collisionSize[0]);
+        if (distance>=nearest) return;
+        std::vector<std::array<float,2>> route;
+        if (!findPath(occupant,nx,ny,route,nullptr,0.f,true)) return;
+        nearest=float(distance);
+        best=std::array<float,2>{nx,ny};
+    };
+    visit(side,y);
+    struct Cursor {int x,y,dx,dy;};
+    Cursor cursor[2]={{side,y,0,-1},{side,y,0,1}};
+    const int limit=2*(bottom-top)+right-left+3;
+    for (int i=0;i<limit;++i) {
+        auto &c=cursor[i%2];
+        if ((c.dy<0 && c.y<=top) || (c.dy>0 && c.y>=bottom)) {
+            c.dx=c.x>left?-1:1;c.dy=0;
+        } else if ((c.dx<0 && c.x<=left) || (c.dx>0 && c.x>=right)) {
+            c.dy=c.y>top?-1:1;c.dx=0;
+        }
+        c.x+=c.dx;c.y+=c.dy;
+        visit(c.x,c.y);
     }
-    return false;
+    return best;
+}
+
+bool Game::clearFoundationSite(Object &building,Object &builder) {
+    const auto center=originalObjectPosition(building);
+    bool blocked=false;
+    for (auto &occupant:objects_) {
+        if (&occupant==&building || !occupant.active || occupant.hidden || occupant.garrisonedInId>=0 ||
+            !occupant.unit || occupant.awaitingResourceRemoval()) continue;
+        const auto &u=*occupant.unit;
+        if (u.canBeBuiltOn==1 || u.collisionSize[0]<=0.f || u.collisionSize[1]<=0.f ||
+            (u.collisionSize[2]<=0.f && u.id!=50 && u.cls!=27)) continue;
+        if (building.unit->id==50 && u.type>=30 && u.speed>0.f) continue;
+        if (occupant.awaitingConstructionWork() && !(isEnemy(building,occupant) && isEnemy(occupant,building))) continue;
+        const auto pos=originalObjectPosition(occupant);
+        if (std::abs(pos[0]-center[0])>=building.unit->collisionSize[1] ||
+            std::abs(pos[1]-center[1])>=building.unit->collisionSize[0]) continue;
+        blocked=true;
+        if (u.speed<=0.f || occupant.movingObstruction || occupant.tacticalMovement.present ||
+            (occupant.constructionTargetId==building.spawnId && &occupant!=&builder)) continue;
+        if (auto exit=foundationExit(occupant,building)) {
+            if (&occupant==&builder) issueMove(builder,(*exit)[0],(*exit)[1]);
+            else {
+                stopUnit(occupant);
+                installPointMoveAction(occupant,(*exit)[0],(*exit)[1],0.f,1);
+            }
+        }
+    }
+    return !blocked;
 }
 
 Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
@@ -13510,8 +13559,14 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
                         clearConstructionAssignment(builder);
                         continue;
                     }
-                    if (building.awaitingConstructionWork() && firstWorkOverlapsOtherUnit(building,builder)) {
-                        clearConstructionAssignment(builder);
+                    if (building.awaitingConstructionWork() && builder.foundationClearRetry>0.f) {
+                        builder.foundationClearRetry-=dt;
+                        if (builder.foundationClearRetry>0.f) continue;
+                    }
+                    // 553df8 gives an unworked foundation a private zero-height prototype.
+                    // Task 101 waits in state 222 while 5c8000 clears its interior.
+                    if (building.awaitingConstructionWork() && !clearFoundationSite(building,builder)) {
+                        builder.foundationClearRetry=1.f;
                         continue;
                     }
                     const int oldGraphic = objectGraphic(builder,*builder.unit);
