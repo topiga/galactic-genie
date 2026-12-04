@@ -2541,7 +2541,6 @@ bool Game::transferConvertedObject(Object &object,int player) {
     object.actorAttackers.clear();
     object.pendingActorAttackEvents.clear();
     object.actorUnderAttack=false;
-    object.pendingTrooperRetreatThreats.clear();
     object.huntingAttackers.clear();
     object.pendingHuntEvents.clear();
     object.pendingConversionThreats.clear();
@@ -8226,7 +8225,6 @@ void Game::clearUnitCommandOrder(
     unit.herdWaitPosition.reset();
     unit.retainedGatherGraphic=-1;
     unit.pointMovement.cancel();
-    unit.pendingTrooperRetreatThreats.clear();
     unit.pendingTrooperMinimumTarget=0;
     unit.retreatingBelowMinimumRange=false;
     if (unit.trooperRetreatTarget) {
@@ -15839,10 +15837,6 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
             object.pendingHuntEvents.push_back({attacker->spawnId, false});
             wakeObject(object);
         }
-        return;
-    }
-    if (!conversionThreat && attacker && object.trooperRetreatTarget) {
-        queueTrooperRetreatThreat(object,attacker->spawnId);
         return;
     }
     const bool playerTroop = object.player > 0 && genieGenericTroopController(object.unit->cls);
@@ -24853,7 +24847,6 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (!finalize && actorOwnerSchedule_.selected==uint32_t(player)) {
                 if (o.pendingTrooperMinimumTarget) drainTrooperMinimumRange(o);
                 if (!o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
-                if (!o.pendingTrooperRetreatThreats.empty()) drainTrooperRetreatThreats(o);
                 if (o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o,o.pendingTrooperDistanceChecks);
                 // Movement sends 506 (408852); ActorAI restores the higher attack on its selected visit.
                 if ((o.trooperRetreatTarget || o.retreatingBelowMinimumRange) && !o.tacticalMovement.present)

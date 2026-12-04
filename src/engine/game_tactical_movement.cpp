@@ -102,7 +102,15 @@ void Game::drainActorAttackerEvents(Object &victim) {
             if (victim.attackMode!=AttackMode::Passive || victim.attackTargetId || victim.trooperRetreatTarget)
                 selectedTarget=candidate;
         }
-        if (selectedTarget==attacker) respondToAttackThreat(victim,attacker,false,true);
+        if (selectedTarget!=attacker) continue;
+        if (!victim.trooperRetreatTarget) {
+            respondToAttackThreat(victim,attacker,false,true);
+        } else if (replaceTrooperRetreat(victim,*attacker)) {
+            // A successful 500/527 returns 3 and discards the remaining owner messages.
+            victim.pendingTrooperDistanceChecks=0;
+            victim.pendingActorAttackEvents.clear();
+            return;
+        }
     }
     victim.pendingActorAttackEvents.clear();
 }
@@ -256,44 +264,29 @@ void Game::restoreTrooperAttack(Object &source) {
     source.attackRecovery=Object::AttackRecovery::Reloading;
 }
 
-void Game::queueTrooperRetreatThreat(Object &source,uint32_t attacker) {
-    if (!source.active || source.hitPoints<1.f || !source.trooperRetreatTarget) return;
-    source.pendingTrooperRetreatThreats.push_back(attacker);
-    wakeObject(source);
-}
-
-void Game::drainTrooperRetreatThreats(Object &source) {
-    auto threats=std::move(source.pendingTrooperRetreatThreats);
-    source.pendingTrooperRetreatThreats.clear();
-    if (!source.active || source.hitPoints<1.f || !source.trooperRetreatTarget) return;
-    Object *selected=nullptr;
-    for (auto id:threats) {
-        auto *attacker=findObject(id);
-        if (!attacker || !attacker->active || !isEnemy(source,*attacker) || !canAttackTarget(source,*attacker)) continue;
-        if (!selected) selected=chooseCombatTarget(source,attacker);
-        if (selected!=attacker) continue;
-        // 41f6da checks a route to attack range before replacing the retreat with the selected sender.
-        if (objectEdgeDistance(source,*attacker)>attackRange(source,*attacker) &&
-            (source.attackMode!=AttackMode::Aggressive || !canReachAttackRange(source,*attacker))) continue;
-        const int retreatGraphic=objectGraphic(source,*source.unit);
-        source.retreatingBelowMinimumRange=false;
-        setTaskReference(source.trooperRetreatTarget,0);
-        setTaskReference(source.tacticalMovement.targetId,0);
-        source.tacticalMovement.cancel();
-        issueAttack(source,*attacker,std::atan2(source.y-attacker->y,source.x-attacker->x),true);
-        orientToward(source,attacker->x,attacker->y);
-        // An in-range warning still installs a Move child while the trooper is reloading.
-        if (source.unit->cls==52 && source.unit->projectileUnitId>=0 && source.attackCooldown>0.f &&
-            source.attackMode==AttackMode::Aggressive && attacker->unit->speed>0.f &&
-            source.attackTargetId==attacker->spawnId && !source.attackChildReference &&
-            retreatGraphic!=objectGraphic(source,*source.unit)) {
-            startAttackPursuit(source,*attacker);
-            source.attackPursuit.movingGraphic=retreatGraphic;
-        }
-        source.attackRecovery=Object::AttackRecovery::Reloading;
-        ++retaliationOrders_;
-        return;
+bool Game::replaceTrooperRetreat(Object &source,Object &attacker) {
+    if (!attacker.active || !isEnemy(source,attacker) || !canAttackTarget(source,attacker)) return false;
+    // 41f6da checks a route to attack range before replacing the retreat with the selected sender.
+    if (objectEdgeDistance(source,attacker)>attackRange(source,attacker) &&
+        (source.attackMode!=AttackMode::Aggressive || !canReachAttackRange(source,attacker))) return false;
+    const int retreatGraphic=objectGraphic(source,*source.unit);
+    source.retreatingBelowMinimumRange=false;
+    setTaskReference(source.trooperRetreatTarget,0);
+    setTaskReference(source.tacticalMovement.targetId,0);
+    source.tacticalMovement.cancel();
+    issueAttack(source,attacker,std::atan2(source.y-attacker.y,source.x-attacker.x),true);
+    orientToward(source,attacker.x,attacker.y);
+    // An in-range warning still installs a Move child while the trooper is reloading.
+    if (source.unit->cls==52 && source.unit->projectileUnitId>=0 && source.attackCooldown>0.f &&
+        source.attackMode==AttackMode::Aggressive && attacker.unit->speed>0.f &&
+        source.attackTargetId==attacker.spawnId && !source.attackChildReference &&
+        retreatGraphic!=objectGraphic(source,*source.unit)) {
+        startAttackPursuit(source,attacker);
+        source.attackPursuit.movingGraphic=retreatGraphic;
     }
+    source.attackRecovery=Object::AttackRecovery::Reloading;
+    ++retaliationOrders_;
+    return true;
 }
 
 bool Game::queueTacticalMove(Object &object,float x,float y,float range) {

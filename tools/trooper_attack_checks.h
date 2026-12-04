@@ -504,6 +504,66 @@ static void retreatReloadGraphicCheck(swgb::Assets &assets) {
               game.projectilesLaunchedForTesting()==2,
           "The child finishes in range and restores the standing sprite while the weapon reloads");
 }
+static void retreatEventSequenceCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(2);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=2;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 0) (disable-self))";
+    check(game.loadAiSourceForTesting(2,"retreat",rules,{},&error),error.c_str());
+    const auto source=game.spawnObjectForTesting(2,452,2,20.5f,20.5f);
+    const auto rival=game.spawnObjectForTesting(2,452,1,20.5f,18.5f);
+    for (auto id:{source,rival}) game.setAttackModeForTesting(id,0);
+    game.seedLegacyRandomForTesting(1);
+    check(game.issueGroupAttackForTesting({rival},source),"Order the two Gungan troopers to exchange fire");
+    check(game.issueGroupAttackForTesting({source},rival),"Order the second Gungan trooper to return fire");
+    for (int visit=0;visit<48 && (game.projectilesLaunchedForTesting()<4 ||
+                                 game.tacticalMovementStateForTesting(source)<0);++visit)
+        game.update(.075f,{});
+    check(game.projectilesLaunchedForTesting()==4 && game.tacticalMovementStateForTesting(source)>=0,
+          "The fourth projectile is launched during the second retreat");
+    const auto sourceHealth=game.objectHitPoints(source);
+    const auto rivalHealth=game.objectHitPoints(rival);
+    for (int visit=0;visit<8 && !(game.objectHitPoints(source)<sourceHealth &&
+                                game.objectHitPoints(rival)<rivalHealth);++visit)
+        game.update(.075f,{});
+    check(game.objectHitPoints(source)<sourceHealth && game.objectHitPoints(rival)<rivalHealth,
+          "The two traveling projectiles both deal damage");
+    for (int visit=0;visit<3 && game.selectedActorOwnerForTesting()!=2;++visit)
+        game.update(.075f,{});
+    check(!game.attackTargetForTesting(source) && game.tacticalMovementStateForTesting(source)==4,
+          "The computer trooper is still retreating before its next selected visit");
+    const auto clock=game.idleRandomFieldsForTesting(source);
+    uint32_t expected=1;
+    game.seedLegacyRandomForTesting(expected);
+    expected=swgb::genieRandomDraw(expected); // Player 1 owner wrapper.
+    expected=swgb::genieRandomDraw(expected); // Forward the real hit.
+    expected=swgb::genieRandomDraw(expected); // Notify the owner about the attacker.
+    expected=swgb::genieRandomDraw(expected); // Rank the hit sender.
+    swgb::genieRandomDraw(expected); // Renew the secondary timer after the messages.
+    expected=swgb::genieRandomDraw(expected); // Player 2 owner wrapper.
+    expected=swgb::genieRandomDraw(expected); // Wrap the auxiliary pass.
+    expected=swgb::genieRandomDraw(expected); // Store the world checkpoint.
+    game.update(.075f,{});
+    check(game.attackTargetForTesting(source)==rival && game.tacticalMovementStateForTesting(source)<0,
+          "The hit changes the retreat back into an attack");
+    check(game.idleRandomFieldsForTesting(source)[0]!=clock[0],
+          "The secondary timer still runs after the successful hit response");
+    check(game.worldCheckpointForTesting()==expected,
+          "A successful hit response discards the later distance check without drawing");
+}
 static void reachableRetreatThreatCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;

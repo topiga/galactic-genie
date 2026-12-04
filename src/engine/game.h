@@ -1213,7 +1213,6 @@ private:
         std::vector<uint32_t> actorAttackers;
         std::vector<AttackerEvent> pendingActorAttackEvents;
         bool actorUnderAttack = false;
-        std::vector<uint32_t> pendingTrooperRetreatThreats;
         bool attackCommandActive = false;
         bool attackShotPending = false;
         enum class AttackRecovery : uint8_t { None, Starting, StartingNewSprite, Firing, Reloading, RejectedRestore, MinimumRangeRetry };
@@ -1812,8 +1811,7 @@ private:
     bool drainTrooperDistanceChecks(Object &source,unsigned count);
     void drainTrooperMinimumRange(Object &source);
     bool retreatFromTrooperTarget(Object &source,const Object &target,float distance);
-    void queueTrooperRetreatThreat(Object &source,uint32_t attacker);
-    void drainTrooperRetreatThreats(Object &source);
+    bool replaceTrooperRetreat(Object &source,Object &attacker);
     void restoreTrooperAttack(Object &source);
     void applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> &orders);
     enum class MoveOrder { Internal, PlayerPoint, Reform };
