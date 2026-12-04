@@ -289,6 +289,37 @@ static void mobileVolleyCadenceChecks(swgb::Assets &assets) {
     std::puts("PASS: Simon and ship mobile volleys on the original release frames");
 }
 
+static void rangedTrooperReloadSpriteCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(6);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=i==0;
+        slot.civilization=6;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto source=game.spawnObjectForTesting(6,462,2,20.5f,20.5f);
+    const auto target=game.spawnObjectForTesting(6,462,1,20.5f,18.5f);
+    game.setAttackModeForTesting(source,3);
+    game.setAttackModeForTesting(target,3);
+    check(game.issueGroupAttackForTesting({source},target),"Order the SBD to fire");
+    for (int visit=1;visit<=7;++visit) game.update(.075f,{});
+    check(game.projectilesLaunchedForTesting()==1 && game.objectGraphicForTesting(source)==7007,
+          "The SBD holds its original firing sprite through release");
+    game.update(.075f,{});
+    const float phase=game.objectAnimationForTesting(source)[0];
+    check(game.objectGraphicForTesting(source)==7006 && phase>=0.f && phase<=7.f && phase==std::floor(phase),
+          "The SBD initializes the randomized standing sprite on the first reload frame");
+}
+
 static void deployedSiegeCannonFiringChecks(swgb::Assets &assets) {
     struct Trial { int civ, cannon, firingGraphic, releaseFrame, firstVolley, secondVolley; };
     const Trial trials[]={
@@ -460,6 +491,7 @@ static void projectileAccuracyChecks(swgb::Assets &assets) {
 static void combatModifierChecks(swgb::Assets &assets) {
     projectileAccuracyChecks(assets);
     mobileVolleyCadenceChecks(assets);
+    rangedTrooperReloadSpriteCheck(assets);
     deployedSiegeCannonFiringChecks(assets);
     deployedSiegeCannonOrderChecks(assets);
     interruptedGarrisonVolleyChecks(assets);

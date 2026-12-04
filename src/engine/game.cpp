@@ -17119,9 +17119,18 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.blockedTime = 0;
         source.attackStallTime = 0;
         source.attackBestDistance = distance;
+        const bool spritePlaying=attackAnimationPlaying(source);
+        // 4018c5 installs the standing sprite once the firing sprite finishes.
+        if (rangedTrooper && source.state==State::Attack && !source.attackShotPending &&
+            source.attackCooldown>0.f && !spritePlaying) {
+            const int firing=objectGraphic(source,*source.unit);
+            source.state=State::Idle;
+            const int standing=objectGraphic(source,*source.unit);
+            if (standing!=firing) resetObjectGraphicAnimation(source,standing);
+        }
         // State 7 holds its heading through the last firing frame after release.
         const bool finishingVolley=source.unit->projectileUnitId>=0 && source.state==State::Attack &&
-            source.attackCooldown>0.f && attackAnimationPlaying(source);
+            source.attackCooldown>0.f && spritePlaying;
         if (source.unit->type < dat::UT_Building && !source.attackShotPending && !committedMelee &&
             !finishingVolley && !orientToward(source,target->x,target->y)) {
             source.state=State::Idle;
@@ -17135,7 +17144,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         source.state =
             source.attackCooldown <= 0 ||
                     source.attackShotPending ||
-                    attackAnimationPlaying(source)
+                    (rangedTrooper ? finishingVolley : spritePlaying)
                 ? State::Attack
                 : State::Idle;
         if ((completedPursuit && !usesMeleeAttackCycle(*source.unit)) ||
