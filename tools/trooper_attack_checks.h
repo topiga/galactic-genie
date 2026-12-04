@@ -279,7 +279,7 @@ static void trooperRetreatRetargetChecks(swgb::Assets &assets) {
             check(game.projectilesLaunchedForTesting()==3 && !target &&
                   game.tacticalMovementStateForTesting(defender)==4,
                   "A lower-ranked projectile sender does not interrupt the retreat");
-            if (civilization<=2) {
+            if (civilization<=3) {
                 for (int i=0;i<24 && game.projectilesLaunchedForTesting()==3;++i) game.update(.075f,{});
                 check(game.projectilesLaunchedForTesting()==4 && game.tacticalMovementStateForTesting(defender)==3,
                       "The resumed attack fires and starts a second retreat");
@@ -288,8 +288,22 @@ static void trooperRetreatRetargetChecks(swgb::Assets &assets) {
                 game.update(.075f,{});
                 const auto step=game.objectPosition(defender);
                 // The Empire flanker is still reloading. The Gungan flanker has released its pursuit child.
-                check(step[1]>before[1] && (civilization==1 ? step[0]<before[0] : step[0]==before[0]),
+                check(step[1]>before[1] && (civilization==2 ? step[0]==before[0] : step[0]<before[0]),
                       "The second retreat includes the flanker only until its bound pursuit reference is released");
+                if (civilization==2) {
+                    for (int i=2;i<9;++i) game.update(.075f,{});
+                    const auto resting=game.objectPosition(flanker);
+                    game.update(.075f,{});
+                    game.update(.075f,{});
+                    check(game.objectPosition(flanker)==resting,
+                          "A ready flanker stages its new pursuit before the first movement");
+                } else if (civilization==3) {
+                    for (int i=2;i<15;++i) game.update(.075f,{});
+                    const auto priorStep=game.objectPosition(flanker);
+                    game.update(.075f,{});
+                    check(game.objectPosition(flanker)!=priorStep,
+                          "A pursuit refresh advances its previous leg on the planning visit");
+                }
             }
             continue;
         }

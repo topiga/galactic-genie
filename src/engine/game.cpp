@@ -16641,6 +16641,7 @@ bool Game::admitMovementPath(int player,int &waitVisits) {
 }
 
 void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledScan) {
+    const bool wasReloading=source.attackCooldown>0.f;
     source.attackCooldown = std::max(0.0f, source.attackCooldown - dt);
     source.attackRepathTime -= dt;
     if (!scheduledScan.has_value()) source.autoAcquireTime -= dt;
@@ -16883,11 +16884,15 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             std::abs(source.attackRangeCheckPoint[1]-position[1])>.5f ||
             std::abs(source.attackRangeCheckPoint[2]-position[2])>.5f;
         // State 7 finishes the firing sprite. State 6 uses its last in-range target position (40269f).
-        if (firingGap>reach && source.attackCooldown>0.f && !source.attackShotPending) {
+        if (firingGap>reach && wasReloading && !source.attackShotPending) {
             if (finishingSprite) return;
             if (!targetMoved) {
-                source.state=State::Idle;
-                return;
+                if (source.attackCooldown>0.f) {
+                    source.state=State::Idle;
+                    return;
+                }
+                // State 6 can enter firing from the accepted range snapshot when reload expires.
+                firingGap=reach;
             }
         } else if (firingGap<=reach && targetMoved && !finishingSprite && !source.attackShotPending) {
             source.attackRangeCheckPoint=position;
@@ -17040,7 +17045,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
 
     source.attackShotPending = false;
     source.meleeCycleGraphic=-1;
-    if ((explicitFootReload && source.attackCooldown>0.f) ||
+    if ((explicitFootReload && wasReloading) ||
         (!source.attackAutomatic && usesExplicitPredatorPursuit(*source.unit)) ||
         (source.attackAutomatic && source.attackMode==AttackMode::Aggressive &&
          usesAutomaticFootTrooperPursuit(*source.unit,*target->unit))) {
@@ -24005,9 +24010,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         // The pursuit child re-snapshots after the previous walking leg advances.
         const bool mountedPursuit=usesMountedRangedPursuit(*o.unit) &&
             o.attackPursuit.phase==Object::AttackPursuit::Phase::Following;
+        // A refresh advances the previously installed route before the new path is planned.
         const bool footReloadPursuit=o.player>0 && players_[size_t(o.player-1)].human &&
-            !o.attackAutomatic && usesExplicitFootReloadPursuit(*o.unit) &&
-            o.attackPursuit.phase==Object::AttackPursuit::Phase::Following;
+            !o.attackAutomatic && usesExplicitFootReloadPursuit(*o.unit);
         const bool walkingTrooper=(o.attackAutomatic || mountedPursuit || footReloadPursuit) && o.state==State::Walk &&
             o.attackPursuit.phase!=Object::AttackPursuit::Phase::None && o.attackChildReference &&
             o.pathGoalId==o.attackChildReference && o.pathIndex<o.path.size();
