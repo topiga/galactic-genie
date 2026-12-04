@@ -11278,8 +11278,11 @@ std::optional<LocalPathPoint> Game::boardingBeach(const Object &passenger,const 
 }
 
 std::optional<LocalPathPoint> Game::orderCarrierPickup(const Object &passenger,Object &carrier) {
-    if (carrier.state==State::Walk && carrier.pointMovement.present)
-        return LocalPathPoint{carrier.pointMovement.destinationX,carrier.pointMovement.destinationY};
+    // Stock 403a40 reads the ship's point action even before it starts moving.
+    const auto &move=carrier.pointMovement;
+    const bool shipHasMove=(carrier.unit->trait&2) && move.status==GenieMovementStatus::Active;
+    if (move.present && (carrier.state==State::Walk || shipHasMove))
+        return LocalPathPoint{move.destinationX,move.destinationY};
     if (carrier.state!=State::Idle || carrier.moveGoalActive || carrier.unloadActive) return {};
     std::optional<LocalPathPoint> meeting;
     if (carrier.unit->trait&2) {

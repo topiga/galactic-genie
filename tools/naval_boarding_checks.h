@@ -95,6 +95,20 @@ static void navalBoardingChecks(swgb::Assets &assets) {
                   "The passenger and transport actually reach each other and board on the coast");
         }
         for (int y=0;y<size;++y) for (int x=0;x<size;++x)
+            scene.map.tiles[y*size+x].terrain=x==16 ? 2 : x<16 ? 22 : 0;
+        scene.units={actor(1,ships[civ-1],10.5f,8.5f),actor(2,83,22.5f,8.5f)};
+        check(game.initScenario(scene,&err),err.c_str());
+        const std::array<float,2> orderedBerth{14.5f,size-16.5f};
+        check(game.issuePointMoveForTesting(1,orderedBerth[0],orderedBerth[1]),"Order the ship to sail to a different berth");
+        board();
+        check(game.pointMovementDestinationForTesting(1)==orderedBerth,
+              "Boarding before the ship's first movement update keeps its ordered berth");
+        for (int tick=0;tick<12;++tick) game.update(.075f,{});
+        check(game.objectPosition(2)[0]>8.6f,
+              "The passenger heads toward the planned berth while the ship is still across the water");
+        for (int tick=0;tick<300 && game.garrisonContainerForTesting(2)<0;++tick) game.update(.075f,{});
+        check(game.garrisonContainerForTesting(2)==1,"The passenger boards at the berth already ordered for the ship");
+        for (int y=0;y<size;++y) for (int x=0;x<size;++x)
             scene.map.tiles[y*size+x].terrain=(x==8 || x==18) ? 2 : x>8 && x<18 ? 22 : 0;
         scene.units={actor(1,ships[civ-1],12.5f,8.5f),actor(2,83,22.5f,8.5f),actor(3,83,6.5f,10.5f)};
         check(game.initScenario(scene,&err),err.c_str());
