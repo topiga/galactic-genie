@@ -88,12 +88,17 @@ class Audio {
         static_cast<Audio *>(ctx)->mix(reinterpret_cast<int16_t *>(stream), bytes / 2);
     }
 public:
-    Audio() {
+    explicit Audio(bool required) {
         SDL_AudioSpec spec{};
         spec.freq = 44100; spec.format = AUDIO_S16SYS; spec.channels = 2;
         spec.samples = 1024; spec.callback = callback; spec.userdata = this;
-        device_ = SDL_OpenAudioDevice(nullptr, 0, &spec, nullptr, 0);
-        if (!device_) throw std::runtime_error(SDL_GetError());
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0)
+            device_ = SDL_OpenAudioDevice(nullptr, 0, &spec, nullptr, 0);
+        if (!device_) {
+            if (required) throw std::runtime_error(SDL_GetError());
+            std::fprintf(stderr, "Audio output unavailable: %s\n", SDL_GetError());
+            return;
+        }
         SDL_PauseAudioDevice(device_, 0);
     }
     ~Audio() {
@@ -106,8 +111,9 @@ public:
         musicGain_=std::clamp(music,0,100); effectsGain_=std::clamp(effects,0,100);
     }
     void toggleMute() { muted_ = !muted_.load(); }
-    bool muted() const { return muted_; }
+    bool muted() const { return !device_ || muted_; }
     void startMusic(const std::string &path, bool testLoop) {
+        if (!device_) return;
         if (ov_fopen(path.c_str(), &music_) != 0) throw std::runtime_error("Cannot open soundtrack: " + path);
         musicOpen_ = true;
         const auto *info = ov_info(&music_, -1);
@@ -206,6 +212,7 @@ public:
     static constexpr int narrationKey=-1;
     static constexpr int instructionKey=-2;
     bool instructionPlaying() {
+        if (!device_) return false;
         SDL_LockAudioDevice(device_);
         const bool active=std::any_of(voices_.begin(),voices_.end(),[](const auto &v){
             return v.soundKey==instructionKey && v.clip && v.at<v.clip->samples.size();
@@ -214,11 +221,13 @@ public:
         return active;
     }
     void stopNarration(int key=narrationKey) {
+        if (!device_) return;
         SDL_LockAudioDevice(device_);
         for(auto &voice:voices_) if(voice.soundKey==key) voice={};
         SDL_UnlockAudioDevice(device_);
     }
     float file(const std::string &path, bool wav, int key=0) {
+        if (!device_) return 0;
         auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
         if (!(wav ? swgb::loadWav(path, *clip, &error) : swgb::loadMp3(path, *clip, &error))) {
             std::fprintf(stderr, "audio: %s\n", error.c_str()); return 0;
@@ -226,6 +235,7 @@ public:
         return play(clip,0,0,key);
     }
     void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int soundKey=0) {
+        if (!device_) return;
         auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
         if (swgb::decodeWav(bytes, *clip, &error)) play(clip,pan,volume,soundKey);
         else std::fprintf(stderr, "audio: %s\n", error.c_str());
@@ -418,7 +428,8 @@ int run(const std::string &root, bool smoke) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings were not saved",failure.c_str(),window.get());
         }
     };
-    Audio audio;audio.setVolumes(settings.music,settings.effects);
+    Audio audio(smoke);
+    audio.setVolumes(settings.music,settings.effects);
     if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkPresentation(); }
     swgb::Game game(assets);
     game.setKeyboardMouseControls(true);
@@ -925,7 +936,7 @@ int main(int argc, char **argv) {
     if (argc > 3 || (argc == 3 && std::string(argv[2]) != "--smoke")) {
         std::fprintf(stderr, "usage: swgb-desktop <Game directory> [--smoke]\n"); return 2;
     }
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         std::fprintf(stderr, "%s\n", SDL_GetError()); return 1;
     }
     int result = 1;
