@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from progress_capture import record_run
@@ -207,6 +208,21 @@ class ProgressTest(unittest.TestCase):
                 row = next(r for r in collect(root, out) if r['id']=='campaign')
                 self.assertEqual(row['status'], status)
                 self.assertIn(f'{57-tested} untested', refresh(root).read_text())
+
+    @unittest.skipUnless(os.name == 'posix', 'uses POSIX process groups')
+    def test_timeout_stops_children_that_hold_the_log_open(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            child = "import time; time.sleep(2); print('LATE CHILD OUTPUT', flush=True)"
+            parent = ("import subprocess, sys, time; "
+                      "subprocess.Popen([sys.executable, '-c', sys.argv[1]]); "
+                      "print('child started', flush=True); time.sleep(10)")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                record_run('sample', [sys.executable, '-c', parent, child], inputs=path, timeout=1)
+            log = (path/'sample-failed.log').read_text()
+            self.assertIn('child started', log)
+            self.assertNotIn('LATE CHILD OUTPUT', log)
+            self.assertIn('GG_EXIT 124', log)
 
     def test_completed_and_interrupted_run(self):
         with TemporaryDirectory() as temp:
