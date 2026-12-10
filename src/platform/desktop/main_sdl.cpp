@@ -291,6 +291,25 @@ void checkPreferences() {
             loaded.completedMissions==std::array<int,8>{});
     settings.music=60;require(desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.music==60);
+    auto olderSession=settings;
+    olderSession.completedMissions.fill(0);
+    olderSession.completedMissions[2]=1;
+    require(desktop::writePreferences(path,olderSession,error) && desktop::readPreferences(path,loaded));
+    require(loaded.completedMissions[2]==1 && loaded.completedMissions[5]==4);
+    std::array<std::thread,8> writers;
+    std::array<bool,8> wrote{};
+    for (size_t i=0; i<writers.size(); ++i) {
+        writers[i]=std::thread([&,i] {
+            auto session=settings;
+            session.completedMissions[i]=5;
+            std::string failure;
+            wrote[i]=desktop::writePreferences(path,session,failure);
+        });
+    }
+    for (auto &writer:writers) writer.join();
+    require(std::all_of(wrote.begin(),wrote.end(),[](bool ok){return ok;}));
+    require(desktop::readPreferences(path,loaded));
+    require(std::all_of(loaded.completedMissions.begin(),loaded.completedMissions.end(),[](int count){return count==5;}));
     settings.population=0;require(!desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.population==25);
     for(const char *bad:{"3 30 80 7 8 25 1 1 3 0 0", "3 30 80 7 8 25 1 1 3 0 0 0 0 0 0 13 0", "", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
@@ -301,7 +320,7 @@ void checkPreferences() {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    std::filesystem::remove(path);std::filesystem::remove(directory);
+    std::filesystem::remove(path);std::filesystem::remove(path.string()+".lock");std::filesystem::remove(directory);
     std::fprintf(stderr,"PREFERENCES PASS: round trip, replacement, malformed data and write failures\n");
 }
 
