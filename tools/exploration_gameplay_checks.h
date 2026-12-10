@@ -996,8 +996,8 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         // The clipped final search from the Windows run and its transposed x86 control.
         constexpr std::string_view rows[]{"######..","######..","######..","######..",
                                           "######..","#####...","###.....","#####..."};
-        const auto position=[&](float x,float y) {
-            return transposed ? std::array<float,2>{x,64.f-y} : std::array<float,2>{y,64.f-x};
+        const auto position=[transpose=transposed](float x,float y) {
+            return transpose ? std::array<float,2>{x,64.f-y} : std::array<float,2>{y,64.f-x};
         };
         for (int row=0;row<8;++row) for (int col=0;col<8;++col) {
             if (rows[row][col]!='#') continue;
