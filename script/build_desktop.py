@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """macOS fallback using the upstream CMake source list and installed SDL2."""
+import filecmp
 import fcntl
 import hashlib
 import json
 import os
+import plistlib
+import shutil
 from pathlib import Path
 import re
 import shlex
@@ -55,13 +58,20 @@ while True:
     break
 print(build/'swgb-desktop')
 
-import plistlib
-import shutil
 bundle = build/'Galactic Genie Skirmish.app'/'Contents'
 (bundle/'MacOS').mkdir(parents=True, exist_ok=True)
-shutil.copy2(build/'swgb-desktop', bundle/'MacOS'/'swgb-desktop.next')
-(bundle/'MacOS'/'swgb-desktop.next').replace(bundle/'MacOS'/'swgb-desktop')
-with (bundle/'Info.plist').open('wb') as info:
-    plistlib.dump({'CFBundleExecutable': 'swgb-desktop', 'CFBundleIdentifier': 'local.swgb.galactic-genie.skirmish',
-                  'CFBundleName': 'Galactic Genie Skirmish', 'CFBundlePackageType': 'APPL',
-                  'NSHighResolutionCapable': True}, info)
+source = build/'swgb-desktop'
+installed = bundle/'MacOS'/'swgb-desktop'
+if not installed.is_file() or not os.access(installed, os.X_OK) or not filecmp.cmp(source, installed, shallow=False):
+    pending = installed.with_suffix('.next')
+    shutil.copy2(source, pending)
+    pending.replace(installed)
+
+info = bundle/'Info.plist'
+metadata = plistlib.dumps({'CFBundleExecutable': 'swgb-desktop', 'CFBundleIdentifier': 'local.swgb.galactic-genie.skirmish',
+                          'CFBundleName': 'Galactic Genie Skirmish', 'CFBundlePackageType': 'APPL',
+                          'NSHighResolutionCapable': True})
+if not info.is_file() or info.read_bytes() != metadata:
+    pending = info.with_suffix('.next')
+    pending.write_bytes(metadata)
+    pending.replace(info)
