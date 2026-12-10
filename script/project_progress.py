@@ -112,24 +112,22 @@ def collect(research, output):
     logs = {kind: newest(paths) for kind, paths in candidates.items()}
     observations = reference_results(ref)
     for kind, paths in candidates.items():
-        runs = []
-        for path in sorted((p for p in paths if p.is_file()), key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        pending = [check for check in checks if check['source'] == kind]
+        for path in sorted((p for p in paths if p.is_file()), key=lambda p: (p.stat().st_mtime_ns, str(p)), reverse=True):
             lines = path.read_text(errors='replace').splitlines()
             rev = next((l.removeprefix('GG_CHECKOUT ') for l in lines if l.startswith('GG_CHECKOUT ')), revision_for(path))
             if kind == 'smoke' and path.stem == 'desktop-559':
                 rev = '559c845'
-            runs.append((path, lines, rev))
-            if not (lines and lines[-1].startswith('GG_EXIT ') and lines[-1] != 'GG_EXIT 0'):
-                break
-        for check in (c for c in checks if c['source'] == kind):
-            marker = check['marker']
-            for path, lines, rev in runs:
+            for check in pending.copy():
+                marker = check['marker']
                 failure = next((l for l in lines if marker in l and 'FAIL' in l[:20]), None)
                 match = next((l for l in lines if marker in l and
                               (l.startswith('PASS') if kind == 'suite' else ' PASS:' in l)), None)
                 if failure or match:
                     observations[check['id']] = observed(path, int(not failure), 1, failure or match, rev)
-                    break
+                    pending.remove(check)
+            if not pending:
+                break
     series = {key: {} for key in ids}
     for path in sorted([*(output/'observations').glob('*.json'), *ref.glob('*/progress/*.json')]):
         obj = json.loads(path.read_text())

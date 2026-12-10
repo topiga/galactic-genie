@@ -155,6 +155,23 @@ class ProgressTest(unittest.TestCase):
             self.assertEqual((rows['escrow']['status'], rows['escrow']['revision']), ('Differs', 'test-build'))
             self.assertIn('gameplay suite reached its time limit', refresh(root).read_text())
 
+    def test_successful_subset_preserves_previous_failure_until_retested(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            archive = root/'windows-reference'/'baseline'
+            archive.mkdir(parents=True)
+            older = archive/'gameplay-suite.log'
+            older.write_text('FAIL: original AI research gates\nGG_CHECKOUT older\nGG_EXIT 1\n')
+            subset = out/'inputs'/'gameplay-suite.log'
+            subset.write_text('PASS: computer workers shelter during a local raid\nGG_CHECKOUT newer\nGG_EXIT 0\n')
+            rows = {r['id']: r for r in collect(root, out)}
+            self.assertEqual((rows['escrow']['status'], rows['escrow']['file']), ('Differs', str(older)))
+            self.assertEqual((rows['raid']['status'], rows['raid']['revision']), ('Verified', 'newer'))
+            subset.write_text('PASS: original AI research gates\nGG_CHECKOUT retested\nGG_EXIT 0\n')
+            rows = {r['id']: r for r in collect(root, out)}
+            self.assertEqual((rows['escrow']['status'], rows['escrow']['revision']), ('Verified', 'retested'))
+
     def test_parallel_series_retain_independent_results(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
