@@ -324,6 +324,39 @@ void checkPreferences() {
     std::fprintf(stderr,"PREFERENCES PASS: round trip, replacement, malformed data and write failures\n");
 }
 
+void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int width,int height) {
+    if (pixels.size()!=size_t(width)*height*4) throw std::runtime_error("Unexpected framebuffer size");
+    if (surface.w==width && surface.h==height) {
+        if (SDL_LockSurface(&surface)!=0) throw std::runtime_error(SDL_GetError());
+        const int result=SDL_ConvertPixels(width,height,SDL_PIXELFORMAT_RGBA32,pixels.data(),width*4,
+                                           surface.format->format,surface.pixels,surface.pitch);
+        SDL_UnlockSurface(&surface);
+        if (result!=0) throw std::runtime_error(SDL_GetError());
+        return;
+    }
+    // A window surface can have a different pixel size during a resize or on a high-density display.
+    std::unique_ptr<SDL_Surface,decltype(&SDL_FreeSurface)> source(
+        SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint8_t *>(pixels.data()),width,height,32,width*4,
+                                           SDL_PIXELFORMAT_RGBA32),SDL_FreeSurface);
+    if (!source || SDL_SetSurfaceBlendMode(source.get(),SDL_BLENDMODE_NONE)!=0 ||
+        SDL_BlitScaled(source.get(),nullptr,&surface,nullptr)!=0) throw std::runtime_error(SDL_GetError());
+}
+
+void checkPresentation() {
+    const std::vector<uint8_t> pixels={255,0,0,0, 0,255,0,255, 0,0,255,255, 255,255,255,255};
+    for (int size:{1,2,4}) {
+        std::unique_ptr<SDL_Surface,decltype(&SDL_FreeSurface)> surface(
+            SDL_CreateRGBSurfaceWithFormat(0,size,size,32,SDL_PIXELFORMAT_RGBA32),SDL_FreeSurface);
+        if (!surface) throw std::runtime_error(SDL_GetError());
+        presentPixels(*surface,pixels,2,2);
+        auto *first=static_cast<uint8_t *>(surface->pixels);
+        auto *last=first+(size-1)*surface->pitch+(size-1)*4;
+        if ((size>=2 && (first[0]!=255 || first[1]!=0 || first[2]!=0)) ||
+            last[0]!=255 || last[1]!=255 || last[2]!=255)
+            throw std::runtime_error("Scaled desktop presentation failed");
+    }
+}
+
 int run(const std::string &root, bool smoke) {
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
         SDL_CreateWindow("Galactic Genie — Skirmish | B: actions | F3: pause | F8: mute",
@@ -386,7 +419,7 @@ int run(const std::string &root, bool smoke) {
         }
     };
     Audio audio;audio.setVolumes(settings.music,settings.effects);
-    if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); }
+    if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkPresentation(); }
     swgb::Game game(assets);
     game.setKeyboardMouseControls(true);
     game.setClassicHud(true);
@@ -822,11 +855,8 @@ int run(const std::string &root, bool smoke) {
         if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted()); }
         SDL_Surface *surface = SDL_GetWindowSurface(window.get());
         if (!surface) throw std::runtime_error(SDL_GetError());
-        if (SDL_LockSurface(surface) != 0) throw std::runtime_error(SDL_GetError());
-        const int converted = SDL_ConvertPixels(menu.width(), menu.height(), SDL_PIXELFORMAT_RGBA32, renderer.pixels().data(),
-                                                menu.width() * 4, surface->format->format, surface->pixels, surface->pitch);
-        SDL_UnlockSurface(surface);
-        if (converted != 0 || SDL_UpdateWindowSurface(window.get()) != 0) throw std::runtime_error(SDL_GetError());
+        presentPixels(*surface, renderer.pixels(), menu.width(), menu.height());
+        if (SDL_UpdateWindowSurface(window.get()) != 0) throw std::runtime_error(SDL_GetError());
         if(smoke && frames==0) {
             if(!game.objectSelected(8)) throw std::runtime_error("Button event position was replaced by mouse polling");
             game.clearSelectionForTesting();
