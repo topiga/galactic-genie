@@ -56,6 +56,16 @@ The second command builds with AddressSanitizer and UndefinedBehaviorSanitizer. 
 
 The full sanitizer suite includes extensive RMS controls and may take several minutes. The built `skirmish-test` also accepts `/path/to/Game/Data --civilizations` for eight complete Command Center matches, `--conquest` for eight complete Conquest matches, and `--player-conquest` for the scripted player's Conquest path. `--original-ai` runs four Arid Conquest seeds through normal startup with the installed original personality and normal starting resources. These longer checks run separately from the default suite. Run them from the external build directory so their captures stay outside the checkout.
 
+To reproduce one idle-opponent skirmish, record the AI scheduler’s host-clock reads and replay them using the same map seed, assets and build. Run these commands from the build directory. Recording replaces the named trace file.
+
+```sh
+./skirmish-test "$SWGB_GAME_DIR/Data" --ai-record-clock 2 seed2.clock > seed2-record.log
+./skirmish-test "$SWGB_GAME_DIR/Data" --ai-replay-clock 2 seed2.clock > seed2-replay.log
+diff -u seed2-record.log seed2-replay.log
+```
+
+Preserve the exit status from each run. A match that reaches the simulation limit can reproduce the same failure on replay. The transcript includes economy samples and the final outcome. The replay also checks that the seed matches and that it consumed the complete trace.
+
 To run both sides with the installed AI, use `--ai-duel <map-seed>` on the
 skirmish test executable. For example, `--ai-duel 4` runs Tiny Arid at
 Moderate difficulty with 75 population. Each duel ends on Conquest victory
