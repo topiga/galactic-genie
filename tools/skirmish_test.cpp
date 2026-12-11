@@ -225,6 +225,16 @@ static void fogRendering(swgb::Assets &assets,swgb::SoftRenderer &renderer) {
     std::printf("PASS: fog render hides mobile/minimap activity and preserves remembered building/terrain state\n");
 }
 
+static void printSurvivors(const swgb::Game &game) {
+    for(uint32_t id : game.activeObjectIdsForTesting()) {
+        if(game.objectPlayer(id)<1 || game.objectHitPoints(id)<=0) continue;
+        const auto p=game.objectPosition(id);
+        std::printf("SURVIVOR id=%u player=%d unit=%d hp=%.0f pos=%.1f,%.1f visible=%d attack=%u\n",
+            id,game.objectPlayer(id),game.objectUnitId(id),game.objectHitPoints(id),p[0],p[1],
+            game.objectVisibleForTesting(id),game.attackTargetForTesting(id));
+    }
+}
+
 // Script the player's normal build/train actions; leave the opponent AI running.
 static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRenderer &renderer,bool conquest=false) {
     std::string error;
@@ -477,13 +487,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     check(gathered && recruited,"Player gathers and recruits through normal costs and queues");
     check(houseFinished,"Player house finishes");
     check(game.technologyResearched(1,2) && attackLaunched,"Paid Tech Level 3 and a trained Pummel lead the assault");
-    if(game.matchResult()!=1) for(uint32_t id : game.activeObjectIdsForTesting()) {
-        if(game.objectPlayer(id)<1 || game.objectHitPoints(id)<=0) continue;
-        const auto p=game.objectPosition(id);
-        std::printf("SURVIVOR id=%u player=%d unit=%d hp=%.0f pos=%.1f,%.1f visible=%d attack=%u\n",
-            id,game.objectPlayer(id),game.objectUnitId(id),game.objectHitPoints(id),p[0],p[1],
-            game.objectVisibleForTesting(id),game.attackTargetForTesting(id));
-    }
+    if(game.matchResult()!=1) printSurvivors(game);
     check(game.matchResult()==1,"Player wins through combat against active AI");
     std::printf("PASS: scripted player victory at %.1fs, no resource/unit/damage cheats\n",game.matchTime());
 }
@@ -512,6 +516,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
         }
         const int result=game.matchResult();
         const bool passed=game.combatStats().attacksLanded>0 && (result==0 || (duel && result==1));
+        if(!passed) printSurvivors(game);
         allPassed=allPassed && passed;
         std::printf("%s: original RandomGame Arid Conquest seed%u at %.3fs result%d attacks%u\n",
             passed?"PASS":"FAIL",seed,game.matchTime(),game.matchResult(),unsigned(game.combatStats().attacksLanded));
