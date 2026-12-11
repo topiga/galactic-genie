@@ -492,11 +492,76 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     std::printf("PASS: scripted player victory at %.1fs, no resource/unit/damage cheats\n",game.matchTime());
 }
 
-[[gnu::noinline]] static void originalAiMatches(swgb::Assets &assets,bool duel,uint32_t duelSeed) {
+static bool parseUint32(std::string_view value,uint32_t &out) {
+    if(value.empty()) return false;
+    const char *end=value.data()+value.size();
+    const auto parsed=std::from_chars(value.data(),end,out);
+    return parsed.ec==std::errc{} && parsed.ptr==end;
+}
+
+// A trace belongs to one seed. Adjacent reads of the same host millisecond share a record.
+class AiBudgetTrace {
+    std::ifstream input_;
+    std::ofstream output_;
+    uint32_t time_=0, count_=0;
+
+    void flushRun() {
+        if(count_) output_ << time_ << ' ' << count_ << '\n';
+    }
+public:
+    AiBudgetTrace(const char *path,uint32_t seed,bool record) {
+        const std::string header="GG_AI_CLOCK_V1 " + std::to_string(seed);
+        if(record) {
+            output_.exceptions(std::ios::badbit | std::ios::failbit);
+            output_.open(path);
+            output_ << header << '\n';
+        } else {
+            input_.open(path);
+            std::string line;
+            if(!std::getline(input_,line) || line!=header)
+                throw std::runtime_error("AI clock trace header or seed mismatch");
+        }
+    }
+
+    uint32_t read() {
+        if(output_.is_open()) {
+            const uint32_t now=swgb::aiHostMilliseconds();
+            if(time_!=now || count_==UINT32_MAX) {
+                flushRun();
+                time_=now;
+                count_=0;
+            }
+            ++count_;
+        } else {
+            if(!count_) {
+                std::string time,count;
+                if(!(input_>>time>>count) || !parseUint32(time,time_) || !parseUint32(count,count_) || !count_)
+                    throw std::runtime_error("AI clock trace malformed or exhausted");
+            }
+            --count_;
+        }
+        return time_;
+    }
+
+    void finish() {
+        if(output_.is_open()) {
+            flushRun();
+            output_ << "END\n";
+            output_.close();
+        } else {
+            std::string end,extra;
+            if(count_ || !(input_>>end) || end!="END" || input_>>extra || !input_.eof() || input_.bad())
+                throw std::runtime_error("Incomplete or unused AI clock trace");
+        }
+    }
+};
+
+[[gnu::noinline]] static void originalAiMatches(swgb::Assets &assets,bool duel,uint32_t duelSeed,AiBudgetTrace *clock=nullptr) {
     bool allPassed=true;
-    for(uint32_t run=1;run<=(duel?1u:4u);++run) {
-        const uint32_t seed=duel?duelSeed:run;
+    for(uint32_t run=1;run<=((duel || clock)?1u:4u);++run) {
+        const uint32_t seed=(duel || clock)?duelSeed:run;
         swgb::Game game(assets);std::string error;
+        if(clock) game.setAiBudgetClockForTesting([clock]{return clock->read();});
         game.setLogger([seed](const std::string &message) {
             if(message.find("AI fact not implemented:")==0 || message.find("AI action not implemented:")==0)
                 std::printf("original AI seed=%u %s\n",seed,message.c_str());
@@ -514,6 +579,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                 std::fflush(stdout);
             }
         }
+        if(clock) clock->finish();
         const int result=game.matchResult();
         const bool passed=game.combatStats().attacksLanded>0 && (result==0 || (duel && result==1));
         if(!passed) printSurvivors(game);
@@ -523,13 +589,6 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
         std::fflush(stdout);
     }
     check(allPassed,"Every original-personality seed must win through normal combat");
-}
-
-static bool parseUint32(std::string_view value,uint32_t &out) {
-    if(value.empty()) return false;
-    const char *end=value.data()+value.size();
-    const auto parsed=std::from_chars(value.data(),end,out);
-    return parsed.ec==std::errc{} && parsed.ptr==end;
 }
 
 // The original scenario lobby reserves slot 1 for the observing human.
@@ -745,6 +804,9 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
 
 int main(int argc, char **argv) {
     const bool originalAi=argc==3 && std::string(argv[2])=="--original-ai";
+    const bool recordClock=argc==5 && std::string_view(argv[2])=="--ai-record-clock";
+    const bool replayClock=argc==5 && std::string_view(argv[2])=="--ai-replay-clock";
+    const bool traceClock=recordClock || replayClock;
     const bool duel=(argc==3 || argc==4) && std::string(argv[2])=="--ai-duel";
     uint32_t lobbyMapId=2; // Clone Campaigns initializes its lobby map field to 2.
     int replayArgs=argc;
@@ -757,7 +819,7 @@ int main(int argc, char **argv) {
     }
     const bool scenarioReplay=(replayArgs==5 || replayArgs==6) && std::string_view(argv[2])=="--scenario-duel";
     uint32_t duelSeed=1;
-    if((duel && argc==4) || scenarioReplay) {
+    if((duel && argc==4) || scenarioReplay || traceClock) {
         if(!parseUint32(argv[scenarioReplay?4:3],duelSeed)) {
             std::fprintf(stderr,"Expected an unsigned 32-bit seed.\n");
             return 2;
@@ -766,12 +828,17 @@ int main(int argc, char **argv) {
     const bool allCivilizations=argc==3 && std::string(argv[2])=="--civilizations";
     const bool conquestMatch=argc==3 && std::string(argv[2])=="--conquest";
     const bool playerConquest=argc==3 && std::string(argv[2])=="--player-conquest";
-    if (argc != 2 && !allCivilizations && !conquestMatch && !playerConquest && !originalAi && !duel && !scenarioReplay) return 2;
+    if (argc != 2 && !allCivilizations && !conquestMatch && !playerConquest && !originalAi && !duel && !scenarioReplay && !traceClock) return 2;
     try {
         swgb::SoftRenderer renderer;
         swgb::Assets assets(&renderer); std::string error;
         check(assets.init(argv[1], &error), error.c_str());
         if(scenarioReplay) {scenarioDuel(assets,argv[3],duelSeed,replayArgs==6?argv[5]:nullptr,uint8_t(lobbyMapId));return 0;}
+        if(traceClock) {
+            AiBudgetTrace clock(argv[4],duelSeed,recordClock);
+            originalAiMatches(assets,false,duelSeed,&clock);
+            return 0;
+        }
         if(originalAi || duel) {originalAiMatches(assets,duel,duelSeed);return 0;}
         if(allCivilizations || conquestMatch) {civilizationMatches(assets,conquestMatch);return 0;}
         if(playerConquest) {swgb::Game game(assets);playerMatch(game,assets,renderer,true);return 0;}
