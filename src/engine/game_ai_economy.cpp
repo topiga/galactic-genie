@@ -333,7 +333,7 @@ bool Game::updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint
     auto &economy=state.economy;
     pruneAiCivilianRoster(player,economy);
     if (economy.nextCivilianId==-1 && !economy.civilianIds.empty()) reconcileAiGatherers(player,economy);
-    return visitAiGatherers(economy,[&]{return aiHostMilliseconds()-start>=budget;},[&](int32_t id) {
+    return visitAiGatherers(economy,[&]{return aiBudgetClock_()-start>=budget;},[&](int32_t id) {
         auto *worker=findObject(uint32_t(id));
         if (!worker) return false;
         const bool available=!worker->hidden && worker->garrisonedInId<0;
@@ -359,7 +359,7 @@ bool Game::updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint
         const int command=worker->tacticalMovement.present || worker->pointMovement.present?710:-1;
         const int priority=worker->tacticalMovement.present?worker->tacticalMovement.priority:
             worker->pointMovement.present?100:0;
-        const uint32_t hostTime=aiHostMilliseconds();
+        const uint32_t hostTime=aiBudgetClock_();
         const AiGatherControllerInput input{true,false,true,task,command,priority,
             worker->carriedAmount,hostTime,economy.assigned,economy.desired};
         const auto assignBucket=[&](int bucket,bool force,int retries,int failedCooldown)->bool {

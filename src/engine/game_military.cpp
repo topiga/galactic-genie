@@ -456,8 +456,7 @@ bool Game::updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,b
             modifiedUnitAttribute(source,10,source.unit->reloadTime),
             source.unit->cls==50 && canConvert(source,target)};
     };
-    const auto clock=[] {return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());};
+    const auto clock=std::cref(aiBudgetClock_);
     const uint32_t simulationTime=uint32_t(std::llround(gameTime_*1000.0));
     auto &pass=air ? state.airPlanning : state.landPlanning;
     return pass.advance(state.militaryGroups,air,started,budget,clock,[&](AiMilitaryGatherGroup &group) {
@@ -714,8 +713,7 @@ bool Game::runAiMilitaryPhase(int player,int phase,uint32_t started,uint32_t bud
         if(!own || !atHome)return std::nullopt;
         return *own!=*atHome;
     };
-    const auto clock=[] {return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());};
+    const auto clock=std::cref(aiBudgetClock_);
     const auto advanceReadiness=[&](AiMilitaryReadinessPass &pass,uint32_t start,uint32_t remaining,bool air) {
         const auto stop=[&](int32_t id){queueAiMilitaryStop(player,id);};
         return pass.advance(state.militaryGroups,start,remaining,clock,
@@ -811,7 +809,7 @@ void Game::updateAiMilitary(int player,uint32_t budget) {
     auto &state=aiPlayers_[size_t(player)];
     if(state.militaryCycle.phase==AiMilitaryPhase::Refresh)reconcileAiMilitaryGroups(player);
     if(state.militaryGroups.empty() || !state.strategicNumbers.count(34) || !state.strategicNumbers.count(41))return;
-    const auto now=[] {return aiHostMilliseconds();};
+    const auto now=std::cref(aiBudgetClock_);
     state.militaryCycle.advance(budget,now,
         [&] {runAiMilitaryPhase(player,7,now(),budget);},
         [&](uint32_t start,uint32_t allowance) {return runAiMilitaryPhase(player,8,start,allowance);},

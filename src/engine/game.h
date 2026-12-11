@@ -533,9 +533,10 @@ public:
         return home ? home->spawnId : 0;
     }
     size_t attackMemoryVictimCountForTesting(int player) const {return aiPlayers_.at(player).processedAttackMemoryVictims.size();}
+    void setAiBudgetClockForTesting(std::function<uint32_t()> read) { aiBudgetClock_ = std::move(read); }
     void setGameTimeForTesting(float seconds) { gameTime_=seconds; }
     void runAiMilitaryPhaseForTesting(int player,int phase) {
-        runAiMilitaryPhase(player,phase,aiHostMilliseconds(),UINT32_MAX);
+        runAiMilitaryPhase(player,phase,aiBudgetClock_(),UINT32_MAX);
     }
     void updateAiMilitaryForTesting(int player,uint32_t budget=2) {refreshVisibility();refreshAiMilitaryMembers(player);updateAiMilitary(player,budget);}
     const std::vector<AiMilitaryGatherGroup>& militaryGroupsForTesting(int player) const {return aiPlayers_.at(size_t(player)).militaryGroups;}
@@ -564,7 +565,7 @@ public:
     }
     int chooseAiPrefabPositionForTesting(int player,const dat::Unit &unit,float &x,float &y,std::string *reason=nullptr,
                                          AiBuildSearch *search=nullptr,uint32_t budget=0) {
-        return chooseAiOriginalBuildPosition(player,unit,x,y,reason,search,aiHostMilliseconds(),budget);
+        return chooseAiOriginalBuildPosition(player,unit,x,y,reason,search,aiBudgetClock_(),budget);
     }
     std::optional<uint32_t> explorationRevisitTimeForTesting(int player) const { return aiPlayers_[size_t(player)].explorationRevisitTime; }
     std::optional<uint32_t> aiKnownRefreshTimeForTesting(int player) const { return aiPlayers_.at(size_t(player)).knownCategoryMemory.lastRefreshTime; }
@@ -575,7 +576,7 @@ public:
         if (!state.scripted) { updateAiGatherersFallback(player,state); return; }
         refreshAiEconomyKnowledge(player);
         updateAiGatherQuota(player,state);
-        updateAiGatherers(player,state,aiHostMilliseconds(),UINT32_MAX);
+        updateAiGatherers(player,state,aiBudgetClock_(),UINT32_MAX);
     }
     uint32_t aiGatherTargetForTesting(uint32_t id) const {const auto *o=findObject(id);return o?o->gatherTargetId:0;}
     bool queueAiGatherForTesting(uint32_t workerId,uint32_t targetId) {
@@ -2586,6 +2587,7 @@ private:
     double gameTime_ = 0;
     LocalSimulationClock localClock_;
     GenieOwnerSchedule actorOwnerSchedule_;
+    std::function<uint32_t()> aiBudgetClock_ = aiHostMilliseconds;
     AiTacticalTurns tacticalTurns_;
     LocalCommandQueue localCommands_;
     TacticalCommandQueue tacticalCommands_;

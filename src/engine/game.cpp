@@ -22241,7 +22241,7 @@ void Game::updateAi(int player,float dt) {
         const auto &ai=aiPlayers_[owner];
         return !resignedPlayers_[owner] && (ai.loaded || ai.buildRequests.total()>0 || !ai.militaryGroups.empty());
     };
-    tacticalTurns_.visit(player,int(worldPlayerCount_),state.tacticalPhase,eligible,aiHostMilliseconds,
+    tacticalTurns_.visit(player,int(worldPlayerCount_),state.tacticalPhase,eligible,std::cref(aiBudgetClock_),
         [&](int phase,uint32_t start,uint32_t budget) {
             if (state.loaded && state.scripted) {
                 if (phase == 2) updateAiGatherQuota(player,state);
@@ -22253,7 +22253,7 @@ void Game::updateAi(int player,float dt) {
                 return runAiMilitaryPhase(player,phase,start,budget);
             }
             if(phase==7 && state.militaryUpdateDue) {
-                const uint32_t elapsed=aiHostMilliseconds()-start;
+                const uint32_t elapsed=aiBudgetClock_()-start;
                 updateAiMilitary(player,elapsed<budget?budget-elapsed:1u);
                 // A group filled after the destination pass needs its first member sampled next turn.
                 state.militaryUpdateDue = state.militaryCycle.phase != AiMilitaryPhase::Refresh ||

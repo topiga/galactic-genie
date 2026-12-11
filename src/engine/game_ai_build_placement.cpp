@@ -110,7 +110,7 @@ int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit 
 bool Game::advanceAiBuildGrid(AiBuildSearch &search,int player,const dat::Unit &unit,
         bool timed,uint32_t start,uint32_t budget) {
     using Stage=AiBuildSearch::Stage;
-    const auto expired=[&]{return timed && aiHostMilliseconds()-start>=budget;};
+    const auto expired=[&]{return timed && aiBudgetClock_()-start>=budget;};
     auto &grid=*search.grid;
     auto &state=aiPlayers_[size_t(player)];
     const auto &economy=state.economy;
@@ -222,7 +222,7 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
     if(!search.grid) {
         const int prepared=prepareAiBuildSearch(search,player,unit,x,y,unsupportedReason);
         if(prepared!=2)return prepared;
-        if(timed && aiHostMilliseconds()-start>=budget)return 0; // 58b0d4 base grid completed.
+        if(timed && aiBudgetClock_()-start>=budget)return 0; // 58b0d4 base grid completed.
     }
     if(search.stage!=AiBuildSearch::Stage::Complete &&
        !advanceAiBuildGrid(search,player,unit,timed!=nullptr,start,budget))return 0;
@@ -258,7 +258,7 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
             return placementValid(unit,oy,float(mapSize_)-ox);
         },[&](int ox,int oy,int radius) {
             return state.buildPositions.plannedNearby(unit.id,ox,oy,radius);
-        },search.scan,[&]{return timed && aiHostMilliseconds()-start>=budget;});
+        },search.scan,[&]{return timed && aiBudgetClock_()-start>=budget;});
     if(search.scan.nextX>=0)return 0;
     search={};
     if(result.score<0)return 0;
