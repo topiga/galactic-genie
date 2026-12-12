@@ -2,6 +2,7 @@
 #include "engine/ai_resource_selection.h"
 #include <cstdlib>
 #include <iostream>
+#include <iterator>
 using namespace swgb;
 static void check(bool value,const char *message) {if(!value){std::cerr<<message<<'\n';std::exit(1);}}
 int main() {
@@ -66,6 +67,11 @@ int main() {
         {0,-1,15,-1,{{27,12,10,3,3,0,0,-1,1,0,999,2,100,false}},{},1,145,-1,{0},{0},{1}},
         {0,-1,15,-1,{{4,12,10,3,0,0,0,-1,1,0,999,3,26,false}},{},1,-5,-1,{0},{0},{1}},
         {0,-1,15,-1,{{4,12,10,3,0,0,0,-1,1,0,999,3,25,false}},{},1,20,-1,{0},{0},{1}},
+        // A selected farm stays eligible until a task reference is installed.
+        {0,-1,15,-1,{{7,12,10,3,0,0,0,-1,1,0,50,2,100,false}},{},1,-30,-1,{0},{0},{1}},
+        {0,-1,15,-1,{{7,12,10,3,0,0,0,-1,1,1,50,2,100,false}},{},1,-30,-1,{0},{0},{2}},
+        {0,-1,15,-1,{{7,12,10,3,1,0,0,-1,1,1,50,2,100,false}},{},-1,-1,-1,{0},{0},{1}},
+        {0,-1,15,-1,{{7,12,10,3,2,0,0,-1,1,2,50,2,100,false}},{},-1,-1,-1,{0},{0},{2}},
         {0,-1,15,-1,{{27,12,10,3,0,0,0,-1,1,0,50,2,100,false}},{},1,-55,-1,{0},{0},{1}},
         {0,-1,15,-1,{{27,12,10,3,1,0,0,-1,1,0,50,2,100,false}},{},-1,-1,-1,{0},{0},{0}},
         {0,-1,15,-1,{{27,15,10,3,0,0,0,-1,1,0,999,2,100,false},{27,13,10,3,0,0,0,-1,1,0,999,2,100,false}},{},2,-15,-1,{0,0},{0,0},{0,1}},
@@ -92,5 +98,6 @@ int main() {
             bucket.records[i].invalid==g.postInvalid[i] && bucket.records[i].selections==g.postSelections[i],
             "Original cooldown, invalidation and selection-count lifecycle mismatch");
     }
-    std::cout<<"Original resource selection: 18 depot and35 selector goldens PASS\n";
+    std::cout << "Resource selection passed " << std::size(depots) << " depot and "
+              << std::size(rows) << " selector cases\n";
 }
