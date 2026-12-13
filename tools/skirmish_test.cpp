@@ -738,7 +738,35 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     conquestChecks(assets);
 }
 
+// A bounded observation is a diagnostic sample, never a victory assertion.
+static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint32_t seconds) {
+    swgb::Game game(assets);
+    FixedAiBudgetClock clock(rate);
+    game.setAiBudgetClockForTesting([&clock]{return clock.read();});
+    std::string error;
+    check(game.initAridSkirmish(seed,&error,false,75,true),error.c_str());
+    check(game.aiRuleCountForTesting(2)>0,"Expected an active AI");
+    std::printf("sample seed=%u reads_per_ms=%u seconds=%u\n",seed,rate,seconds);
+    for(uint32_t frame=1;frame<=30*seconds;++frame) {
+        game.update(1.f/30,{});
+        if(frame%1800 && frame!=30*seconds && game.matchResult()<0) continue;
+        std::printf("frame=%u reads=%llu population=%.0f food=%.3f carbon=%.3f ore=%.3f nova=%.3f result=%d\n",
+            frame,static_cast<unsigned long long>(clock.reads()),game.populationUsedForTesting(2),
+            game.resource(2,0),game.resource(2,1),game.resource(2,2),game.resource(2,3),game.matchResult());
+        std::fflush(stdout);
+        if(game.matchResult()>=0) break;
+    }
+}
+
 int main(int argc, char **argv) {
+    const bool sample=argc>=3 && std::string_view(argv[2])=="--ai-sample-clock";
+    uint32_t sampleSeed=0,rate=0,seconds=0;
+    if(sample && (argc!=6 || !parseUint32(argv[3],sampleSeed) ||
+                  !parseUint32(argv[4],rate) || !rate || rate>4096 ||
+                  !parseUint32(argv[5],seconds) || !seconds || seconds>12000)) {
+        std::fprintf(stderr,"Expected SEED READS_PER_MS (1..4096) SECONDS (1..12000).\n");
+        return 2;
+    }
     const bool originalAi=argc==3 && std::string(argv[2])=="--original-ai";
     const bool recordClock=argc==5 && std::string_view(argv[2])=="--ai-record-clock";
     const bool replayClock=argc==5 && std::string_view(argv[2])=="--ai-replay-clock";
@@ -764,11 +792,12 @@ int main(int argc, char **argv) {
     const bool allCivilizations=argc==3 && std::string(argv[2])=="--civilizations";
     const bool conquestMatch=argc==3 && std::string(argv[2])=="--conquest";
     const bool playerConquest=argc==3 && std::string(argv[2])=="--player-conquest";
-    if (argc != 2 && !allCivilizations && !conquestMatch && !playerConquest && !originalAi && !duel && !scenarioReplay && !traceClock) return 2;
+    if (argc != 2 && !allCivilizations && !conquestMatch && !playerConquest && !originalAi && !duel && !scenarioReplay && !traceClock && !sample) return 2;
     try {
         swgb::SoftRenderer renderer;
         swgb::Assets assets(&renderer); std::string error;
         check(assets.init(argv[1], &error), error.c_str());
+        if(sample) {sampleAiClock(assets,sampleSeed,rate,seconds);return 0;}
         if(scenarioReplay) {scenarioDuel(assets,argv[3],duelSeed,replayArgs==6?argv[5]:nullptr,uint8_t(lobbyMapId));return 0;}
         if(traceClock) {
             AiBudgetTrace clock(argv[4],duelSeed,recordClock);

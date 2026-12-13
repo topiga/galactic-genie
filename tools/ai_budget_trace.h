@@ -17,6 +17,18 @@ inline bool parseUint32(std::string_view value,uint32_t &out) {
     return parsed.ec==std::errc{} && parsed.ptr==end;
 }
 
+// Diagnostic clock. Equal numbers of calls always consume equal virtual time.
+class FixedAiBudgetClock {
+    uint32_t readsPerMs_;
+    uint64_t reads_=0;
+public:
+    explicit FixedAiBudgetClock(uint32_t rate):readsPerMs_(rate) {
+        if(!rate) throw std::invalid_argument("Expected a positive AI clock rate");
+    }
+    uint32_t read() { return uint32_t(reads_++/readsPerMs_); }
+    uint64_t reads() const { return reads_; }
+};
+
 // A trace belongs to one seed. Adjacent reads of the same host millisecond share a record.
 class AiBudgetTrace {
     // Publish only after END and a successful close. Concurrent writers own separate staging paths.

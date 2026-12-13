@@ -66,6 +66,18 @@ diff -u seed2-record.log seed2-replay.log
 
 Preserve the exit status from each run. A match that reaches the simulation limit can reproduce the same failure on replay. The transcript includes economy samples and the final outcome. The replay also checks that the seed matches and that it consumed the complete trace.
 
+To compare scheduler budgets independently of host load, use `--ai-sample-clock SEED READS_PER_MS SECONDS`. The virtual clock starts at zero before initialization and advances one millisecond every 1–4096 reads. Sample for 1–12000 simulated seconds. Output includes cumulative clock reads and economy totals each minute and at the final frame. A successful command means sampling completed. A result of -1 indicates an unfinished match.
+
+```sh
+for rate in 32 64; do
+    for seed in 1 2 3 4; do
+        ./skirmish-test "$SWGB_GAME_DIR/Data" --ai-sample-clock "$seed" "$rate" 1200 > "sample-$seed-$rate.log" || exit 1
+    done
+done
+```
+
+This experiment measures sensitivity to scheduler cost. Equal poll rates can still produce different virtual times if two implementations perform different numbers of reads.
+
 To run both sides with the installed AI, use `--ai-duel <map-seed>` on the
 skirmish test executable. For example, `--ai-duel 4` runs Tiny Arid at
 Moderate difficulty with 75 population. Each duel ends on Conquest victory

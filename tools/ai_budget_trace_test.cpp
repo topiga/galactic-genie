@@ -6,6 +6,22 @@
 namespace fs=std::filesystem;
 
 int main() {
+    try {
+        FixedAiBudgetClock invalid(0);
+        assert(false && "A zero rate cannot advance the clock");
+    } catch(const std::invalid_argument &) {}
+    for(uint32_t rate:{1u,32u,64u,4096u}) {
+        FixedAiBudgetClock first(rate),second(rate);
+        for(uint32_t tick=0;tick<5;++tick) {
+            for(uint32_t i=0;i<rate;++i) {
+                const auto now=first.read();
+                assert(now==tick);
+            }
+        }
+        assert(first.reads()==5*rate);
+        assert(second.reads()==0);
+        assert(second.read()==0);
+    }
     fs::path dir;
     for(unsigned i=0;;++i) {
         dir=fs::temp_directory_path()/("gg-clock-test-"+std::to_string(i));
