@@ -9964,7 +9964,7 @@ bool Game::queueAiGatherCommand(Object &worker,Object &resource) {
         const bool accepted=actor && target && actor->player==player && actor->active && !actor->hidden && actor->garrisonedInId<0 &&
                             executeGatherOrder(*actor,*target);
         if(gatherObserver_) gatherObserver_(accepted?"accepted":"rejected",id,targetId);
-    });
+    },resource.unit->id==50 ? resource.spawnId : 0u);
     if(queued && gatherObserver_) gatherObserver_("queued",worker.spawnId,resource.spawnId);
     return queued;
 }

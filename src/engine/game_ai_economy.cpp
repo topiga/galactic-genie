@@ -390,13 +390,13 @@ bool Game::updateAiGatherers(int player,AiPlayerState &state,uint32_t start,uint
                             const double dy=std::max(0.,std::abs(double(hunter->x)-o->x)-hunter->unit->collisionSize[0]-o->unit->collisionSize[0]);
                             if(std::sqrt(double(dx)*dx+dy*dy)<10.)++hunters;
                         }
-                        // shortcut: Native state/task references supply original live lookup fields;
-                        // the specialized farm-blocking registry remains unrepresented.
+                        // Queued workers do not hold task references until dispatch.
+                        const bool pendingFarm=o->unit->id==50 && localCommands_.reserved(o->spawnId);
                         const int cls=gatherClass(*o);
                         const uint8_t livestockVisibility=cls==1 && playerSees(player,o->x,o->y) ? 15 : 0;
                         return AiResourceTarget{o->unit->id,cls,o->player,float(mapSize_)-o->y,o->x,o->resourceAmount,
                             uint8_t(o->carcassClass>=0 || o->hitPoints<=0?3:o->constructionRemaining>0?0:2),o->taskReferences,
-                            livestockVisibility,o->garrisonedInId>=0,false,hunters};
+                            livestockVisibility,o->garrisonedInId>=0,pendingFarm,hunters};
                     },[&](int n)->std::optional<int> {
                         if(n==204)return sn(n,5);
                         if(n==233 || n==234 || n==235 || n==237 || n==238)return sn(n,-1);

@@ -292,6 +292,24 @@
     }
     {
         auto commands=scenario;commands.units.clear();
+        check(game.initScenario(commands,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,83,1,12,12);
+        const auto second=game.spawnObjectForTesting(1,83,1,9,12);
+        const auto farm=game.spawnObjectForTesting(1,50,1,16,12);
+        game.setObjectResourceForTesting(farm,300);
+        check(game.queueAiGatherForTesting(first,farm) && !game.queueAiGatherForTesting(second,farm),
+              "A pending AI assignment reserves its farm without a live task");
+        game.updatePaused(.075f,{});
+        check(!game.objectTaskReferencesForTesting(farm) && !game.queueAiGatherForTesting(second,farm),
+              "Pause retains a pending farm claim without starting work");
+        check(game.transferObjectForTesting(first,2),"Invalidate the first queued assignment");
+        game.update(.075f,{});
+        check(game.queueAiGatherForTesting(second,farm),"Rejected dispatch releases the farm");
+        game.update(.075f,{});
+        check(game.aiGatherTargetForTesting(second)==farm,"The replacement worker receives the assignment");
+    }
+    {
+        auto commands=scenario;commands.units.clear();
         commands.players[0].human=commands.players[1].human=true;
         check(game.initScenario(commands,&error),error.c_str());
         const auto first=game.spawnObjectForTesting(1,83,1,12,12);
