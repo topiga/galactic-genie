@@ -9959,11 +9959,14 @@ bool Game::queueAiGatherCommand(Object &worker,Object &resource) {
         probe.gatherTargetId=resource.spawnId;
         if (!prepareConvertedWorkerRole(probe,gathererUnit(probe))) return false;
     }
-    return localCommands_.enqueue([this,player=worker.player,id=worker.spawnId,targetId=resource.spawnId] {
+    const bool queued=localCommands_.enqueue([this,player=worker.player,id=worker.spawnId,targetId=resource.spawnId] {
         auto *actor=findObject(id),*target=findObject(targetId);
-        if (actor && target && actor->player==player && actor->active && !actor->hidden && actor->garrisonedInId<0)
-            executeGatherOrder(*actor,*target);
+        const bool accepted=actor && target && actor->player==player && actor->active && !actor->hidden && actor->garrisonedInId<0 &&
+                            executeGatherOrder(*actor,*target);
+        if(gatherObserver_) gatherObserver_(accepted?"accepted":"rejected",id,targetId);
     });
+    if(queued && gatherObserver_) gatherObserver_("queued",worker.spawnId,resource.spawnId);
+    return queued;
 }
 
 bool Game::executeGatherOrder(Object &worker,Object &resource) {

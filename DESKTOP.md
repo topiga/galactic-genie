@@ -76,6 +76,8 @@ for rate in 32 64; do
 done
 ```
 
+Append `--gather-orders` to a sample command to log AI gather events. Each line gives the 30 Hz frame, worker and target object IDs, target unit type, and task reference count observed at that point. A queued command can be accepted or rejected on a later frame. Acceptance alone does not establish that the worker reached the target or delivered resources. To check for observer effects, compare the ordinary sample against the same run with lines beginning with `gather ` removed.
+
 This experiment measures sensitivity to scheduler cost. Equal poll rates can still produce different virtual times if two implementations perform different numbers of reads.
 
 To run both sides with the installed AI, use `--ai-duel <map-seed>` on the

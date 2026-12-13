@@ -739,15 +739,20 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
 }
 
 // A bounded observation is a diagnostic sample, never a victory assertion.
-static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint32_t seconds) {
-    swgb::Game game(assets);
+static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint32_t seconds,bool gather) {
     FixedAiBudgetClock clock(rate);
+    uint32_t frame=0;
+    swgb::Game game(assets);
+    if(gather) game.setAiGatherObserverForTesting([&](const char *event,uint32_t worker,uint32_t target) {
+        std::printf("gather frame=%u event=%s worker=%u target=%u unit=%d refs=%d\n",
+            frame,event,worker,target,game.objectUnitId(target),game.objectTaskReferencesForTesting(target));
+    });
     game.setAiBudgetClockForTesting([&clock]{return clock.read();});
     std::string error;
     check(game.initAridSkirmish(seed,&error,false,75,true),error.c_str());
     check(game.aiRuleCountForTesting(2)>0,"Expected an active AI");
     std::printf("sample seed=%u reads_per_ms=%u seconds=%u\n",seed,rate,seconds);
-    for(uint32_t frame=1;frame<=30*seconds;++frame) {
+    for(frame=1;frame<=30*seconds;++frame) {
         game.update(1.f/30,{});
         if(frame%1800 && frame!=30*seconds && game.matchResult()<0) continue;
         std::printf("frame=%u reads=%llu population=%.0f food=%.3f carbon=%.3f ore=%.3f nova=%.3f result=%d\n",
@@ -761,10 +766,11 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
 int main(int argc, char **argv) {
     const bool sample=argc>=3 && std::string_view(argv[2])=="--ai-sample-clock";
     uint32_t sampleSeed=0,rate=0,seconds=0;
-    if(sample && (argc!=6 || !parseUint32(argv[3],sampleSeed) ||
+    const bool gather=sample && argc==7 && std::string_view(argv[6])=="--gather-orders";
+    if(sample && ((!gather && argc!=6) || !parseUint32(argv[3],sampleSeed) ||
                   !parseUint32(argv[4],rate) || !rate || rate>4096 ||
                   !parseUint32(argv[5],seconds) || !seconds || seconds>12000)) {
-        std::fprintf(stderr,"Expected SEED READS_PER_MS (1..4096) SECONDS (1..12000).\n");
+        std::fprintf(stderr,"Expected SEED READS_PER_MS (1..4096) SECONDS (1..12000) [--gather-orders].\n");
         return 2;
     }
     const bool originalAi=argc==3 && std::string(argv[2])=="--original-ai";
@@ -797,7 +803,7 @@ int main(int argc, char **argv) {
         swgb::SoftRenderer renderer;
         swgb::Assets assets(&renderer); std::string error;
         check(assets.init(argv[1], &error), error.c_str());
-        if(sample) {sampleAiClock(assets,sampleSeed,rate,seconds);return 0;}
+        if(sample) {sampleAiClock(assets,sampleSeed,rate,seconds,gather);return 0;}
         if(scenarioReplay) {scenarioDuel(assets,argv[3],duelSeed,replayArgs==6?argv[5]:nullptr,uint8_t(lobbyMapId));return 0;}
         if(traceClock) {
             AiBudgetTrace clock(argv[4],duelSeed,recordClock);
