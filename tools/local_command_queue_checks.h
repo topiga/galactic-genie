@@ -71,4 +71,27 @@ static void localCommandQueueChecks() {
     queue.drain();
     check(seen==std::vector<int>({9}),"Callback reset removes prior-session commands safely");
     check(!queue.enqueue({}),"Empty command is rejected without invoking an empty function");
+
+    queue.reset(); seen.clear();
+    check(!queue.enqueue({},17) && !queue.reserved(17),"Empty payload cannot reserve a target");
+    check(queue.enqueue([&] {
+        check(!queue.reserved(17),"Dispatch releases the reservation before invoking its callback");
+        check(queue.enqueue([&]{seen.push_back(3);},17),"Callback may retry a released target");
+        seen.push_back(1);
+    },17) && queue.reserved(17),"Pending exclusive command reserves its target");
+    check(!queue.enqueue([&]{seen.push_back(-1);},17),"Reject another pending claim on the same target");
+    check(queue.enqueue([&]{seen.push_back(2);},18),"Other targets are independent");
+    queue.drain();
+    check(seen==std::vector<int>({1,2,3}) && !queue.reserved(17) && !queue.reserved(18),
+          "Drain releases all claims, including nested commands");
+
+    queue.reset();
+    queue.enqueue([]{},17);
+    for(size_t i=1;i<Queue::capacity;++i) queue.enqueue([]{});
+    check(queue.reserved(17) && queue.enqueue([]{},18) && !queue.reserved(17),
+          "Ring overwrite releases only the replaced claim");
+    queue.clear();
+    check(!queue.reserved(18) && queue.enqueue([]{},18),"Cleared commands do not block reassignment");
+    queue.reset();
+    check(!queue.reserved(18),"Reservations cannot survive a new session");
 }
