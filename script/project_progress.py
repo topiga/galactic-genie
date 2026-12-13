@@ -186,7 +186,7 @@ def date_label(ts):
     return datetime.fromtimestamp(ts).astimezone().strftime('%d %b %Y %H:%M %Z')
 
 
-def section(name, rows, out):
+def section(subsystem, rows, out):
     values = counts(rows)
     latest = max(r['latest'] for r in rows)
     details = []
@@ -207,7 +207,7 @@ def section(name, rows, out):
         details.append(f'<li><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small>'
                        f'{"".join(series)}</div><em>{r["status"]}</em></li>')
     label = f'{values[0]} verified · {values[1]} differ · {values[2]} unverified'
-    return f'''<details id="{rows[0]['id']}"><summary><span class="name">{escape(name)}</span>
+    return f'''<details id="{rows[0]['id']}"><summary><span class="name">{escape(subsystem)}</span>
 <span class="plot">{bar(values)}<small>{label}</small></span><strong>{round(100*values[0]/len(rows))}%</strong></summary>
 <p>Latest evidence · {date_label(latest) if latest else 'none recorded'}.</p><ul>{''.join(details)}</ul></details>'''
 

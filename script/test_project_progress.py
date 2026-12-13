@@ -192,6 +192,7 @@ class ProgressTest(unittest.TestCase):
             totals = json.loads((out/'history.json').read_text())[-1]['trials']
             self.assertEqual([3, 3], totals['Character behavior · Retreat'])
             self.assertIn('Hunting</a> · 3/3', page.read_text())
+            self.assertIn('<span class="name">Character behavior</span>', page.read_text())
 
     def test_unplayed_missions_do_not_count_as_failed_comparisons(self):
         with TemporaryDirectory() as temp:
