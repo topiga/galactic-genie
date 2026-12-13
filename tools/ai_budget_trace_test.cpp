@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ai_budget_trace.h"
+#include <cassert>
+#include <iterator>
+
+namespace fs=std::filesystem;
+
+int main() {
+    fs::path dir;
+    for(unsigned i=0;;++i) {
+        dir=fs::temp_directory_path()/("gg-clock-test-"+std::to_string(i));
+        if(fs::create_directory(dir)) break;
+    }
+    const auto path=(dir/"clock").string();
+    auto contents=[&] {
+        std::ifstream input(path);
+        return std::string(std::istreambuf_iterator<char>(input),{});
+    };
+    auto verify=[&](uint32_t seed,uint32_t expected) {
+        AiBudgetTrace replay(path.c_str(),seed,false);
+        const auto actual=replay.read();
+        assert(actual==expected);
+        replay.finish();
+    };
+    std::ofstream(path)<<"last good";
+    {
+        AiBudgetTrace abandoned(path.c_str(),1,true);
+        abandoned.read();
+        assert(contents()=="last good");
+    }
+    assert(contents()=="last good");
+    {
+        AiBudgetTrace left(path.c_str(),2,true),right(path.c_str(),3,true);
+        auto l=left.read(),r=right.read();
+        right.finish();
+        verify(3,r);
+        left.finish();
+        verify(2,l);
+    }
+    // Reject partial writes, mismatched seeds, overflow and unused reads.
+    for(const char *text:{"GG_AI_CLOCK_V1 1\n9 1\n", "GG_AI_CLOCK_V1 2\n9 1\nEND\n",
+                          "GG_AI_CLOCK_V1 1\n4294967296 1\nEND\n", "GG_AI_CLOCK_V1 1\n9 0\nEND\n",
+                          "GG_AI_CLOCK_V1 1\n9 2\nEND\n", "GG_AI_CLOCK_V1 1\n9 1\nEND junk\n"}) {
+        std::ofstream(path)<<text;
+        try {
+            AiBudgetTrace replay(path.c_str(),1,false);
+            replay.read();
+            replay.finish();
+            assert(false && "Invalid trace accepted");
+        } catch(const std::runtime_error &) {}
+    }
+    fs::remove(path);
+    {
+        AiBudgetTrace blocked(path.c_str(),4,true);
+        blocked.read();
+        fs::create_directory(path);
+        try {
+            blocked.finish();
+            assert(false && "Publishing onto a directory must fail");
+        } catch(const fs::filesystem_error &) {}
+        assert(fs::is_directory(path));
+    }
+    fs::remove(path);
+    assert(fs::is_empty(dir));
+    fs::remove(dir);
+}
