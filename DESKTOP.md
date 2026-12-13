@@ -56,7 +56,7 @@ The second command builds with AddressSanitizer and UndefinedBehaviorSanitizer. 
 
 The full sanitizer suite includes extensive RMS controls and may take several minutes. The built `skirmish-test` also accepts `/path/to/Game/Data --civilizations` for eight complete Command Center matches, `--conquest` for eight complete Conquest matches, and `--player-conquest` for the scripted player's Conquest path. `--original-ai` runs four Arid Conquest seeds through normal startup with the installed original personality and normal starting resources. These longer checks run separately from the default suite. Run them from the external build directory so their captures stay outside the checkout.
 
-To reproduce one idle-opponent skirmish, record the AI scheduler’s host-clock reads and replay them using the same map seed, assets and build. Run these commands from the build directory. Recording replaces the named trace file.
+To reproduce one idle-opponent skirmish, record the AI scheduler’s host-clock reads and replay them using the same map seed, assets and build. Run these commands from the build directory. A completed recording atomically replaces the named trace file. If the process is killed, the previous recording stays intact and a sibling `.pending-*` directory may remain.
 
 ```sh
 ./skirmish-test "$SWGB_GAME_DIR/Data" --ai-record-clock 2 seed2.clock > seed2-record.log

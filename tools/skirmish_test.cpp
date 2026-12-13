@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -501,6 +502,33 @@ static bool parseUint32(std::string_view value,uint32_t &out) {
 
 // A trace belongs to one seed. Adjacent reads of the same host millisecond share a record.
 class AiBudgetTrace {
+    // Publish only after END and a successful close. Concurrent writers own separate staging paths.
+    struct Recording {
+        std::filesystem::path destination, directory, staged;
+
+        void prepare(const char *path) {
+            destination=path;
+            if(destination.filename().empty() || std::filesystem::is_directory(destination))
+                throw std::runtime_error("Expected a file path for the AI clock trace");
+            for(unsigned suffix=0;;++suffix) {
+                auto candidate=destination;
+                candidate+=".pending-"+std::to_string(suffix);
+                if(std::filesystem::create_directory(candidate)) {
+                    directory=std::move(candidate);
+                    staged=directory/"trace";
+                    return;
+                }
+            }
+        }
+
+        ~Recording() {
+            if(directory.empty()) return;
+            std::error_code ignored;
+            std::filesystem::remove(staged,ignored);
+            std::filesystem::remove(directory,ignored);
+        }
+    } recording_;
+
     std::ifstream input_;
     std::ofstream output_;
     uint32_t time_=0, count_=0;
@@ -513,7 +541,8 @@ public:
         const std::string header="GG_AI_CLOCK_V1 " + std::to_string(seed);
         if(record) {
             output_.exceptions(std::ios::badbit | std::ios::failbit);
-            output_.open(path);
+            recording_.prepare(path);
+            output_.open(recording_.staged);
             output_ << header << '\n';
         } else {
             input_.open(path);
@@ -548,6 +577,7 @@ public:
             flushRun();
             output_ << "END\n";
             output_.close();
+            std::filesystem::rename(recording_.staged,recording_.destination);
         } else {
             std::string end,extra;
             if(count_ || !(input_>>end) || end!="END" || input_>>extra || !input_.eof() || input_.bad())
