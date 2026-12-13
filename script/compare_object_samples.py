@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Compare two bounded skirmish samples, ignoring optional gather event lines."""
+import argparse
+import gzip
+from itertools import zip_longest
+from pathlib import Path
+import sys
+
+
+def fields(line, expected):
+    tokens = line.split()
+    row = dict(token.split('=', 1) for token in tokens)
+    if len(tokens) != len(row) or row.keys() != set(expected.split()) or not all(row.values()):
+        raise ValueError(f'Unexpected sample fields: {line[:100]}')
+    return row
+
+
+def snapshots(path):
+    opener = gzip.open if path.suffix == '.gz' else open
+    with opener(path, 'rt') as stream:
+        header = stream.readline()
+        if not header.startswith('sample '):
+            raise ValueError(f'{path}: expected a sample header')
+        meta = fields(header[7:], 'seed reads_per_ms seconds')
+        end = 30 * int(meta['seconds'])
+        previous = 0
+        objects = {}
+        finished = False
+        for line in stream:
+            if finished:
+                raise ValueError(f'{path}: extra data after the last sample')
+            if line.startswith('gather '):
+                continue
+            is_object = line.startswith('object ')
+            if is_object:
+                row = fields(line[7:], 'frame id owner unit x y hp shield cargo supply gather attack refs')
+            else:
+                row = fields(line, 'frame reads population food carbon ore nova result')
+            frame = int(row.pop('frame'))
+            if not previous < frame <= min(previous + 1800, end):
+                raise ValueError(f'{path}: unexpected frame {frame}')
+            if is_object:
+                actor = int(row.pop('id'))
+                if actor in objects:
+                    raise ValueError(f'{path}: duplicate object {actor} at frame {frame}')
+                objects[actor] = (frame, row)
+                continue
+            if not objects or any(f != frame for f, _ in objects.values()):
+                raise ValueError(f'{path}: missing or misaligned objects at frame {frame}')
+            finished = frame == end or int(row['result']) >= 0
+            if not finished and frame != previous + 1800:
+                raise ValueError(f'{path}: unexpected intermediate sample at {frame}')
+            yield meta, frame, row, {i: data for i, (_, data) in objects.items()}
+            previous = frame
+            objects = {}
+        if not finished:
+            raise ValueError(f'{path}: incomplete sample')
+
+
+def compare(left, right):
+    count = total = 0
+    first = None
+    for a, b in zip_longest(snapshots(left), snapshots(right)):
+        if a is None or b is None:
+            first = first or 'Different sample counts'
+            continue
+        if any(a[0][key] != b[0][key] for key in ('seed', 'seconds')):
+            raise ValueError('Compare the same seed and duration')
+        count += 1
+        total += len(a[3])
+        if first:
+            continue
+        if a[1] != b[1]:
+            first = f'Different sample frames {a[1]} and {b[1]}'
+            continue
+        for actor in sorted(a[3].keys() | b[3].keys()):
+            x, y = a[3].get(actor), b[3].get(actor)
+            if x == y:
+                continue
+            if x is None or y is None:
+                detail = 'only in ' + ('right' if x is None else 'left')
+            else:
+                detail = ', '.join(f'{k}={x.get(k)} vs {y.get(k)}' for k in sorted(x.keys() | y.keys())
+                                   if x.get(k) != y.get(k))
+            first = f'Frame {a[1]}, object {actor}, {detail}'
+            break
+    return first, count, total
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('left', type=Path)
+    parser.add_argument('right', type=Path)
+    args = parser.parse_args()
+    try:
+        difference, samples, objects = compare(args.left, args.right)
+    except (OSError, EOFError, ValueError, KeyError) as error:
+        parser.error(str(error))
+    if difference:
+        print(difference)
+        sys.exit(1)
+    print(f'Matched {objects} active object rows across {samples} samples')
