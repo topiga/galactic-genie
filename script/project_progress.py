@@ -186,6 +186,25 @@ def date_label(ts):
     return datetime.fromtimestamp(ts).astimezone().strftime('%d %b %Y %H:%M %Z')
 
 
+def coverage_areas(rows):
+    areas = ('Features', 'Compatibility', 'Design')
+    if any(row['area'] not in areas for row in rows):
+        raise ValueError('Each base game check needs a coverage area')
+    cards = []
+    for area in areas:
+        group = [r for r in rows if r['area'] == area]
+        values = counts(group)
+        pending = ''.join(
+            f'<li><a href="#check-{r["id"]}">{escape(r["acceptance"])}</a>'
+            f'<small>{r["status"]} · {escape(r["subsystem"])}</small></li>'
+            for r in group if r['status'] != PASS)
+        cards.append(f'<details id="area-{area.lower()}"><summary><b>{area}</b>'
+                     f'<strong>{values[0] / len(group):.0%}</strong>{bar(values)}'
+                     f'<small>{values[0]}/{len(group)} verified · {values[1]} differ · {values[2]} unverified</small>'
+                     f'</summary><ul>{pending or "<li>All listed checks verified.</li>"}</ul></details>')
+    return '<div class="areas">' + ''.join(cards) + '</div>'
+
+
 def section(subsystem, rows, out):
     values = counts(rows)
     latest = max(r['latest'] for r in rows)
@@ -204,7 +223,7 @@ def section(subsystem, rows, out):
             coverage = f' {remaining:,} untested.' if remaining else ''
             series.append(f'<small><a href="{link}">{escape(name)}</a> · {result["passed"]:,}/{result["total"]:,}.{coverage} '
                           f'{escape(result["detail"])} · {date_label(result["timestamp"])}{rev}</small>')
-        details.append(f'<li><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small>'
+        details.append(f'<li id="check-{r["id"]}"><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small>'
                        f'{"".join(series)}</div><em>{r["status"]}</em></li>')
     label = f'{values[0]} verified · {values[1]} differ · {values[2]} unverified'
     return f'''<details id="{rows[0]['id']}"><summary><span class="name">{escape(subsystem)}</span>
@@ -517,7 +536,7 @@ def refresh(research):
                                     f'Each check shows its latest measured result. <a href="{relative_link(path, out)}">Run log</a></p>')
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
-                            ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
+                            AREAS=coverage_areas(cc), ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
                             EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html, PAIRED=paired_matches(research, out), REPLAY=seed2_chart(research,out),
                             CHARACTER=('<a href="../Character%20comparisons/index.html">Character comparisons ↗</a>'
                                        if (research/'Character comparisons/index.html').is_file() else ''))

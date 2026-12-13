@@ -42,7 +42,24 @@ class ProgressTest(unittest.TestCase):
             refresh(research)
             self.assertEqual(3, len(json.loads((out/'history.json').read_text())))
             self.assertNotIn('{{', page.read_text())
-            self.assertEqual(10, page.read_text().count('<details id='))
+            self.assertEqual(10, page.read_text().count('<span class="name">'))
+
+    def test_area_links_only_include_open_base_checks(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = refresh(root)
+            (page.parent/'inputs'/'gameplay-suite.log').write_text(
+                'PASS: computer workers shelter during a local raid\n')
+            body = refresh(root).read_text()
+            self.assertEqual(3, body.count('<details id="area-'))
+            self.assertIn('1/17 verified', body)
+            self.assertIn('0/15 verified', body)
+            self.assertIn('0/8 verified', body)
+            self.assertEqual(39, body.count('href="#check-'))
+            for row in collect(root, page.parent):
+                self.assertEqual(body.count(f'id="check-{row["id"]}"'), 1)
+                expected = row['status'] != 'Verified' and row['subsystem'] != 'Expanding Fronts'
+                self.assertEqual(body.count(f'href="#check-{row["id"]}"'), int(expected))
 
     def test_passing_subset_leaves_the_full_criterion_open(self):
         with TemporaryDirectory() as temp:

@@ -8,11 +8,22 @@ details{border-bottom:1px solid var(--rule)}summary{display:grid;grid-template-c
 @media(max-width:610px){summary{grid-template-columns:1fr 54px;gap:5px}.plot{grid-row:2;grid-column:1/-1}.name{grid-column:1}summary strong{grid-column:2;grid-row:1}.history li{grid-template-columns:1fr}.hero{align-items:flex-start;gap:13px}.legend{gap:9px}}
 .trend{margin:12px 0 20px}.trend figcaption{font-size:14px;font-weight:600;margin-bottom:6px}.trend-row{display:flex;align-items:stretch;gap:8px}.axis{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--muted);text-align:right;width:36px}.trend svg{width:calc(100% - 44px);height:104px;overflow:visible}.trend path{fill:none;vector-effect:non-scaling-stroke}.trend .grid{stroke:var(--rule);stroke-width:1}.trend .step{stroke:var(--ok);stroke-width:2}.trend circle{fill:var(--ok)}.dates{margin:4px 0 0 44px;display:flex;justify-content:space-between;gap:8px}.dates small:last-child{text-align:right}
 .outcomes{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.outcomes th,.outcomes td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--rule)}.outcomes small{display:block;font-weight:400}.outcomes th:first-child{padding-left:0}@media(max-width:610px){.outcomes{font-size:13px}}
+.areas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px;margin:18px 0}
+.areas details{border:1px solid var(--rule);border-radius:10px;padding:4px 14px}
+.areas summary{grid-template-columns:1fr auto;gap:9px}
+.areas summary b:before{content:'› ';color:var(--muted)}
+.areas details[open] b:before{content:'⌄ '}
+.areas summary .bar,.areas summary small{grid-column:1/-1}
+.areas li{display:block;font-size:14px}.areas li small{display:block;margin-top:3px}
+li:target{outline:2px solid var(--ok);outline-offset:3px;scroll-margin-top:18px}
+@media(max-width:850px){.areas{grid-template-columns:1fr}}
 </style>
 <main><header><small>GALACTIC GENIE / LOCAL RESEARCH</small>{{CHARACTER}}</header>
 <h1>Project progress</h1><p>Native macOS behavior against Clone Campaigns.</p>
 <div class="hero"><span class="score">{{SCORE}}</span><div><b>{{PASSED}} of {{TOTAL}} Clone Campaigns checks verified</b><p>{{DIFFER}} show differences · {{UNKNOWN}} still unverified</p></div></div>
 <p>Each listed acceptance check counts once. Percentages measure coverage of this checklist. They do not estimate development time or whole-game fidelity.</p>
+<p>Open an area to see outstanding checks and jump to their evidence.</p>
+{{AREAS}}
 {{ATTEMPTS}}
 <p><a href="progress.svg">Open the current subsystem chart (SVG)</a></p>
 <h2>Clone Campaigns</h2><p>Expand a subsystem to see its criteria, test dates and local evidence.</p>
@@ -37,6 +48,14 @@ try {
   });
   window.addEventListener('pagehide', storeExpanded);
 } catch {}
+function revealCheck() {
+  const item = document.getElementById(location.hash.slice(1));
+  if (!item || !item.id.startsWith('check-')) return;
+  item.closest('details').open = true;
+  item.scrollIntoView({block:'start'});
+}
+window.addEventListener('hashchange', revealCheck);
+revealCheck();
 function checkVersion() {
   if (document.hidden || getSelection().toString()) return;
   const script = document.createElement('script');

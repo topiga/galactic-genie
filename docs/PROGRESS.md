@@ -19,3 +19,7 @@ Comparison archives can also carry observations in `windows-reference/<compariso
 Run `python3 script/test_skirmish.py --original-ai` with the usual `SWGB_GAME_DIR` to publish the four-seed Arid Conquest test automatically. For a separate prebuilt test, archive the completed `skirmish-test <Data> --original-ai` output as `windows-reference/<comparison>/original-ai.log` and its process exit code as `original-ai.exit` alongside the tested revision. The dashboard reads all four outcomes, including games still in play at the simulation limit. This series measures native game completion against an idle opponent.
 
 For independent comparisons under one criterion, give each observation a stable `series` name. The dashboard keeps the newest result for each name, displays its fraction and evidence under that check and records changes in history. A passing subset leaves the full criterion open. A newer counterexample marks a measured difference.
+
+## Coverage areas
+
+The dashboard groups the 40 base-game checks into three views. Features covers available actions and workflows. Compatibility covers reference behavior, map data and Windows interoperability. Design covers presentation, typography and audio. Each criterion has one primary area in the final column of `script/progress_checks.tsv`. An area lists its outstanding checks with links to the evidence below. Expanding Fronts stays separate. Changing the area of a check leaves its evidence and contribution to the overall score intact.
