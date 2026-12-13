@@ -41,6 +41,8 @@ def snapshots(path):
                 raise ValueError(f'{path}: unexpected frame {frame}')
             if is_object:
                 actor = int(row.pop('id'))
+                if not actor:
+                    raise ValueError(f'{path}: zero is not a registered spawn ID')
                 if actor in objects:
                     raise ValueError(f'{path}: duplicate object {actor} at frame {frame}')
                 objects[actor] = (frame, row)

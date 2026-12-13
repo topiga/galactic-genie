@@ -741,6 +741,9 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
 // Keep rows ordered by spawn ID and floats exact for cross-run diffs.
 static void sampleObjects(const swgb::Game &game,uint32_t frame) {
     for(uint32_t id:game.activeObjectIdsForTesting()) {
+        // Active entries without a spawn ID cannot be queried through findObject.
+        if(!id) continue;
+        check(game.objectRegisteredForTesting(id),"Active object missing from lookup table");
         const auto xy=game.physicalPositionForTesting(id);
         std::printf("object frame=%u id=%u owner=%d unit=%d x=%a y=%a hp=%a shield=%a "
                     "cargo=%a supply=%a gather=%u attack=%u refs=%d\n",

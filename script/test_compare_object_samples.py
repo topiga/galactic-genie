@@ -34,7 +34,7 @@ class ComparisonTest(unittest.TestCase):
         self.assertIn('only in left', self.check_right(HEADER+ACTOR.replace('id=2','id=4')+END)[0])
 
     def test_reject_incomplete_or_incompatible_inputs(self):
-        for text in (HEADER+END, HEADER+ACTOR, HEADER+ACTOR*2+END, HEADER+ACTOR+END+END,
+        for text in (HEADER+END, HEADER+ACTOR, HEADER+ACTOR*2+END, HEADER+ACTOR.replace('id=2','id=0')+END, HEADER+ACTOR+END+END,
                      HEADER+ACTOR.replace(' refs=0','')+END, HEADER.replace('seed=3','seed=4')+ACTOR+END,
                      HEADER+ACTOR.replace('frame=30','frame=29')+END):
             with self.subTest(text=text), self.assertRaises(ValueError):
