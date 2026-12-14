@@ -90,7 +90,11 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
           "Food Processing Center unlocks AI farm placement");
     const auto &farmMaster=assets.dat().civs[1].units[50];
     check(game.chooseAiPrefabPositionForTesting(2,farmMaster,x,y,&error)==1,error.c_str());
-    check(game.placementValidForTesting(2,50,x,y),"Original farm scoring chooses a valid native foundation");
+    // Both players use civilization 1. The local player determines which units
+    // can vacate the footprint, independently of the prototype's civilization.
+    game.setLocalPlayerForTesting(2);
+    check(game.placementValidForTesting(1,50,x,y),"The AI can place its selected farm");
+    game.setLocalPlayerForTesting(1);
     for(int type=0;type<4;++type)game.setResourceForTesting(2,type,1000);
     check(game.loadAiSourceForTesting(2,"farm-production-build",
           "(defrule (true) => (build BLDG-FARM) (disable-self))",{},&error),error.c_str());
@@ -118,5 +122,12 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
     for(int tick=0;tick<900 && game.workerCargoForTesting(farmer)<=0.f;++tick)game.update(.1f,{});
     check(game.aiGatherTargetForTesting(farmer)==farm && game.workerCargoForTesting(farmer)>0.f &&
           remainingFood()<remaining,"The ordered worker reaches and gathers from the completed original-scored farm");
+    reset();
+    check(game.spawnObjectForTesting(1,83,2,x,y)!=0,"Place a player-two worker on the selected site");
+    game.update(.075f,{});
+    check(!game.placementValidForTesting(1,50,x,y) && game.placementFailureForTesting()==72,
+          "The opposing builder blocks human placement");
+    game.setLocalPlayerForTesting(2);
+    check(game.placementValidForTesting(1,50,x,y),"The same builder can vacate its owner's footprint");
     std::puts("PASS: original prefab/farm scoring, placement RNG, PER construction and farm gathering");
 }
