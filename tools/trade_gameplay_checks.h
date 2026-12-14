@@ -58,6 +58,23 @@ static void tradeGameplayChecks(swgb::Assets &assets) {
               !game.objectTaskReferencesForTesting(home),"Stop releases both trade buildings");
     }
     scene.players[0].civilization=scene.civilizations[0]=1;
+    {
+        // A freighter can approach a port from a grid node just outside pickup range.
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        game.setDiplomacyForTesting(1,2,0);
+        const auto home=game.spawnObjectForTesting(1,84,1,7,18);
+        const auto partner=game.spawnObjectForTesting(1,84,2,27,18);
+        const auto ship=game.spawnObjectForTesting(1,931,1,29.524f,18.524f);
+        const auto income=game.resource(1,101);
+        clickPort(game,ship,partner);
+        for(int i=0;i<60 && game.objectCarriedAmount(ship)==0;++i) game.update(.075f,{});
+        check(home && game.objectCarriedAmount(ship)>0 && game.resource(1,101)==income,
+              "A freighter beside an aligned port closes the last fraction of a tile before pickup");
+        for(int i=0;i<800 && game.resource(1,101)==income;++i) game.update(.075f,{});
+        check(game.resource(1,101)>income,"A close approach delivers cargo to the home port");
+    }
     for (int lost:{0,1,2}) {
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scene,&error),error.c_str());

@@ -365,7 +365,21 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic,float dt) {
         if (target) {
             action.destinationX=target->x;
             action.destinationY=target->y;
-            if (!beginTargetApproach(object,*target,action.range)) return false;
+            if (!beginTargetApproach(object,*target,action.range)) {
+                // Near a Spaceport the point route can end on the current grid
+                // node while the hull is still short of contact. Try the same
+                // local object route used after a successful point request.
+                if (!object.trade || std::hypot(object.x-target->x,object.y-target->y)>5.f) return false;
+                auto route=localObjectMovePath(object,{object.x,object.y},{target->x,target->y},
+                                               *target,action.range,{},true,&object.pathSteering);
+                if (route.empty()) return false;
+                object.path=std::move(route);
+                object.pathIndex=0;
+                object.pathGoalId=target->spawnId;
+                object.pathGoalClearance=action.range;
+                object.state=State::Walk;
+                object.moveGoalActive=true;
+            }
         } else if (!unset) issueMove(object,action.destinationX,action.destinationY,nullptr,action.range);
         object.pointMovement.status=GenieMovementStatus::Active;
         prepared=true;
