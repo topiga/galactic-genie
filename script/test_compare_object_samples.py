@@ -24,6 +24,15 @@ class ComparisonTest(unittest.TestCase):
             stream.write(text)
         return compare(self.left, self.right)
 
+    def test_local_clock_rounds_up_and_rejects_mixed_clocks(self):
+        local = HEADER.rstrip() + ' step_ms=75\n' + (ACTOR + END).replace('frame=30', 'frame=14')
+        with self.assertRaisesRegex(ValueError, 'simulation step'):
+            self.check_right(local)
+        self.left.write_text(local)
+        self.assertEqual(self.check_right(local), (None, 1, 1))
+        with self.assertRaisesRegex(ValueError, 'Unsupported'):
+            self.check_right(local.replace('step_ms=75', 'step_ms=0'))
+
     def test_only_object_state_counts(self):
         text = HEADER.replace('=32', '=64') + 'gather frame=1 event=queued\n' + ACTOR + END.replace('=100', '=150')
         self.assertEqual(self.check_right(text), (None, 1, 1))

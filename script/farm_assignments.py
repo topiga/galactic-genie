@@ -6,18 +6,14 @@ from collections import Counter
 import gzip
 from pathlib import Path
 
-from compare_object_samples import fields
+from compare_object_samples import fields, sample_timing
 
 
 def summarize(lines):
     header = next(lines, '')
     if not header.startswith('sample '):
         raise ValueError('Missing sample header')
-    keys = 'seed reads_per_ms seconds'
-    if ' session_seed=' in header:
-        keys += ' session_seed'
-    meta = fields(header[7:], keys)
-    end = int(meta['seconds']) * 30
+    _, end, interval = sample_timing(header)
     targets = {}
     busy = set()
     changed = set()
@@ -67,7 +63,7 @@ def summarize(lines):
         row = fields(line, 'frame reads population food carbon ore nova result')
         t = int(row['frame'])
         finished = t == end or int(row['result']) >= 0
-        if not previous < t <= min(previous + 1800, end) or frame > t or (not finished and t != previous + 1800):
+        if not previous < t <= min(previous + interval, end) or frame > t or (not finished and t != previous + interval):
             raise ValueError('Invalid checkpoint')
         previous = t
     if not finished:

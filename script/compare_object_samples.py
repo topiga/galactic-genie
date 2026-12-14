@@ -15,18 +15,28 @@ def fields(line, expected):
     return row
 
 
+def sample_timing(header):
+    keys = 'seed reads_per_ms seconds'
+    for key in ('session_seed', 'step_ms'):
+        if f' {key}=' in header:
+            keys += ' ' + key
+    meta = fields(header[7:], keys)
+    meta.setdefault('session_seed', meta['seed'])
+    seconds = int(meta['seconds'])
+    if 'step_ms' not in meta:
+        return meta, seconds * 30, 1800
+    if meta['step_ms'] != '75':
+        raise ValueError('Unsupported simulation step')
+    return meta, (seconds * 1000 + 74) // 75, 800
+
+
 def snapshots(path):
     opener = gzip.open if path.suffix == '.gz' else open
     with opener(path, 'rt') as stream:
         header = stream.readline()
         if not header.startswith('sample '):
             raise ValueError(f'{path}: expected a sample header')
-        keys = 'seed reads_per_ms seconds'
-        if ' session_seed=' in header:
-            keys += ' session_seed'
-        meta = fields(header[7:], keys)
-        meta.setdefault('session_seed', meta['seed'])
-        end = 30 * int(meta['seconds'])
+        meta, end, interval = sample_timing(header)
         previous = 0
         objects = {}
         finished = False
@@ -41,7 +51,7 @@ def snapshots(path):
             else:
                 row = fields(line, 'frame reads population food carbon ore nova result')
             frame = int(row.pop('frame'))
-            if not previous < frame <= min(previous + 1800, end):
+            if not previous < frame <= min(previous + interval, end):
                 raise ValueError(f'{path}: unexpected frame {frame}')
             if is_object:
                 actor = int(row.pop('id'))
@@ -54,7 +64,7 @@ def snapshots(path):
             if not objects or any(f != frame for f, _ in objects.values()):
                 raise ValueError(f'{path}: missing or misaligned objects at frame {frame}')
             finished = frame == end or int(row['result']) >= 0
-            if not finished and frame != previous + 1800:
+            if not finished and frame != previous + interval:
                 raise ValueError(f'{path}: unexpected intermediate sample at {frame}')
             yield meta, frame, row, {i: data for i, (_, data) in objects.items()}
             previous = frame
@@ -70,6 +80,8 @@ def compare(left, right):
         if a is None or b is None:
             first = first or 'Different sample counts'
             continue
+        if a[0].get('step_ms') != b[0].get('step_ms'):
+            raise ValueError('Compare the same simulation step')
         if any(a[0][key] != b[0][key] for key in ('seed', 'session_seed', 'seconds')):
             raise ValueError('Compare the same map seed, session seed and duration')
         count += 1

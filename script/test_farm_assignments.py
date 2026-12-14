@@ -11,6 +11,15 @@ def trace(*changes, end=30, result=-1):
 
 
 class FarmTests(unittest.TestCase):
+    def test_local_clock_reports_every_800_updates(self):
+        rows = list(trace((799, 1, 7), (800, 2, 7), end=814))
+        rows[0] = 'sample seed=1 reads_per_ms=32 seconds=61 session_seed=0 step_ms=75\n'
+        rows.insert(-1, rows[-1].replace('frame=814', 'frame=800'))
+        self.assertEqual(summarize(iter(rows)), (2, 1, 15))
+        rows.pop(-2)
+        with self.assertRaisesRegex(ValueError, 'Invalid checkpoint'):
+            summarize(iter(rows))
+
     def test_handoff_does_not_count_as_overlap(self):
         self.assertEqual(summarize(trace((1, 1, 7), (2, 2, 7), (2, 1, 0))), (2, 0, 0))
 

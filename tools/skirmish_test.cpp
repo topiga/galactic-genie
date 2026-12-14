@@ -782,7 +782,7 @@ public:
 };
 
 // A bounded observation is a diagnostic sample, never a victory assertion.
-static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint32_t seconds,bool gather,bool objects,bool farms,
+static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint32_t seconds,bool gather,bool objects,bool farms,bool localClock,
                           std::optional<uint32_t> sessionSeed) {
     FixedAiBudgetClock clock(rate);
     uint32_t frame=0;
@@ -797,12 +797,20 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
     check(game.aiRuleCountForTesting(2)>0,"Expected an active AI");
     std::printf("sample seed=%u reads_per_ms=%u seconds=%u",seed,rate,seconds);
     if(sessionSeed) std::printf(" session_seed=%u",*sessionSeed);
+    if(localClock) std::printf(" step_ms=75");
     std::putchar('\n');
+    // Match the desktop clock's first admitted zero step, then advance
+    // 50 host milliseconds per call at normal speed (75 simulation ms).
+    constexpr uint32_t hostStart=1000, hostStep=50, worldStep=75;
+    const uint32_t framesPerMinute=localClock ? 60000/worldStep : 1800;
+    const uint32_t end=localClock ? (1000*seconds+worldStep-1)/worldStep : 30*seconds;
+    if(localClock) game.updateLocal(hostStart,0.f,{});
     FarmTrace farmTrace;
-    for(frame=1;frame<=30*seconds;++frame) {
-        game.update(1.f/30,{});
+    for(frame=1;frame<=end;++frame) {
+        if(localClock) game.updateLocal(hostStart+frame*hostStep,hostStep/1000.f,{});
+        else game.update(1.f/30,{});
         if(farms) farmTrace.sample(game,frame);
-        if(frame%1800 && frame!=30*seconds && game.matchResult()<0) continue;
+        if(frame%framesPerMinute && frame!=end && game.matchResult()<0) continue;
         if(objects) sampleObjects(game,frame);
         std::printf("frame=%u reads=%llu population=%.0f food=%.3f carbon=%.3f ore=%.3f nova=%.3f result=%d\n",
             frame,static_cast<unsigned long long>(clock.reads()),game.populationUsedForTesting(2),
@@ -815,12 +823,13 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
 int main(int argc, char **argv) {
     const bool sample=argc>=3 && std::string_view(argv[2])=="--ai-sample-clock";
     uint32_t sampleSeed=0,rate=0,seconds=0;
-    bool gather=false,objects=false,farms=false;
+    bool gather=false,objects=false,farms=false,localClock=false;
     std::optional<uint32_t> sessionSeed;
     for(int i=6;sample && i<argc;++i) {
         const std::string_view option(argv[i]);
         if(option=="--gather-orders" && !gather) gather=true;
         else if(option=="--farm-trace" && !farms) farms=true;
+        else if(option=="--local-clock" && !localClock) localClock=true;
         else if(option=="--object-samples" && !objects) objects=true;
         else if(option=="--session-seed" && !sessionSeed) {
             uint32_t value=0;
@@ -838,7 +847,7 @@ int main(int argc, char **argv) {
     if(sample && (argc<6 || !parseUint32(argv[3],sampleSeed) ||
                   !parseUint32(argv[4],rate) || !rate || rate>4096 ||
                   !parseUint32(argv[5],seconds) || !seconds || seconds>12000)) {
-        std::fprintf(stderr,"Expected SEED READS_PER_MS (1..4096) SECONDS (1..12000) [--gather-orders] [--farm-trace] [--object-samples] [--session-seed N].\n");
+        std::fprintf(stderr,"Expected SEED READS_PER_MS (1..4096) SECONDS (1..12000) [--gather-orders] [--farm-trace] [--local-clock] [--object-samples] [--session-seed N].\n");
         return 2;
     }
     const bool originalAi=argc==3 && std::string(argv[2])=="--original-ai";
@@ -871,7 +880,7 @@ int main(int argc, char **argv) {
         swgb::SoftRenderer renderer;
         swgb::Assets assets(&renderer); std::string error;
         check(assets.init(argv[1], &error), error.c_str());
-        if(sample) {sampleAiClock(assets,sampleSeed,rate,seconds,gather,objects,farms,sessionSeed);return 0;}
+        if(sample) {sampleAiClock(assets,sampleSeed,rate,seconds,gather,objects,farms,localClock,sessionSeed);return 0;}
         if(scenarioReplay) {scenarioDuel(assets,argv[3],duelSeed,replayArgs==6?argv[5]:nullptr,uint8_t(lobbyMapId));return 0;}
         if(traceClock) {
             AiBudgetTrace clock(argv[4],duelSeed,recordClock);
