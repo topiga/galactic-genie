@@ -6,6 +6,7 @@ from progress_capture import record_run
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 from xml.etree import ElementTree
 
 from project_progress import collect, refresh
@@ -31,6 +32,20 @@ class ProgressTest(unittest.TestCase):
             (folder/'Windows-1/farm-sites.csv').unlink()
             (folder/'Windows-2/farm-sites.csv').unlink()
             self.assertNotIn('Farm assignments ↗', refresh(root).read_text())
+
+    def test_stale_png_is_not_linked_if_renderer_is_unavailable(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = root/'Project progress'
+            out.mkdir()
+            png = out/'progress-chart.png'
+            png.write_bytes(b'old snapshot')
+            os.utime(png, (1, 1))
+            with mock.patch('project_progress.shutil.which', return_value=None):
+                html = refresh(root).read_text()
+            self.assertNotIn('href="progress-chart.png"', html)
+            self.assertIn('href="progress.svg"', html)
+            self.assertEqual(png.read_bytes(), b'old snapshot')
 
     def test_exported_chart_tracks_the_same_checks_as_the_dashboard(self):
         with TemporaryDirectory() as temp:

@@ -9,6 +9,7 @@ from html import escape
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 import subprocess
 from tempfile import NamedTemporaryFile
@@ -514,6 +515,26 @@ def write_if_changed(path, body):
     os.replace(temp.name, path)
 
 
+def update_chart_png(svg):
+    """Keep the optional local PNG export in sync without blocking HTML on a failed renderer."""
+    png = svg.with_name('progress-chart.png')
+    if png.is_file() and png.stat().st_mtime_ns >= svg.stat().st_mtime_ns:
+        return True
+    renderer = shutil.which('rsvg-convert')
+    if not renderer:
+        return False
+    try:
+        result = subprocess.run([renderer, str(svg)], capture_output=True, timeout=10, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if not result.stdout.startswith(b'\x89PNG\r\n\x1a\n'):
+        return False
+    with NamedTemporaryFile(dir=svg.parent, delete=False) as temp:
+        temp.write(result.stdout)
+    os.replace(temp.name, png)
+    return True
+
+
 def refresh(research):
     out = research/'Project progress'
     (out/'inputs').mkdir(parents=True, exist_ok=True)
@@ -586,6 +607,8 @@ def refresh(research):
         for key,value in replacements.items():
             page = page.replace('{{'+key+'}}', str(value))
         write_if_changed(out/'progress.svg', export_chart(grouped, values, latest, head))
+        png = update_chart_png(out/'progress.svg')
+        page = page.replace('{{PNG}}', ' · <a href="progress-chart.png">PNG snapshot</a>' if png else '')
         version = hashlib.sha256(page.encode()).hexdigest()[:16]
         write_if_changed(out/'index.html', page.replace('{{VERSION}}', version))
         write_if_changed(out/'version.js', f'window.ggProgressVersion="{version}";window.ggCheckedAt={int(time.time())};')
