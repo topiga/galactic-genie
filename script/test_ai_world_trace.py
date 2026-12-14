@@ -12,6 +12,36 @@ import subprocess
 from compare_object_samples import fields
 
 
+def draw(state):
+    return (214013 * state + 2531011) & 0xffffffff
+
+
+def check_prepasses(lines, initial):
+    rows = [fields(line[8:], 'pass owner before objects after')
+            for line in lines if line.startswith('prepass ')]
+    if [(int(r['pass']), int(r['owner'])) for r in rows] != [
+            (turn, owner) for turn in range(3) for owner in range(3)]:
+        raise ValueError('Expected three ascending owner passes including Gaia')
+    previous = None
+    for row in rows:
+        before, objects, after = (int(row[key]) for key in ('before', 'objects', 'after'))
+        if previous is not None and before != previous:
+            raise ValueError(f'Broken RNG chain at {row}')
+        # AI wrappers restore the high 15 bits of one draw. Gaia has no wrapper.
+        expected = (draw(objects) >> 16) & 32767 if int(row['owner']) else objects
+        if after != expected:
+            raise ValueError(f'Unexpected owner reseed at {row}')
+        previous = after
+    # Both players already have a center, so the common tail needs no placement.
+    saved = draw(draw(previous))
+    if int(initial['checkpoint']) != ((saved >> 16) & 32767):
+        raise ValueError('World checkpoint does not follow the final prepass')
+    for _ in range(2):
+        saved = (draw(saved) >> 16) & 32767
+    if int(initial['rng']) != saved:
+        raise ValueError('Unexpected post-activation RNG')
+
+
 def check_trace(binary, data, local):
     args = [binary, data, '--ai-sample-clock', '1', '32', '1',
             '--session-seed', '0', '--object-samples', '--farm-trace']
@@ -31,6 +61,9 @@ def check_trace(binary, data, local):
     expected.extend(('step', i) for i in range(1, 15 if local else 31))
     if [(row['stage'], int(row['frame'])) for row in rows] != expected:
         raise ValueError('Unexpected world trace sequence')
+    if any(line.startswith(b'prepass ') for line in baseline.stderr.splitlines()):
+        raise ValueError('Prepass trace enabled by default')
+    check_prepasses(traced.stderr.decode().splitlines(), rows[0])
     reads = 0
     for i, row in enumerate(rows):
         if int(row['next_owner']) != i % 3 or int(row['reads']) < reads:

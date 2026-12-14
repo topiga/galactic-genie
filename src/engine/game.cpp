@@ -2041,14 +2041,17 @@ bool Game::initRmsSession(const RmsScript &script, const std::unordered_set<std:
         }
     }
     // shortcut: Primary-object/manager callbacks use native implementations until populated startup traces match.
-    genieRmsPrepasses(legacyRandomState_,worldPlayerCount_,[&](uint32_t owner,uint32_t) {
+    genieRmsPrepasses(legacyRandomState_,worldPlayerCount_,[&](uint32_t owner,uint32_t pass) {
+        const auto before=legacyRandomState_;
         updatePlayerObjects(0,int(owner));
+        const auto objects=legacyRandomState_;
         if(owner) {
             updateAi(int(owner),0);
             // Setup visits advance the periodic counter even while the first rule
             // evaluation is gated. Keep the scripts staged until funds are ready.
             if(computers[owner].loaded) ++computers[owner].updateCount;
         }
+        if(prepassObserver_) prepassObserver_(pass,owner,before,objects,legacyRandomState_);
     });
     for(uint32_t owner=1;owner<=worldPlayerCount_;++owner)
         if(!startEmptyOwner(int(owner),err))return false;

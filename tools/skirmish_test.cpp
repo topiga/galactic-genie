@@ -787,6 +787,10 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
     FixedAiBudgetClock clock(rate);
     uint32_t frame=0;
     swgb::Game game(assets);
+    if(worldTrace) game.setRmsPrepassObserverForTesting([](uint32_t pass,uint32_t owner,uint32_t before,uint32_t objects,uint32_t after) {
+        std::fprintf(stderr,"prepass pass=%u owner=%u before=%u objects=%u after=%u\n",
+                     pass,owner,before,objects,after);
+    });
     if(gather) game.setAiGatherObserverForTesting([&](const char *event,uint32_t worker,uint32_t target) {
         std::printf("gather frame=%u event=%s worker=%u target=%u unit=%d refs=%d\n",
             frame,event,worker,target,game.objectUnitId(target),game.objectTaskReferencesForTesting(target));

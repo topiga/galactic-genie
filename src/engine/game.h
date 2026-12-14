@@ -533,6 +533,8 @@ public:
         return home ? home->spawnId : 0;
     }
     size_t attackMemoryVictimCountForTesting(int player) const {return aiPlayers_.at(player).processedAttackMemoryVictims.size();}
+    using RmsPrepassObserver=std::function<void(uint32_t pass,uint32_t owner,uint32_t before,uint32_t objects,uint32_t after)>;
+    void setRmsPrepassObserverForTesting(RmsPrepassObserver observer) { prepassObserver_=std::move(observer); }
     using GatherObserver=std::function<void(const char *event,uint32_t worker,uint32_t target)>;
     void setAiGatherObserverForTesting(GatherObserver observer) { gatherObserver_=std::move(observer); }
     void setAiBudgetClockForTesting(std::function<uint32_t()> read) { aiBudgetClock_ = std::move(read); }
@@ -2605,6 +2607,7 @@ private:
     double gameTime_ = 0;
     LocalSimulationClock localClock_;
     GenieOwnerSchedule actorOwnerSchedule_;
+    RmsPrepassObserver prepassObserver_;
     GatherObserver gatherObserver_;
     std::function<uint32_t()> aiBudgetClock_ = aiHostMilliseconds;
     AiTacticalTurns tacticalTurns_;
