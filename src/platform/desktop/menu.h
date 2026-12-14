@@ -108,8 +108,12 @@ class Menu {
         result.push_back({{775,1,24,24},"",Back});
         if(screen_==Screen::Missions) {
             result.push_back({{606,475,135,25},original(11216+difficulty_),ChooseDifficulty});
-            if(difficultyList_) for(int i=0;i<3;++i)
-                result.push_back({{606,501+i*20,129,20},original(11219-i),DifficultyChoice+3-i});
+            if(difficultyList_) {
+                // Keep keyboard and pointer navigation inside the popup.
+                for(auto &button:result) button.enabled=false;
+                for(int i=0;i<3;++i)
+                    result.push_back({{606,501+i*20,129,20},original(11219-i),DifficultyChoice+3-i});
+            }
         }
         return result;
     }
@@ -258,7 +262,8 @@ class Menu {
         if(difficultyList_ && screen_==Screen::Missions) {
             for(int i=0;i<3;++i) {
                 renderer_.fillRect(607,501+20*i,128,20,20,16,16,255);
-                campaignText(original(11219-i),{614,503+20*i,119,20},captionPixels_,captionBold_);
+                campaignText(original(11219-i),{614,503+20*i,119,20},captionPixels_,captionBold_,false,
+                             highlighted==DifficultyChoice+3-i?campaignArt_.focus:std::array<uint8_t,3>{255,255,255});
             }
         }
         if(screen_!=Screen::Difficulty) return;
@@ -331,7 +336,12 @@ class Menu {
         }
 #endif
     }
-    void set(Screen s) { setupOpen_=0; screen_ = s; focus_ = 0; pressed_ = -1; hovered_ = -1; }
+    void set(Screen s) { difficultyList_=false; setupOpen_=0; screen_ = s; focus_ = 0; pressed_ = -1; hovered_ = -1; }
+    void closeDifficultyChoices() {
+        difficultyList_=false;
+        focus_=int(campaignButtons().size())-1;
+        hovered_=pressed_=-1;
+    }
     void closeSetupChoices() {
         focus_=setupOpen_==HumanCiv?3:setupOpen_==AiCiv?4:setupOpen_==Population?5:setupOpen_==Victory?6:setupOpen_==Location?7:2;setupOpen_=0;
     }
@@ -611,7 +621,7 @@ public:
         }
         if(command>DifficultyChoice && command<=DifficultyChoice+3) {
             difficulty_=command-DifficultyChoice;
-            if(screen_==Screen::Missions) {difficultyList_=false;focus_=0;}
+            if(screen_==Screen::Missions) closeDifficultyChoices();
             return Action::None;
         }
         if(command>=ObjectiveTab && command<ObjectiveTab+3) {
@@ -624,9 +634,13 @@ public:
         if(cancelOptions) {music_=savedMusic_;effects_=savedEffects_;}
         switch(command) {
         case ClassicCampaigns: case EpisodeCampaigns: episodeII_=command==EpisodeCampaigns;showCampaigns(0);break;
-        case ChooseDifficulty: difficultyList_=!difficultyList_;break;
+        case ChooseDifficulty:
+            difficultyList_=true;
+            focus_=int(campaignButtons().size())-difficulty_;
+            hovered_=pressed_=-1;
+            break;
         case Back: if(screen_==Screen::Difficulty) {difficulty_=savedDifficulty_;mission_=0;set(Screen::Missions);}
-            else if(screen_==Screen::Missions && difficultyList_) {difficultyList_=false;focus_=0;}
+            else if(screen_==Screen::Missions && difficultyList_) closeDifficultyChoices();
             else if(screen_==Screen::Missions) showCampaigns(0);
             else if(screen_==Screen::Campaigns) main();
             else if(screen_==Screen::SetupError) set(errorReturn_); else if(screen_==Screen::SinglePlayer) set(Screen::Main); else if(screen_==Screen::Setup) {set(Screen::SinglePlayer); return_=Screen::Main;} else set(return_); break;
@@ -695,6 +709,7 @@ public:
         }
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
             pressed_=-1;
+            if(difficultyList_) closeDifficultyChoices();
             if(setupOpen_) closeSetupChoices();
         }
         if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
@@ -709,6 +724,7 @@ public:
             for(size_t i=controls.size();i-->0;) if(controls[i].enabled && SDL_PointInRect(&p,&controls[i].rect)) {
                 hovered_=pressed_=focus_=int(i); break;
             }
+            if(difficultyList_ && pressed_<0) closeDifficultyChoices();
         }
         if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
             const int pressed=pressed_; pressed_=-1;

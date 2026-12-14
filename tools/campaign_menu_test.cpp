@@ -53,6 +53,24 @@ int main(int argc,char **argv) {
                 // Mission buttons precede the two back buttons and difficulty.
                 if(buttons.size()==size_t(completed+3))break;
                 require(buttons.size()==size_t(completed+4),"Exactly one new mission available");
+                const int initial=menu.difficulty();
+                click(buttons.back());
+                key(SDLK_DOWN);key(SDLK_RETURN);
+                require(menu.screen()==Screen::Missions && menu.difficulty()==(initial==1?3:initial-1),
+                        "Difficulty opens on the active choice");
+                key(SDLK_RETURN);key(SDLK_UP);key(SDLK_RETURN);
+                require(menu.difficulty()==initial,"Keyboard wraps and restores difficulty");
+                key(SDLK_RETURN);key(SDLK_ESCAPE);
+                require(menu.screen()==Screen::Missions,"Escape dismisses only the list");
+                key(SDLK_RETURN);
+                require(menu.buttons(false).size()==buttons.size()+3,"Difficulty retains focus");
+                click(buttons.at(completed));
+                require(menu.screen()==Screen::Missions && menu.buttons(false).size()==buttons.size(),
+                        "Outside click dismisses without launching");
+                key(SDLK_RETURN);
+                SDL_Event lost{};lost.type=SDL_WINDOWEVENT;lost.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
+                menu.event(lost,false);
+                require(menu.buttons(false).size()==buttons.size(),"Focus loss closes difficulty");
                 click(buttons.at(completed));
                 require(menu.screen()==Screen::Difficulty,"Mission difficulty");
                 key(SDLK_RETURN);
