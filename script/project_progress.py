@@ -205,6 +205,45 @@ def coverage_areas(rows):
     return '<div class="areas">' + ''.join(cards) + '</div>'
 
 
+def trial_bar(result):
+    matched, tested, total = result['passed'], result['tested'], result['total']
+    return bar([matched, tested-matched, total-tested])
+
+
+def milestones(rows, history, out):
+    # Compare like-sized trials only. New evidence and scope changes are distinct
+    # from additional successes, even when the checklist stays flat.
+    snapshots = history[-1]['counts']
+    since = history[-1]['time']
+    for entry in reversed(history):
+        if entry['counts'][0] != snapshots[0] or sum(entry['counts']) != sum(snapshots):
+            break
+        since = entry['time']
+    cards = []
+    for row in rows:
+        for name, result in row['series'].items():
+            key = f'{row["subsystem"]} · {name}'
+            n, total = result['passed'], result['total']
+            previous = next((h['trials'][key] for h in reversed(history[:-1])
+                             if key in h.get('trials', {}) and h['trials'][key] != [n, total]), None)
+            label = 'First measurement'
+            if previous:
+                label = (f'{n-previous[0]:+,} matched' if previous[1] == total
+                         else f'Scope changed from {previous[1]:,} trials')
+            cards.append((result['timestamp'], f'<article><small>{escape(row["subsystem"])}</small>'
+                          f'<a href="{relative_link(result["file"], out)}">{escape(name)}</a>'
+                          f'<strong>{n:,} / {total:,}</strong>{trial_bar(result)}'
+                          f'<small>{label} · {result["tested"]-n:,} differ · {total-result["tested"]:,} untested</small>'
+                          f'<small>{date_label(result["timestamp"])}</small></article>'))
+    if not cards:
+        return ''
+    latest = ''.join(card for _, card in sorted(cards, reverse=True)[:6])
+    return (f'<h2>Latest measurements</h2><p>The verified count has held at {snapshots[0]}/{sum(snapshots)} '
+            f'since {date_label(since)}. Each bar tracks one test series. Changes compare the last distinct '
+            'result. Partial results earn no extra checklist credit.</p>'
+            f'<div class="measurements">{latest}</div>')
+
+
 def section(subsystem, rows, out):
     values = counts(rows)
     latest = max(r['latest'] for r in rows)
@@ -222,7 +261,7 @@ def section(subsystem, rows, out):
             remaining = result['total'] - result['tested']
             coverage = f' {remaining:,} untested.' if remaining else ''
             series.append(f'<small><a href="{link}">{escape(name)}</a> · {result["passed"]:,}/{result["total"]:,}.{coverage} '
-                          f'{escape(result["detail"])} · {date_label(result["timestamp"])}{rev}</small>')
+                          f'{trial_bar(result)}{escape(result["detail"])} · {date_label(result["timestamp"])}{rev}</small>')
         details.append(f'<li id="check-{r["id"]}"><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small>'
                        f'{"".join(series)}</div><em>{r["status"]}</em></li>')
     label = f'{values[0]} verified · {values[1]} differ · {values[2]} unverified'
@@ -540,7 +579,7 @@ def refresh(research):
                  (farms, 'Farm assignments')]
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
-                            AREAS=coverage_areas(cc), ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
+                            AREAS=coverage_areas(cc), MILESTONES=milestones(cc, history, out), ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
                             EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html, PAIRED=paired_matches(research, out), REPLAY=seed2_chart(research,out),
                             REPORTS=' · '.join(f'<a href="{relative_link(path, out)}">{label} ↗</a>'
                                                for path,label in links if path and path.is_file()))

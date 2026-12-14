@@ -231,6 +231,24 @@ class ProgressTest(unittest.TestCase):
             self.assertIn('Hunting</a> · 3/3', page.read_text())
             self.assertIn('<span class="name">Character behavior</span>', page.read_text())
 
+    def test_measurements_show_regression_and_scope_without_awarding_credit(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            (out/'observations').mkdir(exist_ok=True)
+            (root/'trial.txt').write_text('Evidence')
+            for i, (n, tested, total, label) in enumerate([
+                    (3, 3, 5, 'First measurement'), (2, 4, 5, '-1 matched'),
+                    (4, 4, 5, '+2 matched'), (6, 6, 6, 'Scope changed from 5 trials')]):
+                item = dict(check='save', series='Load & resume', passed=n, total=total,
+                            tested=tested, detail='Fixture', evidence='trial.txt',
+                            recorded_at=f'2026-12-04T01:0{i}+01:00')
+                (out/'observations'/'save.json').write_text(json.dumps(item))
+                html = refresh(root).read_text()
+                self.assertIn('Load &amp; resume', html)
+                self.assertIn(f'{label} · {tested-n} differ · {total-tested} untested', html)
+                self.assertIn('0 of 40 Clone Campaigns checks verified', html)
+
     def test_unplayed_missions_do_not_count_as_failed_comparisons(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
