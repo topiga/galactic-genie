@@ -85,5 +85,13 @@ static void rmsMatchChecks(swgb::Assets &assets) {
     game.update(0,{});
     check(game.aiGoalForTesting(1,925)==2 && game.populationCapacityForTesting(1)==100,
           "Surplus housing remains visible to PER while the playable population cap stays at 100");
+    // Tiny Arid, two Empire players. Independent Windows openings I and J
+    // agree before the first world step. I also captured the zero-time step.
+    check(game.initAridSkirmish(5722,&error,false,75,true,1,1,1895),error.c_str());
+    check(game.worldCheckpointForTesting()==23287 && game.legacyRandomForTesting()==5893,
+          "Arid retains the saved world checkpoint and post-activation random state");
+    game.updateLocal(1000u,0.f,{});
+    check(game.worldCheckpointForTesting()==11764 && game.legacyRandomForTesting()==2918458136u,
+          "Arid first zero-time update continues the recorded world stream");
     std::puts("PASS: packaged Arid match lifecycle, original opening, settings, checkpoint, pause and restart");
 }

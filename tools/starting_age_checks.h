@@ -44,13 +44,30 @@ create_object UNIT-BIKE-E { number_of_objects 1 set_place_for_every_player min_d
         check(sorted==baseCompleted[size_t(player)-1],"Native RMS research baseline matches original pre-age completed states");
     }
     check(seed==3895143042u,"Original common-border RNG before starting-age research");
-    // Original age controls entered from composed post-finalization CRT9653.
-    const uint32_t expectedRng[]={4799,18572,25671,25671};
+    // The generation-only fixture stops at the last module. The live wrapper
+    // and world draw three times before six owner reseeds on this empty Gaia map.
+    uint32_t state=seed;
+    for(int i=0;i<3;++i) swgb::genieRandomDraw(state);
+    const auto reseed=[](uint32_t value,int count) {
+        for(int i=0;i<count;++i) value=swgb::genieRandomDraw(value);
+        return value;
+    };
+    state=reseed(state,6);
+    swgb::genieRandomDraw(state);
+    const auto checkpoint=swgb::genieRandomDraw(state);
+    const auto activated=reseed(state,2);
+    // Original isolated age controls began at 9653. Preserve their reseed counts
+    // for the composed session, which enters research with a different state.
+    const uint32_t isolated[]={4799,18572,25671,25671};
+    const int upgrades[]={2,4,6,6};
     size_t caseIndex=0;
     for(const auto &c:cases) {
         swgb::RmsSessionOptions options;options.startingAge=uint32_t(c.age);uint32_t rng=1;
         check(game.initRmsSession(script,defines,120,rng,{6,1},options,&error),error.c_str());
-        check(rng==expectedRng[caseIndex++],"Original starting-age building upgrades reseed the shared CRT stream");
+        const int count=upgrades[caseIndex];
+        check(reseed(9653,count)==isolated[caseIndex] && rng==reseed(activated,count),
+              "Original starting-age building upgrades reseed the shared CRT stream");
+        ++caseIndex;
         for(int player=1;player<=2;++player) {
             auto expected=prefix[size_t(player)-1];
             const auto &added=player==1?c.first:c.second;
@@ -69,7 +86,7 @@ create_object UNIT-BIKE-E { number_of_objects 1 set_place_for_every_player min_d
                   game.objectHitPoints(scout)==c.scoutHp[size_t(player)-1],
                   "Original starting-age live worker and scout HP changes");
         }
-        check(game.worldCheckpointForTesting()==std::optional<uint32_t>(10762),
+        check(game.worldCheckpointForTesting()==checkpoint,
               "Starting-age upgrades do not overwrite the original finalized world seed");
         uint32_t aiRng=*game.worldCheckpointForTesting();
         aiRng=swgb::genieRandomDraw(aiRng); // Human player one restores its saved draw.

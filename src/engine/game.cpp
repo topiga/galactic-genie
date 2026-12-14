@@ -1789,8 +1789,9 @@ bool Game::initRms(const RmsScript &script, const std::unordered_set<std::string
             } else if (object->unit->cls==28) object->idleAcquisition.initializeHolocron(seed);
             else {
                 auto &clock=object->idleAcquisition;
-                clock.threshold=clock.initializeBase(seed);
+                const auto baseThreshold=clock.initializeBase(seed);
                 if (object->unit->cls==5) clock.renewPredatorThreshold(seed);
+                else if (object->unit->cls==1 || object->unit->cls==60) clock.threshold=baseThreshold;
             }
         }
     };
@@ -2040,6 +2041,9 @@ bool Game::initRmsSession(const RmsScript &script, const std::unordered_set<std:
             aiPlayers_[owner].knownCategoryMemory.lastRefreshTime=metadata.infoKnownRefreshTime;
         }
     }
+    // The map wrapper (5ca832) draws after the generator's last module
+    // checkpoint (4d6708), before the world starts its two prepass draws.
+    genieRandomDraw(legacyRandomState_);
     // shortcut: Primary-object/manager callbacks use native implementations until populated startup traces match.
     genieRmsPrepasses(legacyRandomState_,worldPlayerCount_,[&](uint32_t owner,uint32_t pass) {
         const auto before=legacyRandomState_;
