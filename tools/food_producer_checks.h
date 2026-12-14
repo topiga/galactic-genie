@@ -102,6 +102,26 @@ static void fieldWorkChecks(swgb::Assets &assets) {
         }
         check(delivered && resumed,
               "The farmer delivers a load and returns to a reachable position on the field");
+
+        const auto replacement=game.spawnObjectForTesting(civ,50,1,19.5f,16.5f);
+        for (int i=0;i<1200 && (game.objectCarriedAmount(worker)<1 || game.objectCarriedAmount(worker)>3);++i)
+            game.update(1.f/30,{});
+        const float partial=game.objectCarriedAmount(worker);
+        check(replacement && partial>=1 && partial<=3,"Exhaust a worked farm with a partial load");
+        game.setObjectResourceForTesting(replacement,10);
+        game.setFoodReserveForTesting(farm,0);
+        game.setObjectResourceForTesting(farm,0);
+        const float before=game.resource(1,0);
+        for (int i=0;i<900 && game.resource(1,0)<=before;++i) {
+            game.update(1.f/30,{});
+            check(game.resource(1,0)>before || game.aiGatherTargetForTesting(worker)!=replacement,
+                  "A farmer must deliver the last partial load before switching fields");
+        }
+        check(std::abs(game.resource(1,0)-before-partial)<.001f && game.objectCarriedAmount(worker)==0,
+              "The last load reaches the depot intact");
+        for (int i=0;i<30 && game.aiGatherTargetForTesting(worker)!=replacement;++i) game.update(1.f/30,{});
+        check(game.aiGatherTargetForTesting(worker)==replacement,
+              "After delivery the farmer can claim a nearby free field");
     }
 
     for (int civ=1;civ<=8;++civ) for (bool boat:{false,true}) {

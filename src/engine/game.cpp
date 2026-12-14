@@ -10743,9 +10743,18 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourcePreparationState=Object::LostTargetPending;
         return;
     }
+    // When a worked farm expires, finish the partial delivery before
+    // looking for another field. The old object can already be gone.
+    const bool finishingFarm = !canWork && worker.fieldWork.started &&
+        worker.resourceWorkTargetId==worker.gatherTargetId && isWorker(worker) &&
+        worker.carriedAmount>0.001f;
+    if (finishingFarm && !worker.dropOffTargetId) {
+        if (auto *depot=nearestDropSite(worker,*gatherer))
+            setDropOffTarget(worker,depot->spawnId);
+    }
     const float capacity = workerCapacity(role);
     if (!worker.manualDropOff &&
-        !canWork &&
+        !canWork && !(finishingFarm && worker.dropOffTargetId) &&
         worker.carriedAmount <
             capacity - 0.001f) {
         Object *next =
@@ -10837,7 +10846,7 @@ void Game::updateGathering(Object &worker, float dt) {
             }
         }
 
-        if (gatherDelivery && (!resource || !isGatherable(*resource))) {
+        if (gatherDelivery && !finishingFarm && (!resource || !isGatherable(*resource))) {
             if (auto *next=replacementGatherTarget(worker,*dropSite)) {
                 setGatherTarget(worker,next->spawnId);
                 setGatherChildTarget(worker,next->spawnId);
