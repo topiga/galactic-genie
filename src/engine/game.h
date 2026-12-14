@@ -2013,6 +2013,7 @@ private:
                (unit.cls == 8 && unit.type == dat::UT_Building);
     }
     // Placement check that lets a gate replace the player's own wall pieces.
+    std::vector<Object *> gateWalls(const dat::Unit &unit, int owner, float x, float y);
     bool placementValid(const dat::Unit &unit, float x, float y,
                         std::vector<Object *> *replacedWalls = nullptr);
     bool hasResearchTab(const Object &building) const;

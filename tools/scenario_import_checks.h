@@ -158,6 +158,44 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check(game.triggerFired(3),"The powered threshold sees the completed receiver");
     }
     {
+        // A scripted gate must open a passage in an existing wall, including for non-local owners.
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;
+        scene.map.tiles.resize(1600);
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(1);
+        for(int i=0;i<2;++i) {
+            auto &p=scene.players[i];
+            p.active=p.human=true;
+            p.civilization=1;
+        }
+        swgb::ScenarioUnit part;
+        part.player=2;part.state=2;part.unitId=117;part.x=20.5f;
+        for(int y=15;y<25;++y) {
+            part.spawnId=y;part.y=y+.5f;
+            scene.units.push_back(part);
+        }
+        part.spawnId=30;part.unitId=424;part.x=16.5f;part.y=20.5f;
+        scene.units.push_back(part);
+        scene.nextUnitId=40;
+        swgb::ScenarioEffect gate;
+        gate.type=11;gate.fields.assign(23,-1);
+        gate.fields[6]=88;gate.fields[7]=2;gate.fields[14]=20;gate.fields[15]=20;
+        swgb::ScenarioTrigger open;
+        open.enabled=true;open.effects={gate};
+        scene.triggers={open};
+        check(game.initScenario(scene,&error),error.c_str());
+        check(!game.segmentClearForTesting(30,20.5f,23.5f,20.5f,16.5f),"Wall blocks the initial crossing");
+        game.update(1.05f,{});
+        check(game.objectCountForTesting(2,88)==1 && !game.objectActive(19) && !game.objectActive(20) &&
+              game.objectActive(17) && game.objectActive(22),"Scripted gate replaces only walls at its site");
+        check(game.segmentClearForTesting(30,20.5f,23.5f,20.5f,16.5f),"Scout can cross the scripted gate");
+        scene.units[4].player=1; // Segment 19 belongs to another player.
+        check(game.initScenario(scene,&error),error.c_str());
+        game.update(1.05f,{});
+        check(game.objectActive(19),"Scripted gates preserve another player's wall");
+    }
+    {
         swgb::Scenario scripted;
         scripted.map.width=scripted.map.height=40;
         scripted.map.tiles.resize(40*40);

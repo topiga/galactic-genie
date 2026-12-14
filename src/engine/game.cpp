@@ -13261,6 +13261,20 @@ int Game::gateVariantAt(int x0, int y0) const {
     return -1;
 }
 
+std::vector<Game::Object *> Game::gateWalls(const dat::Unit &unit, int owner, float x, float y) {
+    std::vector<Object *> walls;
+    if (unit.cls == 8) {
+        // Own wall pieces under the gate are replaced by it.
+        const float hx = placementHalfSize(unit, 0);
+        const float hy = placementHalfSize(unit, 1);
+        for (Object &o : objects_)
+            if (o.active && !o.hidden && o.player == owner && o.unit->cls == 6 &&
+                std::abs(o.x - x) < hx && std::abs(o.y - y) < hy)
+                walls.push_back(&o);
+    }
+    return walls;
+}
+
 bool Game::placementValid(const dat::Unit &unit, float x, float y,
                           std::vector<Object *> *replacedWalls) {
     placementFailureCode_ = 0;
@@ -13367,16 +13381,7 @@ bool Game::placementValid(const dat::Unit &unit, float x, float y,
             return false;
         }
     }
-    std::vector<Object *> walls;
-    if (unit.cls == 8) {
-        // Own wall pieces under the gate are replaced by it.
-        const float hx = placementHalfSize(unit, 0);
-        const float hy = placementHalfSize(unit, 1);
-        for (Object &o : objects_)
-            if (o.active && !o.hidden && o.player == localPlayer_ && o.unit->cls == 6 &&
-                std::abs(o.x - x) < hx && std::abs(o.y - y) < hy)
-                walls.push_back(&o);
-    }
+    auto walls = gateWalls(unit, localPlayer_, x, y);
     placementIgnore_ = walls.empty() ? nullptr : &walls;
     int positionFailure = 0;
     const bool valid = positionPassable(
@@ -20423,6 +20428,8 @@ void Game::executeEffect(const ScenarioEffect &effect) {
                 if (!other.unit || (!other.active && !other.retainsStaticObstruction()) ||
                     other.hidden || other.garrisonedInId>=0) continue;
                 const auto &obstacle=*other.unit;
+                // As in builder placement, walls this gate replaces cannot force a fallback site.
+                if (unit->cls==8 && obstacle.cls==6 && other.active && other.player==sourcePlayer) continue;
                 const auto pos=originalObjectPosition(other);
                 if (!genieStartRectanglesOverlap(ox,oy,halfX,halfY,pos[0],pos[1],
                                                 obstacle.collisionSize[ax],obstacle.collisionSize[ay])) continue;
@@ -20466,6 +20473,15 @@ void Game::executeEffect(const ScenarioEffect &effect) {
             ? createFoundation(*unit, sourcePlayer, worldX, worldY)
             : addObject(unit, sourcePlayer, worldX, worldY, -kPi * 0.5f, nextSpawnId_++);
         if (!created) break;
+        // A scripted gate needs the same opening as one placed by a builder.
+        // Wait for creation to succeed before removing the owner's wall segments.
+        if (unit->cls == 8) {
+            configureGate(*created);
+            for (auto *wall : gateWalls(*unit, sourcePlayer, worldX, worldY)) {
+                wall->active = false;
+                wall->selected = false;
+            }
+        }
         const uint32_t parentId = created->spawnId;
         created->wander = false;
         created->drawShadows = unit->name != "BLDG-LLAMBDASH";
