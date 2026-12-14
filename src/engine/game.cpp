@@ -6292,17 +6292,6 @@ bool Game::retainCurrentTargetOnHit(const Object &object) const {
     return dx * dx + dy * dy <= reach * reach;
 }
 
-bool Game::technologyCommandApplies(
-    const dat::EffectCommand &command,
-    const Object &object) const {
-    const int civ=civilizationForPlayer(object.player);
-    if(civ<0 || size_t(civ)>=assets_.dat().civs.size())return false;
-    // Original4c2730 prioritizes an in-range unit index, otherwise tries the class.
-    if(command.a>=0 && size_t(command.a)<assets_.dat().civs[size_t(civ)].units.size())
-        return command.a==object.unit->id;
-    return command.b>=0 && command.b==object.unit->cls;
-}
-
 static float applyAttributeEffects(float value, int attribute, const std::vector<dat::EffectCommand> &commands) {
     for (const auto &command : commands) {
         if (command.c != attribute) continue;
@@ -7628,9 +7617,14 @@ std::vector<int> Game::applyPrototypeCommand(int player,const dat::EffectCommand
         target->second.unit.baseId=id;
         changed.push_back(command.a);
     } else if(command.type==0 || command.type==4 || command.type==5) {
+        const int civ=civilizationForPlayer(player);
+        if(civ<0 || size_t(civ)>=assets_.dat().civs.size())return changed;
+        // An in-range unit index takes priority over class, even for an absent unit.
+        // Match the master directly without constructing a live Object for each prototype.
+        const bool byId=command.a>=0 && size_t(command.a)<assets_.dat().civs[size_t(civ)].units.size();
+        if(!byId && command.b<0)return changed;
         for(auto &[id,prototype]:prototypes) {
-            Object candidate;candidate.player=player;candidate.unit=&prototype.unit;
-            if(!technologyCommandApplies(command,candidate))continue;
+            if(byId ? command.a!=prototype.unit.id : command.b!=prototype.unit.cls)continue;
             prototype.commands.push_back(command);
             changed.push_back(id);
         }

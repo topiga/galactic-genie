@@ -1901,9 +1901,6 @@ private:
     int combatRowAmount(const Object &object,const dat::AttackOrArmor &row,int attribute) const;
     int modifiedArmourAmount(const Object &target, int armourClass,
                              bool &present) const;
-    bool technologyCommandApplies(
-        const dat::EffectCommand &command,
-        const Object &object) const;
     void recordResearchStatistics(int player,const dat::Tech &technology);
     std::array<ResearchCost,3> researchCosts(int player,const dat::Tech &technology) const;
     int16_t researchTimeDelta(int player,const dat::Tech &technology) const;
