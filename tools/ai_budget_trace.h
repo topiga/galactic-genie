@@ -74,9 +74,11 @@ public:
             output_.open(recording_.staged);
             output_ << header << '\n';
         } else {
-            input_.open(path);
+            // Windows text streams write CRLF. Read bytes consistently and accept
+            // exactly one optional carriage return, keeping the seed check strict.
+            input_.open(path,std::ios::binary);
             std::string line;
-            if(!std::getline(input_,line) || line!=header)
+            if(!std::getline(input_,line) || (line!=header && line!=header+'\r'))
                 throw std::runtime_error("AI clock trace header or seed mismatch");
         }
     }

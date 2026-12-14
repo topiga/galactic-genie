@@ -53,11 +53,16 @@ int main() {
         left.finish();
         verify(2,l);
     }
+    for(const char *ending:{"\n","\r\n"}) {
+        std::ofstream(path,std::ios::binary)<<"GG_AI_CLOCK_V1 1"<<ending<<"9 1"<<ending<<"END"<<ending;
+        verify(1,9);
+    }
     // Reject partial writes, mismatched seeds, overflow and unused reads.
-    for(const char *text:{"GG_AI_CLOCK_V1 1\n9 1\n", "GG_AI_CLOCK_V1 2\n9 1\nEND\n",
+    for(const char *text:{"GG_AI_CLOCK_V1 2\r\n9 1\r\nEND\r\n", "GG_AI_CLOCK_V1 1\r\r\n9 1\nEND\n",
+                          "GG_AI_CLOCK_V1 1\n9 1\n", "GG_AI_CLOCK_V1 2\n9 1\nEND\n",
                           "GG_AI_CLOCK_V1 1\n4294967296 1\nEND\n", "GG_AI_CLOCK_V1 1\n9 0\nEND\n",
                           "GG_AI_CLOCK_V1 1\n9 2\nEND\n", "GG_AI_CLOCK_V1 1\n9 1\nEND junk\n"}) {
-        std::ofstream(path)<<text;
+        std::ofstream(path,std::ios::binary)<<text;
         try {
             AiBudgetTrace replay(path.c_str(),1,false);
             replay.read();
