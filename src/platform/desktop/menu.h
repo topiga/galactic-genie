@@ -294,7 +294,8 @@ class Menu {
         for(int i=0;i<3;++i) {
             image(campaignArt_.button(difficulty_==3-i?2:0),175,173+70*i);
             bevel({175,173+70*i,39,39},campaignArt_.bevel,false);
-            campaignText(original(20670+i),{223,182+70*i,395,45},captionPixels_,captionBold_);
+            campaignText(original(20670+i),{223,182+70*i,395,45},captionPixels_,captionBold_,false,
+                         focus_==i+2?campaignArt_.focus:std::array<uint8_t,3>{255,255,255});
         }
         campaignText(original(20673),{184,375,438,65},captionPixels_,captionBold_);
         for(size_t i=0;i<2;++i) {

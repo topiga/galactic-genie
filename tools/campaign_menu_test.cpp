@@ -20,6 +20,12 @@ int main(int argc,char **argv) {
         event.button.x=b.rect.x+b.rect.w/2;event.button.y=b.rect.y+b.rect.h/2;
         menu.event(event,false);event.type=SDL_MOUSEBUTTONUP;return menu.event(event,false);
     };
+    auto difficultyRows=[&] {
+        renderer.beginFrame(menu.width(),menu.height(),1,0,0,0);
+        renderer.beginOverlay();menu.render(false);
+        auto start=renderer.pixels().begin()+4*menu.width()*173;
+        return std::vector<uint8_t>(start,start+4*menu.width()*180);
+    };
     auto objectiveBody=[&] {
         renderer.beginFrame(menu.width(),menu.height(),1,0,0,0);
         renderer.beginOverlay();menu.render(false);
@@ -78,11 +84,23 @@ int main(int argc,char **argv) {
                 require(menu.buttons(false).size()==buttons.size(),"Focus loss closes difficulty");
                 click(buttons.at(completed));
                 require(menu.screen()==Screen::Difficulty,"Mission difficulty");
+                if(!completed) {
+                    const auto unfocused=difficultyRows();
+                    key(SDLK_DOWN);key(SDLK_DOWN);
+                    const auto first=difficultyRows();
+                    require(first!=unfocused,"Keyboard focus on easy must be visible");
+                    key(SDLK_DOWN);
+                    require(difficultyRows()!=first && menu.difficulty()==initial,
+                            "Focus moves without changing the saved choice");
+                    key(SDLK_RETURN);
+                    require(menu.difficulty()==2,"Enter applies the focused difficulty");
+                }
                 swgb::Scenario clicked;
                 require(menu.loadMission(clicked,error) && clicked.originalFilename==next.originalFilename,
                         "Enter after victory selects the next mission");
-                key(SDLK_ESCAPE);key(SDLK_RETURN);
-                key(SDLK_RETURN);
+                key(SDLK_ESCAPE);
+                require(menu.difficulty()==initial,"Cancel restores the previous difficulty");
+                key(SDLK_RETURN);key(SDLK_RETURN);
                 require(menu.screen()==Screen::Story && key(SDLK_ESCAPE)==Action::Start,"Mission briefing");
                 swgb::Scenario scene;
                 require(menu.loadMission(scene,error),"Mission data");
