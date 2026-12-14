@@ -172,7 +172,7 @@ static void fieldWorkChecks(swgb::Assets &assets) {
             if (transfer && !harvesting) {
                 const auto p=game.objectPosition(actor);
                 const std::array<int,2> at{int(std::round(p[0])),int(std::round(p[1]))};
-                check(std::hypot(p[0]-at[0],p[1]-at[1])<=.1f,"The gatherer reaches an integer field position before working");
+                check(std::hypot(p[0]-at[0],p[1]-at[1])<.001f,"The gatherer reaches an integer field position before working");
                 if (boat) check(at==std::array<int,2>{23,24},"Every seafood position is the registered trap's sole tile");
                 else check(at[0]>=22 && at[0]<=24 && at[1]>=23 && at[1]<=25 && at!=previous,
                            "A farmer changes positions within the original three-by-three footprint");

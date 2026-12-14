@@ -23910,6 +23910,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (gatherArrived || predictedContact || snapExplorePoint || dist <= step || dist <= 0.0001f ||
                     (!correctedLeg && !footprintContact && !gatherContact && !pursuingLivestock && !o.tacticalMovement.bypassPeer &&
                      o.resourcePreparationState != kFellingCornerApproach &&
+                     // Work starts on the field waypoint itself. Use the final movement step.
+                     !(o.movingToFieldPosition() && o.pathIndex+1==o.path.size()) &&
                      wx * wx + wy * wy <= 0.0025f)) {
                     const bool enteredRegion=!gatherArrived && !o.retainedRegionGoals.empty() &&
                         (gatherTravel ? o.pathIndex+o.retainedRegionGoals.size()==o.path.size() :
@@ -24957,8 +24959,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         }
         // A field move selects its destination on one owner visit, installs
         // the route on the next, then starts walking on the following visit.
-        if (o.fieldWork.pathPending && o.resourcePreparationState==4 && o.state==State::Walk &&
-            o.gatherTargetId && o.gatherTargetId==o.resourceWorkTargetId && !o.pathGoalId) {
+        if (o.fieldWork.pathPending && o.state==State::Walk && o.movingToFieldPosition()) {
             if (o.pathCreatedAt!=gameTime_) o.fieldWork.pathPending=false;
             return false;
         }

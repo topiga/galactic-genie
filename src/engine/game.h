@@ -1398,6 +1398,10 @@ private:
             LostTargetPending=24, LostTargetMove, LostTargetArrived, LostTargetSearch,
             InterruptedHuntPending=30, InterruptedHuntMove, InterruptedHuntWait
         };
+        bool movingToFieldPosition() const {
+            return resourcePreparationState==4 && fieldWork.interval>=0.f && !pathGoalId &&
+                   gatherTargetId && gatherTargetId==resourceWorkTargetId;
+        }
         bool movingToLostGatherPoint() const {
             return resourcePreparationState==LostTargetMove || resourcePreparationState==InterruptedHuntMove;
         }
