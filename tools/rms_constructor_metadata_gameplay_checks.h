@@ -58,7 +58,15 @@
     }
     check(game->initAridSkirmish(2,&error),error.c_str());
     checkTimers(goldens[1]);
+    const auto mapCheckpoint=game->worldCheckpointForTesting();
+    const auto mapObjects=game->activeObjectIdsForTesting();
+    check(game->initAridSkirmish(2,&error,false,75,true,1,1,goldens[0].seed),error.c_str());
+    checkTimers(goldens[0]);
+    check(game->worldCheckpointForTesting()==mapCheckpoint && game->activeObjectIdsForTesting()==mapObjects,
+          "The session override preserves the map checkpoint and object IDs");
     check(game->loadAiScript(2,"RandomGame.per",{},&error),error.c_str());
+    checkTimers(goldens[0]);
+    check(game->initAridSkirmish(2,&error),error.c_str());
     checkTimers(goldens[1]);
 
     // Actual uninterrupted61e007..61e119, complete594f00 return and outer reseed.
