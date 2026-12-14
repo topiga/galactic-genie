@@ -53,9 +53,23 @@ class Menu {
             campaignArt_.closeBriefing();return false;
         }
     }
+    void returnToMissions(bool won) {
+        const int previous=mission_;
+        mission_=0;
+        set(Screen::Missions);
+        // Look up actual cards so the final mission and locked slots stay safe.
+        const auto cards=campaignButtons();
+        for(size_t i=0;i<cards.size();++i) {
+            if(cards[i].command==CampaignChoice+previous) focus_=int(i);
+            if(won && cards[i].command==CampaignChoice+previous+1) {
+                focus_=int(i);
+                break;
+            }
+        }
+    }
     Action finishStory() {
         campaignArt_.closeBriefing();
-        if(story_.ending) {mission_=0;set(Screen::Missions);return Action::None;}
+        if(story_.ending) {returnToMissions(true);return Action::None;}
         play();return Action::Start;
     }
     int campaignIndex() const { return episodeII_?5+campaign_ : campaign_==8?5:campaign_-1; }
@@ -525,7 +539,7 @@ public:
     void finishGame(bool won=false) {
         if(!campaignSelected()) {main();return;}
         if(won && beginStory(true)) return;
-        mission_=0;set(Screen::Missions);
+        returnToMissions(won);
     }
     template<typename Voice>
     Action advanceStory(uint32_t delta,Voice voice) {
@@ -647,7 +661,7 @@ public:
             focus_=int(campaignButtons().size())-difficulty_;
             hovered_=pressed_=-1;
             break;
-        case Back: if(screen_==Screen::Difficulty) {difficulty_=savedDifficulty_;mission_=0;set(Screen::Missions);}
+        case Back: if(screen_==Screen::Difficulty) {difficulty_=savedDifficulty_;returnToMissions(false);}
             else if(screen_==Screen::Missions && difficultyList_) closeDifficultyChoices();
             else if(screen_==Screen::Missions) showCampaigns(0);
             else if(screen_==Screen::Campaigns) main();

@@ -53,6 +53,11 @@ int main(int argc,char **argv) {
                 // Mission buttons precede the two back buttons and difficulty.
                 if(buttons.size()==size_t(completed+3))break;
                 require(buttons.size()==size_t(completed+4),"Exactly one new mission available");
+                key(SDLK_RETURN);
+                swgb::Scenario next;std::string error;
+                require(menu.screen()==Screen::Difficulty && menu.loadMission(next,error),
+                        "Keyboard opens an available mission");
+                key(SDLK_ESCAPE);
                 const int initial=menu.difficulty();
                 click(buttons.back());
                 key(SDLK_DOWN);key(SDLK_RETURN);
@@ -73,10 +78,15 @@ int main(int argc,char **argv) {
                 require(menu.buttons(false).size()==buttons.size(),"Focus loss closes difficulty");
                 click(buttons.at(completed));
                 require(menu.screen()==Screen::Difficulty,"Mission difficulty");
+                swgb::Scenario clicked;
+                require(menu.loadMission(clicked,error) && clicked.originalFilename==next.originalFilename,
+                        "Enter after victory selects the next mission");
+                key(SDLK_ESCAPE);key(SDLK_RETURN);
                 key(SDLK_RETURN);
                 require(menu.screen()==Screen::Story && key(SDLK_ESCAPE)==Action::Start,"Mission briefing");
-                swgb::Scenario scene;std::string error;
+                swgb::Scenario scene;
                 require(menu.loadMission(scene,error),"Mission data");
+                require(scene.originalFilename==next.originalFilename,"Cancel and reopen retains the selected mission");
                 menu.prepareMissionObjectives(scene,{{"Live trigger objective",false}});
                 const auto tabs=menu.buttons(false);
                 if(tabs.size()>2) {
