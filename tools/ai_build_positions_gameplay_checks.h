@@ -226,6 +226,20 @@
         if (hasNextSite)
             check(game.objectTaskReferencesForTesting(next)==1,"A staffed field keeps its sole builder");
     }
+    for (bool stopFirst : {false,true}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,83,2,35.5f,32.5f);
+        const auto second=game.spawnObjectForTesting(1,83,2,36.5f,33.5f);
+        const auto field=game.spawnFoundationForTesting(1,50,2,32.5f,32.5f,{first,second});
+        check(first && second && field && game.constructionBuilderId(field)==first &&
+              game.objectBuildingTarget(second,field),"Both assigned builders are approaching the field");
+        const auto remaining=stopFirst ? second : first;
+        check(game.stopUnitForTesting(stopFirst ? first : second) &&
+              game.objectBuildingTarget(remaining,field) && game.constructionBuilderId(field)==remaining,
+              "The field still reports its remaining builder when either worker leaves");
+        check(game.stopUnitForTesting(remaining) && !game.constructionBuilderId(field),
+              "The field has no builder after both workers leave");
+    }
     for (bool human : {false,true}) {
         auto setup=scenario;
         setup.players[1].human=human;

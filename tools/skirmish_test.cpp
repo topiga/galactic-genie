@@ -330,7 +330,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
             if (std::find(workers.begin(),workers.end(),builder)==workers.end())
                 builder=workers.empty()?0:workers.front();
             const auto open=game.underConstructionObjectIds();
-            const bool busy=std::any_of(open.begin(),open.end(),[&](uint32_t id){return builder && game.constructionBuilderId(id)==builder;});
+            const bool busy=std::any_of(open.begin(),open.end(),[&](uint32_t id){return builder && game.objectBuildingTarget(builder,id);});
             if (pendingInfrastructure) {
                 if (!game.objectActive(pendingInfrastructure) || game.objectHitPoints(pendingInfrastructure)<=0) {
                     if (pendingInfrastructure==factory) factory=0;
@@ -357,7 +357,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
                     game.lookAt(plan.x,plan.y);
                     swgb::InputState click;click.pointerX=480;click.pointerY=272;click.cursorVisible=true;
                     pulse(click);click.selectPressed=true;pulse(click);
-                    for(auto id:game.underConstructionObjectIds()) if(game.constructionBuilderId(id)==builder && game.objectUnitId(id)==plan.type) {
+                    for(auto id:game.underConstructionObjectIds()) if(game.objectBuildingTarget(builder,id) && game.objectUnitId(id)==plan.type) {
                         if (military) factory=id;
                         pendingInfrastructure=id;
                         break;

@@ -5574,7 +5574,14 @@ Game::underConstructionObjectIds() const {
 uint32_t Game::constructionBuilderId(
     uint32_t spawnId) const {
     const Object *object = findObject(spawnId);
-    return object ? object->constructionBuilderId : 0;
+    if (!object || !object->active || !object->underConstruction) return 0;
+    if (object->constructionBuilderId) return object->constructionBuilderId;
+    // The first assigned worker can leave while other builders are still en route.
+    // Count actual assignments here, since references can also belong to other tasks.
+    for (const Object &worker : objects_)
+        if (worker.active && worker.constructionTargetId == spawnId)
+            return worker.spawnId;
+    return 0;
 }
 
 bool Game::objectIsBuilder(uint32_t spawnId) const {
