@@ -12,6 +12,26 @@ from project_progress import collect, refresh
 
 
 class ProgressTest(unittest.TestCase):
+    def test_farm_link_uses_latest_complete_report_without_awarding_credit(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = root/'native-reliability-local'
+            for i in (1, 2, 3):
+                report = folder/f'Windows-{i}'
+                report.mkdir(parents=True)
+                page = report/'index.html'
+                page.write_text('observations')
+                os.utime(page, (i, i))
+                if i < 3:
+                    (report/'farm-sites.csv').touch()
+            text = refresh(root).read_text()
+            self.assertIn('href="../native-reliability-local/Windows-2/index.html"', text)
+            self.assertNotIn('Windows-3/', text)
+            self.assertNotIn('Windows-1/', text)
+            (folder/'Windows-1/farm-sites.csv').unlink()
+            (folder/'Windows-2/farm-sites.csv').unlink()
+            self.assertNotIn('Farm assignments ↗', refresh(root).read_text())
+
     def test_exported_chart_tracks_the_same_checks_as_the_dashboard(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

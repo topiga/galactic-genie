@@ -534,12 +534,16 @@ def refresh(research):
                     reason = 'reached its time limit' if code == '124' else f'exited with status {code}'
                     attempts.append(f'<p>Local {title} {reason} on {date_label(path.stat().st_mtime)}. '
                                     f'Each check shows its latest measured result. <a href="{relative_link(path, out)}">Run log</a></p>')
+        farms = newest(p.parent/'index.html' for p in research.glob('native-reliability-*/Windows-*/farm-sites.csv')
+                       if p.is_file())
+        links = [(research/'Character comparisons/index.html', 'Character comparisons'),
+                 (farms, 'Farm assignments')]
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
                             AREAS=coverage_areas(cc), ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
                             EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html, PAIRED=paired_matches(research, out), REPLAY=seed2_chart(research,out),
-                            CHARACTER=('<a href="../Character%20comparisons/index.html">Character comparisons ↗</a>'
-                                       if (research/'Character comparisons/index.html').is_file() else ''))
+                            REPORTS=' · '.join(f'<a href="{relative_link(path, out)}">{label} ↗</a>'
+                                               for path,label in links if path and path.is_file()))
         for key,value in replacements.items():
             page = page.replace('{{'+key+'}}', str(value))
         write_if_changed(out/'progress.svg', export_chart(grouped, values, latest, head))
