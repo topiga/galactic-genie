@@ -100,6 +100,23 @@ static void rmsSessionStartChecks(swgb::Assets &assets) {
           "First AI pass observes the selected starting age and initialized funds");
     game.update(0,{});
     check(game.resource(2,0)==151,"Higher-age worker payment occurs at command dispatch");
+    options=valid;
+    const auto cadence=(fixtures/"session-cadence.per").string();
+    options.aiScripts={"",cadence,cadence};
+    rng=1;
+    check(game.initRmsSession(script,{},32,rng,{6,1,6},options,&error),error.c_str());
+    check(game.aiGoalForTesting(2,904)==0 && game.aiGoalForTesting(3,904)==0,
+          "RMS setup counts owner visits without firing either personality");
+    // Three prepasses plus the owner number precede the first admitted update.
+    for(int visit=1;visit<=35;++visit) {
+        game.update(0,{});
+        for(int owner:{2,3}) {
+            const int second=20-owner-3;
+            const int expected=1+(visit>=second)+(visit>=second+20);
+            check(game.aiGoalForTesting(owner,904)==expected,
+                  "RMS owners retain their stagger and repeat every twenty updates");
+        }
+    }
     options=valid;options.aiScripts[1]="RandomGame.per";rng=1;
     check(game.initRmsSession(script,{},32,rng,{6,1,6},options,&error),error.c_str());
     check(game.aiRuleCountForTesting(2)>3 && game.aiRuleCountForTesting(3)==3 && game.aiGoalForTesting(3,901)==0,

@@ -2035,7 +2035,12 @@ bool Game::initRmsSession(const RmsScript &script, const std::unordered_set<std:
     // shortcut: Primary-object/manager callbacks use native implementations until populated startup traces match.
     genieRmsPrepasses(legacyRandomState_,worldPlayerCount_,[&](uint32_t owner,uint32_t) {
         updatePlayerObjects(0,int(owner));
-        if(owner)updateAi(int(owner),0);
+        if(owner) {
+            updateAi(int(owner),0);
+            // Setup visits advance the periodic counter even while the first rule
+            // evaluation is gated. Keep the scripts staged until funds are ready.
+            if(computers[owner].loaded) ++computers[owner].updateCount;
+        }
     });
     for(uint32_t owner=1;owner<=worldPlayerCount_;++owner)
         if(!startEmptyOwner(int(owner),err))return false;
@@ -22259,7 +22264,7 @@ void Game::updateAi(int player,float dt) {
         if(age!=state.age) {state.age=age;state.ageTime=0.f;}
         else state.ageTime+=dt;
         if(state.firstEvaluation) {
-            state.updateCount=uint32_t(player); // Original constructor 595009 staggers the periodic PER passes.
+            state.updateCount+=uint32_t(player); // Add the owner stagger to any RMS setup visits.
             state.firstEvaluation=false;
             updateAiPlayer(int(player),state);
             militaryTick=true;

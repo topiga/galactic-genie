@@ -1,0 +1,4 @@
+; Reverse order makes each evaluation advance at most one step.
+(defrule (goal 904 2) => (set-goal 904 3))
+(defrule (goal 904 1) => (set-goal 904 2))
+(defrule (goal 904 0) => (set-goal 904 1))
