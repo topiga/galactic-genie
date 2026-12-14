@@ -24983,10 +24983,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.navalPickupMove.begin(o.targetX,o.targetY);
             o.navalPickupMove.phase=GenieMovementAction::Phase::Plan;
         }
-        // A field move selects its destination on one owner visit, installs
-        // the route on the next, then starts walking on the following visit.
+        // A new farmer can walk on the visit after assignment. Changing
+        // positions or returning after a delivery takes another planning visit.
         if (o.fieldWork.pathPending && o.state==State::Walk && o.movingToFieldPosition()) {
-            if (o.pathCreatedAt!=gameTime_) o.fieldWork.pathPending=false;
+            const bool initialApproach=!o.fieldWork.started && !isWorkboat(o);
+            if (initialApproach || o.pathCreatedAt!=gameTime_) o.fieldWork.pathPending=false;
             return false;
         }
         // The tree work action installs its movement child after this tick's displacement.
