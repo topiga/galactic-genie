@@ -330,6 +330,7 @@ class Menu {
     int savedMusic_ = 100, savedEffects_ = 100;
     bool initiallyExplored_ = false, conquest_=true, aridMap_=false;
     std::string startError_;
+    static constexpr int setupChoiceStart=8;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -366,6 +367,7 @@ class Menu {
         hovered_=pressed_=-1;
     }
     void closeSetupChoices() {
+        hovered_=pressed_=-1;
         focus_=setupOpen_==HumanCiv?3:setupOpen_==AiCiv?4:setupOpen_==Population?5:setupOpen_==Victory?6:setupOpen_==Location?7:2;setupOpen_=0;
     }
 public:
@@ -682,7 +684,7 @@ public:
             if(setupOpen_==command) closeSetupChoices();
             else {
                 setupOpen_=command;
-                focus_=8+(command==RevealMap?int(initiallyExplored_):command==HumanCiv?humanCiv_-1:command==AiCiv?aiCiv_-1:command==Victory?int(!conquest_):command==Location?int(aridMap_):populationLimit_/25-1);
+                focus_=setupChoiceStart+(command==RevealMap?int(initiallyExplored_):command==HumanCiv?humanCiv_-1:command==AiCiv?aiCiv_-1:command==Victory?int(!conquest_):command==Location?int(aridMap_):populationLimit_/25-1);
             }
             break;
         case Conquest: case CommandCenter:
@@ -731,8 +733,12 @@ public:
                 }
             }
         }
-        const auto controls = buttons(muted);
+        auto controls = buttons(muted);
         if (controls.empty()) return Action::None;
+        // Only popup rows receive input. Keep the underlying controls styled normally.
+        if(setupOpen_) {
+            for(int i=0;i<setupChoiceStart;++i) controls[i].enabled=false;
+        }
         if (event.type == SDL_MOUSEMOTION) {
             hovered_=-1;
             SDL_Point p{event.motion.x,event.motion.y};
@@ -746,16 +752,11 @@ public:
         if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
             pressed_=-1;
             SDL_Point p{event.button.x,event.button.y};
-            const SDL_Rect popupBounds=setupOpen_==RevealMap?SDL_Rect{650,289,135,84}:
-                setupOpen_==Population?SDL_Rect{650,260,135,252}:
-                setupOpen_==Victory?SDL_Rect{640,347,150,84}:
-                setupOpen_==Location?SDL_Rect{650,115,135,84}:
-                SDL_Rect{260,setupOpen_==HumanCiv?80:152,160,252};
-            if(setupOpen_ && !SDL_PointInRect(&p,&popupBounds)) closeSetupChoices();
             for(size_t i=controls.size();i-->0;) if(controls[i].enabled && SDL_PointInRect(&p,&controls[i].rect)) {
                 hovered_=pressed_=focus_=int(i); break;
             }
             if(difficultyList_ && pressed_<0) closeDifficultyChoices();
+            if(setupOpen_ && pressed_<0) closeSetupChoices();
         }
         if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
             const int pressed=pressed_; pressed_=-1;

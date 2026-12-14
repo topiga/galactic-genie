@@ -603,6 +603,14 @@ int run(const std::string &root, bool smoke) {
         click.type=SDL_MOUSEBUTTONUP; menu.event(click,false);
         require(menu.buttons(false).size()==8 && !menu.initiallyExplored());
         key(SDLK_RETURN);
+        // An open list owns navigation and consumes the click that dismisses it.
+        require(choose(100,570)==desktop::Action::None && menu.screen()==desktop::Screen::Setup);
+        require(menu.buttons(false).size()==8);
+        key(SDLK_RETURN);key(SDLK_UP);key(SDLK_RETURN);
+        require(menu.initiallyExplored() && menu.buttons(false).size()==8);
+        key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);
+        require(!menu.initiallyExplored() && menu.buttons(false).size()==8);
+        key(SDLK_RETURN);
         menu.render(false); require(renderer.savePng("setup-reveal-smoke.png"));
         key(SDLK_DOWN); key(SDLK_RETURN);
         require(menu.initiallyExplored() && menu.screen()==desktop::Screen::Setup);
