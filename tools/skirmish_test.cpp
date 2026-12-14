@@ -8,6 +8,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <tuple>
 #include <string_view>
 #include <stdexcept>
 
@@ -757,22 +758,24 @@ static void sampleObjects(const swgb::Game &game,uint32_t frame) {
 
 // A worker can retarget during simulation without a queued AI command.
 class FarmTrace {
-    using Target=std::pair<uint32_t,int>;
+    using Target=std::tuple<uint32_t,int,uint32_t>;
     std::map<uint32_t,Target> previous;
 public:
     void sample(const swgb::Game &game,uint32_t frame) {
         std::map<uint32_t,Target> current;
-        game.visitFarmTargetsForTesting([&](uint32_t worker,uint32_t farm,int phase) {
-            current.emplace(worker,Target{farm,phase});
+        game.visitFarmTargetsForTesting([&](uint32_t worker,uint32_t farm,int phase,uint32_t depot) {
+            current.emplace(worker,Target{farm,phase,depot});
         });
         for(const auto &[worker,target]:previous)
             if(!current.count(worker))
-                std::printf("farm frame=%u worker=%u target=0 phase=-1\n",frame,worker);
+                std::printf("farm frame=%u worker=%u target=0 phase=-1 depot=0\n",frame,worker);
         for(const auto &[worker,target]:current) {
             const auto it=previous.find(worker);
-            if(it==previous.end() || it->second!=target)
-                std::printf("farm frame=%u worker=%u target=%u phase=%d\n",
-                            frame,worker,target.first,target.second);
+            if(it==previous.end() || it->second!=target) {
+                const auto &[farm,phase,depot]=target;
+                std::printf("farm frame=%u worker=%u target=%u phase=%d depot=%u\n",
+                            frame,worker,farm,phase,depot);
+            }
         }
         previous.swap(current);
     }

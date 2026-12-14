@@ -40,10 +40,16 @@ def summarize(lines):
         if line.startswith(('gather ', 'object ')):
             continue
         if line.startswith('farm '):
-            row = fields(line[5:], 'frame worker target phase')
+            keys = 'frame worker target phase'
+            if ' depot=' in line:
+                keys += ' depot'
+            row = fields(line[5:], keys)
+            depot = int(row.get('depot', 0))
             t, worker, target, phase = (int(row[k]) for k in ('frame', 'worker', 'target', 'phase'))
             if not previous < t <= end or t < frame or worker <= 0 or target < 0:
                 raise ValueError('Invalid farm transition')
+            if depot < 0 or (not target and depot):
+                raise ValueError('Invalid farm depot')
             if t != frame:
                 advance(t)
                 frame = t

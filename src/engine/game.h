@@ -586,7 +586,7 @@ public:
             if(!worker.active || !worker.gatherTargetId) continue;
             const auto *target=findObject(worker.gatherTargetId);
             if(target && target->unit->id==50)
-                visit(worker.spawnId,target->spawnId,worker.resourcePreparationState);
+                visit(worker.spawnId,target->spawnId,worker.resourcePreparationState,worker.dropOffTargetId);
         }
     }
     uint32_t aiGatherTargetForTesting(uint32_t id) const {const auto *o=findObject(id);return o?o->gatherTargetId:0;}

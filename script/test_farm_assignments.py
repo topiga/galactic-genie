@@ -28,5 +28,14 @@ class FarmTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize(sample)
 
+    def test_delivery_keeps_the_same_assignment(self):
+        rows = list(trace((1, 2, 7), (2, 2, 7), (3, 2, 7), (4, 2, 0)))
+        for i, depot in enumerate((0, 9, 0, 0), 1):
+            rows[i] = rows[i].rstrip() + f' depot={depot}\n'
+        self.assertEqual(summarize(iter(rows)), (1, 0, 0))
+        rows[4] = rows[4].replace('depot=0', 'depot=9')
+        with self.assertRaisesRegex(ValueError, 'Invalid farm depot'):
+            summarize(iter(rows))
+
     def test_no_observed_claims(self):
         self.assertEqual(summarize(trace()), (0, 0, 0))
