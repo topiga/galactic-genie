@@ -615,7 +615,8 @@ public:
             return Action::None;
         }
         if(command>=ObjectiveTab && command<ObjectiveTab+3) {
-            objectiveTab_=command-ObjectiveTab;objectiveScroll_=0;initialObjectives_=false;
+            // Only reopening from the HUD changes the briefing into live objectives.
+            objectiveTab_=command-ObjectiveTab;objectiveScroll_=0;
             return objectiveTab_==0 ? Action::ReadObjectives : Action::None;
         }
         const bool cancelOptions=screen_==Screen::Options &&

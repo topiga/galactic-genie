@@ -20,7 +20,17 @@ int main(int argc,char **argv) {
         event.button.x=b.rect.x+b.rect.w/2;event.button.y=b.rect.y+b.rect.h/2;
         menu.event(event,false);event.type=SDL_MOUSEBUTTONUP;return menu.event(event,false);
     };
-    int total=0;
+    auto objectiveBody=[&] {
+        renderer.beginFrame(menu.width(),menu.height(),1,0,0,0);
+        renderer.beginOverlay();menu.render(false);
+        std::vector<uint8_t> body;
+        for(int y=80;y<430;++y) {
+            auto start=renderer.pixels().begin()+4*(y*menu.width()+220);
+            body.insert(body.end(),start,start+495*4);
+        }
+        return body;
+    };
+    int total=0, roundTrips=0;
     for(bool episode:{false,true}) {
         menu.main();key(SDLK_RETURN);
         click(menu.buttons(false).at(episode?2:1));
@@ -49,6 +59,28 @@ int main(int argc,char **argv) {
                 require(menu.screen()==Screen::Story && key(SDLK_ESCAPE)==Action::Start,"Mission briefing");
                 swgb::Scenario scene;std::string error;
                 require(menu.loadMission(scene,error),"Mission data");
+                menu.prepareMissionObjectives(scene,{{"Live trigger objective",false}});
+                const auto tabs=menu.buttons(false);
+                if(tabs.size()>2) {
+                    const auto before=objectiveBody();
+                    for(size_t tab=2;tab<tabs.size();++tab) {
+                        click(tabs[tab]);click(tabs[1]);
+                        require(objectiveBody()==before,"Returning from hints must preserve the initial briefing");
+                    }
+                    key(SDLK_ESCAPE);
+                    menu.showMissionObjectives({{"Live trigger objective",false}});
+                    const auto active=objectiveBody();
+                    require(active!=before,"Reopening objectives should show live tasks");
+                    click(tabs[2]);
+                    require(click(tabs[1])==Action::ReadObjectives && objectiveBody()==active,
+                            "Return to active tasks and acknowledge their alert");
+                    key(SDLK_ESCAPE);
+                    menu.showMissionObjectives({{"Live trigger objective",true}});
+                    require(objectiveBody()!=active,"Mark completed tasks in the live objectives");
+                    ++roundTrips;
+                }
+                key(SDLK_ESCAPE);
+                require(menu.playing(),"Closing objectives resumes the mission");
                 require(menu.recordCampaignVictory() && !menu.recordCampaignVictory(),"Single unlock");
                 menu.finishGame(true);
                 require(menu.screen()==Screen::Story,"Mission ending");
@@ -60,5 +92,7 @@ int main(int argc,char **argv) {
             key(SDLK_ESCAPE);
         }
     }
+    require(roundTrips>0,"No campaign objective tabs exercised");
+    std::cout<<roundTrips<<" briefing round trips"<<std::endl;
     require(total==57,"All 57 mission unlocks");
 }
