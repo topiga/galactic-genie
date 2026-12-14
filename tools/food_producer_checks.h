@@ -135,6 +135,44 @@ static void fieldWorkChecks(swgb::Assets &assets) {
               "After delivery the farmer can claim a nearby free field");
     }
 
+    for (int civ=1;civ<=8;++civ) for (bool temporary:{true,false}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;scene.playerSlotCount=2;
+        for (int p=0;p<2;++p) {
+            scene.players[p].active=scene.players[p].human=true;
+            scene.players[p].civilization=scene.civilizations[p]=civ;
+        }
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto center=game.spawnObjectForTesting(civ,109,1,13,16);
+        const auto farm=game.spawnObjectForTesting(civ,50,1,16.5f,16.5f);
+        const auto worker=game.spawnObjectForTesting(civ,83,1,17.5f,16.5f);
+        game.update(.075f,{});
+        game.setObjectResourceForTesting(farm,10);
+        game.setAmbientRandomForTesting(1);
+        check(center && game.issueGatherForTesting(worker,farm),"Order a farmer onto a clear field");
+        game.update(.075f,{});
+        // Occupy the chosen work position after the route has been planned.
+        const auto peer=game.spawnObjectForTesting(civ,83,2,17,17);
+        check(peer!=0,"Place another worker on the field route");
+        for (int i=0;i<12;++i) {
+            game.update(.075f,{});
+            check(game.aiGatherTargetForTesting(worker)==farm && game.objectTaskReferencesForTesting(farm)==1,
+                  "A brief obstruction must not release the farm claim");
+            check(game.objectCarriedAmount(worker)==0,"A blocked farmer cannot work from a distance");
+        }
+        if (temporary) check(game.moveObjectForTesting(peer,20,20),"Clear the work position");
+        for (int i=0;i<160 && game.aiGatherTargetForTesting(worker)==farm &&
+             game.objectCarriedAmount(worker)==0;++i) game.update(.075f,{});
+        if (temporary)
+            check(game.aiGatherTargetForTesting(worker)==farm && game.objectCarriedAmount(worker)>0,
+                  "The farmer starts work when the position clears");
+        else
+            check(!game.aiGatherTargetForTesting(worker) && game.objectTaskReferencesForTesting(farm)==0,
+                  "A permanently blocked farmer eventually releases the claim");
+    }
+
     for (int civ=1;civ<=8;++civ) for (bool boat:{false,true}) {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);

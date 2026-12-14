@@ -90,6 +90,7 @@ constexpr uint8_t kGatherFailedOrder = 21;
 constexpr uint8_t kGatherReissuePending = 22;
 constexpr uint8_t kGatherDeliveryFailed = 28;
 constexpr uint8_t kGatherDeliveryDelay = 29;
+constexpr float kFieldArrivalTolerance = .1f;
 constexpr uint8_t kFieldReturnToCenter = 242;
 constexpr uint8_t kFieldOccupiedWait = 243;
 constexpr uint8_t kGatherReturnPending = 15;
@@ -10922,7 +10923,7 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         if (worker.resourcePreparationState==4) {
             if (worker.state==State::Walk) return;
-            if (std::hypot(worker.x-worker.targetX,worker.y-worker.targetY)>.1f) {
+            if (std::hypot(worker.x-worker.targetX,worker.y-worker.targetY)>kFieldArrivalTolerance) {
                 setGatherTarget(worker,0);
                 worker.manualDropOff=hasCarry(worker);
                 return;
@@ -24072,8 +24073,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool crowdedArrival =
                     blocker && !o.pathGoalId && targetDistance <=
                                    arrival + collisionRadius(o) * 2.0f + 0.4f;
-                if ((targetDistance <= arrival || crowdedArrival) &&
-                    o.blockedTime >= 0.3f) {
+                // A farmer must reach the work position. Stopping at formation
+                // spacing would make the gather action abandon its field.
+                const bool arrived=o.movingToFieldPosition()
+                    ? targetDistance<=kFieldArrivalTolerance
+                    : targetDistance<=arrival || crowdedArrival;
+                if (arrived && o.blockedTime >= 0.3f) {
                     o.state = State::Idle;
                     o.stateTime = 1.5f + r01(rng_) * 5.0f;
                     o.animTime = 0;
