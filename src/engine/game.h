@@ -691,6 +691,7 @@ public:
     void setDiplomacyForTesting(
         int sourcePlayer, int targetPlayer,
         uint32_t stance);
+    std::string classicHudLabelForTesting(size_t slot) { return classicHudButtons().at(slot).label; }
     int classicHudIconForTesting(size_t slot) { const auto buttons=classicHudButtons(); return slot<buttons.size()?buttons[slot].icon:-1; }
     int formationForTesting() const { return int(selectedFormation_); }
     bool healingCursorActive() const { return unitCommandCursorActive_ && pendingUnitCommand_ == UnitCommand::Heal; }

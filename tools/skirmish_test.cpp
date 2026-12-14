@@ -948,6 +948,9 @@ int main(int argc, char **argv) {
         hudClick(200,125);
         check(game.productionQueueSizeForTesting(center)==0 && game.resource(1,0)==foodBefore,"HUD queue click cancels and refunds");
         const int trainingSlot=assets.dat().techs[33].buttonId-1;
+        const auto &novaName=assets.localizedString(4304);
+        check(game.classicHudLabelForTesting(trainingSlot).find((novaName.empty()?"Nova":novaName)+": 50")!=std::string::npos,
+              "Basic Training shows the localized nova charge before dispatch");
         const float novaBefore=game.resource(1,3);
         hudClick(20+(trainingSlot%4)*42,20+(trainingSlot/4)*42);
         check(game.productionQueueSizeForTesting(center)==1 && game.resource(1,3)==novaBefore-50,
@@ -986,6 +989,8 @@ int main(int argc, char **argv) {
         check(game.selectObjectsForTesting({11,12,13,14}),"HUD military formation group");
         check(game.classicHudIconForTesting(0)==6 && game.classicHudIconForTesting(1)==7 && game.classicHudIconForTesting(2)==8 && game.classicHudIconForTesting(3)==3,"Original order slots: patrol, guard, follow, stop");
         check(game.classicHudIconForTesting(12)==1 && game.classicHudIconForTesting(14)==59,"Original garrison and delete slots");
+        check(assets.localizedString(40068).empty() || game.classicHudLabelForTesting(12)==assets.localizedString(40068),
+              "Garrison control uses the installed language");
         const int activeFormation[]={65,66,68,67};
         for(int i=0;i<4;++i) {
             hudClick(26+i*41,105);
@@ -996,6 +1001,8 @@ int main(int argc, char **argv) {
         check(game.garrisonedCount(center)==2,"Troopers physically enter the garrison");
         check(game.selectObjectForTesting(center),"Inspect occupied command center");
         check(game.classicHudIconForTesting(12)==2,"Original eject-all slot and asset");
+        check(assets.localizedString(40014).empty() || game.classicHudLabelForTesting(12)==assets.localizedString(40014),
+              "Garrison control uses the installed language");
         check(game.selectObjectsForTesting({center,4}),"Mixed selection garrison input fixture");
         hudClick(333,62);
         check(game.garrisonedCount(center)==2,"Invisible garrison portraits cannot eject during multi-selection");

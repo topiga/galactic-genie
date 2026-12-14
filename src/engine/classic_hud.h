@@ -58,28 +58,33 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
     Object *subject=findObject(classicHudSubject_);
     if(!subject || subject->player!=localPlayer_ || !isInspectable(*subject)) return slots;
     if(healingCursorActive() || conversionCursorActive()) {
-        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label="Cancel";
+        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
         return slots;
     }
     if(gatherPointBuildingId_==subject->spawnId) {
         // Original mode 0x6f replaces the command grid with remove/cancel.
         slots[0].kind=HudButton::RemoveRally; slots[0].icon=46;
         slots[0].label=buildingCommandTitle(*subject,BuildingCommand::RemoveGatherPoint);
-        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label="Cancel";
+        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
         return slots;
     }
     const int civ=civilizationForPlayer(subject->player);
     const int iconSet=std::max(1,int(assets_.dat().civs[size_t(civ)].iconSet));
     std::vector<HudButton> entries;
+    auto appendCosts=[&](std::string &label,const auto &costs) {
+        static constexpr const char *names[]={"Food","Carbon","Ore","Nova"};
+        for(const auto &cost:costs) {
+            if(!cost.flag || cost.type<0 || cost.type>=4 || cost.amount<=0) continue;
+            label+="  "+commandText(assets_,4301+cost.type,names[cost.type])+": "+std::to_string(cost.amount);
+        }
+    };
     auto units=[&](ActionMenuTab tab,const std::vector<const dat::Unit *> &options) {
         for(size_t i=0;i<options.size();++i) {
             const auto *u=options[i];
             HudButton b; b.kind=HudButton::Action; b.tab=tab; b.option=i;
             b.slp=(u->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+iconSet-1;
             b.icon=u->iconId; b.preferred=int(u->buttonId)-(u->buttonId>=17 && u->buttonId<=31?17:1); b.label=unitDisplayName(*u);
-            const char *names[]={"Food","Carbon","Ore","Nova"};
-            for(const auto &cost:u->costs) if(cost.flag && cost.type>=0 && cost.type<4 && cost.amount>0)
-                b.label+="  "+std::string(names[cost.type])+": "+std::to_string(cost.amount);
+            appendCosts(b.label,unitCosts(subject->player,*u));
             entries.push_back(b);
         }
     };
@@ -93,7 +98,9 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 HudButton b; b.kind=HudButton::Tab; b.tab=tab;
                 b.preferred=tab==ActionMenuTab::Economy?0:tab==ActionMenuTab::Military?1:2;
                 b.icon=tab==ActionMenuTab::Economy?30:tab==ActionMenuTab::Military?31:29;
-                b.label=tab==ActionMenuTab::Economy?"Economic buildings":tab==ActionMenuTab::Military?"Military buildings":"Defensive buildings";
+                b.label=tab==ActionMenuTab::Economy?commandText(assets_,19214,"Economic buildings"):
+                        tab==ActionMenuTab::Military?commandText(assets_,19215,"Military buildings"):
+                        commandText(assets_,19212,"Defensive buildings");
                 entries.push_back(b);
             }
         } else if(isWorkboat(*subject)) {
@@ -105,7 +112,9 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 const auto &tech=assets_.dat().techs[size_t(technologies[i])];
                 HudButton b; b.kind=HudButton::Action; b.tab=ActionMenuTab::Research; b.option=i;
                 b.slp=kTechnologyIconSlpBase+iconSet-1; b.icon=tech.iconId; b.preferred=int(tech.buttonId)-1;
-                b.label=technologyDisplayName(technologies[i]); entries.push_back(b);
+                b.label=technologyDisplayName(technologies[i]);
+                appendCosts(b.label,researchCosts(subject->player,tech));
+                entries.push_back(b);
             }
         }
         if(subject->unit->type==dat::UT_Building) {
@@ -137,10 +146,10 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 b.label=assets_.localizedString(kStanceNameStrings[i]); entries.push_back(b);
             }
             if(hasAnyGarrisonTask(*subject)) {
-                HudButton b; b.kind=HudButton::Garrison; b.preferred=12; b.icon=int(kCommandGarrisonIcon); b.label="Garrison"; entries.push_back(b);
+                HudButton b; b.kind=HudButton::Garrison; b.preferred=12; b.icon=int(kCommandGarrisonIcon); b.label=commandText(assets_,40068,"Garrison"); entries.push_back(b);
             }
             if(isBuilder(*subject)) {
-                HudButton b; b.kind=HudButton::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label="Repair"; entries.push_back(b);
+                HudButton b; b.kind=HudButton::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label=commandText(assets_,4127,"Repair"); entries.push_back(b);
             }
         }
         const auto selected=selectedObjectsInOrder(false);
@@ -161,7 +170,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             }
         }
         if(subject->unit->type!=dat::UT_Building) {
-            HudButton b; b.kind=HudButton::Destroy; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label="Delete selected unit"; entries.push_back(b);
+            HudButton b; b.kind=HudButton::Destroy; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
         }
     }
     // Original constructors use these DAT slots directly; empty cells remain empty.
@@ -172,8 +181,8 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
         slots[13].kind=HudButton::Tab; slots[13].icon=32;
         slots[13].tab=classicHudTab_==ActionMenuTab::Economy?ActionMenuTab::Military:
             classicHudTab_==ActionMenuTab::Military?ActionMenuTab::Defense:ActionMenuTab::Economy;
-        slots[13].label="Next building category";
-        slots[14].kind=HudButton::Root; slots[14].icon=0; slots[14].label="Back";
+        slots[13].label=commandText(assets_,4112,"Next building category");
+        slots[14].kind=HudButton::Root; slots[14].icon=0; slots[14].label=commandText(assets_,9306,"Back");
     }
     return slots;
 }
@@ -514,8 +523,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         if(index>=0) {
                 const auto *member=members[index];
                 hoverLabel=unitDisplayName(*member->unit)+"  "+std::to_string(int(member->hitPoints))+"/"+std::to_string(int(member->maxHitPoints));
-                if(member->maxShieldPoints>0) hoverLabel+="  Shield: "+std::to_string(int(member->shieldPoints))+"/"+std::to_string(int(member->maxShieldPoints));
-                hoverLabel+="  — Click to eject";
+                if(member->maxShieldPoints>0) hoverLabel+="  "+commandText(assets_,7385,"Shield")+": "+std::to_string(int(member->shieldPoints))+"/"+std::to_string(int(member->maxShieldPoints));
+                hoverLabel+="  — "+commandText(assets_,19278,"Click to eject");
         }
     }
     if(hover>=0 && buttons[size_t(hover)].kind==HudButton::Action &&

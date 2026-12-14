@@ -64,6 +64,11 @@ static void unitCostChecks(swgb::Assets &assets) {
     unit=originalUnit;
     commands={effect(5,100,.5f)};
     game.invalidateUnitPrototypesForTesting();
+    game.setClassicHud(true);
+    check(game.selectObjectForTesting(game.commandCenterId(1)),"Inspect the discounted worker button");
+    const auto &foodName=assets.localizedString(4301);
+    check(game.classicHudLabelForTesting(unit.buttonId-1).find((foodName.empty()?"Food":foodName)+": 25")!=std::string::npos,
+          "The worker tooltip quotes the discounted price before purchase");
     const float food=game.resource(1,0);
     check(game.loadAiSourceForTesting(1,"discount-purchase",
           "(defrule (true) => (train UNIT-WORKER) (disable-self))",{},&error),error.c_str());

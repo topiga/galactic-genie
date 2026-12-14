@@ -48,6 +48,11 @@
 namespace swgb {
 
 namespace {
+std::string commandText(const Assets &assets,int id,const char *fallback) {
+    const auto &text=assets.localizedString(id);
+    return text.empty()?std::string(fallback):text;
+}
+
 
 bool usesBuildingVolley(const dat::Unit &unit) {
     return unit.type == dat::UT_Building && unit.maxTotalProjectiles > 0;
@@ -7081,7 +7086,7 @@ bool Game::handleSelectionPanelClick(float screenX, float screenY,
         actionMenuObjectId_ = 0;
         statusMessage_ =
             garrisonCursorActive_
-                ? "SELECT A BUILDING TO GARRISON"
+                ? commandText(assets_,3092,"SELECT A BUILDING TO GARRISON")
                 : "GARRISON CANCELLED";
         statusTime_ = 3.0f;
         playInterfaceFeedback(
@@ -7104,7 +7109,7 @@ bool Game::handleSelectionPanelClick(float screenX, float screenY,
         actionMenuObjectId_ = 0;
         statusMessage_ =
             repairCursorActive_
-                ? "SELECT A UNIT OR BUILDING TO REPAIR"
+                ? commandText(assets_,3052,"SELECT A UNIT OR BUILDING TO REPAIR")
                 : "REPAIR CANCELLED";
         statusTime_ = 3.0f;
         playInterfaceFeedback(
@@ -8796,12 +8801,12 @@ std::string Game::buildingCommandTitle(const Object &building, BuildingCommand c
     case BuildingCommand::Alarm: return text(41111,"Town Bell");
     case BuildingCommand::ReturnToWork: return text(41015,"Return to Work");
     case BuildingCommand::ToggleGate:
-        return building.locked ? "Unlock Gate" : "Lock Gate";
+        return building.locked ? text(40105,"Unlock Gate") : text(40104,"Lock Gate");
     case BuildingCommand::SetGatherPoint: return text(4144, "Set Gather Point");
     case BuildingCommand::RemoveGatherPoint: return text(4149, "Remove Gather Point");
     case BuildingCommand::Eject: break;
     }
-    return "Eject All";
+    return text(40014,"Eject All");
 }
 
 std::string Game::buildingCommandHelp(const Object &building, BuildingCommand command) const {
@@ -8827,7 +8832,7 @@ std::string Game::buildingCommandHelp(const Object &building, BuildingCommand co
         return help(4949, "Removes the gather point.");
     case BuildingCommand::Eject: break;
     }
-    return "Ejects every garrisoned unit from this building.";
+    return help(41014,"Ejects every garrisoned unit from this building.");
 }
 
 bool Game::beginCannonTransform(Object &cannon,Object *target) {
