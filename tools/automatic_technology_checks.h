@@ -49,6 +49,16 @@ static void automaticTechnologyChecks(swgb::Assets &assets) {
             check(game.unitAvailableForTesting(1,70)==(civ!=5),
                   "Ordinary TF tree disables housing after initial technology0 enables it");
             if (withCenter) {
+                check(!game.unitAvailableForTesting(1,50),
+                      "A Command Center alone does not unlock farms");
+                const auto processor=game.spawnFoundationForTesting(civ,68,1,16,8,{});
+                check(processor && !game.unitAvailableForTesting(1,50),
+                      "A Food Processing Center foundation leaves farms locked");
+                check(game.completeFoundationForTesting(processor),"Finish Food Processing Center construction");
+                game.update(.075f,{});
+                check(game.technologyResearched(1,13) &&
+                      !game.technologyResearched(1,20) && game.unitAvailableForTesting(1,50),
+                      "Completing the Food Processing Center unlocks the first farm");
                 const float capacity=game.populationCapacityForTesting(1);
                 check(game.spawnObjectForTesting(civ,109,1,16,16)!=0 &&
                       game.populationCapacityForTesting(1)==capacity+5,

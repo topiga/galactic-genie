@@ -83,6 +83,11 @@ static void aiPrefabPlacementGameplayChecks(swgb::Assets &assets) {
     }
     check(found,"Actual PER build creates a prefab foundation through the shared placement provider");
     reset();
+    const auto processor=game.spawnFoundationForTesting(1,68,2,25,25,{});
+    check(processor && game.completeFoundationForTesting(processor),"Finish AI Food Processing Center");
+    game.update(.075f,{});
+    check(game.unitAvailableForTesting(2,50),
+          "Food Processing Center unlocks AI farm placement");
     const auto &farmMaster=assets.dat().civs[1].units[50];
     check(game.chooseAiPrefabPositionForTesting(2,farmMaster,x,y,&error)==1,error.c_str());
     check(game.placementValidForTesting(2,50,x,y),"Original farm scoring chooses a valid native foundation");

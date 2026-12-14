@@ -7557,9 +7557,6 @@ bool Game::unitAvailable(int player, int unitId) const {
         disabledUnits_[(size_t)player].count(unitId))
         return false;
     if (const auto authored=scenarioUnitAvailability(player,unitId)) return *authored;
-    // Farm availability cannot depend on its MADE technology because
-    // that automatic technology is only granted after a farm exists.
-    if (unitId == 50) return true;
     // Menus ask this for every unit every frame; walking every researched
     // tech's effects each time cost ~30% of a frame on the Vita. Cache the
     // enable/disable (effect type 2) results per tech generation.
