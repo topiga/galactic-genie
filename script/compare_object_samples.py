@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two bounded skirmish samples, ignoring optional gather event lines."""
+"""Compare two bounded skirmish samples, ignoring optional gather and farm event lines."""
 import argparse
 import gzip
 from itertools import zip_longest
@@ -33,7 +33,7 @@ def snapshots(path):
         for line in stream:
             if finished:
                 raise ValueError(f'{path}: extra data after the last sample')
-            if line.startswith('gather '):
+            if line.startswith(('gather ', 'farm ')):
                 continue
             is_object = line.startswith('object ')
             if is_object:

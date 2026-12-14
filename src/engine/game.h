@@ -580,6 +580,15 @@ public:
         updateAiGatherQuota(player,state);
         updateAiGatherers(player,state,aiBudgetClock_(),UINT32_MAX);
     }
+    template<class Visitor>
+    void visitFarmTargetsForTesting(Visitor visit) const {
+        for(const auto &worker:objects_) {
+            if(!worker.active || !worker.gatherTargetId) continue;
+            const auto *target=findObject(worker.gatherTargetId);
+            if(target && target->unit->id==50)
+                visit(worker.spawnId,target->spawnId,worker.resourcePreparationState);
+        }
+    }
     uint32_t aiGatherTargetForTesting(uint32_t id) const {const auto *o=findObject(id);return o?o->gatherTargetId:0;}
     bool queueAiGatherForTesting(uint32_t workerId,uint32_t targetId) {
         auto *worker=findObject(workerId),*target=findObject(targetId);

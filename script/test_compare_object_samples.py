@@ -28,6 +28,11 @@ class ComparisonTest(unittest.TestCase):
         text = HEADER.replace('=32', '=64') + 'gather frame=1 event=queued\n' + ACTOR + END.replace('=100', '=150')
         self.assertEqual(self.check_right(text), (None, 1, 1))
 
+    def test_farm_transitions_are_optional(self):
+        transitions = ('farm frame=1 worker=2 target=9 phase=4\n'
+                       'farm frame=2 worker=2 target=0 phase=-1\n')
+        self.assertEqual(self.check_right(HEADER+transitions+ACTOR+END), (None, 1, 1))
+
     def test_explicit_session_seed_and_legacy_default(self):
         def sample(seed):
             return HEADER.rstrip() + f' session_seed={seed}\n' + ACTOR + END
