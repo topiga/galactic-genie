@@ -13,7 +13,7 @@ def summarize(lines, *, checkpoints=None):
     return analyze_trace(lines, checkpoints=checkpoints)[0]
 
 
-def analyze_trace(lines, *, checkpoints=None):
+def analyze_trace(lines, *, checkpoints=None, activity=None):
     """Return counts and whether the input confirms farm tracing was enabled."""
     header = next(lines, '')
     if not header.startswith('sample '):
@@ -24,10 +24,15 @@ def analyze_trace(lines, *, checkpoints=None):
     changed = set()
     frame = previous = claims = periods = overlap = 0
     worker_frames = field_frames = 0
+    working, delivering = set(), set()
+    work_frames = delivery_frames = 0
     finished = False
 
     def advance(stop):
         nonlocal periods, overlap, busy, worker_frames, field_frames
+        nonlocal work_frames, delivery_frames
+        work_frames += len(working) * (stop - frame)
+        delivery_frames += len(delivering) * (stop - frame)
         # Apply every change on a frame before testing ownership. Handing off a
         # field to another worker in one update never produces a conflict.
         counts = Counter(targets.values())
@@ -61,6 +66,15 @@ def analyze_trace(lines, *, checkpoints=None):
             if worker in changed:
                 raise ValueError('Multiple changes for one worker in one frame')
             changed.add(worker)
+            if activity is not None:
+                if target and 'depot' not in row:
+                    raise ValueError('Activity requires farm transitions with depot information')
+                working.discard(worker)
+                delivering.discard(worker)
+                if depot:
+                    delivering.add(worker)
+                elif target and phase == 7:
+                    working.add(worker)
             if target:
                 if not 0 <= phase <= 255:
                     raise ValueError('Invalid preparation phase')
@@ -79,6 +93,9 @@ def analyze_trace(lines, *, checkpoints=None):
         advance(t + 1)
         if checkpoints is not None:
             checkpoints.append((t, worker_frames * 60 / interval, field_frames * 60 / interval))
+        if activity is not None:
+            activity.append((t, work_frames * 60 / interval, delivery_frames * 60 / interval))
+        work_frames = delivery_frames = 0
         worker_frames = field_frames = 0
         frame = t + 1
         previous = t
@@ -92,18 +109,24 @@ if __name__ == '__main__':
     parser.add_argument('paths', type=Path, nargs='+')
     parser.add_argument('--coverage', action='store_true',
                         help='report assigned worker-seconds and distinct targeted field-seconds per checkpoint')
+    parser.add_argument('--activity', action='store_true',
+                        help='report field work and drop-off worker-seconds per checkpoint')
     args = parser.parse_args()
     for path in args.paths:
         opener = gzip.open if path.suffix == '.gz' else open
         checkpoints = [] if args.coverage else None
+        activity = [] if args.activity else None
         try:
             with opener(path, 'rt') as stream:
-                (claims, periods, overlap), traced = analyze_trace(stream, checkpoints=checkpoints)
+                (claims, periods, overlap), traced = analyze_trace(stream, checkpoints=checkpoints, activity=activity)
         except (OSError, EOFError, ValueError) as exc:
             parser.error(f'{path}: {exc}')
         if traced and checkpoints:
             for frame, workers, fields_used in checkpoints:
                 print(f'{path}: frame={frame} worker_seconds={workers:.3f} field_seconds={fields_used:.3f}')
+        if traced and activity:
+            for frame, work, delivery in activity:
+                print(f'{path}: frame={frame} work_seconds={work:.3f} delivery_seconds={delivery:.3f}')
         if traced:
             print(f'{path}: assignments={claims} conflicts={periods} farm_frames_in_conflict={overlap}')
         else:

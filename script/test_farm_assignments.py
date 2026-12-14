@@ -62,6 +62,20 @@ class FarmTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid farm depot'):
             summarize(iter(rows))
 
+    def test_activity_excludes_depot_and_carries_across_checkpoints(self):
+        rows = list(trace((799, 1, 7), (800, 1, 7), (802, 1, 7), (804, 1, 0), end=804, result=0))
+        rows[0] = 'sample seed=1 reads_per_ms=32 seconds=61 step_ms=75\n'
+        for i, depot in enumerate((0, 9, 0, 0), 1):
+            rows[i] = rows[i].replace('phase=4', 'phase=7').rstrip() + f' depot={depot}\n'
+        rows.insert(3, rows[-1].replace('frame=804', 'frame=800').replace('result=0', 'result=-1'))
+        activity = []
+        self.assertEqual(analyze_trace(iter(rows), activity=activity), ((1, 0, 0), True))
+        self.assertEqual(activity, [(800, .075, .075), (804, .15, .075)])
+
+    def test_activity_needs_depot_information(self):
+        with self.assertRaisesRegex(ValueError, 'depot information'):
+            analyze_trace(trace((1, 1, 7)), activity=[])
+
     def test_traced_zero_and_legacy_samples(self):
         rows = list(trace())
         self.assertEqual(analyze_trace(iter(rows)), ((0, 0, 0), False))
