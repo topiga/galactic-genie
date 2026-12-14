@@ -15,7 +15,7 @@
 
 namespace desktop {
 enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Pause, Resign, Restart };
-enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, ReadObjectives };
+enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
 // Desktop navigation uses the original installed art; no game assets are bundled.
@@ -304,7 +304,7 @@ class Menu {
     std::string startError_;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
-                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
+                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
     swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
@@ -519,6 +519,13 @@ public:
                 voice(cue.sound);
         return story_.elapsed>=story_.duration?finishStory():Action::None;
     }
+    void resumeSkirmish(const Preferences &p,bool arid) {
+        archive_.reset();campaign_=mission_=0;
+        humanCiv_=p.humanCiv;aiCiv_=p.aiCiv;populationLimit_=p.population;
+        initiallyExplored_=p.explored;conquest_=p.conquest;aridMap_=arid;
+        return_=Screen::SinglePlayer;
+        play();
+    }
     void play() { set(Screen::Playing); }
     std::vector<Button> pageButtons(bool muted) const {
         switch (screen_) {
@@ -529,7 +536,7 @@ public:
             {{441,92,324,40},original(9222),ClassicCampaigns},
             {{441,150,324,40},original(9224),EpisodeCampaigns},
             {{441,266,324,40},original(9229),Help,false},
-            {{441,324,324,40},original(9223),Help,false},{{445,420,300,40},original(9306),Back}};
+            {{441,324,324,40},original(9223),LoadMatch},{{445,420,300,40},original(9306),Back}};
         case Screen::Setup: {
             std::vector<Button> controls={{{35,554,165,35},original(9710),Play},{{205,554,165,35},original(9275),Back},
                 {{650,289,135,28},original(initiallyExplored_?9756:9755),RevealMap},
@@ -566,7 +573,7 @@ public:
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
         case Screen::Pause: return {{{367,116,226,28},original(9273),Resign},
-            {{367,156,226,28},original(9272),Help,false},{{367,190,226,28},original(9276),Help,false},
+            {{367,156,226,28},original(9272),SaveMatch,!campaignSelected()},{{367,190,226,28},original(9276),Help,false},
             {{367,224,226,28},original(9279),Restart},{{367,258,226,28},original(9289),Help,false},
             {{367,292,226,28},original(9506),Options},{{367,326,226,28},original(9508),Help,false},
             {{367,366,226,28},original(9275),Resume}};
@@ -653,6 +660,8 @@ public:
         case MusicUp: music_=std::min(100,music_+10); return Action::Volume;
         case EffectsDown: effects_=std::max(0,effects_-10); return Action::Volume;
         case EffectsUp: effects_=std::min(100,effects_+10); return Action::Volume;
+        case SaveMatch: return Action::SaveMatch;
+        case LoadMatch: return Action::LoadMatch;
         case Resume: play(); break;
         case Resign: return_ = Screen::Pause; set(Screen::Resign); break;
         case Confirm: play(); return Action::Resign;

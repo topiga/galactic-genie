@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "../../engine/game.h"
+#include "preferences.h"
+#include <zlib.h>
+#include <cstring>
+#include <cmath>
+#include <functional>
+
+namespace desktop {
+// Rebuild from desktop inputs and the exact clock reads that scheduled AI work.
+// This is a private same-engine format. No game assets or pointers are stored.
+class SkirmishSave {
+    using Word = uint32_t;
+    static constexpr Word version=1, maxWords=32*1024*1024;
+    std::vector<Word> words;
+    size_t cursor=0, run=0;
+    Word left=0, tick=0;
+    bool replay=false, failed=false, suspended=false;
+    void put(Word v) {
+        if(words.size()>=maxWords) {failed=true;return;}
+        words.push_back(v);
+    }
+    Word get() {
+        if(cursor>=words.size()) {failed=true;return 0;}
+        return words[cursor++];
+    }
+    static Word bits(float x) { Word v;std::memcpy(&v,&x,4);return v; }
+    float number() {
+        Word v=get();float x;std::memcpy(&x,&v,4);
+        if(!std::isfinite(x) || std::abs(x)>65536) {failed=true;return 0;}
+        return x;
+    }
+    using Input=swgb::InputState;
+    static constexpr bool Input::*buttons[]={
+        &Input::storeControlGroup,&Input::nextIdleWorker,&Input::nextIdleMilitary,&Input::centerSelection,
+        &Input::toggleDebug,&Input::cursorVisible,&Input::pointerPressed,&Input::pointerHeld,
+        &Input::selectPressed,&Input::addToSelection,&Input::commandPressed,&Input::healPressed,
+        &Input::cycleAttackMode,&Input::pointerTap,&Input::boxSelectActive,&Input::boxSelectCommit,
+        &Input::toggleCheatMenu,&Input::menuUp,&Input::menuDown,&Input::menuLeft,&Input::menuRight,
+        &Input::menuActivate,&Input::menuBack,&Input::actionTabLeft,&Input::actionTabRight
+    };
+    static constexpr float Input::*axes[]={
+        &Input::scrollX,&Input::scrollY,&Input::dragX,&Input::dragY,&Input::pointerX,&Input::pointerY,
+        &Input::boxStartX,&Input::boxStartY,&Input::boxEndX,&Input::boxEndY
+    };
+    static Word stamp(const swgb::Game &g) {
+        Word h=2166136261u;
+        auto mix=[&](Word x){h=(h^x)*16777619u;};
+        mix(bits(g.matchTime()));mix(g.legacyRandomForTesting());
+        mix(g.worldCheckpointForTesting().value_or(0));
+        for(int p:{1,2})for(int r=0;r<4;++r)mix(bits(g.resource(p,r)));
+        for(auto id:g.activeObjectIdsForTesting()) {
+            mix(id);mix(g.objectUnitId(id));mix(g.objectPlayer(id));mix(bits(g.objectHitPoints(id)));
+            for(float v:g.objectPosition(id))mix(bits(v));
+            mix(bits(g.objectCarriedAmount(id)));mix(g.objectTaskReferencesForTesting(id));
+        }
+        return h;
+    }
+public:
+    Preferences setup;
+    bool arid=false;
+    void start(const Preferences &p,bool map) {
+        *this=SkirmishSave{};
+        setup=p;arid=map;
+        for(int v:{p.humanCiv,p.aiCiv,p.population,int(p.explored),int(p.conquest),int(map)})put(v);
+    }
+    void suspend() {
+        if(!words.empty() && !suspended)put(0xffffffffu);
+        suspended=true;
+        run=0;
+    }
+    void frame(Word host,float dt,const Input &in,bool paused) {
+        if(words.empty() || failed)return;
+        suspended=false;
+        put(paused?2:1);put(host);put(bits(dt));
+        Word flags=0,mask=1;
+        for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
+        put(flags);put(in.controlGroup+1);put(in.zoomStep+1);put(in.screenW);put(in.screenH);
+        for(auto a:axes)put(bits(in.*a));
+        run=0;
+    }
+    Word clock(Word now) {
+        if(failed || words.empty())return now;
+        if(replay) {
+            if(!left) {
+                if(get()!=3 || !(left=get())) {failed=true;return now;}
+                tick=get();
+            }
+            --left;return tick;
+        }
+        if(run && words[run+1]==now)++words[run];
+        else {put(3);run=words.size();put(1);put(now);}
+        return now;
+    }
+    bool write(const std::filesystem::path &path,const swgb::Game &game) const {
+        if(failed || words.empty() || !setup.valid() || game.matchResult()>=0)return false;
+        PreferencesLock lock(path);
+        if(!lock.acquired())return false;
+        auto tmp=path;tmp+=".tmp";
+        Word header[]={0x53474747,version,Word(words.size()),stamp(game),0};
+        auto raw=reinterpret_cast<const Bytef*>(words.data());
+        header[4]=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4);
+        std::ofstream file(tmp,std::ios::binary|std::ios::trunc);
+        file.write(reinterpret_cast<const char*>(header),sizeof(header));
+        file.write(reinterpret_cast<const char*>(raw),words.size()*4);
+        file.close();
+        std::error_code ec;
+        if(file) {std::filesystem::rename(tmp,path,ec);if(!ec)return true;}
+        std::filesystem::remove(tmp,ec);return false;
+    }
+    bool load(const std::filesystem::path &path,swgb::Game &game,std::string &error,
+              const std::function<bool(int)> &progress={}) {
+        Word header[5];
+        std::ifstream f(path,std::ios::binary);
+        if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=0x53474747 ||
+           header[1]!=version || header[2]<6 || header[2]>maxWords)return false;
+        std::error_code ec;
+        if(std::filesystem::file_size(path,ec)!=sizeof(header)+size_t(header[2])*4 || ec)return false;
+        words.resize(header[2]);
+        auto raw=reinterpret_cast<Bytef*>(words.data());
+        if(!f.read(reinterpret_cast<char*>(raw),words.size()*4) || f.peek()!=EOF ||
+           header[4]!=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4))return false;
+        cursor=0;left=0;run=0;failed=false;
+        setup.humanCiv=get();setup.aiCiv=get();setup.population=get();
+        if(words[3]>1 || words[4]>1 || words[5]>1)return false;
+        setup.explored=get();setup.conquest=get();arid=get();
+        if(!setup.valid())return false;
+        replay=true;
+        const bool ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv)
+            :game.initSkirmish(0x5A17,&error,setup.explored,setup.humanCiv,setup.aiCiv,setup.population,setup.conquest);
+        size_t frames=0;
+        while(ok && !failed && cursor<words.size()) {
+            if(progress && frames++%128==0 && !progress(int(100*cursor/words.size()))) {
+                failed=true;
+                break;
+            }
+            Word kind=get();
+            if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
+            if(kind!=1 && kind!=2){failed=true;break;}
+            Word host=get();float dt=number();Word flags=get();
+            Input in;
+            for(auto b:buttons){in.*b=flags&1;flags>>=1;}
+            Word group=get(),zoom=get();
+            in.screenW=get();in.screenH=get();
+            for(auto a:axes)in.*a=number();
+            if(failed || flags || group>10 || zoom>2 || dt<0 || dt>.05f ||
+               in.screenW!=960 || in.screenH!=544){failed=true;break;}
+            in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
+            if(kind==2)game.updatePaused(dt,in);
+            else game.updateLocal(host,dt,in);
+            game.takeHudMenuRequest();game.takeHudObjectivesRequest();
+            if(left)failed=true;
+        }
+        replay=false;
+        return ok && !failed && !left && stamp(game)==header[3];
+    }
+};
+}

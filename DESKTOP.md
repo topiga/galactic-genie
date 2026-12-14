@@ -126,7 +126,15 @@ The restart test also guards against stale mobile-collision cells from a previou
 
 The app now starts at the disk-style launcher. Start Game opens the Clone Campaigns main menu, Single Player opens its campaign/standard/saved-game panel; Standard Game opens the fixed-skirmish setup, and Start Game begins the match. Help documents the controls; Options adjusts music and effects independently, with a separate mute toggle. Tab/Up/Down navigate enabled buttons, Enter/Space activate, and Escape goes back. Grey original-menu destinations are unavailable (tutorial, databank, multiplayer, map editor, Zone).
 
-In a match, F10 opens the game menu. Escape closes an open action menu first, otherwise opens the game menu. Cancel returns to the match; Options adjusts music/effects volume; Quit Current Game confirms resignation, and Restart confirms resetting the current match. Enter after a match result returns to the main menu. F3 pauses and resumes directly. Save/load and full result statistics are not implemented.
+In a match, F10 opens the game menu. Escape closes an open action menu first, otherwise opens the game menu. Cancel returns to the match; Options adjusts music/effects volume; Quit Current Game confirms resignation, and Restart confirms resetting the current match. Enter after a match result returns to the main menu. F3 pauses and resumes directly. Full result statistics remain unfinished.
+
+### Local skirmish saves
+
+During an active Arid or test-map skirmish, open **F10 → Save**. The desktop stores one local slot, `skirmish.ggs`, beside the SDL settings file. Saving again asks before replacing it. After restarting, choose **Single Player → Load**, then press **F3** to resume. Campaign saves and Windows save imports are unsupported.
+
+Loading reconstructs the match from recorded inputs and AI clock readings, so long matches take longer to restore. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
+
+To test a process restart, enable `SWGB_BUILD_SKIRMISH_TEST`, build the `swgb-save-test` target, then run `python3 script/test_skirmish_save.py /path/to/swgb-save-test /path/to/Game/Data`. It uses temporary saves.
 
 The app also accepts a bare double-click: assets default to `~/Library/Application Support/Galactic Genie/Game-CloneCampaigns`, with `SWGB_GAME_DIR` or a command-line path taking precedence. Missing assets produce a visible error. This is a local development app using Homebrew libraries, not a self-contained distribution.
 

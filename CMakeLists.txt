@@ -157,6 +157,10 @@ if(NOT VITA)
         add_executable(swgb-skirmish-test tools/skirmish_test.cpp
             ${SWGB_CORE_SOURCES} src/render/soft_renderer.cpp)
         target_link_libraries(swgb-skirmish-test PRIVATE ZLIB::ZLIB)
+        add_executable(swgb-save-test EXCLUDE_FROM_ALL tools/skirmish_save_test.cpp
+            ${SWGB_CORE_SOURCES} src/render/soft_renderer.cpp)
+        target_include_directories(swgb-save-test PRIVATE src)
+        target_link_libraries(swgb-save-test PRIVATE ZLIB::ZLIB)
         target_compile_options(swgb-skirmish-test PRIVATE ${SWGB_TEST_ASSERTIONS})
     endif()
 endif()
