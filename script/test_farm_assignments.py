@@ -1,0 +1,32 @@
+import unittest
+
+from farm_assignments import summarize
+
+
+def trace(*changes, end=30, result=-1):
+    yield 'sample seed=1 reads_per_ms=32 seconds=1\n'
+    for frame, worker, target in changes:
+        yield f'farm frame={frame} worker={worker} target={target} phase={4 if target else -1}\n'
+    yield f'frame={end} reads=10 population=2 food=0 carbon=0 ore=0 nova=0 result={result}\n'
+
+
+class FarmTests(unittest.TestCase):
+    def test_handoff_does_not_count_as_overlap(self):
+        self.assertEqual(summarize(trace((1, 1, 7), (2, 2, 7), (2, 1, 0))), (2, 0, 0))
+
+    def test_target_switches_and_early_end(self):
+        events = [(1, 1, 7), (2, 2, 7), (5, 2, 8), (6, 2, 7)]
+        self.assertEqual(summarize(trace(*events, end=6, result=0)), (4, 2, 4))
+
+    def test_count_fields_with_conflicts_per_frame(self):
+        events = [(30, i, 7 if i <= 3 else 8) for i in range(1, 6)]
+        self.assertEqual(summarize(trace(*events)), (5, 2, 2))
+
+    def test_invalid_transitions_and_truncation(self):
+        for sample in (trace((3, 1, 0)), trace((1, 2, 7), (1, 2, 8)),
+                       trace((2, 1, 7), (1, 2, 7)), trace(end=29), iter([])):
+            with self.assertRaises(ValueError):
+                summarize(sample)
+
+    def test_no_observed_claims(self):
+        self.assertEqual(summarize(trace()), (0, 0, 0))
