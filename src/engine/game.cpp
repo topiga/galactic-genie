@@ -14381,8 +14381,6 @@ void Game::refreshVisibility() {
     if(observedTiles_.size()!=count) observedTiles_.assign(count,0);
     if(exploredTiles_.size()!=count) exploredTiles_.assign(count,initiallyExplored_?0xffff:0);
     if(first) {rememberedObjects_.clear();rememberedTerrain_=terrain_;rememberedPlayer_=localPlayer_;}
-    struct SightSource { const Object *source; int radius; bool footprint; };
-    std::vector<SightSource> localSightSources;
     std::vector<size_t> newlySeen;
     for(const auto &source:objects_) {
         if(!source.providesSight() ||
@@ -14390,7 +14388,6 @@ void Game::refreshVisibility() {
         const int radius=std::clamp(int(modifiedUnitAttribute(source,1,source.unit->lineOfSight)),0,20);
         const auto reveal=[&](int recipient,bool footprint) {
             const uint16_t bit=uint16_t(1u<<(recipient-1));
-            if (viewSightMask_&bit) localSightSources.push_back({&source,radius,footprint});
             newlySeen.clear();
             stampSight(source,radius,recipient,footprint,visibleTiles_,&newlySeen,&observedTiles_);
             if (!newlySeen.empty()) {
@@ -14439,17 +14436,9 @@ void Game::refreshVisibility() {
     for(auto it=rememberedObjects_.begin();it!=rememberedObjects_.end();)
         if(tileVisibility(int(it->second.x),int(std::ceil(it->second.y))-1)==2) it=rememberedObjects_.erase(it);
         else ++it;
-    // Sources cannot change during this refresh; reuse their computed radii and ordering.
-    const auto sees=[&](float x,float y) {
-        if(!std::isfinite(x) || !std::isfinite(y) || x<0 || y<=0 || x>=mapSize_ || y>mapSize_)return false;
-        if(forceSightCheat_)return true;
-        for(const auto &[source,radius,footprint]:localSightSources)
-            if(sourceSeesTile(*source,int(mapSize_-y),int(x),radius,footprint))return true;
-        return false;
-    };
+    // Selection, memory and drawing all use the sight raster just stamped above.
     for(auto &object:objects_) {
-        const bool visible=object.active && !object.hidden && object.draw && drawableForViewer(object) &&
-            (object.player==localPlayer_ || sees(object.x,object.y));
+        const bool visible=renderObjectVisible(object);
         if(object.selected && !visible) object.selected=false;
         if(!object.active || object.hidden || !object.draw || !object.unit || object.unit->speed>0 ||
            object.unit->type==dat::UT_Projectile || object.player==localPlayer_) continue;

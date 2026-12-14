@@ -60,6 +60,15 @@ static void visibilityRefreshChecks(swgb::Assets &assets) {
     check(!game.objectVisibleForTesting(target),"Dead observer contributes no sight");
     freshMemory(game,target);
 
+    // A positive y can round outside the original raster. Selection and memory
+    // must use the same live fallback as drawing at that boundary.
+    check(game.moveObjectForTesting(observer,8.f,.125f) &&
+          game.moveObjectForTesting(target,8.f,std::nextafter(0.f,1.f)),"Place edge memory fixture");
+    check(game.objectVisibleForTesting(target),"Live observer sees the fractional edge target");
+    freshMemory(game,target);
+    check(game.moveObjectForTesting(observer,1.f,1.f) &&
+          game.moveObjectForTesting(target,17.f,16.f),"Restore annex fixture");
+
     // Annex target-manager geometry intentionally differs from center-based
     // objectVisible/memory visibility; the optimization must not conflate them.
     const auto parent=game.spawnObjectForTesting(1,70,3,1.f,1.f);
