@@ -14,6 +14,7 @@
 #include "../../core/scenario.h"
 
 namespace desktop {
+inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
 enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Pause, Resign, Restart };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
@@ -720,7 +721,7 @@ public:
     Action event(const SDL_Event &event, bool muted) {
         if(screen_==Screen::Story) {
             if(event.type==SDL_KEYDOWN && !event.key.repeat &&
-               (event.key.keysym.sym==SDLK_ESCAPE || event.key.keysym.sym==SDLK_SPACE || event.key.keysym.sym==SDLK_RETURN))
+               (event.key.keysym.sym==SDLK_ESCAPE || event.key.keysym.sym==SDLK_SPACE || isEnterKey(event.key.keysym.sym)))
                 return finishStory();
             return Action::None;
         }
@@ -782,7 +783,7 @@ public:
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
                 int step=key==SDLK_UP || (key==SDLK_TAB && (event.key.keysym.mod & KMOD_SHIFT))?-1:1;
                 do { focus_=(focus_+step+int(controls.size()))%int(controls.size()); } while(!controls[focus_].enabled);
-            } else if((key==SDLK_RETURN || key==SDLK_SPACE) && controls[focus_].enabled) return activate(controls[focus_].command);
+            } else if((isEnterKey(key) || key==SDLK_SPACE) && controls[focus_].enabled) return activate(controls[focus_].command);
         }
         return Action::None;
     }

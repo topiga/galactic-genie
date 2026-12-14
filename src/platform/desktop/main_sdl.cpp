@@ -843,12 +843,12 @@ int run(const std::string &root, bool smoke) {
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.actionMenuOpenForTesting() && !game.classicHudSubmenuOpen() && !game.healingCursorActive())) {
                     menu.pause(); suspend(); held = false; moved = false; input = {}; continue;
                 }
-                if (key == SDLK_RETURN && game.matchResult() >= 0) {
+                if (desktop::isEnterKey(key) && game.matchResult() >= 0) {
                     menu.finishGame(game.matchResult()==1); suspend(); paused = false; input = {}; continue;
                 }
                 input.menuUp = key == SDLK_UP; input.menuDown = key == SDLK_DOWN;
                 input.menuLeft = key == SDLK_LEFT; input.menuRight = key == SDLK_RIGHT;
-                input.menuActivate = key == SDLK_RETURN;
+                input.menuActivate = desktop::isEnterKey(key);
             }
             if (event.type == SDL_MOUSEWHEEL) input.zoomStep = event.wheel.y > 0 ? 1 : event.wheel.y < 0 ? -1 : 0;
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {

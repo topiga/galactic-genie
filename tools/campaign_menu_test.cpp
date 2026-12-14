@@ -110,8 +110,8 @@ int main(int argc,char **argv) {
                         "Enter after victory selects the next mission");
                 key(SDLK_ESCAPE);
                 require(menu.difficulty()==initial,"Cancel restores the previous difficulty");
-                key(SDLK_RETURN);key(SDLK_RETURN);
-                require(menu.screen()==Screen::Story && key(SDLK_ESCAPE)==Action::Start,"Mission briefing");
+                key(SDLK_RETURN);key(SDLK_KP_ENTER);
+                require(menu.screen()==Screen::Story && key(completed%2?SDLK_ESCAPE:SDLK_KP_ENTER)==Action::Start,"Mission briefing");
                 swgb::Scenario scene;
                 require(menu.loadMission(scene,error),"Mission data");
                 require(scene.originalFilename==next.originalFilename,"Cancel and reopen retains the selected mission");
@@ -176,7 +176,7 @@ int main(int argc,char **argv) {
                 require(menu.recordCampaignVictory() && !menu.recordCampaignVictory(),"Single unlock");
                 menu.finishGame(true);
                 require(menu.screen()==Screen::Story,"Mission ending");
-                key(SDLK_ESCAPE);
+                key(completed%2?SDLK_KP_ENTER:SDLK_ESCAPE);
                 require(menu.screen()==Screen::Missions,"Return to mission selector");
                 // Compare immediate progression with reopening via the campaign list.
                 key(SDLK_RETURN);
