@@ -43,6 +43,26 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 
 Original WAV effects play through the existing decoder and a 16-voice mixer. `MUSIC/Track02.ogg` streams on a background thread into a bounded buffer and loops. No system volume setting changes. Outputs/logs live in `~/.local/share/swgb/galactic-genie-build`; the original assets are read-only. Set `SWGB_DESKTOP_BUILD` to another absolute output directory if needed.
 
+## Campaigns
+
+From **Single Player**, open either campaign collection and select a mission. A victory unlocks the following mission in that campaign. After the ending, press Enter to select the next available mission. Escape in the difficulty dialog restores your previous choice. Campaign progress is stored in your preferences. Mid-mission saves are currently unavailable.
+
+Use **Page Up**, **Page Down**, **Home**, **End** or the mouse wheel to read long objectives. The initial briefing stays available while you browse the other tabs. Reopen Objectives during play to see current tasks and completed items.
+
+### Campaign checks
+
+Use a local game directory containing the campaign archives, media, interface resources and language files. From the repository root, run
+
+```sh
+build="$HOME/.local/share/swgb/campaign-check"
+cmake -S . -B "$build" -DSWGB_BUILD_DESKTOP=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build "$build" --target swgb-campaign-menu-test -j2
+"$build/swgb-campaign-menu-test" "$SWGB_GAME_DIR"
+"$build/swgb-campaign-menu-test" "$SWGB_GAME_DIR" --startup
+```
+
+Set `SWGB_GAME_DIR` to the Game directory before running these commands. The first run tests menus, briefings and unlocks with a temporary in-memory profile. The longer run also initializes each mission at three difficulties in the same game session, advances one update and renders a frame. Each successful case prints `START` with its filename and difficulty. Both runs use synthetic victory events to reach later missions. Full playthroughs and Windows comparisons require separate evidence.
+
 ## Build and checks
 
 The macOS fallback requires Apple Command Line Tools, Python 3, pkg-config, SDL2 and libvorbis (installed through Homebrew on this Mac). `--build` only builds; `--smoke` runs with dummy video/audio, verifies 60 rendered frames, mixed WAV effects and streamed music including an EOF loop, then writes `desktop-smoke.png`.

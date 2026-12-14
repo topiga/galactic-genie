@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "engine/game.h"
 #include "render/soft_renderer.h"
 #include "platform/desktop/menu.h"
 #include <iostream>
@@ -6,9 +7,18 @@
 // Exercise the unlock rules with synthetic victory events. Never touch the
 // user's settings or count these events as completed mission playthroughs.
 int main(int argc,char **argv) {
-    if(argc!=2)return 2;
+    const bool simulate=argc==3 && std::string(argv[2])=="--startup";
+    if(argc!=2 && !simulate)return 2;
     using namespace desktop;
     swgb::SoftRenderer renderer;
+    swgb::Assets assets(&renderer);
+    auto game=std::make_unique<swgb::Game>(assets);
+    if(simulate) {
+        std::string error;
+        if(!assets.init(std::string(argv[1])+"/Data",&error)) throw std::runtime_error(error);
+        game->setKeyboardMouseControls(true);
+        game->setClassicHud(true);
+    }
     Menu menu(renderer,argv[1],{});
     auto require=[](bool ok,const char *label) {if(!ok)throw std::runtime_error(label);};
     auto key=[&](int k) {
@@ -105,6 +115,18 @@ int main(int argc,char **argv) {
                 swgb::Scenario scene;
                 require(menu.loadMission(scene,error),"Mission data");
                 require(scene.originalFilename==next.originalFilename,"Cancel and reopen retains the selected mission");
+                if(simulate) {
+                    // Reuse the desktop session to catch state leaking between missions.
+                    for(int difficulty:{1,2,3}) {
+                        if(!game->initScenario(scene,&error,difficulty))
+                            throw std::runtime_error(scene.originalFilename+" failed to initialize: "+error);
+                        game->update(.075f,{});
+                        game->render(renderer,960,544);
+                        if(game->matchResult()>=0)
+                            throw std::runtime_error(scene.originalFilename+" ended on the first update");
+                        std::cout<<"START "<<scene.originalFilename<<" "<<difficulty<<std::endl;
+                    }
+                }
                 menu.prepareMissionObjectives(scene,{{"Live trigger objective",false}});
                 const auto tabs=menu.buttons(false);
                 if(tabs.size()>2) {
