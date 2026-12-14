@@ -51,6 +51,11 @@ class ComparisonTest(unittest.TestCase):
         self.left.write_text(sample(0))
         self.assertEqual(self.check_right(sample(0)), (None, 1, 1))
 
+    def test_reject_truncated_or_unknown_result_on_final_frame(self):
+        for result in ('-', '-2', '9'):
+            with self.subTest(result=result), self.assertRaisesRegex(ValueError, 'match result'):
+                self.check_right(HEADER + ACTOR + END.replace('result=-1', 'result=' + result))
+
     def test_changed_target_and_missing_actor(self):
         changed = ACTOR.replace('gather=0', 'gather=8')
         self.assertEqual(self.check_right(HEADER+changed+END)[0], 'Frame 30, object 2, gather=0 vs 8')

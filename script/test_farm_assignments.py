@@ -53,6 +53,12 @@ class FarmTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize(sample)
 
+    def test_checkpoint_requires_a_complete_result(self):
+        for end, result in ((30, '-'), (30, -2), (2, 9)):
+            with self.subTest(end=end, result=result), self.assertRaisesRegex(ValueError, 'match result'):
+                summarize(trace((1, 1, 7), end=end, result=result))
+        self.assertEqual(summarize(trace((1, 1, 7), end=2, result=2)), (1, 0, 0))
+
     def test_delivery_keeps_the_same_assignment(self):
         rows = list(trace((1, 2, 7), (2, 2, 7), (3, 2, 7), (4, 2, 0)))
         for i, depot in enumerate((0, 9, 0, 0), 1):

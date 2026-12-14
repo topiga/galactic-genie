@@ -6,7 +6,7 @@ from collections import Counter
 import gzip
 from pathlib import Path
 
-from compare_object_samples import fields, sample_timing
+from compare_object_samples import checkpoint_finished, fields, sample_timing
 
 
 def summarize(lines, *, checkpoints=None):
@@ -85,7 +85,7 @@ def analyze_trace(lines, *, checkpoints=None, activity=None):
             continue
         row = fields(line, 'frame reads population food carbon ore nova result')
         t = int(row['frame'])
-        finished = t == end or int(row['result']) >= 0
+        finished = checkpoint_finished(row, t, end)
         if not previous < t <= min(previous + interval, end) or frame > t or (not finished and t != previous + interval):
             raise ValueError('Invalid checkpoint')
         # Credit the observed assignment on each update, including the last

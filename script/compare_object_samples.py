@@ -32,6 +32,15 @@ def sample_timing(header):
     return meta, (seconds * 1000 + 74) // 75, 800
 
 
+def checkpoint_finished(row, frame, end):
+    # The result is the last token written. A truncated "-1" must not pass
+    # validation just because the run reached its requested final frame.
+    result = row['result']
+    if result not in ('-1', '0', '1', '2'):
+        raise ValueError('Invalid match result')
+    return frame == end or result != '-1'
+
+
 def snapshots(path):
     opener = gzip.open if path.suffix == '.gz' else open
     with opener(path, 'rt') as stream:
@@ -65,7 +74,7 @@ def snapshots(path):
                 continue
             if not objects or any(f != frame for f, _ in objects.values()):
                 raise ValueError(f'{path}: missing or misaligned objects at frame {frame}')
-            finished = frame == end or int(row['result']) >= 0
+            finished = checkpoint_finished(row, frame, end)
             if not finished and frame != previous + interval:
                 raise ValueError(f'{path}: unexpected intermediate sample at {frame}')
             yield meta, frame, row, {i: data for i, (_, data) in objects.items()}
