@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Check --world-trace against untraced asset-backed samples on both clocks.
+
+The sampler writes diagnostics to stderr. A step is one sampler call. A match
+ending before the world advances can repeat the preceding state on its last call.
+"""
+
+import argparse
+from pathlib import Path
+import subprocess
+
+from compare_object_samples import fields
+
+
+def check_trace(binary, data, local):
+    args = [binary, data, '--ai-sample-clock', '1', '32', '1',
+            '--session-seed', '0', '--object-samples', '--farm-trace']
+    if local:
+        args.append('--local-clock')
+    baseline = subprocess.run(args, check=True, capture_output=True)
+    traced = subprocess.run([*args, '--world-trace'], check=True, capture_output=True)
+    if subprocess.run([*args, '--world-trace', '--world-trace'], capture_output=True).returncode != 2:
+        raise ValueError('Repeated world trace flag accepted')
+    if baseline.stdout != traced.stdout:
+        raise ValueError('World tracing changed the sample')
+    rows = [fields(line[6:], 'stage frame next_owner checkpoint rng reads')
+            for line in traced.stderr.decode().splitlines() if line.startswith('world ')]
+    expected = [('init', 0)]
+    if local:
+        expected.append(('zero', 0))
+    expected.extend(('step', i) for i in range(1, 15 if local else 31))
+    if [(row['stage'], int(row['frame'])) for row in rows] != expected:
+        raise ValueError('Unexpected world trace sequence')
+    reads = 0
+    for i, row in enumerate(rows):
+        if int(row['next_owner']) != i % 3 or int(row['reads']) < reads:
+            raise ValueError(f'Unexpected owner or clock at {row}')
+        reads = int(row['reads'])
+        # Initialization activates owners after saving the checkpoint.
+        if i and int(row['checkpoint']) != ((int(row['rng']) >> 16) & 32767):
+            raise ValueError(f'Unexpected post-update checkpoint at {row}')
+    final = fields(traced.stdout.decode().splitlines()[-1],
+                   'frame reads population food carbon ore nova result')
+    if final['reads'] != rows[-1]['reads']:
+        raise ValueError('Trace and final sample disagree on clock reads')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('binary', type=Path)
+    parser.add_argument('data', type=Path)
+    options = parser.parse_args()
+    for local in (False, True):
+        check_trace(options.binary.resolve(), options.data, local)
+        print('PASS', 'local clock' if local else '30 Hz')
