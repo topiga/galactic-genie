@@ -37,15 +37,17 @@ public:
             if(r.done || r.inProgress)continue;
             if(r.maximumCompleted!=-1 && r.completed>r.maximumCompleted)continue;
             if((r.cooldown && r.attempts>0) || r.deferred) {
-                r.attempts=std::max(0,r.attempts-1);continue;
+                r.attempts=r.attempts>0?r.attempts-1:0;continue;
             }
             const bool resourceBuilding=r.prototype==562 || r.prototype==584 || r.prototype==323 || r.prototype==68;
-            if(r.cooldown && r.attempts<=0) {
-                r.cooldown=false;if(resourceBuilding)r.attempts=sn114-1;
-            }
-            ++admitted;++r.attempts;
-            if(r.attempts>sn114 && !r.cooldown && !r.deferred && r.prototype!=-1) {
-                r.cooldown=true;r.attempts=resourceBuilding?sn114*6:sn114;continue;
+            // The first resource retry starts at the configured threshold.
+            // Avoid forming threshold - 1 when the setting is INT32_MIN.
+            if(r.cooldown && resourceBuilding)r.attempts=sn114;
+            else r.attempts=signedCounter(uint32_t(r.attempts)+1u);
+            r.cooldown=false;
+            ++admitted;
+            if(r.attempts>sn114 && r.prototype!=-1) {
+                r.cooldown=true;r.attempts=resourceBuilding?signedCounter(uint32_t(sn114)*6u):sn114;continue;
             }
             if(!available(r) || !affordable(r) || !suitable(r))continue;
             const int sequence=r.sequence;
@@ -76,6 +78,10 @@ public:
         --pending_[i->prototype];--total_;requests_.erase(i);return true;
     }
 private:
+    // Preserve 32-bit counter arithmetic without signed C++ overflow.
+    static int32_t signedCounter(uint32_t bits) {
+        return bits<=INT32_MAX?int32_t(bits):int32_t(int64_t(bits)-0x100000000LL);
+    }
     std::vector<AiBuildRequest> requests_;
     std::unordered_map<int,int> pending_;
     int total_=0;
