@@ -10931,10 +10931,10 @@ void Game::updateGathering(Object &worker, float dt) {
             if (!orientToward(worker,resource->x,resource->y)) return;
             worker.resourcePreparationState=7;
             work.started=true;
+            // Transfer on entry to the work phase. The position timer starts
+            // on the next visit, so changing positions does not lose a tick.
             work.elapsed=0.f;
-            return;
-        }
-        if (worker.resourcePreparationState!=7 || work.timeToMove(dt)) {
+        } else if (worker.resourcePreparationState!=7 || work.timeToMove(dt)) {
             const auto tile=work.choosePosition(legacyRandomState_,originalObjectPosition(*resource),resource->unit->collisionSize);
             // The chosen tile's corner can overlap a neighboring building.
             // Route to the center of that same tile before the pathfinder can

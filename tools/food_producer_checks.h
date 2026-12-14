@@ -155,6 +155,9 @@ static void fieldWorkChecks(swgb::Assets &assets) {
             if (!boat) {
                 game.visitFarmTargetsForTesting([&](uint32_t id,uint32_t target,int phase,uint32_t depot) {
                     if (id!=actor || target!=field) return;
+                    if (previousPhase==6 && phase==7)
+                        check(game.objectCarriedAmount(actor)>carried,
+                              "A stocked field transfers food on the first working update");
                     if (previousPhase==7 && phase==4 && !depot) {
                         origin=before;
                         departure=tick;
