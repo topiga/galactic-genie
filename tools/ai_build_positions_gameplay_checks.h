@@ -187,7 +187,8 @@
               game.legacyRandomForTesting()==710914041,
               "The next builder update releases the prefab and installs the standing sprite once");
     }
-    for (bool hasNextSite : {false,true}) {
+    enum class Site { None, Prefab, EmptyFarm, StaffedFarm };
+    for (Site site : {Site::None,Site::Prefab,Site::EmptyFarm,Site::StaffedFarm}) {
         auto computer=scenario;
         computer.players[1].human=false;
         check(game.initScenario(computer,&error),error.c_str());
@@ -198,7 +199,16 @@
             game.update(.075f,{});
         check(game.objectHitPoints(prefab)>1 && game.selectedActorOwnerForTesting()==2 &&
               game.setConstructionProgressForTesting(prefab,.999f),"Align a computer builder with its owner turn");
-        const auto next = hasNextSite ? game.spawnFoundationForTesting(1,70,2,7,10,{}) : 0;
+        const bool hasNextSite=site!=Site::None;
+        const bool staffed=site==Site::StaffedFarm;
+        const auto farmer=staffed ? game.spawnObjectForTesting(1,83,2,5.5f,11.5f) : 0;
+        uint32_t next=0;
+        if (site==Site::Prefab) next=game.spawnFoundationForTesting(1,70,2,7,10,{});
+        else if (hasNextSite) {
+            std::vector<uint32_t> builders;
+            if (staffed) builders.push_back(farmer);
+            next=game.spawnFoundationForTesting(1,50,2,7.5f,11.5f,builders);
+        }
         const auto enemy = game.spawnFoundationForTesting(1,70,1,7,7,{});
         check(enemy && (!hasNextSite || next),"Place nearby foundations for the completed-build search");
         const int workingGraphic=game.objectGraphicForTesting(worker);
@@ -211,8 +221,28 @@
               "The construction target survives intervening owner turns");
         game.update(.075f,{});
         check(game.objectTaskReferencesForTesting(prefab)==0,"The computer retires construction on its own actor turn");
-        check(game.objectTaskReferencesForTesting(enemy)==0 && (!hasNextSite || game.constructionBuilderId(next)==worker),
+        check(game.objectTaskReferencesForTesting(enemy)==0 && (!hasNextSite || game.constructionBuilderId(next)==(staffed ? farmer : worker)),
               "A computer builder can continue at a nearby owned foundation");
+        if (hasNextSite)
+            check(game.objectTaskReferencesForTesting(next)==1,"A staffed field keeps its sole builder");
+    }
+    for (bool human : {false,true}) {
+        auto setup=scenario;
+        setup.players[1].human=human;
+        check(game.initScenario(setup,&error),error.c_str());
+        if (!human) check(game.loadAiSourceForTesting(2,"farm-completion","",{},&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,83,2,35.5f,32.5f);
+        const auto second=game.spawnObjectForTesting(1,83,2,36.5f,33.5f);
+        const auto field=game.spawnFoundationForTesting(1,50,2,32.5f,32.5f,{first,second});
+        check(first && second && field && game.objectTaskReferencesForTesting(field)==2 &&
+              game.completeFoundationForTesting(field),"Finish a field while both builders are approaching");
+        for (int tick=0;tick<126;++tick) {
+            game.update(.075f,{});
+            const int claims=int(game.aiGatherTargetForTesting(first)==field)+int(game.aiGatherTargetForTesting(second)==field);
+            check(claims<=1,"Only one builder can inherit the harvest order");
+        }
+        check(game.objectCarriedAmount(first)+game.objectCarriedAmount(second)>0,
+              "One builder starts harvesting after the field is complete");
     }
     for(bool upgraded:{false,true})for(const auto pair:std::array<std::array<int,2>,4>{{{68,59},{562,348},{323,66},{584,102}}}) {
         check(game.initScenario(scenario,&error),error.c_str());game.setLocalPlayerForTesting(2);

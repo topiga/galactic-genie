@@ -9850,6 +9850,8 @@ void Game::finishComputerBuilderTask(Object &worker) {
                 if (record.distance >= closest) continue;
                 auto *target = findObject(record.id);
                 if (target && target->active && target->underConstruction && target->unit->cls == cls) {
+                    // A farm needs just one builder to become its farmer.
+                    if (target->unit->id==50 && target->taskReferences) continue;
                     closest = record.distance;
                     next = target;
                 }
@@ -9875,11 +9877,13 @@ bool Game::assignAutomaticWorkerTask(
     // A completed farm keeps its builder before any general nearby-job
     // search, matching the farm activity transition.
     if (completedBuilding.unit->cls == 7 &&
-        isGatherable(completedBuilding))
-        return issueGatherCommand(
-            worker,
-            const_cast<Object &>(
-                completedBuilding));
+        isGatherable(completedBuilding)) {
+        // Release callbacks run separately. Only the last builder can take
+        // the field, and a pending gather order already reserves it.
+        if (completedBuilding.unit->id==50 && !availableGatherReplacement(worker,completedBuilding))
+            return false;
+        return issueGatherCommand(worker,const_cast<Object &>(completedBuilding));
+    }
     const dat::Unit *builder =
         builderUnit(worker);
     const float searchRange =
