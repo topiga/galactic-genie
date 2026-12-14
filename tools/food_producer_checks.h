@@ -70,6 +70,28 @@ static void fieldWorkChecks(swgb::Assets &assets) {
     check(work.choosePosition(random,{45.5f,90.5f},trapSize)==std::array<int,2>{45,90} &&
           random==2503793637u,"A single-tile harvester makes ten attempts at its previous position");
 
+    for (int civ=1;civ<=8;++civ) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto center=game.spawnObjectForTesting(civ,109,1,13,16);
+        const auto farm=game.spawnObjectForTesting(civ,50,1,16.5f,16.5f);
+        const auto worker=game.spawnObjectForTesting(civ,83,1,17.5f,16.5f);
+        game.update(.075f,{});
+        game.setObjectResourceForTesting(farm,10);
+        game.setAmbientRandomForTesting(1);
+        check(center && game.issueGatherForTesting(worker,farm),"Order work beside the Command Center");
+        for (int i=0;i<240 && !game.objectCarriedAmount(worker);++i) {
+            game.update(1.f/30,{});
+            check(game.aiGatherTargetForTesting(worker)==farm,"A blocked corner must not cancel the farm order");
+        }
+        check(game.objectCarriedAmount(worker)>0,"The farmer gathers from the reachable part of the field");
+    }
+
     for (int civ=1;civ<=8;++civ) for (bool boat:{false,true}) {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
