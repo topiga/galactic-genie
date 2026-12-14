@@ -76,11 +76,13 @@ for rate in 32 64; do
 done
 ```
 
+Use `--session-seed N` to supply a separately recorded session seed (0–4294967294). Without it, the sampler uses the map seed for both inputs. The comparison tool checks both identities, including when reading older logs.
+
 Append `--gather-orders` to a sample command to log AI gather events. Each line gives the 30 Hz frame, worker and target object IDs, target unit type, and task reference count observed at that point. A queued command can be accepted or rejected on a later frame. Acceptance alone does not establish that the worker reached the target or delivered resources. To check for observer effects, compare the ordinary sample against the same run with lines beginning with `gather ` removed.
 
 Append `--object-samples` to capture active objects with nonzero spawn IDs sorted by spawn ID at each minute and at the final sample. Combine it with `--gather-orders` in either order. The extra rows contain owner, unit type, physical coordinates, health, shields, cargo, remaining supply, targets and task references. Floating-point values use hexadecimal notation to preserve precision.
 
-Compare two logs for the same seed and duration with `python3 script/compare_object_samples.py left.log right.log.gz`. Plain text and gzip are supported. Exit 0 means the sampled object rows match, 1 reports the earliest observed difference and 2 indicates invalid input. The comparison ignores gather events and economy totals. It can miss changes between samples and does not compare the entire simulation state.
+Compare two logs for the same seeds and duration with `python3 script/compare_object_samples.py left.log right.log.gz`. Plain text and gzip are supported. Exit 0 means the sampled object rows match, 1 reports the earliest observed difference and 2 indicates invalid input. The comparison ignores gather events and economy totals. It can miss changes between samples and does not compare the entire simulation state.
 
 This experiment measures sensitivity to scheduler cost. Equal poll rates can still produce different virtual times if two implementations perform different numbers of reads.
 

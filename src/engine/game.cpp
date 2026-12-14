@@ -895,7 +895,7 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
 }
 
 bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplored,int populationLimit,bool conquest,
-                          int humanCiv,int aiCiv) {
+                          int humanCiv,int aiCiv,std::optional<uint32_t> sessionSeed) {
     if(humanCiv<1 || humanCiv>8 || aiCiv<1 || aiCiv>8) {
         if(err)*err="Clone Campaigns civilizations must be between 1 and 8";
         return false;
@@ -912,9 +912,8 @@ bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplore
     const std::unordered_set<std::string> defines{
         "TINY_MAP","FIXED_POSITIONS","DEFAULT_RESOURCES","RANDOM_MAP","2_PLAYERS"};
     RmsSessionOptions options;
-    // Native new matches explicitly choose equal values for two independent
-    // original overrides. A Windows session seed cannot be inferred from its map seed.
-    options.sessionSeed=seed;
+    // Preserve the single-seed default for callers without a recorded session seed.
+    options.sessionSeed=sessionSeed.value_or(seed);
     options.mapId=9; // Original5c9f25 maps desert9 to packaged resource54201.
     options.mapSizeIndex=0;options.populationLimit=uint32_t(populationLimit);
     if(conquest) {options.victory=1;options.aiScripts={"","RandomGame.per"};}

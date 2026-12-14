@@ -21,7 +21,11 @@ def snapshots(path):
         header = stream.readline()
         if not header.startswith('sample '):
             raise ValueError(f'{path}: expected a sample header')
-        meta = fields(header[7:], 'seed reads_per_ms seconds')
+        keys = 'seed reads_per_ms seconds'
+        if ' session_seed=' in header:
+            keys += ' session_seed'
+        meta = fields(header[7:], keys)
+        meta.setdefault('session_seed', meta['seed'])
         end = 30 * int(meta['seconds'])
         previous = 0
         objects = {}
@@ -66,8 +70,8 @@ def compare(left, right):
         if a is None or b is None:
             first = first or 'Different sample counts'
             continue
-        if any(a[0][key] != b[0][key] for key in ('seed', 'seconds')):
-            raise ValueError('Compare the same seed and duration')
+        if any(a[0][key] != b[0][key] for key in ('seed', 'session_seed', 'seconds')):
+            raise ValueError('Compare the same map seed, session seed and duration')
         count += 1
         total += len(a[3])
         if first:

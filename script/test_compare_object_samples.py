@@ -28,6 +28,15 @@ class ComparisonTest(unittest.TestCase):
         text = HEADER.replace('=32', '=64') + 'gather frame=1 event=queued\n' + ACTOR + END.replace('=100', '=150')
         self.assertEqual(self.check_right(text), (None, 1, 1))
 
+    def test_explicit_session_seed_and_legacy_default(self):
+        def sample(seed):
+            return HEADER.rstrip() + f' session_seed={seed}\n' + ACTOR + END
+        self.assertEqual(self.check_right(sample(3)), (None, 1, 1))
+        with self.assertRaisesRegex(ValueError, 'session seed'):
+            self.check_right(sample(0))
+        self.left.write_text(sample(0))
+        self.assertEqual(self.check_right(sample(0)), (None, 1, 1))
+
     def test_changed_target_and_missing_actor(self):
         changed = ACTOR.replace('gather=0', 'gather=8')
         self.assertEqual(self.check_right(HEADER+changed+END)[0], 'Frame 30, object 2, gather=0 vs 8')
