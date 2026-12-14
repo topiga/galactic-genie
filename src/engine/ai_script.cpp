@@ -876,6 +876,7 @@ int AiProgram::strategicNumberId(const std::string &name) const {
         {"sn-gather-defense-units",232},
         {"sn-maximum-carbon-drop-distance",233},
         {"sn-maximum-food-drop-distance",234},
+        {"sn-maximum-hunt-drop-distance",235},
         {"sn-maximum-fish-boat-drop-distance",236},
         {"sn-maximum-nova-drop-distance",237},
         {"sn-maximum-metal-drop-distance",238},

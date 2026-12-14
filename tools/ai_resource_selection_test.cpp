@@ -98,6 +98,26 @@ int main() {
             bucket.records[i].invalid==g.postInvalid[i] && bucket.records[i].selections==g.postSelections[i],
             "Original cooldown, invalidation and selection-count lifecycle mismatch");
     }
+    const auto foodAtDistance=[](int cls,int distance) {
+        AiResourceBucket bucket;
+        bucket.records.push_back(makeAiResourceRecord(1,10,10,0,{109,double(distance)}));
+        return selectAiLandResource(bucket,0,1,10,10,0,{},
+            [cls](int32_t)->std::optional<AiResourceTarget> {return AiResourceTarget{999,cls,0,10,10,100,2,0,15,false,false,20};},
+            [](int id)->std::optional<int> {
+                if(id==234)return 20;
+                if(id==235)return 30;
+                if(id==204)return 5;
+                return std::nullopt;
+            },[](int,int)->std::optional<bool>{return true;}).status;
+    };
+    for(int cls:{4,5,60}) {
+        check(foodAtDistance(cls,30)==AiResourceSelectionStatus::Selected &&
+              foodAtDistance(cls,31)==AiResourceSelectionStatus::None,
+              "Hunting uses its own inclusive depot distance limit");
+    }
+    check(foodAtDistance(27,20)==AiResourceSelectionStatus::Selected &&
+          foodAtDistance(27,21)==AiResourceSelectionStatus::None,
+          "The longer hunting range does not extend forage range");
     std::cout << "Resource selection passed " << std::size(depots) << " depot and "
               << std::size(rows) << " selector cases\n";
 }

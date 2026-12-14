@@ -151,5 +151,12 @@ static void aiControllerChecks(swgb::Assets &assets) {
     run(1,fullPass);
     check(game.aiGoalForTesting(1,930)==199 && game.aiGoalForTesting(1,931)==1,
           "Original PER evaluation scans every rule in order without a 96-rule slice");
+    run(1,"(defrule (true) => (set-strategic-number sn-maximum-food-drop-distance 20)"
+          " (set-strategic-number sn-maximum-hunt-drop-distance 30)"
+          " (set-strategic-number sn-maximum-fish-boat-drop-distance 40))");
+    check(game.aiStrategicNumberForTesting(1,"234")==20 &&
+          game.aiStrategicNumberForTesting(1,"235")==30 &&
+          game.aiStrategicNumberForTesting(1,"236")==40,
+          "Food, hunting and fishing limits reach separate resource selection slots");
     std::puts("PASS: original AI population classes, civilian garrison/queues, civilization and strategic-number queries");
 }
