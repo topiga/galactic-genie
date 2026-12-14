@@ -110,6 +110,27 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
     game.update(.1f,{});
     check(game.objectFelled(tree) && game.objectActive(tree),
           "Target owner admits felling on its next update without deleting the resource");
+    {
+        swgb::Game shared(assets);
+        check(shared.initScenario(scene,&error),error.c_str());
+        const auto cutter=shared.spawnObjectForTesting(1,83,1,27.f,40.5f);
+        const auto trunk=shared.spawnObjectForTesting(0,349,0,27.5f,40.5f);
+        const auto incoming=shared.spawnObjectForTesting(1,83,1,33.5f,38.5f);
+        check(shared.issueGatherForTesting(cutter,trunk) && shared.issueGatherForTesting(incoming,trunk),
+              "Two workers approach the same standing tree");
+        for (int tick=0;tick<25;++tick) shared.update(.1f,{});
+        const auto before=shared.physicalPositionForTesting(incoming);
+        check(!shared.objectFelled(trunk),"The approaching worker still has a live felling target");
+        shared.update(.1f,{});
+        check(shared.objectFelled(trunk) && shared.physicalPositionForTesting(incoming)==before,
+              "Replacing the felling approach consumes the update without taking a stale step");
+        shared.update(.1f,{});
+        check(shared.physicalPositionForTesting(incoming)!=before,
+              "The gather approach starts on the following update");
+        for (int tick=0;tick<100 && !shared.objectCarriedAmount(incoming);++tick) shared.update(.1f,{});
+        check(shared.objectCarriedAmount(incoming)>0.f && shared.aiGatherTargetForTesting(incoming)==trunk,
+              "The second worker gathers from the same felled tree");
+    }
     const auto releaseAnimation=game.objectAnimationForTesting(worker);
     check(std::abs(releaseAnimation[0]-1.4f)<.0001f &&
           std::abs(releaseAnimation[1]-.931602f)<.0001f,

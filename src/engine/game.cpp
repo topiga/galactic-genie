@@ -11041,6 +11041,10 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourcePreparationState == kFellingCornerApproach ||
         worker.resourcePreparationState == kFellingLocalApproach;
     if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId) {
+        // Another worker can fell the tree while the attack child is still approaching.
+        // Replan from here as a gatherer and leave the first step to the next update.
+        if (resource->felled &&
+            beginGatherContactApproach(worker,*resource,kGatherReturnApproach,0.f,false)) return;
         if (worker.resourcePreparationState != kFellingDirectApproach || !worker.fellingMotion) return;
         // The melee child enters its attack animation on a sole predicted hit,
         // before integrating the step that would enter the tree's footprint.
