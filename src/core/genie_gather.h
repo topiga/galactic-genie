@@ -8,7 +8,7 @@
 
 namespace swgb {
 
-enum class GenieGatherAction { Regular, Hunt };
+enum class GenieGatherAction { Regular, Hunt, LandFarm };
 
 struct GenieFieldWork {
     std::array<uint8_t,2> previous{};
@@ -86,10 +86,11 @@ inline GenieGatherResult genieGather(float dt, float workRate, float taskFactor,
     }
     // The original does not clamp again after flushing the tiny remainder.
     carried = float(double(carried) + double(credited));
-    // Action 110 makes a second, unscaled transfer when less than 0.1 remains
-    // to fill the carrier (56b803..56b86b). Each object stores both writes.
+    // Hunt (56b803..56b86b) and land farms fill small shortfalls from
+    // available stock. Each object stores the two transfers separately.
     const float shortage = capacity - carried;
-    if (hunting && shortage > 0.f && shortage < 0.1f && remaining >= shortage) {
+    if ((hunting || action==GenieGatherAction::LandFarm) &&
+        shortage > 0.f && shortage < 0.1f && remaining >= shortage) {
         remaining -= shortage;
         carried += shortage;
         credited += shortage;

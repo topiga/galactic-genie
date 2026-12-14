@@ -10953,9 +10953,9 @@ void Game::updateGathering(Object &worker, float dt) {
             if (!orientToward(worker,resource->x,resource->y)) return;
             worker.resourcePreparationState=7;
             work.started=true;
-            // Transfer on entry to the work phase. The position timer starts
-            // on the next visit, so changing positions does not lose a tick.
             work.elapsed=0.f;
+            // A land farmer starts transferring on the next work visit.
+            if (resource->unit->id==50) return;
         } else if (worker.resourcePreparationState!=7 || work.timeToMove(dt)) {
             const auto tile=work.choosePosition(legacyRandomState_,originalObjectPosition(*resource),resource->unit->collisionSize);
             // A corner beside a building can be blocked. Use the local
@@ -11412,10 +11412,11 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourcePreparationState = 0;
         return;
     }
+    const auto action = field && resource->unit->id==50 ? GenieGatherAction::LandFarm :
+        task && task->actionType==110 ? GenieGatherAction::Hunt : GenieGatherAction::Regular;
     const GenieGatherResult transfer = genieGather(
         dt, workRate, task ? task->workValue1 : 1.f,
-        multiplier, resource->resourceAmount, worker.carriedAmount, capacity,
-        task && task->actionType == 110 ? GenieGatherAction::Hunt : GenieGatherAction::Regular);
+        multiplier, resource->resourceAmount, worker.carriedAmount, capacity, action);
     if (transfer.remaining == resource->resourceAmount &&
         transfer.carried == worker.carriedAmount) return;
     worker.carriedResourceType = resource->resourceType;

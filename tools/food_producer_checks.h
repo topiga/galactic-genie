@@ -207,8 +207,11 @@ static void fieldWorkChecks(swgb::Assets &assets) {
                     if (approach>=0 && tick==approach+1)
                         check(game.objectPosition(actor)!=before,"A new farmer walks on the next owner visit");
                     if (previousPhase==6 && phase==7)
-                        check(game.objectCarriedAmount(actor)>carried,
-                              "A stocked field transfers food on the first working update");
+                        check(game.objectCarriedAmount(actor)==carried,
+                              "Entering the work phase does not transfer food");
+                    if (previousPhase==7 && phase==7 && carried==0)
+                        check(game.objectCarriedAmount(actor)>0,
+                              "The next work visit transfers food from a stocked field");
                     if (previousPhase==7 && phase==4 && !depot) {
                         origin=before;
                         departure=tick;

@@ -128,6 +128,21 @@ static void gatherArithmeticChecks() {
     const auto depleted = swgb::genieGather(.125f,1,1,1,.0625f,0,10,hunt);
     check(bits(depleted.carried)==0x3d947ae1 && depleted.remaining==0,
           "Hunter credits the original small depletion adjustment on an exact last bite");
+    const auto farm=swgb::GenieGatherAction::LandFarm;
+    const auto nearFull=swgb::genieGather(.076f,.53f,1,1,5,9.8625555f,10,farm);
+    check(nearFull.carried==10 && std::abs(nearFull.remaining-4.8625555f)<.000002f &&
+          std::abs(nearFull.credited-.1374445f)<.000002f,
+          "A stocked farm supplies the final shortfall and charges it to the field");
+    const auto stillWorking=swgb::genieGather(.076f,.53f,1,1,5,9.858538f,10,farm);
+    check(std::abs(stillWorking.carried-9.898818f)<.000002f &&
+          std::abs(stillWorking.credited-.04028f)<.000002f,
+          "A farmer keeps working when the remaining capacity exceeds one tenth");
+    const auto emptyField=swgb::genieGather(.125f,1,1,1,.0625f,9.875f,10,farm);
+    check(emptyField.remaining==0 && emptyField.carried==9.9375f && emptyField.credited==.0625f,
+          "An exhausted farm cannot supply the shortfall or a hunting bonus");
+    const auto ordinary=swgb::genieGather(.076f,.53f,1,1,5,9.8625555f,10);
+    check(ordinary.carried<10 && std::abs(ordinary.credited-.04028f)<.000002f,
+          "Ordinary gathering does not inherit the farm transfer");
     const auto invalid=swgb::genieGather(std::numeric_limits<float>::infinity(),1,1,1,20,3,10);
     check(invalid.remaining==20 && invalid.carried==3 && invalid.credited==0,
           "Invalid gather input preserves resources");
