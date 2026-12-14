@@ -10790,6 +10790,13 @@ void Game::updateGathering(Object &worker, float dt) {
                 worker.resourcePreparationState=7;
             }
         }
+        // A farm keeps its regular gather action while the delivery child
+        // walks to the depot. Use its work range before the generic fallback.
+        if (!gatherDelivery && resource && resource->unit->id==50 && task && task->actionType==5 &&
+            objectEdgeDistance(worker,*dropSite)>task->workRange) {
+            setGatherChildTarget(worker,dropSite->spawnId);
+            if (beginGatherContactApproach(worker,*dropSite,kGatherDeliveryApproach,task->workRange)) return;
+        }
         if (!withinInteractionRange(
                 worker, *dropSite, 0.35f)) {
             setGatherChildTarget(worker,dropSite->spawnId);
