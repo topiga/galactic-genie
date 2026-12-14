@@ -362,6 +362,23 @@ static void militaryGameplayChecks(swgb::Assets &assets) {
             check(!game.attackTargetForTesting(one) && !game.attackTargetForTesting(two),"Deferred group Stop clears both attacks");
         }
     }
+    for (bool pending:{false,true}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        check(game.placementValidForTesting(1,82,22,22),"Empty fortress site is buildable");
+        const auto farm=pending ? game.spawnFoundationForTesting(1,50,1,22.5f,22.5f,{})
+                                : game.spawnObjectForTesting(1,50,1,22.5f,22.5f);
+        check(farm && !game.placementValidForTesting(1,82,22,22) &&
+              !game.placementValidForTesting(1,50,22.5f,22.5f),
+              "A farm reserves its footprint throughout construction and use");
+        check(!game.placementValidForTesting(1,82,25,22) &&
+              game.placementValidForTesting(1,82,26,22),
+              "A fortress can touch a field edge without overlapping it");
+        if (!pending) {
+            check(game.damageObjectForTesting(farm,100000),"Destroy the field");
+            game.update(0,{});
+            check(game.placementValidForTesting(1,82,22,22),"Farm remains release the building footprint");
+        }
+    }
     for (float troopX:{19.0753937f,20.24f,20.251f}) {
         check(game.initScenario(scenario,&error),error.c_str());
         // A paid, unworked foundation has a private zero-height master. Task

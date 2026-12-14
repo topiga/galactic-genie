@@ -17987,8 +17987,11 @@ bool Game::positionPassable(
                       object.unit->collisionSize[1]);
         for (const Object &other : objects_) {
             if (!other.active || other.hidden || &other==&object) continue;
-            if (!other.gate && !(placingBuilding && other.awaitingConstructionWork() &&
-                                 other.unit->obstructionType!=0)) continue;
+            // Walkable fields have no static obstruction, but a builder cannot
+            // clear a live farm from a new foundation's footprint.
+            const bool field=other.unit->id==50 && !other.awaitingResourceRemoval();
+            const bool foundation=other.awaitingConstructionWork() && other.unit->obstructionType!=0;
+            if (!other.gate && !(placingBuilding && (field || foundation))) continue;
             if (placementIgnore_ &&
                 std::find(placementIgnore_->begin(), placementIgnore_->end(), &other) !=
                     placementIgnore_->end())
