@@ -9,7 +9,7 @@ from pathlib import Path
 from compare_object_samples import fields, sample_timing
 
 
-def summarize(lines):
+def summarize(lines, *, checkpoints=None):
     header = next(lines, '')
     if not header.startswith('sample '):
         raise ValueError('Missing sample header')
@@ -18,13 +18,17 @@ def summarize(lines):
     busy = set()
     changed = set()
     frame = previous = claims = periods = overlap = 0
+    worker_frames = field_frames = 0
     finished = False
 
     def advance(stop):
-        nonlocal periods, overlap, busy
+        nonlocal periods, overlap, busy, worker_frames, field_frames
         # Apply every change on a frame before testing ownership. Handing off a
         # field to another worker in one update never produces a conflict.
-        current = {farm for farm, n in Counter(targets.values()).items() if n > 1}
+        counts = Counter(targets.values())
+        current = {farm for farm, n in counts.items() if n > 1}
+        worker_frames += len(targets) * (stop - frame)
+        field_frames += len(counts) * (stop - frame)
         periods += len(current - busy)
         overlap += len(current) * (stop - frame)
         busy = current
@@ -65,24 +69,36 @@ def summarize(lines):
         finished = t == end or int(row['result']) >= 0
         if not previous < t <= min(previous + interval, end) or frame > t or (not finished and t != previous + interval):
             raise ValueError('Invalid checkpoint')
+        # Credit the observed assignment on each update, including the last
+        # update of a partial minute. Preserve ongoing conflicts across reports.
+        advance(t + 1)
+        if checkpoints is not None:
+            checkpoints.append((t, worker_frames * 60 / interval, field_frames * 60 / interval))
+        worker_frames = field_frames = 0
+        frame = t + 1
         previous = t
     if not finished:
         raise ValueError('Incomplete sample')
-    advance(previous + 1)
     return claims, periods, overlap
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('paths', type=Path, nargs='+')
+    parser.add_argument('--coverage', action='store_true',
+                        help='report assigned worker-seconds and distinct targeted field-seconds per checkpoint')
     args = parser.parse_args()
     for path in args.paths:
         opener = gzip.open if path.suffix == '.gz' else open
+        checkpoints = [] if args.coverage else None
         try:
             with opener(path, 'rt') as stream:
-                claims, periods, overlap = summarize(stream)
+                claims, periods, overlap = summarize(stream, checkpoints=checkpoints)
         except (OSError, EOFError, ValueError) as exc:
             parser.error(f'{path}: {exc}')
+        if claims and checkpoints:
+            for frame, workers, fields_used in checkpoints:
+                print(f'{path}: frame={frame} worker_seconds={workers:.3f} field_seconds={fields_used:.3f}')
         if claims:
             print(f'{path}: assignments={claims} conflicts={periods} farm_frames_in_conflict={overlap}')
         else:

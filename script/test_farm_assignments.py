@@ -20,6 +20,22 @@ class FarmTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid checkpoint'):
             summarize(iter(rows))
 
+    def test_coverage_counts_unique_fields_and_partial_minutes(self):
+        rows = list(trace((799, 1, 7), (800, 2, 7), (802, 1, 0), end=804, result=0))
+        rows[0] = 'sample seed=1 reads_per_ms=32 seconds=61 step_ms=75\n'
+        rows.insert(3, rows[-1].replace('frame=804', 'frame=800').replace('result=0', 'result=-1'))
+        coverage = []
+        self.assertEqual(summarize(iter(rows), checkpoints=coverage), (2, 1, 2))
+        self.assertEqual(coverage, [(800, .225, .15), (804, .375, .3)])
+
+    def test_coverage_handoff_at_start_of_minute(self):
+        rows = list(trace((1800, 1, 7), (1801, 1, 0), (1801, 2, 7), end=1830))
+        rows[0] = 'sample seed=1 reads_per_ms=32 seconds=61\n'
+        rows.insert(2, rows[-1].replace('frame=1830', 'frame=1800'))
+        coverage = []
+        self.assertEqual(summarize(iter(rows), checkpoints=coverage), (2, 0, 0))
+        self.assertEqual(coverage, [(1800, 1 / 30, 1 / 30), (1830, 1, 1)])
+
     def test_handoff_does_not_count_as_overlap(self):
         self.assertEqual(summarize(trace((1, 1, 7), (2, 2, 7), (2, 1, 0))), (2, 0, 0))
 
