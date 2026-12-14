@@ -10951,14 +10951,20 @@ void Game::updateGathering(Object &worker, float dt) {
             work.elapsed=0.f;
         } else if (worker.resourcePreparationState!=7 || work.timeToMove(dt)) {
             const auto tile=work.choosePosition(legacyRandomState_,originalObjectPosition(*resource),resource->unit->collisionSize);
-            // The chosen tile's corner can overlap a neighboring building.
-            // Route to the center of that same tile before the pathfinder can
-            // substitute a point outside the field. Native Y runs in reverse.
+            // A corner beside a building can be blocked. Use the local
+            // solver's reachable endpoint within one worker diameter of it.
             float x=float(tile[1]), y=float(mapSize_-tile[0]);
-            if (resource->unit->id==50 && !staticPassableAt(worker,x,y) &&
-                staticPassableAt(worker,x+.5f,y-.5f)) {
-                x+=.5f;
-                y-=.5f;
+            if (resource->unit->id==50 && !staticPassableAt(worker,x,y)) {
+                const auto route=localContactPath(worker,{worker.x,worker.y},{x,y},nullptr,0.f,{},nullptr).path;
+                if (!route.empty() && staticPassableAt(worker,route.back()[0],route.back()[1]) &&
+                    std::hypot(route.back()[0]-x,route.back()[1]-y)<=worker.unit->collisionSize[0]*2.f+.001f) {
+                    x=route.back()[0];
+                    y=route.back()[1];
+                } else if (staticPassableAt(worker,x+.5f,y-.5f)) {
+                    // Fall back to the same tile's center. Native Y runs in reverse.
+                    x+=.5f;
+                    y-=.5f;
+                }
             }
             if (!issueMove(worker,x,y)) {
                 setGatherTarget(worker,0);

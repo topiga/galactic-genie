@@ -86,10 +86,17 @@ static void fieldWorkChecks(swgb::Assets &assets) {
         game.setAmbientRandomForTesting(1);
         check(center && game.issueGatherForTesting(worker,farm),"Order work beside the Command Center");
         const float initialFood=game.resource(1,0);
-        bool delivered=false, resumed=false;
+        bool firstLoad=true, delivered=false, resumed=false;
         for (int i=0;i<1500 && (i<1200 || !resumed);++i) {
             game.update(1.f/30,{});
             check(game.aiGatherTargetForTesting(worker)==farm,"A blocked corner must not cancel the farm order");
+            if (firstLoad && game.objectCarriedAmount(worker)>0) {
+                // The selected corner (15,17) lies on the Command Center wall.
+                const auto p=game.objectPosition(worker);
+                check(std::hypot(p[0]-15.282843f,p[1]-17.282843f)<.001f,
+                      "The farmer works at the reachable offset from the blocked corner");
+                firstLoad=false;
+            }
             if (!delivered && game.resource(1,0)>initialFood) {
                 const auto p=game.objectPosition(worker);
                 const auto c=game.objectPosition(center);
@@ -100,7 +107,7 @@ static void fieldWorkChecks(swgb::Assets &assets) {
             }
             if (delivered && game.objectCarriedAmount(worker)>0) resumed=true;
         }
-        check(delivered && resumed,
+        check(!firstLoad && delivered && resumed,
               "The farmer delivers a load and returns to a reachable position on the field");
 
         const auto replacement=game.spawnObjectForTesting(civ,50,1,19.5f,16.5f);
