@@ -234,6 +234,14 @@ static void fieldWorkChecks(swgb::Assets &assets) {
             }
             harvesting=transfer;
         }
+        if (!boat) {
+            check(previousPhase==4,"A farmer chooses the next work position when depositing food");
+            const auto depotPosition=game.objectPosition(actor);
+            game.update(.075f,{});
+            check(game.objectPosition(actor)==depotPosition,"The return route takes one planning update");
+            game.update(.075f,{});
+            check(game.objectPosition(actor)!=depotPosition,"A clear return starts two updates after the deposit");
+        }
         if (!boat) check(approach>=0 && departures==3 && departure<0,"Each field change starts a movement child");
         check(starts==4 && game.resource(1,0)>initial,"Work pauses at three position changes before delivering a full load");
     }

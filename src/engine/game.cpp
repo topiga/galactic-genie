@@ -10834,7 +10834,8 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         const int deliveryGraphic=objectGraphic(worker,*worker.unit);
         setGatherChildTarget(worker,0);
-        depositAt(worker, *dropSite);
+        const bool automaticDelivery=!worker.manualDropOff;
+        const bool deposited=depositAt(worker, *dropSite);
         if (worker.fieldWork.interval>=0.f) {
             worker.fieldWork.changes=0;
             worker.resourcePreparationState=0;
@@ -10889,7 +10890,12 @@ void Game::updateGathering(Object &worker, float dt) {
             Object *next = nextResourceLike(worker, *gatherer);
             setGatherTarget(worker, next ? next->spawnId : 0);
         }
-        return;
+        // A farmer selects the next position on the deposit update. Manual
+        // orders and replacement fields keep their own dispatch timing.
+        if (!automaticDelivery || !deposited || worker.carriedAmount>.001f ||
+            !canWork || !resource || resource->unit->id!=50 ||
+            worker.gatherTargetId!=resource->spawnId || !worker.fieldWork.started ||
+            !task || task->actionType!=5) return;
     }
     if (!canWork) {
         Object *next = nextResourceLike(worker, *gatherer);
