@@ -40,7 +40,7 @@ class ComparisonTest(unittest.TestCase):
     def test_farm_transitions_are_optional(self):
         transitions = ('farm frame=1 worker=2 target=9 phase=4\n'
                        'farm frame=2 worker=2 target=0 phase=-1\n')
-        self.assertEqual(self.check_right(HEADER+transitions+ACTOR+END), (None, 1, 1))
+        self.assertEqual(self.check_right(HEADER.rstrip()+' farm_trace=1\n'+transitions+ACTOR+END), (None, 1, 1))
 
     def test_explicit_session_seed_and_legacy_default(self):
         def sample(seed):

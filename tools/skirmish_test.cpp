@@ -797,6 +797,7 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
     check(game.aiRuleCountForTesting(2)>0,"Expected an active AI");
     std::printf("sample seed=%u reads_per_ms=%u seconds=%u",seed,rate,seconds);
     if(sessionSeed) std::printf(" session_seed=%u",*sessionSeed);
+    if(farms) std::printf(" farm_trace=1");
     if(localClock) std::printf(" step_ms=75");
     std::putchar('\n');
     // Match the desktop clock's first admitted zero step, then advance

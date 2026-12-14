@@ -10,10 +10,15 @@ from compare_object_samples import fields, sample_timing
 
 
 def summarize(lines, *, checkpoints=None):
+    return analyze_trace(lines, checkpoints=checkpoints)[0]
+
+
+def analyze_trace(lines, *, checkpoints=None):
+    """Return counts and whether the input confirms farm tracing was enabled."""
     header = next(lines, '')
     if not header.startswith('sample '):
         raise ValueError('Missing sample header')
-    _, end, interval = sample_timing(header)
+    meta, end, interval = sample_timing(header)
     targets = {}
     busy = set()
     changed = set()
@@ -79,7 +84,7 @@ def summarize(lines, *, checkpoints=None):
         previous = t
     if not finished:
         raise ValueError('Incomplete sample')
-    return claims, periods, overlap
+    return (claims, periods, overlap), bool(claims) or 'farm_trace' in meta
 
 
 if __name__ == '__main__':
@@ -93,13 +98,13 @@ if __name__ == '__main__':
         checkpoints = [] if args.coverage else None
         try:
             with opener(path, 'rt') as stream:
-                claims, periods, overlap = summarize(stream, checkpoints=checkpoints)
+                (claims, periods, overlap), traced = analyze_trace(stream, checkpoints=checkpoints)
         except (OSError, EOFError, ValueError) as exc:
             parser.error(f'{path}: {exc}')
-        if claims and checkpoints:
+        if traced and checkpoints:
             for frame, workers, fields_used in checkpoints:
                 print(f'{path}: frame={frame} worker_seconds={workers:.3f} field_seconds={fields_used:.3f}')
-        if claims:
+        if traced:
             print(f'{path}: assignments={claims} conflicts={periods} farm_frames_in_conflict={overlap}')
         else:
             print(f'{path}: no farm transitions recorded, verify --farm-trace was enabled')

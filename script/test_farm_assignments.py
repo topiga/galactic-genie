@@ -1,6 +1,6 @@
 import unittest
 
-from farm_assignments import summarize
+from farm_assignments import analyze_trace, summarize
 
 
 def trace(*changes, end=30, result=-1):
@@ -61,6 +61,18 @@ class FarmTests(unittest.TestCase):
         rows[4] = rows[4].replace('depot=0', 'depot=9')
         with self.assertRaisesRegex(ValueError, 'Invalid farm depot'):
             summarize(iter(rows))
+
+    def test_traced_zero_and_legacy_samples(self):
+        rows = list(trace())
+        self.assertEqual(analyze_trace(iter(rows)), ((0, 0, 0), False))
+        self.assertEqual(analyze_trace(trace((10, 1, 7))), ((1, 0, 0), True))
+        rows[0] = rows[0].rstrip() + ' farm_trace=1\n'
+        coverage = []
+        self.assertEqual(analyze_trace(iter(rows), checkpoints=coverage), ((0, 0, 0), True))
+        self.assertEqual(coverage, [(30, 0, 0)])
+        rows[0] = rows[0].replace('farm_trace=1', 'farm_trace=0')
+        with self.assertRaisesRegex(ValueError, 'Invalid farm trace marker'):
+            analyze_trace(iter(rows))
 
     def test_no_observed_claims(self):
         self.assertEqual(summarize(trace()), (0, 0, 0))

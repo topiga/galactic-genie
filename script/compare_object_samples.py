@@ -17,10 +17,12 @@ def fields(line, expected):
 
 def sample_timing(header):
     keys = 'seed reads_per_ms seconds'
-    for key in ('session_seed', 'step_ms'):
+    for key in ('session_seed', 'farm_trace', 'step_ms'):
         if f' {key}=' in header:
             keys += ' ' + key
     meta = fields(header[7:], keys)
+    if 'farm_trace' in meta and meta['farm_trace'] != '1':
+        raise ValueError('Invalid farm trace marker')
     meta.setdefault('session_seed', meta['seed'])
     seconds = int(meta['seconds'])
     if 'step_ms' not in meta:
