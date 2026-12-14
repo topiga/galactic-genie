@@ -11,6 +11,24 @@ static void wildlifePursuitChecks(swgb::Assets &assets) {
     scene.players[0].civilization=scene.civilizations[0]=1;
     scene.nextUnitId=100;
 
+    for (int master : {1459,126}) {
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto source=game.spawnObjectForTesting(0,master,0,25.5f,20);
+        const auto target=game.spawnObjectForTesting(1,109,1,20,20);
+        game.setAttackModeForTesting(target,3);
+        const auto hp=game.objectHitPoints(target);
+        check(game.issueAttackForTesting(source,target,true),"Start automatic pursuit outside melee reach");
+        bool approached=false;
+        for(int tick=0;tick<200 && game.objectHitPoints(target)==hp;++tick) {
+            game.update(.075f,{});
+            approached|=game.objectTaskReferencesForTesting(target)==2;
+        }
+        check(approached && game.objectHitPoints(target)<hp && game.objectTaskReferencesForTesting(target)==1,
+              "A stopped automatic pursuit returns to melee reach and releases the movement reference");
+    }
+
     struct Predator { int master, attack, walk, damage; };
     for (const auto animal : {Predator{1459,71,74,1}, Predator{126,71,74,1}, Predator{1129,52,55,1}}) {
         Game game(assets);

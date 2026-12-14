@@ -17251,7 +17251,11 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     }
     // Action 9 admits a half-tile melee reach. Its separate target-movement
     // child (40174e, 4083d0) receives the unmodified range until it arrives.
-    const float reach = source.attackChildReference ? std::max(maximumRange,.01f) :
+    // Automatic wildlife can stop just outside exact footprint contact.
+    // Once idle, let the parent test melee reach and consume the child below.
+    const bool stoppedPursuit = !source.player && source.unit->cls==5 &&
+                                source.attackAutomatic && source.state==State::Idle;
+    const float reach = source.attackChildReference && !stoppedPursuit ? std::max(maximumRange,.01f) :
                         maximumRange<=.1f ? maximumRange+.5f : maximumRange;
     float firingGap=edgeGap;
     // 402811 checks only the first two registered gate parts for maximum range.
