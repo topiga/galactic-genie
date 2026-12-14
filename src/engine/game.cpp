@@ -10950,6 +10950,7 @@ void Game::updateGathering(Object &worker, float dt) {
                 worker.manualDropOff=hasCarry(worker);
                 return;
             }
+            work.pathPending=worker.state==State::Walk;
             worker.resourcePreparationState=4;
             return;
         }
@@ -24953,6 +24954,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.navalPickupApproach=Object::NavalPickupApproach::Moving;
             o.navalPickupMove.begin(o.targetX,o.targetY);
             o.navalPickupMove.phase=GenieMovementAction::Phase::Plan;
+        }
+        // A field move selects its destination on one owner visit, installs
+        // the route on the next, then starts walking on the following visit.
+        if (o.fieldWork.pathPending && o.resourcePreparationState==4 && o.state==State::Walk &&
+            o.gatherTargetId && o.gatherTargetId==o.resourceWorkTargetId && !o.pathGoalId) {
+            if (o.pathCreatedAt!=gameTime_) o.fieldWork.pathPending=false;
+            return false;
         }
         // The tree work action installs its movement child after this tick's displacement.
         if (o.state == State::Walk && o.pathCreatedAt == gameTime_ &&

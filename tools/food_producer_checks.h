@@ -146,9 +146,28 @@ static void fieldWorkChecks(swgb::Assets &assets) {
         const float initial=game.resource(1,0);
         std::array<int,2> previous{};
         int starts=0;bool harvesting=false;
+        int previousPhase=-1,departure=-1,departures=0;
+        std::array<float,2> origin{};
         for (int tick=0;tick<1500 && game.resource(1,0)==initial;++tick) {
             const float carried=game.objectCarriedAmount(actor);
+            const auto before=game.objectPosition(actor);
             game.update(.075f,{});
+            if (!boat) {
+                game.visitFarmTargetsForTesting([&](uint32_t id,uint32_t target,int phase,uint32_t depot) {
+                    if (id!=actor || target!=field) return;
+                    if (previousPhase==7 && phase==4 && !depot) {
+                        origin=before;
+                        departure=tick;
+                        ++departures;
+                    }
+                    previousPhase=phase;
+                });
+                if (departure>=0) {
+                    const bool stationary=game.objectPosition(actor)==origin;
+                    check(stationary==(tick-departure<2),"Field movement starts after choosing and installing the route");
+                    if (!stationary) departure=-1;
+                }
+            }
             const bool transfer=game.objectCarriedAmount(actor)>carried;
             if (transfer && !harvesting) {
                 const auto p=game.objectPosition(actor);
@@ -161,6 +180,7 @@ static void fieldWorkChecks(swgb::Assets &assets) {
             }
             harvesting=transfer;
         }
+        if (!boat) check(departures==3 && departure<0,"Each field change starts a movement child");
         check(starts==4 && game.resource(1,0)>initial,"Work pauses at three position changes before delivering a full load");
     }
     std::puts("PASS: farm and seafood gatherers visit four original work positions per load across eight civilizations");

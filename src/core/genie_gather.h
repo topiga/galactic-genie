@@ -14,6 +14,7 @@ struct GenieFieldWork {
     std::array<uint8_t,2> previous{};
     int changes = 0;
     bool started = false;
+    bool pathPending = false;
     float elapsed = 0.f, interval = -1.f;
 
     // 404490 stores the previous tile as bytes even on maps larger than 256.
