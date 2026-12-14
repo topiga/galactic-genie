@@ -10916,24 +10916,19 @@ void Game::updateGathering(Object &worker, float dt) {
         }
         if (worker.resourcePreparationState!=7 || work.timeToMove(dt)) {
             const auto tile=work.choosePosition(legacyRandomState_,originalObjectPosition(*resource),resource->unit->collisionSize);
-            if (!issueMove(worker,float(tile[1]),float(mapSize_-tile[0]))) {
+            // The chosen tile's corner can overlap a neighboring building.
+            // Route to the center of that same tile before the pathfinder can
+            // substitute a point outside the field. Native Y runs in reverse.
+            float x=float(tile[1]), y=float(mapSize_-tile[0]);
+            if (resource->unit->id==50 && !staticPassableAt(worker,x,y) &&
+                staticPassableAt(worker,x+.5f,y-.5f)) {
+                x+=.5f;
+                y-=.5f;
+            }
+            if (!issueMove(worker,x,y)) {
                 setGatherTarget(worker,0);
                 worker.manualDropOff=hasCarry(worker);
                 return;
-            }
-            // A neighboring building can block a corner of the chosen work tile.
-            // Keep the reachable tile center selected by the pathfinder, but never
-            // accept a fallback beyond the field or across a distant obstruction.
-            if (resource->unit->id==50 && !worker.path.empty()) {
-                const auto &end=worker.path.back();
-                const auto &half=resource->unit->collisionSize;
-                if (std::abs(end[0]-worker.targetX)<=.5f && std::abs(end[1]-worker.targetY)<=.5f &&
-                    std::abs(end[0]-resource->x)<half[0] && std::abs(end[1]-resource->y)<half[1] &&
-                    (end[0]!=worker.targetX || end[1]!=worker.targetY) &&
-                    !staticPassableAt(worker,worker.targetX,worker.targetY)) {
-                    worker.targetX=end[0];
-                    worker.targetY=end[1];
-                }
             }
             worker.resourcePreparationState=4;
             return;

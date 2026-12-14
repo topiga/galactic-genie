@@ -85,11 +85,13 @@ static void fieldWorkChecks(swgb::Assets &assets) {
         game.setObjectResourceForTesting(farm,10);
         game.setAmbientRandomForTesting(1);
         check(center && game.issueGatherForTesting(worker,farm),"Order work beside the Command Center");
-        for (int i=0;i<240 && !game.objectCarriedAmount(worker);++i) {
+        const float initialFood=game.resource(1,0);
+        for (int i=0;i<1200;++i) {
             game.update(1.f/30,{});
             check(game.aiGatherTargetForTesting(worker)==farm,"A blocked corner must not cancel the farm order");
         }
-        check(game.objectCarriedAmount(worker)>0,"The farmer gathers from the reachable part of the field");
+        check(game.resource(1,0)>initialFood && game.objectCarriedAmount(worker)>0,
+              "The farmer delivers a load and returns to a reachable position on the field");
     }
 
     for (int civ=1;civ<=8;++civ) for (bool boat:{false,true}) {
