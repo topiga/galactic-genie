@@ -10790,6 +10790,10 @@ void Game::updateGathering(Object &worker, float dt) {
             setDropOffTarget(worker, dropSite ? dropSite->spawnId : 0);
         }
         if (!dropSite) return;
+        // The delivery retains the gather order for the replacement search,
+        // but the dead field no longer owns a live task reference.
+        if (finishingFarm && (!resource || !resource->active))
+            setTaskReference(worker.gatherPrimaryReference,0);
         const bool gatherDelivery=worker.resourcePreparationState==kGatherDeliveryApproach;
         if (gatherDelivery) {
             if (worker.state==State::Walk && worker.pathGoalId==dropSite->spawnId) return;

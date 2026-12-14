@@ -113,7 +113,11 @@ static void fieldWorkChecks(swgb::Assets &assets) {
         game.setObjectResourceForTesting(farm,0);
         const float before=game.resource(1,0);
         for (int i=0;i<900 && game.resource(1,0)<=before;++i) {
+            const bool fieldGone=!game.objectActive(farm);
             game.update(1.f/30,{});
+            if (fieldGone && game.resource(1,0)<=before)
+                check(game.objectTaskReferencesForTesting(farm)<=0,
+                      "The farmer releases the exhausted field during delivery");
             check(game.resource(1,0)>before || game.aiGatherTargetForTesting(worker)!=replacement,
                   "A farmer must deliver the last partial load before switching fields");
         }

@@ -583,8 +583,9 @@ public:
     template<class Visitor>
     void visitFarmTargetsForTesting(Visitor visit) const {
         for(const auto &worker:objects_) {
-            if(!worker.active || !worker.gatherTargetId) continue;
-            const auto *target=findObject(worker.gatherTargetId);
+            // Sample live claims, including the trip to a depot for a productive field.
+            if(!worker.active || !worker.gatherPrimaryReference) continue;
+            const auto *target=findObject(worker.gatherPrimaryReference);
             if(target && target->unit->id==50)
                 visit(worker.spawnId,target->spawnId,worker.resourcePreparationState,worker.dropOffTargetId);
         }
