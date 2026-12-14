@@ -95,6 +95,30 @@ int main(int argc,char **argv) {
                     key(SDLK_ESCAPE);
                     menu.showMissionObjectives({{"Live trigger objective",true}});
                     require(objectiveBody()!=active,"Mark completed tasks in the live objectives");
+                    if(!roundTrips) {
+                        key(SDLK_ESCAPE);
+                        std::vector<std::pair<std::string,bool>> tasks;
+                        for(int i=1;i<=60;++i) tasks.emplace_back("Task "+std::to_string(i),false);
+                        menu.showMissionObjectives(std::move(tasks));
+                        const auto top=objectiveBody();
+                        key(SDLK_PAGEDOWN);
+                        const auto middle=objectiveBody();
+                        require(top!=middle,"Page down moves through objectives");
+                        key(SDLK_END);
+                        const auto bottom=objectiveBody();
+                        require(bottom!=middle,"End reaches the last tasks");
+                        key(SDLK_PAGEDOWN);key(SDLK_PAGEUP);key(SDLK_PAGEDOWN);
+                        require(objectiveBody()==bottom,"Clamp each scroll event at the last page");
+                        key(SDLK_HOME);
+                        require(objectiveBody()==top,"Home restores the first tasks");
+                        SDL_Event wheel{};wheel.type=SDL_MOUSEWHEEL;wheel.wheel.y=1;
+                        wheel.wheel.direction=SDL_MOUSEWHEEL_FLIPPED;
+                        menu.event(wheel,false);
+                        require(objectiveBody()!=top,"Respect inverted scrolling");
+                        wheel.wheel.direction=SDL_MOUSEWHEEL_NORMAL;
+                        menu.event(wheel,false);
+                        require(objectiveBody()==top,"Opposite wheel inputs cancel");
+                    }
                     ++roundTrips;
                 }
                 key(SDLK_ESCAPE);

@@ -33,7 +33,7 @@ class Menu {
     Screen errorReturn_=Screen::Setup;
 
     std::array<std::string,3> missionText_;
-    std::vector<std::pair<std::string,bool>> activeObjectives_;
+    std::vector<std::pair<std::string,bool>> activeObjectives_, objectiveLines_;
     int objectiveTab_=0, objectiveScroll_=0;
     bool initialObjectives_=true, objectiveBold_=true;
     int objectivePixels_=13, pausePixels_=28;
@@ -178,13 +178,14 @@ class Menu {
         }
         return controls;
     }
-    void renderObjectives() {
-        const int x=(width()-607)/2,y=(height()-523)/2;
-        image(campaignArt_.objectiveFrame(),x+4,y+5);
-        constexpr int labels[]={10910,10912,10913};
-        campaignText(original(labels[objectiveTab_]),{x+40,y+21,516,37},27,true,true);
-        std::vector<std::pair<std::string,bool>> lines;
-        const int font=objectivePixels_,step=font+6,visible=359/step;
+    int objectivePageSize() const { return 359/(objectivePixels_+6); }
+    int lastObjectivePage() const { return std::max(0,int(objectiveLines_.size())-objectivePageSize()); }
+    void selectObjectiveTab(int tab) {
+        objectiveTab_=tab;
+        objectiveScroll_=0;
+        auto &lines=objectiveLines_;
+        lines.clear();
+        const int font=objectivePixels_;
         lines.emplace_back("",false);
         if(objectiveTab_==0 && !initialObjectives_ && !activeObjectives_.empty()) {
             for(const auto &row:activeObjectives_) {
@@ -194,7 +195,14 @@ class Menu {
         } else {
             wrapText(missionText_[objectiveTab_],495,font,objectiveBold_,[&](const auto &line){lines.emplace_back(line,false);});
         }
-        objectiveScroll_=std::clamp(objectiveScroll_,0,std::max(0,int(lines.size())-visible));
+    }
+    void renderObjectives() {
+        const int x=(width()-607)/2,y=(height()-523)/2;
+        image(campaignArt_.objectiveFrame(),x+4,y+5);
+        constexpr int labels[]={10910,10912,10913};
+        campaignText(original(labels[objectiveTab_]),{x+40,y+21,516,37},27,true,true);
+        const auto &lines=objectiveLines_;
+        const int font=objectivePixels_,step=font+6,visible=objectivePageSize();
         for(int i=0;i<visible && i+objectiveScroll_<int(lines.size());++i) {
             const auto &[line,done]=lines[i+objectiveScroll_];
             if(line.empty()) continue;
@@ -474,7 +482,7 @@ public:
         campaignArt_.loadObjectives();
         if(!campaignSelected()) missionText_={original(conquest_?9823:13016),"",""};
         activeObjectives_=std::move(rows);initialObjectives_=initial;
-        objectiveTab_=objectiveScroll_=0;set(Screen::Objectives);
+        set(Screen::Objectives);selectObjectiveTab(0);
     }
     void prepareMissionObjectives(const swgb::Scenario &scene,std::vector<std::pair<std::string,bool>> rows) {
         missionText_={scene.instructions,scene.hints,scene.scouts};
@@ -626,7 +634,7 @@ public:
         }
         if(command>=ObjectiveTab && command<ObjectiveTab+3) {
             // Only reopening from the HUD changes the briefing into live objectives.
-            objectiveTab_=command-ObjectiveTab;objectiveScroll_=0;
+            selectObjectiveTab(command-ObjectiveTab);
             return objectiveTab_==0 ? Action::ReadObjectives : Action::None;
         }
         const bool cancelOptions=screen_==Screen::Options &&
@@ -693,11 +701,19 @@ public:
             return Action::None;
         }
         if(screen_==Screen::Objectives) {
+            const int last=lastObjectivePage();
             if(event.type==SDL_MOUSEWHEEL) {
-                objectiveScroll_-=3*std::clamp(event.wheel.y,-1,1);return Action::None;
+                const int direction=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?1:-1;
+                objectiveScroll_=std::clamp(objectiveScroll_+direction*3*std::clamp(event.wheel.y,-1,1),0,last);
+                return Action::None;
             }
-            if(event.type==SDL_KEYDOWN && (event.key.keysym.sym==SDLK_PAGEUP || event.key.keysym.sym==SDLK_PAGEDOWN)) {
-                objectiveScroll_+=event.key.keysym.sym==SDLK_PAGEUP?-17:17;return Action::None;
+            if(event.type==SDL_KEYDOWN) {
+                switch(event.key.keysym.sym) {
+                case SDLK_HOME: objectiveScroll_=0;return Action::None;
+                case SDLK_END: objectiveScroll_=last;return Action::None;
+                case SDLK_PAGEUP: objectiveScroll_=std::max(0,objectiveScroll_-objectivePageSize());return Action::None;
+                case SDLK_PAGEDOWN: objectiveScroll_=std::min(last,objectiveScroll_+objectivePageSize());return Action::None;
+                }
             }
         }
         const auto controls = buttons(muted);
