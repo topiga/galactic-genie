@@ -178,6 +178,22 @@ int main(int argc,char **argv) {
                 require(menu.screen()==Screen::Story,"Mission ending");
                 key(SDLK_ESCAPE);
                 require(menu.screen()==Screen::Missions,"Return to mission selector");
+                // Compare immediate progression with reopening via the campaign list.
+                key(SDLK_RETURN);
+                swgb::Scenario automatic;
+                require(menu.screen()==Screen::Difficulty && menu.loadMission(automatic,error),
+                        "Victory focuses an unlocked card");
+                key(SDLK_ESCAPE);
+                key(SDLK_ESCAPE);
+                require(menu.screen()==Screen::Campaigns,"Back returns to campaigns");
+                key(SDLK_RETURN);
+                require(menu.screen()==Screen::Missions,"Enter reopens the same campaign");
+                key(SDLK_RETURN);
+                swgb::Scenario resumed;
+                require(menu.screen()==Screen::Difficulty && menu.loadMission(resumed,error) &&
+                        resumed.originalFilename==automatic.originalFilename,
+                        "Reopening a campaign retains the newly unlocked mission");
+                key(SDLK_ESCAPE);
                 ++completed;++total;
             }
             std::cout<<campaign.label<<" "<<completed<<" unlocks"<<std::endl;

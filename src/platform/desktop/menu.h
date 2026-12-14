@@ -53,19 +53,23 @@ class Menu {
             campaignArt_.closeBriefing();return false;
         }
     }
+    void focusCampaignCard(int requested) {
+        // Use the available card IDs. The last mission has no successor.
+        int best=0;
+        const auto cards=campaignButtons();
+        for(size_t i=0;i<cards.size();++i) {
+            const int slot=cards[i].command-CampaignChoice;
+            if(cards[i].enabled && slot>best && slot<=requested && slot<=12) {
+                focus_=int(i);
+                best=slot;
+            }
+        }
+    }
     void returnToMissions(bool won) {
         const int previous=mission_;
         mission_=0;
         set(Screen::Missions);
-        // Look up actual cards so the final mission and locked slots stay safe.
-        const auto cards=campaignButtons();
-        for(size_t i=0;i<cards.size();++i) {
-            if(cards[i].command==CampaignChoice+previous) focus_=int(i);
-            if(won && cards[i].command==CampaignChoice+previous+1) {
-                focus_=int(i);
-                break;
-            }
-        }
+        focusCampaignCard(previous+(won?1:0));
     }
     Action finishStory() {
         campaignArt_.closeBriefing();
@@ -98,8 +102,11 @@ class Menu {
                     }
                 }
             }
+            const int previous=screen_==Screen::Missions?campaign_:0;
             campaign_=slot;mission_=0;difficultyList_=false;
             set(slot?Screen::Missions:Screen::Campaigns);
+            if(slot) focusCampaignCard(completed_[campaignIndex()]+1);
+            else if(previous) focusCampaignCard(previous);
         } catch(const std::runtime_error &error) {
             archive_.reset();campaign_=mission_=0;
             startError_=error.what();errorReturn_=Screen::SinglePlayer;set(Screen::SetupError);
