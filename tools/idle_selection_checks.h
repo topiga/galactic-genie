@@ -72,4 +72,27 @@ static void idleSelectionChecks(swgb::Assets &assets) {
     game.setInterfaceSoundPlayer([&](int id){sounds.push_back(id);});
     expect(keys,6);
     check(sounds==std::vector<int>{50303},"No idle military plays the original refusal and keeps selection");
+
+    // A context command between clicks must interrupt a worker double-click.
+    for(bool paused:{false,true}) {
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setInterfaceSoundPlayer({});
+        game.lookAtObject(2);
+        swgb::InputState click;
+        click.screenW=800;click.screenH=600;
+        check(game.objectScreenPosition(2,800,600,click.pointerX,click.pointerY),"Locate worker");
+        click.pointerY-=6;
+        auto send=[&](bool command) {
+            click.selectPressed=!command;click.commandPressed=command;
+            if(paused)game.updatePaused(.05f,click);
+            else game.update(.05f,click);
+        };
+        send(false);
+        check(game.objectSelected(2) && game.selectedObjectCount()==1,"Single click selects one worker");
+        send(true);send(false);
+        check(game.objectSelected(2) && game.selectedObjectCount()==1,
+              "Right click separates selection clicks even inside the double-click interval");
+        send(false);
+        check(game.objectSelected(2) && game.objectSelected(5),"Consecutive clicks still select matching workers");
+    }
 }

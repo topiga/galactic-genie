@@ -22416,6 +22416,8 @@ void Game::updatePaused(float uiDt,const InputState &incoming) {
 }
 
 void Game::handleSelectionShortcuts(const InputState &in) {
+    // A context click separates two selections, including while orders are paused.
+    if (in.commandPressed) lastSelectionUnitId_=-1;
     if (!cheatMenuOpen_ && !actionMenuOpen_) {
         if (in.nextIdleWorker) selectNextIdle(false);
         if (in.nextIdleMilitary) selectNextIdle(true);
