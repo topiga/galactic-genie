@@ -312,6 +312,28 @@
         auto commands=scenario;commands.units.clear();
         commands.players[0].human=commands.players[1].human=true;
         check(game.initScenario(commands,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,83,1,16,16);
+        const auto second=game.spawnObjectForTesting(1,83,1,13,16);
+        const auto depleted=game.spawnObjectForTesting(1,50,1,16,16);
+        const auto occupied=game.spawnObjectForTesting(1,50,1,13,16);
+        const auto spare=game.spawnObjectForTesting(1,50,1,21,16);
+        for(auto farm:{depleted,occupied,spare}) game.setObjectResourceForTesting(farm,50);
+        check(game.issueGatherForTesting(first,depleted) && game.issueGatherForTesting(second,occupied),
+              "Assign two neighboring fields");
+        for(int i=0;i<120;++i) game.update(1.f/30,{});
+        game.setFoodReserveForTesting(depleted,0);
+        game.setObjectResourceForTesting(depleted,0);
+        for(int i=0;i<120;++i) {
+            game.update(1.f/30,{});
+            check(game.aiGatherTargetForTesting(first)!=occupied,"Farm exhaustion must not displace another farmer");
+        }
+        check(game.aiGatherTargetForTesting(first)==spare && game.aiGatherTargetForTesting(second)==occupied,
+              "An exhausted farm redirects its worker to a nearby free field");
+    }
+    {
+        auto commands=scenario;commands.units.clear();
+        commands.players[0].human=commands.players[1].human=true;
+        check(game.initScenario(commands,&error),error.c_str());
         const auto first=game.spawnObjectForTesting(1,83,1,12,12);
         const auto second=game.spawnObjectForTesting(1,83,1,9,12);
         const auto tree=game.spawnObjectForTesting(0,349,0,15,12);

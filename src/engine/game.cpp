@@ -10279,6 +10279,14 @@ void Game::updateRepairing(float dt,int player) {
     }
 }
 
+// Automatic replacements bypass the AI order queue. Respect pending and live
+// farm assignments here while keeping explicit player orders independent.
+bool Game::availableGatherReplacement(const Object &worker,const Object &candidate) const {
+    if (!canGatherFrom(worker,candidate)) return false;
+    return candidate.unit->id!=50 ||
+           (!candidate.taskReferences && !localCommands_.reserved(candidate.spawnId));
+}
+
 // 56bb0b asks the player's auto-gather list about the depot first, then the worker.
 Game::Object *Game::replacementGatherTarget(const Object &worker,const Object &depot) {
     const int group=GenieAutoGather::groupForClass(worker.lastGatherClass);
@@ -10309,7 +10317,7 @@ Game::Object *Game::replacementGatherTarget(const Object &worker,const Object &d
             if (tried.size()>=100 || attempts>=30) return nullptr;
             tried.push_back(id);
             auto *candidate=findObject(id);
-            if (!candidate || !canGatherFrom(worker,*candidate) || candidate->garrisonedInId>=0) continue;
+            if (!candidate || !availableGatherReplacement(worker,*candidate) || candidate->garrisonedInId>=0) continue;
             ++attempts;
             if (group==0 && candidate->taskReferences>=2) continue;
             std::vector<std::array<float,2>> path;
@@ -10332,7 +10340,7 @@ Game::Object *Game::nextResourceLike(const Object &worker, const dat::Unit &curr
     float bestDistance =
         std::numeric_limits<float>::max();
     for (Object &candidate : objects_) {
-        if (!canGatherFrom(worker,candidate) || candidate.resourceAmount <= 0.001f)
+        if (!availableGatherReplacement(worker,candidate) || candidate.resourceAmount <= 0.001f)
             continue;
         if (failedApproach && candidate.spawnId == worker.gatherTargetId) continue;
         Object probe = worker;

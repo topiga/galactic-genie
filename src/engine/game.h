@@ -1914,6 +1914,7 @@ private:
     int graphicSound(int graphicId) const;
     float collisionRadius(const Object &object) const;
     bool workingOn(const Object &unit, uint32_t targetId) const;
+    bool availableGatherReplacement(const Object &worker,const Object &candidate) const;
     Object *nextResourceLike(const Object &worker, const dat::Unit &currentGatherer, bool failedApproach = false);
     // Job acknowledgement: the original plays the attack sound (master
     // +0x120) of the worker's task variant (forager, lumberjack, miner...).
