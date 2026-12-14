@@ -1874,6 +1874,7 @@ bool generateRmsMap(const RmsScript &script, const std::unordered_set<std::strin
             const auto owner=uint16_t(target.owner);
             const auto &center=generated.lands[target.landIndex].center;
             // Radius0 has one candidate; original controller forces its final rejected gate too.
+            const auto clockSeed=rng;
             for (int draw=0;draw<4;++draw) genieRandomDraw(rng);
             rng=genieRandomDraw(rng); // Completion reseeds the CRT with its fifth15-bit draw.
             const auto centerTerrain=generated.terrain[size_t(center.y)*width+center.x];
@@ -1883,6 +1884,7 @@ bool generateRmsMap(const RmsScript &script, const std::unordered_set<std::strin
             generated.ownedObjects.push_back({float(center.x),float(center.y),owner,
                                              playerCivilizations[owner-1],109,
                                              uint8_t(owner==1?255:27)});
+            generated.ownedObjects.back().actorClockSeed=clockSeed;
             // Local completed109 paints its clearance footprint (557c10/557cf0).
             if (owner==1) for (int32_t y=center.y-2;y<center.y+2;++y)
                 for (int32_t x=center.x-2;x<center.x+2;++x)
@@ -1931,7 +1933,7 @@ bool generateRmsMap(const RmsScript &script, const std::unordered_set<std::strin
                 if (!blocked && unitId==83 && genieRandomDraw(rng)>16383) unitId=293;
                 uint8_t facet=0,frame=0;
                 float delay=0;
-                for (int draw=0;draw<7;++draw) {
+                for (int draw=0;draw<4;++draw) {
                     const auto value=genieRandomDraw(rng);
                     if (draw==2) {
                         // Original423c73..423cab keeps elapsed in x87 until
@@ -1942,7 +1944,9 @@ bool generateRmsMap(const RmsScript &script, const std::unordered_set<std::strin
                     }
                     if (draw==3) facet=uint8_t((value*8u/32767u+7)%8);
                 }
-                emit(RmsOwnedPlacement{px,py,owner,playerCivilizations[owner-1],unitId,255,facet,frame,delay});
+                const auto clockSeed=rng;
+                for (int draw=0;draw<3;++draw) genieRandomDraw(rng);
+                emit(RmsOwnedPlacement{px,py,owner,playerCivilizations[owner-1],unitId,255,facet,frame,delay,0.f,clockSeed});
                 if (blocked || !--remaining) break;
             }
             return true;
@@ -2005,8 +2009,9 @@ bool generateRmsMap(const RmsScript &script, const std::unordered_set<std::strin
                     }
                 }
                 const uint8_t facet=uint8_t((genieRandomDraw(rng)*8u/32767u+7)%8);
+                const auto clockSeed=rng;
                 for (int draw=0;draw<(air?3:4);++draw) genieRandomDraw(rng);
-                emit(RmsOwnedPlacement{px,py,owner,civ,int16_t(id),255,facet,frame,delay,air?1.f:0.f});
+                emit(RmsOwnedPlacement{px,py,owner,civ,int16_t(id),255,facet,frame,delay,air?1.f:0.f,clockSeed});
                 if(blocked || !--remaining)break;
             }
             return true;
@@ -2257,6 +2262,7 @@ bool generateRmsMap(const RmsScript &script, const std::unordered_set<std::strin
                         auto emit=[&](const auto &object) {
                             generated.resourcesAfterOwned.push_back({object.x,object.y,object.facet,0,object.unitId,
                                 object.animationFrame,object.initialIdleDelay,object.owner,object.heightAboveGround});
+                            generated.resourcesAfterOwned.back().actorClockSeed=object.actorClockSeed;
                             blockers.push_back(uint32_t(object.y)*width+uint32_t(object.x));
                         };
                         const auto &center=generated.lands[target.landIndex].center;

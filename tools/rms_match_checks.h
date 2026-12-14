@@ -32,6 +32,24 @@ static void rmsMatchChecks(swgb::Assets &assets) {
             check(game.resource(player,type)==normal[type] && game.resource(player,type)==reference.resource(player,type),
                   "Arid uses normal original starting resources, without custom skirmish grants");
     }
+    // Seed 1, in RMS creation order. The scout also gets valid-looking timers
+    // from addObject, so ranges alone cannot detect using the wrong stream.
+    constexpr std::array<uint32_t,3> timers[]={
+        {426,1210,868}, {21,760,966}, // Command Centers
+        {425,994,0}, {299,921,0}, {125,910,0},
+        {354,1170,0}, {125,1041,0}, {340,845,0},
+        {133,907,1149}, {251,928,1355} // Scouts
+    };
+    size_t index=0;
+    for(auto id:game.activeObjectIdsForTesting()) {
+        if(!game.objectPlayer(id)) continue;
+        const auto unit=game.objectUnitId(id);
+        if(unit!=109 && unit!=83 && unit!=293 && unit!=550) continue;
+        check(index<std::size(timers) && game.idleRandomFieldsForTesting(id)==timers[index],
+              "Arid starting actors retain the timer draws from their own RMS constructors");
+        ++index;
+    }
+    check(index==std::size(timers),"Checked timers for all starting workers, scouts and Command Centers");
     const auto checkpoint=game.worldCheckpointForTesting();const auto ambient=game.legacyRandomForTesting();
     const auto center=game.objectPosition(game.commandCenterId(1));
     game.updatePaused(.5f,{});

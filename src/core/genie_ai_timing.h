@@ -26,6 +26,10 @@ struct GenieTroopIdleClock {
         initializeBase(randomState);
         threshold = 1125 + genieRandomDraw(randomState) % 750;
     }
+    void initializeCommandCenter(uint32_t &randomState) {
+        initializeBase(randomState);
+        threshold = 750 + genieRandomDraw(randomState) % 500; // 5b79e0 sets a 1000 ms base.
+    }
     void renewPredatorThreshold(uint32_t &randomState) {
         threshold = 4500 + genieRandomDraw(randomState) % 3000; // 5b2a24 sets base 6000.
     }

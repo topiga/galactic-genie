@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "rms_script.h"
+#include <optional>
 #include "rms_object_rows.h"
 #include "rms_cliffs.h"
 #include "rms_objects.h"
@@ -16,6 +17,7 @@ struct RmsOwnedPlacement {
     uint8_t facet=0, animationFrame=0;
     float initialIdleDelay=0;
     float heightAboveGround=0;
+    std::optional<uint32_t> actorClockSeed{};
 };
 struct RmsMap {
     uint32_t width = 0, height = 0;
