@@ -6817,8 +6817,9 @@ Game::Object *Game::objectAtScreenRaw(float screenX, float screenY,
                                       PickMode mode) {
     Object *best = nullptr;
     float bestScore = std::numeric_limits<float>::max();
+    // Reject misses before the live sight query, which can scan the entire world.
     for (Object &object : objects_) {
-        if(!objectVisible(object)) continue;
+        if(!object.active || object.hidden || !object.draw || !object.unit) continue;
         if (mode!=PickMode::Follow && !isInspectable(object) &&
             !(mode==PickMode::Gather &&
               isGatherable(object)))
@@ -6826,7 +6827,7 @@ Game::Object *Game::objectAtScreenRaw(float screenX, float screenY,
         if (isFlatFootprint(object)) {
             // Farms have no sprite: pick them by the ground they cover.
             if (footprintContainsScreen(object, screenX, screenY, screenW, screenH) &&
-                2500.0f < bestScore) {
+                2500.0f < bestScore && objectVisible(object)) {
                 best = &object;
                 bestScore = 2500.0f;
             }
@@ -6840,7 +6841,7 @@ Game::Object *Game::objectAtScreenRaw(float screenX, float screenY,
         const float dx = screenX - objectX, dy = screenY - objectY;
         if (std::abs(dx) > radiusX || dy < -height || dy > 28.0f) continue;
         const float score = dx * dx + (dy + height * 0.25f) * (dy + height * 0.25f);
-        if (score < bestScore) {
+        if (score < bestScore && objectVisible(object)) {
             best = &object;
             bestScore = score;
         }
@@ -6855,11 +6856,11 @@ Game::Object *Game::gatherableAtScreen(
     float bestScore =
         std::numeric_limits<float>::max();
     for (Object &object : objects_) {
-        if(!objectVisible(object)) continue;
+        if(!object.active || object.hidden || !object.draw || !object.unit) continue;
         if (!isGatherable(object)) continue;
         if (isFlatFootprint(object)) {
             if (footprintContainsScreen(object, screenX, screenY, screenW, screenH) &&
-                2500.0f < bestScore) {
+                2500.0f < bestScore && objectVisible(object)) {
                 best = &object;
                 bestScore = 2500.0f;
             }
@@ -6890,7 +6891,7 @@ Game::Object *Game::gatherableAtScreen(
             dx * dx +
             (dy + height * 0.25f) *
                 (dy + height * 0.25f);
-        if (score < bestScore) {
+        if (score < bestScore && objectVisible(object)) {
             best = &object;
             bestScore = score;
         }
@@ -6906,7 +6907,15 @@ Game::Object *Game::enemyAtScreen(float screenX, float screenY, int screenW, int
     Object *best = nullptr;
     float bestScore = std::numeric_limits<float>::max();
     for (Object &object : objects_) {
-        if(!objectVisible(object)) continue;
+        if(!object.active || object.hidden || !object.draw || !object.unit) continue;
+        float objectX, objectY;
+        objectScreenPosition(object, screenW, screenH, objectX, objectY);
+        const float radiusX =
+            std::max(30.0f, collisionRadius(object) * 48.0f * zoom_ + 12.0f);
+        const float height =
+            std::max(72.0f, object.unit->outlineSize[2] * 24.0f * zoom_);
+        const float dx = screenX - objectX, dy = screenY - objectY;
+        if (std::abs(dx) > radiusX || dy < -height || dy > 28.0f) continue;
         const bool eligible =
             std::any_of(
                 selected.begin(), selected.end(),
@@ -6916,16 +6925,8 @@ Game::Object *Game::enemyAtScreen(float screenX, float screenY, int screenW, int
                             hasFriendlyAttackTask(*source,object));
                 });
         if (!eligible) continue;
-        float objectX, objectY;
-        objectScreenPosition(object, screenW, screenH, objectX, objectY);
-        const float radiusX =
-            std::max(30.0f, collisionRadius(object) * 48.0f * zoom_ + 12.0f);
-        const float height =
-            std::max(72.0f, object.unit->outlineSize[2] * 24.0f * zoom_);
-        const float dx = screenX - objectX, dy = screenY - objectY;
-        if (std::abs(dx) > radiusX || dy < -height || dy > 28.0f) continue;
         const float score = dx * dx + (dy + height * 0.25f) * (dy + height * 0.25f);
-        if (score < bestScore) {
+        if (score < bestScore && objectVisible(object)) {
             best = &object;
             bestScore = score;
         }
