@@ -9887,7 +9887,7 @@ bool Game::assignAutomaticWorkerTask(
         isGatherable(completedBuilding)) {
         // Release callbacks run separately. Only the last builder can take
         // the field, and a pending gather order already reserves it.
-        if (completedBuilding.unit->id==50 && !availableGatherReplacement(worker,completedBuilding))
+        if (completedBuilding.unit->id==50 && !availableAutomaticGatherTarget(worker,completedBuilding))
             return false;
         return issueGatherCommand(worker,const_cast<Object &>(completedBuilding));
     }
@@ -9965,16 +9965,18 @@ bool Game::canGatherFrom(const Object &worker,const Object &resource,bool allowF
 }
 
 bool Game::queueAiGatherCommand(Object &worker,Object &resource) {
-    if (!canGatherFrom(worker,resource)) return false;
+    if (!availableAutomaticGatherTarget(worker,resource)) return false;
     if (worker.privatePrototype && isWorker(worker)) {
         Object probe=worker;
         probe.gatherTargetId=resource.spawnId;
         if (!prepareConvertedWorkerRole(probe,gathererUnit(probe))) return false;
     }
+    // The queue releases this order's reservation before dispatch. Recheck
+    // ownership and live claims in case the field changed while waiting.
     const bool queued=localCommands_.enqueue([this,player=worker.player,id=worker.spawnId,targetId=resource.spawnId] {
         auto *actor=findObject(id),*target=findObject(targetId);
         const bool accepted=actor && target && actor->player==player && actor->active && !actor->hidden && actor->garrisonedInId<0 &&
-                            executeGatherOrder(*actor,*target);
+                            availableAutomaticGatherTarget(*actor,*target) && executeGatherOrder(*actor,*target);
         if(gatherObserver_) gatherObserver_(accepted?"accepted":"rejected",id,targetId);
     },resource.unit->id==50 ? resource.spawnId : 0u);
     if(queued && gatherObserver_) gatherObserver_("queued",worker.spawnId,resource.spawnId);
@@ -10294,7 +10296,7 @@ void Game::updateRepairing(float dt,int player) {
 
 // Automatic replacements bypass the AI order queue. Respect pending and live
 // farm assignments here while keeping explicit player orders independent.
-bool Game::availableGatherReplacement(const Object &worker,const Object &candidate) const {
+bool Game::availableAutomaticGatherTarget(const Object &worker,const Object &candidate) const {
     if (!canGatherFrom(worker,candidate)) return false;
     return candidate.unit->id!=50 ||
            (!candidate.taskReferences && !localCommands_.reserved(candidate.spawnId));
@@ -10330,7 +10332,7 @@ Game::Object *Game::replacementGatherTarget(const Object &worker,const Object &d
             if (tried.size()>=100 || attempts>=30) return nullptr;
             tried.push_back(id);
             auto *candidate=findObject(id);
-            if (!candidate || !availableGatherReplacement(worker,*candidate) || candidate->garrisonedInId>=0) continue;
+            if (!candidate || !availableAutomaticGatherTarget(worker,*candidate) || candidate->garrisonedInId>=0) continue;
             ++attempts;
             if (group==0 && candidate->taskReferences>=2) continue;
             std::vector<std::array<float,2>> path;
@@ -10353,7 +10355,7 @@ Game::Object *Game::nextResourceLike(const Object &worker, const dat::Unit &curr
     float bestDistance =
         std::numeric_limits<float>::max();
     for (Object &candidate : objects_) {
-        if (!availableGatherReplacement(worker,candidate) || candidate.resourceAmount <= 0.001f)
+        if (!availableAutomaticGatherTarget(worker,candidate) || candidate.resourceAmount <= 0.001f)
             continue;
         if (failedApproach && candidate.spawnId == worker.gatherTargetId) continue;
         Object probe = worker;

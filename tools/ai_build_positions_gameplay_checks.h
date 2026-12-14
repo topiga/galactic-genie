@@ -352,6 +352,32 @@
         game.update(.075f,{});
         check(game.aiGatherTargetForTesting(second)==farm,"The replacement worker receives the assignment");
     }
+    for (bool transfer : {false,true}) {
+        auto commands=scenario;
+        commands.units.clear();
+        commands.players[0].human=commands.players[1].human=true;
+        check(game.initScenario(commands,&error),error.c_str());
+        const auto queued=game.spawnObjectForTesting(1,83,1,12,12);
+        const auto manual=game.spawnObjectForTesting(1,83,1,9,12);
+        const auto farm=game.spawnObjectForTesting(1,50,1,16,12);
+        game.setObjectResourceForTesting(farm,300);
+        check(game.queueAiGatherForTesting(queued,farm),"Reserve an unclaimed field");
+        if (transfer)
+            check(game.transferObjectForTesting(farm,2),"Transfer the farm before dispatch");
+        else
+            check(game.issueGatherForTesting(manual,farm),"A direct order can claim a pending field");
+        game.update(.075f,{});
+        check(!game.aiGatherTargetForTesting(queued),"A stale automatic order must not take the field");
+        if (transfer) {
+            check(game.objectPlayer(farm)==2 && game.transferObjectForTesting(farm,1),
+                  "The stale order leaves the new owner in control");
+        } else {
+            check(game.aiGatherTargetForTesting(manual)==farm && !game.queueAiGatherForTesting(queued,farm),
+                  "A live gather order excludes a second automatic assignment");
+            check(game.stopUnitForTesting(manual),"Release the manual field assignment");
+        }
+        check(game.queueAiGatherForTesting(queued,farm),"A rejected order leaves no stale reservation");
+    }
     {
         auto commands=scenario;commands.units.clear();
         commands.players[0].human=commands.players[1].human=true;
