@@ -11,6 +11,41 @@ def trace(*changes, end=30, result=-1):
 
 
 class FarmTests(unittest.TestCase):
+    def test_sites_follow_live_claims_across_checkpoints(self):
+        rows = list(trace((1, 1, 7), (1801, 1, 0), (1801, 2, 8), end=1830))
+        rows[0] = 'sample seed=1 reads_per_ms=32 seconds=61 farm_trace=1\n'
+        obj = ('object frame=1800 id=7 owner=2 unit=50 x=0x1.6p+2 y=0x1.ap+2 '
+               'hp=1 shield=0 cargo=0 supply=1 gather=0 attack=0 refs=1\n')
+        worker = obj.replace('id=7', 'id=1').replace('unit=50', 'unit=83')
+        rows[2:2] = [worker, obj, rows[-1].replace('1830', '1800')]
+        rows.insert(-1, worker.replace('1800', '1830').replace('id=1', 'id=2'))
+        rows.insert(-1, obj.replace('1800', '1830').replace('id=7', 'id=8').replace('0x1.6', '0x1.8'))
+        sites = []
+        self.assertEqual(analyze_trace(iter(rows), sites=sites), ((2, 0, 0), True))
+        self.assertEqual(sites, [(1800, [(2, 5.5, 6.5, 7, 1)]),
+                                 (1830, [(2, 6.0, 6.5, 8, 2)])])
+        with self.assertRaisesRegex(ValueError, 'worker'):
+            analyze_trace(iter(rows[:-3] + rows[-2:]), sites=[])
+        for bad in (obj, '', rows[-2].replace('unit=50', 'unit=70'),
+                    rows[-2].replace('id=8', 'id=7'), rows[-2].replace('0x1.8p+2', 'nan')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                analyze_trace(iter(rows[:-2] + ([bad] if bad else []) + rows[-1:]), sites=[])
+
+    def test_sites_require_objects_and_confirmed_tracing(self):
+        rows = list(trace())
+        with self.assertRaises(ValueError):
+            analyze_trace(iter(rows), sites=[])
+        rows.insert(1, 'object frame=30 id=1 owner=2 unit=109 x=0 y=0 hp=1 shield=0 '
+                       'cargo=0 supply=0 gather=0 attack=0 refs=0\n')
+        with self.assertRaises(ValueError):
+            analyze_trace(iter(rows), sites=[])
+        rows[0] = rows[0].rstrip() + ' farm_trace=1\n'
+        sites = []
+        analyze_trace(iter(rows), sites=sites)
+        self.assertEqual(sites, [(30, [])])
+        with self.assertRaises(ValueError):
+            analyze_trace(iter(rows[:1] + rows[1:2] + rows[1:]), sites=[])
+
     def test_local_clock_reports_every_800_updates(self):
         rows = list(trace((799, 1, 7), (800, 2, 7), end=814))
         rows[0] = 'sample seed=1 reads_per_ms=32 seconds=61 session_seed=0 step_ms=75\n'
