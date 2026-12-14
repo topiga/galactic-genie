@@ -102,7 +102,7 @@ class Menu {
                 !campaignPaths_[size_t(slot.index-1)].empty() :
                 size_t(slot.index)<=archive_->entries().size() && slot.index<=completed_[campaignIndex()]+1;
             if(available) result.push_back({slot.picture,original(screen_==Screen::Campaigns?
-                campaignString(slot.index):campaignString(campaign_)+slot.index),CampaignChoice+slot.index});
+                campaignString(slot.index):campaignString(campaign_)+slot.index),CampaignChoice+slot.index,screen_!=Screen::Campaigns || !campaignLocked(slot.index)});
         }
         result.push_back({{0,6,184,39},original(campaign_?11251:11241),Back});
         result.push_back({{775,1,24,24},"",Back});
