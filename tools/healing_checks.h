@@ -375,6 +375,13 @@ static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     game.update(0,hotkey);
     check(game.healingCursorActive() && game.classicHudIconForTesting(14)==0 &&
           game.classicHudIconForTesting(0)<0,"Heal hotkey opens original cancel-only command grid");
+    check(!assets.localizedString(3043).empty() &&
+          game.statusMessageForTesting()==assets.localizedString(3043),"Local target prompt");
+    swgb::InputState miss;
+    miss.selectPressed=true; miss.pointerX=320; miss.pointerY=90;
+    game.update(0,miss);
+    check(game.healingCursorActive() && game.statusMessageForTesting()==assets.localizedString(3043),
+          "An invalid target keeps the localized prompt and targeting cursor");
     swgb::InputState cancel; cancel.menuBack=true; game.update(0,cancel);
     check(!game.healingCursorActive(),"Escape cancels healing target selection");
     game.update(0,hotkey); game.updatePaused(0,cancel);

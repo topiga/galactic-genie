@@ -8452,24 +8452,26 @@ void Game::executeUnitCommand(
         attackGroundCursorActive_ = true;
         attackGroundJustBegun_ = true;
         unitCommandCursorActive_ = false;
-        statusMessage_ =
-            "SELECT A GROUND LOCATION TO ATTACK";
+        statusMessage_ = keyboardMouseControls_
+            ? commandText(assets_,3045,"SELECT A GROUND LOCATION TO ATTACK")
+            : "SELECT A GROUND LOCATION TO ATTACK";
     } else {
         pendingUnitCommand_ = command;
         unitCommandCursorActive_ = true;
         unitCommandJustBegun_ = true;
         attackGroundCursorActive_ = false;
-        statusMessage_ =
-            command == UnitCommand::Heal ? "SELECT A WOUNDED FRIENDLY UNIT TO HEAL" :
-            command == UnitCommand::Convert ? "SELECT AN ENEMY TARGET TO CONVERT" :
-            command == UnitCommand::Unload
-                ? "SELECT AN UNLOADING LOCATION"
-                : command == UnitCommand::Patrol
-                ? "SELECT A PATROL LOCATION"
-                : command ==
-                          UnitCommand::Guard
-                      ? "SELECT A UNIT OR BUILDING TO GUARD"
-                      : "SELECT A UNIT TO FOLLOW";
+        const auto prompt = [&](int id,const char *fallback) {
+            return keyboardMouseControls_ ? commandText(assets_,id,fallback) : std::string(fallback);
+        };
+        switch (command) {
+        case UnitCommand::Heal: statusMessage_ = prompt(3043,"SELECT A WOUNDED FRIENDLY UNIT TO HEAL"); break;
+        case UnitCommand::Convert: statusMessage_ = prompt(3044,"SELECT AN ENEMY TARGET TO CONVERT"); break;
+        case UnitCommand::Unload: statusMessage_ = prompt(3053,"SELECT AN UNLOADING LOCATION"); break;
+        case UnitCommand::Patrol: statusMessage_ = prompt(3073,"SELECT A PATROL LOCATION"); break;
+        case UnitCommand::Guard: statusMessage_ = prompt(3071,"SELECT A UNIT OR BUILDING TO GUARD"); break;
+        case UnitCommand::Follow: statusMessage_ = prompt(3072,"SELECT A UNIT TO FOLLOW"); break;
+        default: break;
+        }
     }
     garrisonCursorActive_ = false;
     repairCursorActive_ = false;
@@ -25791,9 +25793,18 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             if (command==UnitCommand::Heal) return clicked && canHeal(*actor,*clicked);
             return clicked && clicked->active && !clicked->hidden && canIssueEscortOrder(*actor,*clicked,command);
         });
+        const auto rejectTarget = [this,command] {
+            if (command==UnitCommand::Heal)
+                showCannotDo(keyboardMouseControls_ ? 3043 : -1,"SELECT A WOUNDED FRIENDLY UNIT TO HEAL");
+            else if (command==UnitCommand::Convert)
+                showCannotDo(keyboardMouseControls_ ? 3044 : -1,"SELECT AN ENEMY TARGET TO CONVERT");
+            else if (command==UnitCommand::Unload) showCannotDo(-1,"CANNOT UNLOAD THERE");
+            else if (command==UnitCommand::Patrol) showCannotDo(-1,"CANNOT PATROL THERE");
+            else showCannotDo(-1,"SELECT A FRIENDLY TARGET");
+        };
         if (valid) {
         unitCommandCursorActive_=false;
-        enqueueSelectedCommand(true,[this,command,targetId,targetX,targetY](const std::vector<Object *> &selected) {
+        enqueueSelectedCommand(true,[this,command,targetId,targetX,targetY,rejectTarget](const std::vector<Object *> &selected) {
         Object *acknowledgement = nullptr;
         bool issued = false;
         if (command == UnitCommand::Unload) {
@@ -25862,22 +25873,11 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                           : "FOLLOWING";
             statusTime_ = 2.0f;
         } else {
-            showCannotDo(
-                -1,
-                command == UnitCommand::Heal ? "SELECT A WOUNDED FRIENDLY UNIT TO HEAL" :
-                command == UnitCommand::Convert ? "SELECT AN ENEMY TARGET TO CONVERT" :
-                command == UnitCommand::Unload ? "CANNOT UNLOAD THERE" :
-                command ==
-                        UnitCommand::Patrol
-                    ? "CANNOT PATROL THERE"
-                    : "SELECT A FRIENDLY TARGET");
+            rejectTarget();
         }
         });
         } else {
-            showCannotDo(-1,command==UnitCommand::Heal?"SELECT A WOUNDED FRIENDLY UNIT TO HEAL":
-                command==UnitCommand::Convert?"SELECT AN ENEMY TARGET TO CONVERT":
-                command==UnitCommand::Unload?"CANNOT UNLOAD THERE":
-                command==UnitCommand::Patrol?"CANNOT PATROL THERE":"SELECT A FRIENDLY TARGET");
+            rejectTarget();
         }
         unitCommandHandled = true;
     }

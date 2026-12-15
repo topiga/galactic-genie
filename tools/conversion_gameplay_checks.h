@@ -112,6 +112,7 @@
     auto game=std::make_unique<swgb::Game>(assets);auto &g=*game;std::string error;
     check(g.initScenario(scenario,&error),error.c_str());
     g.setClassicHud(true);
+    g.setKeyboardMouseControls(true);
     const auto jedi=g.spawnObjectForTesting(1,115,1,20,20);
     const auto padawan=g.spawnObjectForTesting(1,180,1,22,20);
     const auto troop=g.spawnObjectForTesting(1,329,2,25,20);
@@ -138,6 +139,13 @@
     g.update(0,button);
     check(g.conversionCursorActive() && g.classicHudIconForTesting(14)==0,
           "Original Convert button opens cancel-only target selection");
+    check(!assets.localizedString(3044).empty() &&
+          g.statusMessageForTesting()==assets.localizedString(3044),"Local target prompt");
+    swgb::InputState miss;
+    miss.selectPressed=true; miss.pointerX=320; miss.pointerY=90;
+    g.update(0,miss);
+    check(g.conversionCursorActive() && g.statusMessageForTesting()==assets.localizedString(3044),
+          "An invalid target keeps the localized prompt and targeting cursor");
     swgb::InputState cancel;cancel.menuBack=true;g.updatePaused(0,cancel);
     check(!g.conversionCursorActive(),"Paused Escape cancels conversion targeting");
     g.update(0,button);
