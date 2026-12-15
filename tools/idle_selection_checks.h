@@ -95,4 +95,36 @@ static void idleSelectionChecks(swgb::Assets &assets) {
         send(false);
         check(game.objectSelected(2) && game.objectSelected(5),"Consecutive clicks still select matching workers");
     }
+
+    // Tutorial 7 starts workers directly on their farms. Selection and right-click
+    // targeting must be able to resolve different objects at the same pixel.
+    for(int civ=1;civ<=8;++civ) {
+        swgb::Scenario field;
+        field.map.width=field.map.height=40;
+        field.map.tiles.resize(1600);
+        field.playerSlotCount=1;
+        field.players[0].active=field.players[0].human=true;
+        field.players[0].civilization=field.civilizations[0]=civ;
+        field.nextUnitId=3;
+        for(int id:{1,2}) {
+            swgb::ScenarioUnit object;
+            object.spawnId=id;object.unitId=id==1?50:83;
+            object.player=1;object.state=2;
+            object.x=object.y=16.5f;
+            field.units.push_back(object);
+        }
+        check(game.initScenario(field,&error),error.c_str());
+        game.lookAtObject(2);
+        swgb::InputState click;
+        click.screenW=800;click.screenH=600;
+        check(game.objectScreenPosition(2,800,600,click.pointerX,click.pointerY),"Locate worker over farm");
+        click.pointerY-=6;
+        click.selectPressed=true;
+        game.update(.05f,click);
+        check(game.objectSelected(2),"Left click selects the worker above the farm");
+        click.selectPressed=false;click.commandPressed=true;
+        game.update(.05f,click);
+        game.update(.075f,{});
+        check(game.aiGatherTargetForTesting(2)==1,"Right click works the farm beneath the worker");
+    }
 }
