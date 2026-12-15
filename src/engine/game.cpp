@@ -7688,7 +7688,10 @@ int Game::objectGraphic(const Object &o,const dat::Unit &base) const {
         return base.dyingGraphic;
     if (o.cannonTransformWork>=0 && !o.cannonAwaitingDeployment && base.constructionGraphic>=0)
         return base.constructionGraphic;
-    if (o.state==State::Idle && o.gatherTargetId && o.retainedGatherGraphic>=0) return o.retainedGatherGraphic;
+    if (o.gatherTargetId && o.retainedGatherGraphic>=0 &&
+        (o.state==State::Idle || (o.state==State::Walk &&
+         (o.resourcePreparationState==kFellingLocalApproach || o.resourcePreparationState==kGatherReturnApproach))))
+        return o.retainedGatherGraphic;
     const dat::Unit *visualUnit =
         o.state == State::Build
             ? builderUnit(o)
@@ -10691,6 +10694,11 @@ void Game::updateGathering(Object &worker, float dt) {
     }
     const auto &role = workerRolePrototype(worker, *gatherer);
     const auto &appearance=workerVisualMaster(worker,role.unit);
+    if (incomingGatherGraphic>=0 && worker.state==State::Walk &&
+        (worker.resourcePreparationState==kFellingLocalApproach || worker.resourcePreparationState==kGatherReturnApproach)) {
+        const int walking=objectGraphic(worker,*worker.unit);
+        if (walking!=incomingGatherGraphic) resetObjectGraphicAnimation(worker,walking);
+    }
     const auto finishAttackChild = [&] {
         // The completed attack restores its saved standing sprite (40191c).
         setTaskReference(worker.gatherPursuitReference,0);
@@ -11091,10 +11099,21 @@ void Game::updateGathering(Object &worker, float dt) {
         worker.resourcePreparationState == kFellingCornerApproach ||
         worker.resourcePreparationState == kFellingLocalApproach;
     if (followsFellingRoute && worker.state == State::Walk && worker.pathGoalId == resource->spawnId) {
-        // Another worker can fell the tree while the attack child is still approaching.
-        // Replan from here as a gatherer and leave the first step to the next update.
-        if (resource->felled &&
-            beginGatherContactApproach(worker,*resource,kGatherReturnApproach,0.f,false)) return;
+        if (resource->felled) {
+            // A local path still integrates its admitted step on attack release.
+            // Direct pursuit can immediately replace its route. Both pause on replan.
+            const bool finishStep=worker.resourcePreparationState==kFellingLocalApproach &&
+                worker.gatherPursuitReference;
+            if (finishStep || beginGatherContactApproach(worker,*resource,kGatherReturnApproach,0.f,false)) {
+                if (worker.gatherPursuitReference) {
+                    setTaskReference(worker.gatherPursuitReference,0);
+                    worker.retainedGatherGraphic=appearance.standingGraphic[0];
+                    if (appearance.walkingGraphic!=worker.retainedGatherGraphic)
+                        resetObjectGraphicAnimation(worker,worker.retainedGatherGraphic);
+                }
+                return;
+            }
+        }
         if (worker.resourcePreparationState != kFellingDirectApproach || !worker.fellingMotion) return;
         // The melee child enters its attack animation on a sole predicted hit,
         // before integrating the step that would enter the tree's footprint.

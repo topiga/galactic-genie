@@ -110,23 +110,38 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
     game.update(.1f,{});
     check(game.objectFelled(tree) && game.objectActive(tree),
           "Target owner admits felling on its next update without deleting the resource");
-    {
+    for (bool obstructed : {false,true}) {
         swgb::Game shared(assets);
         check(shared.initScenario(scene,&error),error.c_str());
         const auto cutter=shared.spawnObjectForTesting(1,83,1,27.f,40.5f);
         const auto trunk=shared.spawnObjectForTesting(0,349,0,27.5f,40.5f);
         const auto incoming=shared.spawnObjectForTesting(1,83,1,33.5f,38.5f);
+        if (obstructed) shared.spawnObjectForTesting(0,349,0,30.5f,39.5f);
         check(shared.issueGatherForTesting(cutter,trunk) && shared.issueGatherForTesting(incoming,trunk),
               "Two workers approach the same standing tree");
         for (int tick=0;tick<25;++tick) shared.update(.1f,{});
         const auto before=shared.physicalPositionForTesting(incoming);
+        const int references=shared.objectTaskReferencesForTesting(trunk);
         check(!shared.objectFelled(trunk),"The approaching worker still has a live felling target");
         shared.update(.1f,{});
-        check(shared.objectFelled(trunk) && shared.physicalPositionForTesting(incoming)==before,
-              "Replacing the felling approach consumes the update without taking a stale step");
+        const auto released=shared.physicalPositionForTesting(incoming);
+        check(shared.objectFelled(trunk) && (released!=before)==obstructed,
+              "Only a local path takes its admitted step when the attack releases");
+        check(shared.objectTaskReferencesForTesting(trunk)==references-1,
+              "Replacing the attack releases its pursuit reference to the tree");
+        check(shared.objectGraphicForTesting(incoming)==7258,
+              "The incoming forester restores the standing graphic on attack release");
         shared.update(.1f,{});
-        check(shared.physicalPositionForTesting(incoming)!=before,
-              "The gather approach starts on the following update");
+        check(shared.objectGraphicForTesting(incoming)==7277 &&
+              shared.objectAnimationForTesting(incoming)[0]==0.f,
+              "The incoming forester resumes walking with the gather approach");
+        if (obstructed) {
+            check(shared.physicalPositionForTesting(incoming)==released,
+                  "A local path pauses while the gatherer replans from its last step");
+            shared.update(.1f,{});
+        }
+        check(shared.physicalPositionForTesting(incoming)!=released,
+              "The gather approach advances on the update after replanning");
         for (int tick=0;tick<100 && !shared.objectCarriedAmount(incoming);++tick) shared.update(.1f,{});
         check(shared.objectCarriedAmount(incoming)>0.f && shared.aiGatherTargetForTesting(incoming)==trunk,
               "The second worker gathers from the same felled tree");
