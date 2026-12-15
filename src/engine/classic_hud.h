@@ -245,8 +245,18 @@ void Game::selectNextIdle(bool military) {
 }
 
 void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
-    if(in.menuBack && (healingCursorActive() || conversionCursorActive())) {
-        unitCommandCursorActive_=false; unitCommandJustBegun_=false; in.menuBack=false;
+    const auto cancelTarget = [this] {
+        unitCommandCursorActive_=unitCommandJustBegun_=false;
+        attackGroundCursorActive_=attackGroundJustBegun_=false;
+        garrisonCursorActive_=repairCursorActive_=false;
+        gatherPointBuildingId_=0; gatherPointJustBegun_=false;
+        placementUnit_=nullptr; placementBuilderId_=0;
+        placementJustBegun_=wallDragActive_=false;
+        statusMessage_.clear(); statusTime_=0;
+    };
+    if(in.menuBack && hudTargeting()) {
+        cancelTarget();
+        in.menuBack=false;
     }
     syncClassicHud();
     Object *subject=findObject(classicHudSubject_);
@@ -306,7 +316,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
                 const auto b=classicHudButtons()[size_t(slot)];
                 if(b.kind==HudButton::Tab) {classicHudTab_=b.tab; classicHudRoot_=false;}
                 if(b.kind==HudButton::Root) {classicHudRoot_=true;}
-                if(b.kind==HudButton::CancelTarget) {gatherPointBuildingId_=0; gatherPointJustBegun_=false; unitCommandCursorActive_=false; unitCommandJustBegun_=false;}
+                if(b.kind==HudButton::CancelTarget) cancelTarget();
                 if(allowOrders && b.kind==HudButton::RemoveRally) {
                     executeBuildingCommand(*subject,BuildingCommand::RemoveGatherPoint);
                     gatherPointBuildingId_=0; gatherPointJustBegun_=false;

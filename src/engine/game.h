@@ -170,6 +170,13 @@ public:
     void setKeyboardMouseControls(bool enabled) { keyboardMouseControls_ = enabled; }
     void setClassicHud(bool enabled) { classicHud_=enabled; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
+    bool hudTargeting() const {
+        return unitCommandCursorActive_ || attackGroundCursorActive_ ||
+               garrisonCursorActive_ || repairCursorActive_ || gatherPointBuildingId_ || placementUnit_;
+    }
+    bool handlesEscape() const {
+        return actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
+    }
     bool takeHudObjectivesRequest() { return std::exchange(classicHudObjectivesRequested_,false); }
     bool takeHudMenuRequest() { const bool requested=classicHudMenuRequested_; classicHudMenuRequested_=false; return requested; }
     bool skirmishActive() const { return skirmish_; }

@@ -137,7 +137,7 @@
     g.updatePaused(0,button);
     check(!g.conversionCursorActive(),"Pause blocks new conversion commands");
     g.update(0,button);
-    check(g.conversionCursorActive() && g.classicHudIconForTesting(14)==0,
+    check(g.handlesEscape() && g.conversionCursorActive() && g.classicHudIconForTesting(14)==0,
           "Original Convert button opens cancel-only target selection");
     check(!assets.localizedString(3044).empty() &&
           g.statusMessageForTesting()==assets.localizedString(3044),"Local target prompt");
@@ -147,7 +147,8 @@
     check(g.conversionCursorActive() && g.statusMessageForTesting()==assets.localizedString(3044),
           "An invalid target keeps the localized prompt and targeting cursor");
     swgb::InputState cancel;cancel.menuBack=true;g.updatePaused(0,cancel);
-    check(!g.conversionCursorActive(),"Paused Escape cancels conversion targeting");
+    check(!g.conversionCursorActive() && !g.handlesEscape() && g.statusMessageForTesting().empty(),
+          "Paused Escape clears conversion and returns Escape to the pause menu");
     g.update(0,button);
     float x=0,y=0;check(g.objectScreenPosition(troop,960,544,x,y),"Locate conversion target");
     swgb::InputState click;click.selectPressed=true;click.pointerX=x;click.pointerY=y-12;

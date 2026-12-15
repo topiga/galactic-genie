@@ -840,7 +840,7 @@ int run(const std::string &root, bool smoke) {
                 input.actionTabRight = key == SDLK_e;
                 input.toggleDebug = key == SDLK_m;
                 if (key == SDLK_F8) audio.toggleMute();
-                if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.actionMenuOpenForTesting() && !game.classicHudSubmenuOpen() && !game.healingCursorActive())) {
+                if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
                     menu.pause(); suspend(); held = false; moved = false; input = {}; continue;
                 }
                 if (desktop::isEnterKey(key) && game.matchResult() >= 0) {

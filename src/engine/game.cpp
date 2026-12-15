@@ -25369,7 +25369,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         actionMenuOpen_ = false;
         actionMenuObjectId_ = 0;
     }
-    if (in.menuBack && (healingCursorActive() || conversionCursorActive())) {
+    if (!classicHud_ && in.menuBack && (healingCursorActive() || conversionCursorActive())) {
         unitCommandCursorActive_=false; unitCommandJustBegun_=false; in.menuBack=false;
     }
     if (in.healPressed && !cheatMenuOpen_)
@@ -29818,17 +29818,16 @@ void Game::render(Renderer &r, int screenW, int screenH) {
 
     if (!statusMessage_.empty()) {
         const float invZoom = 1.0f / zoom_;
-        const float width =
-            statusMessage_.size() * 10.0f + 24.0f;
-        const float x =
-            (screenW - width) * 0.5f * invZoom;
+        const float size = 1.05f * invZoom;
+        const float width = textWidth(r, statusMessage_, size) + 24.0f * invZoom;
+        const float x = (screenW * invZoom - width) * 0.5f;
         const float y = 104.0f * invZoom;
-        r.fillRect(x, y, width * invZoom,
+        r.fillRect(x, y, width,
                    28.0f * invZoom, 38, 12, 12, 235);
         drawBitmapText(
             r, {statusMessage_},
             x + 12.0f * invZoom, y + 8.0f * invZoom,
-            1.05f * invZoom, 255, 220, 180);
+            size, 255, 220, 180);
     }
 
     if (cursorVisible_) {
