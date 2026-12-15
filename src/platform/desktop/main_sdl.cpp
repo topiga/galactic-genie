@@ -354,6 +354,45 @@ void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int w
         SDL_BlitScaled(source.get(),nullptr,&surface,nullptr)!=0) throw std::runtime_error(SDL_GetError());
 }
 
+// SDL may deliver several key-downs before the next simulation update.
+void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
+    const auto key=sym.sym;
+    input.centerSelection |= key==SDLK_SPACE;
+    if(key>=SDLK_0 && key<=SDLK_9 && !(sym.mod & (KMOD_GUI|KMOD_ALT|KMOD_SHIFT))) {
+        input.controlGroup=int(key-SDLK_0);
+        input.storeControlGroup=(sym.mod & KMOD_CTRL)!=0;
+    }
+    input.healPressed |= key == SDLK_y;
+    input.nextIdleWorker |= key == SDLK_PERIOD;
+    input.nextIdleMilitary |= key == SDLK_COMMA;
+    input.menuBack |= key == SDLK_ESCAPE;
+    input.cycleAttackMode |= key == SDLK_TAB || key == SDLK_b;
+    input.actionTabLeft |= key == SDLK_q;
+    input.actionTabRight |= key == SDLK_e;
+    input.toggleDebug |= key == SDLK_m;
+    input.menuUp |= key == SDLK_UP; input.menuDown |= key == SDLK_DOWN;
+    input.menuLeft |= key == SDLK_LEFT; input.menuRight |= key == SDLK_RIGHT;
+    input.menuActivate |= desktop::isEnterKey(key);
+}
+
+void checkMatchKeys() {
+    swgb::InputState input;
+    for (auto key : {SDLK_ESCAPE,SDLK_LSHIFT}) {
+        SDL_Keysym sym{};
+        sym.sym=key;
+        collectMatchKey(input,sym);
+    }
+    if (!input.menuBack) throw std::runtime_error("Modifier discarded Escape");
+    input={};
+    for (auto key : {SDLK_DOWN,SDLK_RETURN}) {
+        SDL_Keysym sym{};
+        sym.sym=key;
+        collectMatchKey(input,sym);
+    }
+    if (!input.menuDown || !input.menuActivate)
+        throw std::runtime_error("Same-frame menu navigation lost a key");
+}
+
 void checkPresentation() {
     const std::vector<uint8_t> pixels={255,0,0,0, 0,255,0,255, 0,0,255,255, 255,255,255,255};
     for (int size:{1,2,4}) {
@@ -432,7 +471,7 @@ int run(const std::string &root, bool smoke) {
     };
     Audio audio(smoke);
     audio.setVolumes(settings.music,settings.effects);
-    if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkPresentation(); }
+    if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkMatchKeys(); checkPresentation(); }
     desktop::SkirmishSave journal;
     const auto slot=settingsPath.parent_path()/"skirmish.ggs";
     bool restoring=false;
@@ -829,19 +868,7 @@ int run(const std::string &root, bool smoke) {
                     paused=!paused;
                     if(paused) suspend();
                 }
-                input.centerSelection |= key==SDLK_SPACE;
-                if(key>=SDLK_0 && key<=SDLK_9 && !(event.key.keysym.mod & (KMOD_GUI|KMOD_ALT|KMOD_SHIFT))) {
-                    input.controlGroup=int(key-SDLK_0);
-                    input.storeControlGroup=(event.key.keysym.mod & KMOD_CTRL)!=0;
-                }
-                input.healPressed = key == SDLK_y;
-                input.nextIdleWorker |= key == SDLK_PERIOD;
-                input.nextIdleMilitary |= key == SDLK_COMMA;
-                input.menuBack = key == SDLK_ESCAPE;
-                input.cycleAttackMode = key == SDLK_TAB || key == SDLK_b;
-                input.actionTabLeft = key == SDLK_q;
-                input.actionTabRight = key == SDLK_e;
-                input.toggleDebug = key == SDLK_m;
+                collectMatchKey(input,event.key.keysym);
                 if (key == SDLK_F8) audio.toggleMute();
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
                     menu.pause(); suspend(); held = false; moved = false; input = {}; continue;
@@ -849,9 +876,6 @@ int run(const std::string &root, bool smoke) {
                 if (desktop::isEnterKey(key) && game.matchResult() >= 0) {
                     menu.finishGame(game.matchResult()==1); suspend(); paused = false; input = {}; continue;
                 }
-                input.menuUp = key == SDLK_UP; input.menuDown = key == SDLK_DOWN;
-                input.menuLeft = key == SDLK_LEFT; input.menuRight = key == SDLK_RIGHT;
-                input.menuActivate = desktop::isEnterKey(key);
             }
             if (event.type == SDL_MOUSEWHEEL) input.zoomStep = event.wheel.y > 0 ? 1 : event.wheel.y < 0 ? -1 : 0;
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
