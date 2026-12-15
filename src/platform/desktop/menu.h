@@ -35,7 +35,7 @@ class Menu {
 
     std::array<std::string,3> missionText_;
     std::vector<std::pair<std::string,bool>> activeObjectives_, objectiveLines_;
-    int objectiveTab_=0, objectiveScroll_=0;
+    int objectiveTab_=0, objectiveScroll_=0, objectiveDrag_=-1;
     bool initialObjectives_=true, objectiveBold_=true;
     int objectivePixels_=13, pausePixels_=28;
     bool pauseBold_=true;
@@ -202,7 +202,39 @@ class Menu {
     }
     int objectivePageSize() const { return 359/(objectivePixels_+6); }
     int lastObjectivePage() const { return std::max(0,int(objectiveLines_.size())-objectivePageSize()); }
+    SDL_Rect objectiveTrack() const { return {(width()-607)/2+563,(height()-523)/2+80,15,342}; }
+    SDL_Rect objectiveThumb() const {
+        const auto track=objectiveTrack();
+        const int page=objectivePageSize(),last=lastObjectivePage();
+        const int h=std::max(20,track.h*page/(page+last));
+        return {track.x,track.y+((track.h-h)*objectiveScroll_+last/2)/std::max(1,last),track.w,h};
+    }
+    bool scrollObjectives(const SDL_Event &event) {
+        const int last=lastObjectivePage();
+        if(!last) return false;
+        const auto track=objectiveTrack(),thumb=objectiveThumb();
+        if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+            objectiveDrag_=-1;
+        if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
+            SDL_Point point{event.button.x,event.button.y};
+            if(!SDL_PointInRect(&point,&track)) return false;
+            hovered_=pressed_=-1;
+            if(SDL_PointInRect(&point,&thumb)) objectiveDrag_=point.y-thumb.y;
+            else objectiveScroll_=std::clamp(objectiveScroll_+(point.y<thumb.y?-1:1)*objectivePageSize(),0,last);
+            return true;
+        }
+        if(objectiveDrag_<0) return false;
+        const bool released=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT;
+        if(event.type!=SDL_MOUSEMOTION && !released) return false;
+        const int y=released?event.button.y:event.motion.y;
+        const int travel=track.h-thumb.h;
+        const int offset=std::clamp(y-track.y-objectiveDrag_,0,travel);
+        objectiveScroll_=(offset*last+travel/2)/travel;
+        if(released) objectiveDrag_=-1;
+        return true;
+    }
     void selectObjectiveTab(int tab) {
+        objectiveDrag_=-1;
         objectiveTab_=tab;
         objectiveScroll_=0;
         auto &lines=objectiveLines_;
@@ -231,6 +263,12 @@ class Menu {
             const int top=y+67+step*i;
             campaignText(line,{x+46,top,503,step},font,objectiveBold_);
             if(done) renderer_.fillRect(x+46,top+font/2+1,lineWidth(line,font,objectiveBold_),1,255,255,255,255);
+        }
+        if(lastObjectivePage()>0) {
+            const auto track=objectiveTrack(),thumb=objectiveThumb();
+            renderer_.fillRect(track.x,track.y,track.w,track.h,0,10,19,255);
+            renderer_.fillRect(thumb.x,thumb.y,thumb.w,thumb.h,30,73,112,255);
+            bevel(thumb,campaignArt_.objectiveBevel,objectiveDrag_>=0);
         }
         const auto controls=objectiveButtons();
         for(size_t i=0;i<controls.size();++i) {
@@ -741,6 +779,7 @@ public:
             return Action::None;
         }
         if(screen_==Screen::Objectives) {
+            if(scrollObjectives(event)) return Action::None;
             const int last=lastObjectivePage();
             if(event.type==SDL_MOUSEWHEEL) {
                 const int direction=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?1:-1;

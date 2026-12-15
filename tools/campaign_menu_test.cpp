@@ -182,6 +182,31 @@ int main(int argc,char **argv) {
                         require(objectiveBody()==bottom,"Clamp each scroll event at the last page");
                         key(SDLK_HOME);
                         require(objectiveBody()==top,"Home restores the first tasks");
+                        auto scrollMouse=[&](Uint32 type,int y) {
+                            SDL_Event e{};
+                            e.type=type;
+                            if(type==SDL_MOUSEMOTION) { e.motion.x=746; e.motion.y=y; }
+                            else { e.button.button=SDL_BUTTON_LEFT; e.button.x=746; e.button.y=y; }
+                            menu.event(e,false);
+                        };
+                        scrollMouse(SDL_MOUSEBUTTONDOWN,400);
+                        scrollMouse(SDL_MOUSEBUTTONUP,400);
+                        require(objectiveBody()==middle,"Scroll track advances one page");
+                        key(SDLK_HOME);
+                        scrollMouse(SDL_MOUSEBUTTONDOWN,95);
+                        scrollMouse(SDL_MOUSEMOTION,540);
+                        scrollMouse(SDL_MOUSEBUTTONUP,540);
+                        require(objectiveBody()==bottom,"Drag beyond the track reaches the last task");
+                        scrollMouse(SDL_MOUSEMOTION,90);
+                        require(objectiveBody()==bottom,"Mouse release ends scrolling");
+                        scrollMouse(SDL_MOUSEBUTTONDOWN,425);
+                        SDL_Event lost{};lost.type=SDL_WINDOWEVENT;lost.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
+                        menu.event(lost,false);
+                        scrollMouse(SDL_MOUSEMOTION,90);
+                        require(objectiveBody()==bottom,"Focus loss cancels a drag");
+                        scrollMouse(SDL_MOUSEBUTTONDOWN,425);
+                        scrollMouse(SDL_MOUSEBUTTONUP,0);
+                        require(objectiveBody()==top,"Dragging back restores the first task");
                         SDL_Event wheel{};wheel.type=SDL_MOUSEWHEEL;wheel.wheel.y=1;
                         wheel.wheel.direction=SDL_MOUSEWHEEL_FLIPPED;
                         menu.event(wheel,false);
