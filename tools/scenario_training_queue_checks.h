@@ -104,4 +104,52 @@ static void scenarioTrainingQueueChecks(swgb::Assets &assets) {
     check(game.productionQueueSizeForTesting(12)==0 && game.resource(2,0)==500 &&
           game.resource(2,80)==0 && game.resource(2,81)==0,
           "The blocked computer producer refunds every waiting worker");
+
+    // Tutorial 6 uses a wildcard research restriction for an allied owner.
+    // Creating its Troop Center must respect the restriction. The military
+    // objective still counts matching troops acquired through other means.
+    swgb::Scenario allied;
+    allied.map.width=allied.map.height=40;
+    allied.map.tiles.resize(1600);
+    allied.playerSlotCount=3;
+    allied.civilizations.fill(6);
+    for(int i=0;i<3;++i) {
+        auto &owner=allied.players[i];
+        owner.civilization=6;
+        owner.active=owner.human=true;
+        owner.populationLimit=45;
+    }
+    allied.players[2].startingAge=2;
+    swgb::ScenarioTrigger create;
+    create.enabled=true;
+    swgb::ScenarioEffect center;
+    center.type=11; center.fields.assign(23,-1);
+    center.fields[6]=87; center.fields[7]=3;
+    center.fields[14]=center.fields[15]=12;
+    create.effects={center};
+    swgb::ScenarioCondition troops;
+    troops.type=3; troops.fields.assign(16,-1);
+    troops.fields[0]=4; troops.fields[5]=3; troops.fields[14]=4;
+    swgb::ScenarioTrigger ready;
+    ready.enabled=true; ready.conditions={troops};
+    allied.triggers={create,ready}; allied.triggerOrder={0,1};
+    allied.nextUnitId=1;
+    for(bool restricted:{true,false}) {
+        if(restricted) allied.players[2].disabledTechnologies={-1};
+        else allied.players[2].disabledTechnologies.clear();
+        check(game.initScenario(allied,&error),error.c_str());
+        game.update(1.05f,{});
+        check(game.objectCountForTesting(3,87)==1 &&
+              game.technologyResearched(3,31) == !restricted &&
+              game.unitAvailableForTesting(3,286) == !restricted,
+              "Scripted Troop Center grants training only when its owner can research it");
+        for(int i=0;i<3;++i)game.spawnObjectForTesting(6,462,3,20+i,20);
+        game.spawnObjectForTesting(6,462,1,34,32);
+        game.spawnObjectForTesting(6,83,3,20,22);
+        game.update(1.05f,{});
+        check(!game.triggerFired(1),"Other owners and civilians cannot complete the allied force");
+        game.spawnObjectForTesting(6,424,3,23,20);
+        game.update(1.05f,{});
+        check(game.triggerFired(1),"A fourth allied military unit releases the objective");
+    }
 }
