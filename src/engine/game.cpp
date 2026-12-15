@@ -12801,9 +12801,13 @@ bool Game::beginBuildingPlacement(
     wallDragActive_ = false;
     actionMenuOpen_ = false;
     actionMenuObjectId_ = 0;
-    statusMessage_ =
-        "PLACE " + unitDisplayName(building) +
-        (keyboardMouseControls_ ? " WITH CLICK; RIGHT CLICK CANCELS" : " WITH X; O CANCELS");
+    if (keyboardMouseControls_) {
+        statusMessage_ = isWallPlacement()
+            ? commandText(assets_,3096,"CLICK TO START THE WALL, THEN CLICK TO BUILD")
+            : commandText(assets_,3095,"CLICK WHERE YOU WANT TO BUILD");
+    } else {
+        statusMessage_ = "PLACE " + unitDisplayName(building) + " WITH X; O CANCELS";
+    }
     statusTime_ = 4.0f;
     playInterfaceFeedback(
         kInterfaceButtonSound);
@@ -25566,7 +25570,22 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     boxStartY_ = in.boxStartY;
     boxEndX_ = in.boxEndX;
     boxEndY_ = in.boxEndY;
-    if (!consumeWorldInput && in.boxSelectCommit) {
+    // SDL reports a held mouse drag through the same fields as a selection
+    // rectangle. Keep the first map tile fixed while the camera scrolls.
+    const bool wallGesture = !consumeWorldInput && isWallPlacement() &&
+        (in.boxSelectActive || in.boxSelectCommit);
+    if (wallGesture) {
+        boxSelectActive_ = false;
+        cursorX_ = in.boxEndX;
+        cursorY_ = in.boxEndY;
+        if (!wallDragActive_) {
+            float x, y;
+            screenToWorld(in.boxStartX, in.boxStartY, in.screenW, in.screenH, x, y);
+            wallStartTileX_ = (int)std::floor(x);
+            wallStartTileY_ = (int)std::floor(y);
+            wallDragActive_ = true;
+        }
+    } else if (!consumeWorldInput && in.boxSelectCommit) {
         actionMenuOpen_ = false;
         selectBox(in.boxStartX, in.boxStartY, in.boxEndX, in.boxEndY,
                   in.screenW, in.screenH, in.addToSelection);
@@ -25595,11 +25614,10 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         // place it; the next press does.
         placementHandled = true;
     } else if (!consumeWorldInput && isWallPlacement() &&
-               (in.selectPressed || in.pointerTap)) {
-        // Walls: first press anchors the start tile, the line follows the
-        // cursor, the second press builds it.
+               (in.selectPressed || in.pointerTap || in.boxSelectCommit)) {
+        // A drag already has an anchor. Two separate clicks also work.
         float worldX = 0, worldY = 0;
-        screenToWorld(in.pointerX, in.pointerY, in.screenW, in.screenH, worldX, worldY);
+        screenToWorld(cursorX_, cursorY_, in.screenW, in.screenH, worldX, worldY);
         const int tileX = (int)std::floor(worldX), tileY = (int)std::floor(worldY);
         if (!wallDragActive_) {
             wallDragActive_ = true;

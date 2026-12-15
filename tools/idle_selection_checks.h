@@ -126,5 +126,37 @@ static void idleSelectionChecks(swgb::Assets &assets) {
         game.update(.05f,click);
         game.update(.075f,{});
         check(game.aiGatherTargetForTesting(2)==1,"Right click works the farm beneath the worker");
+        auto slot=[&](int index) {
+            swgb::InputState input;
+            input.screenW=800; input.screenH=600;
+            input.pointerX=26+41*(index%4);
+            input.pointerY=453+41*(index/4);
+            input.selectPressed=true;
+            game.update(.05f,input);
+        };
+        slot(0); // Economy
+        slot(1); // Food Processing Center is available to every civilization
+        check(!assets.localizedString(3095).empty() && game.statusMessageForTesting()==assets.localizedString(3095),
+              "Building placement uses the local mouse prompt");
+        game.update(.05f,click); // Right-click cancels placement
+        slot(14);
+        slot(2);
+        slot(4);
+        check(!assets.localizedString(3096).empty() && game.statusMessageForTesting()==assets.localizedString(3096),
+              "Wall placement uses the local line prompt");
+        game.setResourceForTesting(1,1,100);
+        swgb::InputState drag;
+        drag.screenW=800; drag.screenH=600;
+        drag.boxStartX=400; drag.boxStartY=305;
+        drag.pointerX=drag.boxEndX=555;
+        drag.pointerY=drag.boxEndY=305;
+        drag.boxSelectActive=true;
+        game.update(.05f,drag);
+        check(game.underConstructionObjectCount()==0,"Wall preview leaves the map untouched");
+        drag.boxSelectActive=false;
+        drag.boxSelectCommit=true;
+        game.update(.05f,drag);
+        check(game.underConstructionObjectCount()>1 && game.objectSelected(2),
+              "Wall drag builds a line without selecting a rectangle");
     }
 }
