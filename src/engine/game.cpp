@@ -6911,8 +6911,7 @@ Game::Object *Game::gatherableAtScreen(
 }
 
 Game::Object *Game::enemyAtScreen(float screenX, float screenY, int screenW, int screenH) {
-    const std::vector<Object *> selected =
-        selectedObjectsInOrder(true);
+    const auto selected=selectedContextActors();
     if (selected.empty()) return nullptr;
 
     Object *best = nullptr;
@@ -13796,12 +13795,27 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
     return callbacks;
 }
 
+bool Game::canReceiveContextCommand(const Object &object) const {
+    // Deployed units can pack on a ground order without being eligible
+    // for mobile box selection. Recheck ownership at dispatch as well.
+    return object.player==localPlayer_ && isInspectable(object) &&
+           (isMobilePrototype(*object.unit) || object.unit->cls==36);
+}
+
+std::vector<Game::Object *> Game::selectedContextActors() {
+    auto selected = selectedObjectsInOrder(false);
+    selected.erase(std::remove_if(selected.begin(),selected.end(),[this](const Object *object) {
+        return !canReceiveContextCommand(*object);
+    }),selected.end());
+    return selected;
+}
+
 void Game::commandAtScreen(float screenX, float screenY, int screenW, int screenH) {
-    std::vector<Object *> selected = selectedObjectsInOrder(true);
+    const auto selected=selectedContextActors();
     if (selected.empty()) {
         // Right-click with an eligible building selected sets its gather
         // point (0x619300 enters mode 0x6f and runs the same handler).
-        std::vector<Object *> inspected = selectedObjectsInOrder(false);
+        const auto inspected=selectedObjectsInOrder(false);
         if (inspected.size() == 1 && canSetGatherPoint(*inspected.front()))
             setGatherPoint(*inspected.front(), screenX, screenY, screenW, screenH);
         return;
@@ -14064,7 +14078,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
     std::vector<Object *> selected;
     for (uint32_t id:command.actors) {
         auto *object=findObject(id);
-        if (object && object->active && object->player==command.player && isSelectable(*object)) selected.push_back(object);
+        if (object && object->active && object->player==command.player && canReceiveContextCommand(*object)) selected.push_back(object);
     }
     if (selected.empty()) return;
     auto live=[this](uint32_t id) -> Object * {

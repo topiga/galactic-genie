@@ -2035,6 +2035,8 @@ private:
                                 float clearance, float margin = 0.04f) const;
     bool isInspectable(const Object &object) const;
     bool isSelectable(const Object &object) const;
+    bool canReceiveContextCommand(const Object &object) const;
+    std::vector<Object *> selectedContextActors();
     bool hasSelectedUnit() const;
     void clearSelection();
     void selectObject(Object &object, bool first = false);

@@ -138,6 +138,46 @@ static void idleSelectionChecks(swgb::Assets &assets) {
               "The same right-click moves its escort");
     }
 
+    // A deployed unit and a production building are both stationary.
+    // The same ground click must reach different handlers.
+    for(int prototype:{468,109}) {
+        auto field=scene;
+        field.units.clear();
+        check(game.initScenario(field,&error),error.c_str());
+        const auto id=game.spawnObjectForTesting(1,prototype,1,16.5f,16.5f);
+        game.lookAtObject(id);
+        swgb::InputState click;
+        click.screenW=800; click.screenH=600;
+        check(game.objectScreenPosition(id,800,600,click.pointerX,click.pointerY),
+              "Locate stationary selection");
+        click.pointerY-=6;
+        click.selectPressed=true;
+        game.update(.075f,click);
+        check(game.objectSelected(id),"Direct click selects stationary object");
+        click.selectPressed=false;
+        click.commandPressed=true;
+        if(prototype==468) {
+            game.setDiplomacyForTesting(1,2,3);
+            click.screenW=1600;
+            const auto target=game.spawnObjectForTesting(2,109,2,24.5f,10.5f);
+            check(game.objectScreenPosition(target,click.screenW,click.screenH,click.pointerX,click.pointerY),
+                  "Locate visible object beside the ground destination");
+            game.update(.075f,click);
+            for(int tick=0;tick<170;++tick) game.update(.075f,{});
+            check(game.attackTargetForTesting(id)==target && game.objectUnitId(id)==468,
+                  "Right-click on a visible opponent must not be interpreted as a ground click");
+        }
+        click.pointerX=175; click.pointerY=205;
+        game.update(.075f,click);
+        if(prototype==109) {
+            game.update(.075f,{});
+            check(game.gatherPointActiveForTesting(id),"Ground click sets the Command Center rally point");
+        } else {
+            for(int tick=0;tick<170;++tick) game.update(.075f,{});
+            check(game.objectUnitId(id)==169,"Ground click packs a deployed unit for travel");
+        }
+    }
+
     // Tutorial 7 starts workers directly on their farms. Selection and right-click
     // targeting must be able to resolve different objects at the same pixel.
     for(int civ=1;civ<=8;++civ) {
