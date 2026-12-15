@@ -896,9 +896,7 @@ int run(const std::string &root, bool smoke) {
             SDL_SetWindowSize(window.get(), menu.width(), menu.height());
         if (!menu.playing()) SDL_SetWindowTitle(window.get(), "Galactic Genie — Clone Campaigns");
         if (menu.playing() && (!wasPlaying || paused != lastPaused || audio.muted() != lastMuted)) {
-            std::string title = paused ? "Galactic Genie — PAUSED | F3: resume" :
-                                        "Galactic Genie — Skirmish | B: actions | F3: pause";
-            title += audio.muted() ? " | MUTED (F8)" : " | F8: mute";
+            const auto title=menu.matchTitle(paused,audio.muted());
             SDL_SetWindowTitle(window.get(), title.c_str());
             lastPaused = paused; lastMuted = audio.muted();
         }

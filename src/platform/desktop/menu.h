@@ -499,6 +499,18 @@ public:
     int aiCiv() const {return aiCiv_;}
     bool aridMap() const {return aridMap_;}
     bool campaignSelected() const {return bool(archive_) && mission_>0;}
+    std::string matchTitle(bool paused,bool muted) const {
+        std::string title="Galactic Genie — ";
+        if(campaignSelected()) {
+            const int base=campaignString(campaign_);
+            title+=singleLineOriginal(base)+" — "+singleLineOriginal(base+mission_);
+        } else {
+            const auto &label=strings_.get(9226);
+            title+=label.empty()?"Skirmish":label;
+        }
+        title+=paused?" | "+original(9001)+" (F3)":" | B: actions | F3: pause";
+        return title+(muted?" | MUTED (F8)":" | F8: mute");
+    }
     bool loadMission(swgb::Scenario &scene,std::string &error) const {
         std::vector<uint8_t> bytes;
         return archive_ && mission_>0 && archive_->read(size_t(mission_-1),bytes,&error) && scene.load(bytes,&error);

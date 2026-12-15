@@ -115,6 +115,14 @@ int main(int argc,char **argv) {
                 swgb::Scenario scene;
                 require(menu.loadMission(scene,error),"Mission data");
                 require(scene.originalFilename==next.originalFilename,"Cancel and reopen retains the selected mission");
+                for(bool paused:{false,true}) {
+                    const auto title=menu.matchTitle(paused,paused);
+                    auto mission=buttons.at(completed).label;
+                    std::replace(mission.begin(),mission.end(),'\n',' ');
+                    require(title.find(campaign.label)!=std::string::npos && title.find(mission)!=std::string::npos &&
+                            title.find_first_of("\r\n")==std::string::npos,
+                            "Window retains its campaign and mission during play and pause");
+                }
                 if(simulate) {
                     // Reuse the desktop session to catch state leaking between missions.
                     for(int difficulty:{1,2,3}) {
