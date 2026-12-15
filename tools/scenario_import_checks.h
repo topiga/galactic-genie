@@ -628,13 +628,20 @@ static void scenarioImportChecks(swgb::Assets &assets) {
           "Removed center waits for owner-list retirement before Destroy Object fires");
     for (int i=0;i<30 && game.matchResult()<0;++i) game.update(.05f,{});
     check(!game.objectRegisteredForTesting(1), "Removing a garrisoned building retires its passenger");
-    check(game.currentInstruction()==assets.localizedString(9004)+" Enter: main menu.",
+    const auto enter=assets.localizedString(19503).empty()?std::string("Enter"):assets.localizedString(19503);
+    const auto ok=assets.localizedString(4001).empty()?std::string("OK"):assets.localizedString(4001);
+    const auto confirm="  ["+enter+"] "+ok;
+    check(game.currentInstruction()==assets.localizedString(9004)+confirm,
           "Imported scenario immediately shows the localized match result");
     check(!game.objectActive(2)&&game.matchResult()==1,
           "Selected-object effect and destroyed-object condition both address remapped ID0");
     game.update(1.f,{});
     check(game.matchResult()==1,"Later scenario triggers cannot reverse a finished match");
     check(game.spawnObjectForTesting(1,83,1,5,5)==3,"Future object IDs cannot collide with the imported replacement");
+    check(game.initScenario(scenario,&error),error.c_str());
+    game.resignMatch();
+    check(game.matchResult()==0 && game.currentInstruction()==assets.localizedString(9005)+confirm,
+          "Resignation retains the localized result without promising a return to the main menu");
     {
         swgb::Scenario orders=scenario;
         auto atAt=center;

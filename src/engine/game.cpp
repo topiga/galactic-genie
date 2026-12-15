@@ -932,9 +932,11 @@ bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplore
 void Game::finishMatch(int result) {
     if (victoryState_ >= 0) return;
     victoryState_ = result;
-    currentInstruction_ = result == 1 ? assets_.localizedString(9004)+" Enter: main menu."
-                         : result == 0 ? assets_.localizedString(9005)+" Enter: main menu."
-                                       : "DRAW - both players eliminated. Enter: main menu.";
+    // The desktop decides where confirmation leads (epilogue, missions or main menu).
+    currentInstruction_ = result == 1 ? commandText(assets_,9004,"Victory!")
+                         : result == 0 ? commandText(assets_,9005,"Defeat!")
+                                       : "DRAW - both players eliminated.";
+    currentInstruction_ += "  ["+commandText(assets_,19503,"Enter")+"] "+commandText(assets_,4001,"OK");
     currentInstructionPlayer_ = -1;
     statusMessage_.clear();
     instructionTime_ = 3600;
@@ -948,7 +950,6 @@ void Game::resignSkirmish() {
 void Game::resignMatch() {
     if (localPlayer_ <= 0 || victoryState_ >= 0) return;
     finishMatch(0);
-    currentInstruction_ = "DEFEAT - you resigned. Enter: main menu.";
 }
 
 void Game::updateSkirmishArmy(int player) {
