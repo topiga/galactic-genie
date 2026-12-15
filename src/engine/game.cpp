@@ -3553,6 +3553,19 @@ std::vector<std::array<float,2>> Game::exploreTileLeg(Object &scout,std::array<f
     return route;
 }
 
+// A point inside an obstacle may have a direct approach to an exposed
+// corner. Face contacts still require the regular local search.
+static std::optional<LocalPathPoint> exploreCornerContact(LocalPathPoint from,LocalPathPoint goal,
+                                                         LocalPathPoint center,LocalPathPoint half,float radius) {
+    if (std::abs(goal[0]-center[0])>half[0] || std::abs(goal[1]-center[1])>half[1]) return {};
+    const LocalPathPoint extent{half[0]+radius,half[1]+radius};
+    const auto entry=footprintEntry(from,goal,center,extent);
+    if (!entry || *entry<=0.f) return {};
+    const LocalPathPoint hit{from[0]+*entry*(goal[0]-from[0]),from[1]+*entry*(goal[1]-from[1])};
+    if (std::abs(hit[0]-center[0])!=extent[0] || std::abs(hit[1]-center[1])!=extent[1]) return {};
+    return hit;
+}
+
 bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blockedGoal) {
     using Point=std::array<float,2>;
     const auto &grid=coarsePathGrid(scout);
@@ -3595,6 +3608,21 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
             continue;
         }
         if (!longLeg) {
+            // Refine a single clipped leg against the original destination.
+            // Retain the coarse endpoint so a retry can detect the same fallback.
+            if (clipped && coarse.size()==2) {
+                const Point goal{scout.moveAnchorX,scout.moveAnchorY};
+                const Object *blocker=nullptr;
+                if (!segmentClear(scout,from[0],from[1],goal[0],goal[1],&blocker) && blocker) {
+                    const auto &half=blocker->unit->collisionSize;
+                    const auto hit=exploreCornerContact(from,goal,{blocker->x,blocker->y},
+                                                        {half[0],half[1]},collisionRadius(scout));
+                    if (hit && segmentClear(scout,from[0],from[1],(*hit)[0],(*hit)[1],nullptr,nullptr,SegmentBounds::Local)) {
+                        result.push_back(*hit);
+                        break;
+                    }
+                }
+            }
             const bool blockedEnd=blockedGoal && i+1==coarse.size();
             if (!blockedEnd) {
                 if (segmentClear(scout,from[0],from[1],to[0],to[1],nullptr,nullptr,SegmentBounds::Local)) {
@@ -18900,7 +18928,10 @@ void Game::waitForExploreRetry(Object &object) {
             const std::array<float,2> goal{object.moveAnchorX,object.moveAnchorY};
             const auto next=passableMovementEndpoint(object,goal[0],goal[1]);
             const bool newTile=int(next[0])!=int(object.x) || int(mapSize_-next[1])!=int(mapSize_-object.y);
-            if (newTile && next!=goal && issueMove(object,next[0],next[1]) && object.state==State::Walk) {
+            // A local contact already refined this coarse endpoint. Only a
+            // different region can make progress on the retry.
+            const bool repeated=!object.retainedRegionGoals.empty() && next==object.retainedRegionGoals.back();
+            if (newTile && !repeated && next!=goal && issueMove(object,next[0],next[1]) && object.state==State::Walk) {
                 object.moveGoalActive=true;
                 return;
             }

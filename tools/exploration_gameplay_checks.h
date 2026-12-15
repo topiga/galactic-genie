@@ -986,6 +986,36 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(arrived,"The expanded search follows both forest corners before waiting");
     }
+    for (bool transpose : {false,true}) {
+        swgb::Game forest(assets);
+        check(forest.initScenario(scenario,&error),error.c_str());
+        const auto position=[transpose](float x,float y) {
+            return transpose ? std::array<float,2>{x,64.f-y} : std::array<float,2>{y,64.f-x};
+        };
+        for (int row=0;row<3;++row) for (int col=0;col<4;++col) {
+            const auto tree=position(25.5f+col,26.5f+row);
+            forest.spawnObjectForTesting(0,350,0,tree[0],tree[1]);
+        }
+        const auto start=position(33.5f,33.5f),goal=position(28,28),corner=position(29.25f,29.25f);
+        const auto scout=forest.spawnObjectForTesting(1,550,1,start[0],start[1]);
+        check(forest.issueExploreForTesting(scout,goal[0],goal[1],true),"Explore a blocked diagonal goal");
+        bool arrived=false;
+        for (int tick=0;tick<69;++tick) {
+            forest.update(.075f,{});
+            const auto p=forest.objectPosition(scout);
+            check(std::abs(p[0]+p[1]-64.f)<.001f,"The scout approaches the exposed forest corner directly");
+            if (arrived) check(p==corner,"A blocked retry keeps the scout at the contact point");
+            arrived|=p==corner;
+        }
+        check(arrived && forest.explorationChildStatusForTesting(scout)==0,
+              "The scout holds the corner through the last retry");
+        forest.update(.075f,{});
+        check(forest.explorationChildStatusForTesting(scout)==2 && forest.objectGraphicForTesting(scout)==6503,
+              "The blocked child fails on schedule while retaining the walk graphic");
+        forest.update(.075f,{});
+        check(forest.objectGraphicForTesting(scout)==6500,
+              "The parent restores the standing animation on the following update");
+    }
     struct ForestApproach { bool transposed,fromCoarseStart; uint8_t elevation; };
     for (auto [transposed,fromCoarseStart,elevation] :
          {ForestApproach{false,false,0},{true,false,0},{false,true,0},{false,true,6}}) {
