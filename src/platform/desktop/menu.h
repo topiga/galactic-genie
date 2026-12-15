@@ -499,7 +499,8 @@ public:
     int aiCiv() const {return aiCiv_;}
     bool aridMap() const {return aridMap_;}
     bool campaignSelected() const {return bool(archive_) && mission_>0;}
-    std::string matchTitle(bool paused,bool muted) const {
+    std::string windowTitle(bool paused,bool muted) const {
+        if(!playing() && !overlay()) return "Galactic Genie — Clone Campaigns";
         std::string title="Galactic Genie — ";
         if(campaignSelected()) {
             const int base=campaignString(campaign_);
@@ -508,6 +509,8 @@ public:
             const auto &label=strings_.get(9226);
             title+=label.empty()?"Skirmish":label;
         }
+        // Menu overlays suspend play independently of the F3 pause flag.
+        if(overlay()) return title+" | "+original(9001)+(muted?" | MUTED (F8)":"");
         title+=paused?" | "+original(9001)+" (F3)":" | B: actions | F3: pause";
         return title+(muted?" | MUTED (F8)":" | F8: mute");
     }

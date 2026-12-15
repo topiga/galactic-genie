@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -370,7 +371,7 @@ void checkPresentation() {
 
 int run(const std::string &root, bool smoke) {
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("Galactic Genie — Skirmish | B: actions | F3: pause | F8: mute",
+        SDL_CreateWindow("Galactic Genie — Clone Campaigns",
                          SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 544, 0), SDL_DestroyWindow);
     if (!window) throw std::runtime_error(SDL_GetError());
 #ifdef __APPLE__
@@ -743,6 +744,7 @@ int run(const std::string &root, bool smoke) {
     std::fprintf(stderr, "Ready: %zu objects. Left click/select, drag/box, right click/command, arrows/pan, wheel/zoom, Tab/actions, Q/E/pages, F3/pause, Space/center selection, Escape/menu back, Cmd-Q/quit.\n", game.activeObjectCount());
     audio.startMusic(root + "/MUSIC/Track02.ogg", smoke);
     Uint32 lastManualPause=SDL_GetTicks()-1000u;
+    std::optional<desktop::Screen> titleScreen;
     bool running = true, paused = false, held = false, moved = false, lastPaused = false, lastMuted = false;
     float startX = 0, startY = 0;
     Uint64 previous = SDL_GetPerformanceCounter();
@@ -787,6 +789,7 @@ int run(const std::string &root, bool smoke) {
                 }
                 if (action == desktop::Action::LoadMatch) {
                     restoring=true;
+                    titleScreen.reset(); // Restore the menu title even if loading fails.
                     SDL_SetWindowTitle(window.get(),"Galactic Genie — Restoring skirmish…");
                     journal=desktop::SkirmishSave{};
                     const bool loaded=!settingsPath.empty() && journal.load(slot,game,error,[&](int percent) {
@@ -894,9 +897,9 @@ int run(const std::string &root, bool smoke) {
         SDL_GetWindowSize(window.get(), &windowWidth, &windowHeight);
         if (windowWidth != menu.width() || windowHeight != menu.height())
             SDL_SetWindowSize(window.get(), menu.width(), menu.height());
-        if (!menu.playing()) SDL_SetWindowTitle(window.get(), "Galactic Genie — Clone Campaigns");
-        if (menu.playing() && (!wasPlaying || paused != lastPaused || audio.muted() != lastMuted)) {
-            const auto title=menu.matchTitle(paused,audio.muted());
+        if (titleScreen != menu.screen() || paused != lastPaused || audio.muted() != lastMuted) {
+            titleScreen=menu.screen();
+            const auto title=menu.windowTitle(paused,audio.muted());
             SDL_SetWindowTitle(window.get(), title.c_str());
             lastPaused = paused; lastMuted = audio.muted();
         }

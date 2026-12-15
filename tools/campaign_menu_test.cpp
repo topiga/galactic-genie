@@ -116,7 +116,7 @@ int main(int argc,char **argv) {
                 require(menu.loadMission(scene,error),"Mission data");
                 require(scene.originalFilename==next.originalFilename,"Cancel and reopen retains the selected mission");
                 for(bool paused:{false,true}) {
-                    const auto title=menu.matchTitle(paused,paused);
+                    const auto title=menu.windowTitle(paused,paused);
                     auto mission=buttons.at(completed).label;
                     std::replace(mission.begin(),mission.end(),'\n',' ');
                     require(title.find(campaign.label)!=std::string::npos && title.find(mission)!=std::string::npos &&
@@ -135,7 +135,20 @@ int main(int argc,char **argv) {
                         std::cout<<"START "<<scene.originalFilename<<" "<<difficulty<<std::endl;
                     }
                 }
+                const auto playingTitle=menu.windowTitle(false,false);
+                const auto name=playingTitle.substr(0,playingTitle.find(" | "));
+                auto checkOverlay=[&] {
+                    const auto title=menu.windowTitle(false,false);
+                    require(menu.overlay() && title.find(name+" | ")==0 && title.find("F3")==std::string::npos &&
+                            title.find("B: actions")==std::string::npos,
+                            "Overlays retain mission identity without advertising gameplay shortcuts");
+                };
+                menu.pause();
+                checkOverlay();
+                key(SDLK_ESCAPE);
+                require(menu.playing() && menu.windowTitle(false,false)==playingTitle,"Resume restores gameplay title");
                 menu.prepareMissionObjectives(scene,{{"Live trigger objective",false}});
+                checkOverlay();
                 const auto tabs=menu.buttons(false);
                 if(tabs.size()>2) {
                     const auto before=objectiveBody();
