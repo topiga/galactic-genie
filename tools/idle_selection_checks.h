@@ -96,6 +96,34 @@ static void idleSelectionChecks(swgb::Assets &assets) {
         check(game.objectSelected(2) && game.objectSelected(5),"Consecutive clicks still select matching workers");
     }
 
+    // A direct movement test bypasses the desktop selection filter. Use
+    // the same drag and right-click path as a campaign player.
+    {
+        auto field=scene;
+        field.units.clear();
+        check(game.initScenario(field,&error),error.c_str());
+        const auto mobile=game.spawnObjectForTesting(1,169,1,16.5f,16.5f);
+        const auto center=game.spawnObjectForTesting(1,109,1,13.f,13.f);
+        game.lookAtObject(mobile);
+        swgb::InputState box;
+        box.screenW=800; box.screenH=600;
+        box.boxStartX=100; box.boxStartY=20;
+        box.boxEndX=700; box.boxEndY=410;
+        box.boxSelectCommit=true;
+        game.update(.075f,box);
+        check(game.objectSelected(mobile) && !game.objectSelected(center),
+              "Box selection includes mobile building records and skips fixed buildings");
+        swgb::InputState move;
+        move.screenW=800; move.screenH=600;
+        move.pointerX=500; move.pointerY=215;
+        move.commandPressed=true;
+        game.update(.075f,move);
+        for(int tick=0;tick<90;++tick) game.update(.075f,{});
+        const auto pos=game.objectPosition(mobile);
+        check(std::hypot(pos[0]-16.5f,pos[1]-16.5f)>1.f,
+              "Right-click moves the selected packed unit");
+    }
+
     // Tutorial 7 starts workers directly on their farms. Selection and right-click
     // targeting must be able to resolve different objects at the same pixel.
     for(int civ=1;civ<=8;++civ) {

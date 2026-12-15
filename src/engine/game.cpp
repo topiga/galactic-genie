@@ -2882,6 +2882,11 @@ void Game::updateProjectileContactBody(size_t index) {
                                           position[0]+r[axis],position[1]+r[1-axis]});
 }
 
+// Packed artillery uses a building record but travels with mobile units.
+static bool isMobilePrototype(const dat::Unit &unit) {
+    return unit.speed > 0 && (unit.type != dat::UT_Building || unit.cls == 34);
+}
+
 void Game::classifyObject(size_t index) {
     if (index >= objects_.size()) return;
     updateProjectileContactBody(index);
@@ -2900,10 +2905,7 @@ void Game::classifyObject(size_t index) {
     if (object.active && object.draw && object.spawnId &&
         object.unit->type >= dat::UT_Combatant)
         combatObjectIndices_.push_back((uint32_t)index);
-    const bool mobile =
-        object.unit->speed > 0 &&
-        (object.unit->type != dat::UT_Building || object.unit->cls==34);
-    if (mobile) {
+    if (isMobilePrototype(*object.unit)) {
         mobileObjectIndices_.push_back((uint32_t)index);
         return;
     }
@@ -6693,7 +6695,7 @@ bool Game::isInspectable(const Object &object) const {
 
 bool Game::isSelectable(const Object &object) const {
     return isInspectable(object) && object.player == localPlayer_ &&
-           object.unit->speed > 0 && object.unit->type != dat::UT_Building;
+           isMobilePrototype(*object.unit);
 }
 
 bool Game::hasSelectedUnit() const {
