@@ -2,23 +2,33 @@
 #include "engine/game.h"
 #include "render/soft_renderer.h"
 #include "platform/desktop/menu.h"
+#include "platform/desktop/skirmish_save.h"
 #include <iostream>
 
 // Exercise the unlock rules with synthetic victory events. Never touch the
 // user's settings or count these events as completed mission playthroughs.
 int main(int argc,char **argv) {
     const bool simulate=argc==3 && std::string(argv[2])=="--startup";
-    if(argc!=2 && !simulate)return 2;
+    const bool saves=argc==4 && std::string(argv[2])=="--saves";
+    if(argc!=2 && !simulate && !saves)return 2;
+    std::filesystem::path slot;
+    if(saves) {
+        slot=argv[3];
+        if(std::filesystem::exists(slot))return 2;
+    }
     using namespace desktop;
     swgb::SoftRenderer renderer;
     swgb::Assets assets(&renderer);
     auto game=std::make_unique<swgb::Game>(assets);
-    if(simulate) {
+    if(simulate || saves) {
         std::string error;
         if(!assets.init(std::string(argv[1])+"/Data",&error)) throw std::runtime_error(error);
         game->setKeyboardMouseControls(true);
         game->setClassicHud(true);
     }
+    SkirmishSave journal;
+    uint32_t clockReads=0;
+    if(saves) game->setAiBudgetClockForTesting([&]{return journal.clock(++clockReads/32);});
     Menu menu(renderer,argv[1],{});
     auto require=[](bool ok,const char *label) {if(!ok)throw std::runtime_error(label);};
     auto key=[&](int k) {
@@ -113,7 +123,40 @@ int main(int argc,char **argv) {
                 key(SDLK_RETURN);key(SDLK_KP_ENTER);
                 require(menu.screen()==Screen::Story && key(completed%2?SDLK_ESCAPE:SDLK_KP_ENTER)==Action::Start,"Mission briefing");
                 swgb::Scenario scene;
-                require(menu.loadMission(scene,error),"Mission data");
+                CampaignPosition position;
+                require(menu.loadMission(scene,error,&position) && position.valid(),"Mission data");
+                if(saves) {
+                    const auto title=menu.windowTitle(false,false);
+                    const auto progress=menu.preferences().completedMissions;
+                    journal.startMission(position);
+                    require(game->initScenario(scene,&error,position.difficulty),"Start mission to save");
+                    swgb::InputState input;
+                    input.screenW=960; input.screenH=544;
+                    for(uint32_t frame=0;frame<80;++frame) {
+                        const auto host=1000+frame*50;
+                        input.scrollX=frame<10?1:0;
+                        journal.frame(host,.05f,input,false);
+                        game->updateLocal(host,.05f,input);
+                    }
+                    journal.suspend();game->suspendLocalSimulation();
+                    const auto camera=game->cameraForTesting();
+                    require(journal.write(slot,*game),"Write campaign save");
+                    menu.main();
+                    journal={};
+                    require(!journal.load(slot,*game,error),"Skirmish loader rejects a campaign save");
+                    journal={};
+                    swgb::Scenario resumed;
+                    require(journal.load(slot,*game,error,{},[&](const CampaignPosition &saved) {
+                        return menu.restoreMission(saved,resumed,error) &&
+                               game->initScenario(resumed,&error,saved.difficulty);
+                    }),"Restore campaign save and verify replay");
+                    menu.prepareMissionObjectives(resumed,game->missionObjectives());
+                    menu.play();
+                    require(menu.windowTitle(false,false)==title && menu.difficulty()==position.difficulty &&
+                            camera==game->cameraForTesting() && menu.preferences().completedMissions==progress,
+                            "Preserve mission identity, camera, difficulty and unlocks");
+                    std::cout<<"SAVE "<<scene.originalFilename<<std::endl;
+                }
                 require(scene.originalFilename==next.originalFilename,"Cancel and reopen retains the selected mission");
                 for(bool paused:{false,true}) {
                     const auto title=menu.windowTitle(paused,paused);

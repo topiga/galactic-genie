@@ -473,7 +473,8 @@ int run(const std::string &root, bool smoke) {
     audio.setVolumes(settings.music,settings.effects);
     if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkMatchKeys(); checkPresentation(); }
     desktop::SkirmishSave journal;
-    const auto slot=settingsPath.parent_path()/"skirmish.ggs";
+    const auto skirmishSlot=settingsPath.parent_path()/"skirmish.ggs";
+    const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
     bool restoring=false;
     swgb::Game game(assets);
     game.setAiBudgetClockForTesting([&]{return journal.clock(swgb::aiHostMilliseconds());});
@@ -487,6 +488,7 @@ int run(const std::string &root, bool smoke) {
     });
     game.setScenarioInstructionClock([]{return double(SDL_GetPerformanceCounter())/SDL_GetPerformanceFrequency();});
     game.setScenarioInstructionAudio([&](const std::string &name) {
+        if(restoring)return 0.f;
         const std::string path=root+"/Sound/Scenario/"+name;
         const float duration=audio.file(path+".mp3",false,Audio::instructionKey);
         return duration>0 ? duration : audio.file(path+".wav",true,Audio::instructionKey);
@@ -526,8 +528,11 @@ int run(const std::string &root, bool smoke) {
         journal=desktop::SkirmishSave{};
         if(!menu.campaignSelected())journal.start(menu.preferences(),menu.aridMap());
         swgb::Scenario mission;
+        desktop::CampaignPosition position;
+        const bool ready=menu.campaignSelected() && menu.loadMission(mission,error,&position);
+        if(ready) journal.startMission(position);
         const bool started=menu.campaignSelected()
-            ?menu.loadMission(mission,error) && game.initScenario(mission,&error,menu.difficulty())
+            ?ready && game.initScenario(mission,&error,menu.difficulty())
             :menu.aridMap()
             ?game.initAridSkirmish(1,&error,menu.initiallyExplored(),menu.populationLimit(),menu.conquest(),menu.humanCiv(),menu.aiCiv())
             :game.initSkirmish(0x5A17,&error,menu.initiallyExplored(),menu.humanCiv(),menu.aiCiv(),menu.populationLimit(),menu.conquest());
@@ -599,7 +604,8 @@ int run(const std::string &root, bool smoke) {
                 require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::Start && startMatch());
             }
             if(menu.screen()==desktop::Screen::Objectives) key(SDLK_RETURN);
-            menu.pause();key(SDLK_DOWN);key(SDLK_RETURN);
+            menu.pause();key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);
+            key(SDLK_DOWN);key(SDLK_RETURN);
             require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
             game.resignMatch();require(game.matchResult()==0);
             menu.finishGame();require(menu.screen()==desktop::Screen::Missions);
@@ -811,41 +817,66 @@ int run(const std::string &root, bool smoke) {
                 if (action == desktop::Action::Volume) audio.setVolumes(menu.musicVolume(),menu.effectsVolume());
                 if (action == desktop::Action::SaveSettings) saveSettings();
                 if (action == desktop::Action::SaveMatch) {
+                    const bool campaign=menu.campaignSelected();
+                    const auto &slot=campaign?campaignSlot:skirmishSlot;
                     std::error_code ec;
                     if(!settingsPath.empty() && std::filesystem::exists(slot,ec)) {
                         const SDL_MessageBoxButtonData buttons[]={
                             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
                             {0,1,"Replace"}};
                         const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window.get(),
-                            "Galactic Genie","Replace the saved skirmish?",2,buttons,nullptr};
+                            "Galactic Genie",campaign?"Replace the saved campaign mission?":"Replace the saved skirmish?",2,buttons,nullptr};
                         int answer=0;
                         if(SDL_ShowMessageBox(&dialog,&answer)<0 || answer!=1)continue;
                     }
                     const bool saved=!settingsPath.empty() && journal.write(slot,game);
                     SDL_ShowSimpleMessageBox(saved?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_WARNING,
-                        "Galactic Genie",saved?"Skirmish saved. Use Single Player > Load to resume.":
-                        "Could not save this skirmish.",window.get());
+                        "Galactic Genie",saved?"Game saved. Use Single Player > Load to resume.":
+                        "Could not save this game.",window.get());
                 }
                 if (action == desktop::Action::LoadMatch) {
+                    std::error_code ec;
+                    bool campaign=!settingsPath.empty() && std::filesystem::exists(campaignSlot,ec);
+                    if(campaign && std::filesystem::exists(skirmishSlot,ec)) {
+                        const SDL_MessageBoxButtonData buttons[]={
+                            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
+                            {0,1,"Campaign"},{0,2,"Skirmish"}};
+                        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_INFORMATION,window.get(),
+                            "Galactic Genie","Which saved game do you want to resume?",3,buttons,nullptr};
+                        int answer=0;
+                        if(SDL_ShowMessageBox(&dialog,&answer)<0 || answer<1)continue;
+                        campaign=answer==1;
+                    }
+                    const auto &slot=campaign?campaignSlot:skirmishSlot;
+                    swgb::Scenario scene;
+                    std::function<bool(const desktop::CampaignPosition &)> restore;
+                    if(campaign)restore=[&](const auto &position) {
+                        return menu.restoreMission(position,scene,error) &&
+                               game.initScenario(scene,&error,position.difficulty);
+                    };
                     restoring=true;
                     titleScreen.reset(); // Restore the menu title even if loading fails.
-                    SDL_SetWindowTitle(window.get(),"Galactic Genie — Restoring skirmish…");
+                    SDL_SetWindowTitle(window.get(),"Galactic Genie — Restoring game…");
                     journal=desktop::SkirmishSave{};
                     const bool loaded=!settingsPath.empty() && journal.load(slot,game,error,[&](int percent) {
-                        auto title="Galactic Genie — Restoring skirmish "+std::to_string(percent)+"%";
+                        auto title="Galactic Genie — Restoring game "+std::to_string(percent)+"%";
                         SDL_SetWindowTitle(window.get(),title.c_str());
                         SDL_PumpEvents();
                         return !SDL_HasEvent(SDL_QUIT);
-                    });
+                    },restore);
                     SDL_FlushEvents(SDL_KEYDOWN,SDL_MOUSEWHEEL);
                     restoring=false;
                     if(loaded) {
-                        menu.resumeSkirmish(journal.setup,journal.arid);
+                        if(campaign) {
+                            menu.prepareMissionObjectives(scene,game.missionObjectives());
+                            menu.play();
+                        } else menu.resumeSkirmish(journal.setup,journal.arid);
                         suspend();paused=true;held=moved=false;input={};
                     } else if(!SDL_HasEvent(SDL_QUIT)) {
                         journal=desktop::SkirmishSave{};
+                        if(campaign)menu.cancelRestore();
                         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Galactic Genie",
-                            "No compatible skirmish save was found.",window.get());
+                            "No compatible saved game was found.",window.get());
                     }
                 }
                 if (action == desktop::Action::Start) {

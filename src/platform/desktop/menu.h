@@ -10,6 +10,8 @@
 #include "native_text.h"
 #include "preferences.h"
 #include "campaign_menu.h"
+#include "campaign_position.h"
+#include <zlib.h>
 #include "../../core/language_strings.h"
 #include "../../core/scenario.h"
 
@@ -552,9 +554,29 @@ public:
         title+=paused?" | "+original(9001)+" (F3)":" | B: actions | F3: pause";
         return title+(muted?" | MUTED (F8)":" | F8: mute");
     }
-    bool loadMission(swgb::Scenario &scene,std::string &error) const {
+    bool loadMission(swgb::Scenario &scene,std::string &error,CampaignPosition *position=nullptr) const {
         std::vector<uint8_t> bytes;
-        return archive_ && mission_>0 && archive_->read(size_t(mission_-1),bytes,&error) && scene.load(bytes,&error);
+        if(!campaignSelected() || !archive_->read(size_t(mission_-1),bytes,&error) || !scene.load(bytes,&error))
+            return false;
+        if(position) *position={episodeII_,campaign_,mission_,difficulty_,uint32_t(crc32(0,bytes.data(),bytes.size()))};
+        return true;
+    }
+    bool restoreMission(const CampaignPosition &saved,swgb::Scenario &scene,std::string &error) {
+        if(!saved.valid()) return false;
+        episodeII_=saved.episodeII;
+        showCampaigns(0);
+        if(screen_!=Screen::Campaigns || campaignLocked(saved.campaign)) return false;
+        showCampaigns(saved.campaign);
+        if(screen_!=Screen::Missions || saved.mission>completed_[campaignIndex()]+1) return false;
+        mission_=saved.mission;
+        CampaignPosition installed;
+        if(!loadMission(scene,error,&installed) || installed.checksum!=saved.checksum) return false;
+        difficulty_=saved.difficulty;
+        return true;
+    }
+    void cancelRestore() {
+        archive_.reset();campaign_=mission_=0;
+        set(Screen::SinglePlayer);
     }
     void showMissionObjectives(std::vector<std::pair<std::string,bool>> rows,bool initial=false) {
         campaignArt_.loadObjectives();
@@ -669,7 +691,7 @@ public:
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
         case Screen::Pause: return {{{367,116,226,28},original(9273),Resign},
-            {{367,156,226,28},original(9272),SaveMatch,!campaignSelected()},{{367,190,226,28},original(9276),Help,false},
+            {{367,156,226,28},original(9272),SaveMatch},{{367,190,226,28},original(9276),Help,false},
             {{367,224,226,28},original(9279),Restart},{{367,258,226,28},original(9289),Help,false},
             {{367,292,226,28},original(9506),Options},{{367,326,226,28},original(9508),Help,false},
             {{367,366,226,28},original(9275),Resume}};

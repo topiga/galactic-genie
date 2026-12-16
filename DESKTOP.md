@@ -148,11 +148,15 @@ The app now starts at the disk-style launcher. Start Game opens the Clone Campai
 
 In a match, F10 opens the game menu. Escape closes an open action menu first, otherwise opens the game menu. Cancel returns to the match; Options adjusts music/effects volume; Quit Current Game confirms resignation, and Restart confirms resetting the current match. Enter after a match result returns to the main menu. F3 pauses and resumes directly. Full result statistics remain unfinished.
 
-### Local skirmish saves
+### Local campaign and skirmish saves
 
-During an active Arid or test-map skirmish, open **F10 → Save**. The desktop stores one local slot, `skirmish.ggs`, beside the SDL settings file. Saving again asks before replacing it. After restarting, choose **Single Player → Load**, then press **F3** to resume. Campaign saves and Windows save imports are unsupported.
+During a mission or skirmish, open **F10 → Save**. Campaigns share one local slot, `campaign.ggs`. Arid and test-map skirmishes share a separate slot, `skirmish.ggs`. Both files live beside the SDL settings file. Saving again asks before replacing the corresponding slot.
 
-Loading reconstructs the match from recorded inputs and AI clock readings, so long matches take longer to restore. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
+Choose **Single Player → Load**. If both slots exist, choose Campaign or Skirmish. The game opens paused. Press **F3** to resume. Campaign loading requires the same installed scenario and an unlocked mission in the current profile. Loading preserves the saved difficulty. Windows save imports remain unsupported.
+
+Loading reconstructs the match from recorded inputs and scheduler clock readings, so long matches take longer to restore. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
+
+Run `swgb-campaign-menu-test /path/to/Game --saves /path/to/new-test.ggs` to check campaign saves with synthetic unlocks. Supply a fresh path in a temporary directory. The test refuses an existing file.
 
 To test a process restart, enable `SWGB_BUILD_SKIRMISH_TEST`, build the `swgb-save-test` target, then run `python3 script/test_skirmish_save.py /path/to/swgb-save-test /path/to/Game/Data`. It uses temporary saves.
 

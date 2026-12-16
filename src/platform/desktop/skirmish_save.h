@@ -2,6 +2,7 @@
 #pragma once
 #include "../../engine/game.h"
 #include "preferences.h"
+#include "campaign_position.h"
 #include <zlib.h>
 #include <cstring>
 #include <cmath>
@@ -60,6 +61,13 @@ class SkirmishSave {
 public:
     Preferences setup;
     bool arid=false;
+    CampaignPosition mission;
+    void startMission(const CampaignPosition &p) {
+        *this=SkirmishSave{};
+        if(!p.valid()) {failed=true;return;}
+        mission=p;
+        put(p.episodeII);put(p.campaign);put(p.mission);put(p.difficulty);put(p.checksum);
+    }
     void start(const Preferences &p,bool map) {
         *this=SkirmishSave{};
         setup=p;arid=map;
@@ -98,7 +106,7 @@ public:
         PreferencesLock lock(path);
         if(!lock.acquired())return false;
         auto tmp=path;tmp+=".tmp";
-        Word header[]={0x53474747,version,Word(words.size()),stamp(game),0};
+        Word header[]={mission.valid()?0x43474747u:0x53474747u,version,Word(words.size()),stamp(game),0};
         auto raw=reinterpret_cast<const Bytef*>(words.data());
         header[4]=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4);
         std::ofstream file(tmp,std::ios::binary|std::ios::trunc);
@@ -110,11 +118,12 @@ public:
         std::filesystem::remove(tmp,ec);return false;
     }
     bool load(const std::filesystem::path &path,swgb::Game &game,std::string &error,
-              const std::function<bool(int)> &progress={}) {
+              const std::function<bool(int)> &progress={},
+              const std::function<bool(const CampaignPosition &)> &initMission={}) {
         Word header[5];
         std::ifstream f(path,std::ios::binary);
-        if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=0x53474747 ||
-           header[1]!=version || header[2]<6 || header[2]>maxWords)return false;
+        if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=(initMission?0x43474747u:0x53474747u) ||
+           header[1]!=version || header[2]<(initMission?5u:6u) || header[2]>maxWords)return false;
         std::error_code ec;
         if(std::filesystem::file_size(path,ec)!=sizeof(header)+size_t(header[2])*4 || ec)return false;
         words.resize(header[2]);
@@ -122,13 +131,23 @@ public:
         if(!f.read(reinterpret_cast<char*>(raw),words.size()*4) || f.peek()!=EOF ||
            header[4]!=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4))return false;
         cursor=0;left=0;run=0;failed=false;
-        setup.humanCiv=get();setup.aiCiv=get();setup.population=get();
-        if(words[3]>1 || words[4]>1 || words[5]>1)return false;
-        setup.explored=get();setup.conquest=get();arid=get();
-        if(!setup.valid())return false;
-        replay=true;
-        const bool ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv)
-            :game.initSkirmish(0x5A17,&error,setup.explored,setup.humanCiv,setup.aiCiv,setup.population,setup.conquest);
+        mission={};
+        bool ok=false;
+        if(initMission) {
+            if(words[0]>1) return false;
+            mission={bool(get()),int(get()),int(get()),int(get()),get()};
+            if(!mission.valid())return false;
+            replay=true;
+            ok=initMission(mission);
+        } else {
+            setup.humanCiv=get();setup.aiCiv=get();setup.population=get();
+            if(words[3]>1 || words[4]>1 || words[5]>1)return false;
+            setup.explored=get();setup.conquest=get();arid=get();
+            if(!setup.valid())return false;
+            replay=true;
+            ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv)
+                :game.initSkirmish(0x5A17,&error,setup.explored,setup.humanCiv,setup.aiCiv,setup.population,setup.conquest);
+        }
         size_t frames=0;
         while(ok && !failed && cursor<words.size()) {
             if(progress && frames++%128==0 && !progress(int(100*cursor/words.size()))) {
