@@ -48,6 +48,18 @@ static void localSimulationChecks(swgb::Assets &assets) {
         check(exit==(diagonal ? std::array<float,2>{8.f,12.5f} : std::array<float,2>{7.5f,12.5f}),
               "A newborn worker skips a diagonally occupied slot and keeps a clear one");
     }
+    for (int owner : {1,2}) {
+        initialize();
+        game.seedLegacyRandomForTesting(17);
+        const auto farm=game.spawnFoundationForTesting(1,50,owner,20.5f,20.5f,{});
+        uint32_t expected=17;
+        const auto offset=swgb::genieRandomDraw(expected)%500;
+        swgb::genieRandomDraw(expected); // Base action threshold.
+        const auto secondary=750+swgb::genieRandomDraw(expected)%500;
+        check(farm && game.idleRandomFieldsForTesting(farm)==std::array<uint32_t,3>{offset,secondary,0} &&
+              game.legacyRandomForTesting()==expected,
+              "Farm foundations initialize the base action timers for human and AI players");
+    }
     bool trainedA=false,trainedB=false;
     for(uint32_t seed=1;seed<=32 && !(trainedA && trainedB);++seed) {
         initialize();
