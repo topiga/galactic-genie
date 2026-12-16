@@ -375,7 +375,22 @@ void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
     input.menuActivate |= desktop::isEnterKey(key);
 }
 
+// Replay can span many seconds. Consume only key presses here so the
+// outer event loop still receives window-close and quit requests.
+bool cancelLoadRequested() {
+    SDL_PumpEvents();
+    SDL_Event event;
+    while(SDL_PeepEvents(&event,1,SDL_GETEVENT,SDL_KEYDOWN,SDL_KEYDOWN)>0)
+        if(event.key.keysym.sym==SDLK_ESCAPE) return true;
+    return false;
+}
+
 void checkMatchKeys() {
+    SDL_Event escape{};
+    escape.type=SDL_KEYDOWN;
+    escape.key.keysym.sym=SDLK_ESCAPE;
+    if(SDL_PushEvent(&escape)!=1 || !cancelLoadRequested() || cancelLoadRequested())
+        throw std::runtime_error("Escape should cancel exactly one restore");
     swgb::InputState input;
     for (auto key : {SDLK_ESCAPE,SDLK_LSHIFT}) {
         SDL_Keysym sym{};
@@ -854,15 +869,21 @@ int run(const std::string &root, bool smoke) {
                         return menu.restoreMission(position,scene,error) &&
                                game.initScenario(scene,&error,position.difficulty);
                     };
+                    const int previousDifficulty=menu.difficulty();
+                    bool cancelled=false;
+                    int lastPercent=-1;
                     restoring=true;
                     titleScreen.reset(); // Restore the menu title even if loading fails.
                     SDL_SetWindowTitle(window.get(),"Galactic Genie — Restoring game…");
                     journal=desktop::SkirmishSave{};
                     const bool loaded=!settingsPath.empty() && journal.load(slot,game,error,[&](int percent) {
-                        auto title="Galactic Genie — Restoring game "+std::to_string(percent)+"%";
-                        SDL_SetWindowTitle(window.get(),title.c_str());
-                        SDL_PumpEvents();
-                        return !SDL_HasEvent(SDL_QUIT);
+                        if(percent!=lastPercent) {
+                            lastPercent=percent;
+                            const auto title="Galactic Genie — Restoring game "+std::to_string(percent)+"% | Esc: cancel";
+                            SDL_SetWindowTitle(window.get(),title.c_str());
+                        }
+                        cancelled=cancelLoadRequested();
+                        return !cancelled && !SDL_HasEvent(SDL_QUIT);
                     },restore);
                     SDL_FlushEvents(SDL_KEYDOWN,SDL_MOUSEWHEEL);
                     restoring=false;
@@ -874,7 +895,8 @@ int run(const std::string &root, bool smoke) {
                         suspend();paused=true;held=moved=false;input={};
                     } else if(!SDL_HasEvent(SDL_QUIT)) {
                         journal=desktop::SkirmishSave{};
-                        if(campaign)menu.cancelRestore();
+                        if(campaign)menu.cancelRestore(previousDifficulty);
+                        if(cancelled)continue;
                         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Galactic Genie",
                             "No compatible saved game was found.",window.get());
                     }

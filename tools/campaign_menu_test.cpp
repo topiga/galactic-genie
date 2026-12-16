@@ -146,10 +146,27 @@ int main(int argc,char **argv) {
                     require(!journal.load(slot,*game,error),"Skirmish loader rejects a campaign save");
                     journal={};
                     swgb::Scenario resumed;
-                    require(journal.load(slot,*game,error,{},[&](const CampaignPosition &saved) {
+                    const auto restore=[&](const CampaignPosition &saved) {
                         return menu.restoreMission(saved,resumed,error) &&
                                game->initScenario(resumed,&error,saved.difficulty);
-                    }),"Restore campaign save and verify replay");
+                    };
+                    if(!total) {
+                        auto changed=position;
+                        changed.checksum^=1;
+                        require(!menu.restoreMission(changed,resumed,error),"Reject changed scenario data");
+                        changed=position;
+                        changed.mission=2;
+                        require(!menu.restoreMission(changed,resumed,error),"Reject locked mission");
+                        bool asked=false;
+                        require(!journal.load(slot,*game,error,[&](int){asked=true;return false;},restore) && asked,
+                                "Cancel a restore before the first frame");
+                        menu.cancelRestore(initial);
+                        require(menu.screen()==Screen::SinglePlayer && !menu.campaignSelected() &&
+                                menu.difficulty()==initial && menu.preferences().completedMissions==progress,
+                                "Cancelled load restores the menu without changing progress");
+                        journal={};
+                    }
+                    require(journal.load(slot,*game,error,{},restore),"Restore campaign save and verify replay");
                     menu.prepareMissionObjectives(resumed,game->missionObjectives());
                     menu.play();
                     require(menu.windowTitle(false,false)==title && menu.difficulty()==position.difficulty &&

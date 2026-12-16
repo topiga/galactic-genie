@@ -574,7 +574,8 @@ public:
         difficulty_=saved.difficulty;
         return true;
     }
-    void cancelRestore() {
+    void cancelRestore(int previousDifficulty) {
+        difficulty_=previousDifficulty;
         archive_.reset();campaign_=mission_=0;
         set(Screen::SinglePlayer);
     }

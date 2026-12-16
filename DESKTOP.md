@@ -154,7 +154,7 @@ During a mission or skirmish, open **F10 → Save**. Campaigns share one local s
 
 Choose **Single Player → Load**. If both slots exist, choose Campaign or Skirmish. The game opens paused. Press **F3** to resume. Campaign loading requires the same installed scenario and an unlocked mission in the current profile. Loading preserves the saved difficulty. Windows save imports remain unsupported.
 
-Loading reconstructs the match from recorded inputs and scheduler clock readings, so long matches take longer to restore. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
+Loading reconstructs the match from recorded inputs and scheduler clock readings, so long matches take longer to restore. Press **Escape** during reconstruction to cancel and return to Single Player. The saved file stays intact. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
 
 Run `swgb-campaign-menu-test /path/to/Game --saves /path/to/new-test.ggs` to check campaign saves with synthetic unlocks. Supply a fresh path in a temporary directory. The test refuses an existing file.
 
