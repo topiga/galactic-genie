@@ -73,6 +73,15 @@ public:
         setup=p;arid=map;
         for(int v:{p.humanCiv,p.aiCiv,p.population,int(p.explored),int(p.conquest),int(map)})put(v);
     }
+    void readObjectives(swgb::Game &game) {
+        // The objectives overlay runs outside game frames. Preserve its
+        // acknowledgement at this point, before any subsequent alerts.
+        if(mission.valid() && game.objectivesChanged() && !failed) {
+            put(4);
+            run=0;
+        }
+        game.acknowledgeObjectives();
+    }
     void suspend() {
         if(!words.empty() && !suspended)put(0xffffffffu);
         suspended=true;
@@ -156,6 +165,7 @@ public:
             }
             Word kind=get();
             if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
+            if(kind==4 && mission.valid()) {game.acknowledgeObjectives();continue;}
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
             Input in;

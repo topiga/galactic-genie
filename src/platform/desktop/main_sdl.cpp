@@ -826,7 +826,7 @@ int run(const std::string &root, bool smoke) {
                     std::vector<uint8_t> wave;
                     if (assets.readSoundResource(50331, wave)) audio.effect(wave);
                 }
-                if (action == desktop::Action::ReadObjectives) game.acknowledgeObjectives();
+                if (action == desktop::Action::ReadObjectives) journal.readObjectives(game);
                 if (action == desktop::Action::Quit) running = false;
                 if (action == desktop::Action::Mute) audio.toggleMute();
                 if (action == desktop::Action::Volume) audio.setVolumes(menu.musicVolume(),menu.effectsVolume());
@@ -989,7 +989,7 @@ int run(const std::string &root, bool smoke) {
         }
         if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) saveSettings();
         if(game.takeHudObjectivesRequest() && menu.playing()) {
-            game.acknowledgeObjectives();
+            journal.readObjectives(game);
             menu.showMissionObjectives(game.missionObjectives());held=false;
         }
         if (game.takeHudMenuRequest()) { menu.pause(); held=false; }

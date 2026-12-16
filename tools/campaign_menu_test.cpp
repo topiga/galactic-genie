@@ -140,6 +140,8 @@ int main(int argc,char **argv) {
                     }
                     journal.suspend();game->suspendLocalSimulation();
                     const auto camera=game->cameraForTesting();
+                    const bool hadAlert=game->objectivesChanged();
+                    journal.readObjectives(*game);
                     require(journal.write(slot,*game),"Write campaign save");
                     menu.main();
                     journal={};
@@ -167,6 +169,8 @@ int main(int argc,char **argv) {
                         journal={};
                     }
                     require(journal.load(slot,*game,error,{},restore),"Restore campaign save and verify replay");
+                    require(!game->objectivesChanged(),"A read objective must stay read after loading");
+                    if(hadAlert)std::cout<<"ALERT "<<scene.originalFilename<<std::endl;
                     menu.prepareMissionObjectives(resumed,game->missionObjectives());
                     menu.play();
                     require(menu.windowTitle(false,false)==title && menu.difficulty()==position.difficulty &&
