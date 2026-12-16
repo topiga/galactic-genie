@@ -18085,6 +18085,14 @@ bool Game::positionPassable(
                         }
                         continue;
                     }
+                    // An exit slot must fit the whole unit. The circular movement
+                    // margin alone misses diagonal overlaps with nearby workers.
+                    if (!object.spawnId && object.unit &&
+                        std::abs(dx)<object.unit->collisionSize[0]+other.unit->collisionSize[0] &&
+                        std::abs(dy)<object.unit->collisionSize[1]+other.unit->collisionSize[1]) {
+                        if (failure) *failure = 2;
+                        return false;
+                    }
                     const float oldDx = object.x - other.x;
                     const float oldDy = object.y - other.y;
                     if (dx * dx + dy * dy < separation * separation &&

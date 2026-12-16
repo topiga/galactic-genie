@@ -37,6 +37,17 @@ static void localSimulationChecks(swgb::Assets &assets) {
         check(game.initScenario(scenario,&error),error.c_str());
         check(game.loadAiSourceForTesting(2,"local-admission",script,{},&error),error.c_str());
     };
+    for (bool diagonal : {false,true}) {
+        initialize();
+        // The first slot is clear of the peer's circular movement margin in both cases.
+        // Only the diagonal case overlaps the worker's rectangular footprint.
+        const auto peer=game.spawnObjectForTesting(1,83,1,12.14f,diagonal ? 24.77f : 24.92f);
+        check(peer && game.queueUnitForTesting(1,83),"Queue a worker beside an occupied exit");
+        game.update(.2f,{});
+        const auto exit=game.physicalPositionForTesting(4);
+        check(exit==(diagonal ? std::array<float,2>{8.f,12.5f} : std::array<float,2>{7.5f,12.5f}),
+              "A newborn worker skips a diagonally occupied slot and keeps a clear one");
+    }
     bool trainedA=false,trainedB=false;
     for(uint32_t seed=1;seed<=32 && !(trainedA && trainedB);++seed) {
         initialize();
