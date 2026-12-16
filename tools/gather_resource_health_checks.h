@@ -531,6 +531,37 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               std::abs(goal[1]-position[1]-y/length*distance)<.025f &&
               !game.attackTargetForTesting(prey),"Gaia prey starts a fresh escape away from both real hunters");
     }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto depot=game.spawnObjectForTesting(1,109,1,16.f,16.f);
+        const auto tree=game.spawnObjectForTesting(0,350,0,20.5f,17.5f);
+        const auto cutter=game.spawnObjectForTesting(1,83,1,20.f,17.5f);
+        check(game.issueGatherForTesting(cutter,tree),"Assign a cutter for the depot approach");
+        for (int tick=0;tick<2000 && !game.objectCarriedAmount(cutter);++tick) game.update(.075f,{});
+        game.setWorkerCargoForTesting(cutter,1,9.99f);
+        game.update(.075f,{});
+        game.update(.075f,{});
+        const auto builder=game.spawnObjectForTesting(1,83,1,11.613f,15.818f);
+        const auto foundation=game.spawnFoundationForTesting(1,70,1,7,13,{builder});
+        const std::vector<std::array<float,2>> regions{{11.5f,15.5f},{18.5f,15.5f},{16.f,16.f}};
+        check(game.moveObjectForTesting(cutter,11.003f,15.445f) &&
+              game.restoreMovementRouteForTesting(cutter,16,16,regions,depot,0.f,regions),"Restore the occupied depot route");
+        const std::vector<std::array<float,2>> crossing{{10.5f,14.5f},{7.f,13.f}};
+        check(foundation && game.restoreMovementRouteForTesting(builder,7,13,crossing,foundation,0.f,crossing),"Cross the delivery route");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        const auto contact=game.objectPosition(cutter),waiting=game.objectPosition(builder);
+        for (int tick=0;tick<6;++tick) game.update(.075f,{});
+        const auto passing=game.objectPosition(cutter);
+        check(std::abs(passing[0]-contact[0]-.36f)<.001f && std::abs(passing[1]-contact[1])<.003f &&
+              game.objectPosition(builder)==waiting,
+              "The carrier skips the occupied turn on its own tile while the builder yields");
+        game.update(.075f,{});
+        const auto resumed=game.objectPosition(builder);
+        check(std::abs(resumed[0]-waiting[0]+.06f)<.001f && std::abs(resumed[1]-waiting[1])<.001f,
+              "The builder resumes on the replanned leg after the carrier passes");
+        for (int tick=0;tick<80 && game.objectCarriedAmount(cutter)>0.f;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(cutter)==0.f,"The crossing preserves the cutter's delivery");
+    }
     for (bool withLivestock : {false,true}) {
         swgb::Scenario depotScene=scenario;
         depotScene.map.width=depotScene.map.height=40;

@@ -4082,6 +4082,16 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                 steering.clear();
             }
         }
+        // A tile search for an occupied turn on the current tile returns
+        // just the origin. Try the next region before delaying the delivery.
+        if (path.empty() && local.exhausted && !contacts.empty() &&
+            mover.resourcePreparationState==kGatherDeliveryApproach && mover.retainedRegionGoals.size()>1 &&
+            int(mapSize_-y)==int(mapSize_-terminal[1]) && int(x)==int(terminal[0])) {
+            steering.clear();
+            path=targetRegionLeg(mover,{x,y},mover.retainedRegionGoals[1],*targetObject,
+                                 mover.pathGoalClearance,contacts,&steering);
+            if (!path.empty()) mover.retainedRegionGoals.erase(mover.retainedRegionGoals.begin());
+        }
         if (path.empty()) {
             if (local.noCloserNode || (mover.resourcePreparationState==kGatherDeliveryApproach && local.exhausted)) {
                 mover.path.clear();
@@ -23128,7 +23138,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.waypointResumeAt-=dt;
             return false;
         }
-        if ((gatherApproach || herdContact || carcassRegion || pursuingLivestock || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
+        if ((gatherContact || herdContact || carcassRegion || pursuingLivestock || o.tacticalMovement.present) && o.waypointYieldTo && o.waypointYieldAt==gameTime_ &&
             o.waypointYieldStage==Object::YieldStage::Waiting) {
             o.waypointResumeAt-=dt;
             if (gatherTravel && integrateYieldedGatherStep(o,dt)) return false;
@@ -23173,7 +23183,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     }
                     return false;
                 }
-                if (herdContact || carcassRegion || o.waypointYieldStage==Object::YieldStage::HoldThroughResume) {
+                if (buildingRegion || herdContact || carcassRegion || o.waypointYieldStage==Object::YieldStage::HoldThroughResume) {
                     if ((herdContact || buildingRegion || carcassRegion) && !o.retainedRegionGoals.empty() && o.pathIndex<o.path.size()) {
                         const auto next=o.path[o.pathIndex];
                         const float dx=next[0]-o.x, dy=next[1]-o.y, length=std::hypot(dx,dy);
