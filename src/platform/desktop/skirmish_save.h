@@ -126,25 +126,41 @@ public:
         if(file) {std::filesystem::rename(tmp,path,ec);if(!ec)return true;}
         std::filesystem::remove(tmp,ec);return false;
     }
-    bool load(const std::filesystem::path &path,swgb::Game &game,std::string &error,
-              const std::function<bool(int)> &progress={},
-              const std::function<bool(const CampaignPosition &)> &initMission={}) {
-        Word header[5];
+private:
+    bool readSlot(const std::filesystem::path &path,bool campaign,Word (&header)[5]) {
         std::ifstream f(path,std::ios::binary);
-        if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=(initMission?0x43474747u:0x53474747u) ||
-           header[1]!=version || header[2]<(initMission?5u:6u) || header[2]>maxWords)return false;
+        if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=(campaign?0x43474747u:0x53474747u) ||
+           header[1]!=version || header[2]<(campaign?5u:6u) || header[2]>maxWords)return false;
         std::error_code ec;
         if(std::filesystem::file_size(path,ec)!=sizeof(header)+size_t(header[2])*4 || ec)return false;
         words.resize(header[2]);
         auto raw=reinterpret_cast<Bytef*>(words.data());
         if(!f.read(reinterpret_cast<char*>(raw),words.size()*4) || f.peek()!=EOF ||
            header[4]!=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4))return false;
+        return true;
+    }
+    CampaignPosition savedPosition() const {
+        if(words[0]>1)return {};
+        return {bool(words[0]),int(words[1]),int(words[2]),int(words[3]),words[4]};
+    }
+public:
+    // Read the slot independently, without disturbing the live recording or menu.
+    static CampaignPosition previewMission(const std::filesystem::path &path) {
+        SkirmishSave slot;
+        Word header[5];
+        return slot.readSlot(path,true,header) ? slot.savedPosition() : CampaignPosition{};
+    }
+    bool load(const std::filesystem::path &path,swgb::Game &game,std::string &error,
+              const std::function<bool(int)> &progress={},
+              const std::function<bool(const CampaignPosition &)> &initMission={}) {
+        Word header[5];
+        if(!readSlot(path,bool(initMission),header))return false;
         cursor=0;left=0;run=0;failed=false;
         mission={};
         bool ok=false;
         if(initMission) {
-            if(words[0]>1) return false;
-            mission={bool(get()),int(get()),int(get()),int(get()),get()};
+            mission=savedPosition();
+            cursor=5;
             if(!mission.valid())return false;
             replay=true;
             ok=initMission(mission);

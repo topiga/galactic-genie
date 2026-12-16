@@ -142,8 +142,20 @@ int main(int argc,char **argv) {
                     const auto camera=game->cameraForTesting();
                     const bool hadAlert=game->objectivesChanged();
                     journal.readObjectives(*game);
+                    if(!total) {
+                        require(!SkirmishSave::previewMission(slot).valid(),"No preview for a missing slot");
+                        require(journal.write(slot,*game),"Prepare campaign preview integrity check");
+                        std::ofstream(slot,std::ios::binary|std::ios::app).put('x');
+                        require(menu.savedMissionTitle(SkirmishSave::previewMission(slot)).empty(),
+                                "Ignore a damaged mission preview");
+                    }
                     require(journal.write(slot,*game),"Write campaign save");
                     menu.main();
+                    const auto preview=SkirmishSave::previewMission(slot);
+                    const auto label=menu.savedMissionTitle(preview);
+                    require(preview.valid() && preview.checksum==position.checksum && !label.empty() &&
+                            title.find(label)!=std::string::npos && menu.screen()==Screen::Main &&
+                            menu.preferences().completedMissions==progress,"Preview the saved mission outside the campaign");
                     journal={};
                     require(!journal.load(slot,*game,error),"Skirmish loader rejects a campaign save");
                     journal={};

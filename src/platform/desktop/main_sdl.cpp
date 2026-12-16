@@ -839,8 +839,13 @@ int run(const std::string &root, bool smoke) {
                         const SDL_MessageBoxButtonData buttons[]={
                             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
                             {0,1,"Replace"}};
+                        std::string prompt=campaign?"Replace the saved campaign mission?":"Replace the saved skirmish?";
+                        if(campaign) {
+                            const auto title=menu.savedMissionTitle(desktop::SkirmishSave::previewMission(slot));
+                            if(!title.empty())prompt+="\n"+title;
+                        }
                         const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window.get(),
-                            "Galactic Genie",campaign?"Replace the saved campaign mission?":"Replace the saved skirmish?",2,buttons,nullptr};
+                            "Galactic Genie",prompt.c_str(),2,buttons,nullptr};
                         int answer=0;
                         if(SDL_ShowMessageBox(&dialog,&answer)<0 || answer!=1)continue;
                     }
@@ -856,8 +861,11 @@ int run(const std::string &root, bool smoke) {
                         const SDL_MessageBoxButtonData buttons[]={
                             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
                             {0,1,"Campaign"},{0,2,"Skirmish"}};
+                        std::string prompt="Which saved game do you want to resume?";
+                        const auto title=menu.savedMissionTitle(desktop::SkirmishSave::previewMission(campaignSlot));
+                        if(!title.empty())prompt+="\n"+title;
                         const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_INFORMATION,window.get(),
-                            "Galactic Genie","Which saved game do you want to resume?",3,buttons,nullptr};
+                            "Galactic Genie",prompt.c_str(),3,buttons,nullptr};
                         int answer=0;
                         if(SDL_ShowMessageBox(&dialog,&answer)<0 || answer<1)continue;
                         campaign=answer==1;

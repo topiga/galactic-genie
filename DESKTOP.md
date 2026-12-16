@@ -150,7 +150,7 @@ In a match, F10 opens the game menu. Escape closes an open action menu first, ot
 
 ### Local campaign and skirmish saves
 
-During a mission or skirmish, open **F10 → Save**. Campaigns share one local slot, `campaign.ggs`. Arid and test-map skirmishes share a separate slot, `skirmish.ggs`. Both files live beside the SDL settings file. Saving again asks before replacing the corresponding slot.
+During a mission or skirmish, open **F10 → Save**. Campaigns share one local slot, `campaign.ggs`. Arid and test-map skirmishes share a separate slot, `skirmish.ggs`. Both files live beside the SDL settings file. Saving again asks before replacing the corresponding slot. The campaign overwrite prompt and the two-slot load dialog show the saved campaign and mission names when available. The names come from your installed language files.
 
 Choose **Single Player → Load**. If both slots exist, choose Campaign or Skirmish. The game opens paused. Press **F3** to resume. Campaign loading requires the same installed scenario and an unlocked mission in the current profile. Loading preserves the saved difficulty. Windows save imports remain unsupported.
 

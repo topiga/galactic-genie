@@ -83,7 +83,8 @@ class Menu {
     bool campaignLocked(int slot) const {
         return episodeII_ && slot==2 && (confederacyMissions_==0 || completed_[6]<confederacyMissions_);
     }
-    int campaignString(int slot) const {return (episodeII_?35128:35228)+30*(slot-1);}
+    static int campaignString(bool episodeII,int slot) {return (episodeII?35128:35228)+30*(slot-1);}
+    int campaignString(int slot) const {return campaignString(episodeII_,slot);}
     void showCampaigns(int slot) {
         try {
             if(slot) {
@@ -553,6 +554,12 @@ public:
         if(overlay()) return title+" | "+original(9001)+(muted?" | MUTED (F8)":"");
         title+=paused?" | "+original(9001)+" (F3)":" | B: actions | F3: pause";
         return title+(muted?" | MUTED (F8)":" | F8: mute");
+    }
+    std::string savedMissionTitle(const CampaignPosition &saved) const {
+        if(!saved.valid())return {};
+        const int base=campaignString(saved.episodeII,saved.campaign);
+        if(strings_.get(base).empty() || strings_.get(base+saved.mission).empty())return {};
+        return singleLineOriginal(base)+" — "+singleLineOriginal(base+saved.mission);
     }
     bool loadMission(swgb::Scenario &scene,std::string &error,CampaignPosition *position=nullptr) const {
         std::vector<uint8_t> bytes;
