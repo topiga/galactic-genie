@@ -25,6 +25,37 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        // An army handoff can use a class filter followed by an owner-wide transfer.
+        auto handoff=scenario;
+        handoff.players[1].human=true;
+        auto home=center;home.spawnId=1;
+        auto base=center;base.spawnId=2;base.player=2;base.x=8;base.y=8;
+        auto unit=base;unit.spawnId=3;unit.unitId=315;unit.x=12;
+        auto other=unit;other.spawnId=4;other.unitId=305;other.y=12;
+        handoff.units={home,base,unit,other};handoff.nextUnitId=5;
+        swgb::ScenarioEffect transfer;
+        transfer.type=18;transfer.fields.assign(23,-1);
+        transfer.fields[7]=2;transfer.fields[8]=1;
+        swgb::ScenarioTrigger give;give.enabled=true;
+        handoff.triggerOrder={0};
+        for(int mode=0;mode<5;++mode) {
+            auto group=transfer;group.fields[20]=52;
+            auto rest=transfer;
+            if(mode==1)rest.fields[7]=-1;
+            if(mode==2)rest.fields[8]=3;
+            if(mode==3)rest.selectedUnitIds={4};
+            if(mode==4)rest.fields[7]=3;
+            give.effects={group,rest};give.effectOrder={0,1};
+            handoff.triggers={give};
+            check(game.initScenario(handoff,&error),error.c_str());
+            for(int i=0;i<20 && !game.triggerFired(0);++i)game.update(.075f,{});
+            check(game.triggerFired(0) && game.objectPlayer(1)==1 && game.objectPlayer(3)==1 &&
+                  game.objectPlayer(2)==(mode==0?1:2) && game.objectPlayer(4)==(mode==0 || mode==3?1:2),
+                  "Transfer the source roster only for a valid unfiltered ownership effect");
+        }
+        std::puts("PASS: scenario ownership filters, whole roster and invalid player guards");
+    }
+    {
         swgb::Scenario construction;
         construction.map.width=construction.map.height=40;
         construction.map.tiles.resize(40*40);

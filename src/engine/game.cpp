@@ -6104,10 +6104,14 @@ std::vector<Game::Object *> Game::effectTargets(const ScenarioEffect &effect) {
     const int group = triggerField(effect.fields, 20);
     const int type = triggerField(effect.fields, 21);
     const bool hasArea = x1 >= 0 && y1 >= 0 && x2 >= 0 && y2 >= 0;
-    if (combatEffect ? player<0 : (!hasArea && unitId<0 && group<0 && type<0)) return targets;
+    // 5F444F and 5F4481 scan both owner lists when no IDs are selected.
+    // 4AF980 accepts a negative region and all three negative filters.
+    const bool ownership=effect.type==18;
+    if (ownership && (player<0 || player>int(worldPlayerCount_))) return targets;
+    if (combatEffect ? player<0 : (!ownership && !hasArea && unitId<0 && group<0 && type<0)) return targets;
     for (Object &object : objects_) {
-        // Unselected combat effects scan this owner's primary and sleep lists for state 2.
-        if (combatEffect && (object.updateList>1 || object.underConstruction || object.resourceDeathState)) continue;
+        if ((combatEffect || ownership) &&
+            (object.updateList>1 || object.underConstruction || object.resourceDeathState)) continue;
         if (!objectMatches(object, unitId, player, group, type)) continue;
         if (hasArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
         targets.push_back(&object);
@@ -20684,6 +20688,7 @@ void Game::executeEffect(const ScenarioEffect &effect) {
         break;
     }
     case 18:
+        if (targetPlayer<0 || targetPlayer>int(worldPlayerCount_)) break;
         for (Object *object : effectTargets(effect)) {
             // 5f38b7 uses the worker's ownership virtual 55b820.
             if (isWorker(*object) && object->player!=targetPlayer && transferConvertedObject(*object,targetPlayer)) continue;
