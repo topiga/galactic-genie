@@ -18848,6 +18848,7 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         const float x=mapSize_-target->y,y=target->x;
         targetBounds={x-half[1],y-half[0],x+half[1],y+half[0]};
     }
+    const bool returningToStump=mover.resourcePreparationState==kGatherReturnApproach && target && target->felled;
     const auto initial=localPathTiles(start,goal,mapSize_);
     const std::array<int,4> wider{std::max(0,initial[0]-2),std::max(0,initial[1]-2),
                                   std::min(mapSize_-1,initial[2]+2),std::min(mapSize_-1,initial[3]+2)};
@@ -18876,12 +18877,16 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         if (first && (pointMove || foundationLeg || ((target || mover.movingToLostGatherPoint()) &&
                                     excluded==target && !contacts.empty()))) {
             // A movement sweep can touch a peer while the narrower planning ray still clears the leg.
-            if (mover.resourcePreparationState==kGatherDeliveryApproach && target) {
+            // Once inside the stump's expanded footprint, keep the local contact search.
+            const bool approachingStump=returningToStump && destination==LocalPathPoint{target->x,target->y} &&
+                !localRectContains({targetBounds[0]-radius,targetBounds[1]-radius,
+                                    targetBounds[2]+radius,targetBounds[3]+radius},start);
+            if ((mover.resourcePreparationState==kGatherDeliveryApproach && target) || approachingStump) {
                 const auto clears=[&](const LocalPathRect &rect) {
                     return localRectSegmentClear(start,goal,rect,radius*.5f,false);
                 };
                 if (std::all_of(objects.begin(),objects.end(),clears)) {
-                    // The local ray may reach the destination building itself.
+                    // The local ray may reach the destination object itself.
                     const bool finalLeg=destination==LocalPathPoint{target->x,target->y};
                     if (finalLeg ? segmentClear(mover,from[0],from[1],destination[0],destination[1],
                                                 nullptr,target,SegmentBounds::Local)
@@ -18908,7 +18913,6 @@ LocalPocketSearch Game::localContactPath(const Object &mover,
         LocalSearchWindow window{{left+radius,top+radius,right+1-radius,bottom+1-radius},mapSize_};
         // A widened search also stops at the loaded edge when 4a9880 cannot enlarge it again.
         const bool bounded=independentPoint || mayExpand || blockedWaypoint || (target && localRectContains(targetBounds,goal));
-        const bool returningToStump=mover.resourcePreparationState==kGatherReturnApproach && target && target->felled;
         auto result=localObjectApproachPath(start,goal,window.bounds,radius,objects,targetBounds,range,
                                             tileBlocks,terrainFaces.value_or(LocalApproachStart::Any),std::move(expanded),
                                             bounded ? &window : nullptr,blockedWaypoint,returningToStump);

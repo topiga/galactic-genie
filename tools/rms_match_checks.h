@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "ai_budget_trace.h"
 #include "../src/engine/rms_script.h"
 
 static void rmsMatchChecks(swgb::Assets &assets) {
@@ -87,11 +88,24 @@ static void rmsMatchChecks(swgb::Assets &assets) {
           "Surplus housing remains visible to PER while the playable population cap stays at 100");
     // Tiny Arid, two Empire players. Independent Windows openings I and J
     // agree before the first world step. I also captured the zero-time step.
+    FixedAiBudgetClock budget(24);
+    game.setAiBudgetClockForTesting([&]{return budget.read();});
     check(game.initAridSkirmish(5722,&error,false,75,true,1,1,1895),error.c_str());
     check(game.worldCheckpointForTesting()==23287 && game.legacyRandomForTesting()==5893,
           "Arid retains the saved world checkpoint and post-activation random state");
     game.updateLocal(1000u,0.f,{});
     check(game.worldCheckpointForTesting()==11764 && game.legacyRandomForTesting()==2918458136u,
           "Arid first zero-time update continues the recorded world stream");
+    // A small host cadence variation brings the returning cutter alongside a carrier.
+    // The carrier touches the movement sweep but clears the direct ray to the stump.
+    uint32_t host=1000;
+    for (int frame=1;frame<=535;++frame) {
+        const uint32_t elapsed=frame%5==0 ? 51 : 50;
+        host+=elapsed;
+        game.updateLocal(host,elapsed*.001f,{});
+    }
+    const auto cutter=game.physicalPositionForTesting(1995);
+    check(std::hypot(cutter[0]-88.35056f,cutter[1]-43.45470f)<.001f,
+          "Returning cutter stays on the straight approach past a grazing carrier");
     std::puts("PASS: packaged Arid match lifecycle, original opening, settings, checkpoint, pause and restart");
 }
