@@ -1365,6 +1365,7 @@ private:
         };
         std::vector<HuntEvent> pendingHuntEvents;
         uint32_t attackChildReference = 0;
+        bool localAttackRoute = false;
         uint32_t gatherPrimaryReference = 0;
         uint32_t gatherSecondaryReference = 0;
         uint32_t gatherChildReference = 0;
@@ -1733,6 +1734,7 @@ private:
     std::vector<std::array<float,2>> localObjectMovePath(const Object &worker,
         std::array<float,2> from, std::array<float,2> to, const Object &target,float range,const std::vector<uint32_t> &contacts={},bool clipped=false,
         std::vector<Object::SteeringWaypoint> *steering=nullptr) const;
+    void tryLocalAttackRoute(Object &source,const Object &target,float range);
     bool beginTargetApproach(Object &mover,const Object &target,float range);
     bool beginLivestockApproach(Object &worker,const Object &animal,float range);
     std::vector<std::array<float,2>> objectRegionWaypoints(const Object &mover,const Object &target,float range,bool keepClipped=false);

@@ -80,7 +80,48 @@ static void narrowPointMovementChecks(swgb::Assets &assets) {
     }
 }
 
+static void narrowAttackMovementChecks(swgb::Assets &assets,int type,bool sealed) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=64;
+    scene.map.tiles.resize(64*64);
+    scene.nextUnitId=100;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(5);
+    for (auto &p:scene.players) { p.civilization=5; p.human=true; }
+    scene.players[0].active=scene.players[1].active=true;
+    scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto actor=game.spawnObjectForTesting(5,type,1,39.1269f,34.761f);
+    for (float x:{30.5f,35.5f})
+        check(game.spawnObjectForTesting(5,1190,2,x,34.5f),"Create two obstructions");
+    for (int x=28;x<43;++x)
+        for (float y:{32.5f,36.5f})
+            check(game.spawnObjectForTesting(5,117,2,x+.5f,y),"Place attack corridor walls");
+    for (float y:{33.5f,34.5f,35.5f})
+        check(game.spawnObjectForTesting(5,117,2,42.5f,y),"Close the rear of the corridor");
+    if (sealed) {
+        for (float y:{33.5f,34.5f,35.5f})
+            check(game.spawnObjectForTesting(5,117,2,37.5f,y),"Seal the approach");
+    }
+    const auto target=game.spawnObjectForTesting(5,109,2,26,37);
+    game.spawnObjectForTesting(5,1177,1,27,36);
+    game.setAttackModeForTesting(actor,3);
+    const auto hp=game.objectHitPoints(target);
+    check(game.issueAttackForTesting(actor,target),"Order an attack through the passage");
+    for (int tick=0;tick<400;++tick) game.update(.075f,{});
+    if (sealed)
+        check(game.objectPosition(actor)[0]>37.5f && game.objectHitPoints(target)==hp,
+              "A solid wall still blocks the building approach");
+    else
+        check(game.objectPosition(actor)[0]<35 && game.objectHitPoints(target)<hp,
+              "The attacker passes the obstruction and damages the building");
+}
+
 static void movementActionGameplayChecks(swgb::Assets &assets) {
+    for (int type:{231,174})
+        for (bool sealed:{false,true}) narrowAttackMovementChecks(assets,type,sealed);
     narrowPointMovementChecks(assets);
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
     scenario.nextUnitId=1;scenario.playerSlotCount=2;scenario.civilizations.fill(1);

@@ -2488,6 +2488,7 @@ void Game::setAttackTarget(Object &source, uint32_t target) {
 }
 
 void Game::setAttackChildTarget(Object &source,uint32_t target) {
+    if (!target) source.localAttackRoute=false;
     if (source.attackChildReference==target) return;
     auto *old=findObject(source.attackChildReference);
     setTaskReference(source.attackChildReference,target);
@@ -17052,6 +17053,52 @@ void Game::approachLastAttackPoint(Object &source, const std::array<float,2> &go
     if (!source.moveGoalActive) source.pointMovement.cancel();
 }
 
+void Game::tryLocalAttackRoute(Object &source,const Object &target,float range) {
+    // Limit this retry to the original local search budget (4a9880).
+    const LocalPathPoint slot{source.targetX,source.targetY};
+    const auto box=localPathTiles(originalObjectPosition(source),{mapSize_-slot[1],slot[0]},mapSize_);
+    const bool localSlot=(box[2]-box[0])*(box[3]-box[1])<=100;
+    const LocalPathPoint start{source.x,source.y};
+    auto adopt=[&](std::vector<LocalPathPoint> &path) {
+        if (path.empty() || !staticPassableAt(source,path.back()[0],path.back()[1])) return false;
+        auto from=start;
+        for (auto point:path) {
+            if (!segmentClear(source,from[0],from[1],point[0],point[1],nullptr,nullptr,SegmentBounds::Local))
+                return false;
+            from=point;
+        }
+        source.path=std::move(path);
+        source.localAttackRoute=true;
+        return true;
+    };
+    // First keep the assigned perimeter slot. Projection from source map
+    // coordinates can round the endpoint, so recheck the exact final segment.
+    if (localSlot) {
+        auto leg=localContactPath(source,start,slot,nullptr,0.f,{},nullptr,nullptr,false,
+                                  LocalApproachStart::IndependentPoint);
+        if (!leg.partial && !leg.path.empty() &&
+            std::hypot(leg.path.back()[0]-slot[0],leg.path.back()[1]-slot[1])<.001f) {
+            leg.path.back()=slot;
+            if (adopt(leg.path)) return;
+        }
+    }
+    // An assigned slot can be outside an enclosing wall. Follow the object's
+    // regional turns only as far as a reachable firing position.
+    const auto regions=objectRegionWaypoints(source,target,0.f);
+    std::vector<LocalPathPoint> route;
+    auto from=start;
+    for (size_t i=1;i+1<regions.size();++i) {
+        auto part=targetRegionLeg(source,from,regions[i],target,0.f,{});
+        if (part.empty() || part.back()==from) return;
+        route.insert(route.end(),part.begin(),part.end());
+        from=route.back();
+        const auto gap=resourceEdgeDistance(from[1]-target.y,from[0]-target.x,
+            source.unit->collisionSize[1],source.unit->collisionSize[0],
+            target.unit->collisionSize[1],target.unit->collisionSize[0]);
+        if (gap<=(range<=.1f ? range+.5f : range) && adopt(route)) return;
+    }
+}
+
 void Game::startAttackPursuit(Object &source,const Object &target) {
     setAttackChildTarget(source,target.spawnId);
     source.attackPursuit={Object::AttackPursuit::Phase::Planning,{target.x,target.y}};
@@ -17707,7 +17754,18 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     // the whole target footprint as one interchangeable goal region. That
     // preserves group slot distribution around buildings and prevents every
     // melee unit from converging on the same nearest corner.
-    const bool moving = issueMove(source,destinationX,destinationY);
+    bool moving = issueMove(source,destinationX,destinationY);
+    if (!source.attackAutomatic && !isAirUnit(source) &&
+        target->unit->type==dat::UT_Building && edgeGap<=maximumRange+12.f &&
+        (source.path.empty() || source.path.back()!=LocalPathPoint{destinationX,destinationY})) {
+        tryLocalAttackRoute(source,*target,maximumRange);
+        if (source.localAttackRoute && !moving) {
+            source.state=State::Walk;
+            source.wander=false;
+            source.animTime=0;
+            moving=true;
+        }
+    }
     // shortcut: Visible pursuit owns a child; native range/repath timing is not the original state machine yet.
     setAttackChildTarget(source,moving ? target->spawnId : 0);
     source.attackRepathTime = moving ? 0.5f : 1.5f;
@@ -19001,6 +19059,7 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
         object.resourcePreparationState == kFellingCornerApproach)
         object.resourcePreparationState = 0;
     object.pathCreatedAt = gameTime_;
+    object.localAttackRoute=false;
     object.explorationWaypointSnap = false;
     object.tacticalMovement.bypassPeer = 0;
     object.tacticalMovement.rangePath = false;
@@ -23562,7 +23621,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
             // The broad footprint can touch a corner that the local solver already cleared.
-            if (!staticOk && (exploreLeg || footprintContact || gatherContact || pursuingLivestock || o.tacticalMovement.rangePath))
+            if (!staticOk && (exploreLeg || footprintContact || gatherContact || pursuingLivestock ||
+                o.tacticalMovement.rangePath || (o.localAttackRoute && o.attackChildReference==o.attackTargetId && o.attackTargetId)))
                 staticOk=segmentClear(o,o.x,o.y,nextX,nextY,nullptr,nullptr,SegmentBounds::Local);
             const Object *blocker =
                 staticOk ? unitBlockerAt(o, nextX, nextY) : nullptr;
@@ -23951,8 +24011,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     // Sliding along an obstacle without getting closer (the
                     // unit was pushed off its route): plan again from here.
                     // A regional detour can initially lead away from the final destination.
-                    const bool approachingRegionWaypoint=(herdContact || (explorePoint && staticOk && !blocker)) &&
-                        !o.retainedRegionGoals.empty() && std::hypot(waypoint[0]-o.x,waypoint[1]-o.y)<dist;
+                    const bool regionalLeg=(herdContact || (explorePoint && staticOk && !blocker)) &&
+                        !o.retainedRegionGoals.empty();
+                    const bool approachingRegionWaypoint=(regionalLeg || (o.localAttackRoute && staticOk && !blocker)) &&
+                        std::hypot(waypoint[0]-o.x,waypoint[1]-o.y)<dist;
                     if (!approachingRegionWaypoint && (!gatherContact || blocker || !staticOk) && o.moveStallTime >= 1.5f && o.detourTime <= 0.0f &&
                         o.pathIndex < o.path.size() &&
                         !segmentClear(o, o.x, o.y, o.path[o.pathIndex][0],
