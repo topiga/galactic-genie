@@ -1,7 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+// A straight march slot is clear of terrain but occupied by a stationary mech.
+// The formation must let each member follow its local bypass between updates.
+static void formationBypassChecks(swgb::Assets &assets) {
+    for (int prototype:{307,500,277}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=64;
+        scene.map.tiles.resize(64*64);
+        scene.civilizations.fill(1);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=1;
+        for(int p=0;p<2;++p) {
+            scene.players[p].active=scene.players[p].human=true;
+            scene.players[p].civilization=1;
+        }
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const std::vector<uint32_t> pair={game.spawnObjectForTesting(1,prototype,1,11,19.5f),
+                                          game.spawnObjectForTesting(1,prototype,1,11,20.5f)};
+        const auto blocker=game.spawnObjectForTesting(1,500,2,16,19.5f);
+        game.setAttackModeForTesting(blocker,3);
+        for(auto id:pair) game.setAttackModeForTesting(id,3);
+        game.groupMoveForTesting(pair,50,20);
+        const auto march=game.marchGroupForTesting(pair.front());
+        check(march && game.marchGroupForTesting(pair.back())==march,"Pair begins in one formation");
+        for (int tick=0;tick<300;++tick) game.update(.075f,{});
+        check(game.objectPosition(blocker)[0]==16.f,"Blocker stays in the marching lane");
+        for(auto id:pair)
+            check(game.objectPosition(id)[0]>17.f,"Both formation members clear the stationary blocker");
+    }
+}
+
 static void automaticFormationChecks(swgb::Assets &assets) {
+    formationBypassChecks(assets);
     constexpr int mapSize=64;
     const int infantry[]={307,238,282,280,309,286,1548,1552};
     const int scouts[]={550,552,556,554,258,558,927,932};

@@ -19504,6 +19504,9 @@ void Game::updateMarchGroups(float dt) {
             }
             o.marchSpeed = memberSpeed;
             o.marchRepath -= dt;
+            // A clear terrain segment can still be blocked by another unit.
+            // Let the local bypass run before steering back to the moving slot.
+            if (o.detourTime>0 && o.pathIndex+1<o.path.size()) continue;
             if (staticPassableAt(o, slotX, slotY) && segmentClear(o, o.x, o.y, slotX, slotY)) {
                 o.path.assign(1, {slotX, slotY});
                 o.pathIndex = 0;
