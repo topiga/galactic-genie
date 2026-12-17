@@ -22,6 +22,18 @@ int main() {
         assert(second.reads()==0);
         assert(second.read()==0);
     }
+    try {
+        FixedAiBudgetClock invalid(32,32);
+        assert(false && "A phase must be smaller than one millisecond");
+    } catch(const std::invalid_argument &) {}
+    for(uint32_t phase=0;phase<32;++phase) {
+        FixedAiBudgetClock shifted(32,phase);
+        assert(shifted.reads()==0);
+        for(uint32_t i=0;i<96;++i) {
+            const auto time=shifted.read();
+            assert(time==(i+phase)/32 && shifted.reads()==i+1);
+        }
+    }
     fs::path dir;
     for(unsigned i=0;;++i) {
         dir=fs::temp_directory_path()/("gg-clock-test-"+std::to_string(i));

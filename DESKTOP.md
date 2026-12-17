@@ -96,6 +96,8 @@ for rate in 32 64; do
 done
 ```
 
+Use `--clock-phase N` to vary where the first millisecond ends without changing the read rate. At 32 reads/ms, phase 31 gives one read at time zero and 32 reads per millisecond thereafter. Sweep phases 0 through 31 with the same seeds and intervals to check whether a placement depends on the first clock boundary. The default phase is zero. Nonzero phases appear as `clock_phase=N` in the sample header. The read counter includes only calls made by the simulation.
+
 Use `--session-seed N` to supply a separately recorded session seed (0–4294967294). Without it, the sampler uses the map seed for both inputs. The comparison tool checks both identities, including when reading older logs.
 
 By default, the sampler advances at 30 simulation updates per second. Add `--local-clock` to exercise the desktop scheduler with a deterministic 50 ms host interval. It admits the initial zero-time update, then advances the simulation by 75 ms per update at normal speed. The sample header records `step_ms=75`. Minute checkpoints occur every 800 updates. The final update reaches or just exceeds the requested duration unless the match ends earlier. This mode controls simulation timing independently of the AI read budget. Use the same mode for both files when comparing object samples.

@@ -33,6 +33,14 @@ class ComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unsupported'):
             self.check_right(local.replace('step_ms=75', 'step_ms=0'))
 
+    def test_clock_phase_changes_budget_timing_only(self):
+        def sample(phase):
+            return HEADER.rstrip() + f' clock_phase={phase}\n' + ACTOR + END
+        self.assertEqual(self.check_right(sample(31)), (None, 1, 1))
+        for phase in ('-1', '32', '1.5', '0 clock_phase=1'):
+            with self.subTest(phase=phase), self.assertRaises(ValueError):
+                self.check_right(sample(phase))
+
     def test_only_object_state_counts(self):
         text = HEADER.replace('=32', '=64') + 'gather frame=1 event=queued\n' + ACTOR + END.replace('=100', '=150')
         self.assertEqual(self.check_right(text), (None, 1, 1))

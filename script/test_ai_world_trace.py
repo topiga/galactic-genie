@@ -78,6 +78,23 @@ def check_trace(binary, data, local):
         raise ValueError('Trace and final sample disagree on clock reads')
 
 
+def check_phase(binary, data):
+    args = [binary, data, '--ai-sample-clock', '5722', '32', '1', '--session-seed', '1895',
+            '--local-clock', '--world-trace']
+    baseline = subprocess.run(args, check=True, capture_output=True)
+    zero = subprocess.run([*args, '--clock-phase', '0'], check=True, capture_output=True)
+    if (zero.stdout, zero.stderr) != (baseline.stdout, baseline.stderr):
+        raise ValueError('Phase zero changed the default trace')
+    shifted = subprocess.run([*args, '--clock-phase', '31'], check=True, capture_output=True)
+    if b' clock_phase=31' not in shifted.stdout.splitlines()[0]:
+        raise ValueError('Missing phase in sample header')
+    if shifted.stderr == baseline.stderr:
+        raise ValueError('Shifting the first clock boundary had no effect on the opening')
+    for values in ([], ['-1'], ['32'], ['0', '--clock-phase', '1']):
+        if subprocess.run([*args, '--clock-phase', *values], capture_output=True).returncode != 2:
+            raise ValueError(f'Accepted invalid clock phase arguments {values}')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
@@ -86,3 +103,5 @@ if __name__ == '__main__':
     for local in (False, True):
         check_trace(options.binary.resolve(), options.data, local)
         print('PASS', 'local clock' if local else '30 Hz')
+    check_phase(options.binary.resolve(), options.data)
+    print('PASS clock phase')

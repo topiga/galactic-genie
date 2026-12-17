@@ -19,13 +19,15 @@ inline bool parseUint32(std::string_view value,uint32_t &out) {
 
 // Diagnostic clock. Equal numbers of calls always consume equal virtual time.
 class FixedAiBudgetClock {
-    uint32_t readsPerMs_;
+    uint32_t readsPerMs_,phase_;
     uint64_t reads_=0;
 public:
-    explicit FixedAiBudgetClock(uint32_t rate):readsPerMs_(rate) {
+    explicit FixedAiBudgetClock(uint32_t rate,uint32_t phase=0):readsPerMs_(rate),phase_(phase) {
         if(!rate) throw std::invalid_argument("Expected a positive AI clock rate");
+        if(phase>=rate) throw std::invalid_argument("Clock phase must be less than the read rate");
     }
-    uint32_t read() { return uint32_t(reads_++/readsPerMs_); }
+    // Shift the first millisecond boundary without counting fictional reads.
+    uint32_t read() { return uint32_t((reads_++ + phase_)/readsPerMs_); }
     uint64_t reads() const { return reads_; }
 };
 
