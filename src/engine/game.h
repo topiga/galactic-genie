@@ -2666,6 +2666,9 @@ private:
     bool skirmish_ = false, skirmishConquest_ = false;
     float matchTime_ = 0, skirmishAiTime_ = 0;
     std::array<uint32_t, 3> skirmishCenters_{};
+    static bool sustainsArmy(const Object &object);
+    void updateScenarioDefeats();
+    std::bitset<17> scenarioArmies_, scenarioDefeated_;
     void updateSkirmish(float dt);
     bool activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,bool conquest,bool fallbackAi,std::string *err);
     void updateSkirmishArmy(int player);

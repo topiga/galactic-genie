@@ -1053,15 +1053,32 @@ void Game::updateSkirmishArmy(int player) {
 
 }
 
+bool Game::sustainsArmy(const Object &object) {
+    if (!object.active || !(object.hitPoints>0 || object.pendingBuildingDestruction) ||
+        !object.unit || object.annexParentId) return false;
+    return object.unit->type==dat::UT_Building ||
+           ((object.unit->type==dat::UT_Combatant || object.unit->type==dat::UT_Creatable) &&
+            (object.resourceType<0 || object.resourceType>3 || object.resourceAmount<=0));
+}
+
+void Game::updateScenarioDefeats() {
+    // Snapshot once per trigger pass. A dormant reinforcement slot must first
+    // field an army. Once eliminated it stays defeated for delayed objectives.
+    std::bitset<17> alive;
+    for (const auto &object:objects_) {
+        const auto id=object.player;
+        if (id>0 && id<=worldPlayerCount_ && players_[id-1].active && sustainsArmy(object))
+            alive.set(id);
+    }
+    scenarioDefeated_ |= scenarioArmies_ & ~alive;
+    scenarioArmies_ |= alive;
+}
+
 void Game::updateSkirmish(float dt) {
     bool alive[3]{};
     if(skirmishConquest_) {
         for(const auto &object:objects_)
-            if(object.active && (object.hitPoints>0 || object.pendingBuildingDestruction) && object.unit && !object.annexParentId &&
-               object.player>=1 && object.player<=2 &&
-               (object.unit->type==dat::UT_Building ||
-                ((object.unit->type==dat::UT_Combatant || object.unit->type==dat::UT_Creatable) &&
-                 (object.resourceType<0 || object.resourceType>3 || object.resourceAmount<=0)))) alive[object.player]=true;
+            if(object.player>=1 && object.player<=2 && sustainsArmy(object)) alive[object.player]=true;
     } else for (int player = 1; player <= 2; ++player) {
         const Object *center = findObject(skirmishCenters_[(size_t)player]);
         alive[player] = center && center->active && (center->hitPoints > 0 || center->pendingBuildingDestruction);
@@ -1335,6 +1352,8 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         resources_[(size_t)player][3] = players_[i].resources[2]; // gold
         resources_[(size_t)player][4] = players_[i].resources[4];
     }
+    scenarioArmies_.reset();
+    scenarioDefeated_.reset();
     triggers_ = scenario.triggers;
     objectivesChanged_=scenario.objectiveState!=0;
     triggerClock_ = 0.f;
@@ -1684,6 +1703,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     startingHolocrons_=int(std::count_if(objects_.begin(),objects_.end(),[](const Object &object) {
         return object.active && object.updateList==0 && object.unit && object.unit->id==285;
     }));
+    if (!triggers_.empty()) updateScenarioDefeats();
     initializeAiWallPlans(scenario);
     refreshPowerFields();
     return true;
@@ -20425,7 +20445,9 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
         return id >= 0 && size_t(id) < aiScenarioSignals_.size() && aiScenarioSignals_[id];
     }
     case 13: // Player Defeated
-        return player>0 && size_t(player)<resignedPlayers_.size() && resignedPlayers_[player];
+        // 5f2411 tests defeated state 2, regardless of how the player lost.
+        return player>0 && size_t(player)<resignedPlayers_.size() &&
+               (resignedPlayers_[player] || scenarioDefeated_[player]);
     case 14: { // Object Has Target
         const Object *actor=findObject(uint32_t(unitObject));
         const int other=triggerField(condition.fields,3);
@@ -20917,6 +20939,7 @@ void Game::updateTriggers(float dt) {
     }
     const double seconds = std::floor(elapsed);
     triggerClock_ = float(elapsed - seconds);
+    updateScenarioDefeats();
     // 5f49e0 visits each stored record once. The parallel order arrays are for the editor.
     for (size_t i = 0; i < triggers_.size(); ++i) {
         auto &runtime = triggerRuntime_[i];

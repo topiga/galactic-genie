@@ -24,6 +24,27 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     delayedDefeat.conditions={timer};delayedDefeat.effects.front().fields[7]=2;
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
+    {
+        auto recon=scenario;
+        auto plane=center;
+        plane.spawnId=2;plane.unitId=163;plane.player=2;plane.x=8;
+        recon.units.push_back(plane);recon.nextUnitId=3;
+        auto lost=victory;
+        swgb::ScenarioCondition defeated;defeated.type=13;defeated.fields.resize(6,-1);defeated.fields[5]=2;
+        lost.conditions={defeated};
+        auto destroy=remove;
+        destroy.conditions={timer};destroy.effects.front().type=14;destroy.effects.front().selectedUnitIds={2};
+        recon.triggers={destroy,lost};recon.triggerOrder={0,1};
+        check(game.initScenario(recon,&error),"load reconnaissance scenario");
+        for(int i=0;i<30;++i)game.update(.075f,{});
+        check(!game.triggerFired(1),"surviving aircraft prevents defeat");
+        for(int i=0;i<160 && !game.triggerFired(1);++i)game.update(.075f,{});
+        check(game.triggerFired(0)&&game.triggerFired(1),"loss of final aircraft satisfies Player Defeated without resignation");
+        recon.units.pop_back();
+        check(game.initScenario(recon,&error),"reload with empty reinforcement slot");
+        for(int i=0;i<80;++i)game.update(.075f,{});
+        check(!game.triggerFired(1),"empty reinforcement slot is not a defeated army");
+    }
     // Scenario files store the river under the deck. Span axes rotate with the map.
     for (bool acrossX : {false,true}) {
         auto crossing=scenario;
