@@ -33,8 +33,38 @@ static void formationBypassChecks(swgb::Assets &assets) {
     }
 }
 
+// Alternate the heavy rank in a mixed column. A pair that keeps yielding
+// sideways at the entrance must not hold up the rest of the march.
+static void formationQueueChecks(swgb::Assets &assets) {
+    for (int width:{2,3}) for (int offset:{-1,-3}) for (int rank:{1,2}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=64;
+        scene.map.tiles.resize(64*64);
+        scene.civilizations.fill(1);
+        scene.playerSlotCount=1;
+        scene.nextUnitId=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        for (int y=0;y<64;++y) if (y<19 || y>=19+width)
+            for (int x=17;x<29;++x) game.setTerrainForTesting(x,y,22);
+        std::vector<uint32_t> column;
+        for (int i=0;i<8;++i) {
+            const int unit=(i+rank)%3==0 ? 277 : 246;
+            column.push_back(game.spawnObjectForTesting(1,unit,1,13.f+i%2,16.5f+offset+i));
+        }
+        game.groupMoveForTesting(column,45,20);
+        for (int tick=0;tick<1600;++tick) game.update(.075f,{});
+        for (auto id:column)
+            check(game.objectPosition(id)[0]>=29.f,"Mixed column clears the narrow passage");
+    }
+}
+
 static void automaticFormationChecks(swgb::Assets &assets) {
     formationBypassChecks(assets);
+    formationQueueChecks(assets);
     constexpr int mapSize=64;
     const int infantry[]={307,238,282,280,309,286,1548,1552};
     const int scouts[]={550,552,556,554,258,558,927,932};
