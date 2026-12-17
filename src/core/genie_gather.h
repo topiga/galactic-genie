@@ -5,6 +5,7 @@
 #include <cmath>
 #include "genie_random.h"
 #include <limits>
+#include <optional>
 
 namespace swgb {
 
@@ -15,6 +16,7 @@ struct GenieFieldWork {
     int changes = 0;
     bool started = false;
     bool pathPending = false;
+    std::optional<std::array<int,2>> initialPosition;
     float elapsed = 0.f, interval = -1.f;
 
     // 404490 stores the previous tile as bytes even on maps larger than 256.

@@ -60,6 +60,29 @@ static void localSimulationChecks(swgb::Assets &assets) {
               game.legacyRandomForTesting()==expected,
               "Farm foundations initialize the base action timers for human and AI players");
     }
+    {
+        initialize();
+        const auto farm=game.spawnObjectForTesting(1,50,1,20.5f,20.5f);
+        uint32_t accepted=0;
+        game.setAiGatherObserverForTesting([&](const char *event,uint32_t worker,uint32_t target) {
+            if (worker==2 && target==farm && std::string(event)=="accepted")
+                accepted=game.legacyRandomForTesting();
+        });
+        game.seedLegacyRandomForTesting(29424);
+        check(farm && game.queueAiGatherForTesting(2,farm),"Reserve a completed farm");
+        game.update(.075f,{});
+        game.setAiGatherObserverForTesting({});
+        uint32_t expected=29424;
+        for (int i=0;i<4;++i) swgb::genieRandomDraw(expected);
+        check(accepted==expected,"Farm dispatch initializes the standing graphic and selects the first work tile");
+        // The last full step ends closer to the tile than the following prediction.
+        for (int tick=0;tick<195;++tick) game.update(.075f,{});
+        check(game.physicalPositionForTesting(2)==std::array<float,2>{10.f,21.f},
+              "Correct the last farm step when the next prediction would move farther away");
+        for (int tick=0;tick<6;++tick) game.update(.075f,{});
+        check(game.physicalPositionForTesting(2)==std::array<float,2>{10.f,21.f} &&
+              game.objectCarriedAmount(2)>0.f,"The farmer works at the tile chosen after the role change");
+    }
     bool trainedA=false,trainedB=false;
     for(uint32_t seed=1;seed<=32 && !(trainedA && trainedB);++seed) {
         initialize();

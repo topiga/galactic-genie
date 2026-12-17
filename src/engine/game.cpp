@@ -10055,6 +10055,14 @@ bool Game::executeGatherOrder(Object &worker,Object &resource) {
     if (const auto *role=gathererUnit(worker)) {
         if (role->id!=previousRole) resetObjectGraphicAnimation(worker,workerVisualMaster(worker,*role).standingGraphic[0]);
         worker.jobUnit=role;
+        // The farm order picks its first tile after the standing graphic, before actor updates.
+        // Leave pathfinding and movement on the worker's normal update.
+        if (resource.unit->cls==7 && !isWorkboat(worker)) {
+            const auto *task=gatherTask(worker,*role);
+            if (task && task->actionType==5)
+                worker.fieldWork.initialPosition=worker.fieldWork.choosePosition(
+                    legacyRandomState_,originalObjectPosition(resource),resource.unit->collisionSize);
+        }
     }
     return true;
 }
@@ -11025,7 +11033,9 @@ void Game::updateGathering(Object &worker, float dt) {
             // A land farmer starts transferring on the next work visit.
             if (resource->unit->id==50) return;
         } else if (worker.resourcePreparationState!=7 || work.timeToMove(dt)) {
-            const auto tile=work.choosePosition(legacyRandomState_,originalObjectPosition(*resource),resource->unit->collisionSize);
+            const auto tile=work.initialPosition ? *work.initialPosition :
+                work.choosePosition(legacyRandomState_,originalObjectPosition(*resource),resource->unit->collisionSize);
+            work.initialPosition.reset();
             // A corner beside a building can be blocked. Use the local
             // solver's reachable endpoint within one worker diameter of it.
             float x=float(tile[1]), y=float(mapSize_-tile[0]);
@@ -23377,7 +23387,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             const bool exploreLeg = o.explorationChild.present && o.moveGoalActive;
             const bool resolvedEndpoint=(gatherContact || pursuingLivestock || o.tacticalMovement.rangePath) && o.pathIndex+1==o.path.size() &&
                 waypoint!=std::array<float,2>{o.targetX,o.targetY};
-            const bool correctedLeg=independentPointLeg || o.movingToLostGatherPoint() || exploreLeg || resolvedEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
+            const bool correctedLeg=independentPointLeg || o.movingToFieldPosition() || o.movingToLostGatherPoint() || exploreLeg || resolvedEndpoint || (herdContact && o.regionRetryAt>=0.f) || ((footprintContact || gatherContact || pursuingLivestock ||
                 o.constructionTargetId || o.tacticalMovement.rangePath || o.tacticalMovement.bypassPeer || boundAttack) && o.pathIndex+1<o.path.size());
             bool snapExplorePoint = correctedLeg && o.explorationWaypointSnap;
             bool markExplorePoint = false;
