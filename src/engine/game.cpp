@@ -9531,9 +9531,22 @@ std::vector<const dat::Unit *> Game::buildingOptions(
         if (!unit.exists || unit.type != dat::UT_Building ||
             !location || (boat ? location->id != worker.unit->id : location->cls != 58) ||
             (unit.disabled && !scenarioUnitAvailability(worker.player,unit.id).value_or(false)) ||
-            unit.heroMode || unit.buttonId == 0 ||
-            !unitAvailable(worker.player, unit.id))
+            unit.heroMode || unit.buttonId == 0)
             continue;
+        if (!unitAvailable(worker.player, unit.id)) {
+            // Tech Level 3 enables additional Command Centers. Earlier, the
+            // first foundation already occupies the owner's replacement slot.
+            if (unit.id != 621 || worker.player <= 0 || disabledUnits_[worker.player].count(unit.id) ||
+                scenarioUnitAvailability(worker.player,unit.id) == false)
+                continue;
+            if (std::any_of(objects_.begin(),objects_.end(),[&](const Object &site) {
+                    if (!site.active || site.player != worker.player || !site.unit || site.hitPoints <= 0.f)
+                        return false;
+                    return site.unit->id == unit.id || site.unit->headUnit == unit.id ||
+                           site.unit->stackUnitId == unit.stackUnitId;
+                }))
+                continue;
+        }
         // Upgrade technologies (effect type 3: A -> B) replace the base
         // entry, e.g. Heavy Wall research swaps Medium Wall for Heavy Wall.
         const dat::Unit *shown = effectiveUnitForPlayer(worker.player, &unit);

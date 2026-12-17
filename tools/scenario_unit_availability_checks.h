@@ -32,9 +32,28 @@ static void scenarioUnitAvailabilityChecks(swgb::Assets &assets) {
     swgb::Game game(assets);std::string error;
     check(game.initScenario(scene,&error),error.c_str());
     auto offered=[&](int player,int unit) {
-        const auto menu=unit==70 ? game.buildingOptionIds(player*10+1) : game.productionOptionIds(player*10);
+        const auto menu=unit!=83 ? game.buildingOptionIds(player*10+1) : game.productionOptionIds(player*10);
         return std::find(menu.begin(),menu.end(),unit)!=menu.end();
     };
+    {
+        auto rebuild=scene;
+        rebuild.triggers.clear();
+        rebuild.units.erase(rebuild.units.begin());
+        check(game.initScenario(rebuild,&error),error.c_str());
+        check(offered(1,621) && !offered(2,621),
+              "A worker can replace a missing Command Center before Tech Level 3");
+        auto foundation=scene.units.front();
+        foundation.unitId=621;
+        foundation.state=0;
+        rebuild.units.push_back(foundation);
+        check(game.initScenario(rebuild,&error),error.c_str());
+        check(!offered(1,621),"An existing Command Center foundation consumes the replacement slot");
+        rebuild.units.pop_back();
+        rebuild.players[0].disabledUnits.push_back(621);
+        check(game.initScenario(rebuild,&error),error.c_str());
+        check(!offered(1,621),"An authored construction ban still prevents replacement");
+        check(game.initScenario(scene,&error),error.c_str());
+    }
     auto visit=[&](int index){
         for(int tick=0;tick<5 && !game.triggerFired(index);++tick)game.update(1.05f,{});
         check(game.triggerFired(index),"Run the authored availability effect");
