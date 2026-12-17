@@ -1959,6 +1959,7 @@ private:
     void enqueueSelectedCommand(bool mobileOnly, std::function<void(const std::vector<Object *> &)> command);
     bool issueUnloadOrder(Object &unit, float x, float y);
     static bool admitsPatrolWaypoint(const Object &unit, float x, float y);
+    void preparePatrol(Object &unit, float x, float y);
     bool issuePatrolOrder(Object &unit, float x, float y);
     void clearUnitCommandOrder(Object &unit, bool preserveGather = false);
     void stopUnit(Object &unit);

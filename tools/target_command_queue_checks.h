@@ -28,6 +28,43 @@ static void targetCommandQueueChecks(swgb::Assets &assets) {
         game.lookAt(45,45);
     };
 
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=64;
+        scene.map.tiles.resize(64*64);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        for (int p=0;p<2;++p) {
+            scene.players[p].active=scene.players[p].human=true;
+            scene.players[p].civilization=1;
+            scene.players[p].diplomacy[2-p]=3;
+        }
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setClassicHud(true);game.setKeyboardMouseControls(true);
+        game.updateLocal(1000,0,{});
+        std::vector<uint32_t> squad;
+        for (float x:{10.f,30.f,11.f,31.f,48.f})
+            squad.push_back(game.spawnObjectForTesting(1,307,1,x,10.f));
+        const auto goal=game.spawnObjectForTesting(1,307,1,30.f,46.f);
+        check(game.selectObjectsForTesting(squad),"Select two patrol formations and a lone unit");
+        hudClick(26,23);
+        targetClick(goal);
+        changeViewAndSelection(goal);
+        game.updateLocal(1050,.03f,{});
+        for (auto id:squad) check(game.patrolActiveForTesting(id),"Each selected troop receives Patrol");
+        const auto a=game.marchGroupForTesting(squad[0]),b=game.marchGroupForTesting(squad[1]);
+        check(a && b && a!=b && a==game.marchGroupForTesting(squad[2]) &&
+              b==game.marchGroupForTesting(squad[3]) && !game.marchGroupForTesting(squad[4]),
+              "Patrol keeps distant squads separate and the lone unit independent");
+        check(game.moveAnchorForTesting(squad[0])!=game.moveAnchorForTesting(squad[2]),
+              "Patrol assigns separate arrival slots within a formation");
+        const auto foe=game.spawnObjectForTesting(1,307,2,12.f,13.f);
+        game.setAttackModeForTesting(foe,3);
+        for (uint32_t t=1100;t<=3250;t+=50) game.updateLocal(t,.05f,{});
+        check(game.attackTargetForTesting(squad[0])==foe,
+              "Marching patrols can acquire an enemy on the first scan");
+    }
+
     reset();
     check(game.selectObjectForTesting(11),"Select patrol actor");
     check(game.classicHudIconForTesting(0)==6,"Patrol uses original top-left command slot");

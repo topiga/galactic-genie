@@ -21075,7 +21075,7 @@ bool Game::admitsPatrolWaypoint(const Object &unit, float x, float y) {
     return std::abs(x - unit.x) >= 1.f || std::abs(y - unit.y) >= 1.f;
 }
 
-bool Game::issuePatrolOrder(Object &unit, float x, float y) {
+void Game::preparePatrol(Object &unit, float x, float y) {
     clearUnitCommandOrder(unit);
     unit.patrolActive = true;
     unit.patrolTowardEnd = true;
@@ -21083,11 +21083,18 @@ bool Game::issuePatrolOrder(Object &unit, float x, float y) {
     unit.patrolStartY = unit.y;
     unit.patrolEndX = x;
     unit.patrolEndY = y;
-    setAttackTarget(unit, 0);
     unit.attackGroundActive = false;
+    unit.wander = false;
+}
+
+bool Game::issuePatrolOrder(Object &unit, float x, float y) {
+    preparePatrol(unit,x,y);
+    unit.marchGroupId = 0;
+    unit.marchSpeed = 0;
+    unit.moveGroupId = 0;
+    unit.moveSpeedLimit = 0;
     unit.moveGoalActive = issueMove(unit, x, y);
     unit.patrolActive = unit.moveGoalActive;
-    unit.wander = false;
     return unit.moveGoalActive;
 }
 
@@ -26041,7 +26048,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         };
         if (valid) {
         unitCommandCursorActive_=false;
-        enqueueSelectedCommand(true,[this,command,targetId,targetX,targetY,rejectTarget](const std::vector<Object *> &selected) {
+        enqueueSelectedCommand(true,[this,command,targetId,targetX,targetY,rejectTarget,formation=selectedFormation_](const std::vector<Object *> &selected) {
         Object *acknowledgement = nullptr;
         bool issued = false;
         if (command == UnitCommand::Unload) {
@@ -26058,10 +26065,29 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         } else if (command == UnitCommand::Patrol) {
             if (selected.size() == 1 && !admitsPatrolWaypoint(*selected.front(), targetX, targetY))
                 return;
-            for (Object *unit : selected) {
-                issued = issuePatrolOrder(*unit, targetX, targetY) || issued;
-                if (!acknowledgement) acknowledgement = unit;
+            // 44c7fd partitions the Patrol packet before 44c9e2 starts each
+            // formation. Only the remaining actors use the independent waypoint.
+            const auto parts=partitionMovementOrder(selected,targetX,targetY,nullptr,true);
+            for (const auto &group:parts.groups) {
+                if (group.size()<2) continue;
+                for (Object *unit:group) preparePatrol(*unit,targetX,targetY);
+                moveInFormation(group,targetX,targetY,formation,true);
+                for (Object *unit:group) {
+                    // Patrol owns the route. An ordinary point action would
+                    // suppress enemy acquisition until the formation arrives.
+                    unit->pointMovement.cancel();
+                    unit->patrolActive=unit->moveGoalActive;
+                    if (!unit->patrolActive) continue;
+                    unit->patrolEndX=unit->moveAnchorX;
+                    unit->patrolEndY=unit->moveAnchorY;
+                    if (!acknowledgement) acknowledgement=unit;
+                }
             }
+            for (Object *unit:parts.individuals) {
+                if (!admitsPatrolWaypoint(*unit,targetX,targetY)) continue;
+                if (issuePatrolOrder(*unit,targetX,targetY) && !acknowledgement) acknowledgement=unit;
+            }
+            issued=acknowledgement!=nullptr;
             commandMarkerX_ = targetX;
             commandMarkerY_ = targetY;
             commandMarkerTime_ = 0.65f;
