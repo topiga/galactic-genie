@@ -34,6 +34,38 @@ static void visibilityRefreshChecks(swgb::Assets &assets) {
         }
     };
     std::string error;swgb::Game game(assets);
+    {
+        auto setup=scenario();
+        setup.civilizations.fill(2);
+        for (auto &player:setup.players) player.civilization=2;
+        setup.players[0].diplomacy[2]=setup.players[1].diplomacy[1]=0;
+        auto edge=std::make_unique<swgb::Game>(assets);
+        check(edge->initScenario(setup,&error),error.c_str());
+        const auto scout=edge->spawnObjectForTesting(2,1108,1,6.5f,10.5f);
+        const auto nursery=edge->spawnObjectForTesting(2,319,2,13.f,9.f);
+        check(scout && nursery,"Allied nursery at the edge of sight");
+        edge->tileVisibilityForTesting(0,0);
+        check(!edge->renderPointVisibleForTesting(13.f,9.f),"Nursery center is outside sight");
+        check(edge->objectVisibleForTesting(nursery) && edge->renderObjectVisibleForTesting(nursery),
+              "A visible edge of an allied nursery permits drawing and picking");
+        check(edge->moveObjectForTesting(scout,28.f,28.f),"Withdraw observer");
+        edge->tileVisibilityForTesting(0,0);
+        check(!edge->objectVisibleForTesting(nursery) && !edge->renderObjectVisibleForTesting(nursery),
+              "A remembered nursery outside sight is no longer live");
+
+        auto delivery=std::make_unique<swgb::Game>(assets);
+        check(delivery->initScenario(setup,&error),error.c_str());
+        const auto host=delivery->spawnObjectForTesting(2,319,2,10.f,16.f);
+        const auto receiver=delivery->spawnObjectForTesting(2,83,2,15.5f,17.5f);
+        const auto herd=delivery->spawnObjectForTesting(2,594,1,23.5f,16.5f);
+        check(receiver && host && herd && delivery->garrisonForTesting(herd,host),
+              "Accept a livestock delivery to an allied host");
+        for (int step=0;step<600 && delivery->garrisonContainerForTesting(herd)<0;++step)
+            delivery->update(.075f,{});
+        check(delivery->objectPlayer(herd)==2 && delivery->garrisonContainerForTesting(herd)==int32_t(host),
+              "A change to the recipient's ownership preserves the nursery order");
+    }
+    std::printf("PASS: allied building edge sight and livestock delivery after ownership change\n");
     check(game.initScenario(scenario(),&error),error.c_str());
     const auto observer=game.spawnObjectForTesting(1,83,1,16.f,16.f);
     const auto target=game.spawnObjectForTesting(1,70,3,17.f,16.f);

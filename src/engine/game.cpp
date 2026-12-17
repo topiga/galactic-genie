@@ -3110,7 +3110,16 @@ void Game::captureLivestockHerd(Object &first, int player) {
         }
         livestock.herdMove = Object::HerdMove::None;
         livestock.herdActionInstalled = false;
-        livestock.pendingHerdOwnerReset = true;
+        // A herd delivered to an allied nursery can change hands on the
+        // approach. Keep the existing boarding task when its host takes
+        // ownership. Normal garrison processing still checks space and health.
+        const auto *host = livestock.garrisonTargetId ? findObject(livestock.garrisonTargetId) : nullptr;
+        const bool delivery = host && host->player == player && canGarrison(livestock,*host);
+        livestock.pendingHerdOwnerReset = !delivery;
+        if (delivery) {
+            if (player != localPlayer_) livestock.selected = false;
+            return;
+        }
         // shortcut: Dispatch on AI capture until the original herd command scheduler is wired.
         if (aiPlayers_[player].loaded && !players_[player-1].human &&
             livestock.state == State::Idle) {
@@ -14471,8 +14480,11 @@ bool Game::drawableForViewer(const Object &object) const {
 }
 
 bool Game::objectVisible(const Object &object) const {
-    return object.active && !object.hidden && object.draw && drawableForViewer(object) &&
-           (object.player==localPlayer_ || worldSoundVisible(object.x,object.y));
+    if (!object.active || object.hidden || !object.draw || !drawableForViewer(object)) return false;
+    if (object.player==localPlayer_ || worldSoundVisible(object.x,object.y)) return true;
+    if (object.unit->type!=dat::UT_Building || !isFriendlyPlayer(localPlayer_,object.player) ||
+        !isFriendlyPlayer(object.player,localPlayer_)) return false;
+    return playerSeesTarget(localPlayer_,object);
 }
 
 // Drawing follows refreshVisibility; gameplay/audio retain their live queries.
@@ -14487,8 +14499,13 @@ bool Game::renderPointVisible(float x,float y) const {
 }
 
 bool Game::renderObjectVisible(const Object &object) const {
-    return object.active && !object.hidden && object.draw && drawableForViewer(object) &&
-           (object.player==localPlayer_ || renderPointVisible(object.x,object.y));
+    if (!object.active || object.hidden || !object.draw || !drawableForViewer(object)) return false;
+    if (object.player==localPlayer_ || renderPointVisible(object.x,object.y)) return true;
+    if (object.unit->type!=dat::UT_Building || !isFriendlyPlayer(localPlayer_,object.player) ||
+        !isFriendlyPlayer(object.player,localPlayer_)) return false;
+    for (const auto &cell : targetSightCells(object))
+        if (tileVisibility(cell[0],cell[1]) == 2) return true;
+    return false;
 }
 
 int Game::tileVisibility(int x,int y) const {
