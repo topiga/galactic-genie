@@ -6074,6 +6074,14 @@ std::vector<MovingObjectInfo> Game::movingObjects() const {
     return result;
 }
 
+// Owner list scans (4AF980) use the first specified selector. The editor
+// can leave a generic combat level on a more specific prototype or class.
+static bool matchesScenarioSelector(const dat::Unit &unit, int unitId, int group, int type) {
+    if (unitId >= 0) return unit.id == unitId;
+    if (group >= 0) return unit.cls == group;
+    return type < 0 || unit.combatLevel == type;
+}
+
 bool Game::objectMatches(const Object &object, int unitId, int player, int group, int type) const {
     if (!object.active || !object.triggerAddressable) return false;
     if (unitId >= 0 && object.unit->id != unitId) return false;
@@ -6131,7 +6139,10 @@ std::vector<Game::Object *> Game::effectTargets(const ScenarioEffect &effect) {
     for (Object &object : objects_) {
         if ((combatEffect || ownership) &&
             (object.updateList>1 || object.underConstruction || object.resourceDeathState)) continue;
-        if (!objectMatches(object, unitId, player, group, type)) continue;
+        if (ownership) {
+            if (!object.active || !object.triggerAddressable || object.player != player ||
+                !matchesScenarioSelector(*object.unit,unitId,group,type)) continue;
+        } else if (!objectMatches(object, unitId, player, group, type)) continue;
         if (hasArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
         targets.push_back(&object);
     }
@@ -20343,14 +20354,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
             // 4AF980 counts state 0 foundations or state 2 completed actors.
             if (!object.active || !object.triggerAddressable || object.underConstruction != foundations) continue;
             if (player >= 0 && object.player != player) continue;
-            // Prototype, class, and DAT combat level are alternative selectors in that order.
-            if (unitId >= 0) {
-                if (object.unit->id != unitId) continue;
-            } else if (group >= 0) {
-                if (object.unit->cls != group) continue;
-            } else if (type >= 0 && object.unit->combatLevel != type) {
-                continue;
-            }
+            if (!matchesScenarioSelector(*object.unit,unitId,group,type)) continue;
             if (requireArea) {
                 // 4AF980 compares integer tiles at the actor or its immediate host.
                 const Object *anchor = object.garrisonedInId < 0 ? &object : findObject(uint32_t(object.garrisonedInId));

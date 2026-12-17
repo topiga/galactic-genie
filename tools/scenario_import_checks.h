@@ -86,6 +86,18 @@ static void scenarioImportChecks(swgb::Assets &assets) {
                   game.objectPlayer(2)==(mode==0?1:2) && game.objectPlayer(4)==(mode==0 || mode==3?1:2),
                   "Transfer the source roster only for a valid unfiltered ownership effect");
         }
+        // A named captive retains a generic type filter in the mission file.
+        // The prototype takes precedence even when that type does not match.
+        handoff.units[2].unitId=1107;
+        auto captive=transfer;
+        captive.fields[6]=1107;
+        captive.fields[21]=1;
+        give.effects={captive};give.effectOrder={0};
+        handoff.triggers={give};
+        check(game.initScenario(handoff,&error),error.c_str());
+        for(int i=0;i<20 && !game.triggerFired(0);++i)game.update(.075f,{});
+        check(game.triggerFired(0) && game.objectPlayer(3)==1 && game.objectPlayer(4)==2 &&
+              game.objectPlayer(2)==2,"Transfer only the named captive despite a stale type filter");
         std::puts("PASS: scenario ownership filters, whole roster and invalid player guards");
     }
     {
