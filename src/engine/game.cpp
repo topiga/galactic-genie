@@ -23013,9 +23013,23 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
             if (!admitMovementPath(o.player,move.pathWaitVisits)) return false;
-            const bool shortPoint=!navalApproach && !isAirUnit(o) &&
-                std::hypot(o.x-move.destinationX,o.y-move.destinationY)<5.f;
-            if ((shortPoint || retryingPoint) && !planLocalPoint()) return false;
+            const bool groundPoint=!navalApproach && !isAirUnit(o);
+            const float distance=std::hypot(o.x-move.destinationX,o.y-move.destinationY);
+            bool localPoint=groundPoint && distance<5.f;
+            // A gap can fit the mover off-centre even when no tile centre fits.
+            // Before taking a detour or stopping short, check for a forward
+            // regional leg and let the local solver resolve physical clearance.
+            if (groundPoint && !retryingPoint && !localPoint && distance<=10.f) {
+                const auto &next=o.path[o.pathIndex];
+                const bool partial=o.path.back()!=LocalPathPoint{move.destinationX,move.destinationY};
+                if (partial || std::hypot(next[0]-move.destinationX,next[1]-move.destinationY)>distance) {
+                    const auto route=coarseTargetRoute(coarsePathGrid(o),int(mapSize_-o.y),int(o.x),
+                        mapSize_-move.destinationY,move.destinationX,o.unit->collisionSize[0],false);
+                    localPoint=route.size()>1 && std::hypot(route.front()[0]+.5f-(mapSize_-move.destinationY),
+                                                          route.front()[1]+.5f-move.destinationX)<distance;
+                }
+            }
+            if ((localPoint || retryingPoint) && !planLocalPoint()) return false;
             if (navalApproach && std::hypot(move.destinationX-o.x,move.destinationY-o.y)>5.f) {
                 const LocalPathPoint goal{move.destinationX,move.destinationY};
                 const auto tiles=coarseTargetRoute(coarsePathGrid(o),int(mapSize_-o.y),int(o.x),

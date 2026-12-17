@@ -39,7 +39,49 @@ static void runMovementActionChecks() {
           "Stop clears the head and later outcomes cannot resurrect it");
 }
 
+static void narrowPointMovementChecks(swgb::Assets &assets) {
+    // Two walls three tiles apart and a 1.3-wide obstruction leave a
+    // 0.85-wide passage on each side, offset from the tile centres.
+    for (bool enclosed : {false,true}) for (int type : {231,174,315}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=64;
+        scene.map.tiles.resize(64*64);
+        scene.nextUnitId=100;
+        scene.playerSlotCount=2;
+        scene.civilizations.fill(5);
+        for (auto &p:scene.players) { p.civilization=5; p.human=true; }
+        scene.players[0].active=scene.players[1].active=true;
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto actor=game.spawnObjectForTesting(5,type,1,39.1269f,34.761f);
+        check(actor && game.spawnObjectForTesting(5,1190,2,35.5f,34.5f),"Create a narrow passage");
+        for (int x=31;x<43;++x)
+            for (float y:{32.5f,36.5f})
+                check(game.spawnObjectForTesting(5,117,2,x+.5f,y),"Place corridor walls");
+        if (enclosed) {
+            for (float x:{31.5f,42.5f})
+                for (float y:{33.5f,34.5f,35.5f})
+                    check(game.spawnObjectForTesting(5,117,2,x,y),"Close the outside detour");
+        }
+        game.setAttackModeForTesting(actor,3);
+        check(game.issuePointMoveForTesting(actor,33,35),"Order an independent move past the obstruction");
+        for (int tick=0;tick<200;++tick) {
+            game.update(.075f,{});
+            const auto p=game.objectPosition(actor);
+            check(p[0]<40 && p[1]>33 && p[1]<36,"Stay inside the corridor instead of circling the walls");
+        }
+        const auto end=game.objectPosition(actor);
+        check(game.pointMovementStatusForTesting(actor)<0,"Retire the narrow passage order");
+        if (type==231)
+            check(end[0]>35 && end[0]<37,"The full-width ram stops at the obstruction");
+        else
+            check(std::hypot(end[0]-33,end[1]-35)<.01f,"Smaller units pass the obstruction");
+    }
+}
+
 static void movementActionGameplayChecks(swgb::Assets &assets) {
+    narrowPointMovementChecks(assets);
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=64;scenario.map.tiles.resize(64*64);
     scenario.nextUnitId=1;scenario.playerSlotCount=2;scenario.civilizations.fill(1);
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
