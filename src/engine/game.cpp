@@ -16709,7 +16709,9 @@ bool Game::updateProjectile(size_t index,float dt) {
 void Game::applyContactDamage(const Object &source,uint32_t attackerId,Object *target,
                               float x,float y,float strength) {
     if (source.unit->blastWidth>0) {
-        const bool direct=target && source.unit->type>=dat::UT_Creatable && source.unit->maxRange<.99f;
+        // 55c332 and 55de63 both read the current player master's range.
+        const bool direct=target && source.unit->type>=dat::UT_Creatable &&
+            modifiedUnitAttribute(source,12,source.unit->maxRange)<.99f;
         // 55c2b0 excludes the point-blank victim from splash before its separate hit.
         applyBlast(source,attackerId,x,y,direct?nullptr:target,direct?target:nullptr);
         if (!direct) return;
@@ -16729,6 +16731,7 @@ void Game::applyBlast(const Object &source,uint32_t attackerId,float x,float y,
     const float width=master.blastWidth;
     const auto center=std::array<float,2>{float(mapSize_)-y,x};
     const bool creatable=master.type>=dat::UT_Creatable;
+    const bool skipFriends=creatable && modifiedUnitAttribute(source,12,master.maxRange)<=1.f;
     const int margin=creatable?6:2;
     const int minX=std::max(0,int(center[0]-width)-margin);
     const int maxX=std::min(mapSize_,int(center[0]+width)+margin);
@@ -16742,7 +16745,7 @@ void Game::applyBlast(const Object &source,uint32_t attackerId,float x,float y,
             if (&body==&source || &body==excludedTarget ||
                 master.blastAttackLevel>body.unit->blastDefenseLevel) continue;
             if (creatable && (body.annexParentId ||
-                (master.maxRange<=1.f && (source.player==body.player || isFriendlyPlayer(source.player,body.player))) ||
+                (skipFriends && (source.player==body.player || isFriendlyPlayer(source.player,body.player))) ||
                 (master.cls==35 && body.unit->type!=dat::UT_Building && &body!=intendedTarget))) continue;
             const auto bodyPos=originalObjectPosition(body);
             const float dx=std::max(0.f,std::abs(bodyPos[0]-center[0])-body.unit->collisionSize[ax]);

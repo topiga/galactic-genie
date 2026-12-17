@@ -813,6 +813,23 @@ static void combatModifierChecks(swgb::Assets &assets) {
         swgb::genieRandomDraw(expected);
         check(duel.legacyRandomForTesting()==expected && duel.objectHitPoints(side)<sideBefore,
               "Point-blank splash skips friendlies before the separate direct-target roll");
+        check(duel.researchTechnologyForTesting(1,179),"Research Heavy Weapons Engineers");
+        // Reacquire the master after research and isolate the two range boundaries.
+        auto &upgraded=*const_cast<swgb::dat::Unit *>(duel.unitPrototypeForTesting(1,192));
+        upgraded.accuracyPercent=100;
+        upgraded.maxRange=0.f;
+        check(duel.unitAttributeForTesting(shooter,12,upgraded.maxRange)==1.f,
+              "Research adds one tile to the artillery test weapon");
+        const auto atBoundary=duel.objectHitPoints(side);
+        duel.resolveContactForTesting(shooter,side,9.5f,9.5f);
+        check(duel.objectHitPoints(side)==atBoundary,
+              "A one-tile blast skips friends and has no separate point-blank hit");
+        upgraded.maxRange=.5f;
+        const auto bystander=spawn(1,16.5f,16.5f);
+        const auto beforeRangedShot=duel.objectHitPoints(bystander);
+        duel.resolveContactForTesting(shooter,0,16.5f,16.5f);
+        check(duel.objectHitPoints(bystander)<beforeRangedShot,
+              "An upgraded blast beyond one tile includes friendly bystanders");
     }
 
     {
