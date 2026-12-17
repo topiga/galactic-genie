@@ -25,6 +25,28 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        auto levels=scenario;
+        levels.triggers.clear();
+        levels.triggerOrder.clear();
+        for(int threshold=0;threshold<=4;++threshold) {
+            swgb::ScenarioCondition condition;
+            condition.type=19;
+            condition.fields={threshold};
+            swgb::ScenarioTrigger trigger;
+            trigger.enabled=true;
+            trigger.conditions={condition};
+            levels.triggers.push_back(trigger);
+            levels.triggerOrder.push_back(threshold);
+        }
+        for(int difficulty=0;difficulty<=4;++difficulty) {
+            check(game.initScenario(levels,&error,difficulty),error.c_str());
+            for(int step=0;step<20;++step) game.update(.075f,{});
+            for(int threshold=0;threshold<=4;++threshold)
+                check(game.triggerFired(threshold)==(difficulty>=threshold),
+                      "Scenario difficulty includes every threshold up to the selected level");
+        }
+    }
+    {
         auto recon=scenario;
         auto plane=center;
         plane.spawnId=2;plane.unitId=163;plane.player=2;plane.x=8;

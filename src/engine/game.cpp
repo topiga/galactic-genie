@@ -20487,8 +20487,8 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
         const auto host=garrisonContents_.find(uint32_t(unitObject));
         return host!=garrisonContents_.end() && host->second.size()>=size_t(amount);
     }
-    case 19:
-        return difficulty_ == amount;
+    case 19: // Difficulty Level, 5F25FE. Higher values are easier.
+        return difficulty_ >= amount;
     case 20: // Own Fewer Foundations, 5F1FE6.
         if (player < 0 || uint32_t(player) > worldPlayerCount_) {
             setTriggerState(triggerId,TriggerRuntime::Invalid);
