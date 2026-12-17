@@ -8834,35 +8834,30 @@ void Game::updateUnitCommandOrder(
     }
 
     if (!unit.patrolActive) return;
-    const float goalX =
-        unit.patrolTowardEnd
-            ? unit.patrolEndX
-            : unit.patrolStartX;
-    const float goalY =
-        unit.patrolTowardEnd
-            ? unit.patrolEndY
-            : unit.patrolStartY;
-    const float dx = goalX - unit.x;
-    const float dy = goalY - unit.y;
-    if (dx * dx + dy * dy < 0.64f) {
-        unit.patrolTowardEnd =
-            !unit.patrolTowardEnd;
+    const auto atWaypoint = [&](bool end) {
+        const float dx = (end ? unit.patrolEndX : unit.patrolStartX) - unit.x;
+        const float dy = (end ? unit.patrolEndY : unit.patrolStartY) - unit.y;
+        return dx * dx + dy * dy < 0.64f;
+    };
+    if (atWaypoint(unit.patrolTowardEnd)) {
+        unit.patrolTowardEnd = !unit.patrolTowardEnd;
         unit.moveGoalActive = false;
     }
-    if (unit.state == State::Idle &&
-        !unit.moveGoalActive) {
-        const float nextX =
-            unit.patrolTowardEnd
-                ? unit.patrolEndX
-                : unit.patrolStartX;
-        const float nextY =
-            unit.patrolTowardEnd
-                ? unit.patrolEndY
-                : unit.patrolStartY;
-        issueMove(unit, nextX, nextY);
-        unit.moveGoalActive = true;
-        unit.wander = false;
+    if (unit.state != State::Idle || unit.moveGoalActive) return;
+    // A partial path can end outside the waypoint radius. If the search
+    // cannot advance from there, try the other leg instead of retrying forever.
+    for (int attempt=0; attempt<2; ++attempt) {
+        const bool end=unit.patrolTowardEnd;
+        if (!atWaypoint(end) &&
+            issueMove(unit, end ? unit.patrolEndX : unit.patrolStartX,
+                      end ? unit.patrolEndY : unit.patrolStartY)) {
+            unit.moveGoalActive = true;
+            unit.wander = false;
+            return;
+        }
+        unit.patrolTowardEnd = !end;
     }
+    unit.patrolActive = false;
 }
 
 int Game::buildingCommandIcon(const Object &building, BuildingCommand command) const {
@@ -21082,6 +21077,7 @@ bool Game::issuePatrolOrder(Object &unit, float x, float y) {
     setAttackTarget(unit, 0);
     unit.attackGroundActive = false;
     unit.moveGoalActive = issueMove(unit, x, y);
+    unit.patrolActive = unit.moveGoalActive;
     unit.wander = false;
     return unit.moveGoalActive;
 }
@@ -23374,7 +23370,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (o.moveRetryTime <= 0) {
                     o.moveRetryTime =
                         0.35f + (o.spawnId % 5) * 0.04f;
-                    issueMove(o, o.targetX, o.targetY);
+                    if (!issueMove(o, o.targetX, o.targetY) && o.patrolActive)
+                        o.moveGoalActive = false;
                 }
                 return false;
             }

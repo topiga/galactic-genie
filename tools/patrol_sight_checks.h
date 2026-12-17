@@ -115,6 +115,37 @@ static void patrolSightChecks(swgb::Assets &assets) {
             }
         }
     }
+    // A blocked waypoint can leave the unit at the end of a partial path
+    // with no further tile to walk to, outside the ordinary arrival radius.
+    for (int prototype : {244, 277, 315}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=32;
+        scene.map.tiles.resize(32*32);
+        scene.playerSlotCount=1;
+        scene.civilizations.fill(1);
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=1;
+        swgb::ScenarioUnit center;
+        center.unitId=109; center.player=1; center.state=2;
+        center.x=center.y=16;
+        scene.units={center};
+        scene.nextUnitId=1;
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto actor=game.spawnObjectForTesting(1,prototype,1,5.5f,16.5f);
+        check(actor && game.issuePatrolForTesting(actor,16.f,16.f),
+              "Patrol toward an occupied Command Center tile");
+        int legs=0;
+        for (int tick=0;tick<1200 && legs<3;++tick) {
+            game.update(.075f,{});
+            const float x=game.objectPosition(actor)[0];
+            if (legs==1 ? x<7.f : x>11.f) ++legs;
+        }
+        check(legs==3 && game.patrolActiveForTesting(actor),
+              "Reverse at the reachable patrol endpoint and repeat");
+    }
+    std::puts("PASS: blocked patrol endpoints for two mech types and infantry");
     std::puts("PASS: original periodic moving Patrol sight scan, Move control, and route resumption across all civilizations");
 }
 
