@@ -2442,6 +2442,7 @@ private:
         bool includeFoundations) const;
     int aiPopulationCount(int player,bool military) const;
     float aiSpendableResource(int player,int type,bool withEscrow=false) const;
+    bool tradeCommodity(int player,int type,bool buy);
     int commodityPrice(int player,int type,bool buy) const;
     bool canTradeCommodity(int player,int type,bool buy,bool withEscrow) const;
     void addResource(int player,int type,float amount);
@@ -2641,7 +2642,7 @@ private:
     uint32_t classicHudSubject_=0;
     ActionMenuTab classicHudTab_=ActionMenuTab::Units;
     struct HudButton {
-        enum Kind { Empty, Action, Tab, Root, Garrison, Repair, Destroy, Formation, CancelTarget, RemoveRally } kind=Empty;
+        enum Kind { Empty, Action, Tab, Root, Garrison, Repair, Destroy, Formation, CancelTarget, RemoveRally, Buy, Sell } kind=Empty;
         ActionMenuTab tab=ActionMenuTab::Units;
         size_t option=0;
         int slp=50721, icon=-1, preferred=0;

@@ -21291,6 +21291,19 @@ bool Game::canTradeCommodity(int player,int type,bool buy,bool withEscrow) const
     return aiPrototypeCount(player,84,false)+aiPrototypeCount(player,530,false)>0;
 }
 
+bool Game::tradeCommodity(int player,int type,bool buy) {
+    if(type<0 || type>=3 || !canTradeCommodity(player,type,buy,true))return false;
+    const int quote=commodityPrice(player,type,buy);
+    addResource(player,buy?3:type,buy?-quote:-100);
+    addResource(player,buy?type:3,buy?100:quote);
+    commodityDemand_[type]+=buy?1:-1;
+    auto &rate=commodityRates_[type];
+    if(!commodityDemand_[type])rate=type==2?1.3f:1.f;
+    // Original 605220 truncates 100 * binary32(0.03) to 2 in x87 extended precision.
+    else rate=std::clamp(rate+(buy?0.02f:-0.02f),0.2f,99.99f);
+    return true;
+}
+
 void Game::addResource(int player,int type,float amount) {
     if (player<0 || size_t(player)>=resources_.size() || type<0 || !std::isfinite(amount)) return;
     auto &stock=resources_[size_t(player)][type];
@@ -22118,16 +22131,7 @@ bool Game::executeAiAction(
         bool known=false;
         const int type=resolveAiValue(player,state,action.children[1].value,known);
         const bool buy=name=="buy-commodity";
-        if(!known || type<0 || type>=3 || !canTradeCommodity(player,type,buy,true))return false;
-        const int quote=commodityPrice(player,type,buy);
-        addResource(player,buy?3:type,buy?-quote:-100);
-        addResource(player,buy?type:3,buy?100:quote);
-        commodityDemand_[type]+=buy?1:-1;
-        auto &rate=commodityRates_[type];
-        if(!commodityDemand_[type])rate=type==2?1.3f:1.f;
-        // Original 605220 truncates 100 * binary32(0.03) to 2 in x87 extended precision.
-        else rate=std::clamp(rate+(buy?0.02f:-0.02f),0.2f,99.99f);
-        return true;
+        return known && tradeCommodity(player,type,buy);
     }
     if(name=="tribute-to-player" && action.children.size()==4) {
         bool known=false;

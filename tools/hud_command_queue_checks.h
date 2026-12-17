@@ -25,6 +25,30 @@ static void hudCommandQueueChecks(swgb::Assets &assets) {
     };
 
     reset();
+    const auto port=game.spawnObjectForTesting(1,84,1,45,45);
+    check(port && game.selectObjectForTesting(port),"Select a completed Spaceport");
+    game.setResourceForTesting(1,1,100);
+    game.setResourceForTesting(1,3,0);
+    check(game.classicHudIconForTesting(5)==18 && game.classicHudIconForTesting(6)==19 &&
+          game.classicHudIconForTesting(7)==21 && game.classicHudIconForTesting(9)==18 &&
+          game.classicHudLabelForTesting(5).find("70")!=std::string::npos &&
+          game.classicHudLabelForTesting(11).find("169")!=std::string::npos,
+          "Spaceport quotes use carbon, food and ore in the two original rows");
+    click(1010,67,64);
+    click(1014,67,64);
+    check(game.resource(1,1)==100 && game.resource(1,3)==0,"Sales wait for command dispatch");
+    game.selectObjectForTesting(11);
+    game.updateLocal(1050,.04f,{});
+    check(game.resource(1,1)==0 && game.resource(1,3)==70,"Only one queued sale can spend the final lot");
+    check(game.selectObjectForTesting(port) &&
+          game.classicHudLabelForTesting(9).find("127")!=std::string::npos,
+          "The buy quote follows market demand");
+    game.setResourceForTesting(1,3,127);
+    click(1060,67,105);
+    game.updateLocal(1100,.04f,{});
+    check(game.resource(1,1)==100 && game.resource(1,3)==0,"Buy back a carbon lot at the revised quote");
+
+    reset();
     auto position=game.objectPosition(11);
     game.groupMoveForTesting({11,12},position[0]+8,position[1]+4);
     check(moving(11) && moving(12),"HUD stop fixture has two actual movement orders");

@@ -107,6 +107,26 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             units(ActionMenuTab::Economy,buildingOptions(*subject,ActionMenuTab::Economy));
         } else if(subject->unit->type==dat::UT_Building) {
             units(ActionMenuTab::Units,productionOptions(*subject));
+            if(!subject->underConstruction && (subject->unit->id==84 || subject->unit->id==530)) {
+                // 505C96 / 505DB0: the two rows order carbon before food.
+                static constexpr int resources[]={1,0,2}, icons[]={18,19,21};
+                for(bool buy:{false,true}) for(int column=0;column<3;++column) {
+                    HudButton b;
+                    b.kind=buy?HudButton::Buy:HudButton::Sell;
+                    b.option=resources[column];
+                    b.preferred=(buy?9:5)+column;
+                    b.icon=icons[column];
+                    b.label=assets_.localizedString((buy?40076:40072)+column);
+                    if(b.label.empty()) {
+                        static constexpr const char *names[]={"Carbon","Food","Ore"};
+                        b.label=std::string(buy?"Buy":"Sell")+" 100 "+names[column]+" for %d Nova";
+                    }
+                    const auto marker=b.label.find("%d");
+                    if(marker!=std::string::npos)
+                        b.label.replace(marker,2,std::to_string(commodityPrice(subject->player,int(b.option),buy)));
+                    entries.push_back(b);
+                }
+            }
             const auto technologies=researchOptions(*subject);
             for(size_t i=0;i<technologies.size();++i) {
                 const auto &tech=assets_.dat().techs[size_t(technologies[i])];
@@ -322,6 +342,15 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
                     gatherPointBuildingId_=0; gatherPointJustBegun_=false;
                 }
                 if(allowOrders && b.kind==HudButton::Formation) { applyFormation(FormationType(b.option)); playInterfaceFeedback(kInterfaceButtonSound); }
+                if(allowOrders && (b.kind==HudButton::Buy || b.kind==HudButton::Sell)) {
+                    localCommands_.enqueue([this,id=subject->spawnId,owner=subject->player,
+                                            resource=int(b.option),buy=b.kind==HudButton::Buy] {
+                        const auto *port=findObject(id);
+                        if(!port || !port->active || port->player!=owner || port->underConstruction ||
+                           (port->unit->id!=84 && port->unit->id!=530)) return;
+                        if(tradeCommodity(owner,resource,buy)) playInterfaceFeedback(kInterfaceButtonSound);
+                    });
+                }
                 if(allowOrders && b.kind==HudButton::Action) {
                     actionMenuObjectId_=subject->spawnId; actionMenuTab_=b.tab;
                     activateActionMenuOption(b.option);
@@ -449,7 +478,12 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const auto buttons=classicHudButtons();
     for(size_t i=0;i<buttons.size();++i) if(buttons[i].kind!=HudButton::Empty) {
         const float x=6+float(i%4)*41,y=3+float(i/4)*41;
-        if(buttons[i].icon>=0) icon(buttons[i].slp,buttons[i].icon,x+2,y+2,35);
+        if(buttons[i].kind==HudButton::Sell || buttons[i].kind==HudButton::Buy) {
+            const bool buy=buttons[i].kind==HudButton::Buy;
+            const auto price=std::to_string(commodityPrice(localPlayer_,int(buttons[i].option),buy));
+            icon(buttons[i].slp,buttons[i].icon,x+7,y+1,25);
+            text((buy?"-":"+")+price,x+4,y+27,9);
+        } else if(buttons[i].icon>=0) icon(buttons[i].slp,buttons[i].icon,x+2,y+2,35);
         else text(buttons[i].label,x+2,y+13,9);
     }
     Object *subject=findObject(classicHudSubject_);
