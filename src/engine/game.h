@@ -2510,6 +2510,7 @@ private:
     std::array<int32_t,17> aiRandomNumbers_{};
     int mapSize_ = 0;
     std::vector<uint8_t> terrain_;
+    std::vector<int16_t> bridgeTerrain_; // Movement only. Empty on maps without decks.
     mutable AiTerrainRegions aiRegions_;
     std::vector<uint8_t> cornerElevation_;
     std::vector<uint8_t> tileElevation_;

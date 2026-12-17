@@ -24,6 +24,39 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     delayedDefeat.conditions={timer};delayedDefeat.effects.front().fields[7]=2;
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
+    // Scenario files store the river under the deck. Span axes rotate with the map.
+    for (bool acrossX : {false,true}) {
+        auto crossing=scenario;
+        crossing.triggers={remove};
+        crossing.triggers.front().effects.front().selectedUnitIds={3};
+        crossing.triggerOrder={0};
+        for(int i=0;i<32;++i) for(int j=15;j<=16;++j)
+            crossing.map.tiles[acrossX ? i*32+j : j*32+i].terrain=1;
+        auto ram=center;
+        ram.spawnId=2;ram.unitId=200;
+        ram.x=acrossX?10.5f:16.5f;ram.y=acrossX?16.5f:10.5f;
+        auto span=center;
+        span.spawnId=3;span.player=2;span.unitId=acrossX?1022:1027;
+        span.x=acrossX?16.f:16.5f;span.y=acrossX?16.5f:16.f;
+        crossing.units={ram,span};
+        crossing.nextUnitId=4;
+        check(game.initScenario(crossing,&error),error.c_str());
+        auto open=[&](int side) {
+            return game.positionPassableForTesting(2,acrossX?16.5f+side:15.5f,
+                                                     acrossX?16.5f:15.5f-side);
+        };
+        check(open(-1) && open(0) && open(1) && !open(-2) && !open(2),
+              "A ram can use exactly the three deck lanes without opening adjacent water");
+        const float tx=acrossX?16.5f:22.5f,ty=acrossX?9.5f:15.5f;
+        check(game.pathReachesForTesting(2,tx,ty),"Plan a route across an intact span");
+        for(int i=0;i<20 && !game.triggerFired(0);++i)game.update(.075f,{});
+        check(game.triggerFired(0) && !open(0) && !game.pathReachesForTesting(2,tx,ty),
+              "Removing the deck invalidates the cached river crossing");
+        crossing.units.back().unitId=acrossX?1028:1032;
+        check(game.initScenario(crossing,&error),error.c_str());
+        check(!open(0) && !game.pathReachesForTesting(2,tx,ty),
+              "A broken span closes the route when loading another scenario");
+    }
     {
         // An army handoff can use a class filter followed by an owner-wide transfer.
         auto handoff=scenario;

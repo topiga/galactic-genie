@@ -2846,6 +2846,7 @@ void Game::rebuildObjectClassification() {
     combatObjectIndices_.clear();
     staticObstructionIndices_.clear();
     cliffsByTile_.clear();
+    bridgeTerrain_.clear();
     staticObstructionCells_.assign((size_t)mapSize_ * mapSize_, {});
     for (size_t index = 0; index < objects_.size(); index++)
         classifyObject(index);
@@ -2903,6 +2904,23 @@ void Game::classifyObject(size_t index) {
         cliffsByTile_[int(xy[0])*mapSize_+int(xy[1])].emplace_back(uint32_t(index),facet);
     }
     const dat::Unit *obstructionUnit = object.unit;
+    // Intact bridge sections are non-blocking class 42 buildings. The DAT
+    // provides the entry/deck restriction terrain and rotated half extents.
+    // Keep the river for drawing, construction and removal of the span.
+    if (!object.hidden && object.active && obstructionUnit->type==dat::UT_Building &&
+        obstructionUnit->cls==42 && !obstructionUnit->obstructionType &&
+        obstructionUnit->foundationTerrainId>=0 && !object.awaitingConstructionWork()) {
+        if (bridgeTerrain_.empty()) bridgeTerrain_.assign(terrain_.size(),-1);
+        const auto &r=obstructionUnit->collisionSize;
+        const int x0=std::max(0,int(std::floor(object.x-r[0]+.5f)));
+        const int y0=std::max(0,int(std::floor(object.y-r[1]+.5f)));
+        const int x1=std::min(mapSize_,int(std::floor(object.x+r[0]+.5f)));
+        const int y1=std::min(mapSize_,int(std::floor(object.y+r[1]+.5f)));
+        for(int y=y0;y<y1;++y) for(int x=x0;x<x1;++x)
+            bridgeTerrain_[size_t(y)*mapSize_+x]=obstructionUnit->foundationTerrainId;
+        pathGridCache_.clear();
+        coarsePathGrids_.clear();
+    }
     if (object.active && object.draw && object.spawnId &&
         object.unit->type >= dat::UT_Combatant)
         combatObjectIndices_.push_back((uint32_t)index);
@@ -17779,7 +17797,9 @@ bool Game::terrainPassable(const Object &object, float x, float y) const {
     if (restriction < 0 || (size_t)restriction >= restrictions.size()) return false;
     const auto &multipliers =
         restrictions[(size_t)restriction].passableBuildableDmgMultiplier;
-    const int terrain = terrainAt((int)std::floor(x), (int)std::floor(y));
+    const size_t tile=size_t(y)*mapSize_+size_t(x);
+    const int terrain = !bridgeTerrain_.empty() && bridgeTerrain_[tile]>=0
+        ? bridgeTerrain_[tile] : terrain_[tile];
     return terrain >= 0 && (size_t)terrain < multipliers.size() &&
            multipliers[(size_t)terrain] > 0.0f;
 }
