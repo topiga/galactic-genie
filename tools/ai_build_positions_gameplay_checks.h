@@ -9,6 +9,21 @@
         swgb::ScenarioUnit u;u.spawnId=spec[0];u.unitId=uint16_t(spec[1]);u.x=spec[2];u.y=spec[3];u.player=2;u.state=2;scenario.units.push_back(u);
     }
     swgb::Game game(assets);std::string error;
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        game.spawnObjectForTesting(1,109,1,17,44);
+        const auto farmer=game.spawnObjectForTesting(1,83,1,17,41);
+        const auto builder=game.spawnObjectForTesting(1,83,1,22.7f,43.6f);
+        const auto field=game.spawnObjectForTesting(1,50,1,16.5f,40.5f);
+        game.setObjectResourceForTesting(field,300);
+        check(game.issueGatherForTesting(farmer,field),"Assign the field beside the Command Center");
+        // Start the crossing as the farmer changes work points beside the depot.
+        for(int tick=0;tick<257;++tick)game.update(.075f,{});
+        const auto site=game.spawnFoundationForTesting(1,50,1,13.5f,42.5f,{builder});
+        for(int tick=0;tick<300 && game.objectHitPoints(site)<=1;++tick)game.update(.075f,{});
+        check(game.objectHitPoints(site)>1 && game.aiGatherTargetForTesting(farmer)==field,
+              "Builder passes a repeatedly yielding farmer without interrupting field work");
+    }
     const auto count=[&](int player) {const auto &slots=game.aiBuildPositionsForTesting(player).slots();
         return std::count_if(slots.begin(),slots.end(),[](const auto &p){return p.prototype!=-1;});};
     const auto status=[&](int player,int prototype,float x,float y) {

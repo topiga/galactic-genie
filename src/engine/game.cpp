@@ -23831,10 +23831,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool mutual =
                     friendlyWalker && other->blockerId == o.spawnId &&
                     other->blockedTime > 0.0f;
-                // A sideways yield clears blockedTime. If the same formation
-                // peers still block each other without advancing, allow the
-                // follower to replan instead of restarting its wait every tick.
-                const bool stalledPair = o.marchGroupId && o.marchGroupId == other->marchGroupId &&
+                // Sideways yields clear blockedTime without advancing. A builder can
+                // wait forever behind a farmer oscillating over the same work point.
+                const bool formationPeers = o.marchGroupId && o.marchGroupId == other->marchGroupId;
+                const bool stalledPair = (formationPeers || (o.constructionTargetId && other->movingToFieldPosition())) &&
                     other->blockerId == o.spawnId && other->moveStallTime >= 1.5f;
                 const bool queueBehind = friendlyWalker && !mutual && !stalledPair && other->blockedTime < 0.3f;
                 if (queueBehind) {
