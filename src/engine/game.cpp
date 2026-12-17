@@ -18397,8 +18397,14 @@ bool Game::segmentClear(const Object &object, float ax, float ay, float bx,
     for (int sample = 1; sample <= samples; sample++) {
         const float t = (float)sample / samples;
         const float x = ax + dx * t, y = ay + dy * t;
-        if (x < radius || y < radius || x >= mapSize_ - radius ||
-            y >= mapSize_ - radius || !terrainPassable(object, x, y))
+        if (x < radius || y < radius || x >= mapSize_ - radius || y >= mapSize_ - radius)
+            return false;
+        // Assault Mech bailout uses fixed offsets (55ae74). A passenger can
+        // start over water. Only the occupied tile may be left this way,
+        // never a second forbidden tile or an impassable destination.
+        if (!terrainPassable(object,x,y) &&
+            !(bounds==SegmentBounds::Movement && ax==object.x && ay==object.y &&
+              int(x)==int(ax) && int(y)==int(ay) && terrainPassable(object,bx,by)))
             return false;
         if (!air) {
             const int minX = std::max(0, (int)std::floor(std::min(prevX, x) - radius));
@@ -23668,6 +23674,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             bool moved = false;
             bool staticOk = positionPassable(o, nextX, nextY, false);
+            // Follow the same escape segment during the fractional steps
+            // before the unit crosses the edge of its starting tile.
+            if (!staticOk && int(nextX)==int(o.x) && int(nextY)==int(o.y) &&
+                !terrainPassable(o,o.x,o.y) && terrainPassable(o,waypoint[0],waypoint[1]))
+                staticOk=segmentClear(o,o.x,o.y,waypoint[0],waypoint[1]);
             // The broad footprint can touch a corner that the local solver already cleared.
             if (!staticOk && (exploreLeg || footprintContact || gatherContact || pursuingLivestock ||
                 o.tacticalMovement.rangePath || (o.localAttackRoute && o.attackChildReference==o.attackTargetId && o.attackTargetId)))

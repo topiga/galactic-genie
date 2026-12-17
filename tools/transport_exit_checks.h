@@ -91,6 +91,29 @@ static void transportExitChecks(swgb::Assets &assets) {
         for (int slot=0;slot<10;++slot)
             assertExit(game,slot==0?10:20-slot,original[slot][0],original[slot][1]);
 
+        if (mech==277) {
+            // Fixed bailout offsets can put infantry over water at the bank.
+            scenario.units={actor(2,mech,13.82f,17.42f),actor(3,303,13.82f,17.42f,2)};
+            check(game.initScenario(scenario,&error),error.c_str());
+            for (int y=0;y<mapSize;++y)
+                for (int x=15;x<=16;++x) game.setTerrainForTesting(x,y,22);
+            check(game.damageObjectForTesting(2,game.objectHitPoints(2)+1),"Destroy the loaded shoreline mech");
+            game.update(0,{});
+            assertExit(game,3,13.82f,16.42f);
+            const auto start=game.objectPosition(3);
+            check(!game.segmentClearForTesting(3,start[0],start[1],14.5f,start[1]),
+                  "Bailout cannot cross a second impassable tile");
+            check(game.issuePatrolForTesting(3,23.5f,start[1]),"Leave the bailout tile toward the adjacent bank");
+            bool reached=false;
+            for (int tick=0;tick<450;++tick) {
+                game.update(.075f,{});
+                const float x=game.objectPosition(3)[0];
+                if (x>22.f) reached=true;
+                if (reached) check(x>=17.f,"Patrol cannot re-enter water after reaching land");
+            }
+            check(reached,"The released trooper walks onto land");
+        }
+
         scenario.units={actor(2,mech,.25f,16),actor(10,83,.25f,16,2),
                         actor(11,83,.25f,16,2),actor(12,83,.25f,16,2)};
         check(game.initScenario(scenario,&error),error.c_str());
