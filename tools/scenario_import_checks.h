@@ -25,6 +25,44 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        auto escort=scenario;
+        escort.units.clear();
+        escort.triggers.clear();
+        escort.triggerOrder.clear();
+        auto add=[&](int id,int player,int master,float x) {
+            swgb::ScenarioUnit u;
+            u.spawnId=id;u.state=2;u.player=player;u.unitId=master;u.x=x;u.y=10.5f;
+            escort.units.push_back(u);
+        };
+        add(1,1,452,5.5f);
+        add(2,0,1321,24.5f);
+        add(3,0,1321,26.5f);
+        add(4,0,452,23.5f);
+        escort.nextUnitId=5;
+        for(int id:{2,3,4}) {
+            swgb::ScenarioCondition arrive;
+            arrive.type=1;arrive.fields.resize(16,-1);arrive.fields[2]=id;
+            arrive.fields[9]=arrive.fields[10]=2;
+            arrive.fields[11]=arrive.fields[12]=4;
+            swgb::ScenarioTrigger t;t.enabled=id!=3;t.conditions={arrive};
+            escort.triggerOrder.push_back(escort.triggers.size());
+            escort.triggers.push_back(t);
+        }
+        check(game.initScenario(escort,&error),error.c_str());
+        auto tick=[&]{for(int n=0;n<20;++n) game.update(.075f,{});};
+        tick();
+        check(game.objectPlayer(2)==0,"Distant escort remains neutral");
+        check(game.moveObjectForTesting(1,10.5f,6.5f),"Approach neutral escort");
+        tick();
+        check(game.objectVisibleForTesting(2),"Rescuers see the escort");
+        check(game.objectPlayer(2)==1 && !game.triggerFired(0),"Discovering the escort grants control before arrival");
+        check(game.objectPlayer(3)==0 && game.objectPlayer(4)==0,"Dormant escorts and ordinary actors stay neutral");
+        check(game.moveObjectForTesting(2,3.5f,28.5f),"Return rescued hero");
+        tick();
+        check(game.triggerFired(0),"Returning the same hero completes the escort");
+        std::puts("PASS: scenario escort discovery and return");
+    }
+    {
         auto levels=scenario;
         levels.triggers.clear();
         levels.triggerOrder.clear();

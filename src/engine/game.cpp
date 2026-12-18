@@ -20980,6 +20980,28 @@ void Game::updateTriggers(float dt) {
     }
     const double seconds = std::floor(elapsed);
     triggerClock_ = float(elapsed - seconds);
+    // Some escort objectives name a Gaia hero but supply no acquisition effect.
+    // Use direct player sight only. Camera reveals and shared exploration do
+    // not award ownership. The original rescue callback timing is unverified.
+    if (localPlayer_>0 && localPlayer_<=16) {
+        const auto sight=uint16_t(1u<<(localPlayer_-1));
+        for (size_t i=0;i<triggers_.size();++i) {
+            if (triggerRuntime_[i].state!=TriggerRuntime::Active) continue;
+            for (const auto &condition:triggers_[i].conditions) {
+                if (condition.type!=1) continue; // Bring Object to Area
+                const int id=triggerField(condition.fields,2);
+                auto *hero=id>=0 ? findObject(uint32_t(id)) : nullptr;
+                if (!hero || hero->player || !hero->active || hero->hidden || !hero->unit ||
+                    hero->unit->type!=dat::UT_Creatable || !hero->unit->heroMode) continue;
+                for (const auto &cell:targetSightCells(*hero)) {
+                    const size_t tile=size_t(cell[1])*mapSize_+cell[0];
+                    if (tile>=visibleTiles_.size() || !(visibleTiles_[tile]&sight)) continue;
+                    transferConvertedObject(*hero,localPlayer_);
+                    break;
+                }
+            }
+        }
+    }
     updateScenarioDefeats();
     // 5f49e0 visits each stored record once. The parallel order arrays are for the editor.
     for (size_t i = 0; i < triggers_.size(); ++i) {
