@@ -19640,6 +19640,9 @@ void Game::issueGroupMove(std::vector<Object *> targets, float targetX, float ta
         if (object->hidden || object->unit->speed<=0) continue;
         object->exploration.reset();
         object->explorationChild.cancel();
+        // A replacement order gets a fresh retry budget. Replanning the
+        // current route in issueMove must still count toward its limit.
+        object->repathCount=0;
         object->pointMovement.begin(targetX,targetY);
         movers.push_back(object);
     }

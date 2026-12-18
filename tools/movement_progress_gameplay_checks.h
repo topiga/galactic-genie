@@ -7,6 +7,27 @@ static void movementProgressGameplayChecks(swgb::Assets &assets) {
     scenario.players[0].active=true;scenario.players[0].human=true;scenario.players[0].civilization=1;
     swgb::Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        const auto mech=game.spawnObjectForTesting(1,489,1,16,16);
+        check(mech && game.issuePointMoveForTesting(mech,31,16),"Order the mech into a temporary crowd");
+        std::array<uint32_t,12> crowd{};
+        for (size_t i=0;i<crowd.size();++i) {
+            const float angle=6.2831853f*i/crowd.size();
+            crowd[i]=game.spawnObjectForTesting(0,83,0,16+std::cos(angle),16+std::sin(angle));
+            check(crowd[i]!=0,"Create stationary blockers");
+        }
+        // Four failed path retries belong to the first destination. The next
+        // order must survive another two seconds of congestion before release.
+        for (int i=0;i<130;++i) game.update(.075f,{});
+        check(game.issuePointMoveForTesting(mech,34,16),"Redirect blocked mech");
+        for (int i=0;i<35;++i) game.update(.075f,{});
+        for (size_t i=0;i<crowd.size();++i)
+            check(game.moveObjectForTesting(crowd[i],3.f+i,3.f),"Clear the crowd");
+        for (int i=0;i<400;++i) game.update(.075f,{});
+        const auto end=game.objectPosition(mech);
+        check(std::hypot(end[0]-34,end[1]-16)<.5f,"A new destination has its own path retry budget");
+    }
+    check(game.initScenario(scenario,&error),error.c_str());
     const auto worker=game.spawnObjectForTesting(1,83,1,20,20);
     const auto first=game.spawnObjectForTesting(0,102,0,40,20);
     const auto second=game.spawnObjectForTesting(0,102,0,30,32);
