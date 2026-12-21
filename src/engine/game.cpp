@@ -16208,6 +16208,10 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         }
         return;
     }
+    // Attack Ground has coordinates but no attackTargetId, even between volleys.
+    // The automatic response must leave a human's explicit order in place.
+    if (object.attackGroundActive && object.player>0 && players_[size_t(object.player-1)].human)
+        return;
     const bool playerTroop = object.player > 0 && genieGenericTroopController(object.unit->cls);
     const bool humanTroop = playerTroop && players_[size_t(object.player - 1)].human;
     // On damage, 41f56e keeps a human Explore and 41f5d1 keeps a computer Explore against player fire.

@@ -146,6 +146,33 @@ static void targetSelectionGameplayChecks(swgb::Assets &assets) {
         check(guns->objectPosition(gun)==start && (guns->objectHitPoints(enemy)<hp)==inRange,
               "Stand Ground artillery covers its full weapon range without pursuing");
     }
+    // A hit during Attack Ground must not replace the human's coordinates with the shooter.
+    {
+        auto guns=std::make_unique<swgb::Game>(assets);
+        check(guns->initScenario(scenario,&error),error.c_str());
+        guns->setDiplomacyForTesting(1,2,3);
+        guns->setDiplomacyForTesting(2,1,3);
+        const auto gun=guns->spawnObjectForTesting(1,693,1,20.f,20.f);
+        const auto enemy=guns->spawnObjectForTesting(1,693,2,28.f,20.f);
+        guns->setAttackModeForTesting(gun,2);
+        guns->setAttackModeForTesting(enemy,3);
+        guns->update(0,{});
+        check(guns->issueAttackGroundForTesting(gun,20.f,28.f),"Order artillery to fire away from the attacker");
+        const auto hp=guns->objectHitPoints(enemy);
+        for (int tick=0;tick<160;++tick) {
+            if (tick==0 || tick==60)
+                check(guns->damageObjectForTesting(gun,1,enemy),"Hit the gun during its ground order");
+            guns->update(.075f,{});
+            check(guns->attackGroundActiveForTesting(gun) && !guns->attackTargetForTesting(gun),
+                  "Artillery retains the ground order while under fire");
+        }
+        check(guns->projectilesLaunchedForTesting()>=2 && guns->objectHitPoints(enemy)==hp,
+              "Ground fire continues through reload without switching to the shooter");
+        check(guns->stopUnitForTesting(gun) && !guns->attackGroundActiveForTesting(gun),
+              "Stop cancels the protected ground order");
+        guns->damageObjectForTesting(gun,1,enemy);
+        check(guns->attackTargetForTesting(gun)==enemy,"Stopped artillery may retaliate again");
+    }
     swgb::Game siege(assets);
     check(siege.initScenario(scenario,&error),error.c_str());
     siege.setDiplomacyForTesting(1,2,3);
