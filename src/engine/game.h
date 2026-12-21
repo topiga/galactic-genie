@@ -1234,6 +1234,9 @@ private:
         float homeX = 0, homeY = 0;
         float moveAnchorX = 0, moveAnchorY = 0;
         AttackMode attackMode = AttackMode::Aggressive;
+        bool holdsArtilleryPosition() const {
+            return attackMode == AttackMode::StandGround && unit->cls == 32;
+        }
         bool attackAutomatic = false;
         uint8_t attackOrderPriority = 100;
         unsigned pendingTrooperDistanceChecks = 0;

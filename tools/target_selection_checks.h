@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 
 static void advanceSelectedCombatOwner(swgb::Game &game,uint32_t owner) {
     while (game.selectedActorOwnerForTesting()!=owner) game.update(.075f,{});
@@ -122,6 +123,29 @@ static void targetSelectionGameplayChecks(swgb::Assets &assets) {
     for(int tick=0;tick<20 && !game.attackTargetForTesting(tiedActor);++tick)game.update(.1f,{});
     check(game.attackTargetForTesting(tiedActor)==first,
           "Equal candidate scores preserve native query order within one class and cell");
+    // Two half-tile artillery footprints. The centers are over ten tiles
+    // apart, but the near diagonal leaves only 8.97 tiles between edges.
+    for (bool hit : {false,true}) for (bool inRange : {true,false}) {
+        auto guns=std::make_unique<swgb::Game>(assets);
+        check(guns->initScenario(scenario,&error),error.c_str());
+        guns->setDiplomacyForTesting(1,2,3);
+        guns->setDiplomacyForTesting(2,1,3);
+        const auto gun=guns->spawnObjectForTesting(1,693,1,20.f,20.f);
+        const auto enemy=guns->spawnObjectForTesting(1,693,2,inRange ? 29.f : 29.2f,25.05f);
+        guns->setAttackModeForTesting(gun,2);
+        guns->setAttackModeForTesting(enemy,3);
+        guns->update(0,{});
+        const auto start=guns->objectPosition(gun);
+        const auto hp=guns->objectHitPoints(enemy);
+        if (hit) {
+            guns->damageObjectForTesting(gun,1,enemy);
+            check(guns->attackTargetForTesting(gun)==(inRange ? enemy : 0),
+                  "Stand Ground artillery retaliates only within diagonal weapon reach");
+        }
+        for (int tick=0;tick<120;++tick) guns->update(.075f,{});
+        check(guns->objectPosition(gun)==start && (guns->objectHitPoints(enemy)<hp)==inRange,
+              "Stand Ground artillery covers its full weapon range without pursuing");
+    }
     swgb::Game siege(assets);
     check(siege.initScenario(scenario,&error),error.c_str());
     siege.setDiplomacyForTesting(1,2,3);

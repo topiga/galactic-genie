@@ -15499,7 +15499,10 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
     const int centerX = (int)std::floor(source.x / cellSize);
     const int centerY = (int)std::floor(source.y / cellSize);
     const bool buildingVolley = usesBuildingVolley(*source.unit);
-    const float queryRadius = buildingVolley
+    // Standing artillery can fire across a diagonal gap even when the target's
+    // center lies outside its scan radius. Include both footprints in the search.
+    const bool heldArtillery = source.holdsArtilleryPosition();
+    const float queryRadius = (buildingVolley || heldArtillery)
         ? radius + collisionRadius(source) + maxCombatCollisionRadius_ : radius;
     const int cellRadius = std::max(1, (int)std::ceil(queryRadius / cellSize));
     const int minX = std::max(0, centerX - cellRadius);
@@ -15593,8 +15596,9 @@ Game::Object *Game::chooseCombatTarget(Object &source,const Object *hitAttacker,
         const float dx = candidate.x - source.x;
         const float dy = candidate.y - source.y;
         float distanceSquared = dx * dx + dy * dy;
-        if (buildingVolley) {
+        if (buildingVolley || heldArtillery) {
             const float edge = objectEdgeDistance(source,candidate);
+            if (heldArtillery && edge > attackRange(source,candidate)) continue;
             distanceSquared = edge * edge;
         }
         if (!scored && distanceSquared > bestDistanceSquared) continue;
@@ -16239,13 +16243,15 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         const float leash = automaticPursuitLeash(object);
         const float homeDx = attacker->x - object.homeX;
         const float homeDy = attacker->y - object.homeY;
-        const bool canReach =
-            object.attackMode == AttackMode::StandGround ||
-                    object.unit->type == dat::UT_Building
-                ? distanceSquared <=
-                      automaticAcquisitionRadius(object) *
-                          automaticAcquisitionRadius(object)
-                : homeDx * homeDx + homeDy * homeDy <= leash * leash;
+        bool canReach = false;
+        if (object.holdsArtilleryPosition()) {
+            canReach = objectEdgeDistance(object,*attacker) <= attackRange(object,*attacker);
+        } else if (object.attackMode == AttackMode::StandGround || object.unit->type == dat::UT_Building) {
+            const float radius = automaticAcquisitionRadius(object);
+            canReach = distanceSquared <= radius * radius;
+        } else {
+            canReach = homeDx * homeDx + homeDy * homeDy <= leash * leash;
+        }
         bool selected=canReach && object.attackTargetId!=attackerId;
         if(selected && (originalHit || conversionThreat)) {
             selected=rankedAttacker || chooseCombatTarget(object,attacker)==attacker;
