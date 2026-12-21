@@ -138,6 +138,38 @@ static void powerGameplayChecks(swgb::Assets &assets) {
               "Allied power installs the original civilization-specific generator art");
     }
 
+    {
+        // Boss Nass 3 uses a shielded power core feeding a generator beside the Keep.
+        Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        const auto power=spawn(field,12,1,24.5f,26.5f);
+        const auto generator=spawn(field,335,1,24.5f,24.5f);
+        const auto keep=spawn(field,1293,1,24.5f,17.5f);
+        check(power && generator && keep,"Power core, shield generator and campaign Keep spawned");
+        for(int i=0;i<800;++i)field.update(1.f,{});
+        const float full=field.objectMaxHitPoints(keep);
+        const float drain=field.playerAttributeForTesting(1,26);
+        check(field.objectShielded(power) && field.objectShielded(keep) &&
+              field.objectShieldPoints(keep)==full && full>drain && drain>0,
+              "A powered generator shields both its own power supply and the Keep");
+        check(field.damageObjectForTesting(power,field.objectHitPoints(power)+field.objectShieldPoints(power)),
+              "Lethal damage penetrates the core shield");
+        field.update(.075f,{});
+        check(!field.objectActive(power) && field.objectShielded(keep),
+              "Core retirement preserves the current shield snapshot");
+        field.update(.075f,{});
+        check(!field.objectPoweredForTesting(generator) && !field.objectShielded(keep) &&
+              field.objectShieldPoints(keep)==full,
+              "Loss of power stops coverage before the first shield drain");
+        field.updatePaused(2.f,{});
+        check(field.objectShieldPoints(keep)==full,"Paused Keep retains its residual shield");
+        field.update(1.f,{});
+        check(field.objectShieldPoints(keep)==full-drain,"Unpowered Keep loses one drain increment");
+        field.update(full/drain+1.f,{});
+        check(field.objectShieldPoints(keep)==0 && field.objectMaxShieldPoints(keep)==0 &&
+              field.objectHitPoints(keep)==full,"Shield depletion leaves Keep health intact");
+    }
+
     int droidId=-1,transportId=-1;
     for(const auto &unit:dat.civs[1].units)if(unit.cls==61&&unit.speed>0&&unit.id>=0&&size_t(unit.id)<dat.unitHeaders.size()) {
         for(const auto &task:dat.unitHeaders[size_t(unit.id)].tasks)if(task.actionType==3)
