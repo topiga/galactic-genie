@@ -1260,6 +1260,19 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
           game.explorationStateForTesting(stranded)==3,
           "Native planner can explicitly replace a retained failed child with a destination request");
 
+    // The clipped route on this map leads back to the same blocked corner.
+    check(game.initAridSkirmish(1,&error),error.c_str());
+    const auto trapped=game.spawnObjectForTesting(1,550,1,14,1);
+    check(trapped && game.issueExploreForTesting(trapped,9,16,true) &&
+          game.explorationChildStatusForTesting(trapped)==0,"Start a clipped exploration route");
+    for(int tick=0;tick<1100 && game.explorationChildStatusForTesting(trapped)==0;++tick)
+        game.update(.075f,{});
+    check(game.explorationChildStatusForTesting(trapped)==2,
+          "Repeated static obstructions eventually fail the exploration leg");
+    game.update(.075f,{});
+    check(game.explorationStateForTesting(trapped)==3,
+          "The scout requests a new destination after exhausting static replans");
+
     check(game.initSkirmish(0x5A17,&error),error.c_str());
     {
         game.update(.05f,{});

@@ -24540,7 +24540,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         }
                     }
                 }
-                if (!staticOk && o.blockedTime >= 0.25f && o.detourTime <= 0.0f) {
+                // A clipped exploration route may return to the same blocked corner.
+                // Let the normal blocked-move timeout handle it after four fruitless plans.
+                if (!staticOk && o.blockedTime >= 0.25f && o.detourTime <= 0.0f &&
+                    !(exploreLeg && o.repathCount >= 4)) {
                     // The static world changed under the path: re-plan.
                     o.detourTime = 0.75f;
                     const Object *goalObject = findObject(o.pathGoalId);
