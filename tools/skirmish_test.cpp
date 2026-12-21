@@ -782,7 +782,7 @@ public:
 };
 
 // A bounded observation is a diagnostic sample, never a victory assertion.
-static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint32_t seconds,bool gather,bool objects,bool farms,bool localClock,bool worldTrace,
+static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint32_t seconds,bool gather,bool objects,bool farms,bool localClock,bool worldTrace,bool buildTrace,
                           std::optional<uint32_t> sessionSeed,uint32_t phase) {
     FixedAiBudgetClock clock(rate,phase);
     uint32_t frame=0;
@@ -790,6 +790,12 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
     if(worldTrace) game.setRmsPrepassObserverForTesting([](uint32_t pass,uint32_t owner,uint32_t before,uint32_t objects,uint32_t after) {
         std::fprintf(stderr,"prepass pass=%u owner=%u before=%u objects=%u after=%u\n",
                      pass,owner,before,objects,after);
+    });
+    if(buildTrace) game.setAiBuildObserverForTesting([&](const swgb::Game::BuildTraceEvent &e) {
+        std::fprintf(stderr,"build event=%s frame=%u player=%d sequence=%d prototype=%d phase=%d "
+                     "stage=%d next_x=%d reads=%llu rng=%u worker=%u x=%.1f y=%.1f\n",
+                     e.event,frame,e.player,e.sequence,e.prototype,e.phase,e.stage,e.nextX,
+                     static_cast<unsigned long long>(clock.reads()),e.rng,e.worker,e.x,e.y);
     });
     if(gather) game.setAiGatherObserverForTesting([&](const char *event,uint32_t worker,uint32_t target) {
         std::printf("gather frame=%u event=%s worker=%u target=%u unit=%d refs=%d\n",
@@ -842,12 +848,13 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
 int main(int argc, char **argv) {
     const bool sample=argc>=3 && std::string_view(argv[2])=="--ai-sample-clock";
     uint32_t sampleSeed=0,rate=0,seconds=0;
-    bool gather=false,objects=false,farms=false,localClock=false,worldTrace=false;
+    bool gather=false,objects=false,farms=false,localClock=false,worldTrace=false,buildTrace=false;
     std::optional<uint32_t> sessionSeed,phase;
     for(int i=6;sample && i<argc;++i) {
         const std::string_view option(argv[i]);
         if(option=="--gather-orders" && !gather) gather=true;
         else if(option=="--world-trace" && !worldTrace) worldTrace=true;
+        else if(option=="--build-trace" && !buildTrace) buildTrace=true;
         else if(option=="--farm-trace" && !farms) farms=true;
         else if(option=="--local-clock" && !localClock) localClock=true;
         else if(option=="--object-samples" && !objects) objects=true;
@@ -875,7 +882,7 @@ int main(int argc, char **argv) {
     if(sample && (argc<6 || !parseUint32(argv[3],sampleSeed) ||
                   !parseUint32(argv[4],rate) || !rate || rate>4096 ||
                   !parseUint32(argv[5],seconds) || !seconds || seconds>12000)) {
-        std::fprintf(stderr,"Expected SEED READS_PER_MS (1..4096) SECONDS (1..12000) [--gather-orders] [--farm-trace] [--world-trace] [--local-clock] [--object-samples] [--session-seed N] [--clock-phase N].\n");
+        std::fprintf(stderr,"Expected SEED READS_PER_MS (1..4096) SECONDS (1..12000) [--gather-orders] [--farm-trace] [--build-trace] [--world-trace] [--local-clock] [--object-samples] [--session-seed N] [--clock-phase N].\n");
         return 2;
     }
     if(phase && *phase>=rate) {
@@ -912,7 +919,7 @@ int main(int argc, char **argv) {
         swgb::SoftRenderer renderer;
         swgb::Assets assets(&renderer); std::string error;
         check(assets.init(argv[1], &error), error.c_str());
-        if(sample) {sampleAiClock(assets,sampleSeed,rate,seconds,gather,objects,farms,localClock,worldTrace,sessionSeed,phase.value_or(0));return 0;}
+        if(sample) {sampleAiClock(assets,sampleSeed,rate,seconds,gather,objects,farms,localClock,worldTrace,buildTrace,sessionSeed,phase.value_or(0));return 0;}
         if(scenarioReplay) {scenarioDuel(assets,argv[3],duelSeed,replayArgs==6?argv[5]:nullptr,uint8_t(lobbyMapId));return 0;}
         if(traceClock) {
             AiBudgetTrace clock(argv[4],duelSeed,recordClock);

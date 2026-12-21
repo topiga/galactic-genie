@@ -542,6 +542,14 @@ public:
     size_t attackMemoryVictimCountForTesting(int player) const {return aiPlayers_.at(player).processedAttackMemoryVictims.size();}
     using RmsPrepassObserver=std::function<void(uint32_t pass,uint32_t owner,uint32_t before,uint32_t objects,uint32_t after)>;
     void setRmsPrepassObserverForTesting(RmsPrepassObserver observer) { prepassObserver_=std::move(observer); }
+    struct BuildTraceEvent {
+        const char *event;
+        int player,sequence,prototype,phase,stage,nextX;
+        uint32_t rng,worker;
+        float x,y;
+    };
+    using BuildObserver=std::function<void(const BuildTraceEvent&)>;
+    void setAiBuildObserverForTesting(BuildObserver observer) { buildObserver_=std::move(observer); }
     using GatherObserver=std::function<void(const char *event,uint32_t worker,uint32_t target)>;
     void setAiGatherObserverForTesting(GatherObserver observer) { gatherObserver_=std::move(observer); }
     void setAiBudgetClockForTesting(std::function<uint32_t()> read) { aiBudgetClock_ = std::move(read); }
@@ -2623,6 +2631,9 @@ private:
     LocalSimulationClock localClock_;
     GenieOwnerSchedule actorOwnerSchedule_;
     RmsPrepassObserver prepassObserver_;
+    BuildObserver buildObserver_;
+    void traceAiBuild(const char *event,int player,int sequence,int prototype,
+                      uint32_t worker=0,float x=0,float y=0) const;
     GatherObserver gatherObserver_;
     std::function<uint32_t()> aiBudgetClock_ = aiHostMilliseconds;
     AiTacticalTurns tacticalTurns_;

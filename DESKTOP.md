@@ -104,6 +104,16 @@ By default, the sampler advances at 30 simulation updates per second. Add `--loc
 
 Append `--gather-orders` to a sample command to log AI gather events. Each line gives the simulation frame, worker and target object IDs, target unit type, and task reference count observed at that point. A queued command can be accepted or rejected on a later frame. Acceptance alone does not establish that the worker reached the target or delivered resources. To check for observer effects, compare the ordinary sample against the same run with lines beginning with `gather ` removed.
 
+Add `--build-trace` to an `--ai-sample-clock` run to follow construction decisions on stderr. For example, this records the first two farm searches alongside world checkpoints while leaving the farm sample on stdout unchanged.
+
+```sh
+./skirmish-test "$SWGB_GAME_DIR/Data" --ai-sample-clock 5722 32 135 --local-clock --session-seed 1895 --farm-trace --world-trace --build-trace > farms.log 2> decisions.log
+```
+
+Group `build` rows by player, sequence and prototype. A `visit` can end in `pause`, `no-site`, `no-builder` or `queued`. An `execute` row records the attempt to start construction. The queued and executed rows give the worker and original map coordinates. For a paused search, stages 0 through 5 mean resources, terrain, owned buildings, known buildings, walls and the final scan. Stage -1 means no saved grid. Compare `next_x` on pause and the next visit for the terrain or scan column. A value of -1 means no saved column.
+
+The `prepare` and `tie` rows show the RNG state immediately after each placement draw. The draw is `(rng >> 16) & 32767`. An odd tie draw admits a candidate for validation. A later tie or a rejected site can still change the result. The AI callback restores its saved RNG state, so equal world checkpoints alone cannot establish equal placement decisions. The cumulative `reads` count includes no extra clock calls for tracing.
+
 Append `--farm-trace` to record changes in each worker’s farm target and preparation phase after every simulation frame. The `depot` field identifies a drop-off target while the worker still holds a farm assignment. Exclude rows with an active depot from time spent working on the field. Older traces lack this distinction. A row with `target=0 phase=-1 depot=0` closes a previous assignment. A switch between farms reports the new target directly. Phase 7 is the field work stage, 243 is the occupied wait and 242 is the return to center. Count active work separately from workers approaching or waiting. These are native state numbers. The snapshot comparator ignores `farm ` rows.
 
 Run `python3 script/farm_assignments.py sample.log` on plain or gzip-compressed farm traces to count assignments and conflicts. A conflict starts when two or more workers target the same field at the end of a frame. A handoff within one update counts as a single active worker. Two overlapping fields for three frames contribute six farm-frames. A header with `farm_trace=1` confirms recording even when no assignments occurred. Older samples with no transitions are inconclusive.

@@ -100,7 +100,10 @@ int Game::prepareAiBuildSearch(AiBuildSearch &search,int player,const dat::Unit 
         x=float(preset->y)+offset;y=float(mapSize_)-(float(preset->x)+offset);
         return 1;
     }
-    if(placementRandomness>0)(void)genieRandomDraw(legacyRandomState_); // 5893b8, before grid preparation.
+    if(placementRandomness>0) {
+        (void)genieRandomDraw(legacyRandomState_); // 5893b8, before grid preparation.
+        if(buildObserver_)traceAiBuild("prepare",player,search.sequence,unit.id);
+    }
     search.originX=originX;search.originY=originY;search.extent=std::min(searchRadius,mapSize_);
     if(category==15)search.extent=std::min(2*search.extent,mapSize_); // 5890bb
     search.grid.emplace(mapSize_,category,hasPowerCore);
@@ -240,7 +243,11 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
         std::max(0,originX-extent),std::max(0,originY-extent),
         std::min(mapSize_-1,originX+extent),std::min(mapSize_-1,originY+extent),
         originX,originY,width,[&](int gx,int gy){return grid.at(gx,gy);},
-        [&]{return genieRandomDraw(legacyRandomState_);},
+        [&]{
+            const auto draw=genieRandomDraw(legacyRandomState_);
+            if(buildObserver_)traceAiBuild("tie",player,search.sequence,unit.id);
+            return draw;
+        },
         [&](int ox,int oy) {
             const float offset=width%2?.5f:0.f;
             return aiBuildPositionRejected(player,unit.id,float(oy)+offset,

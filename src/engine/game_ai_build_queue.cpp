@@ -194,6 +194,18 @@ void Game::resumeAiConstruction(int player) {
     }
 }
 
+void Game::traceAiBuild(const char *event,int player,int sequence,int prototype,
+                        uint32_t worker,float x,float y) const {
+    if(!buildObserver_)return;
+    const auto &state=aiPlayers_[size_t(player)];
+    const auto &search=state.buildSearch;
+    const bool active=search.grid && search.sequence==sequence;
+    const int nextX=search.stage==AiBuildSearch::Stage::Terrain?search.terrainColumn:search.scan.nextX;
+    buildObserver_({event,player,sequence,prototype,state.tacticalPhase,
+                    active?int(search.stage):-1,active?nextX:-1,legacyRandomState_,worker,
+                    worker?float(mapSize_)-y:0.f,worker?x:0.f});
+}
+
 void Game::updateAiBuildRequests(int player,bool timed,uint32_t start,uint32_t budget) {
     if(player<=0 || size_t(player)>=aiPlayers_.size())return;
     auto &state=aiPlayers_[size_t(player)];
@@ -218,15 +230,25 @@ void Game::updateAiBuildRequests(int player,bool timed,uint32_t start,uint32_t b
     if(!unit || unit->type!=dat::UT_Building){if(timed)state.buildSearch={};return;}
     if(timed)state.buildSearch.sequence=sequence;
     float x=0,y=0;
-    if(!chooseAiBuildPosition(player,*unit,x,y,timed?&state.buildSearch:nullptr,start,budget))return;
-    const uint32_t worker=chooseAiBuildWorker(player,*unit,x,y);if(!worker)return;
+    traceAiBuild("visit",player,sequence,prototype);
+    if(!chooseAiBuildPosition(player,*unit,x,y,timed?&state.buildSearch:nullptr,start,budget)) {
+        traceAiBuild(timed && state.buildSearch.grid?"pause":"no-site",player,sequence,prototype);
+        return;
+    }
+    const uint32_t worker=chooseAiBuildWorker(player,*unit,x,y);
+    if(!worker) {
+        traceAiBuild("no-builder",player,sequence,prototype);
+        return;
+    }
     state.buildRequests.markDispatched(sequence);
     auto &reserved=state.economy.pendingCivilianAssignments;
     if(std::find(reserved.begin(),reserved.end(),int32_t(worker))==reserved.end())reserved.push_back(int32_t(worker));
     // Command102 payload is captured by value; no object pointers survive enqueue.
     localCommands_.enqueue([this,player,prototype,sequence,worker,x,y] {
+        traceAiBuild("execute",player,sequence,prototype,worker,x,y);
         executeAiBuildCommand(player,prototype,sequence,worker,x,y);
     });
+    traceAiBuild("queued",player,sequence,prototype,worker,x,y);
 }
 
 void Game::failAiBuildRequest(int player,int sequence,int code,float x,float y) {

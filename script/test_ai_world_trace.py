@@ -95,6 +95,53 @@ def check_phase(binary, data):
             raise ValueError(f'Accepted invalid clock phase arguments {values}')
 
 
+def check_build_trace(binary, data):
+    args = [binary, data, '--ai-sample-clock', '5722', '32', '135',
+            '--session-seed', '1895', '--local-clock', '--farm-trace', '--world-trace']
+    baseline = subprocess.run(args, check=True, capture_output=True)
+    traced = subprocess.run([*args, '--build-trace'], check=True, capture_output=True)
+    if subprocess.run([*args, '--build-trace', '--build-trace'], capture_output=True).returncode != 2:
+        raise ValueError('Repeated build trace flag accepted')
+    other = b''.join(line for line in traced.stderr.splitlines(True) if not line.startswith(b'build '))
+    if (traced.stdout, other) != (baseline.stdout, baseline.stderr):
+        raise ValueError('Build tracing changed the sample or world trace')
+    visits = {}
+    resumed = set()
+    queued = {}
+    executed = set()
+    ties = 0
+    for line in traced.stderr.decode().splitlines():
+        if not line.startswith('build '):
+            continue
+        row = fields(line[6:], 'event frame player sequence prototype phase stage next_x reads rng worker x y')
+        key = row['player'], row['sequence'], row['prototype']
+        event = row['event']
+        if event == 'visit':
+            if key in visits and visits[key]['event'] == 'pause':
+                pause = visits[key]
+                if (pause['stage'], pause['next_x']) != (row['stage'], row['next_x']):
+                    raise ValueError(f'Search lost its cursor at {row}')
+                resumed.add(key)
+        elif event in ('prepare', 'tie'):
+            if draw(int(visits[key]['rng'])) != int(row['rng']):
+                raise ValueError(f'Unexpected placement RNG at {row}')
+            if event == 'tie':
+                ties += 1
+        elif event == 'queued':
+            if int(row['worker']) <= 0:
+                raise ValueError(f'Missing builder at {row}')
+            queued[key] = row
+        elif event == 'execute':
+            order = queued.pop(key)
+            if (int(order['frame']) + 1 != int(row['frame']) or
+                    any(order[k] != row[k] for k in ('worker', 'x', 'y'))):
+                raise ValueError(f'Queued order changed at {row}')
+            executed.add(key)
+        visits[key] = row
+    if not ties or not any(key[2] == '50' for key in resumed & executed):
+        raise ValueError('Expected tie draws and a resumed farm search followed by execution')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
@@ -105,3 +152,5 @@ if __name__ == '__main__':
         print('PASS', 'local clock' if local else '30 Hz')
     check_phase(options.binary.resolve(), options.data)
     print('PASS clock phase')
+    check_build_trace(options.binary.resolve(), options.data)
+    print('PASS build trace')
