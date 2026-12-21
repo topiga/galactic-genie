@@ -87,6 +87,40 @@
               !field.segmentClearForTesting(worker,76.5f,15.5f,71.f,11.02f,true),
               "A builder may graze the prefab corner but cannot cut across its footprint");
     }
+    // The usual 80% firing slot is across a channel. A short approach on
+    // this bank brings both footprints into range without taking the bridge.
+    for (bool mirror : {false,true}) {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=72;
+        scene.map.tiles.resize(72*72);
+        scene.playerSlotCount=2;
+        scene.nextUnitId=1;
+        scene.civilizations.fill(1);
+        for (int i=0;i<2;++i) {
+            auto &p=scene.players[i];
+            p.active=p.human=true;
+            p.civilization=1;
+            p.diplomacy.fill(3);
+            p.diplomacy[i+1]=0;
+        }
+        for (int x=8;x<64;++x) for (int y=34;y<36;++y)
+            scene.map.tiles[(mirror ? 71-y : y)*72+x].terrain=1;
+        auto field=std::make_unique<swgb::Game>(assets);
+        std::string err;
+        check(field->initScenario(scene,&err),err.c_str());
+        const auto axis=[&](float x){return mirror ? 72.f-x : x;};
+        const auto gun=field->spawnObjectForTesting(1,693,1,axis(36.85f),35.5f);
+        const auto tower=field->spawnObjectForTesting(1,234,2,axis(26.5f),35.5f);
+        const auto observer=field->spawnObjectForTesting(1,83,1,axis(22.5f),35.5f);
+        check(gun && tower && observer,"Place artillery and a visible tower across the channel");
+        field->update(0,{});
+        const float hp=field->objectHitPoints(tower);
+        check(field->issueGroupAttackForTesting({gun},tower),"Order artillery to attack across the channel");
+        for (int i=0;i<120;++i) field->update(.075f,{});
+        const auto end=field->objectPosition(gun);
+        check(axis(end[0])>=36.f && std::abs(end[1]-35.5f)<1.f && field->objectHitPoints(tower)<hp,
+              "Ranged attackers fire from the near bank instead of detouring to a distant slot");
+    }
     for (int direction : {1, -1}) for (int type : {307, 993, 713})
         for (bool convoy : {false, true}) {
         if (convoy && type != 713) continue;

@@ -17832,7 +17832,24 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
     // preserves group slot distribution around buildings and prevents every
     // melee unit from converging on the same nearest corner.
     bool moving = issueMove(source,destinationX,destinationY);
+    // A formation slot can be across a channel while the near bank is
+    // already within one step of weapon range. Measure from both footprints
+    // and keep the slot if the direct firing position is blocked.
     if (!source.attackAutomatic && !isAirUnit(source) &&
+        target->unit->type==dat::UT_Building && maximumRange>1.f &&
+        edgeGap>maximumRange && edgeGap<=maximumRange+1.f &&
+        source.path.size()>1 && minimumRange(source)<maximumRange-.01f) {
+        const auto &a=source.unit->collisionSize, &b=target->unit->collisionSize;
+        const float fraction=(edgeGap-maximumRange+.01f)/edgeGap;
+        const float x=source.x+(dx-std::clamp(dx,-a[0]-b[0],a[0]+b[0]))*fraction;
+        const float y=source.y+(dy-std::clamp(dy,-a[1]-b[1],a[1]+b[1]))*fraction;
+        if (positionPassable(source,x,y,true) &&
+            segmentClear(source,source.x,source.y,x,y)) {
+            source.path.assign(1,{x,y});
+            source.localAttackRoute=true;
+        }
+    }
+    if (!source.localAttackRoute && !source.attackAutomatic && !isAirUnit(source) &&
         target->unit->type==dat::UT_Building && edgeGap<=maximumRange+12.f &&
         (source.path.empty() || source.path.back()!=LocalPathPoint{destinationX,destinationY})) {
         tryLocalAttackRoute(source,*target,maximumRange);
