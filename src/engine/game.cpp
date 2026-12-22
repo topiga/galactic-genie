@@ -15293,6 +15293,32 @@ bool Game::canReachAttackRange(const Object &source, const Object &target) const
 }
 
 void Game::retryAttackApproach(Object &source) {
+    // A formation slot can be clear while the shorter route to firing
+    // range ends at a stationary peer. Try one neighboring firing point
+    // before treating this partial route as unreachable.
+    if (source.localAttackRoute && !source.attackSlotRetries && !source.attackAutomatic &&
+        source.player>0 && players_[size_t(source.player-1)].human && !source.path.empty() &&
+        unitBlockerAt(source,source.path.back()[0],source.path.back()[1])) {
+        const auto *target=findObject(source.attackTargetId);
+        if (target && target->unit->type==dat::UT_Building) {
+            const float range=attackRange(source,*target);
+            float x,y;
+            if (range>1.f && objectEdgeDistance(source,*target)<=range+1.f &&
+                freeInteractionPoint(source,*target,range-.01f,x,y,true) &&
+                std::hypot(x-source.x,y-source.y)<=2.f && !unitBlockerAt(source,x,y)) {
+                const auto &a=source.unit->collisionSize, &b=target->unit->collisionSize;
+                const float gap=resourceEdgeDistance(y-target->y,x-target->x,a[1],a[0],b[1],b[0]);
+                if (gap>=minimumRange(source) && gap<=range) {
+                    source.path.assign(1,{x,y});
+                    source.pathIndex=0;
+                    source.blockedTime=source.moveStallTime=source.attackStallTime=0;
+                    source.attackBestDistance=std::numeric_limits<float>::max();
+                    source.attackSlotRetries++;
+                    return;
+                }
+            }
+        }
+    }
     setAttackChildTarget(source,0);
     source.attackSlotRetries++;
     const float handedness = (source.spawnId & 1u) ? 1.0f : -1.0f;

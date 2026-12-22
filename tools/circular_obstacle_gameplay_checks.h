@@ -120,6 +120,38 @@
         const auto end=field->objectPosition(gun);
         check(axis(end[0])>=36.f && std::abs(end[1]-35.5f)<1.f && field->objectHitPoints(tower)<hp,
               "Ranged attackers fire from the near bank instead of detouring to a distant slot");
+
+        // Four guns approach a tower across water. The leader is already
+        // firing and occupies the direct range endpoint for both neighbors.
+        for (auto &tile:scene.map.tiles) tile.terrain=0;
+        for (int x=8;x<64;++x) for (int y=32;y<34;++y)
+            scene.map.tiles[(mirror ? 71-y : y)*72+x].terrain=1;
+        field=std::make_unique<swgb::Game>(assets);
+        check(field->initScenario(scene,&err),err.c_str());
+        std::vector<uint32_t> guns;
+        for (const auto &point:std::array<std::array<float,2>,4>{{
+                 {36.375f,33.9717f},{37.373f,34.4771f},{36.778f,33.0018f},{38.17f,35.0814f}}}) {
+            const auto id=field->spawnObjectForTesting(1,693,1,axis(point[0]),point[1]);
+            check(id!=0,"Place each gun on the crowded bank");
+            guns.push_back(id);
+            field->setAttackModeForTesting(id,2);
+        }
+        const auto goal=field->spawnObjectForTesting(1,234,2,axis(26.5f),35.5f);
+        check(goal && field->spawnObjectForTesting(1,83,1,axis(22.5f),35.5f),"Spot the tower for the group");
+        field->update(0,{});
+        check(field->issueGroupAttackForTesting(guns,goal),"Order the battery across the channel");
+        for (int i=0;i<200;++i) field->update(.075f,{});
+        for (int i=0;i<3;++i) {
+            const auto pos=field->objectPosition(guns[i]);
+            check(field->attackTargetForTesting(guns[i])==goal && axis(pos[0])>=34.f &&
+                  swgb::resourceEdgeDistance(pos[1]-35.5f,axis(pos[0])-26.5f,.5f,.5f,.5f,.5f)<=9.f,
+                  "The front three guns keep their target and reach firing range on their own bank");
+            for (int j=0;j<i;++j) {
+                const auto peer=field->objectPosition(guns[j]);
+                check(std::hypot(pos[0]-peer[0],pos[1]-peer[1])>=1.f,
+                      "Adjacent firing positions leave room for both guns");
+            }
+        }
     }
     for (int direction : {1, -1}) for (int type : {307, 993, 713})
         for (bool convoy : {false, true}) {
