@@ -17,11 +17,7 @@ using LocalPathRect = std::array<float, 4>;
 
 // Each merged group stores its convex hull clockwise, beginning with the
 // rightmost point of the upper edge. Hull rays retain that edge index.
-inline std::vector<LocalPathPoint> localObstacleHull(const std::vector<LocalPathRect> &rects) {
-    std::vector<LocalPathPoint> corners;
-    for (const auto &r : rects)
-        for (int x : {0, 2})
-            for (int y : {1, 3}) corners.push_back({r[x], r[y]});
+inline std::vector<LocalPathPoint> localCornerHull(std::vector<LocalPathPoint> corners) {
     std::sort(corners.begin(), corners.end());
     corners.erase(std::unique(corners.begin(), corners.end()), corners.end());
     if (corners.size() < 3) return {};
@@ -44,6 +40,15 @@ inline std::vector<LocalPathPoint> localObstacleHull(const std::vector<LocalPath
     });
     std::rotate(hull.begin(), first, hull.end());
     return hull;
+}
+
+inline std::vector<LocalPathPoint> localObstacleHull(const std::vector<LocalPathRect> &rects) {
+    std::vector<LocalPathPoint> corners;
+    corners.reserve(4 * rects.size());
+    for (const auto &r : rects)
+        for (int x : {0, 2})
+            for (int y : {1, 3}) corners.push_back({r[x], r[y]});
+    return localCornerHull(std::move(corners));
 }
 
 struct LocalPocketSearch {
@@ -106,7 +111,6 @@ LocalPocketSearch localGoalFaceContact(LocalPathPoint start, LocalPathPoint goal
 inline std::vector<std::vector<size_t>> localObstacleComponents(const std::vector<LocalPathRect> &obstacles) {
     struct Group {
         std::vector<size_t> indices;
-        std::vector<LocalPathRect> boxes;
         std::vector<LocalPathPoint> hull;
         LocalPathRect extent;
     };
@@ -122,15 +126,25 @@ inline std::vector<std::vector<size_t>> localObstacleComponents(const std::vecto
     std::vector<Group> groups;
     for(size_t i=0;i<obstacles.size();++i) {
         const auto &r=obstacles[i];
-        Group merged{{i},{r},localObstacleHull({r}),r};
+        Group merged{{i},localObstacleHull({r}),r};
         for(size_t j=0;j<groups.size();) {
-            const auto &g=groups[j];
+            auto &g=groups[j];
             const auto &a=g.extent, &b=merged.extent;
             if(a[2]<b[0] || b[2]<a[0] || a[3]<b[1] || b[3]<a[1] ||
                separated(g.hull,merged.hull) || separated(merged.hull,g.hull)) {++j;continue;}
+            // The hull of a union depends only on the two outlines. Dense forests
+            // otherwise sort every interior tree corner again at each merge.
+            if (merged.indices.size()<g.indices.size()) merged.indices.swap(g.indices);
             merged.indices.insert(merged.indices.end(),g.indices.begin(),g.indices.end());
-            merged.boxes.insert(merged.boxes.end(),g.boxes.begin(),g.boxes.end());
-            merged.hull=localObstacleHull(merged.boxes);
+            if (merged.hull.empty() || g.hull.empty()) {
+                // A point or line may not have a polygon yet.
+                std::vector<LocalPathRect> boxes;
+                for (auto index:merged.indices) boxes.push_back(obstacles[index]);
+                merged.hull=localObstacleHull(boxes);
+            } else {
+                merged.hull.insert(merged.hull.end(),g.hull.begin(),g.hull.end());
+                merged.hull=localCornerHull(std::move(merged.hull));
+            }
             merged.extent={std::min(a[0],b[0]),std::min(a[1],b[1]),std::max(a[2],b[2]),std::max(a[3],b[3])};
             groups.erase(groups.begin()+j);
             j=0;

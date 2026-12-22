@@ -584,6 +584,25 @@ static void localObjectApproachChecks() {
     const auto groups=localObstacleComponents({{0,0,2,4},{1,3,5,4},{2.5f,2,3,2.4f},{4.8f,0,5,.3f}});
     check(groups.size()==2 && groups[0]==std::vector<size_t>{0,1,2} && groups[1]==std::vector<size_t>{3},
           "Merged convex footprints absorb a covered object and preserve a separate corner");
+    {
+        // Two dense strips join at the far end. Their new hull spans the gap
+        // and absorbs the isolated footprint, but not the one outside.
+        std::vector<LocalPathRect> strips{{12,3,13,4},{12,8,13,9}};
+        for (int i=0;i<32;++i) {
+            const float x=float(i);
+            strips.push_back({x,0,x+1,1});
+            strips.push_back({x,6,x+1,7});
+        }
+        strips.push_back({31,1,32,6});
+        std::vector<size_t> joined{0};
+        for (size_t i=2;i<strips.size();++i) joined.push_back(i);
+        const auto components=localObstacleComponents(strips);
+        check(components.size()==2 && components.front()==joined && components.back()==std::vector<size_t>{1},
+              "A late bridge merges both obstacle strips and preserves original registration order");
+        const auto lines=localObstacleComponents({{1,1,1,5},{1,3,5,3},{2,2,2.5f,3.5f},{4,4,5,5}});
+        check(lines==std::vector<std::vector<size_t>>{{0,1,2},{3}},
+              "Intersecting line obstacles retain their endpoints when forming a polygon");
+    }
     // The trees and cliffs enclose a clear point on the edge of the destination hull.
     const std::vector<LocalPathRect> forestEdge{
         {66,57,67,58},{68,58,69,59},{69,59,70,60},{62,60,63,61},{63,61,64,62},
