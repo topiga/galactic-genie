@@ -14322,7 +14322,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
         if (medic) {
             playUnitAcknowledgement(*medic,false);
             flashCommandTarget(*friendly);
-            statusMessage_="HEALING "+unitDisplayName(*friendly->unit);
+            statusMessage_ = unitCommandTitle(UnitCommand::Heal) + " " + unitDisplayName(*friendly->unit);
             statusTime_=2.0f;
             return;
         }
@@ -26349,17 +26349,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 playUnitAcknowledgement(
                     *acknowledgement,
                     false);
-            statusMessage_ =
-                command == UnitCommand::Heal ? "HEALING" :
-                command == UnitCommand::Convert ? "CONVERTING" :
-                command == UnitCommand::Unload ? "UNLOADING" :
-                command ==
-                        UnitCommand::Patrol
-                    ? "PATROLLING"
-                    : command ==
-                              UnitCommand::Guard
-                          ? "GUARDING"
-                          : "FOLLOWING";
+            statusMessage_ = unitCommandTitle(command);
             statusTime_ = 2.0f;
         } else {
             rejectTarget();

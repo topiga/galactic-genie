@@ -389,6 +389,10 @@ static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     float x,y; check(game.objectScreenPosition(troop,960,544,x,y),"Locate healing target");
     swgb::InputState input; input.commandPressed=true; input.pointerX=x; input.pointerY=y-12;
     game.update(0,input);
+    const auto healTitle=game.classicHudLabelForTesting(0);
+    check(!healTitle.empty() && game.statusMessageForTesting().find(healTitle+" ")==0 &&
+          game.statusMessageForTesting().size()>healTitle.size()+1,
+          "Context healing uses the installed Heal label and includes the patient");
     const float distantHealth=game.objectHitPoints(troop);
     game.update(.1f,{});
     check(game.objectHitPoints(troop)==distantHealth,"Medic cannot heal outside range");
@@ -405,6 +409,8 @@ static void healingChecks(swgb::Assets &assets, swgb::SoftRenderer &renderer) {
     swgb::InputState healTarget; healTarget.selectPressed=true; healTarget.pointerX=x; healTarget.pointerY=y-12;
     game.update(0,healTarget);
     check(!game.healingCursorActive(),"Left click assigns explicit healing target");
+    check(game.statusMessageForTesting()==healTitle,
+          "Explicit healing acknowledges the same command as the HUD button");
     for(int i=0;i<350;++i) game.update(.1f,{});
     check(game.objectHitPoints(troop)==full,"Heal button and target click restore health");
     game.render(renderer,960,544);
