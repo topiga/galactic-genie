@@ -20212,6 +20212,10 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
             std::sqrt(goalDx * goalDx + goalDy * goalDy);
         bool moveIssued = false;
         if (hasMacroPath) {
+            // This route bypasses issueMove. Reaching the previous object's
+            // interaction range must not finish the new point order.
+            object->pathGoalId = 0;
+            object->pathGoalClearance = 0;
             object->targetX = slotX;
             object->targetY = slotY;
             object->path.clear();

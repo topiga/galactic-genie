@@ -186,6 +186,28 @@ static void airAttackApproachChecks(swgb::Assets &assets) {
                   "The bomber advances and releases on the original visits for its owner's path allowance");
         }
     }
+    // A formation can leave a live building while its members are in firing range.
+    {
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,762,1,7.5f,14.5f);
+        const auto second=game.spawnObjectForTesting(1,762,1,7.5f,16.5f);
+        const auto center=game.spawnObjectForTesting(1,109,2,14.f,16.f);
+        for (auto id:{first,second}) game.setAttackModeForTesting(id,2);
+        check(game.issueGroupAttackForTesting({first,second},center),"Bombers approach the Command Center");
+        for (int tick=0;tick<40;++tick) game.update(.075f,{});
+        for (auto id:{first,second})
+            check(game.attackTargetForTesting(id)==center && game.objectPosition(id)[0]>10.f,
+                  "Both bombers reach the attack approach before redirection");
+        game.groupMoveForTesting({first,second},25.5f,16.5f);
+        check(game.marchGroupForTesting(first) && game.marchGroupForTesting(first)==game.marchGroupForTesting(second),
+              "The new point order forms a single flight");
+        for (int tick=0;tick<320;++tick) game.update(.075f,{});
+        for (auto id:{first,second}) {
+            const auto pos=game.objectPosition(id);
+            check(!game.attackTargetForTesting(id) && std::hypot(pos[0]-25.5f,pos[1]-16.5f)<2.f,
+                  "Both bombers leave the old target and reach their formation slots");
+        }
+    }
     std::puts("PASS: original aircraft approach, first firing update and flight reversal on retarget");
 }
 
