@@ -20138,6 +20138,8 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
         object->attackAutomatic = false;
         object->attackGroundActive = false;
         object->attackShotPending = false;
+        object->marchGroupId = 0;
+        object->marchSpeed = 0;
         object->moveGroupId = moveGroupId;
         object->moveSpeedLimit = groupSpeed;
         const float lateral = formationOffsets[slot].first;
@@ -20329,14 +20331,8 @@ void Game::moveInFormation(const std::vector<Object *> &formationTargets,float t
         }
         slot++;
     }
-    // March in shape when the trip is long enough to matter.
-    for (auto it = marchGroups_.begin(); it != marchGroups_.end();) {
-        bool overlaps = false;
-        for (uint32_t id : it->members)
-            if (std::find(marchMembers.begin(), marchMembers.end(), id) != marchMembers.end())
-                overlaps = true;
-        it = overlaps ? marchGroups_.erase(it) : it + 1;
-    }
+    // updateMarchGroups filters reassigned members and retires empty groups.
+    // Troops left behind still need their leader to advance their moving slots.
     if (marchMembers.size() >= 2 && travelDistance > 4.0f && pathAnchor) {
         MarchGroup group;
         group.id = moveGroupId;

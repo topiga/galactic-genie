@@ -138,6 +138,23 @@ static void pointMoveChecks(swgb::Assets &assets) {
               "An individually reordered unit leaves its previous march");
     }
     {
+        swgb::Game split(assets);
+        check(split.initScenario(scenario,&error),error.c_str());
+        const auto first=split.spawnObjectForTesting(1,307,1,6,12);
+        const auto second=split.spawnObjectForTesting(1,307,1,6,13);
+        const auto scout=split.spawnObjectForTesting(1,307,1,6,14);
+        split.groupMoveForTesting({first,second,scout},26,13);
+        for(int tick=0;tick<45;++tick) split.update(.075f,{});
+        const auto original=split.marchGroupForTesting(first);
+        check(original && split.marchGroupForTesting(second)==original &&
+              split.marchGroupForTesting(scout)==original,"All three troops are marching before the split");
+        split.groupMoveForTesting({scout},6,26);
+        for(int tick=0;tick<650;++tick) split.update(.075f,{});
+        check(split.objectPosition(first)[0]>24 && split.objectPosition(second)[0]>24 &&
+              split.objectPosition(scout)[1]>24 && !split.marchGroupForTesting(first) &&
+              !split.marchGroupForTesting(second),"Redirecting one troop lets the remaining formation finish its march");
+    }
+    {
         swgb::Game march(assets);
         check(march.initScenario(scenario,&error),error.c_str());
         const auto trooper=march.spawnObjectForTesting(1,307,1,7,12);
