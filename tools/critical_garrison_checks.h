@@ -175,6 +175,40 @@ static void criticalGarrisonChecks(swgb::Assets &assets) {
         check(!game.objectActive(shelter) && !game.issueAttackForTesting(soldier,shelter),"The dying prefab leaves combat targeting");
     }
 
+    {
+        swgb::Game game(assets);
+        const auto center=init(game);
+        const auto worker=game.spawnObjectForTesting(1,83,1,16,20);
+        game.update(0,{});
+        check(game.garrisonForTesting(worker,center),"Send a worker into the Command Center");
+        for (int i=0;i<600 && !game.garrisonedCount(center);++i) game.update(.05f,{});
+        check(game.garrisonedCount(center)==1 && game.selectObjectForTesting(center),"Select the occupied Command Center");
+        check(game.moveObjectForTesting(center,-20,-20),"Block every exit before using the garrison controls");
+        const auto click=[&](float x,float y) {
+            swgb::InputState input;
+            input.pointerX=input.boxStartX=x*1.2f;
+            input.pointerY=input.boxStartY=340+y*1.2f;
+            input.pointerTap=true;
+            game.update(0,input);
+            game.update(.075f,{});
+        };
+        for (bool portrait : {false,true}) {
+            if (portrait) {
+                for (int i=0;i<45;++i) game.update(.075f,{});
+                check(game.statusMessageForTesting().empty(),"The previous ejection warning expires before the portrait click");
+                click(295,62);
+            } else click(26,146);
+            check(game.garrisonedCount(center)==1 && game.garrisonContainerForTesting(worker)==int32_t(center),
+                  "The blocked passenger stays aboard");
+            check(!game.statusMessageForTesting().empty() && game.statusMessageForTesting()==assets.localizedString(3090),
+                  "Both the eject command and passenger portrait report the localized exit failure");
+        }
+        check(game.moveObjectForTesting(center,20,20),"Reopen the Command Center exits");
+        click(26,146);
+        check(game.garrisonedCount(center)==0 && game.garrisonContainerForTesting(worker)<0,
+              "Retrying the eject command releases the worker");
+    }
+
     enum class Exit { Open, Walled, Unavailable };
     for (bool lethal : {false,true}) for (auto exit : {Exit::Open,Exit::Walled,Exit::Unavailable}) {
         swgb::Game game(assets);

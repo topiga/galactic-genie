@@ -9142,6 +9142,10 @@ void Game::executeBuildingCommand(Object &building, BuildingCommand command) {
         break;
     case BuildingCommand::Eject: {
         const size_t ejected = ejectGarrisoned(building);
+        if (garrisonedCount(building)>0) {
+            showCannotDo(3090,"NO CLEAR EXIT");
+            break;
+        }
         statusMessage_ = ejected > 0 ? "EJECTED " + std::to_string(ejected) +
                                            (ejected == 1 ? " UNIT" : " UNITS")
                                      : "NO UNITS GARRISONED";
@@ -12671,7 +12675,7 @@ void Game::enqueueGarrisonEjection(Object &building, Object &unit, bool feedback
             !unit->active || unit->garrisonedInId!=int32_t(buildingId)) return;
         const std::string name=objectDisplayName(*unit);
         const bool ejected=ejectGarrisonedUnit(*building,*unit);
-        statusMessage_=ejected?"EJECTED "+name:"NO CLEAR EXIT";
+        statusMessage_=ejected?"EJECTED "+name:commandText(assets_,3090,"NO CLEAR EXIT");
         statusTime_=ejected?2.f:3.f;
         if (feedback) playInterfaceFeedback(ejected?kInterfaceButtonSound:kInterfaceCannotDoSound);
     });
