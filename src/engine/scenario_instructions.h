@@ -103,6 +103,19 @@ public:
     const std::string &text(int channel) const {return panels_.at(channel).visible.text;}
     uint8_t color(int channel) const {return panels_.at(channel).visible.color;}
     static int channel(int number) {return number==1 || number==2 ? number : 0;}
+    static constexpr float panelTop(int index) { return 34.f + 60.f * index; }
+    // Keep result prompts and status notices clear of the active 51-pixel
+    // dialogue panels. Work in screen pixels before applying world zoom.
+    float overlayTop(float y, float height) const {
+        constexpr float gap = 4.f;
+        for (int i = 0; i < 3; ++i) {
+            if (text(i).empty()) continue;
+            const float top = panelTop(i);
+            const float below = top + 51.f + gap;
+            if (y < below && y + height + gap > top) y = below;
+        }
+        return y;
+    }
     void clear(int index) {
         panels_[index].visible={};
         if(speaking_==index) releaseVoice(index);

@@ -834,14 +834,22 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         const auto &panels=game.scenarioInstructions();
         check(panels.text(0)=="Report" && panels.color(0)==21 && panels.text(1)=="Narration" &&
               panels.text(2)=="Guide" && plays==1,"Three authored instruction channels can remain visible during speech");
+        check(panels.overlayTop(44,42)==209 && panels.overlayTop(104,28)==209,
+              "Result and status overlays clear all three visible dialogue panels");
         game.updatePaused(1.999f,{});
         check(panels.text(0)=="Report","Repeated instructions keep the original deadline and color");
         game.updatePaused(.002f,{});
         check(panels.text(0).empty() && panels.text(1)=="Narration" && panels.text(2)=="Guide",
               "Wall-clock expiration continues while paused and playing narration holds its panel");
+        check(panels.overlayTop(44,42)==44 && panels.overlayTop(44,60)==209,
+              "A short result fits above narration after the first panel expires");
         for(int i=0;i<72 && !game.triggerFired(1);++i)game.update(.075f,{});
         check(game.triggerFired(1) && stops==1 && panels.text(1).empty() && panels.text(2)=="Queued",
               "Clearing one speaking panel stops its sound and releases the pending instruction");
+        check(panels.overlayTop(104,28)==104,"Clearing a panel frees its status slot");
+        swgb::ScenarioInstructions ending;
+        ending.show(0,"Camp defeated",10,{});
+        check(ending.overlayTop(44,42)==89,"Victory leaves the last campaign instruction readable");
         game.setSoundPlayer({});
     }
     {

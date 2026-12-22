@@ -30223,7 +30223,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         const auto &text=scenarioInstructions_.text(channel);
         if(text.empty()) continue;
         const auto &color=assets_.palette()[scenarioInstructions_.color(channel)];
-        const float x=4.f/zoom_, y=(34.f+60.f*channel)/zoom_;
+        const float x=4.f/zoom_, y=ScenarioInstructions::panelTop(channel)/zoom_;
         if(!r.drawScenarioInstruction(text,x,y,color.r,color.g,color.b)) {
             const float size=12.f/(9.f*zoom_);
             const auto lines=scenarioInstructionLines(text,[&](const std::string &line) {
@@ -30233,6 +30233,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         }
     }
 
+    float statusTop = 104.f;
     if (!currentInstruction_.empty() && !cheatMenuOpen_) {
         const float boxWidthPixels = std::min(720.0f, screenW - 32.0f);
         const int textColumns = std::max(20, (int)((boxWidthPixels - 24.0f) / 12.0f));
@@ -30240,7 +30241,9 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         const float invZoom = 1.0f / zoom_;
         const float boxHeightPixels = 24.0f + lines.size() * 18.0f;
         const float boxX = 16.0f * invZoom;
-        const float boxY = 44.0f * invZoom;
+        const float boxTop = scenarioInstructions_.overlayTop(44.f, boxHeightPixels);
+        const float boxY = boxTop * invZoom;
+        statusTop = std::max(statusTop, boxTop + boxHeightPixels + 4.f);
         r.fillRect(boxX, boxY, boxWidthPixels * invZoom, boxHeightPixels * invZoom,
                    5, 8, 16, 220);
         r.fillRect(boxX, boxY, boxWidthPixels * invZoom, 2.0f * invZoom,
@@ -30282,7 +30285,8 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         const float size = 1.05f * invZoom;
         const float width = textWidth(r, statusMessage_, size) + 24.0f * invZoom;
         const float x = (screenW * invZoom - width) * 0.5f;
-        const float y = 104.0f * invZoom;
+        if (!cheatMenuOpen_) statusTop = scenarioInstructions_.overlayTop(statusTop, 28.f);
+        const float y = statusTop * invZoom;
         r.fillRect(x, y, width,
                    28.0f * invZoom, 38, 12, 12, 235);
         drawBitmapText(
