@@ -14057,7 +14057,7 @@ Game::Object *Game::issueAttackPacket(const std::vector<Object *> &selected,Obje
         }
         if (canAttackTarget(*source,*enemy,true)) {
             attackers.push_back(source);
-        } else if (issueConversionCommand(*source,*enemy)) {
+        } else if (issueConversionCommand(*source,*enemy,true)) {
             conversionTask=true;
             if (!acknowledgement) acknowledgement=source;
         } else if (conversionEligible(*source,*enemy,true)) {
@@ -15050,7 +15050,7 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     }
     if (automatic && (source.conversionTargetId || source.holocronTargetId)) return;
     const bool acceptsAttack=canAttackTarget(source,target,!automatic);
-    if (!acceptsAttack && issueConversionCommand(source,target)) return;
+    if (!acceptsAttack && issueConversionCommand(source,target,!automatic)) return;
     if (!acceptsAttack || !isEnemy(source,target,!automatic)) return;
     if (source.unit->cls==36 && source.player>0 && !players_[size_t(source.player-1)].human) {
         // 55ef6a starts packing without keeping the target when the weapon cannot reach it.
@@ -26231,7 +26231,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 return isTransport(*actor) && garrisonedCount(*actor)>0 &&
                     std::isfinite(targetX) && std::isfinite(targetY) && targetX>=0 && targetY>=0 &&
                     targetX<mapSize_ && targetY<mapSize_;
-            if (command==UnitCommand::Convert) return clicked && canConvert(*actor,*clicked);
+            if (command==UnitCommand::Convert) return clicked && canConvert(*actor,*clicked,true);
             if (command==UnitCommand::Heal) return clicked && canHeal(*actor,*clicked);
             return clicked && clicked->active && !clicked->hidden && canIssueEscortOrder(*actor,*clicked,command);
         });
@@ -26295,7 +26295,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 for (Object *unit : selected) {
                     if (unit == target) continue;
                     if (command==UnitCommand::Convert) {
-                        if (issueConversionCommand(*unit,*target)) {
+                        if (issueConversionCommand(*unit,*target,true)) {
                             issued=true;
                             if (!acknowledgement) acknowledgement=unit;
                         }
@@ -26528,7 +26528,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     else if (!consumeWorldInput && cursorVisible_ && unitCommandCursorActive_ && pendingUnitCommand_==UnitCommand::Convert) {
         const Object *target=objectAtScreen(cursorX_,cursorY_,in.screenW,in.screenH);
         if(target) for(const Object *unit:selectedObjectsInOrder(true))
-            if(canConvert(*unit,*target)) {cursorMode_=CursorMode::Convert;break;}
+            if(canConvert(*unit,*target,true)) {cursorMode_=CursorMode::Convert;break;}
     }
     else if (!consumeWorldInput && cursorVisible_ && healingCursorActive()) {
         const Object *target=objectAtScreen(cursorX_,cursorY_,in.screenW,in.screenH);
@@ -26565,7 +26565,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 }
         bool convertible=false;
         if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
-            if (!canAttackTarget(*unit,*hovered) && canConvert(*unit,*hovered)) {convertible=true;break;}
+            if (!canAttackTarget(*unit,*hovered,true) && canConvert(*unit,*hovered,true)) {convertible=true;break;}
         bool healable=false;
         if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
             if (!(isTransport(*hovered) && canGarrison(*unit,*hovered)) && canHeal(*unit,*hovered)) { healable=true; break; }

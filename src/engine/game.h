@@ -660,7 +660,7 @@ public:
         return a && b && issueHealCommand(*a,*b);
     }
     bool issueConversionForTesting(uint32_t source,uint32_t target) {
-        auto *a=findObject(source),*b=findObject(target);return a && b && issueConversionCommand(*a,*b);
+        auto *a=findObject(source),*b=findObject(target);return a && b && issueConversionCommand(*a,*b,true);
     }
     float conversionChargeForTesting(uint32_t id) const {
         const auto *o=findObject(id);return o?o->conversionCharge:0;
@@ -1987,9 +1987,9 @@ private:
     void updateHealing(Object &source, float dt);
     const dat::Task *conversionTask(const Object &source) const;
     bool conversionEligible(const Object &source,const Object &target,bool ignoreCharge) const;
-    bool canConvert(const Object &source,const Object &target,bool ignoreCharge=false) const;
+    bool canConvert(const Object &source,const Object &target,bool explicitOrder=false) const;
     Object *chooseConversionTarget(const Object &source);
-    bool issueConversionCommand(Object &source,Object &target);
+    bool issueConversionCommand(Object &source,Object &target,bool explicitOrder=false);
     void updateConversion(Object &source,float dt);
     void queueConversionThreat(Object &target,const Object &source);
     void drainConversionThreats(Object &target);

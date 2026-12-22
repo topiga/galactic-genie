@@ -8,6 +8,40 @@
         auto &player=scenario.players[index];player.active=index<2;player.human=true;player.civilization=1;
         player.diplomacy.fill(3);if(index<2)player.diplomacy[index+1]=0;
     }
+    {
+        auto neutral=std::make_unique<swgb::Game>(assets);
+        auto &match=*neutral;
+        std::string error;
+        check(match.initScenario(scenario,&error),error.c_str());
+        match.setClassicHud(true);
+        match.setKeyboardMouseControls(true);
+        const auto hero=match.spawnObjectForTesting(1,1077,1,20,20);
+        const auto droid=match.spawnObjectForTesting(1,1239,2,23,20);
+        check(hero && droid,"Create a campaign converter and explosive droid");
+        match.setDiplomacyForTesting(1,2,0);
+        match.setAttackModeForTesting(hero,3);
+        match.setAttackModeForTesting(droid,3);
+        match.update(0,{});
+        match.lookAt(22,20);
+        check(match.selectObjectForTesting(hero),"Select the hero for manual conversion");
+        match.render(renderer,960,544);
+        swgb::InputState click;
+        click.selectPressed=true;click.pointerX=80;click.pointerY=510;
+        match.update(0,click);
+        float x=0,y=0;
+        check(match.conversionCursorActive() && match.objectScreenPosition(droid,960,544,x,y),
+              "Locate the target with the Convert cursor");
+        click.pointerX=x;click.pointerY=y-8;
+        match.update(0,click);
+        check(match.conversionCursorActive() && !match.conversionTargetForTesting(hero),
+              "Allied droids remain ineligible for conversion");
+        match.setDiplomacyForTesting(1,2,1);
+        match.update(0,click);
+        check(!match.conversionCursorActive() && match.conversionTargetForTesting(hero)==droid,
+              "A manual Convert command accepts a neutral campaign droid");
+        for (int i=0;i<600 && match.objectPlayer(droid)==2;++i) match.update(.075f,{});
+        check(match.objectPlayer(droid)==1,"Conversion transfers the neutral droid to the player");
+    }
     for (int civ=1;civ<=8;++civ) {
         auto duel=scenario;
         duel.civilizations[0]=duel.players[0].civilization=civ;

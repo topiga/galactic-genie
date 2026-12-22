@@ -48,12 +48,14 @@ bool Game::conversionEligible(const Object &source,const Object &target,bool ign
     return aiConversionEligible(input);
 }
 
-bool Game::canConvert(const Object &source,const Object &target,bool ignoreCharge) const {
+bool Game::canConvert(const Object &source,const Object &target,bool explicitOrder) const {
+    // Campaigns can assign convertible units to a neutral player. Only direct
+    // orders may target them, just as for attacks. Automatic scans stay hostile-only.
     return source.active && !source.hidden && source.garrisonedInId<0 &&
         target.active && !target.hidden && !target.underConstruction && target.garrisonedInId<0 &&
-        isEnemy(source,target) && combatTargetVisible(source,target) &&
+        isEnemy(source,target,explicitOrder) && combatTargetVisible(source,target) &&
         (canTransferConvertedObject(target,source.player) || playerAttribute(target.player,192)>0) &&
-        conversionEligible(source,target,ignoreCharge);
+        conversionEligible(source,target,false);
 }
 
 Game::Object *Game::chooseConversionTarget(const Object &source) {
@@ -92,8 +94,8 @@ void Game::clearConversion(Object &source) {
     if (source.state==State::Convert) source.state=State::Idle;
 }
 
-bool Game::issueConversionCommand(Object &source,Object &target) {
-    if (!canConvert(source,target)) return false;
+bool Game::issueConversionCommand(Object &source,Object &target,bool explicitOrder) {
+    if (!canConvert(source,target,explicitOrder)) return false;
     stopUnit(source);
     setTaskReference(source.conversionTargetId,target.spawnId);
     source.conversionLastSeenX=target.x;source.conversionLastSeenY=target.y;
