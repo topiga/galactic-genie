@@ -2117,6 +2117,7 @@ private:
     bool technologyVisible(int player, const dat::Tech &technology) const;
     void refreshAllAutomaticTechnologies();
     std::string unitDisplayName(const dat::Unit &unit) const;
+    std::string playerDisplayName(int player) const;
     std::string ownershipLabel(int player) const;
     std::string factionName(int civilization) const;
     char factionAbbreviation(int civilization) const;

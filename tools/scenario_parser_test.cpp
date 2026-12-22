@@ -29,6 +29,17 @@ int main(int argc,char**argv){if(argc<3)return 2;try{
  for(size_t i=0;i<5;++i){const auto&u=s.units[i];check(u.spawnId==i&&u.unitId==329&&u.player==(i<3?1:2)&&u.x==xs[i]&&u.y==ys[i]&&u.state==2,"Original owner, ID0, prototype and position retained");}
  for(size_t p=0;p<2;++p){check(s.players[p].civilization==1&&s.players[p].active,"Both Empire players loaded");for(float r:s.players[p].resources)check(r==0,"Original zero resources");}
  const size_t offset=8+word(editor,4);std::vector<uint8_t> body;check(swgb::dat::inflateRaw({editor.begin()+offset,editor.end()},body,&error),error.c_str());
+ // All sixteen fixed names precede the table of language resources.
+ auto named=body;
+ const size_t names=8+16*256;
+ put(named,names,48800);
+ put(named,names+4,UINT32_MAX);
+ put(named,names+15*4,48805);
+ const auto editorName=s.players[0].name;
+ check(s.load(pack(editor,named),&error),error.c_str());
+ check(s.players[0].name==editorName && s.players[0].nameStringId==48800 &&
+       s.players[1].nameStringId==-1 && s.players[15].nameStringId==48805,
+       "Preserve the editor name and signed player string IDs including unused slots");
  const uint8_t marker[]={0x9d,0xff,0xff,0xff};auto it=std::search(body.begin(),body.end(),std::begin(marker),std::end(marker));check(it!=body.end(),"Find editor resource separator");const size_t resourceOffset=size_t(it-body.begin())+4;
  check(word(body,resourceOffset+16*6*4)==0xffffff9d,"Exactly six resource fields precede victory separator");
  // The original editor fixture has a zero header field but specifies Conquest

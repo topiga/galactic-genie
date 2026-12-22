@@ -99,7 +99,7 @@ void skipPlayerData(ByteReader &reader, Scenario &scenario) {
     if (versionAbove(version, 1.13f)) {
         for (ScenarioPlayer &player : scenario.players) player.name = reader.fixedStr(256);
         if (versionAbove(version, 1.15f))
-            for (size_t i = 0; i < kPlayers; i++) reader.i32();
+            for (auto &player : scenario.players) player.nameStringId = reader.i32();
         for (size_t i = 0; i < kPlayers; i++) {
             ScenarioPlayer &player = scenario.players[i];
             player.active = reader.u32() != 0;

@@ -13,7 +13,7 @@ void Game::showMonumentNotice(int id,int owner,int days) {
         if (malformed!=std::string::npos) text.erase(malformed,2);
     }
     const auto name=text.find("%s");
-    if (name!=std::string::npos) text.replace(name,2,players_[size_t(owner-1)].name);
+    if (name!=std::string::npos) text.replace(name,2,playerDisplayName(owner));
     const int sound=id==3019 || id==3058 ? 50308 : id==3023 || id==3024 ? 50310 :
                     id==3105 ? 50311 : 50309;
     playInterfaceFeedback(sound);

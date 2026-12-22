@@ -9692,6 +9692,16 @@ int Game::civilizationGraphicForCiv(int graphicId,int civilization) const {
     return resolved;
 }
 
+std::string Game::playerDisplayName(int player) const {
+    if (player<=0 || size_t(player)>players_.size()) return {};
+    const auto &slot=players_[size_t(player)-1];
+    if (slot.nameStringId>0) {
+        const auto &name=assets_.localizedString(slot.nameStringId);
+        if (!name.empty()) return name;
+    }
+    return slot.name;
+}
+
 std::string Game::ownershipLabel(int player) const {
     std::string relationship;
     if (player == 0) return ""; // nature: no owner line, like the original
@@ -9710,12 +9720,8 @@ std::string Game::ownershipLabel(int player) const {
                 ? "ALLY"
                 : stance == 3 ? "ENEMY" : "NEUTRAL";
     }
-    if (player > 0 &&
-        (size_t)player <= players_.size() &&
-        !players_[(size_t)player - 1].name.empty())
-        relationship += ": " +
-                        players_[(size_t)player - 1]
-                            .name;
+    const auto name=playerDisplayName(player);
+    if (!name.empty()) relationship += ": " + name;
     if (player > 0)
         relationship += " - " +
                         factionName(
@@ -16080,7 +16086,19 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         attackAlertCooldown_ <= 0.0f) {
         playInterfaceFeedback(
             kInterfaceAttackWarningSound);
-        statusMessage_ = "WE ARE UNDER ATTACK!";
+        const int warning=attacker->player==0 ? 37165 :
+            (object.unit->type==dat::UT_Building ? 37160 : 37156);
+        statusMessage_=commandText(assets_,warning,"WE ARE UNDER ATTACK!");
+        const auto pos=statusMessage_.find("%s");
+        if (pos!=std::string::npos) {
+            auto name=playerDisplayName(attacker->player);
+            if (name.empty()) {
+                name=commandText(assets_,9652,"Player %d");
+                const auto number=name.find("%d");
+                if (number!=std::string::npos) name.replace(number,2,std::to_string(attacker->player));
+            }
+            statusMessage_.replace(pos,2,name);
+        }
         statusTime_ = 3.0f;
         attackAlertCooldown_ = 10.0f;
     }

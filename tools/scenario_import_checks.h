@@ -3,7 +3,44 @@
 #include "idle_selection_checks.h"
 #include "scenario_training_queue_checks.h"
 #include "scenario_unit_availability_checks.h"
+static void scenarioAttackNoticeChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    for(int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=slot.human=true;
+        scene.civilizations[i]=slot.civilization=1;
+        slot.diplomacy[2-i]=3;
+    }
+    auto &source=scene.players[1];
+    source.name="Raiders %s";
+    swgb::Game game(assets);
+    std::string error;
+    const auto hit=[&](int victimType,int attackerType,int owner,int messageId,const std::string &name) {
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto victim=game.spawnObjectForTesting(1,victimType,1,16,16);
+        const auto attacker=game.spawnObjectForTesting(owner?1:0,attackerType,owner,21,16);
+        check(victim && attacker && game.damageObjectForTesting(victim,1,attacker),"Local target takes damage");
+        auto text=assets.localizedString(messageId);
+        auto pos=text.find("%s");
+        if(pos!=std::string::npos) text.replace(pos,2,name);
+        check(game.statusMessageForTesting()==(text.empty()?"WE ARE UNDER ATTACK!":text),
+              "Attack warning uses the target category and inserts the attacker name once");
+    };
+    hit(83,448,2,37156,source.name);
+    source.nameStringId=48801;
+    const auto &localized=assets.localizedString(source.nameStringId);
+    hit(109,448,2,37160,localized.empty()?source.name:localized);
+    source.nameStringId=999999;
+    hit(83,448,2,37156,source.name);
+    hit(83,1251,0,37165,{});
+}
+
 static void scenarioImportChecks(swgb::Assets &assets) {
+    scenarioAttackNoticeChecks(assets);
     idleSelectionChecks(assets);
     scenarioTrainingQueueChecks(assets);
     scenarioUnitAvailabilityChecks(assets);

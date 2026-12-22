@@ -36,6 +36,7 @@ struct ScenarioUnit {
 
 struct ScenarioPlayer {
     std::string name;
+    int32_t nameStringId = -1; // Optional language resource. Keep the editor name for script lookups.
     std::string aiName;
     std::string aiSource;
     uint8_t aiType = 2; // Editor: 0 custom, 1 standard, 2 none.
