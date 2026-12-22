@@ -21050,25 +21050,44 @@ void Game::updateTriggers(float dt) {
     }
     const double seconds = std::floor(elapsed);
     triggerClock_ = float(elapsed - seconds);
-    // Some escort objectives name a Gaia hero but supply no acquisition effect.
-    // Use direct player sight only. Camera reveals and shared exploration do
-    // not award ownership. The original rescue callback timing is unverified.
+    // Scenario escorts can start neutral with no ownership effect. Use direct
+    // player sight, excluding camera reveals and allied exploration. The
+    // original rescue callback timing is still unverified.
     if (localPlayer_>0 && localPlayer_<=16) {
         const auto sight=uint16_t(1u<<(localPlayer_-1));
+        const auto rescueVisible=[&](Object &actor) {
+            if (actor.player || !actor.active || actor.hidden || !actor.unit ||
+                actor.unit->type!=dat::UT_Creatable) return;
+            for (const auto &cell:targetSightCells(actor)) {
+                const size_t tile=size_t(cell[1])*mapSize_+cell[0];
+                if (tile>=visibleTiles_.size() || !(visibleTiles_[tile]&sight)) continue;
+                transferConvertedObject(actor,localPlayer_);
+                break;
+            }
+        };
         for (size_t i=0;i<triggers_.size();++i) {
             if (triggerRuntime_[i].state!=TriggerRuntime::Active) continue;
             for (const auto &condition:triggers_[i].conditions) {
-                if (condition.type!=1) continue; // Bring Object to Area
-                const int id=triggerField(condition.fields,2);
-                auto *hero=id>=0 ? findObject(uint32_t(id)) : nullptr;
-                if (!hero || hero->player || !hero->active || hero->hidden || !hero->unit ||
-                    hero->unit->type!=dat::UT_Creatable || !hero->unit->heroMode) continue;
-                for (const auto &cell:targetSightCells(*hero)) {
-                    const size_t tile=size_t(cell[1])*mapSize_+cell[0];
-                    if (tile>=visibleTiles_.size() || !(visibleTiles_[tile]&sight)) continue;
-                    transferConvertedObject(*hero,localPlayer_);
-                    break;
+                const auto &fields=condition.fields;
+                if (condition.type==1) { // Bring Object to Area
+                    const int id=triggerField(fields,2);
+                    auto *hero=id>=0 ? findObject(uint32_t(id)) : nullptr;
+                    if (hero && hero->unit && hero->unit->heroMode) rescueVisible(*hero);
+                    continue;
                 }
+                // A return objective can name a master instead of a spawn.
+                // Class 2 animals have no livestock capture task. The area
+                // tests delivery, so discovery must also work outside it.
+                if (condition.type!=5 || !triggers_[i].objective || triggerField(fields,0)<=0 ||
+                    triggerField(fields,5)!=localPlayer_) continue;
+                const int left=triggerField(fields,9), top=triggerField(fields,10);
+                if (left<0 || top<0 || triggerField(fields,11)<left || triggerField(fields,12)<top) continue;
+                const int master=triggerField(fields,4);
+                const auto *unit=master>=0 ? findUnit(0,master) : nullptr;
+                if (!unit || unit->cls!=2 || unit->defaultTaskId>=0) continue;
+                for (auto &actor:objects_)
+                    if (actor.triggerAddressable && actor.unit && actor.unit->id==master)
+                        rescueVisible(actor);
             }
         }
     }

@@ -63,6 +63,62 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         std::puts("PASS: scenario escort discovery and return");
     }
     {
+        auto rescue=scenario;
+        rescue.units.clear();
+        rescue.nextUnitId=1;
+        rescue.triggerOrder={0};
+        auto add=[&](int player,int type,float x,float y) {
+            swgb::ScenarioUnit u;
+            u.spawnId=rescue.nextUnitId++;u.player=player;u.unitId=type;u.state=2;u.x=x;u.y=y;
+            rescue.units.push_back(u);
+            return u.spawnId;
+        };
+        add(1,452,10.5f,10.5f);
+        const auto animal=add(0,1430,12.5f,10.5f);
+        const auto distant=add(0,1430,25.5f,10.5f);
+        const auto owned=add(2,1430,10.5f,13.5f);
+        const auto soldier=add(0,452,9.5f,10.5f);
+        swgb::ScenarioCondition arrive;
+        arrive.type=5;arrive.fields.resize(16,-1);
+        arrive.fields[0]=1;arrive.fields[4]=1430;arrive.fields[5]=1;
+        arrive.fields[9]=arrive.fields[10]=2;
+        arrive.fields[11]=arrive.fields[12]=4;
+        swgb::ScenarioTrigger objective;
+        objective.enabled=objective.objective=true;
+        objective.conditions={arrive};
+        auto start=[&](const swgb::ScenarioTrigger &trigger) {
+            rescue.triggers={trigger};
+            check(game.initScenario(rescue,&error),error.c_str());
+            for(int n=0;n<20;++n) game.update(.075f,{});
+            check(game.objectVisibleForTesting(animal),"Rescuer can see the neutral animal");
+        };
+        auto disabled=objective;disabled.enabled=false;
+        start(disabled);
+        check(game.objectPlayer(animal)==0,"Dormant return objective leaves animals neutral");
+        auto counter=objective;counter.objective=false;
+        start(counter);
+        check(game.objectPlayer(animal)==0,"Ordinary area counters do not grant ownership");
+        auto invalid=objective;invalid.conditions[0].fields.resize(9);
+        start(invalid);
+        check(game.objectPlayer(animal)==0,"A missing destination cannot grant ownership");
+        auto foreign=objective;foreign.conditions[0].fields[5]=2;
+        start(foreign);
+        check(game.objectPlayer(animal)==0,"Another player's objective cannot rescue animals for us");
+        auto empty=objective;empty.conditions[0].fields[0]=0;
+        start(empty);
+        check(game.objectPlayer(animal)==0,"An empty-area condition does not request a rescue");
+        auto troops=objective;troops.conditions[0].fields[4]=452;
+        start(troops);
+        check(game.objectPlayer(soldier)==0 && game.objectPlayer(animal)==0,"Area filters do not recruit ordinary troops or unrelated animals");
+        start(objective);
+        check(game.objectPlayer(animal)==1 && !game.triggerFired(0),"Discover a neutral objective animal before returning it");
+        check(game.objectPlayer(distant)==0 && game.objectPlayer(owned)==2,"Rescue leaves unseen and already owned animals alone");
+        check(game.moveObjectForTesting(animal,3.5f,28.5f),"Return the rescued animal to the objective area");
+        for(int n=0;n<20;++n) game.update(.075f,{});
+        check(game.triggerFired(0),"The returned animal counts for its new owner");
+        std::puts("PASS: scenario area objective animal rescue and return");
+    }
+    {
         auto levels=scenario;
         levels.triggers.clear();
         levels.triggerOrder.clear();
