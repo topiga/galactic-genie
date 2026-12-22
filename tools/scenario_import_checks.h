@@ -62,6 +62,47 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        auto discovery=scenario;
+        discovery.triggers.clear();
+        discovery.triggerOrder.clear();
+        discovery.units.clear();
+        auto add=[&](int owner,int master,float x,float y) {
+            auto actor=center;
+            actor.spawnId=discovery.nextUnitId++;
+            actor.player=owner;actor.unitId=master;actor.x=x;actor.y=y;
+            discovery.units.push_back(actor);
+            return actor.spawnId;
+        };
+        const auto scout=add(1,452,6.5f,6.5f);
+        const auto medic=add(0,947,24.5f,24.5f);
+        const auto outpost=add(0,1187,26.5f,24.5f);
+        const auto prey=add(0,1249,23.5f,23.5f);
+        check(game.initScenario(discovery,&error),error.c_str());
+        game.update(.075f,{});
+        check(game.objectPlayer(medic)==0 && game.objectPlayer(outpost)==0,
+              "Exploration alone leaves a distant neutral medic and tower unclaimed");
+        check(game.moveObjectForTesting(scout,24.5f,8.5f),"Approach neutral medic and tower");
+        for (int i=0;i<3;++i) game.update(.075f,{});
+        check(game.objectPlayer(medic)==1 && game.objectPlayer(outpost)==1 &&
+              game.objectPlayer(prey)==0 && game.objectActive(prey),
+              "The scenario sight callback rescues a medic and tower before one second and excludes wild prey");
+        check(game.transferObjectForTesting(medic,0),"Return the medic to Gaia");
+        for (int i=0;i<20;++i) game.update(.075f,{});
+        check(game.objectPlayer(medic)==0,"The first rescue consumes the sight flag");
+        discovery.players[0].human=false;
+        discovery.players[1].human=true;
+        const auto second=add(2,452,25.5f,23.5f);
+        discovery.units.front().x=23.5f;discovery.units.front().y=24.5f;
+        check(game.initScenario(discovery,&error),error.c_str());
+        game.update(.075f,{});
+        check(game.objectPlayer(medic)==0 && game.objectPlayer(second)==2,
+              "The lowest viewer is tested first even when computer controlled");
+        check(game.moveObjectForTesting(scout,4.5f,4.5f),"Move computer observer away");
+        for (int i=0;i<3;++i) game.update(.075f,{});
+        check(game.objectPlayer(medic)==2,"A sight change lets the remaining human rescue the medic");
+        std::puts("PASS: direct scenario discovery, viewer order and one-shot neutral rescue");
+    }
+    {
         auto escort=scenario;
         escort.units.clear();
         escort.triggers.clear();
@@ -93,7 +134,8 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         tick();
         check(game.objectVisibleForTesting(2),"Rescuers see the escort");
         check(game.objectPlayer(2)==1 && !game.triggerFired(0),"Discovering the escort grants control before arrival");
-        check(game.objectPlayer(3)==0 && game.objectPlayer(4)==0,"Dormant escorts and ordinary actors stay neutral");
+        check(game.objectPlayer(3)==1 && game.objectPlayer(4)==1 && !game.triggerFired(1),
+              "Direct sight rescues both the dormant escort and the ordinary trooper without activating objectives");
         check(game.moveObjectForTesting(2,3.5f,28.5f),"Return rescued hero");
         tick();
         check(game.triggerFired(0),"Returning the same hero completes the escort");
@@ -131,22 +173,28 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         };
         auto disabled=objective;disabled.enabled=false;
         start(disabled);
-        check(game.objectPlayer(animal)==0,"Dormant return objective leaves animals neutral");
+        check(game.objectPlayer(animal)==1 && game.objectPlayer(soldier)==1 && !game.triggerFired(0),
+              "Sight rescues visible actors even with the return objective disabled");
         auto counter=objective;counter.objective=false;
         start(counter);
-        check(game.objectPlayer(animal)==0,"Ordinary area counters do not grant ownership");
+        check(game.objectPlayer(animal)==1 && game.objectPlayer(distant)==0,
+              "An ordinary area counter leaves sight-based rescue unchanged");
         auto invalid=objective;invalid.conditions[0].fields.resize(9);
         start(invalid);
-        check(game.objectPlayer(animal)==0,"A missing destination cannot grant ownership");
+        check(game.objectPlayer(animal)==1 && game.objectPlayer(distant)==0,
+              "A missing destination leaves sight-based rescue unchanged");
         auto foreign=objective;foreign.conditions[0].fields[5]=2;
         start(foreign);
-        check(game.objectPlayer(animal)==0,"Another player's objective cannot rescue animals for us");
+        check(game.objectPlayer(animal)==1 && game.objectPlayer(distant)==0,
+              "Another player's objective cannot redirect a sight rescue or reveal a distant animal");
         auto empty=objective;empty.conditions[0].fields[0]=0;
         start(empty);
-        check(game.objectPlayer(animal)==0,"An empty-area condition does not request a rescue");
+        check(game.objectPlayer(animal)==1 && game.objectPlayer(distant)==0,
+              "Sight rescue also applies with an empty-area condition");
         auto troops=objective;troops.conditions[0].fields[4]=452;
         start(troops);
-        check(game.objectPlayer(soldier)==0 && game.objectPlayer(animal)==0,"Area filters do not recruit ordinary troops or unrelated animals");
+        check(game.objectPlayer(soldier)==1 && game.objectPlayer(animal)==1 && game.objectPlayer(distant)==0,
+              "Area filters do not constrain which visible actors can be rescued");
         // A delivery can consume the requested units while retaining an
         // unrelated editor category on the removal effect.
         swgb::ScenarioEffect consume;

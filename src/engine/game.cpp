@@ -1621,6 +1621,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
             Object *object = addObject(part, source.player, partX, partY, facing, spawnId,
                                        initialFrame, hidden, source.garrisonedInId, spawnId != 0);
             if (object) {
+                if (!rmsCompletionOrder && spawnId==source.spawnId) enableScenarioRescue(*object);
                 if (actionClock.secondaryThreshold) object->idleAcquisition = actionClock;
                 object->wander = false;
                 // Its detached layer-5 silhouette reads as a second ship over the landed prop.
@@ -2544,8 +2545,37 @@ void Game::setDropOffTarget(Object &worker, uint32_t target) {
     worker.dropOffTargetId = target;
 }
 
+void Game::enableScenarioRescue(Object &actor) {
+    // 55a152 arms the Gaia constructor once, independently of mission triggers.
+    if (actor.player || (actor.unit->type!=dat::UT_Creatable && actor.unit->type!=dat::UT_Building) ||
+        actor.unit->id==826) return;
+    switch (actor.unit->cls) {
+    case 28: case 1: case 42: case 20: case 21: case 0: case 4: case 60: case 5: return;
+    default: actor.rescueSight=0;
+    }
+}
+
+void Game::updateScenarioRescue(Object &actor) {
+    if (!actor.active || actor.hidden || actor.garrisonedInId>=0 || actor.buildingFrozen || actor.hitPoints<=0) return;
+    // 444f3d tests a change in direct sight, before shared vision or map reveals.
+    uint16_t sight=0;
+    for (const auto &cell:targetSightCells(actor))
+        sight|=visibleTiles_[size_t(cell[1])*mapSize_+cell[0]];
+    if (sight==*actor.rescueSight) return;
+    actor.rescueSight=sight;
+    // 444fb6 chooses the first viewer, then tests that player's computer flag.
+    for (uint32_t p=1;p<=worldPlayerCount_;++p) {
+        if (!(sight & (1u<<(p-1)))) continue;
+        if (!players_[p-1].human) return;
+        actor.rescueSight.reset();
+        transferConvertedObject(actor,int(p));
+        return;
+    }
+}
+
 void Game::setObjectOwner(Object &object, int player) {
     if (object.player == player) return;
+    object.rescueSight.reset();
     if (isWorker(object)) {
         const auto *role=object.jobUnit ? object.jobUnit : object.unit;
         // 55b937 preserves the actor's visual civilization unless the master specifies one or Gaia releases it.
@@ -20867,6 +20897,7 @@ void Game::executeEffect(const ScenarioEffect &effect) {
             ? createFoundation(*unit, sourcePlayer, worldX, worldY)
             : addObject(unit, sourcePlayer, worldX, worldY, -kPi * 0.5f, nextSpawnId_++);
         if (!created) break;
+        enableScenarioRescue(*created);
         // A scripted gate needs the same opening as one placed by a builder.
         // Wait for creation to succeed before removing the owner's wall segments.
         if (unit->cls == 8) {
@@ -21139,47 +21170,6 @@ void Game::updateTriggers(float dt) {
     }
     const double seconds = std::floor(elapsed);
     triggerClock_ = float(elapsed - seconds);
-    // Scenario escorts can start neutral with no ownership effect. Use direct
-    // player sight, excluding camera reveals and allied exploration. The
-    // original rescue callback timing is still unverified.
-    if (localPlayer_>0 && localPlayer_<=16) {
-        const auto sight=uint16_t(1u<<(localPlayer_-1));
-        const auto rescueVisible=[&](Object &actor) {
-            if (actor.player || !actor.active || actor.hidden || !actor.unit ||
-                actor.unit->type!=dat::UT_Creatable) return;
-            for (const auto &cell:targetSightCells(actor)) {
-                const size_t tile=size_t(cell[1])*mapSize_+cell[0];
-                if (tile>=visibleTiles_.size() || !(visibleTiles_[tile]&sight)) continue;
-                transferConvertedObject(actor,localPlayer_);
-                break;
-            }
-        };
-        for (size_t i=0;i<triggers_.size();++i) {
-            if (triggerRuntime_[i].state!=TriggerRuntime::Active) continue;
-            for (const auto &condition:triggers_[i].conditions) {
-                const auto &fields=condition.fields;
-                if (condition.type==1) { // Bring Object to Area
-                    const int id=triggerField(fields,2);
-                    auto *hero=id>=0 ? findObject(uint32_t(id)) : nullptr;
-                    if (hero && hero->unit && hero->unit->heroMode) rescueVisible(*hero);
-                    continue;
-                }
-                // A return objective can name a master instead of a spawn.
-                // Class 2 animals have no livestock capture task. The area
-                // tests delivery, so discovery must also work outside it.
-                if (condition.type!=5 || !triggers_[i].objective || triggerField(fields,0)<=0 ||
-                    triggerField(fields,5)!=localPlayer_) continue;
-                const int left=triggerField(fields,9), top=triggerField(fields,10);
-                if (left<0 || top<0 || triggerField(fields,11)<left || triggerField(fields,12)<top) continue;
-                const int master=triggerField(fields,4);
-                const auto *unit=master>=0 ? findUnit(0,master) : nullptr;
-                if (!unit || unit->cls!=2 || unit->defaultTaskId>=0) continue;
-                for (auto &actor:objects_)
-                    if (actor.triggerAddressable && actor.unit && actor.unit->id==master)
-                        rescueVisible(actor);
-            }
-        }
-    }
     updateScenarioDefeats();
     // 5f49e0 visits each stored record once. The parallel order arrays are for the editor.
     for (size_t i = 0; i < triggers_.size(); ++i) {
@@ -25731,6 +25721,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             // 409870 publishes the movement obstruction flag after updating the actor's action.
             o.movingObstruction=o.state==State::Walk && o.lastWaypointMoveAt==gameTime_ &&
                 o.pathIndex<o.path.size() && !o.waypointYieldTo && !o.explorationRetryWait;
+            if (!finalize && o.rescueSight) updateScenarioRescue(o);
             // 4450aa drains ActorAI messages after the action, when 61fdd0 selects this owner.
             if (!finalize && actorOwnerSchedule_.selected==uint32_t(player)) {
                 if (o.pendingTrooperMinimumTarget) drainTrooperMinimumRange(o);

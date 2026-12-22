@@ -1367,6 +1367,7 @@ private:
         bool manualDropOff = false;
         bool selected = false;
         bool triggerAddressable = true;
+        std::optional<uint16_t> rescueSight; // Previous direct viewers until first rescue.
         float flashTime = 0;
         float gateOpenAmount = 0;
         float gateCloseTimer = 0;
@@ -1830,6 +1831,8 @@ private:
     void approachTaskObject(Object &actor, Object &target);
     void setTriggerState(size_t id, TriggerRuntime::State state);
     void setTriggerEnabled(int id, bool enabled);
+    static void enableScenarioRescue(Object &actor);
+    void updateScenarioRescue(Object &actor);
     std::vector<Object *> effectTargets(const ScenarioEffect &effect);
     bool objectMatches(const Object &object, int unitId, int player, int group, int type) const;
     bool inSourceArea(const Object &object, int x1, int y1, int x2, int y2) const;
