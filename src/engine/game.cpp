@@ -6139,6 +6139,15 @@ bool Game::inSourceArea(const Object &object, int x1, int y1, int x2, int y2) co
            sourceY >= minY && sourceY <= maxY + 1.0f;
 }
 
+// 4AF980 compares integer tiles at the actor or its immediate host.
+// The scan returns the passenger itself, so its owner and prototype still apply.
+bool Game::inScenarioScanArea(const Object &object, int x1, int y1, int x2, int y2) const {
+    const Object *anchor = object.garrisonedInId < 0 ? &object : findObject(uint32_t(object.garrisonedInId));
+    if (!anchor) return false;
+    const int x = int(mapSize_ - anchor->y), y = int(anchor->x);
+    return x >= x1 && x <= x2 && y >= y1 && y <= y2;
+}
+
 std::vector<Game::Object *> Game::effectTargets(const ScenarioEffect &effect) {
     std::vector<Object *> targets;
     const int player = triggerField(effect.fields, 7);
@@ -6175,8 +6184,11 @@ std::vector<Game::Object *> Game::effectTargets(const ScenarioEffect &effect) {
         if (ownerScan) {
             if (!object.active || !object.triggerAddressable || object.player != player ||
                 !matchesScenarioSelector(*object.unit,unitId,group,type)) continue;
-        } else if (!objectMatches(object, unitId, player, group, type)) continue;
-        if (hasArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
+            if (hasArea && !inScenarioScanArea(object, x1, y1, x2, y2)) continue;
+        } else {
+            if (!objectMatches(object, unitId, player, group, type)) continue;
+            if (hasArea && !inSourceArea(object, x1, y1, x2, y2)) continue;
+        }
         targets.push_back(&object);
     }
     return targets;
@@ -20490,13 +20502,7 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
             if (!object.active || !object.triggerAddressable || object.underConstruction != foundations) continue;
             if (player >= 0 && object.player != player) continue;
             if (!matchesScenarioSelector(*object.unit,unitId,group,type)) continue;
-            if (requireArea) {
-                // 4AF980 compares integer tiles at the actor or its immediate host.
-                const Object *anchor = object.garrisonedInId < 0 ? &object : findObject(uint32_t(object.garrisonedInId));
-                if (!anchor) continue;
-                const int x = int(mapSize_ - anchor->y), y = int(anchor->x);
-                if (x < x1 || x > x2 || y < y1 || y > y2) continue;
-            }
+            if (requireArea && !inScenarioScanArea(object, x1, y1, x2, y2)) continue;
             if (powered && !isPowered(object,true)) continue;
             count++;
         }

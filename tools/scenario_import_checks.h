@@ -203,6 +203,41 @@ static void scenarioImportChecks(swgb::Assets &assets) {
               "A broken span closes the route when loading another scenario");
     }
     {
+        auto landing=scenario;
+        landing.units.clear();
+        landing.nextUnitId=1;
+        auto add=[&](int owner,int master,float x,float y,int host=-1) {
+            swgb::ScenarioUnit u;
+            u.spawnId=landing.nextUnitId++;u.state=2;u.player=owner;u.unitId=master;
+            u.x=x;u.y=y;u.garrisonedInId=host;landing.units.push_back(u);
+            return u.spawnId;
+        };
+        add(1,452,16.5f,16.5f);
+        const auto ship=add(0,839,2.5f,7.5f);
+        const auto cargo=add(0,622,10.5f,15.5f,ship);
+        const auto ally=add(2,622,1.5f,3.5f,ship);
+        const auto outside=add(0,839,3.f,7.5f);
+        const auto other=add(0,622,1.5f,3.5f,outside);
+        swgb::ScenarioEffect handoff;
+        handoff.type=18;handoff.fields.assign(23,-1);
+        handoff.fields[7]=0;handoff.fields[8]=1;
+        handoff.fields[16]=0;handoff.fields[17]=1;handoff.fields[18]=2;handoff.fields[19]=7;
+        swgb::ScenarioTrigger give;give.enabled=true;
+        landing.triggerOrder={0};
+        for(bool named:{false,true}) {
+            handoff.fields[6]=named?622:-1;
+            give.effects={handoff};landing.triggers={give};
+            check(game.initScenario(landing,&error),error.c_str());
+            game.update(1.05f,{});
+            check(game.triggerFired(0) && game.objectPlayer(ship)==(named?0:1) &&
+                  game.objectPlayer(cargo)==1 && game.garrisonContainerForTesting(cargo)==int(ship),
+                  "Area ownership selects embarked reinforcements by their transport tile");
+            check(game.objectPlayer(outside)==0 && game.objectPlayer(other)==0 && game.objectPlayer(ally)==2,
+                  "Ownership filters still exclude other owners and transports on the next tile");
+        }
+        std::puts("PASS: scenario area handoff of embarked reinforcements");
+    }
+    {
         // An army handoff can use a class filter followed by an owner-wide transfer.
         auto handoff=scenario;
         handoff.players[1].human=true;
