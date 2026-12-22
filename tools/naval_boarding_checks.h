@@ -93,6 +93,48 @@ static void failedPickupAfterYieldChecks(swgb::Game &game) {
     }
 }
 
+static void boardingQueueChecks(swgb::Game &game) {
+    // Two riders must pass a medic in a bend between trees to reach the same ship.
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=32;
+    scene.map.tiles.resize(32*32);
+    scene.playerSlotCount=1;
+    scene.players[0].active=scene.players[0].human=true;
+    scene.civilizations[0]=scene.players[0].civilization=6;
+    scene.nextUnitId=40;
+    for (int y=0;y<32;++y) for (int x=0;x<32;++x)
+        scene.map.tiles[y*32+x].terrain=y<9 ? 1 : y==9 ? 2 : 6;
+    const auto tree=[&](float x,float y) {
+        swgb::ScenarioUnit t;
+        t.spawnId=uint32_t(scene.units.size()+1);
+        t.unitId=413; t.state=2; t.player=0;
+        t.x=32.f-y; t.y=x;
+        scene.units.push_back(t);
+    };
+    tree(15.5f,16.5f); tree(16.5f,18.5f); tree(14.5f,17.5f);
+    for (bool narrow : {false,true}) {
+        // With the wider bend the second rider queues behind the first.
+        // At the narrow bend the medic keeps yielding into the rider's path.
+        if (narrow) {
+            tree(17.5f,17.5f);
+            tree(15.5f,15.5f);
+        }
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto ship=game.spawnObjectForTesting(6,842,1,7.5f,17.5f);
+        const auto first=game.spawnObjectForTesting(6,378,1,18.75f,17.25f);
+        const auto second=game.spawnObjectForTesting(6,378,1,18.75f,17.85f);
+        const auto medic=game.spawnObjectForTesting(6,947,1,narrow ? 16.75f : 16.25f,17.5f);
+        game.update(0,{});
+        check(ship && first && second && medic && game.garrisonForTesting(first,ship) &&
+              game.garrisonForTesting(second,ship),"Order two riders to the same pickup");
+        const auto aboard=[&](uint32_t id){return game.garrisonContainerForTesting(id)==int(ship);};
+        for (int tick=0;tick<400 && (!aboard(first) || !aboard(second));++tick) game.update(.075f,{});
+        check(aboard(first) && aboard(second) && game.objectActive(medic) && !aboard(medic),
+              "Both passengers board and the medic stays ashore");
+    }
+}
+
 static void navalBoardingChecks(swgb::Assets &assets) {
     constexpr int size=32;
     constexpr int ships[]={838,839,841,840,191,842,1513,1515};
@@ -321,5 +363,6 @@ static void navalBoardingChecks(swgb::Assets &assets) {
     }
     coastalPointRetryChecks(game,shore);
     failedPickupAfterYieldChecks(game);
+    boardingQueueChecks(game);
     std::puts("PASS: original naval, air and mech boarding, occupied beaches, capacity and coastal boat retries");
 }
