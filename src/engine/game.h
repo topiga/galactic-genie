@@ -603,7 +603,7 @@ public:
             // Sample live claims, including the trip to a depot for a productive field.
             if(!worker.active || !worker.gatherPrimaryReference) continue;
             const auto *target=findObject(worker.gatherPrimaryReference);
-            if(target && target->unit->id==50)
+            if(target && target->active && target->unit && target->unit->id==50)
                 visit(worker.spawnId,target->spawnId,worker.resourcePreparationState,worker.dropOffTargetId);
         }
     }

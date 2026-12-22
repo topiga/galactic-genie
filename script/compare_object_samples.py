@@ -2,6 +2,7 @@
 """Compare two bounded skirmish samples, ignoring optional gather and farm event lines."""
 import argparse
 import gzip
+from bisect import bisect_left
 from itertools import zip_longest
 from pathlib import Path
 import sys
@@ -17,7 +18,7 @@ def fields(line, expected):
 
 def sample_timing(header):
     keys = 'seed reads_per_ms seconds'
-    for key in ('session_seed', 'farm_trace', 'step_ms', 'clock_phase'):
+    for key in ('session_seed', 'farm_trace', 'step_ms', 'host_steps', 'clock_phase'):
         if f' {key}=' in header:
             keys += ' ' + key
     meta = fields(header[7:], keys)
@@ -27,11 +28,31 @@ def sample_timing(header):
         raise ValueError('Invalid farm trace marker')
     meta.setdefault('session_seed', meta['seed'])
     seconds = int(meta['seconds'])
+    if 'host_steps' in meta:
+        if 'step_ms' in meta:
+            raise ValueError('Conflicting simulation clocks')
+        elapsed = [0]
+        for token in meta['host_steps'].split(','):
+            if not token.isdecimal() or not 50 <= int(token) <= 100:
+                raise ValueError('Invalid host interval')
+            elapsed.append(elapsed[-1] + int(token) * 3 // 2)
+        if seconds > 12000 or seconds != (elapsed[-1] + 999) // 1000:
+            raise ValueError('Host intervals disagree with sample duration')
+        meta['elapsed_ms'] = elapsed
+        return meta, len(elapsed) - 1, None
     if 'step_ms' not in meta:
         return meta, seconds * 30, 1800
     if meta['step_ms'] != '75':
         raise ValueError('Unsupported simulation step')
     return meta, (seconds * 1000 + 74) // 75, 800
+
+
+def next_checkpoint(meta, previous, end, interval):
+    if interval is not None:
+        return min(previous + interval, end)
+    elapsed = meta['elapsed_ms']
+    minute = elapsed[previous] // 60000 + 1
+    return min(end, bisect_left(elapsed, minute * 60000))
 
 
 def checkpoint_finished(row, frame, end):
@@ -64,7 +85,8 @@ def snapshots(path):
             else:
                 row = fields(line, 'frame reads population food carbon ore nova result')
             frame = int(row.pop('frame'))
-            if not previous < frame <= min(previous + interval, end):
+            expected = next_checkpoint(meta, previous, end, interval)
+            if not previous < frame <= expected:
                 raise ValueError(f'{path}: unexpected frame {frame}')
             if is_object:
                 actor = int(row.pop('id'))
@@ -77,7 +99,7 @@ def snapshots(path):
             if not objects or any(f != frame for f, _ in objects.values()):
                 raise ValueError(f'{path}: missing or misaligned objects at frame {frame}')
             finished = checkpoint_finished(row, frame, end)
-            if not finished and frame != previous + interval:
+            if not finished and frame != expected:
                 raise ValueError(f'{path}: unexpected intermediate sample at {frame}')
             yield meta, frame, row, {i: data for i, (_, data) in objects.items()}
             previous = frame
@@ -93,7 +115,7 @@ def compare(left, right):
         if a is None or b is None:
             first = first or 'Different sample counts'
             continue
-        if a[0].get('step_ms') != b[0].get('step_ms'):
+        if any(a[0].get(key) != b[0].get(key) for key in ('step_ms', 'host_steps')):
             raise ValueError('Compare the same simulation step')
         if any(a[0][key] != b[0][key] for key in ('seed', 'session_seed', 'seconds')):
             raise ValueError('Compare the same map seed, session seed and duration')

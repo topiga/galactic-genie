@@ -7,7 +7,7 @@ import gzip
 import math
 from pathlib import Path
 
-from compare_object_samples import checkpoint_finished, fields, sample_timing
+from compare_object_samples import checkpoint_finished, fields, next_checkpoint, sample_timing
 
 
 def summarize(lines, *, checkpoints=None):
@@ -31,17 +31,24 @@ def analyze_trace(lines, *, checkpoints=None, activity=None, sites=None):
     work_frames = delivery_frames = 0
     finished = False
 
+    elapsed = meta.get('elapsed_ms')
+
+    def seconds(units):
+        return units / 1000 if elapsed is not None else units * 60 / interval
+
     def advance(stop):
         nonlocal periods, overlap, busy, worker_frames, field_frames
         nonlocal work_frames, delivery_frames
-        work_frames += len(working) * (stop - frame)
-        delivery_frames += len(delivering) * (stop - frame)
+        # A change on frame n applies to the interval ending at n.
+        span = stop - frame if elapsed is None else elapsed[stop - 1] - elapsed[max(0, frame - 1)]
+        work_frames += len(working) * span
+        delivery_frames += len(delivering) * span
         # Apply every change on a frame before testing ownership. Handing off a
         # field to another worker in one update never produces a conflict.
         counts = Counter(targets.values())
         current = {farm for farm, n in counts.items() if n > 1}
-        worker_frames += len(targets) * (stop - frame)
-        field_frames += len(counts) * (stop - frame)
+        worker_frames += len(targets) * span
+        field_frames += len(counts) * span
         periods += len(current - busy)
         overlap += len(current) * (stop - frame)
         busy = current
@@ -97,7 +104,8 @@ def analyze_trace(lines, *, checkpoints=None, activity=None, sites=None):
         row = fields(line, 'frame reads population food carbon ore nova result')
         t = int(row['frame'])
         finished = checkpoint_finished(row, t, end)
-        if not previous < t <= min(previous + interval, end) or frame > t or (not finished and t != previous + interval):
+        expected = next_checkpoint(meta, previous, end, interval)
+        if not previous < t <= expected or frame > t or (not finished and t != expected):
             raise ValueError('Invalid checkpoint')
         # Credit the observed assignment on each update, including the last
         # update of a partial minute. Preserve ongoing conflicts across reports.
@@ -121,9 +129,9 @@ def analyze_trace(lines, *, checkpoints=None, activity=None, sites=None):
             objects.clear()
             object_frame = None
         if checkpoints is not None:
-            checkpoints.append((t, worker_frames * 60 / interval, field_frames * 60 / interval))
+            checkpoints.append((t, seconds(worker_frames), seconds(field_frames)))
         if activity is not None:
-            activity.append((t, work_frames * 60 / interval, delivery_frames * 60 / interval))
+            activity.append((t, seconds(work_frames), seconds(delivery_frames)))
         work_frames = delivery_frames = 0
         worker_frames = field_frames = 0
         frame = t + 1

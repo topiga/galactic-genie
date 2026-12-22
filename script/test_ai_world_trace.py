@@ -142,6 +142,29 @@ def check_build_trace(binary, data):
         raise ValueError('Expected tie draws and a resumed farm search followed by execution')
 
 
+def check_host_steps(binary, data):
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'steps.txt'
+        args = [binary, data, '--ai-sample-clock', '5722', '32']
+        flags = ['--session-seed', '1895', '--world-trace', '--build-trace', '--farm-trace']
+        path.write_text('50 ' * 14)
+        fixed = subprocess.run([*args, '1', '--local-clock', *flags], check=True, capture_output=True)
+        replay = subprocess.run([*args, '--host-steps', path, *flags], check=True, capture_output=True)
+        if fixed.stderr != replay.stderr or fixed.stdout.splitlines()[1:] != replay.stdout.splitlines()[1:]:
+            raise ValueError('Uniform steps failed to reproduce the local sampler')
+        path.write_text('100\n' * 400 + '51 50')
+        replay = subprocess.run([*args, '--host-steps', path, *flags], check=True, capture_output=True)
+        samples = [line.split()[0] for line in replay.stdout.splitlines() if line.startswith(b'frame=')]
+        if samples != [b'frame=400', b'frame=402']:
+            raise ValueError('Expected a full minute and the final two steps')
+        for bad in ('', '49', '101', '50 51x', '50 -1', '100 ' * 80001):
+            path.write_text(bad)
+            result = subprocess.run([*args, '--host-steps', path], capture_output=True)
+            if result.returncode != 2 or result.stdout:
+                raise ValueError('Invalid host interval file accepted')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
@@ -154,3 +177,5 @@ if __name__ == '__main__':
     print('PASS clock phase')
     check_build_trace(options.binary.resolve(), options.data)
     print('PASS build trace')
+    check_host_steps(options.binary.resolve(), options.data)
+    print('PASS host steps')

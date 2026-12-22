@@ -33,6 +33,14 @@ class ComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unsupported'):
             self.check_right(local.replace('step_ms=75', 'step_ms=0'))
 
+    def test_recorded_intervals_must_match_in_order(self):
+        local = HEADER.rstrip() + ' host_steps=51,50,100\n' + (ACTOR + END).replace('frame=30', 'frame=3')
+        self.left.write_text(local)
+        self.assertEqual(self.check_right(local), (None, 1, 1))
+        for bad in ('50,51,100', '51,49,100', '51,50,101', '51,50,', '51,50,100 step_ms=75'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.check_right(local.replace('51,50,100', bad))
+
     def test_clock_phase_changes_budget_timing_only(self):
         def sample(phase):
             return HEADER.rstrip() + f' clock_phase={phase}\n' + ACTOR + END

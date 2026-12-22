@@ -70,7 +70,7 @@ static void fieldWorkChecks(swgb::Assets &assets) {
     check(work.choosePosition(random,{45.5f,90.5f},trapSize)==std::array<int,2>{45,90} &&
           random==2503793637u,"A single-tile harvester makes ten attempts at its previous position");
 
-    for (int civ=1;civ<=8;++civ) {
+    for (int civ=1;civ<=8;++civ) for (bool workerFirst:{false,true}) {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
         scene.nextUnitId=1;scene.playerSlotCount=1;
@@ -79,8 +79,11 @@ static void fieldWorkChecks(swgb::Assets &assets) {
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scene,&error),error.c_str());
         const auto center=game.spawnObjectForTesting(civ,109,1,13,16);
+        // An older worker can retain its reference until the next owner update.
+        const auto spawnWorker=[&]{return game.spawnObjectForTesting(civ,83,1,17.5f,16.5f);};
+        auto worker=workerFirst?spawnWorker():0u;
         const auto farm=game.spawnObjectForTesting(civ,50,1,16.5f,16.5f);
-        const auto worker=game.spawnObjectForTesting(civ,83,1,17.5f,16.5f);
+        if (!workerFirst) worker=spawnWorker();
         game.update(.075f,{});
         game.setObjectResourceForTesting(farm,10);
         game.setAmbientRandomForTesting(1);
@@ -122,6 +125,9 @@ static void fieldWorkChecks(swgb::Assets &assets) {
         for (int i=0;i<900 && game.resource(1,0)<=before;++i) {
             const bool fieldGone=!game.objectActive(farm);
             game.update(1.f/30,{});
+            game.visitFarmTargetsForTesting([&](uint32_t,uint32_t target,int,uint32_t) {
+                check(game.objectActive(target),"Farm trace must release a field on the update it disappears");
+            });
             if (fieldGone && game.resource(1,0)<=before)
                 check(game.objectTaskReferencesForTesting(farm)<=0,
                       "The farmer releases the exhausted field during delivery");

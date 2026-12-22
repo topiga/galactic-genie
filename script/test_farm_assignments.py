@@ -11,6 +11,29 @@ def trace(*changes, end=30, result=-1):
 
 
 class FarmTests(unittest.TestCase):
+    def test_host_intervals_weight_farm_activity(self):
+        rows = list(trace((1, 1, 7), (3, 1, 0), end=3))
+        rows[0] = 'sample seed=1 reads_per_ms=32 seconds=1 host_steps=51,100,50\n'
+        rows[1] = rows[1].replace('phase=4', 'phase=7 depot=0')
+        checkpoints, activity = [], []
+        analyze_trace(iter(rows), checkpoints=checkpoints, activity=activity)
+        self.assertEqual(checkpoints, [(3, .226, .226)])
+        self.assertEqual(activity, [(3, .226, 0)])
+        with self.assertRaises(ValueError):
+            analyze_trace(iter(rows[:-1] + [rows[-1].replace('frame=3', 'frame=2')]))
+
+    def test_recorded_minutes_keep_their_original_boundaries(self):
+        # The first report overshoots by 2 ms. The second lands on the minute.
+        steps = ['100'] * 399 + ['51', '51'] + ['100'] * 399 + ['99', '50']
+        header, claim, end = trace((401, 1, 7), end=802)
+        rows = [header.replace('seconds=1', 'seconds=121 host_steps=' + ','.join(steps)),
+                claim, end.replace('802', '401'), end.replace('802', '801'), end]
+        coverage = []
+        analyze_trace(iter(rows), checkpoints=coverage)
+        self.assertEqual(coverage, [(401, .076, .076), (801, 59.998, 59.998), (802, .075, .075)])
+        with self.assertRaises(ValueError):
+            analyze_trace(iter(rows[:3] + rows[4:]))
+
     def test_sites_follow_live_claims_across_checkpoints(self):
         rows = list(trace((1, 1, 7), (1801, 1, 0), (1801, 2, 8), end=1830))
         rows[0] = 'sample seed=1 reads_per_ms=32 seconds=61 farm_trace=1\n'
