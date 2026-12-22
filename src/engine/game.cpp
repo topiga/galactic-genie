@@ -19258,8 +19258,17 @@ bool Game::finishBlockedExploreApproach(Object &object) {
         if (contact) bestPath.push_back(*contact);
         else if (ringBlocked) {
             bestPath=searchExplorePocket(object,x,y).path;
-            if (bestPath.empty()) bestPath=expandedExplorePocket(object,x,y);
+            // Inside a recess the last point may already touch the requested obstacle.
+            // A corner on a different obstacle is only a partial approach.
             partial=true;
+            if (bestPath.empty()) bestPath=expandedExplorePocket(object,x,y);
+            else {
+                const auto &half=blocker->unit->collisionSize;
+                const auto &end=bestPath.back();
+                const float radius=collisionRadius(object);
+                partial=std::abs(x-blocker->x)>half[0] || std::abs(y-blocker->y)>half[1] ||
+                        std::abs(end[0]-blocker->x)>half[0]+radius || std::abs(end[1]-blocker->y)>half[1]+radius;
+            }
         }
         if (bestPath.empty()) return false;
     }

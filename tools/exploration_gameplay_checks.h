@@ -1095,6 +1095,26 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             check(forest.objectGraphicForTesting(scout)==6500,"The parent restores standing when it consumes the failed child");
         }
     }
+    for (bool transpose : {false,true}) {
+        swgb::Game grove(assets);
+        check(grove.initScenario(scenario,&error),error.c_str());
+        const auto position=[transpose](float x,float y) {
+            return transpose ? std::array<float,2>{x,64.f-y} : std::array<float,2>{y,64.f-x};
+        };
+        // A recess in the treeline contains the final coarse waypoint.
+        for (int row=0; row<3; ++row) for (int col=0; col<5; ++col) {
+            if (row==2 && col>0 && col<4) continue;
+            const auto tree=position(26.5f+col,27.5f+row);
+            grove.spawnObjectForTesting(0,350,0,tree[0],tree[1]);
+        }
+        const auto start=position(28.5f,29.5f),goal=position(28,28);
+        const auto scout=grove.spawnObjectForTesting(1,550,1,start[0],start[1]);
+        check(grove.issueExploreForTesting(scout,goal[0],goal[1],true),"Explore a recessed treeline");
+        for (int tick=0;tick<8 && grove.explorationChildStatusForTesting(scout)==0;++tick)
+            grove.update(.075f,{});
+        check(grove.objectPosition(scout)==position(28.25f,29.25f),"The scout reaches the interior contact");
+        check(grove.explorationChildStatusForTesting(scout)==1,"The scout finishes at the interior contact without retrying");
+    }
     for (bool transposed : {false,true}) {
         swgb::Game pocket(assets);
         check(pocket.initScenario(scenario,&error),error.c_str());
