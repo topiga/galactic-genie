@@ -7094,9 +7094,17 @@ Game::Object *Game::enemyAtScreen(float screenX, float screenY, int screenW, int
             std::any_of(
                 selected.begin(), selected.end(),
                 [&](const Object *source) {
-                    return source &&
-                           ((isEnemy(*source,object,true) && canAttackTarget(*source,object,true)) ||
-                            hasFriendlyAttackTask(*source,object));
+                    if (!source) return false;
+                    if (isEnemy(*source,object,true)) {
+                        // A packed cannon has no firing graphic. The attack packet
+                        // deploys it first, so use the deployment target filter here.
+                        if (source->unit->cls==34 && !source->underConstruction &&
+                            source->garrisonedInId<0 && canAimAtTarget(*source,object) &&
+                            findUnit(civilizationForPlayer(source->player),source->unit->transformUnit))
+                            return true;
+                        if (canAttackTarget(*source,object,true)) return true;
+                    }
+                    return hasFriendlyAttackTask(*source,object);
                 });
         if (!eligible) continue;
         const float score = dx * dx + (dy + height * 0.25f) * (dy + height * 0.25f);

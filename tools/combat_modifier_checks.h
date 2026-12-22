@@ -424,6 +424,55 @@ static void packedCannonGateChecks(swgb::Assets &assets) {
     }
 }
 
+static void packedCannonContextChecks(swgb::Assets &assets) {
+    constexpr int packed[]={951,952,954,953,169,955,1531,1532};
+    constexpr int deployed[]={983,984,986,985,468,987,1537,1538};
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    swgb::Game game(assets);
+    game.setClassicHud(true);
+    game.setKeyboardMouseControls(true);
+    std::string error;
+    for (int i=0;i<8;++i) for (bool aircraft:{false,true}) {
+        const int civ=i+1;
+        scene.civilizations.fill(civ);
+        for (int p=0;p<2;++p) {
+            auto &slot=scene.players[p];
+            slot.active=slot.human=true;
+            slot.civilization=civ;
+            slot.diplomacy[p?1:2]=3;
+        }
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto cannon=game.spawnObjectForTesting(civ,packed[i],1,13.f,20.f);
+        const auto target=game.spawnObjectForTesting(civ,aircraft?773:317,2,23.f,20.f);
+        game.setAttackModeForTesting(target,3);
+        game.update(.075f,{});
+        check(cannon && target && game.selectObjectForTesting(cannon) && game.lookAtObject(target),
+              "Select a packed cannon and center the target");
+        swgb::InputState click;
+        click.screenW=960;
+        click.screenH=544;
+        check(game.objectVisibleForTesting(target) &&
+              game.objectScreenPosition(target,960,544,click.pointerX,click.pointerY),
+              "Locate the visible target for a right-click");
+        check(!game.canAttackTargetForTesting(cannon,target),"Packed cannons cannot fire directly");
+        click.commandPressed=true;
+        game.update(0,click);
+        for (int tick=0;tick<170;++tick) game.update(.075f,{});
+        if (aircraft) {
+            check(game.objectUnitId(cannon)==packed[i] && !game.attackTargetForTesting(cannon),
+                  "An enemy aircraft does not trigger deployment");
+        } else {
+            check(game.objectUnitId(cannon)==deployed[i] && game.attackTargetForTesting(cannon)==target &&
+                  std::abs(game.objectPosition(cannon)[0]-13.f)<.01f,
+                  "Right-clicking an in-range airbase deploys the cannon in place and keeps the target");
+        }
+    }
+}
+
 static void deployedSiegeCannonOrderChecks(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;
@@ -557,6 +606,7 @@ static void combatModifierChecks(swgb::Assets &assets) {
     deployedSiegeCannonFiringChecks(assets);
     deployedSiegeCannonOrderChecks(assets);
     packedCannonGateChecks(assets);
+    packedCannonContextChecks(assets);
     interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
     buildingFireChecks(assets);
