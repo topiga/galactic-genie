@@ -820,6 +820,36 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         for (int n=0;n<28 && !game.triggerFired(1);++n) game.update(.075f,{});
         check(game.triggerFired(1) && !game.triggerFired(2),
               "Object Has Target reads the current action after both authored references resolve");
+
+        auto builder=worker;
+        builder.spawnId=188;builder.garrisonedInId=-1;builder.x=10;builder.y=10;
+        combat.units.push_back(builder);
+        combat.nextUnitId=189;
+        auto rename=adjustment(26,-1,{70,188});
+        rename.message="Outpost_A-1";
+        auto localized=adjustment(26,-1,{187});
+        localized.fields.resize(11,-1);localized.fields[10]=19054;
+        localized.message="Unused literal";
+        auto buildings=adjustment(27,115,{});
+        buildings.fields[6]=109;buildings.fields[7]=2;
+        initial.effects={rename,localized,adjustment(24,7,{70}),adjustment(27,10,{70,70}),
+                         adjustment(27,-5,{70}),adjustment(28,5,{70}),adjustment(27,-1,{186}),buildings};
+        combat.triggers={initial};combat.triggerOrder={0};
+        check(game.initScenario(combat,&error),error.c_str());
+        const float maximum=game.objectMaxHitPoints(70);
+        const auto peerName=game.objectDisplayNameForTesting(186);
+        const auto workerName=game.objectDisplayNameForTesting(188);
+        for (int n=0;n<28 && !game.triggerFired(0);++n) game.update(.075f,{});
+        check(game.triggerFired(0) && game.objectMaxHitPoints(70)==maximum+15 &&
+              std::abs(game.objectHitPoints(70)-(maximum-7)*(maximum+15)/maximum)<.001f &&
+              game.unitAttackForTesting(70,3)==base+5 && game.objectMaxHitPoints(186)==maximum &&
+              !game.privateMasterForTesting(186) && game.objectHitPoints(187)==hp+115 &&
+              game.objectMaxHitPoints(187)==hp+115,
+              "Change Object HP preserves wounds across stacked adjustments and owner scans");
+        check(game.objectDisplayNameForTesting(70)==rename.message && game.objectDisplayNameForTesting(186)==peerName &&
+              game.objectDisplayNameForTesting(188)==workerName && !game.privateMasterForTesting(188) &&
+              !assets.localizedString(19054).empty() && game.objectDisplayNameForTesting(187)==assets.localizedString(19054),
+              "Scenario names follow the selected actor through stat changes and skip workers");
     }
     {
         swgb::Scenario dialogue=scenario;

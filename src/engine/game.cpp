@@ -6166,7 +6166,7 @@ bool Game::inScenarioScanArea(const Object &object, int x1, int y1, int x2, int 
 std::vector<Game::Object *> Game::effectTargets(const ScenarioEffect &effect) {
     std::vector<Object *> targets;
     const int player = triggerField(effect.fields, 7);
-    const bool combatEffect=effect.type==24 || effect.type==28;
+    const bool combatEffect=effect.type==24 || (effect.type>=26 && effect.type<=28);
     if (combatEffect && (player < -1 || player > int(worldPlayerCount_))) return targets;
     if (!effect.selectedUnitIds.empty()) {
         // 5f42ce retains each registered ID, including repeats. Its final lookup validates the list.
@@ -9616,6 +9616,12 @@ std::vector<const dat::Unit *> Game::buildingOptions(
     return options;
 }
 
+std::string Game::objectDisplayName(const Object &object) const {
+    if (object.privatePrototype && !object.privatePrototype->scenarioName.empty())
+        return object.privatePrototype->scenarioName;
+    return unitDisplayName(*object.unit);
+}
+
 std::string Game::unitDisplayName(
     const dat::Unit &unit) const {
     if (unit.name2 == "UNIT-WORKER") {
@@ -12523,7 +12529,7 @@ bool Game::destroyLastSelected() {
             object->player != localPlayer_)
             continue;
         const std::string name =
-            unitDisplayName(*object->unit);
+            objectDisplayName(*object);
         if(object->underConstruction && object->hitPoints>0) {
             const float remaining=object->constructionTotal>0?
                 std::clamp(object->constructionRemaining/object->constructionTotal,0.f,1.f):0.f;
@@ -12633,7 +12639,7 @@ void Game::enqueueGarrisonEjection(Object &building, Object &unit, bool feedback
         auto *unit=findObject(unitId);
         if (!building || !building->active || building->player!=owner || !unit ||
             !unit->active || unit->garrisonedInId!=int32_t(buildingId)) return;
-        const std::string name=unitDisplayName(*unit->unit);
+        const std::string name=objectDisplayName(*unit);
         const bool ejected=ejectGarrisonedUnit(*building,*unit);
         statusMessage_=ejected?"EJECTED "+name:"NO CLEAR EXIT";
         statusTime_=ejected?2.f:3.f;
@@ -14301,7 +14307,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
             playJobAcknowledgement(*acknowledgement, false, repairing);
             flashCommandTarget(*resource);
             statusMessage_ = (repairing ? "REPAIRING " : "GATHERING ") +
-                unitDisplayName(*resource->unit);
+                objectDisplayName(*resource);
             statusTime_ = 2.0f;
             return;
         }
@@ -14332,7 +14338,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
         if (medic) {
             playUnitAcknowledgement(*medic,false);
             flashCommandTarget(*friendly);
-            statusMessage_ = unitCommandTitle(UnitCommand::Heal) + " " + unitDisplayName(*friendly->unit);
+            statusMessage_ = unitCommandTitle(UnitCommand::Heal) + " " + objectDisplayName(*friendly);
             statusTime_=2.0f;
             return;
         }
@@ -14364,8 +14370,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
             flashCommandTarget(*friendly);
             statusMessage_ =
                 "REPAIRING " +
-                unitDisplayName(
-                    *friendly->unit);
+                objectDisplayName(*friendly);
             statusTime_ = 2.0f;
             return;
         }
@@ -20494,7 +20499,7 @@ int Game::instructionPlayer(
             object.player <= 0)
             continue;
         if (!speakerMatches(
-                unitDisplayName(*object.unit)))
+                objectDisplayName(object)))
             continue;
         if (matchedPlayer < 0)
             matchedPlayer = object.player;
@@ -21029,12 +21034,18 @@ void Game::executeEffect(const ScenarioEffect &effect) {
             if (object->unit->type==dat::UT_Building) setBuildingFrozen(*object,false);
         }
         break;
+    case 26: // Change Object Name
+    case 27: // Change Object HP
     case 28: // Change Object Attack
-        if (amount==-1) break; // Required by the effect's field mask.
+        if (effect.type!=26 && amount==-1) break; // Required by the effect's field mask.
         for (auto *object:effectTargets(effect)) {
             if (object->unit->type!=dat::UT_Creatable && object->unit->type!=dat::UT_Building) continue;
+            // 5f3c10 excludes these classes and prototypes from renaming only.
+            const auto &unit=*object->unit;
+            if (effect.type==26 && (unit.cls==58 || unit.cls==45 || unit.id==434 || unit.id==104)) continue;
             // 55f350 gives just this actor a private copy of its current master.
-            auto base=std::make_shared<UnitPrototype>(UnitPrototype{*object->unit,objectUnitCommands(*object)});
+            auto base=std::make_shared<UnitPrototype>(object->privatePrototype ? *object->privatePrototype :
+                UnitPrototype{unit,objectUnitCommands(*object)});
             auto current=base;
             if (object->jobUnit) {
                 current=std::make_shared<UnitPrototype>(workerRolePrototype(*object,*object->jobUnit));
@@ -21043,6 +21054,22 @@ void Game::executeEffect(const ScenarioEffect &effect) {
             }
             object->privatePrototype=base;
             object->unit=&base->unit;
+            if (effect.type==26) {
+                const int id=triggerField(effect.fields,10);
+                base->scenarioName=id>=0 ? assets_.localizedString(id) : effect.message;
+                continue;
+            }
+            if (effect.type==27) {
+                // 5f3cb4 adds a signed word to the researched maximum, preserving fractional health.
+                auto &commands=current->commands;
+                const float previous=applyAttributeEffects(current->unit.hitPoints,0,commands);
+                const int16_t maximum=truncateShort(double(previous)+amount);
+                current->unit.hitPoints=maximum;
+                commands.erase(std::remove_if(commands.begin(),commands.end(),[](const auto &c){return c.c==0;}),commands.end());
+                object->maxHitPoints=maximum;
+                object->hitPoints=previous!=0 ? float(double(object->hitPoints)*maximum/previous) : 0.f;
+                continue;
+            }
             // Materialize earlier attack research, then add to each class 3/4 row as a signed word.
             auto &rows=current->unit.attacks;
             for (auto &row:rows) {
@@ -26214,7 +26241,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             flashCommandTarget(*target);
             statusMessage_ =
                 "REPAIRING " +
-                unitDisplayName(*target->unit);
+                objectDisplayName(*target);
             statusTime_ = 2.0f;
         } else {
             statusMessage_ =
@@ -28098,7 +28125,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                     : job == 2 ? "Repairer"
                     : job >= 10 && job <= 13
                         ? jobNames[job - 10]
-                        : unitDisplayName(*panelObject->unit);
+                        : objectDisplayName(*panelObject);
             if (panelObject->player > 0)
                 title += " (" +
                          std::string(

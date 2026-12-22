@@ -420,6 +420,10 @@ public:
     bool privateMasterForTesting(uint32_t id) const {
         const auto *object=findObject(id);return object && bool(object->privatePrototype);
     }
+    std::string objectDisplayNameForTesting(uint32_t id) const {
+        const auto *object=findObject(id);
+        return object && object->unit ? objectDisplayName(*object) : std::string{};
+    }
     float workerCargoForTesting(uint32_t id) const {
         const auto *object=findObject(id);return object?object->carriedAmount:0;
     }
@@ -2093,6 +2097,7 @@ private:
     struct UnitPrototype {
         dat::Unit unit;
         std::vector<dat::EffectCommand> commands;
+        std::string scenarioName{}; // Actor label, separate from DAT keys used for gameplay.
     };
     std::map<int,UnitPrototype> initialUnitPrototypes(int player) const;
     std::vector<int> applyPrototypeCommand(int player,const dat::EffectCommand &command,
@@ -2116,6 +2121,7 @@ private:
     void refreshAutomaticTechnologies(int player);
     bool technologyVisible(int player, const dat::Tech &technology) const;
     void refreshAllAutomaticTechnologies();
+    std::string objectDisplayName(const Object &object) const;
     std::string unitDisplayName(const dat::Unit &unit) const;
     std::string playerDisplayName(int player) const;
     std::string ownershipLabel(int player) const;
