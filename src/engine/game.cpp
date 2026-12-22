@@ -22968,24 +22968,20 @@ void Game::updateBuildingProduction(Object &building, float dt) {
             researchTechnology(
                 building.player,
                 item.technologyId);
-        if (researched &&
-            building.player == localPlayer_ &&
-            item.technologyId >= 1 &&
-            item.technologyId <= 3)
-            playInterfaceFeedback(
-                kInterfaceTechLevelSound);
         building.productionQueue.pop_front();
         building.productionRemaining =
             building.productionQueue.empty()
                 ? 0.0f
                 : building.productionQueue.front().duration;
-        statusMessage_ =
-            assets_.localizedString(
-                assets_.dat()
-                    .techs[(size_t)item.technologyId]
-                    .languageDllName) +
-            " COMPLETE";
-        statusTime_ = 3.0f;
+        if (researched && building.player == localPlayer_) {
+            if (item.technologyId >= 1 && item.technologyId <= 3)
+                playInterfaceFeedback(kInterfaceTechLevelSound);
+            statusMessage_ = commandText(assets_, 37157, "-- %s: Research complete --");
+            const auto marker = statusMessage_.find("%s");
+            if (marker != std::string::npos)
+                statusMessage_.replace(marker, 2, technologyDisplayName(item.technologyId));
+            statusTime_ = 3.0f;
+        }
         return;
     }
     const dat::Unit *unit = item.unit;

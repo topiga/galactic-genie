@@ -625,6 +625,31 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         researchGame.update(1.05f,{});
         check(!researchGame.triggerFired(0) && !researchGame.triggerFired(1),
               "Internally queued research is neither active nor complete while waiting");
+
+        // A different player's queue can finish even on a mission with no local economy.
+        research.playerSlotCount=2;
+        research.players[1]=research.players[0];
+        research.units.back().player=2;
+        check(researchGame.initScenario(research,&error),error.c_str());
+        const auto initialStatus=researchGame.statusMessageForTesting();
+        check(researchGame.queueTechnologyForTesting(14,1),"Queue another player's Tech Level 2");
+        researchGame.update(.3f,{});
+        check(researchGame.technologyResearched(2,1) && !researchGame.technologyResearched(1,1) &&
+              researchGame.statusMessageForTesting()==initialStatus,
+              "Another player's completed research leaves the local HUD alone");
+        check(researchGame.queueTechnologyForTesting(10,1),"Queue local Tech Level 2");
+        researchGame.update(.3f,{});
+        auto notice=assets.localizedString(37157);
+        if (notice.empty()) notice="-- %s: Research complete --";
+        const auto marker=notice.find("%s");
+        const auto &techName=assets.localizedString(assets.dat().techs[1].languageDllName);
+        if (marker!=std::string::npos && !techName.empty()) {
+            notice.replace(marker,2,techName);
+            check(researchGame.statusMessageForTesting()==notice,
+                  "Local research completion uses the installed language template");
+        }
+        check(researchGame.technologyResearched(1,1) && !researchGame.statusMessageForTesting().empty(),
+              "Local research still announces a successful upgrade");
     }
     {
         swgb::Scenario combat;
