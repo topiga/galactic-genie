@@ -546,6 +546,27 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(exited,"The scout leaves the shared hull before reaching its next regional waypoint");
     }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // The narrow opening across a diagonal gap is visible from the near side.
+        // Walking all the way around the grove exceeds the scout's tile budget.
+        const auto scout=field.spawnObjectForTesting(1,550,2,9,50);
+        for(int y:{1,4})field.spawnObjectForTesting(0,264,0,y+.5f,48.5f);
+        for(int y=6;y<19;++y)for(int x=17;x<29;++x)
+            field.spawnObjectForTesting(0,350,0,y+.5f,63.5f-x);
+        check(field.explorePathAvailableForTesting(scout,18,5),
+              "A clear scout destination within sight of the bounded route remains eligible");
+    }
+    {
+        swgb::Scenario divided=scenario;
+        for(int x=0;x<64;++x)divided.map.tiles[14*64+x].terrain=1;
+        swgb::Game field(assets);
+        check(field.initScenario(divided,&error),error.c_str());
+        const auto scout=field.spawnObjectForTesting(1,550,2,9,54);
+        check(!field.explorePathAvailableForTesting(scout,10,15),
+              "Seeing across an impassable strip does not give a scout a route to the far bank");
+    }
     // A long detour around water is reachable, but exhausts the computer scout's search.
     swgb::Scenario barrier=scenario;
     for (int x=0;x<35;++x) barrier.map.tiles[14*64+x].terrain=1;

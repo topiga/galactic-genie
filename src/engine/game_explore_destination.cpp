@@ -38,9 +38,18 @@ bool Game::explorePathAvailable(const Object &object,int x,int y) {
     // 4bdb40 gives computer players 25 expansions per tile, stopping once that count is exceeded.
     const int maxExpansions=1+std::min(20000,25*int(distance));
     const auto occupied=occupiedPathTiles(object);
-    return !tilePointRoute(coarsePathGrid(object),sx,sy,x,y,[&](int col,int row) {
-        return occupied.count(col*mapSize_+row)!=0;
-    },maxExpansions).empty();
+    const auto &grid=coarsePathGrid(object);
+    const auto blocked=[&](int col,int row){return occupied.count(col*mapSize_+row)!=0;};
+    if(blocked(x,y) || !grid.at(x,y,0).edges)return false;
+    const auto route=tilePointRoute(grid,sx,sy,x,y,blocked,maxExpansions,true);
+    if(route.empty())return false;
+    const auto &end=route.back();
+    if(end[0]==x && end[1]==y)return true;
+    // A bounded search can get within sight before it finds the full detour.
+    // Apply the same strict sight tolerance as at the starting tile.
+    if(tolerance<=1.f || std::hypot(double(x-end[0]),double(y-end[1]))>=tolerance)return false;
+    // The movement order still needs a connected route around the obstacle.
+    return !coarseTargetRoute(grid,sx,sy,float(x),float(y),object.unit->collisionSize[0]).empty();
 }
 
 void Game::updateAiExplorationInformation(int player) {
