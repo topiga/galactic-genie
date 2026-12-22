@@ -300,6 +300,8 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     }
 
     const bool clicked=in.selectPressed || in.pointerTap;
+    // A HUD click, including a minimap jump, breaks the battlefield double-click sequence.
+    if (clicked) lastSelectionUnitId_=-1;
     const float x=in.pointerX/layout.scale,y=(in.pointerY-layout.top)/layout.scale;
     float tx,ty;
     if (clicked && x>=450 && x<492 && y>=116 && y<158) {

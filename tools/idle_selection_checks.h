@@ -94,6 +94,21 @@ static void idleSelectionChecks(swgb::Assets &assets) {
               "Right click separates selection clicks even inside the double-click interval");
         send(false);
         check(game.objectSelected(2) && game.objectSelected(5),"Consecutive clicks still select matching workers");
+
+        // A minimap click puts a different worker under the same screen position.
+        const auto camera=game.cameraForTesting();
+        click.pointerX=586.f-10.f*133/40;
+        click.pointerY=430.f+98+3.f*67/40;
+        send(false);
+        check(game.cameraForTesting()!=camera && game.selectedObjectCount()==2,
+              "Minimap navigation moves the camera and keeps the selected group");
+        check(game.objectScreenPosition(5,800,600,click.pointerX,click.pointerY),"Locate second worker");
+        click.pointerY-=6;
+        send(false);
+        check(game.objectSelected(5) && game.selectedObjectCount()==1,
+              "Minimap navigation separates worker clicks even inside the double-click interval");
+        send(false);
+        check(game.objectSelected(2) && game.objectSelected(5),"Double-click still groups after navigation");
     }
 
     // A direct movement test bypasses the desktop selection filter. Use
