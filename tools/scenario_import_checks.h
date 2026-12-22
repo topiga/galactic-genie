@@ -110,12 +110,20 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         auto troops=objective;troops.conditions[0].fields[4]=452;
         start(troops);
         check(game.objectPlayer(soldier)==0 && game.objectPlayer(animal)==0,"Area filters do not recruit ordinary troops or unrelated animals");
+        // A delivery can consume the requested units while retaining an
+        // unrelated editor category on the removal effect.
+        swgb::ScenarioEffect consume;
+        consume.type=15;consume.fields.resize(23,-1);
+        consume.fields[6]=1430;consume.fields[7]=1;consume.fields[21]=1;
+        objective.effects={consume};
         start(objective);
         check(game.objectPlayer(animal)==1 && !game.triggerFired(0),"Discover a neutral objective animal before returning it");
         check(game.objectPlayer(distant)==0 && game.objectPlayer(owned)==2,"Rescue leaves unseen and already owned animals alone");
         check(game.moveObjectForTesting(animal,3.5f,28.5f),"Return the rescued animal to the objective area");
         for(int n=0;n<20;++n) game.update(.075f,{});
         check(game.triggerFired(0),"The returned animal counts for its new owner");
+        check(!game.objectActive(animal) && game.objectActive(distant) && game.objectActive(owned) &&
+              game.objectActive(soldier),"Removal uses the exact prototype and owner despite the editor category");
         std::puts("PASS: scenario area objective animal rescue and return");
     }
     {

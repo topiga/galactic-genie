@@ -6163,12 +6163,16 @@ std::vector<Game::Object *> Game::effectTargets(const ScenarioEffect &effect) {
     // 5F444F and 5F4481 scan both owner lists when no IDs are selected.
     // 4AF980 accepts a negative region and all three negative filters.
     const bool ownership=effect.type==18;
-    if (ownership && (player<0 || player>int(worldPlayerCount_))) return targets;
+    // Kill and Remove use the same owner scan for a named prototype.
+    // The editor can retain a broader category that would exclude it.
+    const bool namedRemoval=(effect.type==14 || effect.type==15) && player>=0 && unitId>=0;
+    const bool ownerScan=ownership || namedRemoval;
+    if (ownerScan && (player<0 || player>int(worldPlayerCount_))) return targets;
     if (combatEffect ? player<0 : (!ownership && !hasArea && unitId<0 && group<0 && type<0)) return targets;
     for (Object &object : objects_) {
-        if ((combatEffect || ownership) &&
+        if ((combatEffect || ownerScan) &&
             (object.updateList>1 || object.underConstruction || object.resourceDeathState)) continue;
-        if (ownership) {
+        if (ownerScan) {
             if (!object.active || !object.triggerAddressable || object.player != player ||
                 !matchesScenarioSelector(*object.unit,unitId,group,type)) continue;
         } else if (!objectMatches(object, unitId, player, group, type)) continue;
