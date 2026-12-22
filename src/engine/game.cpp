@@ -13049,7 +13049,7 @@ bool Game::approachFoundation(Object &worker, const Object &building, float rang
         route=shortObjectApproachPath(worker,building);
         if (!route.empty()) goals={{building.x,building.y}};
     }
-    if (!goals.empty()) {
+    const auto startRegionPath=[&] {
         prepareMove(worker,building.x,building.y,&building,range);
         worker.retainedRegionGoals=std::move(goals);
         worker.path=std::move(route);
@@ -13057,7 +13057,8 @@ bool Game::approachFoundation(Object &worker, const Object &building, float rang
         worker.animTime=0;
         worker.wander=false;
         return true;
-    }
+    };
+    if (!goals.empty()) return startRegionPath();
     const float radius = collisionRadius(worker);
     const auto edgeToward = [&](float x, float y) -> Point {
         const float dx = x - building.x, dy = y - building.y;
@@ -13082,6 +13083,24 @@ bool Game::approachFoundation(Object &worker, const Object &building, float rang
             turn = {x,y};
             end = edge;
             viaCorner = true;
+        }
+    }
+    // When neither corner alone reaches the site, follow a whole face
+    // of the blocking building before falling back to the tile grid.
+    if (!clear && !viaCorner && distance<=10.f && blocker && blocker!=&building &&
+        blocker->unit && blocker->unit->type==dat::UT_Building) {
+        const Point goal{building.x,building.y};
+        route=targetRegionLeg(worker,{worker.x,worker.y},goal,building,range);
+        if (route.size()==3 && route.back()==goal) {
+            const auto corner=[&](Point p) {
+                return std::abs(std::abs(p[0]-blocker->x)-blocker->unit->collisionSize[0]-radius)<.001f &&
+                       std::abs(std::abs(p[1]-blocker->y)-blocker->unit->collisionSize[1]-radius)<.001f;
+            };
+            const bool sameX=route[0][0]==route[1][0],sameY=route[0][1]==route[1][1];
+            if (sameX!=sameY && corner(route[0]) && corner(route[1])) {
+                goals={goal};
+                return startRegionPath();
+            }
         }
     }
     if ((clear || viaCorner) && !unitBlockerAt(worker,end[0],end[1])) {

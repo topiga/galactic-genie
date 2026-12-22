@@ -9,6 +9,20 @@
         swgb::ScenarioUnit u;u.spawnId=spec[0];u.unitId=uint16_t(spec[1]);u.x=spec[2];u.y=spec[3];u.player=2;u.state=2;scenario.units.push_back(u);
     }
     swgb::Game game(assets);std::string error;
+    // Approach the opposite face from either side of the Command Center.
+    for (float side:{-1.f,1.f}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        game.spawnObjectForTesting(1,109,1,17,44);
+        const auto builder=game.spawnObjectForTesting(1,83,1,17+side*1.25f,46.75f);
+        const auto site=game.spawnFoundationForTesting(1,50,1,17-side*.5f,40.5f,{builder});
+        check(site && game.objectBuildingTarget(builder,site),"Assign a foundation across the Command Center");
+        for (int tick=0;tick<45;++tick) game.update(.075f,{});
+        const auto p=game.objectPosition(builder);
+        check(std::abs(p[0]-(17+side*2.2f))<.001f && p[1]<46.f && p[1]>42.f,
+              "Builder follows the Command Center edge with worker clearance between turns");
+        for (int tick=0;tick<150 && game.objectHitPoints(site)<=1;++tick) game.update(.075f,{});
+        check(game.objectHitPoints(site)>1,"Builder reaches the foundation after both turns");
+    }
     {
         check(game.initScenario(scenario,&error),error.c_str());
         game.spawnObjectForTesting(1,109,1,17,44);
