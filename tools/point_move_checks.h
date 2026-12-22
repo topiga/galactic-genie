@@ -77,6 +77,38 @@ static void shorelinePointMoveChecks(swgb::Assets &assets) {
 static void pointMoveChecks(swgb::Assets &assets) {
     obstructedPointMoveChecks(assets);
     shorelinePointMoveChecks(assets);
+    for (int type : {401,574}) {
+        swgb::Scenario divided;
+        divided.map.width=divided.map.height=40;
+        divided.map.tiles.resize(40*40);
+        for (auto &tile:divided.map.tiles) tile.terrain=5;
+        // A continuous strip of water separates the formation from its slots.
+        for (int i=0;i<40;++i) divided.map.tiles[16*40+i].terrain=1;
+        divided.nextUnitId=1;
+        divided.playerSlotCount=1;
+        divided.players[0].active=divided.players[0].human=true;
+        divided.players[0].civilization=1;
+        swgb::Game group(assets);
+        std::string error;
+        check(group.initScenario(divided,&error),error.c_str());
+        const auto first=group.spawnObjectForTesting(1,type,1,7.5f,14.5f);
+        const auto second=group.spawnObjectForTesting(1,type,1,7.5f,15.5f);
+        group.groupMoveForTesting({first,second},24.5f,16.5f);
+        check(group.marchGroupForTesting(first) &&
+              group.marchGroupForTesting(first)==group.marchGroupForTesting(second),
+              "Troops start together on the reachable part of a crossing");
+        for (int tick=0;tick<800;++tick) group.update(.075f,{});
+        for (auto id:{first,second}) {
+            const float x=group.objectPosition(id)[0];
+            check(x>14 && x<16 && !group.marchGroupForTesting(id),
+                  "The formation stops on the near bank");
+        }
+        check(group.movingObjects().empty(),"Unreachable final slots leave no active movement orders");
+        group.groupMoveForTesting({first,second},5.5f,16.5f);
+        for (int tick=0;tick<500;++tick) group.update(.075f,{});
+        check(group.objectPosition(first)[0]<7 && group.objectPosition(second)[0]<7 &&
+              group.movingObjects().empty(),"Both troops can march back from the bank and stop");
+    }
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;
     scenario.map.tiles.resize(32*32);

@@ -19405,6 +19405,9 @@ bool Game::issueMove(Object &object, float targetX, float targetY,
             return true;
         }
         object.state = State::Idle;
+        // Final formation slots and collision retries can both run out of
+        // reachable ground. An idle unit with no path must leave the march.
+        if (!goalObject) object.moveGoalActive = false;
         object.pointMovement.fail();
         object.explorationChild.fail();
         return false;
@@ -19522,9 +19525,7 @@ void Game::updateMarchGroups(float dt) {
                     issueAttackPacket({o},*target);
                     continue;
                 }
-                const bool active = o->moveGoalActive;
                 issueMove(*o, o->moveAnchorX, o->moveAnchorY);
-                o->moveGoalActive = active;
             }
             marchGroups_.erase(marchGroups_.begin() + (std::ptrdiff_t)g);
         };
@@ -19602,9 +19603,7 @@ void Game::updateMarchGroups(float dt) {
                 // Too far behind: leave the formation, walk alone.
                 o.marchGroupId = 0;
                 o.marchSpeed = 0;
-                const bool active = o.moveGoalActive;
                 issueMove(o, o.moveAnchorX, o.moveAnchorY);
-                o.moveGoalActive = active;
                 continue;
             }
             const float base = modifiedUnitAttribute(o, 5, o.unit->speed);
