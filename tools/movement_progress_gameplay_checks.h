@@ -1,6 +1,38 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+static void blockedHeadingChecks(swgb::Assets &assets) {
+    // At a bend an idle trooper pushes the mover sideways toward a prefab.
+    // The replacement route has the same next waypoint as the blocked route.
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=144;
+    scene.map.tiles.resize(144*144);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=1;
+    scene.civilizations.fill(1);
+    scene.players[0].active=scene.players[0].human=true;
+    scene.players[0].civilization=1;
+    for (float peerX : {24.492f,24.508f}) {
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto worker=game.spawnObjectForTesting(1,83,1,22.7471f,113.7355f);
+        const auto prefab=game.spawnObjectForTesting(1,70,1,23,115);
+        const auto bush=game.spawnObjectForTesting(0,59,0,25.5f,113.5f);
+        const auto peer=game.spawnObjectForTesting(1,282,1,peerX,113.5f);
+        check(worker && prefab && bush && peer,"Place a narrow exit beside an idle trooper");
+        game.update(0,{});
+        check(game.issuePointMoveForTesting(worker,24.5f,128.5f) &&
+              game.restoreMovementRouteForTesting(worker,24.5f,128.5f,{{24.5f,113.5f},{24.5f,128.5f}}),
+              "Install the route through the occupied corner");
+        for (int i=0;i<320;++i) game.update(.075f,{});
+        const auto end=game.objectPosition(worker);
+        check(std::hypot(end[0]-24.5f,end[1]-128.5f)<.25f,
+              "A point replan leaves the blocked sidestep behind and reaches the destination");
+    }
+}
+
 static void movementProgressGameplayChecks(swgb::Assets &assets) {
+    blockedHeadingChecks(assets);
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=64;
     scenario.map.tiles.resize(64*64);scenario.nextUnitId=1;
     scenario.playerSlotCount=1;scenario.civilizations.fill(1);

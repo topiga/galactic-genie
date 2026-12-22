@@ -24657,6 +24657,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     issueMove(o, o.targetX, o.targetY, goalObject,
                               o.pathGoalClearance);
                     o.wander = wander;
+                    // A point order can rejoin the same waypoint after a peer
+                    // sidestep. Discard the heading that hit the obstruction.
+                    if (independentPointLeg && move.independentPlayerOrder)
+                        o.fellingMotion.reset();
                     o.repathCount++;
                     return false;
                 }
