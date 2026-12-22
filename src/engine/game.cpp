@@ -13859,14 +13859,25 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
                 continue;
             // A builder standing on a co-worker (walked through them) keeps
             // going to its own spot before it starts work.
-            const bool working =
-                builder.state != State::Walk &&
-                withinInteractionRange(builder, building, builder.pathGoalClearance, 0.f) &&
-                (builder.state == State::Build ||
-                 !overlapsWorkingUnit(builder, building.spawnId));
+            const bool inRange = builder.state != State::Walk &&
+                withinInteractionRange(builder, building, builder.pathGoalClearance, 0.f);
+            const bool working = inRange && (builder.state == State::Build ||
+                !overlapsWorkingUnit(builder, building.spawnId));
             if (!working && builder.state != State::Walk &&
-                builder.state != State::Build && !builder.hidden)
-                approachFoundation(builder, building, builder.pathGoalClearance);
+                builder.state != State::Build && !builder.hidden) {
+                // In reach but sharing a work spot. A normal approach can accept
+                // the current position immediately and repeat forever.
+                float x, y;
+                const float range = builder.pathGoalClearance;
+                if (inRange && freeInteractionPoint(builder, building, range * .6f, x, y, true)) {
+                    prepareMove(builder, x, y, &building, range);
+                    builder.path.assign(1, {x, y});
+                    builder.state = State::Walk;
+                    builder.animTime = 0.f;
+                } else {
+                    approachFoundation(builder, building, range);
+                }
+            }
             if (working) {
                 if (builder.state != State::Build) {
                     // 5661cf releases unsupported foundations after the trawler approaches.

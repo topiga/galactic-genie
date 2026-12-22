@@ -49,6 +49,20 @@ static void conquestChecks(swgb::Assets &assets) {
         check(!game.objectActive(factory) && game.objectHitPoints(factory)==0.f,
               "Working builders cannot restore a foundation below one HP before retirement");
     }
+    // Two builders can finish the same approach on top of each other.
+    // The second must find room before contributing to the foundation.
+    start();
+    const auto first=game.spawnObjectForTesting(1,83,1,16.5f,14.24f);
+    const auto second=game.spawnObjectForTesting(1,83,1,16.5f,14.24f);
+    const auto crowded=game.spawnFoundationForTesting(1,101,1,16.5f,16.5f,{first,second});
+    check(crowded && game.setConstructionProgressForTesting(crowded,.2f),"Shared factory work spot");
+    for(int tick=0;tick<90;++tick) game.update(1.f/30,{});
+    const auto a=game.objectPosition(first),b=game.objectPosition(second);
+    check(std::hypot(a[0]-b[0],a[1]-b[1])>=.45f,"Overlapping builders separate along the foundation");
+    const float hp=game.objectHitPoints(crowded);
+    for(int tick=0;tick<30;++tick) game.update(1.f/30,{});
+    const float jointWork=45.f*(game.objectHitPoints(crowded)-hp)/game.objectMaxHitPoints(crowded);
+    check(std::abs(jointWork-1.33f)<.005f,"Both builders contribute after separating");
     start();
     const auto enemyHome=game.objectPosition(game.commandCenterId(2));
     const auto troop=game.objectUnitId(game.commandCenterId(2)+10);
