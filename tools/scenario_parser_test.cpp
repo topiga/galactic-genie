@@ -31,6 +31,17 @@ int main(int argc,char**argv){if(argc<3)return 2;try{
  const size_t offset=8+word(editor,4);std::vector<uint8_t> body;check(swgb::dat::inflateRaw({editor.begin()+offset,editor.end()},body,&error),error.c_str());
  const uint8_t marker[]={0x9d,0xff,0xff,0xff};auto it=std::search(body.begin(),body.end(),std::begin(marker),std::end(marker));check(it!=body.end(),"Find editor resource separator");const size_t resourceOffset=size_t(it-body.begin())+4;
  check(word(body,resourceOffset+16*6*4)==0xffffff9d,"Exactly six resource fields precede victory separator");
+ // The original editor fixture has a zero header field but specifies Conquest
+ // in the body. Changing only that field must also select the other modes.
+ const size_t victoryMode=resourceOffset+16*6*4+4+7*4;
+ check(word(body,victoryMode)==1 && s.victoryType==1,"Read Conquest from the editor victory block");
+ const int expectedModes[]={0,1,3,2,4,4};
+ for(uint32_t mode=0;mode<6;++mode){
+     auto variant=body;
+     put(variant,victoryMode,mode);
+     check(s.load(pack(editor,variant),&error),error.c_str());
+     check(s.victoryType==expectedModes[mode],"Map scenario mode to the original world victory setting");
+ }
  // The editor writes sixteen counts followed by sixty ID slots per player in each table.
  const size_t restrictedTech=resourceOffset+16*6*4+4+10*4+16*16*4+16*180*4+4+16*4;
  const size_t tableSize=(16+16*60)*4;

@@ -162,7 +162,16 @@ void skipPlayerData(ByteReader &reader, Scenario &scenario) {
     }
     if (versionAbove(version, 1.01f)) expectSeparator(reader, "victory conditions");
 
-    reader.skip((versionAbove(version, 1.12f) ? 10 : 7) * 4);
+    reader.skip(7 * 4); // Legacy victory conditions.
+    if (versionAbove(version, 1.12f)) {
+        // 5f6638 reads the editor mode after the seven conditions. The
+        // scenario dispatcher at 601e87 maps it to the world setting,
+        // independently of the uncompressed header. Score and time swap.
+        const uint32_t mode = reader.u32();
+        constexpr int32_t worldModes[] = {0, 1, 3, 2};
+        scenario.victoryType = mode < 4 ? worldModes[mode] : 4;
+        reader.skip(2 * 4); // Score target and time limit.
+    }
     for (ScenarioPlayer &player : scenario.players)
         for (uint32_t &stance : player.diplomacy) stance = reader.u32();
     reader.skip(kPlayers * 180 * 4);
