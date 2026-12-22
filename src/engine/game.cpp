@@ -18632,13 +18632,27 @@ bool Game::findPath(const Object &object, float targetX, float targetY,
         goal.range = collisionRadius(object) + std::max(0.0f, clearance);
     }
     std::vector<std::array<float, 2>> tiles;
-    PathResult result =
-        cache->finder.find(object.x, object.y, goal, tiles, 30000,
-                           [&](int x, int y) {
-                               return segmentClear(object, object.x, object.y,
-                                                   x + 0.5f, y + 0.5f);
-                           },bounds);
-    pathSearches_++;
+    auto search = [&](float fromX, float fromY) {
+        ++pathSearches_;
+        return cache->finder.find(object.x, object.y, goal, tiles, 30000,
+                                  [&](int x, int y) {
+                                      return segmentClear(object, fromX, fromY, x + 0.5f, y + 0.5f);
+                                  }, bounds);
+    };
+    PathResult result = search(object.x, object.y);
+    // A unit stranded on a diagonal shore can have a clear exit only from
+    // the tile centre. Retry the first sweep there after checking the walk
+    // to the centre, which is inserted below before path smoothing.
+    if (result == PathResult::Failed && !goalObject && object.pointMovement.present &&
+        object.player > 0 && players_[size_t(object.player - 1)].human && !air) {
+        const int x = int(std::floor(object.x)), y = int(std::floor(object.y));
+        const auto &grid = cache->finder;
+        if ((object.x != x + 0.5f || object.y != y + 0.5f) && grid.passable(x, y) &&
+            !grid.passable(x - 1, y) && !grid.passable(x + 1, y) &&
+            !grid.passable(x, y - 1) && !grid.passable(x, y + 1) &&
+            segmentClear(object, object.x, object.y, x + 0.5f, y + 0.5f))
+            result = search(x + 0.5f, y + 0.5f);
+    }
     if (result == PathResult::Failed && !goalObject) return false;
     // A reachable fractional point can have no tile centre inside the search
     // radius. Finish its partial tile route only through a validated swept

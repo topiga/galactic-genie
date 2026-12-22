@@ -33,8 +33,50 @@ static void obstructedPointMoveChecks(swgb::Assets &assets) {
           "Podracer holds its heading when the next waypoint is within one movement step");
 }
 
+// A diagonal shoreline can have no cardinal exit. The centre-to-centre
+// sweep is clear, but the same step from the edge of the tile hits water.
+static void shorelinePointMoveChecks(swgb::Assets &assets) {
+    auto follow = [&](bool reverse, bool gap) {
+        swgb::Scenario scene;
+        scene.map.width = scene.map.height = 32;
+        scene.map.tiles.resize(32 * 32);
+        for (auto &tile : scene.map.tiles) tile.terrain = 1;
+        auto coord = [&](float v) { return reverse ? 32.f - v : v; };
+        auto tileAt = [&](float x, float y) -> auto & {
+            return scene.map.tiles.at(int(x) * 32 + 31 - int(y));
+        };
+        tileAt(coord(10.5f), coord(10.5f)).terrain = 4;
+        for (int i = gap ? 12 : 11; i < 25; ++i)
+            tileAt(coord(i + 0.5f), coord(11.5f)).terrain = 4;
+        scene.nextUnitId = 1;
+        scene.playerSlotCount = 1;
+        scene.players[0].active = scene.players[0].human = true;
+        scene.players[0].civilization = 1;
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene, &error), error.c_str());
+        const auto actor = game.spawnObjectForTesting(1, 83, 1, coord(10.677f), coord(10.2754f));
+        check(game.issuePointMoveForTesting(actor, coord(22.5f), coord(11.5f)), "Order a shoreline crossing");
+        for (int i = 0; i < 320; ++i) {
+            game.update(.075f, {});
+            const auto pos = game.objectPosition(actor);
+            check(tileAt(pos[0], pos[1]).terrain == 4, "Shoreline movement stays on land");
+        }
+        const auto end = game.objectPosition(actor);
+        if (gap)
+            check(int(coord(end[0])) == 10 && int(coord(end[1])) == 10, "A water gap stays closed");
+        else
+            check(std::hypot(coord(end[0]) - 22.5f, coord(end[1]) - 11.5f) < .01f,
+                  "An off-centre mover leaves a diagonal shore via its own tile centre");
+    };
+    follow(false, false);
+    follow(true, false);
+    follow(false, true);
+}
+
 static void pointMoveChecks(swgb::Assets &assets) {
     obstructedPointMoveChecks(assets);
+    shorelinePointMoveChecks(assets);
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;
     scenario.map.tiles.resize(32*32);
