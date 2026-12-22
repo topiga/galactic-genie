@@ -14988,13 +14988,12 @@ void Game::setSelectedAttackMode(
                 mode != AttackMode::StandGround);
     }
     if (changed) attackModeChanges_++;
-    static constexpr const char *labels[] = {
-        "AGGRESSIVE", "DEFENSIVE",
-        "STAND GROUND", "PASSIVE",
+    static constexpr const char *fallback[] = {
+        "STANCE: AGGRESSIVE", "STANCE: DEFENSIVE",
+        "STANCE: STAND GROUND", "STANCE: PASSIVE",
     };
-    statusMessage_ =
-        std::string("STANCE: ") +
-        labels[(size_t)mode];
+    const auto index = static_cast<size_t>(mode);
+    statusMessage_ = commandText(assets_, kStanceNameStrings[index], fallback[index]);
     statusTime_ = 2.0f;
     });
 }

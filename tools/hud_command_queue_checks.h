@@ -70,6 +70,16 @@ static void hudCommandQueueChecks(swgb::Assets &assets) {
     check(game.classicHudIconForTesting(7)==oldStanceIcon,"Queued stance does not affect the new selection");
     check(game.selectObjectForTesting(11),"Inspect captured stance actor");
     check(game.classicHudIconForTesting(7)!=oldStanceIcon,"Captured actor receives the queued stance at the admitted tick");
+    const int stanceNames[] = {4133,4134,4122,4135};
+    for (int mode=0;mode<4;++mode) {
+        const uint32_t tick=1100+mode*100;
+        click(tick,26+41*mode,64);
+        game.updateLocal(tick+80,.08f,{});
+        const auto &name=assets.localizedString(stanceNames[mode]);
+        check(game.attackModeForTesting(11)==mode,"Stance click sets the intended mode");
+        check(name.empty() || game.statusMessageForTesting()==name,
+              "Stance feedback matches the installed command name");
+    }
 
     reset();
     const std::vector<uint32_t> formationActors={11,12,13,14};
