@@ -1,7 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+static void airCruiserRangeChecks(swgb::Assets &assets) {
+    // Native regression from the Chewbacca finale. An upgraded AA tower reaches
+    // 14 tiles between hulls. The cruiser's 12-tile ground shot can still hit
+    // the tower's footprint with its four-tile blast from outside that range.
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    for (int i=0;i<2;++i) {
+        auto &player=scene.players[i];
+        player.active=player.human=true;
+        scene.civilizations[i]=player.civilization=i ? 1 : 6;
+        player.diplomacy.fill(3);
+        player.diplomacy[i+1]=0;
+        player.startingAge=4;
+    }
+    for (int distance : {15,16,17}) {
+        swgb::Game game(assets);
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto ship=game.spawnObjectForTesting(6,636,1,6.5f,20.5f);
+        const auto tower=game.spawnObjectForTesting(1,196,2,6.5f+distance,20.5f);
+        check(ship && tower,"Create the air cruiser and upgraded anti-air tower");
+        const auto origin=game.objectPosition(ship);
+        const auto shipHp=game.objectHitPoints(ship),towerHp=game.objectHitPoints(tower);
+        game.setAttackModeForTesting(ship,3);
+        check(game.issueAttackGroundForTesting(ship,18.5f,20.5f),"Bombard the same ground point at each separation");
+        for (int tick=0;tick<260;++tick) game.update(.075f,{});
+        if (distance==15) {
+            check(game.objectHitPoints(ship)==0,"The tower responds at its inclusive range limit");
+        } else {
+            check(game.objectPosition(ship)==origin && game.objectHitPoints(ship)==shipHp &&
+                  game.projectilesLaunchedForTesting()==1,"The cruiser fires once without advancing into return fire");
+            check((game.objectHitPoints(tower)<towerHp)==(distance==16),
+                  "The blast reaches the tower footprint at 16 tiles but misses at 17");
+        }
+    }
+}
+
 static void airProjectileGameplayChecks(swgb::Assets &assets) {
+    airCruiserRangeChecks(assets);
     using namespace swgb;
     constexpr int fighters[]{773,775,779,777,158,781,1525,1526};
     constexpr int bombers[]{762,764,769,766,127,771,1523,1524};
