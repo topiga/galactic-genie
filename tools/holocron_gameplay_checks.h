@@ -72,6 +72,21 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         }
     }
     scene.players[0].civilization=scene.civilizations[0]=1;
+    for (int prototype:{1281,1282,1328,1425}) {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto hero=game.spawnObjectForTesting(1,1077,1,13.5f,15.5f);
+        const auto artifact=game.spawnObjectForTesting(0,prototype,0,17.5f,15.5f);
+        check(hero && artifact,"Spawn a campaign hero and a scenario artifact");
+        rightClick(game,hero,artifact);
+        check(game.objectTaskReferencesForTesting(artifact)==2,
+              "A standard holocron pickup task can approach a campaign artifact");
+        for (int i=0;i<200 && game.objectActive(artifact);++i) game.update(.1f,{});
+        check(!game.objectActive(artifact) && game.objectUnitId(hero)==610 &&
+              game.objectTaskReferencesForTesting(artifact)==0,
+              "Picking up the artifact transforms the existing hero into the quest carrier");
+    }
     {
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scene,&error),error.c_str());

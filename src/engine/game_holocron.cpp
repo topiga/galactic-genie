@@ -55,7 +55,10 @@ const dat::Task *Game::holocronTask(const Object &source,const Object &target) c
         // before matching the destination master. Campaign return rows enable this pass.
         const bool generalReturn=task.actionType==136 && task.enableTargeting &&
             target.unit->combatLevel>0 && target.resourceDeathState<3;
-        if (!generalReturn && ((task.unitId>=0 && task.unitId!=target.unit->id) ||
+        // The standard pickup row names the holocron (285), but campaigns
+        // supply other class-28 artifacts, including the Vor'Na'Tu.
+        const bool holocronPickup=pickup && task.unitId==285;
+        if (!generalReturn && ((!holocronPickup && task.unitId>=0 && task.unitId!=target.unit->id) ||
             (task.classId>=0 && task.classId!=target.unit->cls))) continue;
         const int next=pickup ? holocronCarrierUnitId(id) : holocronUnladenUnitId(id);
         if (findUnit(civilizationForPlayer(source.player),next)) return &task;
