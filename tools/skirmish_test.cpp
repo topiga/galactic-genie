@@ -24,6 +24,7 @@ static void check(bool value, const char *message) {
 #include "transport_exit_checks.h"
 #include "air_transport_interception_checks.h"
 #include "conversion_gameplay_checks.h"
+#include "tribute_gameplay_checks.h"
 #include "holocron_gameplay_checks.h"
 #include "monument_victory_checks.h"
 #include "trade_gameplay_checks.h"
@@ -715,6 +716,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     nestedTransportChecks(assets);
     transportExitChecks(assets);
     conversionGameplayChecks(assets,renderer);
+    tributeGameplayChecks(assets);
     conversionThreatChecks(assets);
     conversionRetaliationChecks(assets);
     trawlerWorkChecks(assets);

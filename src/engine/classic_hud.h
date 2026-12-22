@@ -264,7 +264,10 @@ void Game::selectNextIdle(bool military) {
     playInterfaceFeedback(kInterfaceCannotDoSound);
 }
 
+#include "classic_tribute.h"
+
 void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
+    if (tribute_.open) return;
     const auto cancelTarget = [this] {
         unitCommandCursorActive_=unitCommandJustBegun_=false;
         attackGroundCursorActive_=attackGroundJustBegun_=false;
@@ -311,6 +314,15 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         classicHudMenuRequested_=true;
     } else if(clicked && x>=743 && x<793 && y>=62 && y<81) {
         classicHudObjectivesRequested_=true;
+    } else if (clicked && x>=743 && x<793 && y>=87 && y<106 && allowOrders) {
+        if (!hasTributeSpaceport(localPlayer_)) showCannotDo(9863,"Tribute requires a Spaceport");
+        else {
+            cancelTarget();
+            // Keep each row on the same player if a recipient resigns mid-click.
+            for (int id=1;id<=8;++id) if (tributeRecipient(id)) tribute_.recipients.push_back(id);
+            if (tribute_.recipients.empty()) { playInterfaceFeedback(kInterfaceCannotDoSound); }
+            else { tribute_.open=true;playInterfaceFeedback(kInterfaceButtonSound); }
+        }
     } else if(clicked && subject && subject->player==localPlayer_) {
         const auto selected=selectedObjectsInOrder(false);
         if(selected.size()>1 && x>=185 && x<425 && y>=82 && y<162) {
@@ -464,6 +476,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             objectiveNoticeLastBlink_=now;
         }
     }
+    croppedIcon(50754,tribute_.open?7:6,743,87,743,87,50,19);
     croppedIcon(50754,objectiveNoticeBright_ ? 10 : 8,743,62,743,62,50,19);
     if (objectiveNoticeVisible_) {
         // GAME.SIN centers this panel in the right half of the viewport at y=6.
@@ -556,6 +569,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     }
     const int hover=layout.slot(cursorX_,cursorY_);
     std::string hoverLabel;
+    if (!tribute_.open && cursorX_>=layout.x(743) && cursorX_<layout.x(793) &&
+        cursorY_>=layout.y(87) && cursorY_<layout.y(106)) hoverLabel=commandText(assets_,10555,"Tribute");
     if(hover>=0 && buttons[size_t(hover)].kind!=HudButton::Empty) hoverLabel=buttons[size_t(hover)].label;
     if(selected.size()==1) {
         const auto members=classicGarrisonMembers();

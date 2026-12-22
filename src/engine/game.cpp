@@ -528,6 +528,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;initiallyExplored_=true;
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
+    tribute_={};
     classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=false;
     actionMenuOpen_ = false;
     actionMenuObjectId_ = 0;
@@ -1499,6 +1500,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     initiallyExplored_=scenario.version.empty();
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
+    tribute_={};
     classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=false;
     actionMenuOpen_ = false;
     actionMenuObjectId_ = 0;
@@ -22250,11 +22252,15 @@ std::vector<AiPlayerFactPlayer> Game::aiPlayerSlots() const {
     return slots;
 }
 
-bool Game::queueAiTribute(int from,int to,int type,int amount) {
+bool Game::hasTributeSpaceport(int player) const {
+    // 577420's production counters cover the regular and scenario spaceports.
+    return aiPrototypeCount(player,84,false) || aiPrototypeCount(player,530,false);
+}
+
+bool Game::queueTribute(int from,int to,int type,int amount) {
     if(from==to || to<0 || uint32_t(to)>worldPlayerCount_ || type<0 || type>3 ||
        resource(from,type)<=0 || amount==0)return false;
-    // 577420's production counters cover the regular and scenario spaceports.
-    if(!aiPrototypeCount(from,84,false) && !aiPrototypeCount(from,530,false))return false;
+    if(!hasTributeSpaceport(from))return false;
     const float rate=playerAttribute(from,46);
     return localCommands_.enqueue([this,from,to,type,amount,rate] {
         float gift=float(std::max(0,amount));
@@ -22355,11 +22361,11 @@ bool Game::executeAiAction(
             if(cached==state.matchedPlayers.end() || cached->second.rule!=state.evaluatingRule)return false;
             target=cached->second.owner;
         }
-        if(target>=0)return queueAiTribute(player,target,type,amount);
+        if(target>=0)return queueTribute(player,target,type,amount);
         // Any sends to the first qualifying slot; every visits all matching slots.
         bool sent=false;
         evaluateAiPlayerSelection(target,player,aiPlayerSlots(),[&](int owner) {
-            if(queueAiTribute(player,owner,type,amount))sent=true;
+            if(queueTribute(player,owner,type,amount))sent=true;
             return true;
         });
         return sent;
@@ -22825,6 +22831,7 @@ void Game::updatePaused(float uiDt,const InputState &incoming) {
     refreshVisibility();
     soundViewWidth_=std::max(1,incoming.screenW);
     InputState in=incoming;
+    if (tribute_.open) handleTributeInput(in,false);
     handleSelectionShortcuts(in);
     // Paused input never enters update(0): AI, zero-time completions and orders can still mutate there.
     if(classicHud_) handleClassicHudInput(in,false);
@@ -25781,6 +25788,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     const uint32_t stepMilliseconds = uint32_t(std::llround(worldTime*1000.0)) -
                                       uint32_t(std::llround(gameTime_*1000.0));
     gameTime_ = worldTime;
+    if (tribute_.open) handleTributeInput(in,true);
     handleSelectionShortcuts(in);
     // Placement armed by the build menu last frame may now take clicks.
     placementJustBegun_ = false;
@@ -25818,7 +25826,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         for (const Object *unit:selectedObjectsInOrder(true))
             if (healingTask(*unit)) { executeUnitCommand(UnitCommand::Heal); break; }
     if(classicHud_ && !cheatMenuOpen_) handleClassicHudInput(in);
-    const bool consumeWorldInput = cheatMenuOpen_;
+    const bool consumeWorldInput = cheatMenuOpen_ || tribute_.open;
     if (cheatMenuOpen_) {
         if (in.menuUp)
             cheatMenuSelection_ =
@@ -30295,6 +30303,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             size, 255, 220, 180);
     }
 
+    if (tribute_.open && victoryState_<0) renderTribute(r,screenW,screenH);
     if (cursorVisible_) {
         const float invZoom = 1.0f / zoom_;
         const float x = cursorX_ * invZoom, y = cursorY_ * invZoom;

@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Included from classic_hud.h. Rendering and hit testing share logical coordinates.
+namespace {
+struct TributeLayout {
+    static constexpr int resources[]={1,0,3,2};
+    static constexpr float width=620, gridX=208, gridY=72, column=98, row=32;
+    float scale,x,y,height;
+    TributeLayout(int w,int h,int players) {
+        height=gridY+row*players+92;
+        scale=std::max(.01f,std::min(w/800.f,h/480.f));
+        x=(w-width*scale)/2;
+        y=(h-height*scale)/2;
+    }
+};
+}
+
+bool Game::tributeRecipient(int player) const {
+    return player>=1 && player<=8 && player!=localPlayer_ &&
+           uint32_t(player)<=worldPlayerCount_ && players_[size_t(player-1)].active &&
+           !resignedPlayers_[player];
+}
+
+void Game::handleTributeInput(InputState &in,bool allowOrders) {
+    // All gestures belong to the dialog until confirmation or cancellation.
+    const auto event=in;
+    in={};
+    in.screenW=event.screenW;in.screenH=event.screenH;
+    in.cursorVisible=event.cursorVisible;
+    in.pointerX=event.pointerX;in.pointerY=event.pointerY;
+    if (event.menuBack) { tribute_={};return; }
+    if (!event.selectPressed && !event.pointerTap && !event.commandPressed && !event.menuActivate) return;
+    const auto &recipients=tribute_.recipients;
+    const TributeLayout layout(in.screenW,in.screenH,int(recipients.size()));
+    const float x=(in.pointerX-layout.x)/layout.scale,y=(in.pointerY-layout.y)/layout.scale;
+    const bool footer=y>=layout.height-42 && y<layout.height-12;
+    if (footer && x>=468 && x<604 && !event.commandPressed) { tribute_={};return; }
+    if (!allowOrders) return;
+    const bool confirm=event.menuActivate || (footer && x>=320 && x<456 && !event.commandPressed);
+    if (!confirm) {
+        if (x<layout.gridX || x>=layout.gridX+4*layout.column ||
+            y<layout.gridY || y>=layout.gridY+layout.row*recipients.size()) return;
+        const int row=int((y-layout.gridY)/layout.row);
+        const int column=int((x-layout.gridX)/layout.column);
+        const int type=layout.resources[column];
+        auto &amount=tribute_.amounts[recipients[row]][type];
+        if (event.commandPressed || x-layout.gridX-layout.column*column<25) {
+            amount=std::max(0,amount-100);
+            return;
+        }
+        int total=100;
+        for (const auto &gifts:tribute_.amounts) total+=gifts[type];
+        if (total+total*playerAttribute(localPlayer_,46)>resource(localPlayer_,type)) {
+            playInterfaceFeedback(kInterfaceCannotDoSound);
+            return;
+        }
+        amount+=100;
+        return;
+    }
+    // A spaceport or recipient can disappear and resources can change while
+    // choosing amounts. Validate the entire selection before queueing anything.
+    if (!hasTributeSpaceport(localPlayer_)) {
+        tribute_={};
+        showCannotDo(9863,"Tribute requires a Spaceport");
+        return;
+    }
+    for (int type:layout.resources) {
+        int total=0;
+        for (int id=1;id<=8;++id) {
+            const int amount=tribute_.amounts[id][type];
+            if (amount && !tributeRecipient(id)) { tribute_={};playInterfaceFeedback(kInterfaceCannotDoSound);return; }
+            total+=amount;
+        }
+        if (total && total+total*playerAttribute(localPlayer_,46)>resource(localPlayer_,type)) {
+            playInterfaceFeedback(kInterfaceCannotDoSound);
+            return;
+        }
+    }
+    for (int id:recipients) for (int type:layout.resources)
+        if (const int amount=tribute_.amounts[id][type]) queueTribute(localPlayer_,id,type,amount);
+    tribute_={};
+    playInterfaceFeedback(kInterfaceButtonSound);
+}
+
+void Game::renderTribute(Renderer &r,int width,int height) {
+    const auto &recipients=tribute_.recipients;
+    const TributeLayout layout(width,height,int(recipients.size()));
+    const float scale=layout.scale/zoom_;
+    const float left=layout.x/zoom_,top=layout.y/zoom_;
+    const float mx=(cursorX_-layout.x)/layout.scale,my=(cursorY_-layout.y)/layout.scale;
+    const auto rect=[&](float x,float y,float w,float h,int red,int green,int blue) {
+        r.fillRect(left+x*scale,top+y*scale,w*scale,h*scale,red,green,blue,255);
+    };
+    const auto label=[&](const std::string &text,float x,float y,float w,float size,bool centered=true) {
+        float pixel=size*scale/9;
+        float length=textWidth(r,text,pixel);
+        if (length>w*scale) { pixel*=w*scale/length;length=textWidth(r,text,pixel); }
+        drawBitmapText(r,{text},left+x*scale+(centered?(w*scale-length)/2:0),top+y*scale,pixel);
+    };
+    const auto button=[&](float x,float y,float w,const std::string &caption) {
+        const bool over=mx>=x && mx<x+w && my>=y && my<y+30;
+        rect(x,y,w,30,over?154:96,over?209:138,over?247:166);
+        rect(x+1,y+1,w-2,28,over?39:19,over?87:49,over?124:72);
+        label(caption,x+3,y+8,w-6,13);
+    };
+    r.fillRect(0,0,width/zoom_,height/zoom_,0,0,0,112);
+    rect(0,0,layout.width,layout.height,162,183,199);
+    rect(2,2,layout.width-4,layout.height-4,6,17,29);
+    rect(5,5,layout.width-10,32,28,56,79);
+    const float rate=playerAttribute(localPlayer_,46);
+    auto title=commandText(assets_,9856,"Pay tribute (cost %d%%)");
+    const auto token=title.find("%d");
+    if (token!=std::string::npos) title.replace(token,2,std::to_string(int(std::lround(100*rate))));
+    const auto percent=title.find("%%");
+    if (percent!=std::string::npos) title.erase(percent,1);
+    label(title,10,12,600,16);
+    label(commandText(assets_,9862,"Name"),16,48,180,13,false);
+    const char *names[]={"Food","Carbon","Ore","Nova"};
+    for (int col=0;col<4;++col) {
+        const int type=layout.resources[col];
+        const float x=layout.gridX+col*layout.column;
+        label(commandText(assets_,4301+type,names[type]),x,48,94,12);
+        int total=0;
+        for (const auto &gifts:tribute_.amounts) total+=gifts[type];
+        label(std::to_string(int(std::round(total+total*rate)))+" / "+
+              std::to_string(int(resource(localPlayer_,type))),x,layout.height-81,94,12);
+    }
+    for (size_t row=0;row<recipients.size();++row) {
+        const int id=recipients[row];
+        const float y=layout.gridY+row*layout.row;
+        const auto color=assets_.palette()[uint8_t(playerColorBase(id)+4)];
+        rect(16,y+7,15,15,color.r,color.g,color.b);
+        label(std::to_string(id)+"  "+playerDisplayName(id),40,y+8,160,13,false);
+        for (int col=0;col<4;++col) {
+            const float x=layout.gridX+col*layout.column;
+            button(x,y,94,std::to_string(tribute_.amounts[id][layout.resources[col]]));
+            label("-",x+2,y+7,21,14);
+            label("+",x+71,y+7,21,14);
+        }
+    }
+    button(320,layout.height-42,136,commandText(assets_,9952,"Send"));
+    button(468,layout.height-42,136,commandText(assets_,4002,"Cancel"));
+}

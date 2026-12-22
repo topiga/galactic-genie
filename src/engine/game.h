@@ -168,14 +168,14 @@ public:
     bool initAridSkirmish(uint32_t seed, std::string *err, bool initiallyExplored = false, int populationLimit = 75, bool conquest = true,
                          int humanCiv = 1, int aiCiv = 1, std::optional<uint32_t> sessionSeed = std::nullopt);
     void setKeyboardMouseControls(bool enabled) { keyboardMouseControls_ = enabled; }
-    void setClassicHud(bool enabled) { classicHud_=enabled; }
+    void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
     bool hudTargeting() const {
         return unitCommandCursorActive_ || attackGroundCursorActive_ ||
                garrisonCursorActive_ || repairCursorActive_ || gatherPointBuildingId_ || placementUnit_;
     }
     bool handlesEscape() const {
-        return actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
+        return tribute_.open || actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
     }
     bool takeHudObjectivesRequest() { return std::exchange(classicHudObjectivesRequested_,false); }
     bool takeHudMenuRequest() { const bool requested=classicHudMenuRequested_; classicHudMenuRequested_=false; return requested; }
@@ -2691,7 +2691,16 @@ private:
     void updateSkirmishArmy(int player);
     void finishMatch(int result);
     std::vector<AiPlayerFactPlayer> aiPlayerSlots() const;
-    bool queueAiTribute(int from,int to,int type,int amount);
+    struct TributeDialog {
+        bool open=false;
+        std::vector<int> recipients;
+        std::array<std::array<int,4>,9> amounts{};
+    } tribute_;
+    bool hasTributeSpaceport(int player) const;
+    bool tributeRecipient(int player) const;
+    void handleTributeInput(InputState &in,bool allowOrders);
+    void renderTribute(Renderer &renderer,int width,int height);
+    bool queueTribute(int from,int to,int type,int amount);
     bool aiDeleteObject(int player,const std::string &symbol,bool genericWorker);
     void applyPlayerResignation(int player);
     std::bitset<256> aiTriggerEvents_, aiScenarioSignals_;
