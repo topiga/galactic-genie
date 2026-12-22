@@ -2237,7 +2237,8 @@ private:
                                const dat::Unit &building);
     void clearConstructionAssignment(Object &worker);
     bool approachFoundation(Object &worker, const Object &building, float range);
-    bool assignBuilder(Object &worker, Object &building);
+    enum class BuilderOrder { ExistingSite, Placement };
+    bool assignBuilder(Object &worker, Object &building, BuilderOrder order=BuilderOrder::ExistingSite);
     bool placeBuilding(float screenX, float screenY,
                        int screenW, int screenH);
     struct FoundationCompletion {

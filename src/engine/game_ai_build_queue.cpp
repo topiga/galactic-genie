@@ -288,7 +288,7 @@ void Game::executeAiBuildCommand(int player,int prototype,int sequence,uint32_t 
     if(!foundation)return; // Executed original null-factory control did not refund.
     foundation->aiBuildRequestSequence=sequence;
     rebuildAdjacency();worker=findObject(workerId);
-    if(worker)assignBuilder(*worker,*foundation);
+    if(worker)assignBuilder(*worker,*foundation,BuilderOrder::Placement);
     // Pending survives foundation creation and possible assignment failure;
     // only original completion/failure notifications change request lifecycle.
 }

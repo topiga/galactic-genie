@@ -5885,7 +5885,7 @@ uint32_t Game::spawnFoundationForTesting(
     for (uint32_t builderId : builderIds) {
         Object *worker = findObject(builderId);
         if (worker)
-            assignBuilder(*worker, *building);
+            assignBuilder(*worker, *building, BuilderOrder::Placement);
     }
     return spawnId;
 }
@@ -13122,8 +13122,7 @@ bool Game::approachFoundation(Object &worker, const Object &building, float rang
     return issueMove(worker, x, y, &building, range);
 }
 
-bool Game::assignBuilder(Object &worker,
-                         Object &building) {
+bool Game::assignBuilder(Object &worker, Object &building, BuilderOrder order) {
     if (!isBuilder(worker) ||
         !building.active ||
         !building.underConstruction ||
@@ -13155,9 +13154,16 @@ bool Game::assignBuilder(Object &worker,
     const auto &tasks = assets_.dat().unitHeaders[builder->id].tasks;
     const auto task = std::find_if(tasks.begin(), tasks.end(),
         [](const dat::Task &t) { return t.actionType == 101; });
-    if (task == tasks.end() || !approachFoundation(worker, building, task->workRange))
-        return false;
-    worker.builderPathPending = worker.state == State::Walk;
+    if (task == tasks.end()) return false;
+    // A worker placing a foundation within reach starts work on the next
+    // visit without taking a step into it. Follow-up orders still plan a route.
+    const bool inPlace=order==BuilderOrder::Placement &&
+        withinInteractionRange(worker,building,task->workRange,0.f) &&
+        !overlapsWorkingUnit(worker,building.spawnId);
+    if (inPlace) {
+        if (!issueMove(worker,building.x,building.y,&building,task->workRange)) return false;
+    } else if (!approachFoundation(worker,building,task->workRange)) return false;
+    worker.builderPathPending = inPlace || worker.state == State::Walk;
     if (building.constructionBuilderId == 0)
         building.constructionBuilderId =
             worker.spawnId;
@@ -13411,7 +13417,7 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
             index = i == 0 ? 0 : i == 1 ? n - 1 : (n * i) / builderIds.size();
         Object *worker = findObject(builderIds[i]);
         Object *building = findObject(foundations[index]);
-        if (worker && building && assignBuilder(*worker, *building) && !acknowledgement)
+        if (worker && building && assignBuilder(*worker, *building, BuilderOrder::Placement) && !acknowledgement)
             acknowledgement = worker;
     }
     if (acknowledgement) playJobAcknowledgement(*acknowledgement, true, false);
@@ -13674,7 +13680,7 @@ bool Game::placeBuildingWorld(float worldX, float worldY) {
     for (uint32_t builderId : builderIds) {
         worker = findObject(builderId);
         if (worker &&
-            assignBuilder(*worker, *building) &&
+            assignBuilder(*worker, *building, BuilderOrder::Placement) &&
             !acknowledgement)
             acknowledgement = worker;
     }
@@ -13801,7 +13807,7 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
         credits.clear();
         float work = 0.f;
         for (Object &builder : objects_) {
-            if (!builder.active ||
+            if (!builder.active || builder.builderPathPending ||
                 builder.constructionTargetId !=
                     building.spawnId)
                 continue;

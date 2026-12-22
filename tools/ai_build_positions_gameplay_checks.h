@@ -9,6 +9,19 @@
         swgb::ScenarioUnit u;u.spawnId=spec[0];u.unitId=uint16_t(spec[1]);u.x=spec[2];u.y=spec[3];u.player=2;u.state=2;scenario.units.push_back(u);
     }
     swgb::Game game(assets);std::string error;
+    // The builder already stands on the unworked farm when the order arrives.
+    for (float side:{-1.f,1.f}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const float x=17.5f+side*1.4f;
+        const auto builder=game.spawnObjectForTesting(1,83,1,x,40.5f);
+        const auto site=game.spawnFoundationForTesting(1,50,1,17.5f,40.5f,{builder});
+        check(site && game.objectBuildingTarget(builder,site),"Assign a builder already inside the farm");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        const auto p=game.objectPosition(builder);
+        check(std::abs(p[0]-x)<.001f && std::abs(p[1]-40.5f)<.001f,
+              "Builder already in range starts work without stepping toward the center");
+        check(game.objectHitPoints(site)>1,"Adjacent builder begins construction after the order visit");
+    }
     // Approach the opposite face from either side of the Command Center.
     for (float side:{-1.f,1.f}) {
         check(game.initScenario(scenario,&error),error.c_str());
