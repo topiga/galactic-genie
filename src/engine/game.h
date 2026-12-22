@@ -2803,7 +2803,6 @@ private:
     mutable std::array<std::vector<int8_t>, 17> availableCache_{};
     mutable std::array<uint64_t, 17> availableCacheGeneration_{};
     mutable std::array<std::map<int,UnitPrototype>,17> unitPrototypes_{};
-    mutable std::array<std::vector<int>,17> unitPrototypeEffects_{};
     mutable std::array<bool,17> unitPrototypesReady_{};
     struct ResearchMenuCacheEntry {
         uint64_t techGeneration = 0;

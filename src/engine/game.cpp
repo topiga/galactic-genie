@@ -524,7 +524,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     gaiaSightHostiles_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
-    unitPrototypes_ = {}; unitPrototypeEffects_ = {}; unitPrototypesReady_ = {};
+    unitPrototypes_ = {}; unitPrototypesReady_ = {};
     visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;initiallyExplored_=true;
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
@@ -1494,7 +1494,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     gaiaSightHostiles_.clear();
     autoGather_={};
     ownerUpdateLists_ = {}; ownerSleepLists_ = {}; ownerAuxiliaryLists_ = {};
-    unitPrototypes_ = {}; unitPrototypeEffects_ = {}; unitPrototypesReady_ = {};
+    unitPrototypes_ = {}; unitPrototypesReady_ = {};
     visibleTiles_.clear();exploredTiles_.clear();observedTiles_.clear();rememberedObjects_.clear();rememberedPlayer_=0;
     initiallyExplored_=scenario.version.empty();
     selectionOrder_.clear();
@@ -7585,6 +7585,9 @@ void Game::refreshAutomaticTechnologies(int player) {
             break; // Original completion recursively refreshes from the first technology.
         }
     }
+    // Compare the ordered effects once when rebuilding them. Combat and
+    // movement read the resulting prototypes many times between changes.
+    if (effects!=previousEffects) unitPrototypesReady_[size_t(player)]=false;
     // Original recursive refresh records statistics after dependent technologies finish.
     for(auto it=completed.rbegin();it!=completed.rend();++it)
         recordResearchStatistics(player,assets_.dat().techs[size_t(*it)]);
@@ -7764,8 +7767,8 @@ std::vector<int> Game::applyPrototypeCommand(int player,const dat::EffectCommand
 
 void Game::ensureUnitPrototypes(int player) const {
     if(player<0 || size_t(player)>=unitPrototypes_.size())return;
+    if(unitPrototypesReady_[size_t(player)])return;
     const auto &effects=playerEffects_[size_t(player)];
-    if(unitPrototypesReady_[size_t(player)] && unitPrototypeEffects_[size_t(player)]==effects)return;
     auto rebuilt=initialUnitPrototypes(player);
     for(int effect:effects)
         for(const auto &command:assets_.dat().effects[size_t(effect)].commands)
@@ -7773,7 +7776,6 @@ void Game::ensureUnitPrototypes(int player) const {
     // Keep map nodes and Unit addresses stable for objects and placement previews.
     auto &cache=unitPrototypes_[size_t(player)];
     for(auto &[id,prototype]:rebuilt)cache[id]=std::move(prototype);
-    unitPrototypeEffects_[size_t(player)]=effects;
     unitPrototypesReady_[size_t(player)]=true;
 }
 
