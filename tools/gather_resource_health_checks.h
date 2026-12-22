@@ -434,7 +434,47 @@ static void shelteredLivestockHuntChecks(swgb::Assets &assets) {
     }
 }
 
+static void deliveryQueueCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(40*40);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (auto &player:scene.players) player.human=true;
+    scene.players[0].active=scene.players[1].active=true;
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    // A one-tile lane between the depot and a tree line, narrowed by a second tree.
+    const auto depot=game.spawnObjectForTesting(1,109,1,16.f,16.f);
+    const auto row=game.spawnObjectForTesting(0,411,0,19.5f,15.5f);
+    const auto near=game.spawnObjectForTesting(0,411,0,18.5f,16.5f);
+    check(depot && row && near,"Set up the narrow carbon delivery lane");
+    for (int i=-2;i<=3;++i)
+        if (i) check(game.spawnObjectForTesting(0,411,0,19.5f,15.5f+i),"Extend the tree line");
+    std::array<uint32_t,6> cutters{};
+    for (int i=0;i<6;++i) {
+        cutters[i]=game.spawnObjectForTesting(1,83,1,13.5f,14.5f+i*.55f);
+        check(cutters[i] && game.issueGatherForTesting(cutters[i],i<2 ? near : row),
+              "Send both groups through the same lane");
+    }
+    for (int tick=0;tick<961;++tick) game.update(.075f,{});
+    check(game.objectCarriedAmount(cutters[1])>=9.99f && !game.objectCarriedAmount(cutters[2]),
+          "A loaded carrier and an empty cutter meet in the lane");
+    const auto carbon=game.resource(1,1);
+    bool delivered=false,cutting=false;
+    for (int tick=0;tick<140;++tick) {
+        game.update(.075f,{});
+        delivered|=game.objectCarriedAmount(cutters[1])==0.f;
+        cutting|=game.objectCarriedAmount(cutters[2])>0.f;
+    }
+    check(delivered && cutting && game.resource(1,1)>carbon,
+          "The follower resumes cutting and the delayed carrier delivers");
+}
+
 static void gatherLivestockWaitChecks(swgb::Assets &assets) {
+    deliveryQueueCheck(assets);
     shelteredLivestockHuntChecks(assets);
     swgb::Scenario scenario;
     scenario.map.width=scenario.map.height=32;

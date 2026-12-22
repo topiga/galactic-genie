@@ -23982,7 +23982,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool formationPeers = o.marchGroupId && o.marchGroupId == other->marchGroupId;
                 const bool stalledPair = (formationPeers || (o.constructionTargetId && other->movingToFieldPosition())) &&
                     other->blockerId == o.spawnId && other->moveStallTime >= 1.5f;
-                const bool queueBehind = friendlyWalker && !mutual && !stalledPair && other->blockedTime < 0.3f;
+                // A carrier in its three-second delivery retry delay is still in Walk
+                // but cannot advance. Let followers use normal detour recovery.
+                const bool queueBehind = friendlyWalker && !mutual && !stalledPair &&
+                    other->resourcePreparationState != kGatherDeliveryDelay && other->blockedTime < 0.3f;
                 if (queueBehind) {
                     // Queue behind a friendly unit that is still moving
                     // (a chokepoint): wait instead of shoving sideways.
