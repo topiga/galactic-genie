@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "idle_selection_checks.h"
+#include "scenario_object_condition_checks.h"
 #include "scenario_training_queue_checks.h"
 #include "scenario_unit_availability_checks.h"
 static void scenarioAttackNoticeChecks(swgb::Assets &assets) {
@@ -41,6 +42,7 @@ static void scenarioAttackNoticeChecks(swgb::Assets &assets) {
 
 static void scenarioImportChecks(swgb::Assets &assets) {
     scenarioAttackNoticeChecks(assets);
+    scenarioObjectConditionChecks(assets);
     idleSelectionChecks(assets);
     scenarioTrainingQueueChecks(assets);
     scenarioUnitAvailabilityChecks(assets);

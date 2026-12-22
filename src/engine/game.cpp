@@ -1268,6 +1268,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, int difficul
     for (auto &trigger : imported.triggers) {
         for (auto &condition : trigger.conditions) {
             remapField(condition.fields,2); // Object reference.
+            if (condition.type==2 || condition.type==14) remapField(condition.fields,3);
         }
         for (auto &effect : trigger.effects) {
             remapField(effect.fields,5); // Location object.
@@ -20640,6 +20641,22 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
         const Object *object = findObject((uint32_t)unitObject);
         return object && object->active && inSourceArea(*object, x1, y1, x2, y2);
     }
+    case 2: { // Bring Object to Object.
+        const Object *actor = findObject(uint32_t(unitObject));
+        const Object *target = findObject(uint32_t(triggerField(condition.fields,3)));
+        if (!actor || !target) {
+            setTriggerState(triggerId,TriggerRuntime::Invalid);
+            return false;
+        }
+        // 5F1EA8 truncates each delta and the combined source X radii
+        // separately. Both axes use the same inclusive square boundary.
+        const auto a = originalObjectPosition(*actor), b = originalObjectPosition(*target);
+        const int axis = assets_.dat().footprintAxesSwapped ? 1 : 0;
+        const double reach = 2 + std::trunc(double(actor->unit->collisionSize[axis]) +
+                                            target->unit->collisionSize[axis]);
+        return std::abs(std::trunc(double(a[0])-b[0])) <= reach &&
+               std::abs(std::trunc(double(a[1])-b[1])) <= reach;
+    }
     case 3:
         return hasQuantity(countMatching());
     case 4:
@@ -20650,6 +20667,14 @@ bool Game::conditionMet(const ScenarioCondition &condition, size_t triggerId) {
         const Object *object = findObject((uint32_t)unitObject);
         return unitObject >= 0 && (!object || (!object->active && !object->scenarioKill &&
             !object->awaitingResourceRemoval()));
+    }
+    case 7: { // Capture Object, 5F22E4.
+        const Object *object = findObject(uint32_t(unitObject));
+        if (!object || player < 0 || uint32_t(player) > worldPlayerCount_) {
+            setTriggerState(triggerId,TriggerRuntime::Invalid);
+            return false;
+        }
+        return object->player == player;
     }
     case 8:
         return resource(player, attribute) >= amount;
