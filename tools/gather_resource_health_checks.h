@@ -2258,6 +2258,32 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     {
         auto clearing=scenario;
+        clearing.map.width=clearing.map.height=64;
+        clearing.map.tiles.resize(64*64);
+        check(game.initScenario(clearing,&error),error.c_str());
+        game.spawnObjectForTesting(1,109,1,25,43);
+        const auto east=game.spawnObjectForTesting(0,350,0,23.5f,36.5f);
+        const auto south=game.spawnObjectForTesting(0,350,0,30.5f,40.5f);
+        const auto crossing=game.spawnObjectForTesting(1,83,1,16.5f,40.5f);
+        const auto cutter=game.spawnObjectForTesting(1,83,1,22.5f,47.5f);
+        check(game.issueGatherForTesting(cutter,east),"Start a regional approach to a standing tree");
+        const auto advance=[&](int count) {
+            for (int i=0;i<count;++i) game.update(.075f,{});
+            return game.objectPosition(cutter);
+        };
+        advance(24);
+        check(game.issueGatherForTesting(crossing,south),"Cross the approach with another cutter");
+        const auto before=advance(103),waiting=advance(1);
+        check(advance(6)==waiting,"Cutter yields through the crossing");
+        const auto resumed=advance(1);
+        check(std::hypot(waiting[0]-before[0],waiting[1]-before[1])>.05f &&
+              std::hypot(resumed[0]-2*waiting[0]+before[0],resumed[1]-2*waiting[1]+before[1])<.001f,
+              "Cutter resumes the clear regional leg on its incoming heading");
+        for (int i=0;i<500 && !game.objectFelled(east);++i) game.update(.075f,{});
+        check(game.objectFelled(east),"Cutter reaches and fells the tree after yielding");
+    }
+    {
+        auto clearing=scenario;
         clearing.map.width=clearing.map.height=120;
         clearing.map.tiles.resize(120*120);
         check(game.initScenario(clearing,&error),error.c_str());

@@ -4615,6 +4615,16 @@ bool Game::integrateYieldedGatherStep(Object &worker,float dt) {
 bool Game::resumeGatherMovement(Object &worker,const Object *peer,float dt) {
     const auto *goal=findObject(worker.pathGoalId);
     if (!goal) return false;
+    // A passing worker may have cleared the entire leg during the yield.
+    // Keep the intermediate waypoint. Final approaches still retarget the tree.
+    if (worker.resourcePreparationState==kFellingLocalApproach && worker.retainedRegionGoals.size()>1 &&
+        worker.pathIndex+1<worker.path.size()) {
+        const auto point=worker.path[worker.pathIndex];
+        if (!hasOtherMobileContact(worker,point[0],point[1],goal)) {
+            worker.regionStepAdmitted=true;
+            return true;
+        }
+    }
     if (isGatherTravelPhase(worker.resourcePreparationState) && worker.pathIndex<worker.path.size()) {
         const float step=dt*modifiedUnitAttribute(worker,5,worker.unit->speed);
         auto point=worker.path[worker.pathIndex];
