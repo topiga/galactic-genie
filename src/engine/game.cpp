@@ -13552,58 +13552,50 @@ bool Game::placementValid(const dat::Unit &unit, float x, float y,
         placementFailureCode_ = 1;
         return false;
     }
-    const bool requiresPlacementTerrain =
-        unit.placementTerrain[0] >= 0 ||
-        unit.placementTerrain[1] >= 0;
-    for (int tileY = y0; tileY < y1; tileY++)
-        for (int tileX = x0; tileX < x1; tileX++) {
-            if (!terrainPassable(
-                    candidate, tileX + 0.5f,
-                    tileY + 0.5f)) {
-                placementFailureCode_ = 2;
-                return false;
-            }
-            if (requiresPlacementTerrain) {
-                const int terrain =
-                    terrainAt(tileX, tileY);
-                if (terrain != unit.placementTerrain[0] &&
-                    terrain != unit.placementTerrain[1]) {
-                    placementFailureCode_ = 3;
-                    return false;
-                }
-            }
+    // 48E2C4 checks the placement pair at the anchor only. When present
+    // it also narrows the side scan to the four neighbours of that tile.
+    int left=x0, top=y0, right=x1, bottom=y1;
+    if (unit.placementTerrain[0] >= 0 || unit.placementTerrain[1] >= 0) {
+        const int centerX=int(x), centerY=mapSize_-1-int(mapSize_-y);
+        if (centerX < 0 || centerY < 0 || centerX >= mapSize_ || centerY >= mapSize_) {
+            placementFailureCode_ = 1;
+            return false;
         }
-    const bool requiresSideTerrain =
-        unit.placementSideTerrain[0] >= 0 ||
-        unit.placementSideTerrain[1] >= 0;
-    if (requiresSideTerrain) {
-        bool matched = false;
-        auto sideMatches = [&](int tileX, int tileY) {
-            if (tileX < 0 || tileY < 0 ||
-                tileX >= mapSize_ || tileY >= mapSize_)
+        const int terrain = terrainAt(centerX,centerY);
+        if (terrain != unit.placementTerrain[0] && terrain != unit.placementTerrain[1]) {
+            placementFailureCode_ = 3;
+            return false;
+        }
+        left=centerX; right=centerX+1;
+        top=centerY; bottom=centerY+1;
+    }
+    const auto &side = unit.placementSideTerrain;
+    if (side[0] >= 0 || side[1] >= 0) {
+        const auto sideMatches = [&](int tileX,int tileY) {
+            if (tileX < 0 || tileY < 0 || tileX >= mapSize_ || tileY >= mapSize_)
                 return false;
-            const int terrain =
-                terrainAt(tileX, tileY);
-            return terrain ==
-                       unit.placementSideTerrain[0] ||
-                   terrain ==
-                       unit.placementSideTerrain[1];
+            const int terrain = terrainAt(tileX,tileY);
+            // 48E33D accepts terrain 37 wherever the side pair requests 35.
+            return terrain == side[0] || terrain == side[1] ||
+                   (terrain == 37 && (side[0] == 35 || side[1] == 35));
         };
-        for (int tileX = x0 - 1;
-             tileX <= x1 && !matched; tileX++)
-            matched =
-                sideMatches(tileX, y0 - 1) ||
-                sideMatches(tileX, y1);
-        for (int tileY = y0;
-             tileY < y1 && !matched; tileY++)
-            matched =
-                sideMatches(x0 - 1, tileY) ||
-                sideMatches(x1, tileY);
+        bool matched = false;
+        for (int i=left; i<right && !matched; ++i)
+            matched = sideMatches(i,top-1) || sideMatches(i,bottom);
+        for (int i=top; i<bottom && !matched; ++i)
+            matched = sideMatches(left-1,i) || sideMatches(right,i);
         if (!matched) {
             placementFailureCode_ = 4;
             return false;
         }
     }
+    // The terrain restriction still applies to every tile of the footprint.
+    for (int tileY=y0; tileY<y1; ++tileY)
+        for (int tileX=x0; tileX<x1; ++tileX)
+            if (!terrainPassable(candidate,tileX+0.5f,tileY+0.5f)) {
+                placementFailureCode_ = 2;
+                return false;
+            }
     if (unit.hillMode == 3 && !cornerElevation_.empty()) {
         const GenieStartFootprint area{mapSize_-y1,x0,mapSize_-1-y0,x1-1};
         const auto height=[&](int ox,int oy) {

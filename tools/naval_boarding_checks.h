@@ -135,7 +135,42 @@ static void boardingQueueChecks(swgb::Game &game) {
     }
 }
 
+static void shipyardPlacementChecks(swgb::Assets &assets) {
+    swgb::Game game(assets);
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=32;
+    scene.map.tiles.resize(32*32);
+    for(auto &tile:scene.map.tiles) tile.terrain=1;
+    scene.playerSlotCount=1;
+    scene.players[0].active=scene.players[0].human=true;
+    std::string err;
+    for(int civ=1;civ<=8;++civ) {
+        scene.civilizations[0]=scene.players[0].civilization=civ;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto place=[&] { return game.placementValidForTesting(civ,45,16.5f,16.5f); };
+        const auto set=[&](int x,int y,int terrain) {
+            check(game.setTerrainForTesting(x,y,terrain),"Set shipyard test terrain");
+        };
+        set(18,16,2);
+        check(!place(),"Shore beyond the shipyard footprint cannot anchor it");
+        set(18,16,1);
+        set(15,15,2);
+        check(!place(),"Diagonal shore alone does not count");
+        for(int bank:{2,35,37}) {
+            set(16,15,bank);
+            check(place(),"Shipyard accepts a beach next to its water centre");
+        }
+        set(16,16,2);
+        check(!place(),"Shipyard centre must be on placement terrain");
+        set(16,16,1);
+        set(17,17,0);
+        check(!place(),"Even the far corner must pass the shipyard terrain restriction");
+    }
+    std::puts("PASS: shipyard centre, shoreline and footprint across eight civilizations");
+}
+
 static void navalBoardingChecks(swgb::Assets &assets) {
+    shipyardPlacementChecks(assets);
     constexpr int size=32;
     constexpr int ships[]={838,839,841,840,191,842,1513,1515};
     const auto actor=[](int id,int master,float x,float y,int container=-1) {
