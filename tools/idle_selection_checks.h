@@ -178,6 +178,48 @@ static void idleSelectionChecks(swgb::Assets &assets) {
         }
     }
 
+    // Empire 4 has wild predators with no food storage. They can be
+    // inspected in sight, but never take movement orders from the player.
+    {
+        auto field=scene;
+        field.units.clear();
+        check(game.initScenario(field,&error),error.c_str());
+        const auto troop=game.spawnObjectForTesting(1,448,1,16.5f,16.5f);
+        const auto beast=game.spawnObjectForTesting(0,126,0,19.5f,16.5f);
+        const auto unseen=game.spawnObjectForTesting(0,126,0,34.5f,34.5f);
+        check(troop && beast && unseen,"Create the two wild predators and a nearby trooper");
+        game.setAttackModeForTesting(troop,3);
+        game.update(.075f,{});
+        swgb::InputState click;
+        click.screenW=800; click.screenH=600;
+        const auto aim=[&](uint32_t id) {
+            check(game.lookAtObject(id) &&
+                  game.objectScreenPosition(id,800,600,click.pointerX,click.pointerY),
+                  "Locate the predator");
+            click.pointerY-=6;
+        };
+        check(!game.objectVisibleForTesting(unseen) && game.objectVisibleForTesting(beast),
+              "Only the nearby predator is in sight");
+        click.selectPressed=true;
+        aim(unseen);
+        game.update(.075f,click);
+        check(!game.objectSelected(unseen),"Fog keeps the distant predator uninspectable");
+        aim(beast);
+        game.update(.075f,click);
+        check(game.objectSelected(beast),"Inspect a visible predator with no food storage");
+        click.selectPressed=false;
+        click.commandPressed=true;
+        click.pointerX=160;
+        game.update(.075f,click);
+        game.update(.075f,{});
+        check(game.pointMovementStatusForTesting(beast)<0,"Inspection does not grant control");
+        check(game.selectObjectForTesting(troop),"Select the trooper");
+        aim(beast);
+        game.update(.075f,click);
+        game.update(.075f,{});
+        check(game.attackTargetForTesting(troop)==beast,"Right click still targets the predator");
+    }
+
     // Tutorial 7 starts workers directly on their farms. Selection and right-click
     // targeting must be able to resolve different objects at the same pixel.
     for(int civ=1;civ<=8;++civ) {

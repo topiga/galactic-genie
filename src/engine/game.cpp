@@ -6799,6 +6799,8 @@ bool Game::isInspectable(const Object &object) const {
         if (const Object *parent = findObject(object.annexParentId); parent && parent->active)
             return false;
     if (object.unit->cls==28) return true;
+    // Wild predators can be inspected even when they carry no food.
+    if (isHostileGaiaAnimal(object) && object.hitPoints>0.f) return true;
     // Resources (trees, mines, bushes, animals, fish) can be clicked to see
     // what is left, like the original (pick requires only state < 7).
     if (object.resourceType >= 0 && object.resourceType <= 3 &&
