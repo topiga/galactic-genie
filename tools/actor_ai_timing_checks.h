@@ -1315,7 +1315,9 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
         }
         check(coincided, "The Command Center test crosses both acquisition and sight deadlines together");
         for (const int civilization : {1, 7}) {
-            for (const bool human : {false, true}) {
+            for (const bool human : {false, true}) for (const uint32_t step : {75u, 80u}) {
+                const float dt = float(step) / 1000.f;
+                const uint32_t period = 3 * step;
                 computer.human = human;
                 computer.civilization = civilization;
                 opening.civilizations[1] = civilization;
@@ -1323,15 +1325,15 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
                 uint32_t t = 0;
                 const auto startupClock = game.idleRandomFieldsForTesting(center.spawnId);
                 do {
-                    game.update(.075f, {});
-                    t += 75;
+                    game.update(dt, {});
+                    t += step;
                 } while (t < 2400 && game.idleRandomFieldsForTesting(center.spawnId) == startupClock);
                 const auto initial = game.idleRandomFieldsForTesting(center.spawnId);
                 check(initial[0] == t, "The idle Command Center refreshes before the attack begins");
-                const uint32_t firstEligible = t + ((initial[1] + 224) / 225) * 225;
-                while (t + 150 < firstEligible) {
-                    game.update(.075f, {});
-                    t += 75;
+                const uint32_t firstEligible = t + ((initial[1] + period - 1) / period) * period;
+                while (t + 2 * step < firstEligible) {
+                    game.update(dt, {});
+                    t += step;
                 }
                 const auto scout = game.spawnObjectForTesting(1, 550, 1, center.y + 4.f, float(opening.map.height) - center.x);
                 check(scout, "Spawn a Scout in the Command Center firing range");
@@ -1340,16 +1342,26 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
                 check(game.issueAttackForTesting(center.spawnId, scout), "Order a standing volley at the Scout");
                 uint32_t firstRefresh = 0;
                 for (const uint32_t stop = t + 2400; t < stop;) {
-                    t += 75;
+                    t += step;
                     const bool centerTurn = game.selectedActorOwnerForTesting() == 2;
-                    game.update(.075f, {});
+                    auto state = *game.worldCheckpointForTesting();
+                    state = swgb::genieRandomDraw(state); // P1
+                    game.update(dt, {});
                     check(game.attackTargetForTesting(center.spawnId) == scout, "The volley keeps its target while the timer runs");
                     if (!centerTurn || t - initial[0] < initial[1]) {
                         check(game.idleRandomFieldsForTesting(center.spawnId) == initial,
                               "A building volley timer waits for its deadline on its owner turn");
                         continue;
                     }
-                    firstRefresh = game.idleRandomFieldsForTesting(center.spawnId)[0];
+                    // Only the 2400 ms deadline coincides with the standing sprite midpoint.
+                    // On the other visits the shot is pending and the timer takes the first draw.
+                    const bool released = !game.attackShotPendingForTesting(center.spawnId);
+                    check(released == (firstEligible == 2400), "The timer fixture covers both pending and released shots");
+                    if (released) swgb::genieRandomDraw(state);
+                    const auto timer = game.idleRandomFieldsForTesting(center.spawnId);
+                    check(timer[1] == 750 + swgb::genieRandomDraw(state) % 500,
+                          "The Command Center releases a due volley before refreshing its secondary timer");
+                    firstRefresh = timer[0];
                     check(firstRefresh == t, "A building volley refreshes its secondary timer on the first eligible owner turn");
                     break;
                 }

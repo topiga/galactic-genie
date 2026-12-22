@@ -24884,7 +24884,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         if (aiConversionSourceVirtual34(o.unit->id,o.unit->copyId)) recover(playerAttribute(o.player,49));
         else if (o.unit->trait & 0x20) recover(playerAttribute(o.player,96));
     };
-    const auto updateObject = [&](size_t index,bool &secondaryAfterMessages) {
+    const auto updateObject = [&](size_t index,bool &secondaryAfterMessages,bool &secondaryAfterVolley) {
         Object &o = objects_[index];
         if (o.player!=player) return false;
         if (o.pendingSleep) {
@@ -25190,8 +25190,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 secondaryAfterMessages=rangedActor && !rangedAttack && secondary &&
                     o.volleyExit==Object::VolleyExit::None && !o.pendingActorAttackEvents.empty();
                 if (secondary && !rangedAttack && !secondaryAfterMessages &&
-                    o.volleyExit==Object::VolleyExit::None && !scansDuringAttack(o))
-                    o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
+                    o.volleyExit==Object::VolleyExit::None && !scansDuringAttack(o)) {
+                    if (standingVolley) secondaryAfterVolley=true;
+                    else o.idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)), legacyRandomState_);
+                }
                 if ((livestock || wildlife || holocron) && !holocronReacted && o.idleAcquisition.threshold &&
                     o.idleAcquisition.advance(delta, actorIdle)) {
                     if (holocron) {
@@ -25717,8 +25719,11 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             (actor.unit->type==dat::UT_Creatable || actor.unit->type==dat::UT_Building);
         const bool rejectedRestore=actor.attackRecovery==Object::AttackRecovery::RejectedRestore &&
             (actor.attackMode==AttackMode::Passive || usesExplicitFootReloadPursuit(*actor.unit));
-        bool secondaryAfterMessages=false;
-        const bool finalize = updateObject(index,secondaryAfterMessages);
+        bool secondaryAfterMessages=false,secondaryAfterVolley=false;
+        const bool finalize = updateObject(index,secondaryAfterMessages,secondaryAfterVolley);
+        // The standing building's action draws its volley size before the controller renews its timer.
+        if (secondaryAfterVolley)
+            objects_[index].idleAcquisition.updateSecondary(uint32_t(std::llround(gameTime_*1000.0)),legacyRandomState_);
         if (returnHolocron) {
             finishHolocronReturn(index);
             returnHolocron=false;
