@@ -730,6 +730,19 @@ static void combatModifierChecks(swgb::Assets &assets) {
             }
         }
         check(duel.initScenario(scene,&error),error.c_str());
+        {
+            const auto rear=duel.spawnObjectForTesting(1,691,1,7.7791f,16.4193f);
+            const auto front=duel.spawnObjectForTesting(1,691,1,8.3392f,15.5309f);
+            check(front && rear && duel.issueAttackGroundForTesting(front,10.75f,6.25f) &&
+                  duel.issueAttackGroundForTesting(rear,10.75f,6.25f),
+                  "Order both artillery pieces to bombard the same point");
+            const int firing=assets.dat().civs.at(1).units.at(691).attackGraphic;
+            for (int tick=0;tick<400 && duel.objectGraphicForTesting(rear)!=firing;++tick)
+                duel.update(.075f,{});
+            check(duel.objectGraphicForTesting(rear)==firing && duel.objectPosition(rear)[1]<16.f,
+                  "Rear artillery can detour past a firing gun and begin its own volley");
+        }
+        check(duel.initScenario(scene,&error),error.c_str());
         const auto cannon=duel.spawnObjectForTesting(1,192,1,3.5f,9.5f);
         const auto worker=duel.spawnObjectForTesting(1,83,1,11.5f,9.5f);
         const auto hp=duel.objectHitPoints(worker);

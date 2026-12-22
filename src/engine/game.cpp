@@ -17106,16 +17106,11 @@ void Game::updateAttackGround(
     const float destinationY =
         source.attackGroundY +
         awayY * desiredDistance;
-    if (source.attackRepathTime > 0 &&
-        source.state == State::Walk &&
-        source.pathIndex < source.path.size())
+    // A ground order has a fixed target. Reissuing the same move every
+    // half-second resets the blocked timer and discards local detours.
+    if (source.state == State::Walk && source.pathIndex < source.path.size())
         return;
-    source.attackRepathTime =
-        issueMove(
-            source, destinationX,
-            destinationY)
-            ? 0.5f
-            : 1.5f;
+    issueMove(source, destinationX, destinationY);
 }
 
 bool Game::updateShelteredAttackTarget(Object &source, const Object &target, bool visible) {
