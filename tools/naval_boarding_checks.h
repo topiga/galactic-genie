@@ -57,6 +57,42 @@ static void coastalPointRetryChecks(swgb::Game &game,swgb::Scenario shore) {
     }
 }
 
+static void failedPickupAfterYieldChecks(swgb::Game &game) {
+    // A gun on the beach blocks the transport, then walks past its hull.
+    // Boarding during or after the sidestep must not chase the failed order.
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=32;
+    scene.map.tiles.resize(32*32);
+    scene.playerSlotCount=1;
+    scene.players[0].active=scene.players[0].human=true;
+    scene.civilizations[0]=scene.players[0].civilization=2;
+    scene.nextUnitId=40;
+    for (int y=0;y<32;++y) for (int x=0;x<32;++x)
+        scene.map.tiles[y*32+x].terrain=x<16 ? 1 : x==16 ? 2 : 6;
+    for (int visits:{45,130}) {
+        std::string err;
+        check(game.initScenario(scene,&err),err.c_str());
+        const auto ship=game.spawnObjectForTesting(2,839,1,8.5f,15.5f);
+        const auto gun=game.spawnObjectForTesting(2,693,1,9.19f,15.5f);
+        const auto worker=game.spawnObjectForTesting(2,83,1,6.5f,11.5f);
+        game.update(0,{});
+        check(ship && gun && worker && game.issueAttackGroundForTesting(gun,9.5f,9.5f) &&
+              game.issuePointMoveForTesting(ship,18.5f,15.5f),"Block a transport at the beach");
+        for (int i=0;i<165;++i) game.update(.075f,{});
+        const int failed=int(swgb::GenieMovementStatus::Failed);
+        check(game.pointMovementStatusForTesting(ship)==failed,"The blocked ship exhausts its point order");
+        const auto before=game.objectPosition(ship);
+        check(game.issuePointMoveForTesting(gun,5.5f,15.5f),"Move the gun past the transport");
+        for (int i=0;i<visits;++i) game.update(.075f,{});
+        check(game.objectPosition(ship)!=before && game.pointMovementStatusForTesting(ship)==failed,
+              "Giving the gun room does not reactivate the failed destination");
+        check(game.garrisonForTesting(worker,ship),"Request a pickup at the current beach");
+        for (int i=0;i<330 && game.garrisonContainerForTesting(worker)<0;++i) game.update(.075f,{});
+        check(game.garrisonContainerForTesting(worker)==int(ship) && game.objectPosition(ship)[0]<10.f,
+              "The worker boards near the ship instead of walking to the old destination");
+    }
+}
+
 static void navalBoardingChecks(swgb::Assets &assets) {
     constexpr int size=32;
     constexpr int ships[]={838,839,841,840,191,842,1513,1515};
@@ -284,5 +320,6 @@ static void navalBoardingChecks(swgb::Assets &assets) {
               "The parent boards the worker on the following visit");
     }
     coastalPointRetryChecks(game,shore);
+    failedPickupAfterYieldChecks(game);
     std::puts("PASS: original naval, air and mech boarding, occupied beaches, capacity and coastal boat retries");
 }

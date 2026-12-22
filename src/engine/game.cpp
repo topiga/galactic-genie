@@ -11829,8 +11829,8 @@ std::optional<LocalPathPoint> Game::boardingBeach(const Object &passenger,const 
 std::optional<LocalPathPoint> Game::orderCarrierPickup(const Object &passenger,Object &carrier) {
     // Stock 403a40 reads the ship's point action even before it starts moving.
     const auto &move=carrier.pointMovement;
-    const bool shipHasMove=(carrier.unit->trait&2) && move.status==GenieMovementStatus::Active;
-    if (move.present && (carrier.state==State::Walk || shipHasMove))
+    if (move.present && move.status==GenieMovementStatus::Active &&
+        (carrier.state==State::Walk || (carrier.unit->trait&2)))
         return LocalPathPoint{move.destinationX,move.destinationY};
     if (carrier.state!=State::Idle || carrier.moveGoalActive || carrier.unloadActive) return {};
     std::optional<LocalPathPoint> meeting;
@@ -23996,13 +23996,23 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     const float aside[2][2] = {
                         {other->x + px * push, other->y + py * push},
                         {other->x - px * push, other->y - py * push}};
+                    // Yielding is a temporary path, not a retry of the blocker's failed
+                    // point order. A transport must not advertise that old destination
+                    // to passengers when it moves aside.
+                    const auto yieldToPeer = [&](float x,float y) {
+                        const bool wander=other->wander;
+                        const auto previous=other->pointMovement;
+                        const bool issued=issueMove(*other,x,y);
+                        if (previous.present && previous.status==GenieMovementStatus::Failed)
+                            other->pointMovement=previous;
+                        other->wander=wander;
+                        return issued;
+                    };
                     bool asideIssued = false;
                     for (const auto &point : aside)
                         if (staticPassableAt(*other, point[0], point[1]) &&
                             !unitBlockerAt(*other, point[0], point[1])) {
-                            const bool wander = other->wander;
-                            issueMove(*other, point[0], point[1]);
-                            other->wander = wander;
+                            yieldToPeer(point[0],point[1]);
                             other->approachRetry = 1.0f;
                             asideIssued = true;
                             break;
@@ -24017,9 +24027,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                                 const float y=other->y+std::sin(angle)*distance;
                                 if(!staticPassableAt(*other,x,y) || !segmentClear(*other,other->x,other->y,x,y)) continue;
                                 if(unitBlockerAt(*other,x,y)) continue;
-                                const bool wander=other->wander;
-                                asideIssued=issueMove(*other,x,y);
-                                other->wander=wander;
+                                asideIssued=yieldToPeer(x,y);
                                 if(asideIssued) other->approachRetry=1;
                             }
                         }
