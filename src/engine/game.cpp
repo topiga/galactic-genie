@@ -55,7 +55,10 @@ std::string commandText(const Assets &assets,int id,const char *fallback) {
 
 
 bool usesBuildingVolley(const dat::Unit &unit) {
-    return unit.type == dat::UT_Building && unit.maxTotalProjectiles > 0;
+    // A zero volley cap with a primary projectile means a single shot (releaseVolley).
+    // Anti-air turrets and fortress guns fire it from their standing sprite.
+    return unit.type == dat::UT_Building &&
+           (unit.maxTotalProjectiles > 0 || (unit.projectileUnitId >= 0 && !unit.attacks.empty()));
 }
 
 bool usesStandingVolleySprite(const dat::Unit &unit) {

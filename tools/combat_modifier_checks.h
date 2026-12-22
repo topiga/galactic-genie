@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-static void mixedGarrisonFireChecks(swgb::Assets &assets) {
+static void buildingFireChecks(swgb::Assets &assets) {
     const auto initialize=[](swgb::Game &game,int civ) {
         swgb::Scenario scene;scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
         scene.nextUnitId=1;scene.playerSlotCount=2;
@@ -93,6 +93,28 @@ static void mixedGarrisonFireChecks(swgb::Assets &assets) {
         check(game.garrisonVolleyForTesting(center)==7,"Reboarding counts the guest's finished weapon research");
     }
     std::puts("PASS mixed and allied Command Center garrison firepower");
+
+    // These buildings have a primary weapon but no attack graphic or extra volley slots.
+    for (int civ=1;civ<=8;++civ) for (int type:{236,1206,1208}) {
+        swgb::Game duel(assets);
+        initialize(duel,civ);
+        duel.setDiplomacyForTesting(1,2,3);
+        const auto turret=duel.spawnObjectForTesting(civ,type,1,16.5f,16.5f);
+        const auto worker=duel.spawnObjectForTesting(1,83,2,18.5f,16.5f);
+        const auto fighter=duel.spawnObjectForTesting(1,773,2,20.5f,13.5f);
+        check(turret && worker && fighter,"Create an anti-air gun and mixed targets");
+        duel.setAttackModeForTesting(worker,3);
+        duel.setAttackModeForTesting(fighter,3);
+        check(!duel.canAttackTargetForTesting(turret,worker) && duel.canAttackTargetForTesting(turret,fighter),
+              "A single-shot anti-air gun accepts aircraft and rejects ground targets");
+        const auto hp=duel.objectHitPoints(fighter);
+        for (int tick=0;tick<100 && !duel.projectileCountForTesting();++tick) duel.update(.075f,{});
+        check(duel.attackTargetForTesting(turret)==fighter && duel.projectileCountForTesting()==1 &&
+              duel.firstProjectileUnitForTesting()==1133,"The gun automatically fires one missile at the fighter");
+        for (int tick=0;tick<100 && duel.objectHitPoints(fighter)==hp;++tick) duel.update(.075f,{});
+        check(duel.objectHitPoints(fighter)<hp,"The anti-air missile damages its target");
+    }
+    std::puts("PASS: single-shot anti-air turrets and fortress guns across eight civilizations");
 }
 
 static void flyingMeleeHeightChecks(swgb::Assets &assets) {
@@ -500,7 +522,7 @@ static void combatModifierChecks(swgb::Assets &assets) {
     deployedSiegeCannonOrderChecks(assets);
     interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
-    mixedGarrisonFireChecks(assets);
+    buildingFireChecks(assets);
     {
         swgb::Game duel(assets);std::string setupError;
         check(duel.init(0x5A17,64,&setupError,6,1),setupError.c_str());
