@@ -10451,11 +10451,8 @@ void Game::updateRepairing(float dt,int player) {
             setTaskReference(worker.repairTargetId, 0);
             worker.state = State::Idle;
             worker.animTime = 0;
-            statusMessage_ =
-                "NOT ENOUGH RESOURCES TO REPAIR";
-            statusTime_ = 3.0f;
-            playInterfaceFeedback(
-                kInterfaceCannotDoSound);
+            if (worker.player==localPlayer_)
+                showCannotDo(3018,"NOT ENOUGH RESOURCES TO REPAIR");
             continue;
         }
         target->hitPoints = std::min(

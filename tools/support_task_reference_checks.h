@@ -133,6 +133,35 @@ static void aircraftRepairChecks(swgb::Assets &assets) {
 static void supportTaskReferenceChecks(swgb::Assets &assets) {
     workerRepairAdmissionChecks(assets);
     aircraftRepairChecks(assets);
+    for (int owner:{1,2}) {
+        swgb::Game duel(assets);
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=24;
+        scene.map.tiles.resize(24*24);
+        scene.nextUnitId=1;
+        scene.playerSlotCount=2;
+        for (int i=0;i<2;++i) {
+            scene.players[i].active=scene.players[i].human=true;
+            scene.civilizations[i]=scene.players[i].civilization=1;
+        }
+        std::string error;
+        check(duel.initScenario(scene,&error),error.c_str());
+        const auto cannon=duel.spawnObjectForTesting(1,986,owner,12,12);
+        const auto worker=duel.spawnObjectForTesting(1,83,owner,11,12);
+        duel.setResourceForTesting(owner,1,100);
+        duel.setResourceForTesting(owner,3,0);
+        check(duel.damageObjectForTesting(cannon,60) && duel.issueRepairForTesting(worker,cannon),
+              "A worker approaches a damaged cannon without nova");
+        const auto prior=duel.statusMessageForTesting();
+        int alerts=0;
+        duel.setInterfaceSoundPlayer([&](int sound){ if (sound==50303) ++alerts; });
+        for (int i=0;i<40 && duel.repairTargetForTesting(worker);++i) duel.update(.075f,{});
+        check(!duel.repairTargetForTesting(worker),"An unfunded cannon repair ends for either owner");
+        const auto &message=assets.localizedString(3018);
+        const std::string local=message.empty() ? "NOT ENOUGH RESOURCES TO REPAIR" : message;
+        check(duel.statusMessageForTesting()==(owner==1 ? local : prior) && alerts==(owner==1 ? 1 : 0),
+              "Only the repairing player receives the localized shortage message and sound");
+    }
     {
         swgb::Scenario scene;
         scene.map.width=scene.map.height=24;
