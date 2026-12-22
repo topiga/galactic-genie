@@ -18427,7 +18427,10 @@ bool Game::positionPassable(
     }
     if (air) return true;
     // Open gates and untouched foundations reserve their sites before they block movement.
-    if (object.unit && object.unit->type == dat::UT_Building && !object.gate) {
+    // Packed cannons use building records, but their movement must use
+    // the same gate access rules as their route search.
+    if (object.unit && object.unit->type == dat::UT_Building && !object.gate &&
+        (placingBuilding || object.unit->speed <= 0)) {
         const float ownX =
             placingBuilding
                 ? placementHalfX

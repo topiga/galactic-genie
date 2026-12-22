@@ -387,6 +387,42 @@ static void deployedSiegeCannonFiringChecks(swgb::Assets &assets) {
     std::puts("PASS: deployed siege cannon firing and reload frames across eight civilizations");
 }
 
+static void packedCannonGateChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    swgb::Game game(assets);
+    std::string error;
+    for (int civ=1;civ<=8;++civ) for (int type:{169,951}) {
+        scene.civilizations.fill(civ);
+        for (int i=0;i<2;++i) {
+            auto &slot=scene.players[i];
+            slot.active=slot.human=true;
+            slot.civilization=civ;
+            slot.diplomacy[i?1:2]=3;
+        }
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto gate=game.spawnObjectForTesting(civ,64,1,20.5f,20.f);
+        const auto cannon=game.spawnObjectForTesting(civ,type,1,17.5f,20.5f);
+        const auto outsider=game.spawnObjectForTesting(civ,type,2,30.f,30.f);
+        check(gate && cannon && outsider,"Place a gate and two packed cannons");
+        check(!game.positionPassableForTesting(outsider,20.5f,20.f),
+              "A closed enemy gate blocks a packed cannon");
+        game.setDiplomacyForTesting(1,2,0);
+        check(game.positionPassableForTesting(outsider,20.5f,20.f),
+              "A gate admits an allied packed cannon");
+        check(game.setGateLockedForTesting(gate,true) && !game.positionPassableForTesting(cannon,20.5f,20.f),
+              "Locking a gate blocks even the owner's packed cannon");
+        check(game.setGateLockedForTesting(gate,false) && game.pathReachesForTesting(cannon,20.5f,20.f) &&
+              game.issuePointMoveForTesting(cannon,24.5f,20.5f),"Route a packed cannon through an unlocked gate");
+        for (int i=0;i<200;++i) game.update(.075f,{});
+        const auto pos=game.objectPosition(cannon);
+        check(std::hypot(pos[0]-24.5f,pos[1]-20.5f)<.25f,
+              "The packed cannon crosses the gate instead of sliding along its footprint");
+    }
+}
 
 static void deployedSiegeCannonOrderChecks(swgb::Assets &assets) {
     swgb::Scenario scene;
@@ -520,6 +556,7 @@ static void combatModifierChecks(swgb::Assets &assets) {
     rangedTrooperReloadSpriteCheck(assets);
     deployedSiegeCannonFiringChecks(assets);
     deployedSiegeCannonOrderChecks(assets);
+    packedCannonGateChecks(assets);
     interruptedGarrisonVolleyChecks(assets);
     flyingMeleeHeightChecks(assets);
     buildingFireChecks(assets);
