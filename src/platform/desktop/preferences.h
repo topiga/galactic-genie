@@ -70,19 +70,21 @@ inline PreferencesState loadPreferences(const std::filesystem::path &path,Prefer
 // Keep the lock on a separate inode because publishing settings replaces the data file.
 class PreferencesLock {
 public:
-    explicit PreferencesLock(std::filesystem::path path) {
+    enum class Mode { Wait, Try };
+    explicit PreferencesLock(std::filesystem::path path, Mode mode=Mode::Wait) {
         path += ".lock";
 #ifdef _WIN32
         handle_ = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE,
             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         OVERLAPPED range{};
         if (handle_ != INVALID_HANDLE_VALUE)
-            acquired_ = LockFileEx(handle_, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &range) != 0;
+            acquired_ = LockFileEx(handle_, LOCKFILE_EXCLUSIVE_LOCK |
+                (mode==Mode::Try ? LOCKFILE_FAIL_IMMEDIATELY : 0), 0, 1, 0, &range) != 0;
 #else
         fd_ = ::open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
         if (fd_ >= 0) {
             int result;
-            do { result = ::flock(fd_, LOCK_EX); } while (result < 0 && errno == EINTR);
+            do { result = ::flock(fd_, LOCK_EX | (mode==Mode::Try ? LOCK_NB : 0)); } while (result < 0 && errno == EINTR);
             acquired_ = result == 0;
         }
 #endif

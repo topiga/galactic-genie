@@ -734,7 +734,16 @@ int run(const std::string &root, bool smoke) {
                 active->suspend();
                 const auto time=active->journal.instructionTime();
                 const auto rng=game.legacyRandomForTesting();
-                require(time==4.0 && active->journal.write(slot,game));
+                bool asked=false;
+                const auto decline=[&] {
+                    asked=true;
+                    require(!active->journal.write(slot,game));
+                    return false;
+                };
+                require(time==4.0 && active->journal.write(slot,game,{},decline) && !asked);
+                require(!active->journal.write(slot,game,{},decline) && asked);
+                require(!std::filesystem::exists(slot.string()+".tmp"));
+                std::fprintf(stderr,"SLOT PASS: first save, concurrent writer rejection and overwrite cancellation\n");
                 int visits=0;
                 require(!prepareLoad(slot,true,[&](int){return ++visits<2;}) && visits==2);
                 require(menu.screen()==desktop::Screen::Pause && menu.campaignSelected());
@@ -1073,8 +1082,8 @@ int run(const std::string &root, bool smoke) {
                 if (action == desktop::Action::SaveMatch) {
                     const bool campaign=menu.campaignSelected();
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
-                    std::error_code ec;
-                    if(!settingsPath.empty() && std::filesystem::exists(slot,ec)) {
+                    bool cancelled=false;
+                    const auto confirmReplace=[&] {
                         const SDL_MessageBoxButtonData buttons[]={
                             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
                             {0,1,"Replace"}};
@@ -1086,9 +1095,13 @@ int run(const std::string &root, bool smoke) {
                         const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window.get(),
                             "Galactic Genie",prompt.c_str(),2,buttons,nullptr};
                         int answer=0;
-                        if(SDL_ShowMessageBox(&dialog,&answer)<0 || answer!=1)continue;
-                    }
-                    const bool saved=!settingsPath.empty() && journal.write(slot,game,audio.instructionFrame());
+                        if(SDL_ShowMessageBox(&dialog,&answer)<0)return false;
+                        cancelled=answer!=1;
+                        return !cancelled;
+                    };
+                    const bool saved=!settingsPath.empty() &&
+                        journal.write(slot,game,audio.instructionFrame(),confirmReplace);
+                    if(cancelled)continue;
                     SDL_ShowSimpleMessageBox(saved?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_WARNING,
                         "Galactic Genie",saved?"Game saved. Use Load in this menu or Single Player to resume.":
                         "Could not save this game.",window.get());

@@ -146,10 +146,19 @@ public:
         return now;
     }
     bool write(const std::filesystem::path &path,const swgb::Game &game,
-               std::optional<Word> frame=std::nullopt) const {
+               std::optional<Word> frame=std::nullopt,
+               const std::function<bool()> &confirmReplace={}) const {
         if(failed || words.empty() || !setup.valid() || game.matchResult()>=0)return false;
-        PreferencesLock lock(path);
+        // Keep the slot stable from preview through publication. A second
+        // window must not block its event loop while a prompt is open.
+        PreferencesLock lock(path,PreferencesLock::Mode::Try);
         if(!lock.acquired())return false;
+        std::error_code ec;
+        const auto status=std::filesystem::symlink_status(path,ec);
+        if(status.type()!=std::filesystem::file_type::not_found) {
+            if(ec || !std::filesystem::is_regular_file(status))return false;
+            if(confirmReplace && !confirmReplace())return false;
+        }
         auto tmp=path;tmp+=".tmp";
         // Append only to the file. A save without an intervening load does
         // not reset the clock or change the live recording.
@@ -166,7 +175,6 @@ public:
         file.write(reinterpret_cast<const char*>(raw),words.size()*4);
         if(extra)file.write(reinterpret_cast<const char*>(tail),sizeof(tail));
         file.close();
-        std::error_code ec;
         if(file) {std::filesystem::rename(tmp,path,ec);if(!ec)return true;}
         std::filesystem::remove(tmp,ec);return false;
     }
