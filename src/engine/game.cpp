@@ -15039,63 +15039,53 @@ void Game::activateCheat(size_t index, int screenW, int screenH) {
     if (activated) statusTime_ = 3.0f;
 }
 
+bool Game::applyAttackMode(Object &unit, AttackMode mode) {
+    if (!canAttack(unit)) return false;
+    const bool changed = unit.attackMode != mode;
+    unit.attackMode = mode;
+    if (unit.attackAutomatic && (mode == AttackMode::Passive || mode == AttackMode::StandGround))
+        finishAttack(unit, mode != AttackMode::StandGround);
+    // After an automatic pursuit the old formation slot can be far behind the
+    // firing line. Hold here without redirecting a move, escort or patrol.
+    if (mode == AttackMode::StandGround && unit.state == State::Idle && !unit.attackTargetId &&
+        !unit.moveGoalActive && !unit.pointMovement.present && !unit.marchGroupId &&
+        !unit.guardTargetId && !unit.followTargetId && !unit.patrolActive) {
+        unit.homeX = unit.x;
+        unit.homeY = unit.y;
+    }
+    return changed;
+}
+
 void Game::cycleSelectedAttackMode() {
     enqueueSelectedCommand(true,[this](const std::vector<Object *> &selected) {
-    bool changed = false;
-    for (Object *actor : selected) {
-        Object &object=*actor;
-        if (!canAttack(object)) continue;
-        switch (object.attackMode) {
-        case AttackMode::Aggressive:
-            object.attackMode = AttackMode::Defensive;
-            break;
-        case AttackMode::Defensive:
-            object.attackMode = AttackMode::StandGround;
-            break;
-        case AttackMode::StandGround:
-            object.attackMode = AttackMode::Passive;
-            break;
-        case AttackMode::Passive:
-            object.attackMode = AttackMode::Aggressive;
-            break;
+        bool changed = false;
+        for (Object *actor : selected) {
+            AttackMode next = AttackMode::Aggressive;
+            switch (actor->attackMode) {
+            case AttackMode::Aggressive: next = AttackMode::Defensive; break;
+            case AttackMode::Defensive: next = AttackMode::StandGround; break;
+            case AttackMode::StandGround: next = AttackMode::Passive; break;
+            case AttackMode::Passive: break;
+            }
+            if (applyAttackMode(*actor, next)) changed = true;
         }
-        if (object.attackAutomatic &&
-            (object.attackMode == AttackMode::Passive ||
-             object.attackMode == AttackMode::StandGround))
-            finishAttack(object, object.attackMode != AttackMode::StandGround);
-        changed = true;
-    }
-    if (changed) attackModeChanges_++;
+        if (changed) attackModeChanges_++;
     });
 }
 
-void Game::setSelectedAttackMode(
-    AttackMode mode) {
+void Game::setSelectedAttackMode(AttackMode mode) {
     enqueueSelectedCommand(false,[this,mode](const std::vector<Object *> &selected) {
-    bool changed = false;
-    for (Object *object :
-         selected) {
-        if (!object || !canAttack(*object))
-            continue;
-        if (object->attackMode != mode) {
-            object->attackMode = mode;
-            changed = true;
-        }
-        if (object->attackAutomatic &&
-            (mode == AttackMode::Passive ||
-             mode == AttackMode::StandGround))
-            finishAttack(
-                *object,
-                mode != AttackMode::StandGround);
-    }
-    if (changed) attackModeChanges_++;
-    static constexpr const char *fallback[] = {
-        "STANCE: AGGRESSIVE", "STANCE: DEFENSIVE",
-        "STANCE: STAND GROUND", "STANCE: PASSIVE",
-    };
-    const auto index = static_cast<size_t>(mode);
-    statusMessage_ = commandText(assets_, kStanceNameStrings[index], fallback[index]);
-    statusTime_ = 2.0f;
+        bool changed = false;
+        for (Object *object : selected)
+            if (object && applyAttackMode(*object, mode)) changed = true;
+        if (changed) attackModeChanges_++;
+        static constexpr const char *fallback[] = {
+            "STANCE: AGGRESSIVE", "STANCE: DEFENSIVE",
+            "STANCE: STAND GROUND", "STANCE: PASSIVE",
+        };
+        const auto index = static_cast<size_t>(mode);
+        statusMessage_ = commandText(assets_, kStanceNameStrings[index], fallback[index]);
+        statusTime_ = 2.0f;
     });
 }
 

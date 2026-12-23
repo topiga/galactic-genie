@@ -77,13 +77,13 @@ static void standGroundWorkerChecks(swgb::Assets &assets, swgb::Scenario scenari
         });
         check(trooper != units.end(), "Civilization has a basic laser trooper");
         scenario.civilizations[0] = scenario.players[0].civilization = civ;
-        for (int trial = 0; trial < 3; ++trial) {
+        for (int trial = 0; trial < 4; ++trial) {
             swgb::Game game(assets);
             check(game.initScenario(scenario, &error), error.c_str());
             game.setDiplomacyForTesting(1, 2, 3);
             game.setDiplomacyForTesting(2, 1, 3);
             const auto guard = game.spawnObjectForTesting(civ, trooper->id, 1, 24.f, 24.f);
-            game.setAttackModeForTesting(guard, trial == 2 ? 0 : 2);
+            game.setAttackModeForTesting(guard, trial >= 2 ? 0 : 2);
             const float range = game.unitAttributeForTesting(guard, 12, trooper->maxRange);
             const float workerX = 24.f + range + (trial == 0 ? .25f : 1.5f);
             const auto worker = game.spawnObjectForTesting(1, 83, 2, workerX, 24.f);
@@ -94,6 +94,33 @@ static void standGroundWorkerChecks(swgb::Assets &assets, swgb::Scenario scenari
                 game.update(.1f, {});
             check(bool(game.combatStats().automaticTargetsAcquired) == (trial != 1),
                   "Stand-ground trooper only acquires workers in reach of its post");
+            if (trial >= 2) {
+                for (int tick=0;tick<100 && !game.combatStats().projectilesLaunched;++tick)
+                    game.update(.075f,{});
+                const auto post=game.objectPosition(guard);
+                check(game.combatStats().projectilesLaunched && post[0]>24.5f &&
+                      game.selectObjectForTesting(guard),"Switch stance after pursuing a distant worker");
+                swgb::InputState command;
+                if (trial==2) {
+                    game.setClassicHud(true);
+                    command.pointerX=command.boxStartX=(26.f+41.f*2)*1.2f;
+                    command.pointerY=command.boxStartY=340.f+(23.f+41.f)*1.2f;
+                    command.pointerPressed=command.pointerHeld=true;
+                    game.update(0,command);
+                    command.pointerPressed=command.pointerHeld=false;
+                    command.selectPressed=true;
+                } else {
+                    command.cycleAttackMode=true;
+                    game.update(.075f,command);
+                }
+                game.update(.075f,command);
+                check(game.attackModeForTesting(guard)==2,"Set Stand Ground from the HUD or stance cycle");
+                const auto shots=game.combatStats().projectilesLaunched;
+                for (int tick=0;tick<110 && game.combatStats().projectilesLaunched==shots;++tick)
+                    game.update(.075f,{});
+                check(game.combatStats().projectilesLaunched>shots && game.objectPosition(guard)==post,
+                      "Stand Ground reacquires the worker from the new firing position");
+            }
             if (trial == 0) {
                 for (int tick = 0; tick < 60 && !game.combatStats().projectilesLaunched; ++tick)
                     game.update(.1f, {});

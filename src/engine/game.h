@@ -2273,6 +2273,7 @@ private:
     Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
     void commandAtScreen(float screenX, float screenY, int screenW, int screenH);
+    bool applyAttackMode(Object &unit, AttackMode mode);
     void cycleSelectedAttackMode();
     void setSelectedAttackMode(AttackMode mode);
     void issueAttack(Object &source, Object &target, float approachAngle,
