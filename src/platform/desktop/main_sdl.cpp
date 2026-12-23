@@ -498,6 +498,74 @@ void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
     input.menuActivate |= desktop::isEnterKey(key);
 }
 
+// The native slots use the installed language table. Keep string storage
+// alive for SDL and allow a partial language pack to fall back per label.
+struct SaveDialogs {
+    SDL_Window *window;
+    const swgb::Assets &assets;
+
+    const char *label(int id,const char *fallback) const {
+        const auto &text=assets.localizedString(id);
+        return text.empty()?fallback:text.c_str();
+    }
+    const char *slotLabel(bool campaign) const {
+        return campaign?label(11242,"Campaigns"):label(9226,"Standard Game");
+    }
+    bool replace(bool campaign,const std::string &title,bool &cancelled) const {
+        const SDL_MessageBoxButtonData buttons[]={
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,label(4004,"No")},
+            {0,1,label(4003,"Yes")}};
+        std::string prompt=label(9416,"This file already exists. Overwrite it?");
+        prompt+="\n";
+        prompt+=title.empty()?slotLabel(campaign):title;
+        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window,
+            label(9411,"Save Game"),prompt.c_str(),2,buttons,nullptr};
+        int answer=0;
+        if(SDL_ShowMessageBox(&dialog,&answer)<0)return false;
+        cancelled=answer!=1;
+        return !cancelled;
+    }
+    void saved(bool ok,bool campaign,const std::string &title) const {
+        std::string message=label(9411,"Save Game");
+        message+=" — ";
+        message+=ok?label(4001,"OK"):label(4008,"Error");
+        message+="\n";
+        message+=title.empty()?slotLabel(campaign):title;
+        if(ok) {
+            message+="\nF10 → ";
+            message+=label(9276,"Load");
+        }
+        SDL_ShowSimpleMessageBox(ok?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_WARNING,
+                                 "Galactic Genie",message.c_str(),window);
+    }
+    std::optional<bool> chooseCampaign(const std::string &title) const {
+        const SDL_MessageBoxButtonData buttons[]={
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,label(9275,"Cancel")},
+            {0,1,slotLabel(true)},{0,2,slotLabel(false)}};
+        std::string prompt=label(9474,"Choose a saved game:");
+        if(!title.empty())prompt+="\n"+title;
+        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_INFORMATION,window,
+            label(9471,"Load"),prompt.c_str(),3,buttons,nullptr};
+        int answer=0;
+        if(SDL_ShowMessageBox(&dialog,&answer)<0 || (answer!=1 && answer!=2))return {};
+        return answer==1;
+    }
+    void progress(int percent) const {
+        std::string title="Galactic Genie — ";
+        if(percent<0)title+=label(1106,"Loading game…");
+        else {
+            title+=label(1203,"Loading");
+            title+=" "+std::to_string(percent)+"% | ";
+            title+=label(4111,"Cancel (Esc)");
+        }
+        SDL_SetWindowTitle(window,title.c_str());
+    }
+    void loadError(bool missing) const {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,label(9471,"Load"),
+            missing?label(9719,"No saved game found."):label(9473,"Cannot load this saved game."),window);
+    }
+};
+
 // Replay can span many seconds. Consume only key presses here so the
 // outer event loop still receives window-close and quit requests.
 bool cancelLoadRequested() {
@@ -608,6 +676,7 @@ int run(const std::string &root, bool smoke) {
     if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkMatchKeys(); checkPresentation(); }
     const auto skirmishSlot=settingsPath.parent_path()/"skirmish.ggs";
     const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
+    const SaveDialogs dialogs{window.get(),assets};
     if (smoke) {
         std::vector<uint8_t> wave;
         if (!assets.readSoundResource(50331, wave)) throw std::runtime_error("Smoke click WAV missing");
@@ -1084,69 +1153,47 @@ int run(const std::string &root, bool smoke) {
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
                     bool cancelled=false;
                     const auto confirmReplace=[&] {
-                        const SDL_MessageBoxButtonData buttons[]={
-                            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
-                            {0,1,"Replace"}};
-                        std::string prompt=campaign?"Replace the saved campaign mission?":"Replace the saved skirmish?";
-                        if(campaign) {
-                            const auto title=menu.savedMissionTitle(desktop::SkirmishSave::previewMission(slot));
-                            if(!title.empty())prompt+="\n"+title;
-                        }
-                        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window.get(),
-                            "Galactic Genie",prompt.c_str(),2,buttons,nullptr};
-                        int answer=0;
-                        if(SDL_ShowMessageBox(&dialog,&answer)<0)return false;
-                        cancelled=answer!=1;
-                        return !cancelled;
+                        const auto title=campaign?menu.savedMissionTitle(desktop::SkirmishSave::previewMission(slot)):"";
+                        return dialogs.replace(campaign,title,cancelled);
                     };
                     const bool saved=!settingsPath.empty() &&
                         journal.write(slot,game,audio.instructionFrame(),confirmReplace);
-                    if(cancelled)continue;
-                    SDL_ShowSimpleMessageBox(saved?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_WARNING,
-                        "Galactic Genie",saved?"Game saved. Use Load in this menu or Single Player to resume.":
-                        "Could not save this game.",window.get());
+                    if(!cancelled)dialogs.saved(saved,campaign,menu.savedMissionTitle(journal.mission));
                 }
                 if (action == desktop::Action::LoadMatch) {
                     std::error_code ec;
                     bool campaign=!settingsPath.empty() && std::filesystem::exists(campaignSlot,ec);
-                    if(campaign && std::filesystem::exists(skirmishSlot,ec)) {
-                        const SDL_MessageBoxButtonData buttons[]={
-                            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,"Cancel"},
-                            {0,1,"Campaign"},{0,2,"Skirmish"}};
-                        std::string prompt="Which saved game do you want to resume?";
-                        const auto title=menu.savedMissionTitle(desktop::SkirmishSave::previewMission(campaignSlot));
-                        if(!title.empty())prompt+="\n"+title;
-                        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_INFORMATION,window.get(),
-                            "Galactic Genie",prompt.c_str(),3,buttons,nullptr};
-                        int answer=0;
-                        if(SDL_ShowMessageBox(&dialog,&answer)<0 || answer<1)continue;
-                        campaign=answer==1;
+                    const bool skirmish=!ec && !settingsPath.empty() && std::filesystem::exists(skirmishSlot,ec);
+                    if(ec || (!campaign && !skirmish)) {
+                        dialogs.loadError(!ec);
+                        continue;
+                    }
+                    if(campaign && skirmish) {
+                        const auto choice=dialogs.chooseCampaign(menu.savedMissionTitle(
+                            desktop::SkirmishSave::previewMission(campaignSlot)));
+                        if(!choice)continue;
+                        campaign=*choice;
                     }
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
                     bool cancelled=false;
                     int lastPercent=-1;
                     titleScreen.reset();
-                    SDL_SetWindowTitle(window.get(),"Galactic Genie — Restoring game…");
+                    dialogs.progress(-1);
                     try {
-                        if(!settingsPath.empty() && std::filesystem::exists(slot,ec)) {
-                            replacement=prepareLoad(slot,campaign,[&](int percent) {
-                                if(percent!=lastPercent) {
-                                    lastPercent=percent;
-                                    const auto title="Galactic Genie — Restoring game "+std::to_string(percent)+"% | Esc: cancel";
-                                    SDL_SetWindowTitle(window.get(),title.c_str());
-                                }
-                                cancelled=cancelLoadRequested();
-                                return !cancelled && !SDL_HasEvent(SDL_QUIT);
-                            });
-                        }
+                        replacement=prepareLoad(slot,campaign,[&](int percent) {
+                            if(percent!=lastPercent) {
+                                lastPercent=percent;
+                                dialogs.progress(percent);
+                            }
+                            cancelled=cancelLoadRequested();
+                            return !cancelled && !SDL_HasEvent(SDL_QUIT);
+                        });
                     } catch(const std::runtime_error &failure) {
                         std::fprintf(stderr,"Could not restore saved game: %s\n",failure.what());
                     }
                     SDL_FlushEvents(SDL_KEYDOWN,SDL_MOUSEWHEEL);
                     if(replacement)break;
-                    if(!cancelled && !SDL_HasEvent(SDL_QUIT))
-                        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Galactic Genie",
-                            "No compatible saved game was found.",window.get());
+                    if(!cancelled && !SDL_HasEvent(SDL_QUIT))dialogs.loadError(false);
                 }
                 if (action == desktop::Action::Start) {
                     if(startMatch()) {
