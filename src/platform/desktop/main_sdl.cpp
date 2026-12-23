@@ -474,6 +474,22 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,victory,error,desktop::ProfileUpdate::Progress));
     require(desktop::readPreferences(path,loaded) && loaded.completedMissions[2]==2 &&
             loaded.completedMissions[5]==4 && loaded.music==60 && loaded.scrollDelay==42 && loaded.campaignDifficulty==2);
+    auto stale=victory;
+    stale.effects=15;stale.humanCiv=2;stale.aiCiv=4;
+    stale.population=125;stale.explored=false;stale.conquest=false;
+    require(desktop::writePreferences(path,stale,error,desktop::ProfileUpdate::Campaign));
+    require(desktop::readPreferences(path,loaded) && loaded.campaignDifficulty==1 &&
+            loaded.music==60 && loaded.scrollDelay==42 && loaded.population==25);
+    stale.campaignDifficulty=3;
+    require(desktop::writePreferences(path,stale,error,desktop::ProfileUpdate::Skirmish));
+    require(desktop::readPreferences(path,loaded) && loaded.campaignDifficulty==1 &&
+            loaded.music==60 && loaded.scrollDelay==42 && loaded.population==125 &&
+            loaded.humanCiv==2 && loaded.aiCiv==4 && !loaded.conquest && !loaded.explored);
+    stale.population=150;
+    require(desktop::writePreferences(path,stale,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.campaignDifficulty==1 &&
+            loaded.music==20 && loaded.effects==15 && loaded.scrollDelay==105 &&
+            loaded.population==125 && loaded.completedMissions[2]==2 && loaded.completedMissions[5]==4);
     std::array<std::thread,8> writers;
     std::array<bool,8> wrote{};
     for (size_t i=0; i<writers.size(); ++i) {
@@ -850,7 +866,7 @@ int run(const std::string &root, bool smoke) {
     // A failed unlock stays in the menu even after the ending or a load.
     // Keep its title for a final retry without saving unconfirmed options.
     std::optional<std::string> pendingVictory;
-    auto saveSettings=[&](desktop::ProfileUpdate update=desktop::ProfileUpdate::Settings,bool quitting=false) {
+    auto saveSettings=[&](desktop::ProfileUpdate update,bool quitting=false) {
         if(smoke || settingsPath.empty() || protectProfile)return;
         std::string failure;
         do {
@@ -859,7 +875,7 @@ int run(const std::string &root, bool smoke) {
                 return;
             }
             std::fprintf(stderr,"%s\n",failure.c_str());
-            if(update==desktop::ProfileUpdate::Settings) {
+            if(update!=desktop::ProfileUpdate::Progress) {
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings were not saved",failure.c_str(),window.get());
                 return;
             }
@@ -1367,7 +1383,7 @@ int run(const std::string &root, bool smoke) {
                 if (action == desktop::Action::Quit) {running=false;break;}
                 if (action == desktop::Action::Mute) audio.toggleMute();
                 if (action == desktop::Action::Volume) audio.setVolumes(menu.musicVolume(),menu.effectsVolume());
-                if (action == desktop::Action::SaveSettings) saveSettings();
+                if (action == desktop::Action::SaveSettings) saveSettings(desktop::ProfileUpdate::Options);
                 if (action == desktop::Action::SaveMatch) {
                     const bool campaign=menu.campaignSelected();
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
@@ -1420,7 +1436,7 @@ int run(const std::string &root, bool smoke) {
                 }
                 if (action == desktop::Action::Start) {
                     if(startMatch()) {
-                        saveSettings();
+                        saveSettings(menu.campaignSelected()?desktop::ProfileUpdate::Campaign:desktop::ProfileUpdate::Skirmish);
                         paused = false; held = false; moved = false;
                     }
                 }
@@ -1495,7 +1511,7 @@ int run(const std::string &root, bool smoke) {
             const auto storyAction=menu.advanceStory(storyTick-previousStoryTick,playDialogue);
             if(menu.screen()!=desktop::Screen::Story) audio.stopNarration();
             if(storyAction==desktop::Action::Start && startMatch()) {
-                saveSettings();paused=false;held=false;moved=false;
+                saveSettings(desktop::ProfileUpdate::Campaign);paused=false;held=false;moved=false;
             }
         }
         previousStoryTick=storyTick;

@@ -132,7 +132,7 @@ inline bool publishPreferences(const std::filesystem::path &path,const Preferenc
     error="Cannot write settings: "+ec.message();
     return false;
 }
-enum class ProfileUpdate { Settings, Progress };
+enum class ProfileUpdate { Settings, Options, Campaign, Skirmish, Progress };
 inline bool writePreferences(const std::filesystem::path &path,Preferences settings,std::string &error,
                              ProfileUpdate update=ProfileUpdate::Settings) {
     if(!settings.valid()) {error="Invalid settings";return false;}
@@ -144,10 +144,23 @@ inline bool writePreferences(const std::filesystem::path &path,Preferences setti
         error="Cannot safely update the existing settings file: "+path.string();
         return false;
     }
-    // A mission can finish long after the last settings edit. Under
-    // the same lock, merge the unlocks into the latest on-disk options.
+    // Other windows may have saved unrelated settings since this one
+    // opened. Merge only the panel being confirmed and any new unlocks.
     settings.mergeProgress(saved);
-    if(update==ProfileUpdate::Progress && state!=PreferencesState::Missing) {
+    if(update!=ProfileUpdate::Settings && state!=PreferencesState::Missing) {
+        if(update==ProfileUpdate::Options) {
+            saved.music=settings.music;
+            saved.effects=settings.effects;
+            saved.scrollDelay=settings.scrollDelay;
+        } else if(update==ProfileUpdate::Campaign) {
+            saved.campaignDifficulty=settings.campaignDifficulty;
+        } else if(update==ProfileUpdate::Skirmish) {
+            saved.humanCiv=settings.humanCiv;
+            saved.aiCiv=settings.aiCiv;
+            saved.population=settings.population;
+            saved.explored=settings.explored;
+            saved.conquest=settings.conquest;
+        }
         saved.completedMissions=settings.completedMissions;
         settings=saved;
     }
