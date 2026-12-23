@@ -284,6 +284,33 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         for(int i=0;i<20 && !game.triggerFired(0);++i)game.update(.075f,{});
         check(game.triggerFired(0) && !open(0) && !game.pathReachesForTesting(2,tx,ty),
               "Removing the deck invalidates the cached river crossing");
+        for (int owner : {0,2}) {
+            auto orders=crossing;
+            orders.triggers.clear();
+            orders.triggerOrder.clear();
+            orders.players[0].diplomacy[owner]=3;
+            orders.players[1].human=true;
+            orders.units.back().player=owner;
+            if (acrossX) orders.units.front().x=12.5f;
+            else orders.units.front().y=12.5f;
+            swgb::Game march(assets);
+            check(march.initScenario(orders,&error),error.c_str());
+            march.setClassicHud(true);
+            march.setKeyboardMouseControls(true);
+            check(march.selectObjectForTesting(2) && march.lookAtObject(3),"Select the ram at the river");
+            swgb::InputState click;
+            check(march.objectScreenPosition(3,960,544,click.pointerX,click.pointerY),"Locate the deck");
+            click.commandPressed=true;
+            const auto goal=march.objectPosition(3);
+            const float hp=march.objectHitPoints(3);
+            march.update(.075f,click);
+            check(!march.attackTargetForTesting(2),"Right-clicking the deck issues movement, not an attack");
+            for (int i=0;i<140;++i) march.update(.075f,{});
+            const auto pos=march.objectPosition(2);
+            check(std::hypot(pos[0]-goal[0],pos[1]-goal[1])<1.f &&
+                  !march.attackTargetForTesting(2) && march.objectHitPoints(3)==hp,
+                  "Ram reaches the intact deck without acquiring it as an enemy");
+        }
         crossing.units.back().unitId=acrossX?1028:1032;
         check(game.initScenario(crossing,&error),error.c_str());
         check(!open(0) && !game.pathReachesForTesting(2,tx,ty),

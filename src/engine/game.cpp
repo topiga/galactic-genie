@@ -6276,6 +6276,10 @@ bool Game::isEnemy(const Object &source, const Object &target,bool includeNeutra
         target.unit->type < dat::UT_Combatant ||
         source.player == target.player)
         return false;
+    // Bridge decks have building HP but no interaction or combat level.
+    // Even hostile ownership must leave the deck available for point moves.
+    if (target.unit->type == dat::UT_Building && !target.unit->interactionMode && !target.unit->combatLevel)
+        return false;
     if (source.player <= 0) {
         // Notification 699 removes a class-60 attacker from later searches.
         // Its already selected retaliation target remains eligible for action 9.
