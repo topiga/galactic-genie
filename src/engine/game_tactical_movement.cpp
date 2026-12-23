@@ -388,7 +388,8 @@ bool Game::updateTacticalMovement(Object &object,int previousGraphic,float dt) {
         // shortcut: Native solving is synchronous; expose its result after request acceptance until original path-service retries are ported.
         if(prepared)return 0;
         if(target) {
-            if (objectEdgeDistance(object,*target)<=.01f) return 2;
+            const float arrival=object.holocronTargetId==target->spawnId && action.range>0.f ? action.range : .01f;
+            if (objectEdgeDistance(object,*target)<=arrival) return 2;
             if(object.state==State::Idle && object.pathIndex>=object.path.size()) return 1;
             return 0;
         }

@@ -72,6 +72,24 @@ static void holocronPickupGameplayChecks(swgb::Assets &assets) {
         }
     }
     scene.players[0].civilization=scene.civilizations[0]=1;
+    // Just outside return range but inside the generic walk arrival margin.
+    // The carrier must take a final step instead of retrying at the same spot.
+    for (int carrier:{151,738}) {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        game.setKeyboardMouseControls(true);
+        const auto jedi=game.spawnObjectForTesting(1,carrier,1,17.1f,21.305f);
+        const auto temple=game.spawnObjectForTesting(1,104,1,18.5f,18.5f);
+        check(jedi && temple,"Spawn a carrier beside a temple");
+        const auto start=game.objectPosition(jedi);
+        rightClick(game,jedi,temple);
+        check(!game.garrisonedCount(temple),"Returning from outside the work range must still approach");
+        for (int i=0;i<20 && !game.garrisonedCount(temple);++i) game.update(.075f,{});
+        check(game.objectPosition(jedi)[1]<start[1] && game.garrisonedCount(temple)==1 &&
+              game.objectUnitId(jedi)!=carrier &&
+              game.objectTaskReferencesForTesting(temple)==0,
+              "A carrier just outside temple range must close the gap and deposit once");
+    }
     for (int prototype:{1281,1282,1328,1425}) {
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scene,&error),error.c_str());
