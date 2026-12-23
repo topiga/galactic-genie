@@ -429,7 +429,7 @@ void checkMaskRendering() {
     renderer.destroyTexture(color);renderer.destroyTexture(opaque);renderer.destroyTexture(partial);
 }
 
-void checkPreferences() {
+void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     const auto directory=std::filesystem::temp_directory_path()/
         ("galactic-genie-preferences-"+std::to_string(SDL_GetPerformanceCounter()));
     if(!std::filesystem::create_directory(directory)) throw std::runtime_error("Cannot create settings test directory");
@@ -522,6 +522,36 @@ void checkPreferences() {
     {std::ofstream file(path);file<<"3 100";}
     require(!desktop::writePreferences(path,olderSession,error));
     {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="3 100");}
+    std::filesystem::remove(path);
+    // Simulate another window winning missions after this menu was created.
+    desktop::Preferences local,other;
+    local.music=40;local.completedMissions[4]=3;
+    desktop::Menu menu(renderer,root,local);
+    menu.setProgressPath(path);
+    auto key=[&](int k) {
+        SDL_Event e{};e.type=SDL_KEYDOWN;e.key.keysym.sym=k;menu.event(e,false);
+    };
+    SDL_Event gained{};gained.type=SDL_WINDOWEVENT;gained.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;
+    menu.main();key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_DOWN);key(SDLK_RETURN);
+    require(menu.screen()==desktop::Screen::Campaigns && !menu.buttons(false).at(1).enabled);
+    other.completedMissions[6]=7;
+    require(desktop::writePreferences(path,other,error));
+    menu.event(gained,false);
+    require(menu.buttons(false).at(1).enabled);
+    other.completedMissions[7]=2;
+    require(desktop::writePreferences(path,other,error));
+    key(SDLK_DOWN);key(SDLK_RETURN);
+    require(menu.screen()==desktop::Screen::Missions && menu.buttons(false).size()==6);
+    key(SDLK_DOWN); // Back, immediately after the newest available card.
+    other.completedMissions[7]=4;
+    require(desktop::writePreferences(path,other,error));
+    {std::ofstream file(path);file<<"3 100";}
+    menu.event(gained,false);
+    require(menu.buttons(false).size()==8 && menu.musicVolume()==40 &&
+            menu.preferences().completedMissions[4]==3);
+    key(SDLK_RETURN);
+    require(menu.screen()==desktop::Screen::Campaigns);
+    std::filesystem::remove(backup);
     std::filesystem::remove(path);std::filesystem::remove(path.string()+".lock");std::filesystem::remove(directory);
     std::fprintf(stderr,"PREFERENCES PASS: round trip, concurrent unlocks, recovery, future version and write failures\n");
 }
@@ -790,7 +820,7 @@ int run(const std::string &root, bool smoke) {
     }
     Audio audio(smoke);
     audio.setVolumes(settings.music,settings.effects);
-    if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkMatchKeys(); checkPresentation(); }
+    if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(renderer,root); checkMatchKeys(); checkPresentation(); }
     const auto skirmishSlot=settingsPath.parent_path()/"skirmish.ggs";
     const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
     const SaveDialogs dialogs{window.get(),assets};
@@ -804,21 +834,16 @@ int run(const std::string &root, bool smoke) {
     };
     uint32_t choice=0;
     const auto createSession=[&](const desktop::Preferences &prefs) {
-        return std::make_unique<DesktopSession>(renderer,assets,root,audio,choice,prefs);
+        auto session=std::make_unique<DesktopSession>(renderer,assets,root,audio,choice,prefs);
+        if(!protectProfile)session->menu.setProgressPath(settingsPath);
+        return session;
     };
     auto active=createSession(settings);
     const auto prepareLoad=[&](const std::filesystem::path &slot,bool campaign,
                                const std::function<bool(int)> &progress) {
-        auto prefs=active->menu.preferences();
-        // Another window may have unlocked this mission since launch.
-        // Refresh only the candidate, leaving the live menu intact on failure.
-        if(campaign && !settingsPath.empty() && !protectProfile) {
-            desktop::Preferences latest;
-            const auto state=desktop::loadPreferences(settingsPath,latest);
-            if(state==desktop::PreferencesState::Loaded || state==desktop::PreferencesState::Recovered)
-                prefs.mergeProgress(latest);
-        }
-        auto candidate=createSession(prefs);
+        // Restoring opens the campaign selectors in the isolated candidate.
+        // Only that menu reads the latest unlocks until the load succeeds.
+        auto candidate=createSession(active->menu.preferences());
         if(!candidate->restore(slot,campaign,error,progress))candidate.reset();
         return candidate;
     };

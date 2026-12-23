@@ -34,6 +34,7 @@ class Menu {
     int campaign_=0, mission_=0, difficulty_=3, savedDifficulty_=3;
     std::unique_ptr<swgb::CpxArchive> archive_;
     std::array<int,8> completed_{};
+    std::filesystem::path progressPath_;
     Screen errorReturn_=Screen::Setup;
 
     std::array<std::string,3> missionText_;
@@ -56,6 +57,18 @@ class Menu {
             std::fprintf(stderr,"Briefing %s: %s\n",track.c_str(),error.what());
             campaignArt_.closeBriefing();return false;
         }
+    }
+    bool refreshProgress() {
+        if(progressPath_.empty()) return false;
+        Preferences latest;
+        const auto state=loadPreferences(progressPath_,latest);
+        if(state!=PreferencesState::Loaded && state!=PreferencesState::Recovered) return false;
+        // A victory may still be pending a retry here. Take only new unlocks
+        // from the other window, leaving this window's options intact.
+        latest.mergeProgress(preferences());
+        if(completed_==latest.completedMissions) return false;
+        completed_=latest.completedMissions;
+        return true;
     }
     void focusCampaignCard(int requested) {
         // Use the available card IDs. The last mission has no successor.
@@ -593,6 +606,7 @@ class Menu {
         return singleLineOriginal(9438)+" — "+original(muted?9658:9657)+" (F8)";
     }
     void set(Screen s) {
+        if(s==Screen::Campaigns || s==Screen::Missions) refreshProgress();
         sliderDrag_=-1;
         difficultyList_=false;setupOpen_=0;screen_=s;pressed_=hovered_=-1;
         // The F10 panel starts on Cancel, including after leaving Options.
@@ -743,6 +757,7 @@ public:
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
         for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
+    void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
     Preferences preferences() const {
@@ -1052,6 +1067,25 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_GAINED &&
+           (screen_==Screen::Campaigns || screen_==Screen::Missions)) {
+            const auto before=campaignButtons();
+            if(refreshProgress()) {
+                // Inserting mission cards shifts Back and the difficulty controls.
+                // Keep the focused control by identity and discard any old press.
+                pressed_=hovered_=-1;
+                const auto after=campaignButtons();
+                if(focus_>=0 && focus_<int(before.size())) {
+                    const auto &prior=before[focus_];
+                    for(size_t i=0;i<after.size();++i)
+                        if(after[i].command==prior.command && SDL_RectEquals(&after[i].rect,&prior.rect)) {
+                            focus_=int(i);
+                            break;
+                        }
+                }
+            }
+            return Action::None;
+        }
         if(screen_==Screen::Story) {
             if(event.type==SDL_KEYDOWN && !event.key.repeat &&
                (event.key.keysym.sym==SDLK_ESCAPE || event.key.keysym.sym==SDLK_SPACE || isEnterKey(event.key.keysym.sym)))
