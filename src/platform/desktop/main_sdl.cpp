@@ -577,22 +577,53 @@ struct SaveDialogs {
     }
 };
 
-// Replay can span many seconds. Consume only key presses here so the
-// outer event loop still receives window-close and quit requests.
-bool cancelLoadRequested() {
+bool requestsQuit(const SDL_Event &event) {
+    return event.type==SDL_QUIT ||
+           (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_CLOSE) ||
+           (event.type==SDL_KEYDOWN && event.key.keysym.sym==SDLK_q && (event.key.keysym.mod & KMOD_GUI));
+}
+
+enum class RestoreInput { Continue, Cancel, Quit };
+
+// Drain stale game input without discarding app shortcuts or unrelated
+// window events. A quit request wins even when Escape is in the same batch.
+int SDLCALL filterRestoreInput(void *data,SDL_Event *event) {
+    auto &action=*static_cast<RestoreInput *>(data);
+    if(requestsQuit(*event)) {
+        action=RestoreInput::Quit;
+        return 0;
+    }
+    if(event->type==SDL_KEYDOWN && event->key.keysym.sym==SDLK_ESCAPE && action!=RestoreInput::Quit)
+        action=RestoreInput::Cancel;
+    return event->type<SDL_KEYDOWN || event->type>SDL_MOUSEWHEEL;
+}
+
+RestoreInput pollRestoreInput() {
     SDL_PumpEvents();
-    SDL_Event event;
-    while(SDL_PeepEvents(&event,1,SDL_GETEVENT,SDL_KEYDOWN,SDL_KEYDOWN)>0)
-        if(event.key.keysym.sym==SDLK_ESCAPE) return true;
-    return false;
+    auto action=RestoreInput::Continue;
+    SDL_FilterEvents(filterRestoreInput,&action);
+    return action;
 }
 
 void checkMatchKeys() {
     SDL_Event escape{};
     escape.type=SDL_KEYDOWN;
     escape.key.keysym.sym=SDLK_ESCAPE;
-    if(SDL_PushEvent(&escape)!=1 || !cancelLoadRequested() || cancelLoadRequested())
+    if(SDL_PushEvent(&escape)!=1 || pollRestoreInput()!=RestoreInput::Cancel ||
+       pollRestoreInput()!=RestoreInput::Continue)
         throw std::runtime_error("Escape should cancel exactly one restore");
+    SDL_Event quit=escape;
+    quit.key.keysym.sym=SDLK_q;
+    if(SDL_PushEvent(&quit)!=1 || pollRestoreInput()!=RestoreInput::Continue)
+        throw std::runtime_error("Plain Q interrupted restore");
+    quit.key.keysym.mod=KMOD_GUI;
+    if(SDL_PushEvent(&escape)!=1 || SDL_PushEvent(&quit)!=1 || pollRestoreInput()!=RestoreInput::Quit)
+        throw std::runtime_error("Quit lost during restore");
+    SDL_Event close{};
+    close.type=SDL_WINDOWEVENT;
+    close.window.event=SDL_WINDOWEVENT_CLOSE;
+    if(SDL_PushEvent(&close)!=1 || pollRestoreInput()!=RestoreInput::Quit)
+        throw std::runtime_error("Close lost during restore");
     swgb::InputState input;
     for (auto key : {SDLK_ESCAPE,SDLK_LSHIFT}) {
         SDL_Keysym sym{};
@@ -1147,8 +1178,7 @@ int run(const std::string &root, bool smoke) {
         const bool wasPlaying = menu.playing();
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT) running = false;
-            if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_q && (event.key.keysym.mod & KMOD_GUI)) running = false;
+            if(requestsQuit(event)) {running=false;break;}
             if (!menu.playing()) {
                 if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F8) audio.toggleMute();
                 const auto before = menu.screen();
@@ -1159,7 +1189,7 @@ int run(const std::string &root, bool smoke) {
                     if (assets.readSoundResource(50331, wave)) audio.effect(wave);
                 }
                 if (action == desktop::Action::ReadObjectives) journal.readObjectives(game);
-                if (action == desktop::Action::Quit) running = false;
+                if (action == desktop::Action::Quit) {running=false;break;}
                 if (action == desktop::Action::Mute) audio.toggleMute();
                 if (action == desktop::Action::Volume) audio.setVolumes(menu.musicVolume(),menu.effectsVolume());
                 if (action == desktop::Action::SaveSettings) saveSettings();
@@ -1190,7 +1220,7 @@ int run(const std::string &root, bool smoke) {
                         campaign=*choice;
                     }
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
-                    bool cancelled=false;
+                    auto request=RestoreInput::Continue;
                     int lastPercent=-1;
                     titleScreen.reset();
                     dialogs.progress(-1);
@@ -1200,15 +1230,18 @@ int run(const std::string &root, bool smoke) {
                                 lastPercent=percent;
                                 dialogs.progress(percent);
                             }
-                            cancelled=cancelLoadRequested();
-                            return !cancelled && !SDL_HasEvent(SDL_QUIT);
+                            request=pollRestoreInput();
+                            return request==RestoreInput::Continue;
                         });
                     } catch(const std::runtime_error &failure) {
                         std::fprintf(stderr,"Could not restore saved game: %s\n",failure.what());
                     }
-                    SDL_FlushEvents(SDL_KEYDOWN,SDL_MOUSEWHEEL);
+                    // Also check the last partial batch and saves with no frames.
+                    if(request==RestoreInput::Continue)request=pollRestoreInput();
+                    if(request==RestoreInput::Quit) {running=false;break;}
+                    if(request==RestoreInput::Cancel) {replacement.reset();continue;}
                     if(replacement)break;
-                    if(!cancelled && !SDL_HasEvent(SDL_QUIT))dialogs.loadError(false);
+                    dialogs.loadError(false);
                 }
                 if (action == desktop::Action::Start) {
                     if(startMatch()) {
@@ -1224,7 +1257,6 @@ int run(const std::string &root, bool smoke) {
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                 const auto key = event.key.keysym.sym;
-                if (key == SDLK_q && (event.key.keysym.mod & KMOD_GUI)) running = false;
                 if (key==SDLK_F3 && SDL_GetTicks()-lastManualPause>=1000u) {
                     lastManualPause=SDL_GetTicks();
                     paused=!paused;
@@ -1255,6 +1287,7 @@ int run(const std::string &root, bool smoke) {
                 input.commandPressed = true; input.pointerX=event.button.x; input.pointerY=event.button.y;
             }
         }
+        if(!running)break;
         if(replacement) {
             // Commit only a verified replay. Rebind the frame references
             // on the next iteration and discard inputs from the old match.
