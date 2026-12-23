@@ -2596,15 +2596,14 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
         systems.spawnFoundationForTesting(
             3, 109, 1, 45.0f, 54.0f,
             {automaticWorkerId});
-    const bool automaticGatheringAssigned =
-        automaticFoodId != 0 &&
-        automaticDropSiteId != 0 &&
-        systems.completeFoundationForTesting(
-            automaticDropSiteId) &&
-        (systems.update(0.001f, {}),
-         systems.objectGatheringTarget(
-             automaticWorkerId,
-             0));
+    // Completion and the builder's next task run on separate owner visits.
+    const bool dropReady = automaticWorkerId && automaticFoodId && automaticDropSiteId &&
+        systems.completeFoundationForTesting(automaticDropSiteId);
+    systems.update(.075f, {});
+    const bool dropRetained = systems.objectBuildingTarget(automaticWorkerId, automaticDropSiteId);
+    systems.update(.075f, {});
+    const bool automaticGatheringAssigned = dropReady && dropRetained &&
+        systems.objectGatheringTarget(automaticWorkerId, automaticFoodId);
 
     const uint32_t chainingWorkerId =
         systems.spawnObjectForTesting(
@@ -2616,15 +2615,13 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
     const uint32_t nextFoundationId =
         systems.spawnFoundationForTesting(
             3, 70, 1, 58.0f, 58.0f, {});
-    const bool automaticConstructionChained =
-        completedFoundationId != 0 &&
-        nextFoundationId != 0 &&
-        systems.completeFoundationForTesting(
-            completedFoundationId) &&
-        (systems.update(0.001f, {}),
-         systems.objectBuildingTarget(
-             chainingWorkerId,
-             nextFoundationId));
+    const bool firstReady = chainingWorkerId && completedFoundationId && nextFoundationId &&
+        systems.completeFoundationForTesting(completedFoundationId);
+    systems.update(.075f, {});
+    const bool siteRetained = systems.objectBuildingTarget(chainingWorkerId, completedFoundationId);
+    systems.update(.075f, {});
+    const bool automaticConstructionChained = firstReady && siteRetained &&
+        systems.objectBuildingTarget(chainingWorkerId, nextFoundationId);
     if (!workerGatheredAndDeposited) {
         const std::array<float, 2> workerPosition =
             systems.objectPosition(gatherWorkerId);
@@ -2648,14 +2645,16 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
                 gatherWorkerId, foodId) ? 1 : 0,
             workerPosition[0], workerPosition[1]);
     }
-    const std::vector<int> farmEconomyBuildings =
-        systems.buildingOptionIds(
-            gatherWorkerId, 2);
-    const bool farmAvailable =
-        std::find(
-            farmEconomyBuildings.begin(),
-            farmEconomyBuildings.end(),
-            50) != farmEconomyBuildings.end();
+    // A Command Center alone does not grant farm construction.
+    auto farmListed = [&] {
+        const auto ids = systems.buildingOptionIds(gatherWorkerId, 2);
+        return std::find(ids.begin(), ids.end(), 50) != ids.end();
+    };
+    const bool farmLocked = !farmListed();
+    const auto processor = systems.spawnFoundationForTesting(3, 68, 1, 45.0f, 60.0f, {});
+    const bool processorReady = processor && !farmListed() && systems.completeFoundationForTesting(processor);
+    systems.update(.075f, {});
+    const bool farmAvailable = farmLocked && processorReady && farmListed();
 
     const uint32_t repairWorkerId =
         systems.spawnObjectForTesting(
@@ -2739,9 +2738,11 @@ static int cmdTestCombat(const char *dataDir, const char *out) {
     systems.moveObjectForTesting(
         11, testBaseX + 7.5f,
         testBaseY + 7.0f);
-    systems.update(0.1f, {});
-    const bool livestockCaptured =
-        systems.objectPlayer(nerfId) == 1;
+    // The herd action installs on the first update and polls on the second.
+    systems.update(.075f, {});
+    const bool neutralOnInstall = nerfId && systems.objectPlayer(nerfId) == 0;
+    systems.update(.075f, {});
+    const bool livestockCaptured = neutralOnInstall && systems.objectPlayer(nerfId) == 1;
 
     const uint32_t gateTestId =
         systems.spawnObjectForTesting(
