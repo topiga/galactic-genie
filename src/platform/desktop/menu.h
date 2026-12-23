@@ -17,7 +17,7 @@
 
 namespace desktop {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Pause, Resign, Restart };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Pause, Resign, Restart, Load };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -402,7 +402,7 @@ class Menu {
     static constexpr int setupChoiceStart=8;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
-                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
+                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
     swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
@@ -429,13 +429,14 @@ class Menu {
         }
 #endif
     }
-    bool confirming() const { return screen_==Screen::Restart || screen_==Screen::Resign; }
+    bool confirming() const { return screen_==Screen::Restart || screen_==Screen::Resign || screen_==Screen::Load; }
     SDL_Rect confirmationBox() const { return {width()/2-225,height()/2-50,450,100}; }
     std::vector<Button> confirmationButtons() const {
         const auto box=confirmationBox();
         constexpr int w=120,h=30;
         const int gap=(box.w-2*w)/3,y=box.y+box.h-h-7;
-        return {{{box.x+gap,y,w,h},original(4003),screen_==Screen::Restart?ConfirmRestart:Confirm},
+        const int yes=screen_==Screen::Load?ConfirmLoad:screen_==Screen::Restart?ConfirmRestart:Confirm;
+        return {{{box.x+gap,y,w,h},original(4003),yes},
                 {{box.x+2*gap+w,y,w,h},original(4004),Back}};
     }
     void renderConfirmation() {
@@ -450,7 +451,7 @@ class Menu {
         }
         bevel(box,confirmationBevel_,false);
         // F10 uses Quit Current Game (3101), distinct from Resign (3103).
-        const auto &prompt=original(screen_==Screen::Restart?3102:3101);
+        const auto &prompt=original(screen_==Screen::Load?3100:screen_==Screen::Restart?3102:3101);
         std::vector<std::string> lines;
         wrapText(prompt,box.w-12,dialogPixels_,dialogBold_,[&](const std::string &line){lines.push_back(line);});
         const int step=dialogPixels_+5;
@@ -686,7 +687,7 @@ public:
     int musicVolume() const { return music_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
-        return screen_ == Screen::Objectives || screen_ == Screen::Pause || screen_ == Screen::Resign || screen_ == Screen::Restart ||
+        return screen_ == Screen::Objectives || screen_ == Screen::Pause || confirming() ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? 960 : 800; }
@@ -792,10 +793,10 @@ public:
             const auto row=[&](int y,int label,int command,bool enabled=true) {
                 return Button{{origin.x+38,origin.y+y,220,30},original(label),command,enabled};
             };
-            return {row(26,9273,Resign),row(66,9272,SaveMatch),row(99,9276,Help,false),
+            return {row(26,9273,Resign),row(66,9272,SaveMatch),row(99,9276,LoadMatch),
                     row(132,9279,Restart),row(165,9506,Options),row(198,9508,Help,false),row(238,9275,Resume)};
         }
-        case Screen::Restart: case Screen::Resign: return confirmationButtons();
+        case Screen::Restart: case Screen::Resign: case Screen::Load: return confirmationButtons();
         default: return {};
         }
     }
@@ -884,7 +885,12 @@ public:
         case EffectsDown: effects_=std::max(0,effects_-10); return Action::Volume;
         case EffectsUp: effects_=std::min(100,effects_+10); return Action::Volume;
         case SaveMatch: return Action::SaveMatch;
-        case LoadMatch: return Action::LoadMatch;
+        case LoadMatch:
+            if(screen_!=Screen::Pause)return Action::LoadMatch;
+            return_=Screen::Playing;set(Screen::Load);break;
+        case ConfirmLoad:
+            // Remain suspended if slot selection or reconstruction is cancelled.
+            set(Screen::Pause);return Action::LoadMatch;
         case Resume: play(); break;
         case Resign: return_ = Screen::Playing; set(Screen::Resign); break;
         case Confirm: play(); return Action::Resign;

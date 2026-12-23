@@ -254,6 +254,96 @@ public:
     }
 };
 
+// A load can fail after replaying thousands of frames. Keep the menu, world
+// and recording together at a stable address so every callback follows its
+// own session and a cancelled replay can simply be discarded.
+struct DesktopSession {
+    const std::string &root;
+    Audio &audio;
+    desktop::Menu menu;
+    desktop::SkirmishSave journal;
+    swgb::Game game;
+    bool restoring=false;
+
+    DesktopSession(swgb::Renderer &renderer,swgb::Assets &assets,const std::string &directory,
+                   Audio &mixer,uint32_t &choice,const desktop::Preferences &settings)
+        : root(directory),audio(mixer),menu(renderer,root,settings),game(assets) {
+        game.setAiBudgetClockForTesting([this]{return journal.clock(swgb::aiHostMilliseconds());});
+        game.setKeyboardMouseControls(true);
+        game.setClassicHud(true);
+        game.setLogger([](const std::string &message) { std::fprintf(stderr, "%s\n", message.c_str()); });
+        game.setSoundPlayer([this](const std::string &name) {
+            if(restoring)return 0.f;
+            return audio.file(root + "/Sound/Scenario/" + name + ".mp3", false);
+        });
+        game.setScenarioInstructionClock([this]{return journal.instructionTime();});
+        game.setScenarioInstructionAudio([this](const std::string &name) {
+            return journal.instructionStarted(restoring?0.f:playInstruction(name,0));
+        },[this]{return journal.instructionPlaying(!restoring && audio.instructionFrame().has_value());},
+           [this]{if(!restoring)audio.stopNarration(Audio::instructionKey);});
+        game.setAmbientSoundPlayer([this](const std::string &name) {
+            if(restoring)return 0.f;
+            return audio.file(root + "/Sound/Terrain/" + name + ".wav", true);
+        });
+        game.setInterfaceSoundPlayer([this,&assets](int id) {
+            if(restoring)return;
+            std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(bytes);
+        });
+        game.setSpatialInterfaceSoundPlayer([this,&assets](int id,int pan,int volume) {
+            if(restoring)return;
+            std::vector<uint8_t> bytes; if(assets.readSoundResource(id,bytes)) audio.effect(bytes,pan,volume,id);
+        });
+        game.setSpatialUnitSoundPlayer([this,&assets,&choice](int id,int civ,int pan,int volume) {
+            if(restoring)return;
+            std::vector<uint8_t> bytes;
+            if(assets.readSound(id,civ,choice++,bytes)) audio.effect(bytes,pan,volume);
+        });
+        game.setUnitSoundPlayer([this,&assets,&choice](int id, int civ) {
+            if(restoring)return;
+            std::vector<uint8_t> bytes;
+            if (assets.readSound(id, civ, choice++, bytes)) audio.effect(bytes);
+        });
+    }
+    DesktopSession(const DesktopSession &)=delete;
+    DesktopSession &operator=(const DesktopSession &)=delete;
+
+    float playInstruction(const std::string &name,uint32_t firstFrame) {
+        const std::string path=root+"/Sound/Scenario/"+name;
+        const float duration=audio.file(path+".mp3",false,Audio::instructionKey,firstFrame);
+        return duration>0 ? duration : audio.file(path+".wav",true,Audio::instructionKey,firstFrame);
+    }
+    void suspend() {
+        journal.suspend();
+        game.suspendLocalSimulation();
+    }
+    bool restore(const std::filesystem::path &slot,bool campaign,std::string &error,
+                 const std::function<bool(int)> &progress) {
+        swgb::Scenario scene;
+        std::function<bool(const desktop::CampaignPosition &)> init;
+        if(campaign)init=[&](const auto &position) {
+            return menu.restoreMission(position,scene,error) &&
+                   game.initScenario(scene,&error,position.difficulty);
+        };
+        restoring=true;
+        const bool ok=journal.load(slot,game,error,progress,init);
+        restoring=false;
+        if(!ok)return false;
+        if(campaign) {
+            menu.prepareMissionObjectives(scene,game.missionObjectives());
+            menu.play();
+        } else menu.resumeSkirmish(journal.setup,journal.arid);
+        suspend();
+        return true;
+    }
+    void resumeSpeech() {
+        audio.stopNarration(Audio::instructionKey);
+        if(const auto frame=journal.savedInstructionFrame()) {
+            const auto name=game.scenarioInstructions().activeSound();
+            if(!name.empty())playInstruction(name,*frame);
+        }
+    }
+};
+
 void checkMaskRendering() {
     swgb::SoftRenderer renderer;
     const uint8_t alpha[] = {0,255,128,64};
@@ -513,65 +603,11 @@ int run(const std::string &root, bool smoke) {
                     "Your profile could not be read. Settings and campaign unlocks will not be saved.",window.get());
         } else std::fprintf(stderr,"Settings directory unavailable: %s\n",SDL_GetError());
     }
-    desktop::Menu menu(renderer, root,settings);
-    auto saveSettings=[&]() {
-        if(smoke || settingsPath.empty() || protectProfile) return;
-        std::string failure;
-        if(!desktop::writePreferences(settingsPath,menu.preferences(),failure)) {
-            std::fprintf(stderr,"%s\n",failure.c_str());
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings were not saved",failure.c_str(),window.get());
-        }
-    };
     Audio audio(smoke);
     audio.setVolumes(settings.music,settings.effects);
     if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(); checkMatchKeys(); checkPresentation(); }
-    desktop::SkirmishSave journal;
     const auto skirmishSlot=settingsPath.parent_path()/"skirmish.ggs";
     const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
-    bool restoring=false;
-    swgb::Game game(assets);
-    game.setAiBudgetClockForTesting([&]{return journal.clock(swgb::aiHostMilliseconds());});
-    auto suspend=[&]{journal.suspend();game.suspendLocalSimulation();};
-    game.setKeyboardMouseControls(true);
-    game.setClassicHud(true);
-    game.setLogger([](const std::string &message) { std::fprintf(stderr, "%s\n", message.c_str()); });
-    game.setSoundPlayer([&](const std::string &name) {
-        if(restoring)return 0.f;
-        return audio.file(root + "/Sound/Scenario/" + name + ".mp3", false);
-    });
-    const auto playInstruction=[&](const std::string &name,uint32_t firstFrame) {
-        const std::string path=root+"/Sound/Scenario/"+name;
-        const float duration=audio.file(path+".mp3",false,Audio::instructionKey,firstFrame);
-        return duration>0 ? duration : audio.file(path+".wav",true,Audio::instructionKey,firstFrame);
-    };
-    game.setScenarioInstructionClock([&]{return journal.instructionTime();});
-    game.setScenarioInstructionAudio([&](const std::string &name) {
-        return journal.instructionStarted(restoring?0.f:playInstruction(name,0));
-    },[&]{return journal.instructionPlaying(!restoring && audio.instructionFrame().has_value());},
-       [&]{audio.stopNarration(Audio::instructionKey);});
-    game.setAmbientSoundPlayer([&](const std::string &name) {
-        if(restoring)return 0.f;
-        return audio.file(root + "/Sound/Terrain/" + name + ".wav", true);
-    });
-    game.setInterfaceSoundPlayer([&](int id) {
-        if(restoring)return;
-        std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(bytes);
-    });
-    game.setSpatialInterfaceSoundPlayer([&](int id,int pan,int volume) {
-        if(restoring)return;
-        std::vector<uint8_t> bytes; if(assets.readSoundResource(id,bytes)) audio.effect(bytes,pan,volume,id);
-    });
-    uint32_t choice = 0;
-    game.setSpatialUnitSoundPlayer([&](int id,int civ,int pan,int volume) {
-        if(restoring)return;
-        std::vector<uint8_t> bytes;
-        if(assets.readSound(id,civ,choice++,bytes)) audio.effect(bytes,pan,volume);
-    });
-    game.setUnitSoundPlayer([&](int id, int civ) {
-        if(restoring)return;
-        std::vector<uint8_t> bytes;
-        if (assets.readSound(id, civ, choice++, bytes)) audio.effect(bytes);
-    });
     if (smoke) {
         std::vector<uint8_t> wave;
         if (!assets.readSoundResource(50331, wave)) throw std::runtime_error("Smoke click WAV missing");
@@ -580,7 +616,29 @@ int run(const std::string &root, bool smoke) {
     const auto playDialogue=[&](const std::string &name) {
         return audio.file(desktop::campaignVoicePath(root,name),false,Audio::narrationKey);
     };
+    uint32_t choice=0;
+    const auto createSession=[&](const desktop::Preferences &prefs) {
+        return std::make_unique<DesktopSession>(renderer,assets,root,audio,choice,prefs);
+    };
+    auto active=createSession(settings);
+    const auto prepareLoad=[&](const std::filesystem::path &slot,bool campaign,
+                               const std::function<bool(int)> &progress) {
+        auto candidate=createSession(active->menu.preferences());
+        if(!candidate->restore(slot,campaign,error,progress))candidate.reset();
+        return candidate;
+    };
+    auto saveSettings=[&]() {
+        if(smoke || settingsPath.empty() || protectProfile) return;
+        std::string failure;
+        if(!desktop::writePreferences(settingsPath,active->menu.preferences(),failure)) {
+            std::fprintf(stderr,"%s\n",failure.c_str());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings were not saved",failure.c_str(),window.get());
+        }
+    };
     const auto startMatch=[&]() {
+        auto &game=active->game;
+        auto &menu=active->menu;
+        auto &journal=active->journal;
         journal=desktop::SkirmishSave{};
         if(!menu.campaignSelected())journal.start(menu.preferences(),menu.aridMap());
         swgb::Scenario mission;
@@ -599,6 +657,8 @@ int run(const std::string &root, bool smoke) {
         return started;
     };
     if (smoke) {
+        auto &game=active->game;
+        auto &menu=active->menu;
         auto key = [&](SDL_Keycode code) {
             SDL_Event event{}; event.type = SDL_KEYDOWN; event.key.keysym.sym = code;
             return menu.event(event, audio.muted());
@@ -657,6 +717,36 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Objectives && menu.overlay());
             game.render(renderer,960,544);renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(episodeII?"confederacy-objectives-smoke.png":"oom9-objectives-smoke.png"));
+            if(!episodeII) {
+                // Cancel on the second progress callback. The original
+                // campaign must still produce a replayable save.
+                key(SDLK_RETURN);require(menu.playing());
+                const auto dir=std::filesystem::temp_directory_path()/
+                    ("galactic-genie-restore-"+std::to_string(SDL_GetPerformanceCounter()));
+                require(std::filesystem::create_directory(dir));
+                const auto slot=dir/"test.ggs";
+                for(uint32_t n=0;n<160;++n) {
+                    const uint32_t host=1000+n*25;
+                    active->journal.frame(host,.025f,{},false);
+                    game.updateLocal(host,.025f,{});
+                }
+                menu.pause();
+                active->suspend();
+                const auto time=active->journal.instructionTime();
+                const auto rng=game.legacyRandomForTesting();
+                require(time==4.0 && active->journal.write(slot,game));
+                int visits=0;
+                require(!prepareLoad(slot,true,[&](int){return ++visits<2;}) && visits==2);
+                require(menu.screen()==desktop::Screen::Pause && menu.campaignSelected());
+                require(active->journal.instructionTime()==time && game.legacyRandomForTesting()==rng);
+                require(active->journal.write(slot,game));
+                auto restored=prepareLoad(slot,true,{});
+                require(restored && restored->menu.campaignSelected() && restored->menu.playing());
+                require(restored->journal.instructionTime()==time && restored->game.legacyRandomForTesting()==rng);
+                std::filesystem::remove(slot);std::filesystem::remove(slot.string()+".lock");
+                std::filesystem::remove(dir);
+                std::fprintf(stderr,"RESTORE PASS: cancelled replay preserves the live campaign and its next save\n");
+            }
             key(SDLK_RETURN);require(menu.playing());
             swgb::InputState objectiveClick{};
             objectiveClick.screenW=800;objectiveClick.screenH=600;
@@ -679,6 +769,9 @@ int run(const std::string &root, bool smoke) {
             if(menu.screen()==desktop::Screen::Objectives) key(SDLK_RETURN);
             menu.pause();key(SDLK_DOWN);key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);
             key(SDLK_DOWN);key(SDLK_RETURN);
+            require(key(SDLK_ESCAPE)==desktop::Action::None && menu.playing() && menu.campaignSelected());
+            menu.pause();
+            require(choose(400,248)==desktop::Action::None && menu.screen()==desktop::Screen::Restart);
             require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
             game.resignMatch();require(game.matchResult()==0);
             menu.finishGame();require(menu.screen()==desktop::Screen::Missions);
@@ -787,7 +880,10 @@ int run(const std::string &root, bool smoke) {
         require(game.objectCountForTesting(1,550)==1 && game.objectCountForTesting(2,554)==1);
         for(int frame=0;frame<3;++frame) {game.update(1.f/30,{});game.render(renderer,960,544);}
         require(renderer.savePng("arid-gameplay-smoke.png"));
-        menu.pause();key(SDLK_DOWN);key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);key(SDLK_DOWN);key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
+        menu.pause();key(SDLK_DOWN);key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);
+        key(SDLK_DOWN);key(SDLK_RETURN);
+        require(key(SDLK_ESCAPE)==desktop::Action::None && menu.playing());
+        menu.pause();choose(400,248);require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
         require(game.activeObjectCount()==aridCount && game.worldCheckpointForTesting()==aridCheckpoint && game.matchTime()==0 && game.aiRuleCountForTesting(2)>0);
         menu.startFailed("Return to setup for the existing small-match fixture.");key(SDLK_RETURN);
         click.button.x=700;click.button.y=130;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
@@ -877,6 +973,12 @@ int run(const std::string &root, bool smoke) {
         for(int i=0;i<5;++i) key(SDLK_TAB);
         key(SDLK_RETURN);
         require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==80);
+        require(choose(379,210)==desktop::Action::None && menu.overlay());
+        game.render(renderer,960,544);renderer.beginOverlay();menu.render(false);
+        require(renderer.savePng("load-smoke.png"));
+        require(choose(520,289)==desktop::Action::None && menu.playing());
+        menu.pause();choose(379,210);
+        require(key(SDLK_RETURN)==desktop::Action::LoadMatch && menu.screen()==desktop::Screen::Pause);
         // A release from the old menu or a click between the answers
         // must never confirm a destructive action.
         for(bool restart:{false,true}) {
@@ -884,7 +986,7 @@ int run(const std::string &root, bool smoke) {
             auto openPrompt=[&]() {
                 if(menu.playing())menu.pause();
                 key(SDLK_DOWN);
-                if(restart){key(SDLK_DOWN);key(SDLK_DOWN);}
+                if(restart){key(SDLK_DOWN);key(SDLK_DOWN);key(SDLK_DOWN);}
                 key(SDLK_RETURN);require(menu.screen()==dialog);
             };
             openPrompt();
@@ -921,7 +1023,7 @@ int run(const std::string &root, bool smoke) {
         workerClick.type=SDL_MOUSEBUTTONUP; require(SDL_PushEvent(&workerClick)==1);
         std::fprintf(stderr, "MENU PASS: launcher, main, disabled mode, setup/back, shared navigation, options, start, pause/resign/restart/cancel\n");
     }
-    std::fprintf(stderr, "Ready: %zu objects. Left click/select, drag/box, right click/command, arrows/pan, wheel/zoom, Tab/actions, Q/E/pages, F3/pause, Space/center selection, Escape/menu back, Cmd-Q/quit.\n", game.activeObjectCount());
+    std::fprintf(stderr, "Ready: %zu objects. Left click/select, drag/box, right click/command, arrows/pan, wheel/zoom, Tab/actions, Q/E/pages, F3/pause, Space/center selection, Escape/menu back, Cmd-Q/quit.\n", active->game.activeObjectCount());
     audio.startMusic(root + "/MUSIC/Track02.ogg", smoke);
     Uint32 lastManualPause=SDL_GetTicks()-1000u;
     std::optional<desktop::Screen> titleScreen;
@@ -931,6 +1033,10 @@ int run(const std::string &root, bool smoke) {
     Uint32 previousStoryTick=SDL_GetTicks();
     int frames = 0;
     while (running) {
+        auto &game=active->game;
+        auto &menu=active->menu;
+        auto &journal=active->journal;
+        std::unique_ptr<DesktopSession> replacement;
         swgb::InputState input;
         const bool wasPlaying = menu.playing();
         SDL_Event event;
@@ -971,7 +1077,7 @@ int run(const std::string &root, bool smoke) {
                     }
                     const bool saved=!settingsPath.empty() && journal.write(slot,game,audio.instructionFrame());
                     SDL_ShowSimpleMessageBox(saved?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_WARNING,
-                        "Galactic Genie",saved?"Game saved. Use Single Player > Load to resume.":
+                        "Galactic Genie",saved?"Game saved. Use Load in this menu or Single Player to resume.":
                         "Could not save this game.",window.get());
                 }
                 if (action == desktop::Action::LoadMatch) {
@@ -991,48 +1097,30 @@ int run(const std::string &root, bool smoke) {
                         campaign=answer==1;
                     }
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
-                    swgb::Scenario scene;
-                    std::function<bool(const desktop::CampaignPosition &)> restore;
-                    if(campaign)restore=[&](const auto &position) {
-                        return menu.restoreMission(position,scene,error) &&
-                               game.initScenario(scene,&error,position.difficulty);
-                    };
-                    const int previousDifficulty=menu.difficulty();
                     bool cancelled=false;
                     int lastPercent=-1;
-                    restoring=true;
-                    titleScreen.reset(); // Restore the menu title even if loading fails.
+                    titleScreen.reset();
                     SDL_SetWindowTitle(window.get(),"Galactic Genie — Restoring game…");
-                    journal=desktop::SkirmishSave{};
-                    const bool loaded=!settingsPath.empty() && journal.load(slot,game,error,[&](int percent) {
-                        if(percent!=lastPercent) {
-                            lastPercent=percent;
-                            const auto title="Galactic Genie — Restoring game "+std::to_string(percent)+"% | Esc: cancel";
-                            SDL_SetWindowTitle(window.get(),title.c_str());
+                    try {
+                        if(!settingsPath.empty() && std::filesystem::exists(slot,ec)) {
+                            replacement=prepareLoad(slot,campaign,[&](int percent) {
+                                if(percent!=lastPercent) {
+                                    lastPercent=percent;
+                                    const auto title="Galactic Genie — Restoring game "+std::to_string(percent)+"% | Esc: cancel";
+                                    SDL_SetWindowTitle(window.get(),title.c_str());
+                                }
+                                cancelled=cancelLoadRequested();
+                                return !cancelled && !SDL_HasEvent(SDL_QUIT);
+                            });
                         }
-                        cancelled=cancelLoadRequested();
-                        return !cancelled && !SDL_HasEvent(SDL_QUIT);
-                    },restore);
+                    } catch(const std::runtime_error &failure) {
+                        std::fprintf(stderr,"Could not restore saved game: %s\n",failure.what());
+                    }
                     SDL_FlushEvents(SDL_KEYDOWN,SDL_MOUSEWHEEL);
-                    restoring=false;
-                    if(loaded) {
-                        if(campaign) {
-                            menu.prepareMissionObjectives(scene,game.missionObjectives());
-                            menu.play();
-                            // Only the verified live scene may start playback.
-                            if(const auto frame=journal.savedInstructionFrame()) {
-                                const auto name=game.scenarioInstructions().activeSound();
-                                if(!name.empty())playInstruction(name,*frame);
-                            }
-                        } else menu.resumeSkirmish(journal.setup,journal.arid);
-                        suspend();paused=true;held=moved=false;input={};
-                    } else if(!SDL_HasEvent(SDL_QUIT)) {
-                        journal=desktop::SkirmishSave{};
-                        if(campaign)menu.cancelRestore(previousDifficulty);
-                        if(cancelled)continue;
+                    if(replacement)break;
+                    if(!cancelled && !SDL_HasEvent(SDL_QUIT))
                         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Galactic Genie",
                             "No compatible saved game was found.",window.get());
-                    }
                 }
                 if (action == desktop::Action::Start) {
                     if(startMatch()) {
@@ -1044,7 +1132,7 @@ int run(const std::string &root, bool smoke) {
                 continue;
             }
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
-                paused = true; suspend(); held = false; moved = false;
+                paused = true; active->suspend(); held = false; moved = false;
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                 const auto key = event.key.keysym.sym;
@@ -1052,15 +1140,15 @@ int run(const std::string &root, bool smoke) {
                 if (key==SDLK_F3 && SDL_GetTicks()-lastManualPause>=1000u) {
                     lastManualPause=SDL_GetTicks();
                     paused=!paused;
-                    if(paused) suspend();
+                    if(paused) active->suspend();
                 }
                 collectMatchKey(input,event.key.keysym);
                 if (key == SDLK_F8) audio.toggleMute();
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
-                    menu.pause(); suspend(); held = false; moved = false; input = {}; continue;
+                    menu.pause(); active->suspend(); held = false; moved = false; input = {}; continue;
                 }
                 if (desktop::isEnterKey(key) && game.matchResult() >= 0) {
-                    menu.finishGame(game.matchResult()==1); suspend(); paused = false; input = {}; continue;
+                    menu.finishGame(game.matchResult()==1); active->suspend(); paused = false; input = {}; continue;
                 }
             }
             if (event.type == SDL_MOUSEWHEEL) input.zoomStep = event.wheel.y > 0 ? 1 : event.wheel.y < 0 ? -1 : 0;
@@ -1078,6 +1166,16 @@ int run(const std::string &root, bool smoke) {
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
                 input.commandPressed = true; input.pointerX=event.button.x; input.pointerY=event.button.y;
             }
+        }
+        if(replacement) {
+            // Commit only a verified replay. Rebind the frame references
+            // on the next iteration and discard inputs from the old match.
+            active=std::move(replacement);
+            active->resumeSpeech();
+            paused=true;held=moved=false;
+            lastManualPause=SDL_GetTicks()-1000u;
+            previous=SDL_GetPerformanceCounter();
+            continue;
         }
         int x, y; SDL_GetMouseState(&x, &y);
         // Button actions use their event position, not a later cursor poll.
@@ -1126,7 +1224,7 @@ int run(const std::string &root, bool smoke) {
             menu.showMissionObjectives(game.missionObjectives());held=false;
         }
         if (game.takeHudMenuRequest()) { menu.pause(); held=false; }
-        if(!menu.playing())suspend();
+        if(!menu.playing())active->suspend();
         if (input.selectPressed || input.commandPressed || input.cycleAttackMode || input.boxSelectCommit)
             std::fprintf(stderr, "input: select=%d command=%d actions=%d box=%d paused=%d selected=%zu pointer=%.0f,%.0f polled=%d,%d\n",
                          input.selectPressed, input.commandPressed, input.cycleAttackMode, input.boxSelectCommit,

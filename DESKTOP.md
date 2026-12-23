@@ -36,7 +36,7 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Space | Center the map on the primary selected object, including while paused |
 | F3 | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
 | F8 | Mute/unmute effects and music (some Mac keyboards require Fn) |
-| F10 | Game menu (Cancel resumes; Options; confirmed quit/restart) |
+| F10 | Game menu with Save, Load, Options, Quit, Restart and Cancel |
 | Enter after result | Return to main menu |
 | Escape | Close action menu, otherwise open game menu |
 | Cmd-Q / close window | Quit |
@@ -160,7 +160,7 @@ The restart test also guards against stale mobile-collision cells from a previou
 
 The app now starts at the disk-style launcher. Start Game opens the Clone Campaigns main menu, Single Player opens its campaign/standard/saved-game panel; Standard Game opens the fixed-skirmish setup, and Start Game begins the match. Help documents the controls; Options adjusts music and effects independently, with a separate mute toggle. Tab/Up/Down navigate enabled buttons, Enter/Space activate, and Escape goes back. Basic Training opens the tutorial selector at the next unlocked lesson. It requires the installed XCAM8 campaign. Databank, multiplayer, map editor and Zone remain unavailable.
 
-In a match, **F10** opens the game menu with Cancel selected. **Escape** closes an open action menu first, otherwise it opens the game menu. Quit Current Game and Restart display Yes and No in the installed game language. Left or Right switches answers. No or Escape returns to the battlefield and preserves an existing F3 pause. Confirming Quit Current Game still counts as a resignation. Restart starts the current match over. **F3** pauses and resumes directly. Enter after a skirmish result returns to the main menu. Campaign victories open the ending before returning to mission selection. F3 pauses and resumes directly. Full result statistics remain unfinished.
+In a match, **F10** opens the game menu with Cancel selected. **Escape** closes an open action menu first, otherwise it opens the game menu. Quit Current Game, Load and Restart display Yes and No in the installed game language. Left or Right switches answers. No or Escape returns to the battlefield and preserves an existing F3 pause. Confirming Quit Current Game still counts as a resignation. Restart starts the current match over. **F3** pauses and resumes directly. Enter after a skirmish result returns to the main menu. Campaign victories open the ending before returning to mission selection. F3 pauses and resumes directly. Full result statistics remain unfinished.
 
 ### Local campaign and skirmish saves
 
@@ -168,9 +168,9 @@ The desktop app stores campaign unlocks, difficulty and options in `settings.txt
 
 During a mission or skirmish, open **F10 → Save**. Campaigns share one local slot, `campaign.ggs`. Arid and test-map skirmishes share a separate slot, `skirmish.ggs`. Both files live beside the SDL settings file. Saving again asks before replacing the corresponding slot. The campaign overwrite prompt and the two-slot load dialog show the saved campaign and mission names when available. The names come from your installed language files.
 
-Choose **Single Player → Load**. If both slots exist, choose Campaign or Skirmish. The game opens paused. Press **F3** to resume. Campaign loading requires the same installed scenario and an unlocked mission in the current profile. Loading preserves the saved difficulty. Windows save imports remain unsupported.
+Choose **Single Player → Load** or **F10 → Load** during a match. From F10, answer Yes to proceed. If both slots exist, choose Campaign or Skirmish. The game opens paused. Press **F3** to resume. Campaign loading requires the same installed scenario and an unlocked mission in the current profile. Loading preserves the saved difficulty. Windows save imports remain unsupported.
 
-Loading reconstructs the match from recorded inputs and scheduler clock readings, so long matches take longer to restore. Press **Escape** during reconstruction to cancel and return to Single Player. The saved file stays intact. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
+Loading reconstructs the match from recorded inputs and scheduler clock readings, so long matches take longer to restore. Press **Escape** during reconstruction to cancel. A cancelled or failed load returns to Single Player or the F10 menu. The current match and its recording stay intact until the replacement passes verification. A successful load replaces any unsaved progress. The two worlds share installed assets, but reconstruction temporarily uses additional memory. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
 
 Campaign saves now remember which scenario voices started, when the mixer finished them and the playback position at save time. Loading rebuilds the subtitle queue silently, then resumes the active line from the installed audio file. Older saves lack this information, so a line already in progress may be skipped. Use the same build when exchanging saves. Earlier builds cannot read the new campaign records.
 
