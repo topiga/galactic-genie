@@ -14561,16 +14561,36 @@ uint16_t Game::sharedSightMask(int viewer) const {
     return mask;
 }
 
+namespace {
+enum class SightShape { Regular, Alternate, Footprint };
+
+SightShape sightShape(const dat::Unit &unit,bool underConstruction,bool footprint) {
+    if(footprint)return SightShape::Footprint;
+    if(unit.type!=dat::UT_Building || unit.id==112)return SightShape::Regular;
+    if(underConstruction && unit.cls!=34 && unit.cls!=36)return SightShape::Footprint;
+    return int(unit.collisionSize[0]+unit.collisionSize[1])%2==0 ? SightShape::Alternate : SightShape::Regular;
+}
+
+struct SightFootprint { int left,top,right,bottom; };
+
+SightFootprint sightFootprint(const dat::Unit &unit,float ox,float oy) {
+    // Match original float map coordinates, then truncate the double bounds.
+    const double rx=unit.collisionSize[1],ry=unit.collisionSize[0];
+    return {int(double(ox)-rx),int(double(oy)-ry),
+            int(double(ox)+rx-.01f),int(double(oy)+ry-.01f)};
+}
+
+}
+
 bool Game::sourceSeesTile(const Object &source,int targetX,int targetY,int radius,bool footprint) const {
     const auto &unit=*source.unit;
     const float ox=mapSize_-source.y,oy=source.x;
-    const bool building=unit.type==dat::UT_Building;
-    if(footprint || source.dyingMonument() || (building && source.underConstruction && unit.id!=112 && unit.cls!=34 && unit.cls!=36)) {
-        const float rx=unit.collisionSize[1],ry=unit.collisionSize[0];
-        return targetX>=int(double(ox)-rx) && targetX<=int(double(ox)+rx-double(.01f)) &&
-               targetY>=int(double(oy)-ry) && targetY<=int(double(oy)+ry-double(.01f));
+    const auto shape=sightShape(unit,source.underConstruction,footprint || source.dyingMonument());
+    if(shape==SightShape::Footprint) {
+        const auto bounds=sightFootprint(unit,ox,oy);
+        return targetX>=bounds.left && targetX<=bounds.right && targetY>=bounds.top && targetY<=bounds.bottom;
     }
-    const bool alternate=building && unit.id!=112 && int(unit.collisionSize[0]+unit.collisionSize[1])%2==0;
+    const bool alternate=shape==SightShape::Alternate;
     const int dx=targetX-int(ox),dy=targetY-int(oy);
     if(dy < -radius || dy > radius-(alternate && radius>0?1:0)) return false;
     const int half=kSightHalfWidths[alternate][radius][dy+radius];
@@ -14688,17 +14708,34 @@ int Game::rememberedTerrainAt(int x,int y) const {
 
 void Game::stampSight(const Object &source,int radius,int recipient,bool footprint,std::vector<uint16_t> &tiles,
                       std::vector<size_t> *newTiles,const std::vector<uint16_t> *known) const {
-    const int reach=std::max(radius,int(std::ceil(std::max(source.unit->collisionSize[0],source.unit->collisionSize[1]))))+1;
-    const int cx=int(source.x),cy=int(std::ceil(source.y))-1;
     const uint16_t bit=uint16_t(1u<<(recipient-1));
-    // Visibility callbacks visit original map rows and columns in ascending order.
-    for(int x=std::max(0,cx-reach);x<=std::min(mapSize_-1,cx+reach);++x)
-        for(int y=std::min(mapSize_-1,cy+reach);y>=std::max(0,cy-reach);--y)
-            if(sourceSeesTile(source,mapSize_-1-y,x,radius,footprint)) {
-                const size_t index=size_t(y)*mapSize_+x;
-                if (newTiles && !(tiles[index]&bit) && (!known || !((*known)[index]&bit))) newTiles->push_back(index);
-                tiles[index]|=bit;
-            }
+    // Keep callbacks in original row/column order. Original columns run
+    // backwards along native Y, including when a stencil clips at the edge.
+    const auto stampRow=[&](int row,int left,int right) {
+        const int end=std::min(mapSize_-1,right);
+        for(int col=std::max(0,left);col<=end;++col) {
+            const size_t index=size_t(mapSize_-1-col)*mapSize_+row;
+            if(newTiles && !(tiles[index]&bit) && (!known || !((*known)[index]&bit)))newTiles->push_back(index);
+            tiles[index]|=bit;
+        }
+    };
+    const auto &unit=*source.unit;
+    const auto shape=sightShape(unit,source.underConstruction,footprint || source.dyingMonument());
+    if(shape==SightShape::Footprint) {
+        const auto bounds=sightFootprint(unit,mapSize_-source.y,source.x);
+        const int bottom=std::min(mapSize_-1,bounds.bottom);
+        for(int row=std::max(0,bounds.top);row<=bottom;++row)
+            stampRow(row,bounds.left,bounds.right);
+        return;
+    }
+    const bool alternate=shape==SightShape::Alternate;
+    const int trim=alternate && radius>0 ? 1 : 0;
+    const int cx=int(mapSize_-source.y),cy=int(source.x);
+    const int bottom=std::min(mapSize_-1,cy+radius-trim);
+    for(int row=std::max(0,cy-radius);row<=bottom;++row) {
+        const int half=kSightHalfWidths[alternate][radius][row-cy+radius];
+        stampRow(row,cx-half,cx+half-trim);
+    }
 }
 
 std::optional<GenieVisibleRecord> Game::visibleTargetRecord(const Object &object) const {

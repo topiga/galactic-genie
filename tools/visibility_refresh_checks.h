@@ -203,6 +203,8 @@ static void renderVisibilityPointChecks(swgb::Assets &assets) {
     compare(*game,"rounded original coordinate outside raster");
     check(game->worldSoundVisibleForTesting(8,tiny) && game->renderPointVisibleForTesting(8,tiny),
           "Positive subnormal Y retains live sight despite rounded original tile outside raster");
+    check(game->moveObjectForTesting(observer,std::nextafter(32.f,0.f),tiny),"Move observer to clipped corner");
+    compare(*game,"clipped source with rounded original column");
     check(game->moveObjectForTesting(observer,2,2),"Move observer away from ally fixture");
     compare(*game,"moved source");
     const auto ally=game->spawnObjectForTesting(1,83,2,25,25);
@@ -224,6 +226,8 @@ static void renderVisibilityPointChecks(swgb::Assets &assets) {
         compare(*construction,prototype==112?"unit112 foundation exception":"foundation footprint sight");
         check(construction->completeFoundationForTesting(foundation),"Complete sight-source foundation");
         compare(*construction,"completed building sight");
+        check(construction->moveObjectForTesting(foundation,.5f,31.5f),"Move building to opposite corner");
+        compare(*construction,"clipped building sight");
     }
     std::printf("PASS: %zu render sight comparisons across coordinates and source lifecycle\n",comparisons);
 }
