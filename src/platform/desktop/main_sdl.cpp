@@ -1189,6 +1189,42 @@ int run(const std::string &root, bool smoke) {
         menu.pause();
         key(SDLK_UP); key(SDLK_RETURN);
         require(menu.overlay() && menu.screen()==desktop::Screen::Options);
+        // The F10 sliders share the live audio preview and Cancel baseline.
+        // Click the middle, grab off-center and release over OK without accepting.
+        choose(362,209);
+        require(menu.musicVolume()==50 && menu.effectsVolume()==100);
+        renderPause();
+        auto hasArrow=[&](int x,int y) {
+            for(int j=y;j<y+14;++j) for(int i=x;i<x+14;++i)
+                if(renderer.pixels()[(j*menu.width()+i)*4]>200) return true;
+            return false;
+        };
+        for(int x:{355,455}) require(hasArrow(x,162) && hasArrow(x,242));
+        const auto halfVolume=renderer.pixels();
+        SDL_Event grip{};
+        grip.type=SDL_MOUSEBUTTONDOWN;grip.button.button=SDL_BUTTON_LEFT;
+        grip.button.x=362;grip.button.y=202;
+        require(menu.event(grip,false)==desktop::Action::None && menu.musicVolume()==50);
+        SDL_Event drag{};drag.type=SDL_MOUSEMOTION;drag.motion.x=462;drag.motion.y=190;
+        require(menu.event(drag,false)==desktop::Action::Volume && menu.musicVolume()==75);
+        renderPause();
+        require(regionChanged({354,201,16,16},halfVolume) && !regionChanged({452,159,20,100},halfVolume));
+        grip.type=SDL_MOUSEBUTTONUP;grip.button.y=450;
+        require(menu.event(grip,false)==desktop::Action::Volume && menu.musicVolume()==0);
+        require(menu.screen()==desktop::Screen::Options && menu.effectsVolume()==100);
+        require(choose(362,169)==desktop::Action::Volume && menu.musicVolume()==10);
+        require(choose(462,249)==desktop::Action::Volume && menu.effectsVolume()==90);
+        grip.type=SDL_MOUSEBUTTONDOWN;grip.button.x=462;grip.button.y=209;
+        require(menu.event(grip,false)==desktop::Action::Volume && menu.effectsVolume()==50);
+        SDL_Event lost{};lost.type=SDL_WINDOWEVENT;lost.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
+        menu.event(lost,false);
+        require(menu.event(drag,false)==desktop::Action::None && menu.effectsVolume()==50);
+        require(choose(510,450)==desktop::Action::Volume && menu.screen()==desktop::Screen::Pause);
+        require(menu.musicVolume()==90 && menu.effectsVolume()==100);
+        key(SDLK_UP); key(SDLK_RETURN);
+        // Keep the 90% value when its grip rounds to the nearest pixel.
+        choose(362,189);
+        require(menu.musicVolume()==90);
         key(SDLK_RETURN); require(menu.musicVolume()==80);
         for(int i=0;i<6;++i) key(SDLK_TAB);
         require(key(SDLK_RETURN)==desktop::Action::Volume);
@@ -1272,7 +1308,9 @@ int run(const std::string &root, bool smoke) {
                 const auto before = menu.screen();
                 const auto action = menu.event(event, audio.muted());
                 if(before==desktop::Screen::Story && menu.screen()!=before) audio.stopNarration();
-                if (menu.screen() != before || action != desktop::Action::None) {
+                // Drag motion can generate a new preview every pixel. Avoid
+                // filling the effects mixer with a burst of button clicks.
+                if (menu.screen() != before || (action != desktop::Action::None && event.type!=SDL_MOUSEMOTION)) {
                     std::vector<uint8_t> wave;
                     if (assets.readSoundResource(50331, wave)) audio.effect(wave);
                 }

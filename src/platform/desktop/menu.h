@@ -401,7 +401,7 @@ class Menu {
 
     swgb::LanguageStrings strings_;
     std::array<uint8_t,3> mainFocus_, setupFocus_, pauseFocus_, optionsFocus_, confirmationFocus_;
-    std::array<swgb::Rgba,6> mainBevel_{},pauseBevel_{},confirmationBevel_{};
+    std::array<swgb::Rgba,6> mainBevel_{},pauseBevel_{},optionsBevel_{},confirmationBevel_{};
     int captionPixels_=11, buttonPixels_=15, dialogPixels_=17;
     bool captionBold_=true, buttonBold_=false, dialogBold_=false;
     const std::string &original(int id) const {
@@ -421,6 +421,8 @@ class Menu {
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
+    std::array<swgb::Texture*,3> volumeSprites_{};
+    int volumeDrag_=-1, volumeGrip_=0;
     int savedMusic_ = 100, savedEffects_ = 100;
     bool initiallyExplored_ = false, conquest_=true, aridMap_=false;
     std::string startError_;
@@ -496,7 +498,80 @@ class Menu {
         // transparent right and bottom margins are asymmetric.
         return {width()/2-140,height()/2-163};
     }
+    SDL_Point optionsOrigin() const {
+        // Center the visible panel, excluding sheet 50225's transparent margins.
+        return {width()/2-337,height()/2-220};
+    }
+    SDL_Rect volumeSlider(int channel) const {
+        const auto o=optionsOrigin();
+        return {o.x+209+100*channel,o.y+107,20,100};
+    }
+    static int volumeThumb(int volume) {return 18+((100-volume)*48+50)/100;}
+    bool volumeInput(const SDL_Event &event,Action &action) {
+        if(event.type==SDL_KEYDOWN || (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST))
+            volumeDrag_=-1;
+        const bool down=event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT;
+        const bool up=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT;
+        if(!down && !up && event.type!=SDL_MOUSEMOTION) return false;
+        if(down) {
+            volumeDrag_=-1;
+            const SDL_Point p{event.button.x,event.button.y};
+            for(int i=0;i<2;++i) {
+                const auto r=volumeSlider(i);
+                if(!SDL_PointInRect(&p,&r)) continue;
+                const int y=p.y-r.y, grip=y-volumeThumb(i?effects_:music_);
+                const bool onThumb=grip>=0 && grip<16;
+                if(!onThumb && (y<20 || y>=80)) return false;
+                pressed_=hovered_=-1;
+                focus_=2*i;
+                volumeDrag_=i;
+                volumeGrip_=onThumb?grip:8;
+                if(onThumb) return true;
+                break;
+            }
+        }
+        if(volumeDrag_<0) return false;
+        const auto r=volumeSlider(volumeDrag_);
+        int &volume=volumeDrag_?effects_:music_;
+        const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
+        const int top=std::clamp(y,r.y,r.y+r.h)-r.y-volumeGrip_;
+        // A press and release on a rounded thumb must preserve the exact setting.
+        if(top!=volumeThumb(volume)) {
+            const int next=100-(std::clamp(top-18,0,48)*100+24)/48;
+            if(volume!=next) {volume=next;action=Action::Volume;}
+        }
+        if(up) volumeDrag_=-1;
+        return true;
+    }
+    void renderVolume(int channel) {
+        const auto r=volumeSlider(channel);
+        const int volume=channel?effects_:music_;
+        const auto white=std::array<uint8_t,3>{255,255,255};
+        campaignText(original(channel?9438:9435),{r.x-1,r.y-37,98,36},13,true);
+        campaignText(original(9436),{r.x+24,r.y+3,72,18},13,true,false,focus_==2*channel+1?optionsFocus_:white);
+        campaignText(original(9437),{r.x+24,r.y+83,72,18},13,true,false,focus_==2*channel?optionsFocus_:white);
+        campaignText(std::to_string(volume)+"%",{r.x+24,r.y+43,72,18},13,true);
+        renderer_.fillRect(r.x,r.y,20,100,0,74,125,255);
+        renderer_.fillRect(r.x+1,r.y+1,18,98,0,0,0,255);
+        for(int y=19;y<82;++y) if(y%5!=3)
+            renderer_.fillRect(r.x+2,r.y+y,16,1,0,37,41,255);
+        // Design 50018 reuses the centers of the 39px button frames at 1:1.
+        auto tile=[&](int y,int frame,int inset) {
+            renderer_.fillRect(r.x+2,r.y+y,16,16,0,74,125,255);
+            renderer_.fillRect(r.x+3,r.y+y+1,14,14,0,0,0,255);
+            // The arrows occupy a 14x13 aperture and the grip a 12x12 one.
+            const float w=16-2*inset,h=w-(frame<2),src=11+inset;
+            renderer_.draw(volumeSprites_[frame],{float(r.x+2+inset),float(r.y+y+inset),w,h,src,src,src+w,src+h});
+        };
+        tile(2,0,1);
+        tile(82,1,1);
+        tile(volumeThumb(volume),2,2);
+    }
+    std::string soundLabel(bool muted) const {
+        return singleLineOriginal(9438)+" — "+original(muted?9658:9657)+" (F8)";
+    }
     void set(Screen s) {
+        volumeDrag_=-1;
         difficultyList_=false;setupOpen_=0;screen_=s;pressed_=hovered_=-1;
         // The F10 panel starts on Cancel, including after leaving Options.
         focus_=s==Screen::Pause ? int(pageButtons(false).size())-1 : 0;
@@ -603,6 +678,11 @@ public:
         if(!resources.read(50500,bytes) || !dialogPalette.parse(bytes,&error))
             throw std::runtime_error("Missing dialog palette");
         loadBevel(50015,dialogPalette,pauseBevel_);
+        loadBevel(50018,dialogPalette,optionsBevel_);
+        swgb::Slp arrows;
+        if(!resources.read(50606,bytes) || !arrows.parse(bytes,&error))
+            throw std::runtime_error("Missing options controls: "+error);
+        volumeSprites_={sprite(arrows,dialogPalette,8),sprite(arrows,dialogPalette,10),sprite(arrows,dialogPalette,0)};
         // The F10 design (50015) names popup design 50007.
         loadBevel(50007,dialogPalette,confirmationBevel_);
         confirmationFocus_=focusColor(50007);
@@ -636,7 +716,10 @@ public:
         font_ = renderer_.createMaskTexture(face.atlasW, face.atlasH, face.alpha);
 #endif
     }
-    ~Menu() { for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t); }
+    ~Menu() {
+        for(auto *t:volumeSprites_) if(t) renderer_.destroyTexture(t);
+        for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+    }
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
     Preferences preferences() const {return {music_,effects_,humanCiv_,aiCiv_,populationLimit_,initiallyExplored_,conquest_,difficulty_,completed_};}
@@ -657,9 +740,9 @@ public:
             title+=label.empty()?"Skirmish":label;
         }
         // Menu overlays suspend play independently of the F3 pause flag.
-        if(overlay()) return title+" | "+original(9001)+(muted?" | MUTED (F8)":"");
-        title+=paused?" | "+original(9001)+" (F3)":" | B: actions | F3: pause";
-        return title+(muted?" | MUTED (F8)":" | F8: mute");
+        if(overlay()) return title+" | "+original(9001)+(muted?" | "+soundLabel(true):"");
+        title+=paused?" | "+original(9001)+" (F3)":" | B: "+singleLineOriginal(9956)+" | F3: "+original(19323);
+        return title+" | "+soundLabel(muted);
     }
     std::string savedMissionTitle(const CampaignPosition &saved) const {
         if(!saved.valid())return {};
@@ -768,7 +851,7 @@ public:
     }
     std::vector<Button> pageButtons(bool muted) const {
         switch (screen_) {
-        case Screen::Launcher: return {{{120,175,260,50},"Start Game",Play},{{120,240,260,50},"Help",Help},{{120,305,260,50},original(9506),Options},{{120,370,260,50},"Exit",Quit}};
+        case Screen::Launcher: return {{{120,175,260,50},original(9472),Play},{{120,240,260,50},original(9205),Help},{{120,305,260,50},original(9506),Options},{{120,370,260,50},original(9509),Quit}};
         case Screen::Main: return mainButtons();
         case Screen::Campaigns: case Screen::Missions: case Screen::Difficulty: return campaignButtons();
         case Screen::SinglePlayer: return {{{441,208,324,40},original(9226),Setup},
@@ -804,10 +887,24 @@ public:
         }
         case Screen::SetupError: return {{{315,430,170,35},original(4001),Back}};
         case Screen::Options: {
-            const int x=overlay()?330:455;
+            if(overlay()) {
+                const auto o=optionsOrigin();
+                auto arrow=[&](int channel,bool up) {
+                    auto r=volumeSlider(channel);
+                    r.h=20;
+                    if(!up) r.y+=80;
+                    return r;
+                };
+                return {{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
+                        {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
+                        {{o.x+187,o.y+254,300,30},soundLabel(muted),Mute},
+                        {{o.x+159,o.y+382,170,30},original(4001),ApplyOptions},
+                        {{o.x+349,o.y+382,170,30},original(9275),Back}};
+            }
+            const int x=455;
             return {{{x,210,65,38},"-",MusicDown},{{x+235,210,65,38},"+",MusicUp},
                     {{x,280,65,38},"-",EffectsDown},{{x+235,280,65,38},"+",EffectsUp},
-                    {{x,345,300,38},muted?"Unmute (F8)":"Mute (F8)",Mute},{{x,405,145,38},original(4001),ApplyOptions},{{x+155,405,145,38},original(9275),Back}};
+                    {{x,345,300,38},soundLabel(muted),Mute},{{x,405,145,38},original(4001),ApplyOptions},{{x+155,405,145,38},original(9275),Back}};
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
@@ -948,6 +1045,10 @@ public:
                 }
             }
         }
+        if(screen_==Screen::Options && overlay()) {
+            Action action=Action::None;
+            if(volumeInput(event,action)) return action;
+        }
         auto controls = buttons(muted);
         if (controls.empty()) return Action::None;
         // Only popup rows receive input. Keep the underlying controls styled normally.
@@ -1013,8 +1114,11 @@ public:
         if(screen_==Screen::Objectives) {renderObjectives();renderer_.endFrame();return;}
         if(overlay()) {
             if(screen_==Screen::Options) {
-                image(optionsArt_,144,35);
-                text(original(9431),380,125);
+                const auto o=optionsOrigin();
+                image(optionsArt_,o.x,o.y);
+                campaignText(original(9431),{o.x,o.y+23,674,36},27,true,true);
+                renderVolume(0);
+                renderVolume(1);
             } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
@@ -1079,11 +1183,10 @@ public:
                 for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B: actions / Q, E: action tabs", "Arrows: camera / wheel: zoom", "F3: pause / Space: center selection", "Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
             }
         }
-        if(screen_==Screen::Options) {
-            const int x=overlay()?330:455;
+        if(screen_==Screen::Options && !overlay()) {
+            const int x=455;
             text(singleLineOriginal(9435),x,185); text(std::to_string(music_)+"%",x+125,222);
             text(singleLineOriginal(9438),x,255); text(std::to_string(effects_)+"%",x+125,292);
-            text("Preview changes; OK saves them.",x,155,false);
         }
         const auto controls=buttons(muted);
         if(screen_==Screen::Setup && focus_>=0 && focus_<int(controls.size()))
@@ -1091,12 +1194,14 @@ public:
         for(size_t i=0;i<controls.size();++i) {
             const auto &b=controls[i]; const auto &r=b.rect;
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
-            const bool pauseButton=screen_==Screen::Pause || confirming();
+            const bool optionsButton=screen_==Screen::Options && overlay();
+            if(optionsButton && b.command>=MusicDown && b.command<=EffectsUp) continue;
+            const bool pauseButton=screen_==Screen::Pause || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
             } else if(mainModeButton || pauseButton) {
-                bevel(r,mainModeButton?mainBevel_:confirming()?confirmationBevel_:pauseBevel_,pushed);
+                bevel(r,mainModeButton?mainBevel_:confirming()?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
             } else if(screen_!=Screen::Main && !(r.x<400 && (screen_==Screen::SinglePlayer || (screen_==Screen::Options && !overlay())))) {
                 renderer_.fillRect(r.x,r.y,r.w,r.h,48,111,145,255);
                 renderer_.fillRect(r.x+1,r.y+1,r.w-2,r.h-2,0,0,0,255);
@@ -1116,7 +1221,7 @@ public:
                 constexpr int pixels=19;
                 const int x=r.x+r.w/2-pauseButtonText_.width(b.label,pixels,dialogBold_,true)/2+int(pushed);
                 const int y=r.y+(r.h-pauseButtonText_.height(b.label,pixels,dialogBold_,true))/2-int(pushed);
-                const auto &highlight=confirming()?confirmationFocus_:pauseFocus_;
+                const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
                 const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?highlight:std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(b.label,x,y,color[0],color[1],color[2],pixels,dialogBold_,1,b.enabled,-1,true);
                 continue;
