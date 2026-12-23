@@ -28,6 +28,22 @@ int main(int argc,char **argv) {
         save.start(p,mode=="write");
         if(!(save.arid?game.initAridSkirmish(1,&err,p.explored,p.population,p.conquest,p.humanCiv,p.aiCiv)
                       :game.initSkirmish(0x5A17,&err,p.explored,p.humanCiv,p.aiCiv,p.population,p.conquest)))return 4;
+        // A fresh start must describe the selected victory, including the
+        // short match on either terrain. Some language packs omit these IDs.
+        const auto &opening=game.currentInstruction();
+        if(p.conquest) {
+            const auto &goal=assets.localizedString(9823);
+            if(!goal.empty() && opening!=goal) {std::cerr<<"Wrong Conquest objective";return 4;}
+        } else {
+            const int labels[]={19223,9855,19227,9651,13016};
+            bool complete=true;
+            for(int id:labels) if(assets.localizedString(id).empty())complete=false;
+            if(complete) for(int id:labels) {
+                if(opening.find(assets.localizedString(id))==std::string::npos) {
+                    std::cerr<<"Missing Command Center objective label "<<id;return 4;
+                }
+            }
+        }
         for(int i=0;i<(civ?440:3200);++i) {
             swgb::InputState input;
             input.nextIdleWorker=i==6;

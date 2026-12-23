@@ -12,7 +12,7 @@ namespace swgb {
 
 // Source interface rectangle 622 by 51 pixels, with a one-pixel text inset.
 template<class Width>
-std::vector<std::string> scenarioInstructionLines(const std::string &text,Width width) {
+std::vector<std::string> scenarioInstructionLines(const std::string &text,Width width,float maxWidth=620.f) {
     std::vector<std::string> lines;
     std::istringstream paragraphs(text);
     std::string paragraph;
@@ -25,7 +25,7 @@ std::vector<std::string> scenarioInstructionLines(const std::string &text,Width 
             if(word==std::string::npos) break;
             const size_t end=paragraph.find(' ',word);
             const auto part=paragraph.substr(start,end-start);
-            if(!line.empty() && width(line+part)>620) {
+            if(!line.empty() && width(line+part)>maxWidth) {
                 lines.push_back(std::move(line));
                 line=paragraph.substr(word,end-word);
             } else line+=part;

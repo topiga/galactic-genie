@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include "../core/genie_target_selection.h"
 #include "game.h"
+#include "skirmish_text.h"
 #include "rms_slopes.h"
 #include "combat_height.h"
 #include "production_exit.h"
@@ -906,8 +907,9 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
         aiPlayers_[2]=std::move(state);
     }
     skirmish_ = true;
-    queueInstruction(conquest?"Conquest: defeat the enemy's units and buildings. Select units and buildings to issue orders.":
-        "Destroy the enemy Command Center. Protect your own. Select units and buildings to issue orders.",12);
+    queueInstruction(skirmishObjective(conquest,[&](int id) -> const std::string & {
+        return assets_.localizedString(id);
+    }),12);
     refreshPowerFields();
     refreshVisibility();
     return true;
@@ -5439,12 +5441,16 @@ float textWidth(Renderer &renderer, const std::string &line, float pixel) {
     return width / g_textScale;
 }
 
+float interfaceLineStep(float pixel) {
+    return std::max(9.0f*pixel,(interfaceFontPixels(pixel)+3.0f)/g_textScale);
+}
+
 void drawBitmapText(Renderer &renderer, const std::vector<std::string> &lines,
                     float x, float y, float pixel, uint8_t red = 255,
                     uint8_t green = 255, uint8_t blue = 255) {
     const int pixels=interfaceFontPixels(pixel);
     if(renderer.measureInterfaceText("",pixels)>=0) {
-        const float lineStep=std::max(9.0f*pixel,(pixels+3.0f)/g_textScale);
+        const float lineStep=interfaceLineStep(pixel);
         for(size_t i=0;i<lines.size();++i)
             renderer.drawInterfaceText(lines[i],x,y+i*lineStep,pixels,red,green,blue);
         return;
@@ -30369,10 +30375,16 @@ void Game::render(Renderer &r, int screenW, int screenH) {
     float statusTop = 104.f;
     if (!currentInstruction_.empty() && !cheatMenuOpen_) {
         const float boxWidthPixels = std::min(720.0f, screenW - 32.0f);
-        const int textColumns = std::max(20, (int)((boxWidthPixels - 24.0f) / 12.0f));
-        const std::vector<std::string> lines = wrapText(currentInstruction_, textColumns);
         const float invZoom = 1.0f / zoom_;
-        const float boxHeightPixels = 24.0f + lines.size() * 18.0f;
+        const float size = 2.0f * invZoom;
+        // Byte counts overestimate accented text and underestimate wide glyphs.
+        // Measure with the same font and spacing as drawBitmapText.
+        const auto lines = scenarioInstructionLines(currentInstruction_,[&](const std::string &line) {
+            return textWidth(r,line,size)*zoom_;
+        },boxWidthPixels-24.f);
+        const float lineStep = r.measureInterfaceText("",interfaceFontPixels(size))>=0
+            ? interfaceLineStep(size)*zoom_ : 18.f;
+        const float boxHeightPixels = 24.f + lines.size()*lineStep;
         const float boxX = 16.0f * invZoom;
         const float boxTop = scenarioInstructions_.overlayTop(44.f, boxHeightPixels);
         const float boxY = boxTop * invZoom;
@@ -30395,8 +30407,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             textBlue = color.b;
         }
         drawBitmapText(r, lines, 28.0f * invZoom, boxY + 12.0f * invZoom,
-                       2.0f * invZoom,
-                       textRed, textGreen, textBlue);
+                       size, textRed, textGreen, textBlue);
     }
 
     if (boxSelectActive_) {

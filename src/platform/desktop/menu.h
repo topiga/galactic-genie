@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../../engine/assets.h"
+#include "../../engine/skirmish_text.h"
 #include "../../engine/font_atlas.h"
 #include <SDL.h>
 #include <stdexcept>
@@ -302,6 +303,30 @@ class Menu {
                 renderer_.fillRect(r.x+edge,r.y+r.h-1-edge,r.w-2*edge,1,bottom.r,bottom.g,bottom.b,255);
                 renderer_.fillRect(r.x+edge,r.y+edge,1,r.h-1-2*edge,bottom.r,bottom.g,bottom.b,255);
             }
+        }
+    }
+    std::string setupHint(int command) const {
+        // A highlighted choice previews its own setting until accepted.
+        switch(setupOpen_ ? setupOpen_ : command) {
+        case Play: case Victory: {
+            const bool conquest=command==Conquest || (command!=CommandCenter && conquest_);
+            auto goal=swgb::skirmishObjective(conquest,[&](int id) -> const std::string & {
+                return strings_.get(id);
+            });
+            if(command==Play && !strings_.get(30207).empty()) return strings_.get(30207)+"\n"+goal;
+            return goal;
+        }
+        case HumanCiv: case AiCiv: return strings_.get(30546);
+        case Population: return strings_.get(30271);
+        case Location:
+            if(command==AridMap || (command==Location && aridMap_)) return strings_.get(30110);
+            return original(13562)+" - "+original(10621)+" (64 x 64)\n"+original(13514)+" - 4 x 1200";
+        case RevealMap: {
+            const bool explored=command==RevealExplored || (command==RevealMap && initiallyExplored_);
+            return original(9724)+" - "+original(explored?9756:9755);
+        }
+        case Back: return original(9306)+" - "+original(9500);
+        default: return {};
         }
     }
     void renderMenuHint(int command) {
@@ -757,17 +782,17 @@ public:
                 {{260,80,160,28},original(10230+humanCiv()),HumanCiv},
                 {{260,152,160,28},original(10230+aiCiv()),AiCiv},
                 {{650,260,135,28},std::to_string(populationLimit_),Population},
-                {{640,347,150,28},original(conquest_?4321:13016),Victory},
-                {{650,115,135,28},aridMap_?original(10875):"Test map",Location}};
+                {{624,347,166,28},original(conquest_?4321:13016),Victory},
+                {{650,115,135,28},original(aridMap_?10875:13562),Location}};
             if(setupOpen_==RevealMap) {
                 controls.push_back({{650,317,135,28},original(9755),RevealStandard});
                 controls.push_back({{650,345,135,28},original(9756),RevealExplored});
             } else if(setupOpen_==Location) {
-                controls.push_back({{650,143,135,28},"Test map",CustomMap});
+                controls.push_back({{650,143,135,28},original(13562),CustomMap});
                 controls.push_back({{650,171,135,28},original(10875),AridMap});
             } else if(setupOpen_==Victory) {
-                controls.push_back({{640,375,150,28},original(4321),Conquest});
-                controls.push_back({{640,403,150,28},original(13016),CommandCenter});
+                controls.push_back({{624,375,166,28},original(4321),Conquest});
+                controls.push_back({{624,403,166,28},original(13016),CommandCenter});
             } else if(setupOpen_==Population) {
                 for(int count=25;count<=200;count+=25)
                     controls.push_back({{650,288+(count/25-1)*28,135,28},std::to_string(count),PopulationChoice+count});
@@ -1000,7 +1025,7 @@ public:
         } else if(screen_==Screen::SetupError) {
             image(setup_,0,0);
             renderer_.draw(pauseArt_,{90,170,620,310,0,0,float(pauseArt_->width),float(pauseArt_->height)});
-            text("Unable to start game",115,195);
+            text(original(2006),115,195);
             std::istringstream words(startError_);std::string word,line;int y=235;
             while(words>>word) {
                 const auto candidate=line.empty()?word:line+" "+word;
@@ -1020,13 +1045,13 @@ public:
             text(original(9688),40,130);
             text(original(9683),40,160); text("2",440,160);
             const int labels[]={13510,13560,13511,13512,13513,9688,13514,9747,9724,9734,10019};
-            const std::string values[]={aridMap_?original(9653):"Test Skirmish",aridMap_?original(13561):"Fixed land","",aridMap_?original(10611):"64 x 64",original(aridMap_ && conquest_?10784:13562),"1",aridMap_?original(9742):"1200 each","","",original(4201),""};
+            const std::string values[]={original(aridMap_?9653:13562),original(aridMap_?13561:10621),"",
+                aridMap_?original(10611):"64 x 64",original(aridMap_ && conquest_?10784:13562),"1",
+                aridMap_?original(9742):"4 x 1200","","",original(4201),""};
             for(int i=0;i<11;++i) {
                 text(original(labels[i]),512,65+i*29,false);
                 if(i!=8 && i!=7 && i!=10 && i!=2) text(values[i],650,65+i*29);
             }
-            text("Choose factions, population, visibility and victory.",395,510);
-            text(aridMap_?(conquest_?"Original AI personality. Same map on restart.":"Same map on restart. Custom computer opponent."):"Other settings describe this test skirmish.",395,532);
         } else {
             image(background_,0,0); image(logo_,3,5); image(zone_,75,91);
             const auto navigation=buttons(muted);
@@ -1061,6 +1086,8 @@ public:
             text("Preview changes; OK saves them.",x,155,false);
         }
         const auto controls=buttons(muted);
+        if(screen_==Screen::Setup && focus_>=0 && focus_<int(controls.size()))
+            campaignText(setupHint(controls[focus_].command),{395,505,380,78},captionPixels_,captionBold_);
         for(size_t i=0;i<controls.size();++i) {
             const auto &b=controls[i]; const auto &r=b.rect;
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
@@ -1078,7 +1105,9 @@ public:
             }
             const bool navigation = r.x<420 && (screen_==Screen::Main || screen_==Screen::SinglePlayer || (screen_==Screen::Options && return_==Screen::Main));
             if(!mainModeButton && !pauseButton && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options && b.command!=Training))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
-            if(b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv || b.command==Population || b.command==Victory || b.command==Location) for(int row=0;row<4;++row)
+            const bool dropdown=b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv ||
+                                b.command==Population || b.command==Victory || b.command==Location;
+            if(dropdown) for(int row=0;row<4;++row)
                 renderer_.fillRect(r.x+r.w-14+row,r.y+12+row,7-2*row,1,102,152,203,255);
 #ifdef __APPLE__
             if(pauseButton) {
@@ -1098,13 +1127,10 @@ public:
             const int fontPixels=(navigation || setupChoice)?captionPixels_:(screen_==Screen::Pause || mainModeButton)?dialogPixels_:buttonPixels_;
             const bool fontBold=(navigation || setupChoice)?captionBold_:(screen_==Screen::Pause || mainModeButton)?dialogBold_:buttonBold_;
             if(!navigation) {
-                int length=0;
-#ifdef __APPLE__
-                length=nativeText_.width(b.label,fontPixels,fontBold);
-#else
-                for(unsigned char c:b.label) if(c>=32 && c<=126) length+=swgb::font::faces[2].glyphs[c-32].advance;
-#endif
+                // Leave the dropdown arrow clear even for long localized names.
+                const int length=lineWidth(b.label,fontPixels,fontBold);
                 textX=r.x+(r.w-length)/2.f;
+                if(dropdown) textX=std::max(float(r.x+5),std::min(textX,float(r.x+r.w-18-length)));
             }
             float textY=r.y+(pauseButton?7:12);
             if(navigation) {

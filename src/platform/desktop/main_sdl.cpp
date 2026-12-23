@@ -856,8 +856,21 @@ int run(const std::string &root, bool smoke) {
         require(menu.populationLimit()==25);
         key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_DOWN);key(SDLK_RETURN);
         require(menu.populationLimit()==75 && menu.conquest());
-        key(SDLK_TAB);key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);
-        require(!menu.conquest());
+        key(SDLK_TAB);key(SDLK_RETURN);
+        // Preview the highlighted objective without committing the choice.
+        {
+            constexpr SDL_Rect hint{395,505,380,78};
+            menu.render(false);
+            const auto conquestHint=renderer.pixels();
+            key(SDLK_DOWN);menu.render(false);
+            require(menu.conquest() && regionChanged(hint,conquestHint));
+            const auto centerHint=renderer.pixels();
+            key(SDLK_ESCAPE);menu.render(false);
+            require(menu.conquest() && !regionChanged(hint,conquestHint));
+            key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);menu.render(false);
+            require(!menu.conquest() && !regionChanged(hint,centerHint));
+            require(renderer.savePng("setup-center-smoke.png"));
+        }
         // Return to Conquest to exercise the real original-personality menu entry.
         click.button.x=700;click.button.y=360;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);key(SDLK_UP);key(SDLK_RETURN);
