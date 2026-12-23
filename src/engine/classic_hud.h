@@ -68,6 +68,9 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
         slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
         return slots;
     }
+    // Foundations can be inspected, but their producer commands are
+    // rejected until construction finishes.
+    if(subject->underConstruction) return slots;
     const int civ=civilizationForPlayer(subject->player);
     const int iconSet=std::max(1,int(assets_.dat().civs[size_t(civ)].iconSet));
     std::vector<HudButton> entries;
@@ -107,7 +110,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             units(ActionMenuTab::Economy,buildingOptions(*subject,ActionMenuTab::Economy));
         } else if(subject->unit->type==dat::UT_Building) {
             units(ActionMenuTab::Units,productionOptions(*subject));
-            if(!subject->underConstruction && (subject->unit->id==84 || subject->unit->id==530)) {
+            if(subject->unit->id==84 || subject->unit->id==530) {
                 // 505C96 / 505DB0: the two rows order carbon before food.
                 static constexpr int resources[]={1,0,2}, icons[]={18,19,21};
                 for(bool buy:{false,true}) for(int column=0;column<3;++column) {

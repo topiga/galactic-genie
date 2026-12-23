@@ -25,6 +25,16 @@ static void hudCommandQueueChecks(swgb::Assets &assets) {
     };
 
     reset();
+    const auto foundation=game.spawnFoundationForTesting(1,109,1,45,45,{});
+    check(foundation && game.selectObjectForTesting(foundation),"Select the Command Center foundation");
+    check(game.classicHudLabelForTesting(0).empty() && game.classicHudLabelForTesting(8).empty(),
+          "Unfinished buildings hide training and research orders");
+    check(game.completeFoundationForTesting(foundation),"Supply the final construction work");
+    game.updateLocal(1100,.1f,{});
+    check(!game.classicHudLabelForTesting(0).empty() && !game.classicHudLabelForTesting(8).empty(),
+          "Completed buildings expose training and research without reselection");
+
+    reset();
     const auto port=game.spawnObjectForTesting(1,84,1,45,45);
     check(port && game.selectObjectForTesting(port),"Select a completed Spaceport");
     game.setResourceForTesting(1,1,100);
