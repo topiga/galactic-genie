@@ -11,24 +11,40 @@ static void blockedHeadingChecks(swgb::Assets &assets) {
     scene.civilizations.fill(1);
     scene.players[0].active=scene.players[0].human=true;
     scene.players[0].civilization=1;
-    for (float peerX : {24.492f,24.508f}) {
+    const auto run=[&](float peerX,bool boarding) {
         swgb::Game game(assets);
         std::string error;
         check(game.initScenario(scene,&error),error.c_str());
+        const auto ship=boarding ? game.spawnObjectForTesting(1,838,1,24.5f,130.5f) : 0;
         const auto worker=game.spawnObjectForTesting(1,83,1,22.7471f,113.7355f);
         const auto prefab=game.spawnObjectForTesting(1,70,1,23,115);
         const auto bush=game.spawnObjectForTesting(0,59,0,25.5f,113.5f);
         const auto peer=game.spawnObjectForTesting(1,282,1,peerX,113.5f);
         check(worker && prefab && bush && peer,"Place a narrow exit beside an idle trooper");
         game.update(0,{});
-        check(game.issuePointMoveForTesting(worker,24.5f,128.5f) &&
-              game.restoreMovementRouteForTesting(worker,24.5f,128.5f,{{24.5f,113.5f},{24.5f,128.5f}}),
+        if (boarding) {
+            check(ship && game.garrisonForTesting(worker,ship),"Order the worker to board across the bend");
+            // Let the passenger start its approach before restoring the obstructed leg.
+            for (int i=0;i<4;++i) game.update(.075f,{});
+        } else {
+            check(game.issuePointMoveForTesting(worker,24.5f,128.5f),"Start a point order past the bend");
+        }
+        check(game.restoreMovementRouteForTesting(worker,24.5f,128.5f,{{24.5f,113.5f},{24.5f,128.5f}}),
               "Install the route through the occupied corner");
-        for (int i=0;i<320;++i) game.update(.075f,{});
-        const auto end=game.objectPosition(worker);
-        check(std::hypot(end[0]-24.5f,end[1]-128.5f)<.25f,
-              "A point replan leaves the blocked sidestep behind and reaches the destination");
-    }
+        for (int i=0;i<(boarding ? 450 : 320);++i) game.update(.075f,{});
+        if (boarding) {
+            check(game.garrisonContainerForTesting(worker)==int(ship),
+                  "A passenger sheds the blocked sidestep and boards the transport");
+        } else {
+            const auto end=game.objectPosition(worker);
+            check(std::hypot(end[0]-24.5f,end[1]-128.5f)<.25f,
+                  "A point replan leaves the blocked sidestep behind and reaches the destination");
+        }
+    };
+    for (float peerX : {24.492f,24.508f}) run(peerX,false);
+    for (int y=0;y<144;++y) for (int x=0;x<=15;++x)
+        scene.map.tiles[y*144+x].terrain=x<15 ? 1 : 2;
+    for (float peerX : {24.492f,24.508f}) run(peerX,true);
 }
 
 static void movementProgressGameplayChecks(swgb::Assets &assets) {
