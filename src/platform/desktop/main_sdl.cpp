@@ -332,6 +332,16 @@ void checkPreferences() {
     require(std::all_of(wrote.begin(),wrote.end(),[](bool ok){return ok;}));
     require(desktop::readPreferences(path,loaded));
     require(std::all_of(loaded.completedMissions.begin(),loaded.completedMissions.end(),[](int count){return count==5;}));
+    // A truncated profile must not lose unlocks when a stale window saves options.
+    desktop::Preferences recovered;
+    const auto backup=desktop::preferencesBackup(path);
+    require(desktop::readPreferences(backup,recovered) && recovered.completedMissions==loaded.completedMissions);
+    {std::ofstream file(path);file<<"3 100 100 1";}
+    require(desktop::loadPreferences(path,recovered)==desktop::PreferencesState::Recovered &&
+            recovered.completedMissions==loaded.completedMissions);
+    require(desktop::writePreferences(path,olderSession,error));
+    require(desktop::loadPreferences(path,recovered)==desktop::PreferencesState::Loaded &&
+            recovered.completedMissions==loaded.completedMissions);
     settings.population=0;require(!desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.population==25);
     for(const char *bad:{"3 30 80 7 8 25 1 1 3 0 0", "3 30 80 7 8 25 1 1 3 0 0 0 0 0 0 13 0", "", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
@@ -342,8 +352,21 @@ void checkPreferences() {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
+    {std::ofstream file(path);file<<"4 future profile";}
+    require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
+            !desktop::writePreferences(path,olderSession,error));
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="4 future profile");}
+    {std::ofstream file(path);}
+    require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
+            loaded.completedMissions==recovered.completedMissions);
+    std::filesystem::remove(path);
+    require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Missing);
+    std::filesystem::remove(backup);
+    {std::ofstream file(path);file<<"3 100";}
+    require(!desktop::writePreferences(path,olderSession,error));
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="3 100");}
     std::filesystem::remove(path);std::filesystem::remove(path.string()+".lock");std::filesystem::remove(directory);
-    std::fprintf(stderr,"PREFERENCES PASS: round trip, replacement, malformed data and write failures\n");
+    std::fprintf(stderr,"PREFERENCES PASS: round trip, concurrent unlocks, recovery, future version and write failures\n");
 }
 
 void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int width,int height) {
@@ -476,18 +499,23 @@ int run(const std::string &root, bool smoke) {
     swgb::Assets assets(&renderer); std::string error;
     if (!assets.init(root + "/Data", &error)) throw std::runtime_error(error);
     desktop::Preferences settings;std::filesystem::path settingsPath;
+    bool protectProfile=false;
     if(!smoke) {
         char *directory=SDL_GetPrefPath("Galactic Genie","Clone Campaigns");
         if(directory) {
             settingsPath=std::filesystem::path(directory)/"settings.txt";SDL_free(directory);
-            std::error_code ec;
-            if(!desktop::readPreferences(settingsPath,settings) && std::filesystem::exists(settingsPath,ec))
-                std::fprintf(stderr,"Invalid settings file; using defaults: %s\n",settingsPath.string().c_str());
+            const auto state=desktop::loadPreferences(settingsPath,settings);
+            if(state==desktop::PreferencesState::Recovered)
+                std::fprintf(stderr,"Recovered settings from backup: %s\n",settingsPath.string().c_str());
+            protectProfile=state==desktop::PreferencesState::Invalid;
+            if(protectProfile)
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings unavailable",
+                    "Your profile could not be read. Settings and campaign unlocks will not be saved.",window.get());
         } else std::fprintf(stderr,"Settings directory unavailable: %s\n",SDL_GetError());
     }
     desktop::Menu menu(renderer, root,settings);
     auto saveSettings=[&]() {
-        if(smoke || settingsPath.empty()) return;
+        if(smoke || settingsPath.empty() || protectProfile) return;
         std::string failure;
         if(!desktop::writePreferences(settingsPath,menu.preferences(),failure)) {
             std::fprintf(stderr,"%s\n",failure.c_str());

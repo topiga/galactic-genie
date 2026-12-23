@@ -4,6 +4,7 @@
 #include <array>
 #include <algorithm>
 #include <fstream>
+#include <cstdio>
 #include <string>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -30,9 +31,9 @@ struct Preferences {
                std::all_of(completedMissions.begin(),completedMissions.end(),[](int count){return count>=0 && count<=12;});
     }
 };
-inline bool readPreferences(const std::filesystem::path &path,Preferences &out) {
-    std::ifstream file(path);Preferences parsed;int version=0,explored=0,conquest=0;
-    if(!(file>>version>>parsed.music>>parsed.effects>>parsed.humanCiv>>parsed.aiCiv>>parsed.population>>explored) ||
+inline bool parsePreferences(std::istream &file,int version,Preferences &out) {
+    Preferences parsed;int explored=0,conquest=0;
+    if(!(file>>parsed.music>>parsed.effects>>parsed.humanCiv>>parsed.aiCiv>>parsed.population>>explored) ||
        (version<1 || version>3) || (explored!=0 && explored!=1)) return false;
     if(version>=2 && (!(file>>conquest) || (conquest!=0 && conquest!=1))) return false;
     if(version==3) {
@@ -41,6 +42,30 @@ inline bool readPreferences(const std::filesystem::path &path,Preferences &out) 
     }
     file>>std::ws;if(!file.eof() || !parsed.valid()) return false;
     parsed.conquest=conquest!=0;parsed.explored=explored!=0;out=parsed;return true;
+}
+inline bool readPreferences(const std::filesystem::path &path,Preferences &out) {
+    std::ifstream file(path);int version=0;
+    return (file>>version) && parsePreferences(file,version,out);
+}
+enum class PreferencesState { Missing, Loaded, Recovered, Invalid };
+inline std::filesystem::path preferencesBackup(std::filesystem::path path) {
+    path+=".gg-recovery";
+    return path;
+}
+inline PreferencesState loadPreferences(const std::filesystem::path &path,Preferences &out) {
+    // Deleting settings deliberately starts fresh. Never use an older copy
+    // to downgrade a profile from a newer build or replace an unreadable file.
+    std::error_code ec;
+    if(!std::filesystem::exists(path,ec) && !ec)return PreferencesState::Missing;
+    if(!std::filesystem::is_regular_file(path,ec))return PreferencesState::Invalid;
+    std::ifstream file(path);int version=0;
+    if(!file)return PreferencesState::Invalid;
+    if(file>>version) {
+        if(version<1 || version>3)return PreferencesState::Invalid;
+        if(parsePreferences(file,version,out))return PreferencesState::Loaded;
+    } else if(!file.eof() || version!=0)return PreferencesState::Invalid;
+    if(file.bad() || !readPreferences(preferencesBackup(path),out))return PreferencesState::Invalid;
+    return PreferencesState::Recovered;
 }
 // Keep the lock on a separate inode because publishing settings replaces the data file.
 class PreferencesLock {
@@ -80,26 +105,39 @@ private:
     int fd_ = -1;
 #endif
 };
-inline bool writePreferences(const std::filesystem::path &path,const Preferences &settings,std::string &error) {
-    if(!settings.valid()) {error="Invalid settings";return false;}
-    PreferencesLock lock(path);
-    if (!lock.acquired()) { error="Cannot lock settings: "+path.string(); return false; }
-    Preferences saved;
-    readPreferences(path,saved);
+inline bool publishPreferences(const std::filesystem::path &path,const Preferences &settings,std::string &error) {
     auto pending=path;
     pending += ".tmp";
     {
         std::ofstream file(pending,std::ios::trunc);
         file<<3<<' '<<settings.music<<' '<<settings.effects<<' '<<settings.humanCiv<<' '
             <<settings.aiCiv<<' '<<settings.population<<' '<<int(settings.explored)<<' '<<int(settings.conquest)<<' '<<settings.campaignDifficulty;
-        for (size_t i=0; i<settings.completedMissions.size(); ++i)
-            file<<' '<<(std::max)(settings.completedMissions[i], saved.completedMissions[i]);
+        for(int count:settings.completedMissions)file<<' '<<count;
         file<<'\n';
         file.close();
         if(!file) {error="Cannot write settings: "+path.string();std::error_code ec;std::filesystem::remove(pending,ec);return false;}
     }
     std::error_code ec;std::filesystem::rename(pending,path,ec);
     if(ec) {error="Cannot replace settings: "+ec.message();std::filesystem::remove(pending,ec);return false;}
+    return true;
+}
+inline bool writePreferences(const std::filesystem::path &path,Preferences settings,std::string &error) {
+    if(!settings.valid()) {error="Invalid settings";return false;}
+    PreferencesLock lock(path);
+    if(!lock.acquired()) {error="Cannot lock settings: "+path.string();return false;}
+    Preferences saved;
+    if(loadPreferences(path,saved)==PreferencesState::Invalid) {
+        error="Cannot safely update the existing settings file: "+path.string();
+        return false;
+    }
+    for(size_t i=0;i<settings.completedMissions.size();++i)
+        settings.completedMissions[i]=(std::max)(settings.completedMissions[i],saved.completedMissions[i]);
+    if(!publishPreferences(path,settings,error))return false;
+    // Keep the most recent unlock, including the last mission in a campaign.
+    // A backup failure must not invalidate a successfully published profile.
+    std::string warning;
+    if(!publishPreferences(preferencesBackup(path),settings,warning))
+        std::fprintf(stderr,"Settings backup failed: %s\n",warning.c_str());
     return true;
 }
 }
