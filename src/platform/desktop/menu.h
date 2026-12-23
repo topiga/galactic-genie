@@ -376,7 +376,7 @@ class Menu {
 
     swgb::LanguageStrings strings_;
     std::array<uint8_t,3> mainFocus_, setupFocus_, pauseFocus_, optionsFocus_;
-    std::array<swgb::Rgba,6> mainBevel_{};
+    std::array<swgb::Rgba,6> mainBevel_{},pauseBevel_{};
     int captionPixels_=11, buttonPixels_=15, dialogPixels_=17;
     bool captionBold_=true, buttonBold_=false, dialogBold_=false;
     const std::string &original(int id) const {
@@ -389,6 +389,7 @@ class Menu {
     }
 #ifdef __APPLE__
     NativeText nativeText_;
+    NativeText pauseButtonText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
     swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *optionsArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
@@ -428,6 +429,11 @@ class Menu {
         }
 #endif
     }
+    SDL_Point pauseOrigin() const {
+        // At 800x600 the original draws sheet 50222 at (260,137). Its
+        // transparent right and bottom margins are asymmetric.
+        return {width()/2-140,height()/2-163};
+    }
     void set(Screen s) { difficultyList_=false; setupOpen_=0; screen_ = s; focus_ = 0; pressed_ = -1; hovered_ = -1; }
     void closeDifficultyChoices() {
         difficultyList_=false;
@@ -453,6 +459,7 @@ public:
             throw std::runtime_error(languageError);
 #ifdef __APPLE__
         nativeText_.family(original(102));
+        pauseButtonText_.family(original(110));
         auto fontRole=[&](int id,int &pixels,bool &bold) {
             if(original(id)!=original(102)) throw std::runtime_error("Mixed interface font families are not supported yet");
             const auto &size=original(id+1); size_t consumed=0;
@@ -509,20 +516,27 @@ public:
             throw std::runtime_error("Interface design has no focus color");
         };
         mainFocus_=focusColor(53232); setupFocus_=focusColor(50053);
-        if(!resources.read(53232,bytes)) throw std::runtime_error("Missing main menu design");
-        std::istringstream mainDesign(std::string(bytes.begin(),bytes.end()));
-        std::string designLine; bool foundBevel=false;
-        while(std::getline(mainDesign,designLine)) {
-            std::istringstream fields(designLine); std::string key; fields>>key;
-            if(key!="bevel_colors") continue;
-            for(auto &color:mainBevel_) {
-                int index;
-                if(!(fields>>index) || index<0 || index>255) throw std::runtime_error("Invalid menu bevel color");
-                color=palette[uint8_t(index)];
+        auto loadBevel=[&](int id,const swgb::Palette &colors,std::array<swgb::Rgba,6> &edges) {
+            if(!resources.read(id,bytes)) throw std::runtime_error("Missing menu design");
+            std::istringstream design(std::string(bytes.begin(),bytes.end()));
+            std::string line;
+            while(std::getline(design,line)) {
+                std::istringstream fields(line);std::string key;fields>>key;
+                if(key!="bevel_colors") continue;
+                for(auto &color:edges) {
+                    int index;
+                    if(!(fields>>index) || index<0 || index>255) throw std::runtime_error("Invalid menu bevel color");
+                    color=colors[uint8_t(index)];
+                }
+                return;
             }
-            foundBevel=true;break;
-        }
-        if(!foundBevel) throw std::runtime_error("Missing menu bevel colors");
+            throw std::runtime_error("Missing menu bevel colors");
+        };
+        loadBevel(53232,palette,mainBevel_);
+        swgb::Palette dialogPalette;
+        if(!resources.read(50500,bytes) || !dialogPalette.parse(bytes,&error))
+            throw std::runtime_error("Missing dialog palette");
+        loadBevel(50015,dialogPalette,pauseBevel_);
         pauseFocus_=focusColor(50015); optionsFocus_=focusColor(50018);
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
@@ -727,11 +741,16 @@ public:
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
-        case Screen::Pause: return {{{367,116,226,28},original(9273),Resign},
-            {{367,156,226,28},original(9272),SaveMatch},{{367,190,226,28},original(9276),Help,false},
-            {{367,224,226,28},original(9279),Restart},{{367,258,226,28},original(9289),Help,false},
-            {{367,292,226,28},original(9506),Options},{{367,326,226,28},original(9508),Help,false},
-            {{367,366,226,28},original(9275),Resume}};
+        case Screen::Pause: {
+            // The single-player panel has seven rows with wider gaps
+            // after Quit Current Game and before Cancel.
+            const auto origin=pauseOrigin();
+            const auto row=[&](int y,int label,int command,bool enabled=true) {
+                return Button{{origin.x+38,origin.y+y,220,30},original(label),command,enabled};
+            };
+            return {row(26,9273,Resign),row(66,9272,SaveMatch),row(99,9276,Help,false),
+                    row(132,9279,Restart),row(165,9506,Options),row(198,9508,Help,false),row(238,9275,Resume)};
+        }
         case Screen::Restart: return {{{350,300,260,45},original(9279),ConfirmRestart},{{350,365,260,45},original(9275),Back}};
         case Screen::Resign: return {{{350,300,260,45},original(9280),Confirm},{{350,365,260,45},original(9275),Back}};
         default: return {};
@@ -918,8 +937,10 @@ public:
         if(screen_==Screen::Objectives) {renderObjectives();renderer_.endFrame();return;}
         if(overlay()) {
             if(screen_==Screen::Options) image(optionsArt_,144,35);
-            else if(screen_==Screen::Pause) image(pauseArt_,333,108);
-            else renderer_.draw(pauseArt_,{322,100,350,365,0,0,float(pauseArt_->width),float(pauseArt_->height)});
+            else if(screen_==Screen::Pause) {
+                const auto origin=pauseOrigin();
+                image(pauseArt_,origin.x,origin.y);
+            } else renderer_.draw(pauseArt_,{322,100,350,365,0,0,float(pauseArt_->width),float(pauseArt_->height)});
             if(screen_!=Screen::Pause) text(screen_==Screen::Options?original(9431):screen_==Screen::Restart?original(9279):original(9280),380,125);
             if(screen_==Screen::Restart) text("Discard this match and start again?",345,210);
             if(screen_==Screen::Resign) text("This ends your current match.",350,210);
@@ -981,8 +1002,7 @@ public:
                 text("HOW TO PLAY",465,125);
                 int y=180;
                 for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B: actions / Q, E: action tabs", "Arrows: camera / wheel: zoom", "F3: pause / Space: center selection", "Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
-            } else if(screen_==Screen::Pause) text("GAME PAUSED",465,125);
-            else if(screen_==Screen::Resign) {text("RESIGN GAME?",465,125);text("This ends your current match.",445,210);}
+            }
         }
         if(screen_==Screen::Options) {
             const int x=overlay()?330:455;
@@ -997,8 +1017,8 @@ public:
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
-            } else if(mainModeButton) {
-                bevel(r,mainBevel_,pushed);
+            } else if(mainModeButton || screen_==Screen::Pause) {
+                bevel(r,mainModeButton?mainBevel_:pauseBevel_,pushed);
             } else if(screen_!=Screen::Main && !(r.x<400 && (screen_==Screen::SinglePlayer || (screen_==Screen::Options && !overlay())))) {
                 renderer_.fillRect(r.x,r.y,r.w,r.h,48,111,145,255);
                 renderer_.fillRect(r.x+1,r.y+1,r.w-2,r.h-2,0,0,0,255);
@@ -1006,9 +1026,21 @@ public:
                 for(int y=r.y+5;y<r.y+r.h-3;y+=4) renderer_.fillRect(r.x+3,y,r.w-6,1,0,12,20,255);
             }
             const bool navigation = r.x<420 && (screen_==Screen::Main || screen_==Screen::SinglePlayer || (screen_==Screen::Options && return_==Screen::Main));
-            if(!mainModeButton && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options && b.command!=Training))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
+            if(!mainModeButton && screen_!=Screen::Pause && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options && b.command!=Training))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
             if(b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv || b.command==Population || b.command==Victory || b.command==Location) for(int row=0;row<4;++row)
                 renderer_.fillRect(r.x+r.w-14+row,r.y+12+row,7-2*row,1,102,152,203,255);
+#ifdef __APPLE__
+            if(screen_==Screen::Pause) {
+                // The captured F10 labels use a 19-pixel monochrome face.
+                // Halve the widths separately to center odd advances correctly.
+                constexpr int pixels=19;
+                const int x=r.x+r.w/2-pauseButtonText_.width(b.label,pixels,dialogBold_,true)/2+int(pushed);
+                const int y=r.y+(r.h-pauseButtonText_.height(b.label,pixels,dialogBold_,true))/2-int(pushed);
+                const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?pauseFocus_:std::array<uint8_t,3>{255,255,255};
+                pauseButtonText_.drawColored(b.label,x,y,color[0],color[1],color[2],pixels,dialogBold_,1,b.enabled,-1,true);
+                continue;
+            }
+#endif
             float textX=r.x+8;
             const bool setupChoice=screen_==Screen::Setup && b.command!=Play && b.command!=Back;
             const int fontPixels=(navigation || setupChoice)?captionPixels_:(screen_==Screen::Pause || mainModeButton)?dialogPixels_:buttonPixels_;

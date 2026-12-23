@@ -831,6 +831,39 @@ int run(const std::string &root, bool smoke) {
         require(menu.screen()==desktop::Screen::SinglePlayer && menu.musicVolume()==90);
         key(SDLK_RETURN); require(key(SDLK_RETURN)==desktop::Action::Start);
         menu.pause(); require(menu.overlay() && menu.width()==960 && menu.height()==544);
+        // The single-player F10 panel has seven rows. Check both edges of
+        // Save, the gap below it and the return to play via Cancel.
+        const auto pauseRows=menu.buttons(false);
+        require(pauseRows.size()==7);
+        const int rowY[]={135,175,208,241,274,307,347};
+        for(size_t i=0;i<pauseRows.size();++i) {
+            const SDL_Rect expected{378,rowY[i],220,30};
+            require(SDL_RectEquals(&pauseRows[i].rect,&expected));
+        }
+        auto renderPause=[&]() {
+            renderer.beginFrame(menu.width(),menu.height(),1,0,0,0);
+            renderer.beginOverlay();menu.render(false);
+        };
+        renderPause();
+        const auto raised=renderer.pixels();
+        SDL_Event savePress{};
+        savePress.type=SDL_MOUSEBUTTONDOWN;savePress.button.button=SDL_BUTTON_LEFT;
+        savePress.button.x=400;savePress.button.y=190;
+        menu.event(savePress,false);
+        renderPause();
+        // The inner left edge retracts on press. The original scan lines
+        // inside the control stay visible and the outer edge stays put.
+        require(regionChanged({380,180,1,18},raised) && !regionChanged({378,180,2,18},raised));
+        require(!regionChanged({386,180,10,18},raised));
+        savePress.type=SDL_MOUSEBUTTONUP;savePress.button.x=360;
+        require(menu.event(savePress,false)==desktop::Action::None);
+        renderPause();
+        require(!regionChanged({380,180,1,18},raised));
+        require(choose(378,175)==desktop::Action::SaveMatch);
+        require(choose(597,204)==desktop::Action::SaveMatch);
+        require(choose(598,188)==desktop::Action::None && choose(490,205)==desktop::Action::None);
+        require(choose(490,362)==desktop::Action::None && menu.playing());
+        menu.pause();
         key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_RETURN);
         require(menu.overlay() && menu.screen()==desktop::Screen::Options);
         key(SDLK_RETURN); require(menu.musicVolume()==80);

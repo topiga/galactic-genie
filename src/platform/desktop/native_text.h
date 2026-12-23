@@ -196,8 +196,8 @@ public:
             alpha[size_t(y)*width+x]=rgba[(size_t(y)*width+x)*4+3];
         return labels_.emplace(key,Label{renderer_.createMaskTexture(width,height,alpha.data()),width,height,lineHeight}).first->second;
     }
-    int height(const std::string &value,int pixels=11,bool bold=true) { return label(value,pixels,bold).lineHeight; }
-    int width(const std::string &value,int pixels=11,bool bold=true) { return label(value,pixels,bold).width-4; }
+    int height(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome).lineHeight; }
+    int width(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome).width-4; }
     void draw(const std::string &value,float x,float y,bool bright,int pixels=11,bool bold=true,bool focus=false,const std::array<uint8_t,3> &focusColor={102,152,203}) {
         drawColored(value,x,y,focus?focusColor[0]:bright?255:140,
                     focus?focusColor[1]:bright?255:150,focus?focusColor[2]:bright?255:160,pixels,bold);
