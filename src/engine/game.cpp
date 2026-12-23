@@ -7162,20 +7162,22 @@ void Game::selectAtScreen(float screenX, float screenY, int screenW, int screenH
     Object *object = objectAtScreen(screenX, screenY, screenW, screenH);
     const float clickDx = screenX - lastSelectionX_;
     const float clickDy = screenY - lastSelectionY_;
-    if(additive && (!object || !isSelectable(*object))) return;
+    // Include deployed cannons in explicit group clicks. Drag selection
+    // still uses the mobile-unit filter.
+    if(additive && (!object || !canReceiveContextCommand(*object))) return;
     const bool doubleClick =
-        !additive && object && isSelectable(*object) && object->unit->id == lastSelectionUnitId_ &&
+        !additive && object && canReceiveContextCommand(*object) && object->unit->id == lastSelectionUnitId_ &&
         selectionClickAge_ <= 0.38f &&
         clickDx * clickDx + clickDy * clickDy <= 1600.0f;
     if(!additive) clearSelection();
     else {
-        for(auto &selected:objects_) if(selected.selected && !isSelectable(selected)) selected.selected=false;
+        for(auto &selected:objects_) if(selected.selected && !canReceiveContextCommand(selected)) selected.selected=false;
         syncSelectionOrder();
     }
     if (doubleClick) {
         selectObject(*object);
         for (Object &candidate : objects_) {
-            if (&candidate == object || !isSelectable(candidate) ||
+            if (&candidate == object || !canReceiveContextCommand(candidate) ||
                 candidate.unit->id != object->unit->id)
                 continue;
             float candidateX, candidateY;

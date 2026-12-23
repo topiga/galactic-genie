@@ -471,6 +471,54 @@ static void packedCannonContextChecks(swgb::Assets &assets) {
                   "Right-clicking an in-range airbase deploys the cannon in place and keeps the target");
         }
     }
+    // Republic 7 starts with a pair of cannons. After deployment each still
+    // accepts Pack, but neither can travel until the transform completes.
+    for (int i=0;i<8;++i) {
+        const int civ=i+1;
+        scene.civilizations.fill(civ);
+        for (int p=0;p<2;++p) {
+            auto &slot=scene.players[p];
+            slot.active=slot.human=true;
+            slot.civilization=civ;
+            slot.diplomacy[p?1:2]=3;
+        }
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(civ,deployed[i],1,18,20);
+        const auto second=game.spawnObjectForTesting(civ,deployed[i],1,21,20);
+        const auto enemy=game.spawnObjectForTesting(civ,deployed[i],2,19,23);
+        check(first && second && enemy && game.lookAtObject(first),"Locate the cannon battery");
+        auto select=[&](uint32_t id,bool add) {
+            swgb::InputState click;
+            check(game.objectScreenPosition(id,960,544,click.pointerX,click.pointerY),
+                  "Project the cannon for mouse selection");
+            click.selectPressed=true;
+            click.addToSelection=add;
+            game.update(0,click);
+        };
+        select(first,false);
+        select(second,true);
+        const std::vector<uint32_t> pair{first,second};
+        check(game.selectedObjectIds()==pair,"Shift-click joins two deployed cannons");
+        select(enemy,true);
+        check(game.selectedObjectIds()==pair,"A hostile cannon cannot join the group");
+        select(second,true);
+        check(game.selectedObjectIds()==std::vector<uint32_t>{first},"Shift-click removes a deployed cannon");
+        select(first,false);
+        select(first,false);
+        check(game.selectedObjectIds()==pair,"Double-click selects only friendly deployed cannons");
+        check(game.classicHudIconForTesting(1)==12,"The battery offers Pack");
+        swgb::InputState pack;
+        pack.pointerX=pack.boxStartX=62*1.2f;
+        pack.pointerY=pack.boxStartY=340+20*1.2f;
+        pack.pointerPressed=pack.pointerHeld=true;
+        game.update(0,pack);
+        pack.pointerPressed=pack.pointerHeld=false;
+        pack.selectPressed=true;
+        game.update(0,pack);
+        for (int tick=0;tick<160;++tick) game.update(.075f,{});
+        check(game.objectUnitId(first)==packed[i] && game.objectUnitId(second)==packed[i] &&
+              game.objectUnitId(enemy)==deployed[i],"One Pack command transforms both friendly cannons");
+    }
 }
 
 static void deployedSiegeCannonOrderChecks(swgb::Assets &assets) {
