@@ -8,6 +8,7 @@
 #include <cstring>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <functional>
 #include <optional>
 
@@ -181,13 +182,18 @@ public:
                                  {tail,extra*sizeof(Word)}},ec);
     }
 private:
-    bool readSlot(const std::filesystem::path &path,bool campaign,Word (&header)[5]) {
-        std::ifstream f(path,std::ios::binary);
+    bool readSlot(std::ifstream &f,bool campaign,Word (&header)[5]) {
+        if(!f.is_open())return false;
+        // A preview leaves the stream at EOF. Rewind the same file and
+        // validate its own length, even if its pathname was replaced.
+        f.clear();
+        f.seekg(0,std::ios::end);
+        const auto size=f.tellg();
+        f.seekg(0);
         if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=(campaign?0x43474747u:0x53474747u) ||
            (header[1]!=version && !(campaign && header[1]==campaignVersion)) ||
            header[2]<(campaign?5u:6u) || header[2]>maxWords)return false;
-        std::error_code ec;
-        if(std::filesystem::file_size(path,ec)!=sizeof(header)+size_t(header[2])*4 || ec)return false;
+        if(size!=std::streamoff(sizeof(header)+size_t(header[2])*4))return false;
         words.resize(header[2]);
         auto raw=reinterpret_cast<Bytef*>(words.data());
         if(!f.read(reinterpret_cast<char*>(raw),words.size()*4) || f.peek()!=EOF ||
@@ -199,17 +205,31 @@ private:
         return {bool(words[0]),int(words[1]),int(words[2]),int(words[3]),words[4]};
     }
 public:
-    // Read the slot independently, without disturbing the live recording or menu.
-    static CampaignPosition previewMission(const std::filesystem::path &path) {
+    static std::ifstream openSlot(const std::filesystem::path &path) {
+        std::error_code ec;
+        if(!std::filesystem::is_regular_file(path,ec))return {};
+        return std::ifstream(path,std::ios::binary);
+    }
+    static CampaignPosition previewMission(std::ifstream &file) {
         SkirmishSave slot;
         Word header[5];
-        return slot.readSlot(path,true,header) ? slot.savedPosition() : CampaignPosition{};
+        return slot.readSlot(file,true,header) ? slot.savedPosition() : CampaignPosition{};
+    }
+    static CampaignPosition previewMission(const std::filesystem::path &path) {
+        auto file=openSlot(path);
+        return previewMission(file);
     }
     bool load(const std::filesystem::path &path,swgb::Game &game,std::string &error,
               const std::function<bool(int)> &progress={},
               const std::function<bool(const CampaignPosition &)> &initMission={}) {
+        return load(openSlot(path),game,error,progress,initMission);
+    }
+    bool load(std::ifstream file,swgb::Game &game,std::string &error,
+              const std::function<bool(int)> &progress={},
+              const std::function<bool(const CampaignPosition &)> &initMission={}) {
         Word header[5];
-        if(!readSlot(path,bool(initMission),header))return false;
+        if(!readSlot(file,bool(initMission),header))return false;
+        file.close();
         cursor=0;left=0;run=0;failed=false;
         mission={};previousHost.reset();voiceFrame.reset();instructionMs=0;
         bool ok=false;

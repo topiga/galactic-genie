@@ -361,7 +361,7 @@ struct DesktopSession {
         journal.suspend();
         game.suspendLocalSimulation();
     }
-    bool restore(const std::filesystem::path &slot,bool campaign,std::string &error,
+    bool restore(std::ifstream slot,bool campaign,std::string &error,
                  const std::function<bool(int)> &progress) {
         swgb::Scenario scene;
         std::function<bool(const desktop::CampaignPosition &)> init;
@@ -370,7 +370,7 @@ struct DesktopSession {
                    game.initScenario(scene,&error,position.difficulty);
         };
         restoring=true;
-        const bool ok=journal.load(slot,game,error,progress,init);
+        const bool ok=journal.load(std::move(slot),game,error,progress,init);
         restoring=false;
         if(!ok)return false;
         if(campaign) {
@@ -886,12 +886,12 @@ int run(const std::string &root, bool smoke) {
         return session;
     };
     auto active=createSession(settings);
-    const auto prepareLoad=[&](const std::filesystem::path &slot,bool campaign,
+    const auto prepareLoad=[&](std::ifstream slot,bool campaign,
                                const std::function<bool(int)> &progress) {
         // Restoring opens the campaign selectors in the isolated candidate.
         // Only that menu reads the latest unlocks until the load succeeds.
         auto candidate=createSession(active->menu.preferences());
-        if(!candidate->restore(slot,campaign,error,progress))candidate.reset();
+        if(!candidate->restore(std::move(slot),campaign,error,progress))candidate.reset();
         return candidate;
     };
     // A failed unlock stays in the menu even after the ending or a load.
@@ -1049,7 +1049,7 @@ int run(const std::string &root, bool smoke) {
                 require(!std::filesystem::exists(slot.string()+".tmp"));
                 std::fprintf(stderr,"SLOT PASS: first save, concurrent writer rejection and overwrite cancellation\n");
                 int visits=0;
-                require(!prepareLoad(slot,true,[&](int){return ++visits<2;}) && visits==2);
+                require(!prepareLoad(desktop::SkirmishSave::openSlot(slot),true,[&](int){return ++visits<2;}) && visits==2);
                 require(menu.screen()==desktop::Screen::Pause && menu.campaignSelected());
                 require(active->journal.instructionTime()==time && game.legacyRandomForTesting()==rng);
                 const auto pending=dir/"test.ggs.tmp";
@@ -1057,7 +1057,17 @@ int run(const std::string &root, bool smoke) {
                 require(active->journal.write(slot,game));
                 {std::ifstream file(pending);std::string line;std::getline(file,line);require(line=="prior data");}
                 std::filesystem::remove(pending);
-                auto restored=prepareLoad(slot,true,{});
+                auto selected=desktop::SkirmishSave::openSlot(slot);
+                require(desktop::SkirmishSave::previewMission(selected).valid());
+#ifndef _WIN32
+                // Simulate another window publishing a different save while
+                // the chooser is open. Loading must use the previewed file.
+                const auto other=dir/"replacement.ggs";
+                {std::ofstream file(other);file<<"other save";}
+                std::filesystem::rename(other,slot);
+                require(!desktop::SkirmishSave::previewMission(slot).valid());
+#endif
+                auto restored=prepareLoad(std::move(selected),true,{});
                 require(restored && restored->menu.campaignSelected() && restored->menu.playing());
                 require(restored->journal.instructionTime()==time && restored->game.legacyRandomForTesting()==rng);
                 std::filesystem::remove(slot);std::filesystem::remove(slot.string()+".lock");
@@ -1470,13 +1480,19 @@ int run(const std::string &root, bool smoke) {
                         dialogs.loadError(!ec);
                         continue;
                     }
+                    // Saves are published by replacement. Pin both files
+                    // before showing the picker. Release the other handle
+                    // immediately after the choice, before replay begins.
+                    std::ifstream slot;
                     if(campaign && skirmish) {
+                        auto mission=desktop::SkirmishSave::openSlot(campaignSlot);
+                        auto match=desktop::SkirmishSave::openSlot(skirmishSlot);
                         const auto choice=dialogs.chooseCampaign(menu.savedMissionTitle(
-                            desktop::SkirmishSave::previewMission(campaignSlot)));
+                            desktop::SkirmishSave::previewMission(mission)));
                         if(!choice)continue;
                         campaign=*choice;
-                    }
-                    const auto &slot=campaign?campaignSlot:skirmishSlot;
+                        slot=campaign?std::move(mission):std::move(match);
+                    } else slot=desktop::SkirmishSave::openSlot(campaign?campaignSlot:skirmishSlot);
                     auto request=RestoreInput::Continue;
                     RestoreControls controls{menu.restoreCancelButton()};
                     titleScreen.reset();
@@ -1485,7 +1501,7 @@ int run(const std::string &root, bool smoke) {
                         dialogs.progress(menu,-1,false);
                         present(menu);
                         int lastPercent=-1;
-                        replacement=prepareLoad(slot,campaign,[&](int percent) {
+                        replacement=prepareLoad(std::move(slot),campaign,[&](int percent) {
                             const bool wasPushed=controls.pushed;
                             request=controls.poll();
                             if(request!=RestoreInput::Continue)return false;
