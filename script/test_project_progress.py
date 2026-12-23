@@ -271,6 +271,31 @@ class ProgressTest(unittest.TestCase):
             self.assertIn('Native victories across builds', html)
             self.assertNotIn('Completed on both macOS and Windows', html)
 
+    def test_campaign_sequences_count_only_latest_matching_profile_evidence(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            out = refresh(root).parent
+            observations = out/'observations'
+            observations.mkdir(exist_ok=True)
+            for i, (name, count, size) in enumerate([
+                    ('Confederacy', 7, 7), ('Chewbacca', 1, 7), ('Chewbacca', 2, 7),
+                    ('Rebel Alliance', 7, 7), ('Other', 7, 7)]):
+                evidence = f'run {i}.log'
+                (root/evidence).touch()
+                item = dict(check='campaign', partial=True,
+                            series=f'{name} victories on one persistent profile',
+                            passed=count, tested=count, total=size, detail=name,
+                            recorded_at=f'2026-12-23T09:0{i}:00+01:00', evidence=evidence)
+                (observations/f'{i}.json').write_text(json.dumps(item))
+            html = refresh(root).read_text()
+            self.assertIn('Campaign progress across restarts', html)
+            self.assertIn('9 / 57', html)
+            self.assertIn('1 of 8 campaigns complete', html)
+            self.assertIn('href="../run%202.log">Chewbacca 2/7</a>', html)
+            self.assertIn('0/17 verified', html)
+            (root/'run 2.log').unlink()
+            self.assertIn('8 / 57', refresh(root).read_text())
+
     def test_measurements_show_regression_and_scope_without_awarding_credit(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

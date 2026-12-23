@@ -217,6 +217,13 @@ CAMPAIGN_SERIES = {
 }
 
 
+# Only full campaign scopes can contribute to the cross-restart count.
+CAMPAIGN_LENGTHS = {
+    'Tutorial': 7, 'OOM-9': 7, 'Boss Nass': 7, 'Galactic Empire': 7,
+    'Rebel Alliance': 8, 'Chewbacca': 7, 'Confederacy': 7, 'Republic': 7,
+}
+
+
 def campaign_coverage(rows, out):
     series = next(row['series'] for row in rows if row['id'] == 'campaign')
     cards = []
@@ -227,6 +234,24 @@ def campaign_coverage(rows, out):
         cards.append(f'<article><a href="{relative_link(sample["file"], out)}">{title}</a>'
                      f'<strong>{sample["passed"]} / {sample["total"]}</strong>{trial_bar(sample)}'
                      f'<small>{date_label(sample["timestamp"])}</small></article>')
+    profiles = []
+    passed = tested = complete = 0
+    for name, length in CAMPAIGN_LENGTHS.items():
+        sample = series.get(f'{name} victories on one persistent profile')
+        if not sample or sample['total'] != length:
+            continue
+        passed += sample['passed']
+        tested += sample['tested']
+        complete += sample['passed'] == length
+        profiles.append(f'<a href="{relative_link(sample["file"], out)}">'
+                        f'{name} {sample["passed"]}/{length}</a>')
+    if profiles:
+        total = sum(CAMPAIGN_LENGTHS.values())
+        cards.append('<article><b>Campaign progress across restarts</b>'
+                     '<small>Native missions played in order on one profile per campaign</small>'
+                     f'<strong>{passed} / {total}</strong>{bar([passed, tested-passed, total-tested])}'
+                     f'<small>{complete} of {len(CAMPAIGN_LENGTHS)} campaigns complete</small>'
+                     f'<small>{" · ".join(profiles)}</small></article>')
     if not cards:
         return ''
     return ('<h2>Campaign missions</h2>'
