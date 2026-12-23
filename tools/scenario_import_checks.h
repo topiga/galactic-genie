@@ -1056,14 +1056,38 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         goals.triggers[2].conditions={timer};
         check(game.initScenario(goals,&error) && game.objectivesChanged() && alerts==1,
               "The saved unread flag is restored silently");
+        struct NoticeRenderer : swgb::SoftRenderer {
+            int shade=-1;
+            bool drawScenarioInstruction(const std::string &,float,float,uint8_t,uint8_t green,
+                                         uint8_t,bool centered) override {
+                if(centered)shade=green;
+                return true;
+            }
+        } hud;
+        game.setClassicHud(true);
+        const auto notice=[&] {
+            hud.shade=-1;
+            game.render(hud,960,544);
+            return hud.shade;
+        };
+        check(notice()==-1,"A stored objective notice waits for the first UI second");
+        // Loading replays updates without drawing the intervening HUD frames.
+        game.updatePaused(2.25f,{});
+        check(notice()==100 && notice()==100,"A skipped bright phase leaves the objective notice dim");
+        game.updatePaused(.75f,{});
+        check(notice()==255,"Objective text brightens on the next paused UI second");
         game.acknowledgeObjectives();
+        check(notice()==-1,"Reading objectives hides both phases of the notice");
         swgb::ScenarioCondition missing;missing.type=14;missing.fields.resize(4,-1);missing.fields[2]=999;
         goals.objectiveState=0;goals.triggers={goals.triggers[1]};
         goals.triggers[0].conditions={missing};
         check(game.initScenario(goals,&error) && game.missionObjectives().size()==1,error.c_str());
+        game.updatePaused(1.25f,{});
         game.update(1.05f,{});
         check(!game.triggerEnabled(0) && game.missionObjectives().empty() && game.objectivesChanged() && alerts==2,
               "Invalidating an objective removes the row and rings once");
+        check(notice()==255,"A late objective starts bright when the trigger fires");
+        game.setClassicHud(false);
         game.setInterfaceSoundPlayer({});
     }
     {

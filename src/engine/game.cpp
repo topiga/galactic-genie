@@ -514,8 +514,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     triggerClock_ = 0.f;
     triggerRuntime_.clear();
     scenarioInstructions_.reset();
-    objectiveNoticeVisible_=objectiveNoticeBright_=false;
-    objectiveNoticeLastBlink_=0;
+    objectiveNoticeStart_=1.;
     idleCycles_={};idleButtonActive_=idleButtonBright_=false;idleButtonLastBlink_=0;
     instructions_.clear();
     currentInstruction_.clear();
@@ -1382,8 +1381,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         triggerRuntime_[i].elapsed = triggers_[i].initialElapsed;
     }
     scenarioInstructions_.reset();
-    objectiveNoticeVisible_=objectiveNoticeBright_=false;
-    objectiveNoticeLastBlink_=0;
+    objectiveNoticeStart_=1.;
     idleCycles_={};idleButtonActive_=idleButtonBright_=false;idleButtonLastBlink_=0;
     instructions_.clear();
     currentInstruction_.clear();
@@ -20522,6 +20520,7 @@ void Game::setTriggerState(size_t id, TriggerRuntime::State state) {
     runtime.state=state;
     if (triggers_[id].objective && !objectivesChanged_) {
         objectivesChanged_=true;
+        objectiveNoticeStart_=std::max(1.,scenarioInstructions_.now());
         playInterfaceFeedback(50364); // Event 138, objctive.wav.
     }
 }

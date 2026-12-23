@@ -2629,8 +2629,8 @@ private:
     std::array<IdleCycle,2> idleCycles_;
     bool idleButtonActive_=false, idleButtonBright_=false;
     double idleButtonLastBlink_=0;
-    bool objectivesChanged_=false, objectiveNoticeVisible_=false, objectiveNoticeBright_=false;
-    double objectiveNoticeLastBlink_=0;
+    bool objectivesChanged_=false;
+    double objectiveNoticeStart_=1.;
     std::deque<Instruction> instructions_;
     std::string currentInstruction_;
     int currentInstructionPlayer_ = -1;

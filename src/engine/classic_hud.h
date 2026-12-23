@@ -471,22 +471,16 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     idleButtonActive_=idleWorker;
     croppedIcon(50788,idleButtonBright_?16:12,450,116,450,116,42,42);
     croppedIcon(50754,0,743,37,743,37,50,19);
-    if (!objectivesChanged_) {
-        objectiveNoticeVisible_=objectiveNoticeBright_=false;
-    } else {
-        const double now=scenarioInstructions_.now();
-        if (now-objectiveNoticeLastBlink_>=1.) {
-            objectiveNoticeBright_=!objectiveNoticeBright_;
-            objectiveNoticeVisible_=true;
-            objectiveNoticeLastBlink_=now;
-        }
-    }
+    // A restore replays the UI clock without drawing intermediate frames.
+    // Keep both the icon and the text on the same one-second cadence.
+    const bool noticeVisible=objectivesChanged_ && now>=objectiveNoticeStart_;
+    const bool noticeBright=noticeVisible && std::fmod(now-objectiveNoticeStart_,2.)<1.;
     croppedIcon(50754,tribute_.open?7:6,743,87,743,87,50,19);
-    croppedIcon(50754,objectiveNoticeBright_ ? 10 : 8,743,62,743,62,50,19);
-    if (objectiveNoticeVisible_) {
+    croppedIcon(50754,noticeBright ? 10 : 8,743,62,743,62,50,19);
+    if (noticeVisible) {
         // GAME.SIN centers this panel in the right half of the viewport at y=6.
         const std::string &notice=assets_.localizedString(3117);
-        const uint8_t shade=objectiveNoticeBright_ ? 255 : 100;
+        const uint8_t shade=noticeBright ? 255 : 100;
         const float center=width*.75f*unit;
         if(!r.drawScenarioInstruction(notice,center,6*unit,255,shade,shade,true)) {
             const float size=12.f*unit/9;
