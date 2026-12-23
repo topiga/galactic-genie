@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -77,6 +78,7 @@ class Audio {
                 std::pow(10.f,(volume+std::min(0,pan))/2000.f)};
     }
     std::array<Voice, 16> voices_{};
+    std::map<std::string,float> terrainDurations_;
     SDL_AudioDeviceID device_ = 0;
     std::atomic<int> musicGain_{100}, effectsGain_{100};
     std::atomic<unsigned> nonzero_{0}, musicSamples_{0}, musicLoops_{0};
@@ -246,6 +248,25 @@ public:
         }
         return play(clip,0,0,key,firstFrame);
     }
+    float terrain(const std::string &directory,const std::string &name,bool restoring) {
+        if(!device_) return 0.f;
+        // The next cue depends on clip length even when a busy mixer drops
+        // this one. Replay silently and decode each distinct length just once.
+        const auto key=directory+"/"+name;
+        if(restoring) {
+            const auto known=terrainDurations_.find(key);
+            if(known!=terrainDurations_.end()) return known->second;
+        }
+        const auto path=swgb::findFileNoCase(directory,name+".wav");
+        auto clip=std::make_shared<swgb::AudioClip>();
+        float duration=0;
+        if(!path.empty() && swgb::loadWav(path,*clip)) {
+            duration=float(clip->frameCount())/swgb::AudioClip::kSampleRate;
+            if(!restoring) play(clip);
+        }
+        terrainDurations_[key]=duration;
+        return duration;
+    }
     void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int soundKey=0) {
         if (!device_) return;
         auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
@@ -282,8 +303,7 @@ struct DesktopSession {
         },[this]{return journal.instructionPlaying(!restoring && audio.instructionFrame().has_value());},
            [this]{if(!restoring)audio.stopNarration(Audio::instructionKey);});
         game.setAmbientSoundPlayer([this](const std::string &name) {
-            if(restoring)return 0.f;
-            return audio.file(root + "/Sound/Terrain/" + name + ".wav", true);
+            return audio.terrain(root+"/Sound/Terrain",name,restoring);
         });
         game.setInterfaceSoundPlayer([this,&assets](int id) {
             if(restoring)return;

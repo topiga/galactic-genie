@@ -14840,65 +14840,14 @@ void Game::updateAmbience(float dt, int screenW, int screenH) {
         return;
     }
 
-    const dat::Terrain &terrain = terrains[(size_t)terrainId];
-    std::string name = terrain.name + " " + terrain.name2;
-    std::transform(
-        name.begin(), name.end(), name.begin(),
-        [](unsigned char c) { return (char)std::tolower(c); });
-    const auto contains = [&](const char *text) {
-        return name.find(text) != std::string::npos;
-    };
-    const char *family = nullptr;
-    int variations = 0;
-    if (contains("volcan") || contains("lava")) {
-        family = "EF-TERR-VOLCANIC";
-        variations = 7;
-    } else if (contains("sludge")) {
-        family = "EF-TERR-SLUDGE";
-        variations = 3;
-    } else if (contains("swamp")) {
-        family = "EF-TERR-SWAMP";
-        variations = 4;
-    } else if (contains("snow")) {
-        family = "EF-TERR-SNOW";
-        variations = 7;
-    } else if (contains("ice")) {
-        family = "EF-TERR-ICE";
-        variations = 3;
-    } else if (contains("jungle")) {
-        family = "EF-TERR-JUNGLE";
-        variations = 5;
-    } else if (contains("forest") ||
-               contains("tree")) {
-        family = "EF-TERR-FOREST";
-        variations = 3;
-    } else if (contains("desert") ||
-               contains("sand")) {
-        family = "EF-TERR-DESERT";
-        variations = 5;
-    } else if (contains("shore") ||
-               contains("water") ||
-               contains("ocean")) {
-        family = "EF-TERR-SHORE";
-        variations = 3;
-    } else if (contains("metal") ||
-               contains("industrial")) {
-        family = "EF-TERR-METAL";
-        variations = 10;
-    }
-    if (!family) {
+    const auto &terrain = terrains[size_t(terrainId)];
+    const auto name = assets_.terrainSoundName(terrain.soundId, ambienceSequence_ + uint32_t(terrainId) * 3u);
+    if (name.empty()) {
         ambienceTime_ = 10.0f;
         return;
     }
-
-    const int variation =
-        1 + (int)((ambienceSequence_++ +
-                   (uint32_t)terrainId * 3u) %
-                  (uint32_t)variations);
-    std::ostringstream file;
-    file << family << "-" << std::setw(2)
-         << std::setfill('0') << variation;
-    const float duration = playAmbientSound_(file.str());
+    ++ambienceSequence_;
+    const float duration = playAmbientSound_(name);
     ambienceTime_ =
         std::max(8.0f, duration + 4.0f +
                            (ambienceSequence_ % 5));

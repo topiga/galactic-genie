@@ -326,19 +326,50 @@ const SpriteFrame *Assets::fogMask(int slope,int pattern,int kind) {
     return &fogMasks_.emplace(key,SpriteFrame{texture,0,0,width,height,0,0}).first->second;
 }
 
+static const dat::Sound *findSound(const dat::DatFile &data, int id) {
+    if (id < 0) return nullptr;
+    if (size_t(id) < data.sounds.size() && data.sounds[id].id == id)
+        return &data.sounds[id];
+    for (const auto &sound : data.sounds)
+        if (sound.id == id) return &sound;
+    return nullptr;
+}
+
+std::string Assets::terrainSoundName(int soundId, uint32_t sequence) const {
+    const auto *sound = findSound(dat_, soundId);
+    if (!sound) return {};
+    // Terrain clips live outside the DRS. Accept only simple WAV filenames
+    // before passing a data-file string to a platform filesystem.
+    const auto weight = [](const dat::SoundItem &item) -> uint32_t {
+        const auto &name = item.fileName;
+        if (item.resourceId >= 0 || item.civilization >= 0 || item.probability <= 0 ||
+            name.size() <= 4 || (name.compare(name.size()-4, 4, ".wav") &&
+                                 name.compare(name.size()-4, 4, ".WAV"))) return 0;
+        for (size_t i = 0; i < name.size()-4; ++i) {
+            const unsigned char c = name[i];
+            if (!std::isalnum(c) && c != '-' && c != '_') return 0;
+        }
+        return item.probability;
+    };
+    uint32_t total = 0;
+    for (const auto &item : sound->items) total += weight(item);
+    if (!total) return {};
+    // Spread consecutive ambience requests across the weighted range without
+    // consuming the simulation RNG when the local camera moves.
+    const uint32_t phase = sequence * 0x9e3779b9u;
+    uint32_t pick = uint32_t((uint64_t(phase) * total) >> 32);
+    for (const auto &item : sound->items) {
+        const uint32_t span = weight(item);
+        if (pick < span) return item.fileName.substr(0, item.fileName.size()-4);
+        pick -= span;
+    }
+    return {};
+}
+
 bool Assets::readSound(int soundId, int civilization, uint32_t choice,
                        std::vector<uint8_t> &data, int *resourceId,
                        std::string *fileName) {
-    const dat::Sound *sound = nullptr;
-    if (soundId >= 0 && (size_t)soundId < dat_.sounds.size() &&
-        dat_.sounds[(size_t)soundId].id == soundId)
-        sound = &dat_.sounds[(size_t)soundId];
-    if (!sound)
-        for (const dat::Sound &candidate : dat_.sounds)
-            if (candidate.id == soundId) {
-                sound = &candidate;
-                break;
-            }
+    const auto *sound = findSound(dat_, soundId);
     if (!sound || sound->items.empty()) return false;
 
     std::vector<const dat::SoundItem *> eligible;

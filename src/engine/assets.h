@@ -71,6 +71,8 @@ public:
     const SpriteFrame *terrainSlopeFrame(int32_t slpId, int slope, size_t frame,
                                          const std::array<int8_t, 8> &neighbors);
     const SpriteFrame *blendMask(int mode, int mask, int slope = 0);
+    // External WAV basename without the extension, or empty for a silent terrain.
+    std::string terrainSoundName(int soundId, uint32_t sequence) const;
     bool readSound(int soundId, int civilization, uint32_t choice,
                    std::vector<uint8_t> &data, int *resourceId = nullptr,
                    std::string *fileName = nullptr);

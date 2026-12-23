@@ -64,6 +64,28 @@ static void scenarioImportChecks(swgb::Assets &assets) {
     scenario.triggers={remove,victory,delayedDefeat};scenario.triggerOrder={0,1,2};
     swgb::Game game(assets);std::string error;
     {
+        auto landscape=scenario;
+        landscape.triggers.clear();
+        landscape.triggerOrder.clear();
+        landscape.units.clear();
+        std::string clip;
+        game.setAmbientSoundPlayer([&](const std::string &name){clip=name;return 1.f;});
+        const auto listen=[&](int terrain) {
+            for(auto &tile:landscape.map.tiles)tile.terrain=terrain;
+            check(game.initScenario(landscape,&error),error.c_str());
+            clip.clear();
+            game.updatePaused(3.f,{});
+            check(clip.empty(),"Pause does not advance terrain ambience");
+            game.update(2.1f,{});
+            return clip;
+        };
+        check(listen(0).find("ETERA-")==0,"Grass uses its external terrain clip");
+        check(listen(1).find("ETERA-W")==0,"Water uses the installed water clips");
+        check(listen(26).find("ETERA-B")==0,"ICE1 uses its assigned sound despite the terrain name");
+        check(listen(3).empty(),"Metal with no sound assignment stays silent");
+        game.setAmbientSoundPlayer({});
+    }
+    {
         auto discovery=scenario;
         discovery.triggers.clear();
         discovery.triggerOrder.clear();
