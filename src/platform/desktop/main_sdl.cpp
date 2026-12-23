@@ -678,15 +678,12 @@ struct SaveDialogs {
         if(SDL_ShowMessageBox(&dialog,&answer)<0 || (answer!=1 && answer!=2))return {};
         return answer==1;
     }
-    void progress(int percent) const {
-        std::string title="Galactic Genie — ";
-        if(percent<0)title+=label(1106,"Loading game…");
-        else {
-            title+=label(1203,"Loading");
-            title+=" "+std::to_string(percent)+"% | ";
-            title+=label(4111,"Cancel (Esc)");
-        }
-        SDL_SetWindowTitle(window,title.c_str());
+    void progress(desktop::Menu &menu,int percent,bool pushed) const {
+        std::string status=percent<0?label(1106,"Loading game…"):label(1203,"Loading");
+        if(percent>=0)status+=" "+std::to_string(percent)+"%";
+        const auto cancel=label(4111,"Cancel (Esc)");
+        SDL_SetWindowTitle(window,("Galactic Genie — "+status+" | "+cancel).c_str());
+        menu.drawRestoreProgress(status,cancel,percent,pushed);
     }
     void loadError(bool missing) const {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,label(9471,"Load"),
@@ -702,44 +699,78 @@ bool requestsQuit(const SDL_Event &event) {
 
 enum class RestoreInput { Continue, Cancel, Quit };
 
-// Drain stale game input without discarding app shortcuts or unrelated
-// window events. A quit request wins even when Escape is in the same batch.
-int SDLCALL filterRestoreInput(void *data,SDL_Event *event) {
-    auto &action=*static_cast<RestoreInput *>(data);
-    if(requestsQuit(*event)) {
-        action=RestoreInput::Quit;
-        return 0;
+// A release left over from the load prompt must not cancel the replay.
+// Keep the press across event batches, even when the percentage is unchanged.
+struct RestoreControls {
+    SDL_Rect cancel{};
+    bool armed=false,pushed=false;
+    RestoreInput action=RestoreInput::Continue;
+    static int SDLCALL filter(void *data,SDL_Event *event) {
+        auto &self=*static_cast<RestoreControls *>(data);
+        if(requestsQuit(*event)) {
+            self.action=RestoreInput::Quit;
+            return 0;
+        }
+        const auto inside=[&](int x,int y) {
+            const SDL_Point point{x,y};
+            return SDL_PointInRect(&point,&self.cancel);
+        };
+        if(event->type==SDL_WINDOWEVENT && event->window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+            self.pushed=self.armed=false;
+        bool stop=event->type==SDL_KEYDOWN && event->key.keysym.sym==SDLK_ESCAPE;
+        if(event->type==SDL_MOUSEBUTTONDOWN && event->button.button==SDL_BUTTON_LEFT)
+            self.pushed=self.armed=inside(event->button.x,event->button.y);
+        if(event->type==SDL_MOUSEMOTION)
+            self.pushed=self.armed && inside(event->motion.x,event->motion.y);
+        if(event->type==SDL_MOUSEBUTTONUP && event->button.button==SDL_BUTTON_LEFT) {
+            stop=self.armed && inside(event->button.x,event->button.y);
+            self.pushed=self.armed=false;
+        }
+        if(stop && self.action!=RestoreInput::Quit)self.action=RestoreInput::Cancel;
+        return event->type<SDL_KEYDOWN || event->type>SDL_MOUSEWHEEL;
     }
-    if(event->type==SDL_KEYDOWN && event->key.keysym.sym==SDLK_ESCAPE && action!=RestoreInput::Quit)
-        action=RestoreInput::Cancel;
-    return event->type<SDL_KEYDOWN || event->type>SDL_MOUSEWHEEL;
-}
-
-RestoreInput pollRestoreInput() {
-    SDL_PumpEvents();
-    auto action=RestoreInput::Continue;
-    SDL_FilterEvents(filterRestoreInput,&action);
-    return action;
-}
+    RestoreInput poll() {
+        SDL_PumpEvents();
+        action=RestoreInput::Continue;
+        SDL_FilterEvents(filter,this);
+        return action;
+    }
+};
 
 void checkMatchKeys() {
+    RestoreControls controls;
+    controls.cancel={10,10,20,20};
+    const auto mouse=[&](Uint32 type,int x) {
+        SDL_Event event{};event.type=type;
+        event.button.button=SDL_BUTTON_LEFT;event.button.x=x;event.button.y=15;
+        if(SDL_PushEvent(&event)!=1)throw std::runtime_error("Missing restore mouse event");
+        return controls.poll();
+    };
+    if(mouse(SDL_MOUSEBUTTONUP,15)!=RestoreInput::Continue ||
+       mouse(SDL_MOUSEBUTTONDOWN,5)!=RestoreInput::Continue ||
+       mouse(SDL_MOUSEBUTTONUP,15)!=RestoreInput::Continue ||
+       mouse(SDL_MOUSEBUTTONDOWN,15)!=RestoreInput::Continue || !controls.pushed ||
+       mouse(SDL_MOUSEBUTTONUP,30)!=RestoreInput::Continue || controls.pushed ||
+       mouse(SDL_MOUSEBUTTONDOWN,15)!=RestoreInput::Continue ||
+       mouse(SDL_MOUSEBUTTONUP,15)!=RestoreInput::Cancel || controls.pushed)
+        throw std::runtime_error("Cancel requires a press and release on the restore button");
     SDL_Event escape{};
     escape.type=SDL_KEYDOWN;
     escape.key.keysym.sym=SDLK_ESCAPE;
-    if(SDL_PushEvent(&escape)!=1 || pollRestoreInput()!=RestoreInput::Cancel ||
-       pollRestoreInput()!=RestoreInput::Continue)
+    if(SDL_PushEvent(&escape)!=1 || controls.poll()!=RestoreInput::Cancel ||
+       controls.poll()!=RestoreInput::Continue)
         throw std::runtime_error("Escape should cancel exactly one restore");
     SDL_Event quit=escape;
     quit.key.keysym.sym=SDLK_q;
-    if(SDL_PushEvent(&quit)!=1 || pollRestoreInput()!=RestoreInput::Continue)
+    if(SDL_PushEvent(&quit)!=1 || controls.poll()!=RestoreInput::Continue)
         throw std::runtime_error("Plain Q interrupted restore");
     quit.key.keysym.mod=KMOD_GUI;
-    if(SDL_PushEvent(&escape)!=1 || SDL_PushEvent(&quit)!=1 || pollRestoreInput()!=RestoreInput::Quit)
+    if(SDL_PushEvent(&escape)!=1 || SDL_PushEvent(&quit)!=1 || controls.poll()!=RestoreInput::Quit)
         throw std::runtime_error("Quit lost during restore");
     SDL_Event close{};
     close.type=SDL_WINDOWEVENT;
     close.window.event=SDL_WINDOWEVENT_CLOSE;
-    if(SDL_PushEvent(&close)!=1 || pollRestoreInput()!=RestoreInput::Quit)
+    if(SDL_PushEvent(&close)!=1 || controls.poll()!=RestoreInput::Quit)
         throw std::runtime_error("Close lost during restore");
     swgb::InputState input;
     for (auto key : {SDLK_ESCAPE,SDLK_LSHIFT}) {
@@ -902,6 +933,14 @@ int run(const std::string &root, bool smoke) {
         } else if(menu.campaignSelected()) menu.prepareMissionObjectives(mission,game.missionObjectives());
         return started;
     };
+    const auto restoreBackground=[&] {
+        auto &menu=active->menu;
+        // Cover the suspended battlefield directly, without stacking
+        // another dialog on top of F10 or redrawing the game every poll.
+        if(menu.overlay())active->game.render(renderer,menu.width(),menu.height());
+        else menu.render(audio.muted());
+        renderer.beginOverlay();
+    };
     if (smoke) {
         auto &game=active->game;
         auto &menu=active->menu;
@@ -942,6 +981,25 @@ int run(const std::string &root, bool smoke) {
             e.type=SDL_MOUSEBUTTONUP;return menu.event(e,false);
         };
         require(choose(570,340)==desktop::Action::LoadMatch);
+        const auto checkProgress=[&](const char *name) {
+            restoreBackground();
+            const auto background=renderer.pixels();
+            dialogs.progress(menu,0,false);
+            const auto empty=renderer.pixels();
+            dialogs.progress(menu,50,false);
+            const auto cancel=menu.restoreCancelButton();
+            const int cx=menu.width()/2,cy=menu.height()/2;
+            require(regionChanged({cx-198,cy-10,198,10},empty));
+            require(!regionChanged({cx,cy-10,198,10},empty));
+            require(!regionChanged({0,0,menu.width(),cy-50},background));
+            require(renderer.savePng(name));
+            const auto half=renderer.pixels();
+            dialogs.progress(menu,50,true);
+            require(regionChanged(cancel,half));
+            dialogs.progress(menu,50,false);
+            require(renderer.pixels()==half);
+        };
+        checkProgress("restore-single-player-smoke.png");
         for(bool episodeII:{false,true}) {
             choose(580,episodeII?170:112);
             require(menu.screen()==desktop::Screen::Campaigns);
@@ -1305,6 +1363,7 @@ int run(const std::string &root, bool smoke) {
         require(choose(520,289)==desktop::Action::None && menu.playing());
         menu.pause();choose(379,210);
         require(key(SDLK_RETURN)==desktop::Action::LoadMatch && menu.screen()==desktop::Screen::Pause);
+        checkProgress("restore-pause-smoke.png");
         // A release from the old menu or a click between the answers
         // must never confirm a destructive action.
         for(bool restart:{false,true}) {
@@ -1323,6 +1382,7 @@ int run(const std::string &root, bool smoke) {
                 require(SDL_RectEquals(&answers[i].rect,&box));
             }
             game.render(renderer,960,544);
+            restoreBackground();
             const auto background=renderer.pixels();
             renderer.beginOverlay();menu.render(false);
             require(!regionChanged({0,0,960,222},background) && !regionChanged({0,322,960,222},background));
@@ -1358,6 +1418,12 @@ int run(const std::string &root, bool smoke) {
     Uint64 previous = SDL_GetPerformanceCounter();
     Uint32 previousStoryTick=SDL_GetTicks();
     int frames = 0;
+    const auto present=[&](const desktop::Menu &menu) {
+        SDL_Surface *surface = SDL_GetWindowSurface(window.get());
+        if (!surface) throw std::runtime_error(SDL_GetError());
+        presentPixels(*surface, renderer.pixels(), menu.width(), menu.height());
+        if (SDL_UpdateWindowSurface(window.get()) != 0) throw std::runtime_error(SDL_GetError());
+    };
     while (running) {
         auto &game=active->game;
         auto &menu=active->menu;
@@ -1412,23 +1478,29 @@ int run(const std::string &root, bool smoke) {
                     }
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
                     auto request=RestoreInput::Continue;
-                    int lastPercent=-1;
+                    RestoreControls controls{menu.restoreCancelButton()};
                     titleScreen.reset();
-                    dialogs.progress(-1);
                     try {
+                        restoreBackground();
+                        dialogs.progress(menu,-1,false);
+                        present(menu);
+                        int lastPercent=-1;
                         replacement=prepareLoad(slot,campaign,[&](int percent) {
-                            if(percent!=lastPercent) {
+                            const bool wasPushed=controls.pushed;
+                            request=controls.poll();
+                            if(request!=RestoreInput::Continue)return false;
+                            if(percent!=lastPercent || controls.pushed!=wasPushed) {
                                 lastPercent=percent;
-                                dialogs.progress(percent);
+                                dialogs.progress(menu,percent,controls.pushed);
+                                present(menu);
                             }
-                            request=pollRestoreInput();
-                            return request==RestoreInput::Continue;
+                            return true;
                         });
                     } catch(const std::runtime_error &failure) {
                         std::fprintf(stderr,"Could not restore saved game: %s\n",failure.what());
                     }
                     // Also check the last partial batch and saves with no frames.
-                    if(request==RestoreInput::Continue)request=pollRestoreInput();
+                    if(request==RestoreInput::Continue)request=controls.poll();
                     if(request==RestoreInput::Quit) {running=false;break;}
                     if(request==RestoreInput::Cancel) {replacement.reset();continue;}
                     if(replacement)break;
@@ -1552,10 +1624,7 @@ int run(const std::string &root, bool smoke) {
             menu.drawPauseCaption(960,544);
         }
         if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted()); }
-        SDL_Surface *surface = SDL_GetWindowSurface(window.get());
-        if (!surface) throw std::runtime_error(SDL_GetError());
-        presentPixels(*surface, renderer.pixels(), menu.width(), menu.height());
-        if (SDL_UpdateWindowSurface(window.get()) != 0) throw std::runtime_error(SDL_GetError());
+        present(menu);
         if(smoke && frames==0) {
             if(!game.objectSelected(8)) throw std::runtime_error("Button event position was replaced by mouse polling");
             game.clearSelectionForTesting();

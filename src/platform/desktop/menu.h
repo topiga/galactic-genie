@@ -483,7 +483,17 @@ class Menu {
         return {{{box.x+gap,y,w,h},original(4003),yes},
                 {{box.x+2*gap+w,y,w,h},original(4004),Back}};
     }
-    void renderConfirmation() {
+#ifdef __APPLE__
+    void drawPanelLabel(const std::string &label,SDL_Rect r,bool pushed,bool enabled,std::array<uint8_t,3> color) {
+        // The captured F10 labels use a 19-pixel monochrome face.
+        // Halve the widths separately to center odd advances correctly.
+        constexpr int pixels=19;
+        const int x=r.x+r.w/2-pauseButtonText_.width(label,pixels,dialogBold_,true)/2+int(pushed);
+        const int y=r.y+(r.h-pauseButtonText_.height(label,pixels,dialogBold_,true))/2-int(pushed);
+        pauseButtonText_.drawColored(label,x,y,color[0],color[1],color[2],pixels,dialogBold_,1,enabled,-1,true);
+    }
+#endif
+    void drawDialogPanel() {
         const auto box=confirmationBox();
         // Keep the installed scan lines at their native pitch.
         for(int y=0;y<box.h;y+=confirmationArt_->height) {
@@ -494,6 +504,10 @@ class Menu {
             }
         }
         bevel(box,confirmationBevel_,false);
+    }
+    void renderConfirmation() {
+        drawDialogPanel();
+        const auto box=confirmationBox();
         // F10 uses Quit Current Game (3101), distinct from Resign (3103).
         const auto &prompt=original(screen_==Screen::Load?3100:screen_==Screen::Restart?3102:3101);
         std::vector<std::string> lines;
@@ -847,6 +861,27 @@ public:
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? 960 : 800; }
     int height() const { return screen_ == Screen::Launcher ? 482 : (playing() || overlay()) ? 544 : 600; }
+    SDL_Rect restoreCancelButton() const {
+        return {width()/2-96,height()/2+13,192,30};
+    }
+    void drawRestoreProgress(const std::string &status,const std::string &cancel,int percent,bool pushed) {
+        drawDialogPanel();
+        const auto box=confirmationBox();
+        campaignText(status,{box.x+8,box.y+10,box.w-16,26},dialogPixels_,dialogBold_,true);
+        const SDL_Rect bar{box.x+24,box.y+37,box.w-48,16};
+        bevel(bar,confirmationBevel_,false);
+        renderer_.fillRect(bar.x+3,bar.y+3,bar.w-6,bar.h-6,0,0,0,255);
+        const int fill=(bar.w-6)*std::clamp(percent,0,100)/100;
+        const auto &c=confirmationFocus_;
+        if(fill)renderer_.fillRect(bar.x+3,bar.y+3,fill,bar.h-6,c[0],c[1],c[2],255);
+        const auto button=restoreCancelButton();
+        bevel(button,confirmationBevel_,pushed);
+#ifdef __APPLE__
+        drawPanelLabel(cancel,button,pushed,true,c);
+#else
+        campaignText(cancel,{button.x,button.y+6,button.w,24},dialogPixels_,dialogBold_,true,c);
+#endif
+    }
     void drawPauseCaption(int w,int h) {
         const auto &label=original(9001);
         // The pause panel is centered inside the playable viewport.
@@ -1275,14 +1310,9 @@ public:
                 renderer_.fillRect(r.x+r.w-14+row,r.y+12+row,7-2*row,1,102,152,203,255);
 #ifdef __APPLE__
             if(pauseButton) {
-                // The captured F10 labels use a 19-pixel monochrome face.
-                // Halve the widths separately to center odd advances correctly.
-                constexpr int pixels=19;
-                const int x=r.x+r.w/2-pauseButtonText_.width(b.label,pixels,dialogBold_,true)/2+int(pushed);
-                const int y=r.y+(r.h-pauseButtonText_.height(b.label,pixels,dialogBold_,true))/2-int(pushed);
                 const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
                 const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?highlight:std::array<uint8_t,3>{255,255,255};
-                pauseButtonText_.drawColored(b.label,x,y,color[0],color[1],color[2],pixels,dialogBold_,1,b.enabled,-1,true);
+                drawPanelLabel(b.label,r,pushed,b.enabled,color);
                 continue;
             }
 #endif
