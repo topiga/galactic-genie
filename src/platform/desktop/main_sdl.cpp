@@ -419,6 +419,11 @@ void checkPreferences() {
     olderSession.completedMissions[2]=1;
     require(desktop::writePreferences(path,olderSession,error) && desktop::readPreferences(path,loaded));
     require(loaded.completedMissions[2]==1 && loaded.completedMissions[5]==4);
+    auto victory=olderSession;
+    victory.music=20;victory.campaignDifficulty=1;victory.completedMissions[2]=2;
+    require(desktop::writePreferences(path,victory,error,desktop::ProfileUpdate::Progress));
+    require(desktop::readPreferences(path,loaded) && loaded.completedMissions[2]==2 &&
+            loaded.completedMissions[5]==4 && loaded.music==60 && loaded.campaignDifficulty==2);
     std::array<std::thread,8> writers;
     std::array<bool,8> wrote{};
     for (size_t i=0; i<writers.size(); ++i) {
@@ -518,6 +523,21 @@ struct SaveDialogs {
     const char *label(int id,const char *fallback) const {
         const auto &text=assets.localizedString(id);
         return text.empty()?fallback:text.c_str();
+    }
+    bool retryProgress(const std::string &mission,const std::string &reason,bool quitting) const {
+        const SDL_MessageBoxButtonData buttons[]={
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,quitting?label(9509,"Quit"):label(4001,"OK")},
+            {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,label(4005,"Retry")}};
+        auto message=mission+"\n"+reason;
+        if(quitting)message+="\n\nQuitting now will lose the unsaved campaign progress.";
+        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window,
+            "Campaign progress was not saved",message.c_str(),2,buttons,nullptr};
+        int answer=0;
+        if(SDL_ShowMessageBox(&dialog,&answer)<0) {
+            SDL_ShowSimpleMessageBox(dialog.flags,dialog.title,dialog.message,window);
+            return false;
+        }
+        return answer==1;
     }
     const char *slotLabel(bool campaign) const {
         return campaign?label(11242,"Campaigns"):label(9226,"Standard Game");
@@ -711,7 +731,11 @@ int run(const std::string &root, bool smoke) {
             if(protectProfile)
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings unavailable",
                     "Your profile could not be read. Settings and campaign unlocks will not be saved.",window.get());
-        } else std::fprintf(stderr,"Settings directory unavailable: %s\n",SDL_GetError());
+        } else {
+            std::fprintf(stderr,"Settings directory unavailable: %s\n",SDL_GetError());
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings unavailable",
+                "The profile folder is unavailable. Settings, campaign unlocks and matches cannot be saved.",window.get());
+        }
     }
     Audio audio(smoke);
     audio.setVolumes(settings.music,settings.effects);
@@ -734,17 +758,36 @@ int run(const std::string &root, bool smoke) {
     auto active=createSession(settings);
     const auto prepareLoad=[&](const std::filesystem::path &slot,bool campaign,
                                const std::function<bool(int)> &progress) {
-        auto candidate=createSession(active->menu.preferences());
+        auto prefs=active->menu.preferences();
+        // Another window may have unlocked this mission since launch.
+        // Refresh only the candidate, leaving the live menu intact on failure.
+        if(campaign && !settingsPath.empty() && !protectProfile) {
+            desktop::Preferences latest;
+            const auto state=desktop::loadPreferences(settingsPath,latest);
+            if(state==desktop::PreferencesState::Loaded || state==desktop::PreferencesState::Recovered)
+                prefs.mergeProgress(latest);
+        }
+        auto candidate=createSession(prefs);
         if(!candidate->restore(slot,campaign,error,progress))candidate.reset();
         return candidate;
     };
-    auto saveSettings=[&]() {
-        if(smoke || settingsPath.empty() || protectProfile) return;
+    // A failed unlock stays in the menu even after the ending or a load.
+    // Keep its title for a final retry without saving unconfirmed options.
+    std::optional<std::string> pendingVictory;
+    auto saveSettings=[&](desktop::ProfileUpdate update=desktop::ProfileUpdate::Settings,bool quitting=false) {
+        if(smoke || settingsPath.empty() || protectProfile)return;
         std::string failure;
-        if(!desktop::writePreferences(settingsPath,active->menu.preferences(),failure)) {
+        do {
+            if(desktop::writePreferences(settingsPath,active->menu.preferences(),failure,update)) {
+                pendingVictory.reset();
+                return;
+            }
             std::fprintf(stderr,"%s\n",failure.c_str());
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings were not saved",failure.c_str(),window.get());
-        }
+            if(update==desktop::ProfileUpdate::Settings) {
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings were not saved",failure.c_str(),window.get());
+                return;
+            }
+        } while(pendingVictory && dialogs.retryProgress(*pendingVictory,failure,quitting));
     };
     const auto startMatch=[&]() {
         auto &game=active->game;
@@ -1339,7 +1382,10 @@ int run(const std::string &root, bool smoke) {
             if(paused) game.updatePaused(interval,input);
             else game.updateLocal(host,interval,input);
         }
-        if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) saveSettings();
+        if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) {
+            pendingVictory=menu.savedMissionTitle(journal.mission);
+            saveSettings(desktop::ProfileUpdate::Progress);
+        }
         if(game.takeHudObjectivesRequest() && menu.playing()) {
             journal.readObjectives(game);
             menu.showMissionObjectives(game.missionObjectives());held=false;
@@ -1420,6 +1466,7 @@ int run(const std::string &root, bool smoke) {
         }
         SDL_Delay(10);
     }
+    if(pendingVictory)saveSettings(desktop::ProfileUpdate::Progress,true);
     return 0;
 }
 }

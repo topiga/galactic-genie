@@ -26,6 +26,10 @@ struct Preferences {
     bool explored=false, conquest=true;
     int campaignDifficulty=3;
     std::array<int,8> completedMissions{};
+    void mergeProgress(const Preferences &other) {
+        for(size_t i=0;i<completedMissions.size();++i)
+            completedMissions[i]=(std::max)(completedMissions[i],other.completedMissions[i]);
+    }
     bool valid() const {
         return music>=0 && music<=100 && effects>=0 && effects<=100 &&
                humanCiv>=1 && humanCiv<=8 && aiCiv>=1 && aiCiv<=8 &&
@@ -122,17 +126,25 @@ inline bool publishPreferences(const std::filesystem::path &path,const Preferenc
     error="Cannot write settings: "+ec.message();
     return false;
 }
-inline bool writePreferences(const std::filesystem::path &path,Preferences settings,std::string &error) {
+enum class ProfileUpdate { Settings, Progress };
+inline bool writePreferences(const std::filesystem::path &path,Preferences settings,std::string &error,
+                             ProfileUpdate update=ProfileUpdate::Settings) {
     if(!settings.valid()) {error="Invalid settings";return false;}
     PreferencesLock lock(path);
     if(!lock.acquired()) {error="Cannot lock settings: "+path.string();return false;}
     Preferences saved;
-    if(loadPreferences(path,saved)==PreferencesState::Invalid) {
+    const auto state=loadPreferences(path,saved);
+    if(state==PreferencesState::Invalid) {
         error="Cannot safely update the existing settings file: "+path.string();
         return false;
     }
-    for(size_t i=0;i<settings.completedMissions.size();++i)
-        settings.completedMissions[i]=(std::max)(settings.completedMissions[i],saved.completedMissions[i]);
+    // A mission can finish long after the last settings edit. Under
+    // the same lock, merge the unlocks into the latest on-disk options.
+    settings.mergeProgress(saved);
+    if(update==ProfileUpdate::Progress && state!=PreferencesState::Missing) {
+        saved.completedMissions=settings.completedMissions;
+        settings=saved;
+    }
     if(!publishPreferences(path,settings,error))return false;
     // Keep the most recent unlock, including the last mission in a campaign.
     // A backup failure must not invalidate a successfully published profile.
