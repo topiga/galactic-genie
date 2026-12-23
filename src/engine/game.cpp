@@ -24192,14 +24192,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     const float aside[2][2] = {
                         {other->x + px * push, other->y + py * push},
                         {other->x - px * push, other->y - py * push}};
-                    // Yielding is a temporary path, not a retry of the blocker's failed
-                    // point order. A transport must not advertise that old destination
-                    // to passengers when it moves aside.
+                    // A sidestep must not revive the previous point order. Failed orders
+                    // retain their outcome and completed ones retire on the owner's visit.
                     const auto yieldToPeer = [&](float x,float y) {
                         const bool wander=other->wander;
                         const auto previous=other->pointMovement;
                         const bool issued=issueMove(*other,x,y);
-                        if (previous.present && previous.status==GenieMovementStatus::Failed)
+                        if (previous.present && previous.status!=GenieMovementStatus::Active)
                             other->pointMovement=previous;
                         other->wander=wander;
                         return issued;

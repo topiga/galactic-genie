@@ -23,6 +23,36 @@
     const auto &unit=assets.dat().civs[1].units[83];
     const float radius=std::max(.1f,std::max(unit.collisionSize[0],unit.collisionSize[1]));
     const float separation=2*radius+.05f,asideDistance=2*radius+.3f;
+    {
+        auto scene=scenario;
+        scene.playerSlotCount=2;
+        scene.players[1]=scene.players[0];
+        scene.players[0].diplomacy[2]=scene.players[1].diplomacy[1]=3;
+        swgb::Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto &troop=assets.dat().civs[1].units[307];
+        const float bx=20+radius+std::max(troop.collisionSize[0],troop.collisionSize[1])+.055f;
+        const auto mover=game.spawnObjectForTesting(1,83,1,bx,20);
+        const auto guard=game.spawnObjectForTesting(1,307,1,20,20);
+        game.update(0,{});
+        check(game.issuePointMoveForTesting(guard,19.9f,20),"Issue the trooper a short point order");
+        check(game.issuePointMoveForTesting(mover,15,20),"Send the worker past a friendly trooper");
+        game.update(.05f,{});
+        check(game.pointMovementStatusForTesting(guard)==1,
+              "Trooper completes its point order just before the worker arrives");
+        game.update(.05f,{});
+        check(game.movementProgressForTesting(guard)[0]>0 && game.pointMovementStatusForTesting(guard)==-1,
+              "The sidestep leaves the completed order eligible for retirement");
+        for (int i=0;i<60;++i) game.update(.075f,{});
+        const auto post=game.objectPosition(guard);
+        check(std::abs(post[1]-20)>.1f,"The trooper made room for the worker");
+        const auto enemy=game.spawnObjectForTesting(1,83,2,post[0],post[1]+2.f);
+        game.setAttackModeForTesting(enemy,3);
+        for (int i=0;i<80 && !game.attackTargetForTesting(guard);++i) game.update(.075f,{});
+        check(enemy && game.attackTargetForTesting(guard)==enemy,
+              "After yielding, the trooper can acquire a nearby enemy without another order");
+    }
     for(bool bothSidesBlocked:{true,false}) {
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scenario,&error),error.c_str());
