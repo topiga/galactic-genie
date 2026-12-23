@@ -214,6 +214,43 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         std::puts("PASS: scenario area objective animal rescue and return");
     }
     {
+        // A transport pickup removes regular troops but leaves the heroes
+        // inside the same area for the following mission objective.
+        auto pickup=scenario;
+        pickup.players[1].human=true;
+        pickup.units.clear();
+        const auto add=[&](int owner,int prototype,float x) {
+            auto actor=center;
+            actor.spawnId=pickup.nextUnitId++;
+            actor.player=owner;actor.unitId=prototype;actor.x=x;
+            pickup.units.push_back(actor);
+            return actor.spawnId;
+        };
+        const auto trooper=add(1,307,12);
+        const auto master=add(1,731,14);
+        const auto apprentice=add(1,814,16);
+        const auto outside=add(1,307,25);
+        const auto ally=add(2,307,18);
+        pickup.triggerOrder={0};
+        for(int operation:{15,14}) for(int category:{4,5}) {
+            swgb::ScenarioEffect take;
+            take.type=operation;take.fields.assign(23,-1);
+            take.fields[7]=1;take.fields[21]=category;
+            take.fields[16]=10;take.fields[17]=10;take.fields[18]=20;take.fields[19]=20;
+            swgb::ScenarioTrigger depart;depart.enabled=true;depart.effects={take};
+            pickup.triggers={depart};
+            check(game.initScenario(pickup,&error),error.c_str());
+            game.update(1.05f,{});
+            check(game.triggerFired(0) && (game.objectHitPoints(trooper)>0)==(category!=4) &&
+                  (game.objectHitPoints(master)>0)==(category!=5) &&
+                  (game.objectHitPoints(apprentice)>0)==(category!=5),
+                  "Area kill and removal distinguish regular troops from heroes by combat level");
+            check(game.objectHitPoints(ally)>0 && game.objectHitPoints(outside)>0,
+                  "Area cleanup leaves other owners and outlying troops untouched");
+        }
+        std::puts("PASS: scenario area kill and removal separate troop and hero categories");
+    }
+    {
         auto levels=scenario;
         levels.triggers.clear();
         levels.triggerOrder.clear();
