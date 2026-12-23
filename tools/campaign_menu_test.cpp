@@ -56,6 +56,36 @@ int main(int argc,char **argv) {
         }
         return body;
     };
+    auto checkTraining=[&](int expected) {
+        require(menu.screen()==Screen::Missions,"Basic Training opens the tutorial selector");
+        key(SDLK_RETURN);
+        swgb::Scenario scene;
+        CampaignPosition position;
+        std::string error;
+        require(menu.screen()==Screen::Difficulty && menu.loadMission(scene,error,&position) &&
+                !position.episodeII && position.campaign==8 && position.mission==expected,
+                "Basic Training focuses the next unlocked lesson");
+        key(SDLK_ESCAPE);key(SDLK_ESCAPE);
+        require(menu.screen()==Screen::Campaigns,"Back returns to classic campaigns");
+        key(SDLK_ESCAPE);
+    };
+    auto trainingClick=[&] {
+        SDL_Event e{};
+        e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;
+        e.button.x=355;e.button.y=148; // inside the blaster, below the caption
+        menu.event(e,false);
+        e.type=SDL_MOUSEBUTTONUP;return menu.event(e,false);
+    };
+    menu.main();
+    trainingClick();
+    checkTraining(1);
+    key(SDLK_DOWN);key(SDLK_RETURN);key(SDLK_RETURN);
+    require(menu.screen()==Screen::Options && menu.musicVolume()==90,"Options preview");
+    require(trainingClick()==Action::Volume && menu.musicVolume()==100,"Training cancels the options preview");
+    checkTraining(1);
+    key(SDLK_RETURN);
+    trainingClick();
+    checkTraining(1);
     int total=0, roundTrips=0;
     for(bool episode:{false,true}) {
         menu.main();key(SDLK_RETURN);
@@ -316,6 +346,17 @@ int main(int argc,char **argv) {
                         resumed.originalFilename==automatic.originalFilename,
                         "Reopening a campaign retains the newly unlocked mission");
                 key(SDLK_ESCAPE);
+                if(!episode && i==5) {
+                    menu.main();
+                    key(SDLK_UP);key(SDLK_KP_ENTER);
+                    require(menu.screen()==Screen::Missions,"Keyboard training shortcut");
+                    key(SDLK_RETURN);
+                    swgb::Scenario lesson;
+                    require(menu.screen()==Screen::Difficulty && menu.loadMission(lesson,error) &&
+                            lesson.originalFilename==resumed.originalFilename,
+                            "Direct training and campaign lists resume the same lesson");
+                    key(SDLK_ESCAPE);
+                }
                 ++completed;++total;
             }
             std::cout<<campaign.label<<" "<<completed<<" unlocks"<<std::endl;
@@ -324,5 +365,8 @@ int main(int argc,char **argv) {
     }
     require(roundTrips>0,"No campaign objective tabs exercised");
     std::cout<<roundTrips<<" briefing round trips"<<std::endl;
+    menu.main();
+    trainingClick();
+    checkTraining(7);
     require(total==57,"All 57 mission unlocks");
 }

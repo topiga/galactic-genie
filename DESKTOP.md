@@ -158,7 +158,7 @@ The restart test also guards against stale mobile-collision cells from a previou
 
 ## Original-art menu flow (2026-11-06)
 
-The app now starts at the disk-style launcher. Start Game opens the Clone Campaigns main menu, Single Player opens its campaign/standard/saved-game panel; Standard Game opens the fixed-skirmish setup, and Start Game begins the match. Help documents the controls; Options adjusts music and effects independently, with a separate mute toggle. Tab/Up/Down navigate enabled buttons, Enter/Space activate, and Escape goes back. Grey original-menu destinations are unavailable (tutorial, databank, multiplayer, map editor, Zone).
+The app now starts at the disk-style launcher. Start Game opens the Clone Campaigns main menu, Single Player opens its campaign/standard/saved-game panel; Standard Game opens the fixed-skirmish setup, and Start Game begins the match. Help documents the controls; Options adjusts music and effects independently, with a separate mute toggle. Tab/Up/Down navigate enabled buttons, Enter/Space activate, and Escape goes back. Basic Training opens the tutorial selector at the next unlocked lesson. It requires the installed XCAM8 campaign. Databank, multiplayer, map editor and Zone remain unavailable.
 
 In a match, F10 opens the game menu. Escape closes an open action menu first, otherwise opens the game menu. Cancel returns to the match; Options adjusts music/effects volume; Quit Current Game confirms resignation, and Restart confirms resetting the current match. Enter after a match result returns to the main menu. F3 pauses and resumes directly. Full result statistics remain unfinished.
 

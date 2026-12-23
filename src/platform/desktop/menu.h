@@ -28,7 +28,7 @@ class Menu {
     CampaignArt campaignArt_{renderer_,interfaceResources_};
     std::string campaignDirectory_;
     std::array<std::string,8> campaignPaths_;
-    bool episodeII_=false, difficultyList_=false;
+    bool episodeII_=false, difficultyList_=false, trainingAvailable_=false;
     int confederacyMissions_=0;
     int campaign_=0, mission_=0, difficulty_=3, savedDifficulty_=3;
     std::unique_ptr<swgb::CpxArchive> archive_;
@@ -374,6 +374,7 @@ class Menu {
     NativeText objectiveText_{renderer_,true};
 #endif
     swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *optionsArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
+    swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
     int savedMusic_ = 100, savedEffects_ = 100;
@@ -382,7 +383,7 @@ class Menu {
     static constexpr int setupChoiceStart=8;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
-                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
+                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
     swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
@@ -452,6 +453,7 @@ public:
 #endif
         // Read expansion first, matching Assets' resource precedence.
         campaignDirectory_=root+"/Campaign";
+        trainingAvailable_=!swgb::findFileNoCase(campaignDirectory_,"XCAM8.cpx").empty();
         completed_=settings.completedMissions;difficulty_=settings.campaignDifficulty;
         auto &resources=interfaceResources_; std::string error;
         resources.add(swgb::findFileNoCase(root + "/Data", "interfac_x1.drs"));
@@ -461,6 +463,8 @@ public:
             !resources.read(53233, bytes) || !slp.parse(std::move(bytes), &error))
             throw std::runtime_error("Clone Campaigns menu resources missing: " + error);
         background_ = sprite(slp, palette, 0); logo_ = sprite(slp, palette, 49);
+        trainingHighlight_ = sprite(slp,palette,24);
+        trainingPressed_ = sprite(slp,palette,23);
         singleHighlight_ = sprite(slp,palette,36);
         singlePressed_ = sprite(slp,palette,35);
         optionsHighlight_ = sprite(slp,palette,12);
@@ -530,7 +534,7 @@ public:
         font_ = renderer_.createMaskTexture(face.atlasW, face.atlasH, face.alpha);
 #endif
     }
-    ~Menu() { for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, optionsArt_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t); }
+    ~Menu() { for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t); }
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
     Preferences preferences() const {return {music_,effects_,humanCiv_,aiCiv_,populationLimit_,initiallyExplored_,conquest_,difficulty_,completed_};}
@@ -653,10 +657,17 @@ public:
         play();
     }
     void play() { set(Screen::Playing); }
+    std::vector<Button> mainButtons() const {
+        return {{{275,190,136,101},original(9500),SinglePlayer},
+                {{12,345,144,171},original(9506),Options},{{3,540,88,48},original(9509),Quit},
+                {{275,85,137,95},original(9503),Training,trainingAvailable_},{{50,205,160,40},original(9505),Help,false},
+                {{235,397,150,40},original(9501),Help,false},{{235,550,150,40},original(9504),Help,false},
+                {{105,143,100,40},original(9502),Help,false}};
+    }
     std::vector<Button> pageButtons(bool muted) const {
         switch (screen_) {
         case Screen::Launcher: return {{{120,175,260,50},"Start Game",Play},{{120,240,260,50},"Help",Help},{{120,305,260,50},original(9506),Options},{{120,370,260,50},"Exit",Quit}};
-        case Screen::Main: return {{{275,190,136,101},original(9500),SinglePlayer},{{12,345,144,171},original(9506),Options},{{3,540,88,48},original(9509),Quit},{{275,90,120,40},original(9503),Help,false},{{50,205,160,40},original(9505),Help,false},{{235,397,150,40},original(9501),Help,false},{{235,550,150,40},original(9504),Help,false},{{105,143,100,40},original(9502),Help,false}};
+        case Screen::Main: return mainButtons();
         case Screen::Campaigns: case Screen::Missions: case Screen::Difficulty: return campaignButtons();
         case Screen::SinglePlayer: return {{{441,208,324,40},original(9226),Setup},
             {{441,92,324,40},original(9222),ClassicCampaigns},
@@ -711,12 +722,8 @@ public:
     std::vector<Button> buttons(bool muted) const {
         auto controls=pageButtons(muted);
         if(screen_==Screen::SinglePlayer || (screen_==Screen::Options && return_==Screen::Main)) {
-            controls.insert(controls.end(),{
-                {{275,190,136,101},original(9500),SinglePlayer},
-                {{12,345,144,171},original(9506),Options},{{3,540,88,48},original(9509),Quit},
-                {{275,90,120,40},original(9503),Help,false},{{50,205,160,40},original(9505),Help,false},
-                {{235,397,150,40},original(9501),Help,false},{{235,550,150,40},original(9504),Help,false},
-                {{105,143,100,40},original(9502),Help,false}});
+            const auto navigation=mainButtons();
+            controls.insert(controls.end(),navigation.begin(),navigation.end());
         }
         return controls;
     }
@@ -746,9 +753,14 @@ public:
             return objectiveTab_==0 ? Action::ReadObjectives : Action::None;
         }
         const bool cancelOptions=screen_==Screen::Options &&
-            (command==Back || command==SinglePlayer || command==Quit);
+            (command==Back || command==SinglePlayer || command==Training || command==Quit);
         if(cancelOptions) {music_=savedMusic_;effects_=savedEffects_;}
         switch(command) {
+        case Training:
+            episodeII_=false;
+            showCampaigns(0);
+            if(screen_==Screen::Campaigns) showCampaigns(8);
+            break;
         case ClassicCampaigns: case EpisodeCampaigns: episodeII_=command==EpisodeCampaigns;showCampaigns(0);break;
         case ChooseDifficulty:
             difficultyList_=true;
@@ -933,6 +945,7 @@ public:
             int highlighted=screen_==Screen::SinglePlayer?SinglePlayer:screen_==Screen::Options?Options:-1;
             if(focused && focused->rect.x<400) highlighted=focused->command;
             if(highlighted==SinglePlayer) image(pressed_==focus_ && hovered_==pressed_?singlePressed_:singleHighlight_,275,190);
+            if(highlighted==Training) image(pressed_==focus_ && hovered_==pressed_?trainingPressed_:trainingHighlight_,275,85);
             if(highlighted==Options) image(pressed_==focus_ && hovered_==pressed_?optionsPressed_:optionsHighlight_,12,345);
             if(screen_==Screen::SinglePlayer) {
 #ifdef __APPLE__
@@ -972,7 +985,7 @@ public:
                 for(int y=r.y+5;y<r.y+r.h-3;y+=4) renderer_.fillRect(r.x+3,y,r.w-6,1,0,12,20,255);
             }
             const bool navigation = r.x<420 && (screen_==Screen::Main || screen_==Screen::SinglePlayer || (screen_==Screen::Options && return_==Screen::Main));
-            if(!mainModeButton && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
+            if(!mainModeButton && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options && b.command!=Training))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
             if(b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv || b.command==Population || b.command==Victory || b.command==Location) for(int row=0;row<4;++row)
                 renderer_.fillRect(r.x+r.w-14+row,r.y+12+row,7-2*row,1,102,152,203,255);
             float textX=r.x+8;
@@ -997,6 +1010,7 @@ public:
 #endif
                 textY=211;
             }
+            if(navigation && b.command==Training) {textX=291; textY=101;}
             if(navigation && b.command==Options) {textX=43; textY=367;}
 #ifdef __APPLE__
             if(!navigation) textY=r.y+(r.h-nativeText_.height(b.label,fontPixels,fontBold))/2.f;
