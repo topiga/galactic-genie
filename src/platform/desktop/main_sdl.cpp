@@ -677,7 +677,7 @@ int run(const std::string &root, bool smoke) {
                 require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::Start && startMatch());
             }
             if(menu.screen()==desktop::Screen::Objectives) key(SDLK_RETURN);
-            menu.pause();key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);
+            menu.pause();key(SDLK_DOWN);key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);
             key(SDLK_DOWN);key(SDLK_RETURN);
             require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
             game.resignMatch();require(game.matchResult()==0);
@@ -787,7 +787,7 @@ int run(const std::string &root, bool smoke) {
         require(game.objectCountForTesting(1,550)==1 && game.objectCountForTesting(2,554)==1);
         for(int frame=0;frame<3;++frame) {game.update(1.f/30,{});game.render(renderer,960,544);}
         require(renderer.savePng("arid-gameplay-smoke.png"));
-        menu.pause();key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);key(SDLK_DOWN);key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
+        menu.pause();key(SDLK_DOWN);key(SDLK_DOWN);require(key(SDLK_RETURN)==desktop::Action::SaveMatch);key(SDLK_DOWN);key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
         require(game.activeObjectCount()==aridCount && game.worldCheckpointForTesting()==aridCheckpoint && game.matchTime()==0 && game.aiRuleCountForTesting(2)>0);
         menu.startFailed("Return to setup for the existing small-match fixture.");key(SDLK_RETURN);
         click.button.x=700;click.button.y=130;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
@@ -864,23 +864,52 @@ int run(const std::string &root, bool smoke) {
         require(choose(598,188)==desktop::Action::None && choose(490,205)==desktop::Action::None);
         require(choose(490,362)==desktop::Action::None && menu.playing());
         menu.pause();
-        key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_RETURN);
+        require(key(SDLK_RETURN)==desktop::Action::None && menu.playing());
+        menu.pause();
+        key(SDLK_UP); key(SDLK_RETURN);
         require(menu.overlay() && menu.screen()==desktop::Screen::Options);
         key(SDLK_RETURN); require(menu.musicVolume()==80);
         for(int i=0;i<6;++i) key(SDLK_TAB);
         require(key(SDLK_RETURN)==desktop::Action::Volume);
         require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==90);
-        key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_RETURN);
+        key(SDLK_UP); key(SDLK_RETURN);
         key(SDLK_RETURN);
         for(int i=0;i<5;++i) key(SDLK_TAB);
         key(SDLK_RETURN);
         require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==80);
-        key(SDLK_RETURN);
-        require(menu.screen()==desktop::Screen::Resign);
-        key(SDLK_ESCAPE); require(menu.screen()==desktop::Screen::Pause);
-        key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_RETURN); require(menu.screen()==desktop::Screen::Restart);
-        key(SDLK_ESCAPE); require(menu.screen()==desktop::Screen::Pause);
-        key(SDLK_DOWN); key(SDLK_DOWN); key(SDLK_RETURN); require(key(SDLK_RETURN)==desktop::Action::Start);
+        // A release from the old menu or a click between the answers
+        // must never confirm a destructive action.
+        for(bool restart:{false,true}) {
+            const auto dialog=restart?desktop::Screen::Restart:desktop::Screen::Resign;
+            auto openPrompt=[&]() {
+                if(menu.playing())menu.pause();
+                key(SDLK_DOWN);
+                if(restart){key(SDLK_DOWN);key(SDLK_DOWN);}
+                key(SDLK_RETURN);require(menu.screen()==dialog);
+            };
+            openPrompt();
+            auto answers=menu.buttons(false);
+            require(answers.size()==2);
+            for(int i=0;i<2;++i) {
+                const SDL_Rect box{325+i*190,285,120,30};
+                require(SDL_RectEquals(&answers[i].rect,&box));
+            }
+            game.render(renderer,960,544);
+            const auto background=renderer.pixels();
+            renderer.beginOverlay();menu.render(false);
+            require(!regionChanged({0,0,960,222},background) && !regionChanged({0,322,960,222},background));
+            require(renderer.savePng(restart?"restart-smoke.png":"quit-smoke.png"));
+            require(choose(480,300)==desktop::Action::None && menu.screen()==dialog);
+            require(choose(515,285)==desktop::Action::None && menu.playing());
+            openPrompt();
+            require(key(SDLK_ESCAPE)==desktop::Action::None && menu.playing());
+            openPrompt();
+            key(SDLK_RIGHT);
+            require(key(SDLK_RETURN)==desktop::Action::None && menu.playing());
+            openPrompt();
+            require(choose(444,314)==(restart?desktop::Action::Start:desktop::Action::Resign));
+            require(menu.playing());
+        }
         require(menu.playing());
         require(startMatch() && game.aiRuleCountForTesting(2)==0);
         require(!menu.initiallyExplored() && game.tileVisibilityForTesting(60,2)==0);
@@ -1158,7 +1187,7 @@ int run(const std::string &root, bool smoke) {
             const size_t frozenObjects=game.activeObjectCount();
             menu.pause(); renderer.beginOverlay(); menu.render(audio.muted());
             if(!renderer.savePng("pause-smoke.png")) throw std::runtime_error("Cannot save pause frame");
-            SDL_Event nav{}; nav.type=SDL_KEYDOWN; nav.key.keysym.sym=SDLK_DOWN; menu.event(nav,false); menu.event(nav,false); menu.event(nav,false);
+            SDL_Event nav{}; nav.type=SDL_KEYDOWN; nav.key.keysym.sym=SDLK_UP; menu.event(nav,false);
             nav.key.keysym.sym=SDLK_RETURN; menu.event(nav,false);
             game.render(renderer,960,544); renderer.beginOverlay(); menu.render(audio.muted());
             if(!renderer.savePng("options-smoke.png") || game.matchTime()!=frozenTime || game.activeObjectCount()!=frozenObjects)

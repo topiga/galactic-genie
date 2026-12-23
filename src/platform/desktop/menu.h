@@ -375,8 +375,8 @@ class Menu {
     }
 
     swgb::LanguageStrings strings_;
-    std::array<uint8_t,3> mainFocus_, setupFocus_, pauseFocus_, optionsFocus_;
-    std::array<swgb::Rgba,6> mainBevel_{},pauseBevel_{};
+    std::array<uint8_t,3> mainFocus_, setupFocus_, pauseFocus_, optionsFocus_, confirmationFocus_;
+    std::array<swgb::Rgba,6> mainBevel_{},pauseBevel_{},confirmationBevel_{};
     int captionPixels_=11, buttonPixels_=15, dialogPixels_=17;
     bool captionBold_=true, buttonBold_=false, dialogBold_=false;
     const std::string &original(int id) const {
@@ -392,7 +392,7 @@ class Menu {
     NativeText pauseButtonText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
-    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *optionsArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
+    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
@@ -429,12 +429,52 @@ class Menu {
         }
 #endif
     }
+    bool confirming() const { return screen_==Screen::Restart || screen_==Screen::Resign; }
+    SDL_Rect confirmationBox() const { return {width()/2-225,height()/2-50,450,100}; }
+    std::vector<Button> confirmationButtons() const {
+        const auto box=confirmationBox();
+        constexpr int w=120,h=30;
+        const int gap=(box.w-2*w)/3,y=box.y+box.h-h-7;
+        return {{{box.x+gap,y,w,h},original(4003),screen_==Screen::Restart?ConfirmRestart:Confirm},
+                {{box.x+2*gap+w,y,w,h},original(4004),Back}};
+    }
+    void renderConfirmation() {
+        const auto box=confirmationBox();
+        // Keep the installed scan lines at their native pitch.
+        for(int y=0;y<box.h;y+=confirmationArt_->height) {
+            for(int x=0;x<box.w;x+=confirmationArt_->width) {
+                const float w=float(std::min(box.w-x,confirmationArt_->width));
+                const float h=float(std::min(box.h-y,confirmationArt_->height));
+                renderer_.draw(confirmationArt_,{float(box.x+x),float(box.y+y),w,h,0,0,w,h});
+            }
+        }
+        bevel(box,confirmationBevel_,false);
+        // F10 uses Quit Current Game (3101), distinct from Resign (3103).
+        const auto &prompt=original(screen_==Screen::Restart?3102:3101);
+        std::vector<std::string> lines;
+        wrapText(prompt,box.w-12,dialogPixels_,dialogBold_,[&](const std::string &line){lines.push_back(line);});
+        const int step=dialogPixels_+5;
+        int y=box.y+3+(box.h-36-step*int(lines.size()))/2;
+        for(const auto &line:lines) {
+            const int x=box.x+box.w/2-lineWidth(line,dialogPixels_,dialogBold_)/2;
+#ifdef __APPLE__
+            nativeText_.drawColored(line,x,y,255,255,255,dialogPixels_,dialogBold_,1,true,-1,true);
+#else
+            text(line,x,y);
+#endif
+            y+=step;
+        }
+    }
     SDL_Point pauseOrigin() const {
         // At 800x600 the original draws sheet 50222 at (260,137). Its
         // transparent right and bottom margins are asymmetric.
         return {width()/2-140,height()/2-163};
     }
-    void set(Screen s) { difficultyList_=false; setupOpen_=0; screen_ = s; focus_ = 0; pressed_ = -1; hovered_ = -1; }
+    void set(Screen s) {
+        difficultyList_=false;setupOpen_=0;screen_=s;pressed_=hovered_=-1;
+        // The F10 panel starts on Cancel, including after leaving Options.
+        focus_=s==Screen::Pause ? int(pageButtons(false).size())-1 : 0;
+    }
     void closeDifficultyChoices() {
         difficultyList_=false;
         focus_=int(campaignButtons().size())-1;
@@ -537,6 +577,10 @@ public:
         if(!resources.read(50500,bytes) || !dialogPalette.parse(bytes,&error))
             throw std::runtime_error("Missing dialog palette");
         loadBevel(50015,dialogPalette,pauseBevel_);
+        // The F10 design (50015) names popup design 50007.
+        loadBevel(50007,dialogPalette,confirmationBevel_);
+        confirmationFocus_=focusColor(50007);
+        confirmationArt_=originalArt(50212,50500);
         pauseFocus_=focusColor(50015); optionsFocus_=focusColor(50018);
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
@@ -566,7 +610,7 @@ public:
         font_ = renderer_.createMaskTexture(face.atlasW, face.atlasH, face.alpha);
 #endif
     }
-    ~Menu() { for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t); }
+    ~Menu() { for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t); }
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
     Preferences preferences() const {return {music_,effects_,humanCiv_,aiCiv_,populationLimit_,initiallyExplored_,conquest_,difficulty_,completed_};}
@@ -751,8 +795,7 @@ public:
             return {row(26,9273,Resign),row(66,9272,SaveMatch),row(99,9276,Help,false),
                     row(132,9279,Restart),row(165,9506,Options),row(198,9508,Help,false),row(238,9275,Resume)};
         }
-        case Screen::Restart: return {{{350,300,260,45},original(9279),ConfirmRestart},{{350,365,260,45},original(9275),Back}};
-        case Screen::Resign: return {{{350,300,260,45},original(9280),Confirm},{{350,365,260,45},original(9275),Back}};
+        case Screen::Restart: case Screen::Resign: return confirmationButtons();
         default: return {};
         }
     }
@@ -843,9 +886,9 @@ public:
         case SaveMatch: return Action::SaveMatch;
         case LoadMatch: return Action::LoadMatch;
         case Resume: play(); break;
-        case Resign: return_ = Screen::Pause; set(Screen::Resign); break;
+        case Resign: return_ = Screen::Playing; set(Screen::Resign); break;
         case Confirm: play(); return Action::Resign;
-        case Restart: return_ = Screen::Pause; set(Screen::Restart); break;
+        case Restart: return_ = Screen::Playing; set(Screen::Restart); break;
         case ConfirmRestart: play(); return Action::Start;
         }
         return cancelOptions?Action::Volume:Action::None;
@@ -913,6 +956,8 @@ public:
                 if(screen_==Screen::Pause || screen_==Screen::Objectives) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
+            } else if(confirming() && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
+                focus_=1-focus_;
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
                 int step=key==SDLK_UP || (key==SDLK_TAB && (event.key.keysym.mod & KMOD_SHIFT))?-1:1;
                 do { focus_=(focus_+step+int(controls.size()))%int(controls.size()); } while(!controls[focus_].enabled);
@@ -936,14 +981,13 @@ public:
         }
         if(screen_==Screen::Objectives) {renderObjectives();renderer_.endFrame();return;}
         if(overlay()) {
-            if(screen_==Screen::Options) image(optionsArt_,144,35);
-            else if(screen_==Screen::Pause) {
+            if(screen_==Screen::Options) {
+                image(optionsArt_,144,35);
+                text(original(9431),380,125);
+            } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
-            } else renderer_.draw(pauseArt_,{322,100,350,365,0,0,float(pauseArt_->width),float(pauseArt_->height)});
-            if(screen_!=Screen::Pause) text(screen_==Screen::Options?original(9431):screen_==Screen::Restart?original(9279):original(9280),380,125);
-            if(screen_==Screen::Restart) text("Discard this match and start again?",345,210);
-            if(screen_==Screen::Resign) text("This ends your current match.",350,210);
+            } else if(confirming()) renderConfirmation();
         } else if(screen_==Screen::Launcher) {
             image(launcher_,0,0);
             if(!launcher_) text("STAR WARS GALACTIC BATTLEGROUNDS",70,75);
@@ -1014,11 +1058,12 @@ public:
         for(size_t i=0;i<controls.size();++i) {
             const auto &b=controls[i]; const auto &r=b.rect;
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
+            const bool pauseButton=screen_==Screen::Pause || confirming();
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
-            } else if(mainModeButton || screen_==Screen::Pause) {
-                bevel(r,mainModeButton?mainBevel_:pauseBevel_,pushed);
+            } else if(mainModeButton || pauseButton) {
+                bevel(r,mainModeButton?mainBevel_:confirming()?confirmationBevel_:pauseBevel_,pushed);
             } else if(screen_!=Screen::Main && !(r.x<400 && (screen_==Screen::SinglePlayer || (screen_==Screen::Options && !overlay())))) {
                 renderer_.fillRect(r.x,r.y,r.w,r.h,48,111,145,255);
                 renderer_.fillRect(r.x+1,r.y+1,r.w-2,r.h-2,0,0,0,255);
@@ -1026,17 +1071,18 @@ public:
                 for(int y=r.y+5;y<r.y+r.h-3;y+=4) renderer_.fillRect(r.x+3,y,r.w-6,1,0,12,20,255);
             }
             const bool navigation = r.x<420 && (screen_==Screen::Main || screen_==Screen::SinglePlayer || (screen_==Screen::Options && return_==Screen::Main));
-            if(!mainModeButton && screen_!=Screen::Pause && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options && b.command!=Training))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
+            if(!mainModeButton && !pauseButton && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options && b.command!=Training))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
             if(b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv || b.command==Population || b.command==Victory || b.command==Location) for(int row=0;row<4;++row)
                 renderer_.fillRect(r.x+r.w-14+row,r.y+12+row,7-2*row,1,102,152,203,255);
 #ifdef __APPLE__
-            if(screen_==Screen::Pause) {
+            if(pauseButton) {
                 // The captured F10 labels use a 19-pixel monochrome face.
                 // Halve the widths separately to center odd advances correctly.
                 constexpr int pixels=19;
                 const int x=r.x+r.w/2-pauseButtonText_.width(b.label,pixels,dialogBold_,true)/2+int(pushed);
                 const int y=r.y+(r.h-pauseButtonText_.height(b.label,pixels,dialogBold_,true))/2-int(pushed);
-                const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?pauseFocus_:std::array<uint8_t,3>{255,255,255};
+                const auto &highlight=confirming()?confirmationFocus_:pauseFocus_;
+                const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?highlight:std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(b.label,x,y,color[0],color[1],color[2],pixels,dialogBold_,1,b.enabled,-1,true);
                 continue;
             }
@@ -1054,7 +1100,7 @@ public:
 #endif
                 textX=r.x+(r.w-length)/2.f;
             }
-            float textY=r.y+(screen_==Screen::Pause?7:12);
+            float textY=r.y+(pauseButton?7:12);
             if(navigation) {
                 // Label anchors on the 800x600 background are independent of sprite centers.
                 int center=0;
