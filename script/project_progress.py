@@ -211,6 +211,30 @@ def trial_bar(result):
     return bar([matched, tested-matched, total-tested])
 
 
+CAMPAIGN_SERIES = {
+    'Native campaign victories across builds': 'Native victories across builds',
+    'Original missions completed in paired playthroughs': 'Completed on both macOS and Windows',
+}
+
+
+def campaign_coverage(rows, out):
+    series = next(row['series'] for row in rows if row['id'] == 'campaign')
+    cards = []
+    for key, title in CAMPAIGN_SERIES.items():
+        sample = series.get(key)
+        if not sample:
+            continue
+        cards.append(f'<article><a href="{relative_link(sample["file"], out)}">{title}</a>'
+                     f'<strong>{sample["passed"]} / {sample["total"]}</strong>{trial_bar(sample)}'
+                     f'<small>{date_label(sample["timestamp"])}</small></article>')
+    if not cards:
+        return ''
+    return ('<h2>Campaign missions</h2>'
+            '<p>Each mission counts once per series. Finishing on both platforms does not establish '
+            'that the timing or gameplay matched.</p>'
+            '<div class="measurements">' + ''.join(cards) + '</div>')
+
+
 def milestones(rows, history, out):
     # Compare like-sized trials only. New evidence and scope changes are distinct
     # from additional successes, even when the checklist stays flat.
@@ -223,6 +247,8 @@ def milestones(rows, history, out):
     cards = []
     for row in rows:
         for name, result in row['series'].items():
+            if row['id'] == 'campaign' and name in CAMPAIGN_SERIES:
+                continue
             key = f'{row["subsystem"]} · {name}'
             n, total = result['passed'], result['total']
             previous = next((h['trials'][key] for h in reversed(history[:-1])
@@ -600,7 +626,8 @@ def refresh(research):
                  (farms, 'Farm assignments')]
         replacements = dict(SCORE=f'{100*values[0]/len(cc):g}%', TOTAL=len(cc), PASSED=values[0], DIFFER=values[1], UNKNOWN=values[2],
                             STAMP=date_label(latest) if latest else 'No evidence', REV=head,
-                            AREAS=coverage_areas(cc), MILESTONES=milestones(cc, history, out), ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
+                            AREAS=coverage_areas(cc), CAMPAIGNS=campaign_coverage(cc, out),
+                            MILESTONES=milestones(cc, history, out), ATTEMPTS=''.join(attempts), ROWS=''.join(section(s, group, out) for s,group in grouped.items() if s!=EF),
                             EF=section(EF, grouped[EF], out), HISTORY=''.join(changes), TREND=history_chart(history), TRIALS=trial_html, MATCHES=match_html, PAIRED=paired_matches(research, out), REPLAY=seed2_chart(research,out),
                             REPORTS=' · '.join(f'<a href="{relative_link(path, out)}">{label} ↗</a>'
                                                for path,label in links if path and path.is_file()))

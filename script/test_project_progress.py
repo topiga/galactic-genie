@@ -246,6 +246,31 @@ class ProgressTest(unittest.TestCase):
             self.assertIn('Hunting</a> · 3/3', page.read_text())
             self.assertIn('<span class="name">Character behavior</span>', page.read_text())
 
+    def test_campaign_coverage_keeps_native_and_paired_runs_separate(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            page = refresh(root)
+            self.assertNotIn('<h2>Campaign missions</h2>', page.read_text())
+            observations = page.parent/'observations'
+            observations.mkdir(exist_ok=True)
+            for name, count, label in [
+                    ('Native campaign victories across builds', 57, 'Native victories across builds'),
+                    ('Original missions completed in paired playthroughs', 4, 'Completed on both macOS and Windows')]:
+                evidence = f'{count} missions.log'
+                (root/evidence).touch()
+                item = dict(check='campaign', partial=True, series=name, passed=count, tested=count,
+                            total=57, recorded_at='2026-12-23T09:00:00+01:00', evidence=evidence, detail=name)
+                (observations/f'{count}.json').write_text(json.dumps(item))
+                html = refresh(root).read_text()
+                self.assertIn(f'href="../{count}%20missions.log">{label}</a><strong>{count} / 57</strong>', html)
+                self.assertIn('0/17 verified', html)
+            self.assertIn('Native victories across builds', html)
+            self.assertNotIn('<h2>Latest measurements</h2>', html)
+            (root/'4 missions.log').unlink()
+            html = refresh(root).read_text()
+            self.assertIn('Native victories across builds', html)
+            self.assertNotIn('Completed on both macOS and Windows', html)
+
     def test_measurements_show_regression_and_scope_without_awarding_credit(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
