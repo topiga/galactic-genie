@@ -54,6 +54,15 @@ std::string commandText(const Assets &assets,int id,const char *fallback) {
 }
 
 
+// Use the installed progress labels for successful orders. The game has
+// separate localized warnings for rejected orders and full queues.
+std::string orderFeedback(const Assets &assets, int labelId, const std::string &subject,
+                          const char *fallback) {
+    const auto &label = assets.localizedString(labelId);
+    if (label.empty()) return fallback;
+    return subject.empty() ? label : label + " - " + subject;
+}
+
 bool usesBuildingVolley(const dat::Unit &unit) {
     // A zero volley cap with a primary projectile means a single shot (releaseVolley).
     // Anti-air turrets and fortress guns fire it from their standing sprite.
@@ -12981,7 +12990,7 @@ void Game::executeResearchCommand(uint32_t buildingId,int owner,int technologyId
     building->productionQueue.push_back(item);
     if (building->productionQueue.size()==1) building->productionRemaining=item.duration;
     if (!computer) {
-        statusMessage_="RESEARCH QUEUED";
+        statusMessage_ = orderFeedback(assets_, 4309, technologyDisplayName(technologyId), "RESEARCH QUEUED");
         statusTime_=2.f;
         playInterfaceFeedback(kInterfaceButtonSound);
     }
@@ -13015,7 +13024,7 @@ void Game::executeTrainingCommand(uint32_t buildingId, int owner, int unitId,boo
     aiPlayers_[owner].lastTrainingProducer[producerHistorySlot(subject->unit->id)]=buildingId;
     if (subject->productionQueue.size()==1) subject->productionRemaining=item.duration;
     if (computer) return;
-    statusMessage_="UNIT QUEUED";
+    statusMessage_ = orderFeedback(assets_, 4310, unitDisplayName(*unit), "UNIT QUEUED");
     statusTime_=2.f;
     playInterfaceFeedback(kInterfaceButtonSound);
 }
@@ -13480,7 +13489,8 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
             acknowledgement = worker;
     }
     if (acknowledgement) playJobAcknowledgement(*acknowledgement, true, false);
-    statusMessage_ = outOfMoney ? "NOT ENOUGH RESOURCES FOR THE WHOLE WALL" : "CONSTRUCTION STARTED";
+    statusMessage_ = outOfMoney ? "NOT ENOUGH RESOURCES FOR THE WHOLE WALL"
+                                : orderFeedback(assets_, 4311, unitDisplayName(*unit), "CONSTRUCTION STARTED");
     statusTime_ = 2.0f;
     return true;
 }
@@ -13739,7 +13749,7 @@ bool Game::placeBuildingWorld(float worldX, float worldY) {
         playJobAcknowledgement(*acknowledgement, true, false);
     placementUnit_ = nullptr;
     placementBuilderId_ = 0;
-    statusMessage_ = "CONSTRUCTION STARTED";
+    statusMessage_ = orderFeedback(assets_, 4311, unitDisplayName(*unit), "CONSTRUCTION STARTED");
     statusTime_ = 2.0f;
     return true;
 }
@@ -14430,7 +14440,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
         if (acknowledgement) {
             playJobAcknowledgement(*acknowledgement, true, false);
             flashCommandTarget(*friendly);
-            statusMessage_ = "CONSTRUCTION RESUMED";
+            statusMessage_ = orderFeedback(assets_, 4311, objectDisplayName(*friendly), "CONSTRUCTION RESUMED");
             statusTime_ = 2.0f;
             return;
         }

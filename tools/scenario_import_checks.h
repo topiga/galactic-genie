@@ -630,6 +630,11 @@ static void scenarioImportChecks(swgb::Assets &assets) {
               "An idle Command Center offers Tech Level 2");
         press(workerSlot);
         researchGame.update(1.05f,{});
+        const auto &creation=assets.localizedString(4310);
+        const auto &workerName=assets.localizedString(19054);
+        if (!creation.empty() && !workerName.empty())
+            check(researchGame.statusMessageForTesting()==creation+" - "+workerName,
+                  "Worker order feedback uses the installed creation label and unit name");
         check(researchGame.classicHudIconForTesting(ageSlot)!=ageIcon &&
               researchGame.classicHudIconForTesting(workerSlot)==workerIcon,
               "A busy Command Center keeps training buttons and hides research");
@@ -652,6 +657,11 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check(researchGame.productionQueueSizeForTesting(10)==1 && researchGame.resource(1,0)==idleFood-500.f &&
               researchGame.triggerFired(0) && !researchGame.triggerFired(1),
               "The idle producer can start paid research and satisfy Researching Technology");
+        const auto &researchLabel=assets.localizedString(4309);
+        const auto &ageName=assets.localizedString(assets.dat().techs[1].languageDllName);
+        if (!researchLabel.empty() && !ageName.empty())
+            check(researchGame.statusMessageForTesting()==researchLabel+" - "+ageName,
+                  "Research order feedback uses the installed research label and technology name");
         check(researchGame.classicHudIconForTesting(workerSlot)!=workerIcon,
               "Active research hides the worker button");
         press(workerSlot);
