@@ -3,7 +3,9 @@
 #include "render/soft_renderer.h"
 #include "platform/desktop/menu.h"
 #include "platform/desktop/skirmish_save.h"
+#include <chrono>
 #include <iostream>
+#include <thread>
 
 // Exercise the unlock rules with synthetic victory events. Never touch the
 // user's settings or count these events as completed mission playthroughs.
@@ -230,6 +232,18 @@ int main(int argc,char **argv) {
                         require(menu.screen()==Screen::SinglePlayer && !menu.campaignSelected() &&
                                 menu.difficulty()==initial && menu.preferences().completedMissions==progress,
                                 "Cancelled load restores the menu without changing progress");
+                        journal={};
+                        // Simulate a slow first progress update. This 80-frame
+                        // save should still accept Escape before replay ends.
+                        int polls=0;
+                        const auto slowProgress=[&](int) {
+                            if(++polls>1)return false;
+                            std::this_thread::sleep_for(std::chrono::milliseconds(55));
+                            return true;
+                        };
+                        require(!journal.load(slot,*game,error,slowProgress,restore) && polls==2,
+                                "Poll for cancellation during a slow partial batch");
+                        menu.cancelRestore(initial);
                         journal={};
                     }
                     require(journal.load(slot,*game,error,{},restore),"Restore campaign save and verify replay");

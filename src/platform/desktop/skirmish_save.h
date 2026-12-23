@@ -6,6 +6,7 @@
 #include "campaign_position.h"
 #include <zlib.h>
 #include <cstring>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <optional>
@@ -227,11 +228,23 @@ public:
             ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv)
                 :game.initSkirmish(0x5A17,&error,setup.explored,setup.humanCiv,setup.aiCiv,setup.population,setup.conquest);
         }
-        size_t frames=0;
+        using Clock=std::chrono::steady_clock;
+        Clock::time_point nextPoll{};
+        unsigned untilPoll=0;
         while(ok && !failed && cursor<words.size()) {
-            if(progress && frames++%128==0 && !progress(int(100*cursor/words.size()))) {
-                failed=true;
-                break;
+            if(progress) {
+                // A fixed batch can take nearly a second in a crowded mission.
+                // Keep UI polling independent of the recorded simulation clock.
+                const auto now=Clock::now();
+                if(!untilPoll || now>=nextPoll) {
+                    if(!progress(int(100*cursor/words.size()))) {
+                        failed=true;
+                        break;
+                    }
+                    nextPoll=now+std::chrono::milliseconds(50);
+                    untilPoll=128;
+                }
+                --untilPoll;
             }
             Word kind=get();
             if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
