@@ -191,6 +191,12 @@ public:
         play(clip,0,0,50357); mix(out,2); play(clip,0,0,50357); mix(out,2);
         if(out[0]!=1000 || out[1]!=-1000 || std::count_if(voices_.begin(),voices_.end(),[](const Voice &v) {return v.clip!=nullptr;})!=1)
             throw std::runtime_error("Original sound-buffer restart check failed");
+        voices_={};
+        if(!play(clip,0,0,instructionKey,1) || instructionFrame()!=1)
+            throw std::runtime_error("Instruction seek failed");
+        mix(out,2);
+        if(out[0]!=2000 || out[1]!=-2000 || instructionFrame() || play(clip,0,0,instructionKey,2))
+            throw std::runtime_error("Instruction resume offset or end check failed");
         voices_={}; musicRing_[0]=8000; musicRing_[1]=-8000; written_=2; read_=0;
         setVolumes(50,0); mix(out,2);
         if(out[0]!=500 || out[1]!=-500) throw std::runtime_error("Music volume check failed");
@@ -200,27 +206,31 @@ public:
         nonzero_ = 0;
         SDL_PauseAudioDevice(device_, 0);
     }
-    float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int soundKey=0) {
-        if (clip->samples.empty() || clip->samples.size() > 44100 * 2 * 120) return 0;
+    float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int soundKey=0, uint32_t firstFrame=0) {
+        if (firstFrame>=clip->frameCount() || clip->samples.size() > 44100 * 2 * 120) return 0;
         SDL_LockAudioDevice(device_);
         Voice *chosen=nullptr;
         if(soundKey) for(auto &voice:voices_) if(voice.soundKey==soundKey) {chosen=&voice;break;}
         if(!chosen) for(auto &voice:voices_) if(!voice.clip || voice.at>=voice.clip->samples.size()) {chosen=&voice;break;}
         const bool accepted=chosen!=nullptr;
-        if(chosen) *chosen={clip,0,soundGains(pan,volume),soundKey};
+        if(chosen) *chosen={clip,size_t(firstFrame)*swgb::AudioClip::kChannels,soundGains(pan,volume),soundKey};
         SDL_UnlockAudioDevice(device_);
-        return accepted ? float(clip->frameCount()) / 44100 : 0;
+        return accepted ? float(clip->frameCount()-firstFrame) / swgb::AudioClip::kSampleRate : 0;
     }
     static constexpr int narrationKey=-1;
     static constexpr int instructionKey=-2;
-    bool instructionPlaying() {
-        if (!device_) return false;
+    std::optional<uint32_t> instructionFrame() {
+        if (!device_) return std::nullopt;
         SDL_LockAudioDevice(device_);
-        const bool active=std::any_of(voices_.begin(),voices_.end(),[](const auto &v){
-            return v.soundKey==instructionKey && v.clip && v.at<v.clip->samples.size();
-        });
+        std::optional<uint32_t> frame;
+        for(const auto &v:voices_) {
+            if(v.soundKey==instructionKey && v.clip && v.at<v.clip->samples.size()) {
+                frame=uint32_t(v.at/swgb::AudioClip::kChannels);
+                break;
+            }
+        }
         SDL_UnlockAudioDevice(device_);
-        return active;
+        return frame;
     }
     void stopNarration(int key=narrationKey) {
         if (!device_) return;
@@ -228,13 +238,13 @@ public:
         for(auto &voice:voices_) if(voice.soundKey==key) voice={};
         SDL_UnlockAudioDevice(device_);
     }
-    float file(const std::string &path, bool wav, int key=0) {
+    float file(const std::string &path, bool wav, int key=0, uint32_t firstFrame=0) {
         if (!device_) return 0;
         auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
         if (!(wav ? swgb::loadWav(path, *clip, &error) : swgb::loadMp3(path, *clip, &error))) {
             std::fprintf(stderr, "audio: %s\n", error.c_str()); return 0;
         }
-        return play(clip,0,0,key);
+        return play(clip,0,0,key,firstFrame);
     }
     void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int soundKey=0) {
         if (!device_) return;
@@ -501,13 +511,16 @@ int run(const std::string &root, bool smoke) {
         if(restoring)return 0.f;
         return audio.file(root + "/Sound/Scenario/" + name + ".mp3", false);
     });
-    game.setScenarioInstructionClock([]{return double(SDL_GetPerformanceCounter())/SDL_GetPerformanceFrequency();});
-    game.setScenarioInstructionAudio([&](const std::string &name) {
-        if(restoring)return 0.f;
+    const auto playInstruction=[&](const std::string &name,uint32_t firstFrame) {
         const std::string path=root+"/Sound/Scenario/"+name;
-        const float duration=audio.file(path+".mp3",false,Audio::instructionKey);
-        return duration>0 ? duration : audio.file(path+".wav",true,Audio::instructionKey);
-    },[&]{return audio.instructionPlaying();},[&]{audio.stopNarration(Audio::instructionKey);});
+        const float duration=audio.file(path+".mp3",false,Audio::instructionKey,firstFrame);
+        return duration>0 ? duration : audio.file(path+".wav",true,Audio::instructionKey,firstFrame);
+    };
+    game.setScenarioInstructionClock([&]{return journal.instructionTime();});
+    game.setScenarioInstructionAudio([&](const std::string &name) {
+        return journal.instructionStarted(restoring?0.f:playInstruction(name,0));
+    },[&]{return journal.instructionPlaying(!restoring && audio.instructionFrame().has_value());},
+       [&]{audio.stopNarration(Audio::instructionKey);});
     game.setAmbientSoundPlayer([&](const std::string &name) {
         if(restoring)return 0.f;
         return audio.file(root + "/Sound/Terrain/" + name + ".wav", true);
@@ -866,7 +879,7 @@ int run(const std::string &root, bool smoke) {
                         int answer=0;
                         if(SDL_ShowMessageBox(&dialog,&answer)<0 || answer!=1)continue;
                     }
-                    const bool saved=!settingsPath.empty() && journal.write(slot,game);
+                    const bool saved=!settingsPath.empty() && journal.write(slot,game,audio.instructionFrame());
                     SDL_ShowSimpleMessageBox(saved?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_WARNING,
                         "Galactic Genie",saved?"Game saved. Use Single Player > Load to resume.":
                         "Could not save this game.",window.get());
@@ -916,6 +929,11 @@ int run(const std::string &root, bool smoke) {
                         if(campaign) {
                             menu.prepareMissionObjectives(scene,game.missionObjectives());
                             menu.play();
+                            // Only the verified live scene may start playback.
+                            if(const auto frame=journal.savedInstructionFrame()) {
+                                const auto name=game.scenarioInstructions().activeSound();
+                                if(!name.empty())playInstruction(name,*frame);
+                            }
                         } else menu.resumeSkirmish(journal.setup,journal.arid);
                         suspend();paused=true;held=moved=false;input={};
                     } else if(!SDL_HasEvent(SDL_QUIT)) {

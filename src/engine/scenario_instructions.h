@@ -101,6 +101,7 @@ public:
         panels_={};lastSound_.clear();speaking_=-1;now_=0;
     }
     const std::string &text(int channel) const {return panels_.at(channel).visible.text;}
+    std::string activeSound() const {return speaking_<0 ? std::string{} : panels_[speaking_].visible.sound;}
     uint8_t color(int channel) const {return panels_.at(channel).visible.color;}
     static int channel(int number) {return number==1 || number==2 ? number : 0;}
     static constexpr float panelTop(int index) { return 34.f + 60.f * index; }

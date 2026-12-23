@@ -7,17 +7,42 @@
 #include <cstring>
 #include <cmath>
 #include <functional>
+#include <optional>
 
 namespace desktop {
 // Rebuild from desktop inputs and the exact clock reads that scheduled AI work.
 // This is a private same-engine format. No game assets or pointers are stored.
 class SkirmishSave {
     using Word = uint32_t;
-    static constexpr Word version=1, maxWords=32*1024*1024;
+    static constexpr Word version=1, campaignVersion=2, maxWords=32*1024*1024;
     std::vector<Word> words;
     size_t cursor=0, run=0;
     Word left=0, tick=0;
     bool replay=false, failed=false, suspended=false;
+    // Campaign voices are asynchronous. Record start and poll outcomes,
+    // never the sound or text. Older journals have no voice events.
+    static constexpr Word voiceCheckpoint=5, voiceStart=6, voiceUnavailable=7, voiceActive=8, voiceDone=9;
+    static constexpr Word noVoice=0xffffffffu;
+    std::optional<Word> previousHost,voiceFrame;
+    uint64_t instructionMs=0;
+    void advanceInstructions(Word host,float dt) {
+        // Host ticks are recorded in each frame. Across process restarts the
+        // new host has an unrelated origin, so use only the first UI step.
+        instructionMs+=previousHost ? host-*previousHost : Word(std::lround(1000*dt));
+        previousHost=host;
+    }
+    bool voiceEvent(Word yes,Word no,bool active) {
+        if(!mission.valid() || failed)return active;
+        if(replay) {
+            if(cursor==words.size() || (words[cursor]!=yes && words[cursor]!=no))return false;
+            return get()==yes;
+        }
+        // A missing clip can immediately be followed by a playable one in
+        // the same trigger. Both decisions must keep their place in the stream.
+        put(active?yes:no);
+        run=0;
+        return active;
+    }
     void put(Word v) {
         if(words.size()>=maxWords) {failed=true;return;}
         words.push_back(v);
@@ -62,6 +87,14 @@ public:
     Preferences setup;
     bool arid=false;
     CampaignPosition mission;
+    double instructionTime() const { return double(instructionMs)/1000.; }
+    std::optional<Word> savedInstructionFrame() const { return voiceFrame; }
+    float instructionStarted(float duration) {
+        // With a playing callback installed, the queue only needs to know
+        // whether playback was accepted. Poll results decide when it ends.
+        return voiceEvent(voiceStart,voiceUnavailable,duration>0) ? (replay?1.f:duration) : 0.f;
+    }
+    bool instructionPlaying(bool playing) { return voiceEvent(voiceActive,voiceDone,playing); }
     void startMission(const CampaignPosition &p) {
         *this=SkirmishSave{};
         if(!p.valid()) {failed=true;return;}
@@ -88,6 +121,8 @@ public:
         run=0;
     }
     void frame(Word host,float dt,const Input &in,bool paused) {
+        // The live panels still advance if the recording reaches its size limit.
+        advanceInstructions(host,dt);
         if(words.empty() || failed)return;
         suspended=false;
         put(paused?2:1);put(host);put(bits(dt));
@@ -110,17 +145,26 @@ public:
         else {put(3);run=words.size();put(1);put(now);}
         return now;
     }
-    bool write(const std::filesystem::path &path,const swgb::Game &game) const {
+    bool write(const std::filesystem::path &path,const swgb::Game &game,
+               std::optional<Word> frame=std::nullopt) const {
         if(failed || words.empty() || !setup.valid() || game.matchResult()>=0)return false;
         PreferencesLock lock(path);
         if(!lock.acquired())return false;
         auto tmp=path;tmp+=".tmp";
-        Word header[]={mission.valid()?0x43474747u:0x53474747u,version,Word(words.size()),stamp(game),0};
+        // Append only to the file. A save without an intervening load does
+        // not reset the clock or change the live recording.
+        const Word tail[]={voiceCheckpoint,frame.value_or(noVoice)};
+        const Word extra=mission.valid()?2:0;
+        if(words.size()+extra>maxWords)return false;
+        Word header[]={mission.valid()?0x43474747u:0x53474747u,mission.valid()?campaignVersion:version,
+                       Word(words.size())+extra,stamp(game),0};
         auto raw=reinterpret_cast<const Bytef*>(words.data());
         header[4]=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4);
+        if(extra)header[4]=crc32(header[4],reinterpret_cast<const Bytef*>(tail),sizeof(tail));
         std::ofstream file(tmp,std::ios::binary|std::ios::trunc);
         file.write(reinterpret_cast<const char*>(header),sizeof(header));
         file.write(reinterpret_cast<const char*>(raw),words.size()*4);
+        if(extra)file.write(reinterpret_cast<const char*>(tail),sizeof(tail));
         file.close();
         std::error_code ec;
         if(file) {std::filesystem::rename(tmp,path,ec);if(!ec)return true;}
@@ -130,7 +174,8 @@ private:
     bool readSlot(const std::filesystem::path &path,bool campaign,Word (&header)[5]) {
         std::ifstream f(path,std::ios::binary);
         if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=(campaign?0x43474747u:0x53474747u) ||
-           header[1]!=version || header[2]<(campaign?5u:6u) || header[2]>maxWords)return false;
+           (header[1]!=version && !(campaign && header[1]==campaignVersion)) ||
+           header[2]<(campaign?5u:6u) || header[2]>maxWords)return false;
         std::error_code ec;
         if(std::filesystem::file_size(path,ec)!=sizeof(header)+size_t(header[2])*4 || ec)return false;
         words.resize(header[2]);
@@ -156,7 +201,7 @@ public:
         Word header[5];
         if(!readSlot(path,bool(initMission),header))return false;
         cursor=0;left=0;run=0;failed=false;
-        mission={};
+        mission={};previousHost.reset();voiceFrame.reset();instructionMs=0;
         bool ok=false;
         if(initMission) {
             mission=savedPosition();
@@ -182,6 +227,12 @@ public:
             Word kind=get();
             if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
             if(kind==4 && mission.valid()) {game.acknowledgeObjectives();continue;}
+            if(kind==voiceCheckpoint && mission.valid()) {
+                const auto frame=get();
+                previousHost.reset();
+                if(cursor==words.size() && frame!=noVoice)voiceFrame=frame;
+                continue;
+            }
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
             Input in;
@@ -192,6 +243,7 @@ public:
             if(failed || flags || group>10 || zoom>2 || dt<0 || dt>.05f ||
                in.screenW!=960 || in.screenH!=544){failed=true;break;}
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
+            advanceInstructions(host,dt);
             if(kind==2)game.updatePaused(dt,in);
             else game.updateLocal(host,dt,in);
             game.takeHudMenuRequest();game.takeHudObjectivesRequest();

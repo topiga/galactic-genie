@@ -170,6 +170,8 @@ Choose **Single Player → Load**. If both slots exist, choose Campaign or Skirm
 
 Loading reconstructs the match from recorded inputs and scheduler clock readings, so long matches take longer to restore. Press **Escape** during reconstruction to cancel and return to Single Player. The saved file stays intact. Use the same build and game data. The loader checks the file checksum and a simulation fingerprint before resuming. Recording is capped at 128 MiB. A failed save leaves the previous slot intact.
 
+Campaign saves now remember which scenario voices started, when the mixer finished them and the playback position at save time. Loading rebuilds the subtitle queue silently, then resumes the active line from the installed audio file. Older saves lack this information, so a line already in progress may be skipped. Use the same build when exchanging saves. Earlier builds cannot read the new campaign records.
+
 Run `swgb-campaign-menu-test /path/to/Game --saves /path/to/new-test.ggs` to check campaign saves with synthetic unlocks. Supply a fresh path in a temporary directory. The test refuses an existing file.
 
 To test a process restart, enable `SWGB_BUILD_SKIRMISH_TEST`, build the `swgb-save-test` target, then run `python3 script/test_skirmish_save.py /path/to/swgb-save-test /path/to/Game/Data`. It uses temporary saves.

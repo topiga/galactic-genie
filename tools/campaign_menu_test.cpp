@@ -28,7 +28,18 @@ int main(int argc,char **argv) {
     }
     SkirmishSave journal;
     uint32_t clockReads=0;
-    if(saves) game->setAiBudgetClockForTesting([&]{return journal.clock(++clockReads/32);});
+    bool restoring=false,holdVoice=true,skipFirst=false;
+    if(saves) {
+        game->setAiBudgetClockForTesting([&]{return journal.clock(++clockReads/32);});
+        game->setScenarioInstructionClock([&]{return journal.instructionTime();});
+        // Hold the first available line while the following triggers queue. The
+        // real mixer stays silent during reconstruction, including poll calls.
+        game->setScenarioInstructionAudio([&](const std::string &) {
+            const bool available=!restoring && !skipFirst;
+            skipFirst=false;
+            return journal.instructionStarted(available?10.f:0.f);
+        },[&]{return journal.instructionPlaying(!restoring && holdVoice);},{});
+    }
     Menu menu(renderer,argv[1],{});
     auto require=[](bool ok,const char *label) {if(!ok)throw std::runtime_error(label);};
     auto key=[&](int k) {
@@ -158,6 +169,9 @@ int main(int argc,char **argv) {
                 if(saves) {
                     const auto title=menu.windowTitle(false,false);
                     const auto progress=menu.preferences().completedMissions;
+                    const bool finale=position.episodeII && position.campaign==2 && position.mission==7;
+                    // Simulate a missing first clip before a second one starts in the same trigger.
+                    skipFirst=finale;
                     journal.startMission(position);
                     require(game->initScenario(scene,&error,position.difficulty),"Start mission to save");
                     swgb::InputState input;
@@ -179,13 +193,19 @@ int main(int argc,char **argv) {
                         require(menu.savedMissionTitle(SkirmishSave::previewMission(slot)).empty(),
                                 "Ignore a damaged mission preview");
                     }
-                    require(journal.write(slot,*game),"Write campaign save");
+                    const auto &panels=game->scenarioInstructions();
+                    const auto voice=panels.activeSound();
+                    const auto frame=voice.empty()?std::optional<uint32_t>{}:std::optional<uint32_t>{4410};
+                    const std::array<std::string,3> lines={panels.text(0),panels.text(1),panels.text(2)};
+                    const double elapsed=journal.instructionTime();
+                    require(journal.write(slot,*game,frame),"Write campaign save");
                     menu.main();
                     const auto preview=SkirmishSave::previewMission(slot);
                     const auto label=menu.savedMissionTitle(preview);
                     require(preview.valid() && preview.checksum==position.checksum && !label.empty() &&
                             title.find(label)!=std::string::npos && menu.screen()==Screen::Main &&
                             menu.preferences().completedMissions==progress,"Preview the saved mission outside the campaign");
+                    restoring=true;
                     journal={};
                     require(!journal.load(slot,*game,error),"Skirmish loader rejects a campaign save");
                     journal={};
@@ -211,6 +231,32 @@ int main(int argc,char **argv) {
                         journal={};
                     }
                     require(journal.load(slot,*game,error,{},restore),"Restore campaign save and verify replay");
+                    restoring=false;
+                    require(journal.savedInstructionFrame()==frame && panels.activeSound()==voice &&
+                            journal.instructionTime()==elapsed,"Restore campaign voice and presentation clock");
+                    for(int i=0;i<3;++i)require(lines[i]==panels.text(i),"Restore campaign subtitle channel");
+                    if(!voice.empty())std::cout<<"VOICE "<<scene.originalFilename<<std::endl;
+                    if(finale) {
+                        // The three opening lines share one panel. After a reload
+                        // with a new SDL tick origin, let the active speaker finish.
+                        require(!voice.empty(),"Opening narration must still be active");
+                        holdVoice=false;
+                        for(uint32_t tick=50;tick<=1000;tick+=50) {
+                            journal.frame(tick,.05f,{},true);
+                            game->updatePaused(.05f,{});
+                        }
+                        holdVoice=true;
+                        const auto nextVoice=panels.activeSound();
+                        require(!nextVoice.empty() && nextVoice!=voice && journal.instructionTime()==elapsed+1,
+                                "Queued speech continues on the paused UI clock");
+                        require(journal.write(slot,*game,0),"Resave at the start of the next line");
+                        journal={};
+                        restoring=true;
+                        require(journal.load(slot,*game,error,{},restore) && journal.savedInstructionFrame()==0 &&
+                                panels.activeSound()==nextVoice && journal.instructionTime()==elapsed+1,
+                                "Recover the next speaker at frame zero across two restores");
+                        restoring=false;
+                    }
                     require(!game->objectivesChanged(),"A read objective must stay read after loading");
                     if(hadAlert)std::cout<<"ALERT "<<scene.originalFilename<<std::endl;
                     menu.prepareMissionObjectives(resumed,game->missionObjectives());
