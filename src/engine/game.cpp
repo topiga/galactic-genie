@@ -9671,12 +9671,35 @@ std::vector<const dat::Unit *> Game::buildingOptions(
 std::string Game::objectDisplayName(const Object &object) const {
     if (object.privatePrototype && !object.privatePrototype->scenarioName.empty())
         return object.privatePrototype->scenarioName;
+    if (isWorker(object)) {
+        // Both task groups use 5001..5011 as job indices. Looking those up
+        // directly gives unrelated building and character names. The original
+        // six civilizations and the two expansion civilizations have separate
+        // blocks, each arranged by job then civilization.
+        const auto &worker = object.jobUnit ? *object.jobUnit : *object.unit;
+        const int role = worker.languageDllName - 5001;
+        const int civ = civilizationForPlayer(object.player);
+        if (worker.taskSwapGroup && role >= 0 && role < 11 && civ >= 1 && civ <= 8) {
+            const int id = civ <= 6 ? 34464 + 6 * role + civ - 1 : 34604 + 2 * role + civ - 7;
+            const auto &name = assets_.localizedString(id);
+            if (!name.empty()) return name;
+        }
+        // A language pack may lack the role tables. Keep the existing
+        // generic task descriptions in that case.
+        static constexpr const char *jobNames[] = {
+            "Food Gatherer", "Carbon Collector", "Ore Miner", "Nova Collector"};
+        if (object.jobKind == 1) return "Builder";
+        if (object.jobKind == 2) return "Repairer";
+        if (object.jobKind >= 10 && object.jobKind <= 13)
+            return jobNames[object.jobKind - 10];
+    }
     return unitDisplayName(*object.unit);
 }
 
 std::string Game::unitDisplayName(
     const dat::Unit &unit) const {
-    if (unit.name2 == "UNIT-WORKER") {
+    if (unit.name2 == "UNIT-WORKER" ||
+        (unit.cls == 58 && unit.taskSwapGroup && unit.languageDllName >= 5001 && unit.languageDllName <= 5011)) {
         const auto &name=assets_.localizedString(19054);
         return name.empty()?"Worker":name;
     }
@@ -28180,14 +28203,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         if (panelMixedUnits)
             title = std::to_string(panelSelectionCount) + " UNITS SELECTED";
         else {
-            static constexpr const char *jobNames[] = {
-                "Food Gatherer", "Carbon Collector", "Ore Miner", "Nova Collector"};
-            const int job = isWorker(*panelObject) ? panelObject->jobKind : 0;
-            title = job == 1   ? "Builder"
-                    : job == 2 ? "Repairer"
-                    : job >= 10 && job <= 13
-                        ? jobNames[job - 10]
-                        : objectDisplayName(*panelObject);
+            title = objectDisplayName(*panelObject);
             if (panelObject->player > 0)
                 title += " (" +
                          std::string(

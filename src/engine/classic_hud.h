@@ -508,7 +508,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const auto selected=selectedObjectsInOrder(false);
     if(selected.size()==1) {
     icon((subject->unit->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+selectedIcons-1,subject->unit->iconId,180,47,35);
-    text(unitDisplayName(*subject->unit),180,32,10);
+    text(objectDisplayName(*subject),180,32,10);
     text(std::to_string(int(subject->hitPoints))+"/"+std::to_string(int(subject->maxHitPoints)),223,84,10);
     rect(180,89,40,4,75,10,10);
     rect(180,89,40*std::clamp(subject->hitPoints/std::max(1.f,subject->maxHitPoints),0.f,1.f),4,20,210,40);
@@ -583,7 +583,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             hoverLabel=buildingCommandHelp(*subject,BuildingCommand::CancelTransform);
         if(index>=0) {
                 const auto *member=members[index];
-                hoverLabel=unitDisplayName(*member->unit)+"  "+std::to_string(int(member->hitPoints))+"/"+std::to_string(int(member->maxHitPoints));
+                hoverLabel=objectDisplayName(*member)+"  "+std::to_string(int(member->hitPoints))+"/"+std::to_string(int(member->maxHitPoints));
                 if(member->maxShieldPoints>0) hoverLabel+="  "+commandText(assets_,7385,"Shield")+": "+std::to_string(int(member->shieldPoints))+"/"+std::to_string(int(member->maxShieldPoints));
                 hoverLabel+="  — "+commandText(assets_,19278,"Click to eject");
         }
