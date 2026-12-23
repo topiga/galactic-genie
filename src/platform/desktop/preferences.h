@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "publish_file.h"
+#include <sstream>
 #include <filesystem>
 #include <array>
 #include <algorithm>
@@ -108,20 +110,17 @@ private:
 #endif
 };
 inline bool publishPreferences(const std::filesystem::path &path,const Preferences &settings,std::string &error) {
-    auto pending=path;
-    pending += ".tmp";
-    {
-        std::ofstream file(pending,std::ios::trunc);
-        file<<3<<' '<<settings.music<<' '<<settings.effects<<' '<<settings.humanCiv<<' '
-            <<settings.aiCiv<<' '<<settings.population<<' '<<int(settings.explored)<<' '<<int(settings.conquest)<<' '<<settings.campaignDifficulty;
-        for(int count:settings.completedMissions)file<<' '<<count;
-        file<<'\n';
-        file.close();
-        if(!file) {error="Cannot write settings: "+path.string();std::error_code ec;std::filesystem::remove(pending,ec);return false;}
-    }
-    std::error_code ec;std::filesystem::rename(pending,path,ec);
-    if(ec) {error="Cannot replace settings: "+ec.message();std::filesystem::remove(pending,ec);return false;}
-    return true;
+    std::ostringstream line;
+    line<<3<<' '<<settings.music<<' '<<settings.effects<<' '<<settings.humanCiv<<' '
+        <<settings.aiCiv<<' '<<settings.population<<' '<<int(settings.explored)<<' '<<int(settings.conquest)<<' '<<settings.campaignDifficulty;
+    for(int count:settings.completedMissions)line<<' '<<count;
+    line<<'\n';
+    if(!line) {error="Cannot encode settings";return false;}
+    const auto text=line.str();
+    std::error_code ec;
+    if(publishFile(path,{{text.data(),text.size()}},ec))return true;
+    error="Cannot write settings: "+ec.message();
+    return false;
 }
 inline bool writePreferences(const std::filesystem::path &path,Preferences settings,std::string &error) {
     if(!settings.valid()) {error="Invalid settings";return false;}

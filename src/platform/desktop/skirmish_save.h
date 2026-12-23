@@ -2,6 +2,7 @@
 #pragma once
 #include "../../engine/game.h"
 #include "preferences.h"
+#include "publish_file.h"
 #include "campaign_position.h"
 #include <zlib.h>
 #include <cstring>
@@ -159,7 +160,6 @@ public:
             if(ec || !std::filesystem::is_regular_file(status))return false;
             if(confirmReplace && !confirmReplace())return false;
         }
-        auto tmp=path;tmp+=".tmp";
         // Append only to the file. A save without an intervening load does
         // not reset the clock or change the live recording.
         const Word tail[]={voiceCheckpoint,frame.value_or(noVoice)};
@@ -170,13 +170,8 @@ public:
         auto raw=reinterpret_cast<const Bytef*>(words.data());
         header[4]=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4);
         if(extra)header[4]=crc32(header[4],reinterpret_cast<const Bytef*>(tail),sizeof(tail));
-        std::ofstream file(tmp,std::ios::binary|std::ios::trunc);
-        file.write(reinterpret_cast<const char*>(header),sizeof(header));
-        file.write(reinterpret_cast<const char*>(raw),words.size()*4);
-        if(extra)file.write(reinterpret_cast<const char*>(tail),sizeof(tail));
-        file.close();
-        if(file) {std::filesystem::rename(tmp,path,ec);if(!ec)return true;}
-        std::filesystem::remove(tmp,ec);return false;
+        return publishFile(path,{{header,sizeof(header)},{raw,words.size()*sizeof(Word)},
+                                 {tail,extra*sizeof(Word)}},ec);
     }
 private:
     bool readSlot(const std::filesystem::path &path,bool campaign,Word (&header)[5]) {

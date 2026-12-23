@@ -401,8 +401,19 @@ void checkPreferences() {
     {std::ofstream file(path);file<<"2 30 80 7 8 25 1 1\n";}
     require(desktop::readPreferences(path,loaded) && loaded.conquest && loaded.campaignDifficulty==3 &&
             loaded.completedMissions==std::array<int,8>{});
+    // A prior temporary file belongs to its creator, even after a crash.
+    const auto pending=directory/"settings.txt.tmp";
+    {std::ofstream file(pending);file<<"prior data";}
     settings.music=60;require(desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.music==60);
+    {std::ifstream file(pending);std::string line;std::getline(file,line);require(line=="prior data");}
+    std::filesystem::remove(pending);
+    // Failing the final rename must clean up only our own pending file.
+    const auto occupied=directory/"occupied";
+    require(std::filesystem::create_directory(occupied));
+    require(!desktop::publishPreferences(occupied,settings,error));
+    require(std::filesystem::is_directory(occupied) && !std::filesystem::exists(directory/"occupied.tmp"));
+    std::filesystem::remove(occupied);
     auto olderSession=settings;
     olderSession.completedMissions.fill(0);
     olderSession.completedMissions[2]=1;
@@ -817,7 +828,11 @@ int run(const std::string &root, bool smoke) {
                 require(!prepareLoad(slot,true,[&](int){return ++visits<2;}) && visits==2);
                 require(menu.screen()==desktop::Screen::Pause && menu.campaignSelected());
                 require(active->journal.instructionTime()==time && game.legacyRandomForTesting()==rng);
+                const auto pending=dir/"test.ggs.tmp";
+                {std::ofstream file(pending);file<<"prior data";}
                 require(active->journal.write(slot,game));
+                {std::ifstream file(pending);std::string line;std::getline(file,line);require(line=="prior data");}
+                std::filesystem::remove(pending);
                 auto restored=prepareLoad(slot,true,{});
                 require(restored && restored->menu.campaignSelected() && restored->menu.playing());
                 require(restored->journal.instructionTime()==time && restored->game.legacyRandomForTesting()==rng);
