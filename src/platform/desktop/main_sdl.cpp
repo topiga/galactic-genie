@@ -567,6 +567,23 @@ int run(const std::string &root, bool smoke) {
         key(SDLK_RETURN); require(menu.screen() == desktop::Screen::Main);
         menu.render(false); require(renderer.savePng("menu-smoke.png"));
         const auto menuBackground=renderer.pixels();
+        // Focusing Basic Training changes the blaster and the description panel.
+        const auto regionChanged=[&](SDL_Rect box,const auto &previous) {
+            for(int y=box.y;y<box.y+box.h;++y) {
+                const auto row=4*(y*menu.width()+box.x);
+                if(!std::equal(previous.begin()+row,previous.begin()+row+4*box.w,renderer.pixels().begin()+row))
+                    return true;
+            }
+            return false;
+        };
+        key(SDLK_UP);
+        menu.render(false);
+        require(regionChanged({275,120,137,60},menuBackground));
+        require(regionChanged({405,510,367,74},menuBackground));
+        require(renderer.savePng("training-smoke.png"));
+        key(SDLK_DOWN);
+        menu.render(false);
+        require(renderer.pixels()==menuBackground);
         SDL_Event disabled{}; disabled.type=SDL_MOUSEBUTTONUP; disabled.button.button=SDL_BUTTON_LEFT;
         disabled.button.x=280; disabled.button.y=410;
         require(menu.event(disabled,false)==desktop::Action::None && menu.screen()==desktop::Screen::Main);

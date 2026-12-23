@@ -304,6 +304,24 @@ class Menu {
             }
         }
     }
+    void renderMenuHint(int command) {
+        // The narrow panel below the main hologram is shared with Single Player.
+        // Skip descriptions that advertise controls the desktop port lacks.
+        int id=0;
+        switch(command) {
+        case SinglePlayer: id=31000;break;
+        case Training: id=31003;break;
+        case Quit: id=31009;break;
+        case EpisodeCampaigns: id=31029;break;
+        case ClassicCampaigns: id=31030;break;
+        default: return;
+        }
+        auto hint=strings_.get(id);
+        // Original language files use paired toggle tags around the game title.
+        for(auto tag=hint.find("<i>");tag!=std::string::npos;tag=hint.find("<i>",tag))
+            hint.erase(tag,3);
+        campaignText(hint,{405,510,367,74},captionPixels_,captionBold_);
+    }
     void renderCampaign() {
         image(campaignArt_.picture(),0,0);
         const auto controls=campaignButtons();
@@ -944,6 +962,9 @@ public:
             const Button *focused = focus_ < int(navigation.size()) ? &navigation[focus_] : nullptr;
             int highlighted=screen_==Screen::SinglePlayer?SinglePlayer:screen_==Screen::Options?Options:-1;
             if(focused && focused->rect.x<400) highlighted=focused->command;
+            if(focused && focused->enabled && (screen_==Screen::Main || screen_==Screen::SinglePlayer ||
+                                              (screen_==Screen::Options && return_==Screen::Main)))
+                renderMenuHint(focused->command);
             if(highlighted==SinglePlayer) image(pressed_==focus_ && hovered_==pressed_?singlePressed_:singleHighlight_,275,190);
             if(highlighted==Training) image(pressed_==focus_ && hovered_==pressed_?trainingPressed_:trainingHighlight_,275,85);
             if(highlighted==Options) image(pressed_==focus_ && hovered_==pressed_?optionsPressed_:optionsHighlight_,12,345);
@@ -1002,16 +1023,18 @@ public:
                 textX=r.x+(r.w-length)/2.f;
             }
             float textY=r.y+(screen_==Screen::Pause?7:12);
-            if(navigation && b.command==SinglePlayer) {
-#ifdef __APPLE__
-                textX=275+(136-nativeText_.width(b.label,captionPixels_,captionBold_))/2.f;
-#else
-                textX=283;
-#endif
-                textY=211;
+            if(navigation) {
+                // Label anchors on the 800x600 background are independent of sprite centers.
+                int center=0;
+                switch(b.command) {
+                case Training: center=319;textY=100;break;
+                case SinglePlayer: center=354;textY=208;break;
+                case Options: center=118;textY=368;break;
+                case Quit: center=48;textY=560;break;
+                default: break;
+                }
+                if(center) textX=center-lineWidth(b.label,fontPixels,fontBold)/2.f;
             }
-            if(navigation && b.command==Training) {textX=291; textY=101;}
-            if(navigation && b.command==Options) {textX=43; textY=367;}
 #ifdef __APPLE__
             if(!navigation) textY=r.y+(r.h-nativeText_.height(b.label,fontPixels,fontBold))/2.f;
             if(mainModeButton && pushed) {textX+=1;textY-=1;}
