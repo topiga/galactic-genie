@@ -7032,7 +7032,13 @@ Game::Object *Game::objectAtScreenRaw(float screenX, float screenY,
         const float dx = screenX - objectX, dy = screenY - objectY;
         if (std::abs(dx) > radiusX || dy < -height || dy > 28.0f) continue;
         const float score = dx * dx + (dy + height * 0.25f) * (dy + height * 0.25f);
-        if (score < bestScore && objectVisible(object)) {
+        // A tree can project exactly onto a flying unit on a slope. Resolve
+        // equal hits in favour of the aircraft drawn above it, regardless of
+        // insertion order. Leave explicit gathering and follow orders alone.
+        const bool overScenery = score == bestScore && best && mode == PickMode::Inspect &&
+            best->player == 0 && best->heightAboveGround == 0.f && object.heightAboveGround > 0.f &&
+            isSelectable(object);
+        if ((score < bestScore || overScenery) && objectVisible(object)) {
             best = &object;
             bestScore = score;
         }

@@ -330,6 +330,35 @@ static void navalBoardingChecks(swgb::Assets &assets) {
               "Rechecking the beach brings the waiting ship to the newly clear landing site");
         constexpr int otherTransports[][3]={{1036,500,603},{1040,502,622},{1046,514,626},{1042,508,624},
                                              {1038,249,277},{1044,517,629},{1521,919,989},{1522,923,991}};
+        // A transport half a tile southeast of a tree projects onto the same
+        // point. Republic 6 also reaches this overlap on a hillside.
+        for (auto &tile:scene.map.tiles) tile.terrain=0;
+        scene.units.clear();
+        for (bool treeFirst:{true,false}) {
+            check(game.initScenario(scene,&err),err.c_str());
+            const auto plant=[&]{return game.spawnObjectForTesting(0,351,0,14.5f,14.5f);};
+            auto tree=treeFirst ? plant() : 0u;
+            const auto air=game.spawnObjectForTesting(civ,otherTransports[civ-1][0],1,15,15);
+            if (!treeFirst) tree=plant();
+            game.setKeyboardMouseControls(true);
+            swgb::InputState click;
+            float tx,ty;
+            check(tree && air && game.lookAtObject(air) &&
+                  game.objectScreenPosition(tree,960,544,tx,ty) &&
+                  game.objectScreenPosition(air,960,544,click.pointerX,click.pointerY) &&
+                  tx==click.pointerX && ty==click.pointerY,"Project an air transport directly over a tree");
+            // Midpoint of the hit centres for three- and four-high outlines.
+            click.pointerY-=21;
+            click.selectPressed=true;
+            game.update(0,click);
+            check(game.selectedObjectIds()==std::vector<uint32_t>{air},
+                  "The transport remains selectable over a tree in either spawn order");
+            check(game.issuePointMoveForTesting(air,18,15),"Move the transport off the tree");
+            for (int tick=0;tick<100;++tick) game.update(.075f,{});
+            game.update(0,click);
+            check(game.selectedObjectIds()==std::vector<uint32_t>{tree},
+                  "The uncovered tree remains inspectable");
+        }
         for (const int carrier:otherTransports[civ-1]) {
             for (auto &tile:scene.map.tiles) tile.terrain=0;
             scene.units={actor(1,carrier,10.5f,8.5f),actor(2,83,16.75f,9.25f),actor(3,83,15.25f,12.25f)};
