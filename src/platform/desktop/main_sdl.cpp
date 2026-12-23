@@ -78,6 +78,9 @@ class Audio {
                 std::pow(10.f,(volume+std::min(0,pan))/2000.f)};
     }
     std::array<Voice, 16> voices_{};
+    // Story narration and the mission dialogue queue never speak together.
+    // Neither should compete with combat effects for a free voice.
+    Voice speech_;
     std::map<std::string,float> terrainDurations_;
     SDL_AudioDeviceID device_ = 0;
     std::atomic<int> musicGain_{100}, effectsGain_{100};
@@ -159,10 +162,13 @@ public:
         const int musicGain=musicGain_, effectsGain=effectsGain_;
         for (int i = 0; i < samples; ++i) {
             int total = 0;
-            for (auto &v : voices_)
+            const auto mixVoice=[&](Voice &v) {
                 if (v.clip && v.at < v.clip->samples.size()) {
                     total += int(std::lround(v.clip->samples[v.at]*v.gain[v.at%2])); ++v.at;
                 }
+            };
+            for (auto &v : voices_) mixVoice(v);
+            mixVoice(speech_);
             if (total) ++effectNonzero;
             int music = read < available ? musicRing_[read++ % musicRing_.size()] : 0;
             if (music) ++musicNonzero;
@@ -199,6 +205,28 @@ public:
         mix(out,2);
         if(out[0]!=2000 || out[1]!=-2000 || instructionFrame() || play(clip,0,0,instructionKey,2))
             throw std::runtime_error("Instruction resume offset or end check failed");
+        // A busy battle must leave room for the story and mission speaker.
+        voices_={};
+        auto effect=std::make_shared<swgb::AudioClip>();
+        effect->samples.resize(12,300);
+        for(int i=0;i<16;++i)
+            if(!play(effect))throw std::runtime_error("Effect capacity changed");
+        if(play(effect) || !play(clip,0,0,narrationKey))
+            throw std::runtime_error("Busy mixer dropped story narration");
+        mix(out,2);
+        if(out[0]!=2600 || out[1]!=600)
+            throw std::runtime_error("Narration must mix with all 16 effects");
+        if(!play(clip,0,0,instructionKey,1) || instructionFrame()!=1)
+            throw std::runtime_error("Busy mixer dropped resumed mission speech");
+        stopNarration();
+        mix(out,2);
+        if(out[0]!=3600 || out[1]!=-400 || instructionFrame())
+            throw std::runtime_error("Mission speech must replace the story and end at the saved offset");
+        if(!play(clip,0,0,instructionKey))throw std::runtime_error("Mission speech restart failed");
+        stopNarration(instructionKey);
+        mix(out,2);
+        if(out[0]!=1600 || out[1]!=1600 || instructionFrame())
+            throw std::runtime_error("Stopping dialogue must leave effects playing");
         voices_={}; musicRing_[0]=8000; musicRing_[1]=-8000; written_=2; read_=0;
         setVolumes(50,0); mix(out,2);
         if(out[0]!=500 || out[1]!=-500) throw std::runtime_error("Music volume check failed");
@@ -212,7 +240,8 @@ public:
         if (firstFrame>=clip->frameCount() || clip->samples.size() > 44100 * 2 * 120) return 0;
         SDL_LockAudioDevice(device_);
         Voice *chosen=nullptr;
-        if(soundKey) for(auto &voice:voices_) if(voice.soundKey==soundKey) {chosen=&voice;break;}
+        if(soundKey==narrationKey || soundKey==instructionKey) chosen=&speech_;
+        else if(soundKey) for(auto &voice:voices_) if(voice.soundKey==soundKey) {chosen=&voice;break;}
         if(!chosen) for(auto &voice:voices_) if(!voice.clip || voice.at>=voice.clip->samples.size()) {chosen=&voice;break;}
         const bool accepted=chosen!=nullptr;
         if(chosen) *chosen={clip,size_t(firstFrame)*swgb::AudioClip::kChannels,soundGains(pan,volume),soundKey};
@@ -225,19 +254,15 @@ public:
         if (!device_) return std::nullopt;
         SDL_LockAudioDevice(device_);
         std::optional<uint32_t> frame;
-        for(const auto &v:voices_) {
-            if(v.soundKey==instructionKey && v.clip && v.at<v.clip->samples.size()) {
-                frame=uint32_t(v.at/swgb::AudioClip::kChannels);
-                break;
-            }
-        }
+        if(speech_.soundKey==instructionKey && speech_.clip && speech_.at<speech_.clip->samples.size())
+            frame=uint32_t(speech_.at/swgb::AudioClip::kChannels);
         SDL_UnlockAudioDevice(device_);
         return frame;
     }
     void stopNarration(int key=narrationKey) {
         if (!device_) return;
         SDL_LockAudioDevice(device_);
-        for(auto &voice:voices_) if(voice.soundKey==key) voice={};
+        if(speech_.soundKey==key) speech_={};
         SDL_UnlockAudioDevice(device_);
     }
     float file(const std::string &path, bool wav, int key=0, uint32_t firstFrame=0) {
@@ -1331,6 +1356,7 @@ int run(const std::string &root, bool smoke) {
                     menu.pause(); active->suspend(); held = false; moved = false; input = {}; continue;
                 }
                 if (desktop::isEnterKey(key) && game.matchResult() >= 0) {
+                    audio.stopNarration(Audio::instructionKey);
                     menu.finishGame(game.matchResult()==1); active->suspend(); paused = false; input = {}; continue;
                 }
             }
