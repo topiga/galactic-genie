@@ -722,7 +722,14 @@ public:
     }
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
-    Preferences preferences() const {return {music_,effects_,humanCiv_,aiCiv_,populationLimit_,initiallyExplored_,conquest_,difficulty_,completed_};}
+    Preferences preferences() const {
+        // A pending victory can be retried on quit before a profile exists.
+        // Never publish previews when creating that first profile.
+        const bool preview=screen_==Screen::Options;
+        return {preview?savedMusic_:music_,preview?savedEffects_:effects_,humanCiv_,aiCiv_,
+                populationLimit_,initiallyExplored_,conquest_,
+                screen_==Screen::Difficulty?savedDifficulty_:difficulty_,completed_};
+    }
     bool conquest() const {return conquest_;}
     int populationLimit() const {return populationLimit_;}
     int humanCiv() const {return humanCiv_;}

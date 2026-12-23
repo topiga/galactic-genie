@@ -903,7 +903,7 @@ int run(const std::string &root, bool smoke) {
             menu.render(false);require(renderer.savePng(episodeII?"confederacy-menu-smoke.png":"oom9-menu-smoke.png"));
             key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Difficulty);
             menu.render(false);require(renderer.savePng("campaign-difficulty-smoke.png"));
-            choose(193,263);require(menu.difficulty()==2);key(SDLK_ESCAPE);
+            choose(193,263);require(menu.difficulty()==2 && menu.preferences().campaignDifficulty==3);key(SDLK_ESCAPE);
             require(menu.screen()==desktop::Screen::Missions && menu.difficulty()==3);
             key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::None && menu.screen()==desktop::Screen::Story);
             unsigned spoken=0;
@@ -1216,6 +1216,7 @@ int run(const std::string &root, bool smoke) {
         require(choose(462,249)==desktop::Action::Volume && menu.effectsVolume()==90);
         grip.type=SDL_MOUSEBUTTONDOWN;grip.button.x=462;grip.button.y=209;
         require(menu.event(grip,false)==desktop::Action::Volume && menu.effectsVolume()==50);
+        require(menu.preferences().music==90 && menu.preferences().effects==100);
         SDL_Event lost{};lost.type=SDL_WINDOWEVENT;lost.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
         menu.event(lost,false);
         require(menu.event(drag,false)==desktop::Action::None && menu.effectsVolume()==50);
@@ -1234,6 +1235,7 @@ int run(const std::string &root, bool smoke) {
         for(int i=0;i<5;++i) key(SDLK_TAB);
         key(SDLK_RETURN);
         require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==80);
+        require(menu.preferences().music==80 && menu.preferences().effects==100);
         require(choose(379,210)==desktop::Action::None && menu.overlay());
         game.render(renderer,960,544);renderer.beginOverlay();menu.render(false);
         require(renderer.savePng("load-smoke.png"));
