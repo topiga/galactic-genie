@@ -11884,20 +11884,17 @@ bool Game::issueGarrisonCommand(Object &building) {
 }
 
 bool Game::issueGarrisonCommand(Object &building, const std::vector<Object *> &selected) {
+    Object *passenger = nullptr;
     size_t assigned = 0;
     for (Object *unit : selected) {
-        if (!unit ||
-            !issueGarrisonOrder(
-                *unit, building))
-            continue;
-        assigned++;
+        if (!unit || !issueGarrisonOrder(*unit, building)) continue;
+        if (!passenger) passenger = unit;
+        ++assigned;
     }
-    if (assigned > 0) {
-        playUnitAcknowledgement(
-            *selected.front(), false);
-        statusMessage_ = "GARRISONING " +
-                         std::to_string(assigned) +
-                         (assigned == 1 ? " UNIT" : " UNITS");
+    if (passenger) {
+        playUnitAcknowledgement(*passenger, false);
+        statusMessage_ = commandText(assets_, 19012, "Garrison") +
+                         " (" + std::to_string(assigned) + ")";
         statusTime_ = 3.0f;
         return true;
     }

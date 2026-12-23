@@ -59,13 +59,24 @@ static void workerRepairAdmissionChecks(swgb::Assets &assets) {
     check(game.damageObjectForTesting(transport,20) && game.issueRepairForTesting(worker,transport),"Explicit repair accepts a damaged air transport");
     game.stopUnitForTesting(worker);
     game.setKeyboardMouseControls(true);
-    check(game.selectObjectForTesting(worker) && game.lookAtObject(transport),"Select the worker and center the target transport");
+    const auto fighter=game.spawnObjectForTesting(1,773,1,7,9);
+    check(fighter && game.selectObjectsForTesting({fighter,worker}) && game.lookAtObject(transport),
+          "Select a fighter before the worker and center their transport");
+    int response=-1;
+    game.setUnitSoundPlayer([&](int id,int){response=id;});
     swgb::InputState click;
     click.screenW=960; click.screenH=544; click.commandPressed=true;
     check(game.objectScreenPosition(transport,960,544,click.pointerX,click.pointerY),"Locate the transport in the game viewport");
     game.update(.125f,click);
+    const auto &passenger=assets.dat().civs[1].units[293];
+    const int expected=passenger.moveSound>=0?passenger.moveSound:passenger.selectionSound;
+    check(expected>=0 && response==expected,"Only an accepted passenger acknowledges the boarding command");
+    check(game.statusMessageForTesting()==assets.localizedString(19012)+" (1)",
+          "The localized boarding count excludes ineligible aircraft");
     for (int i=0; i<180 && game.garrisonContainerForTesting(worker)<0; ++i) game.update(.1f,{});
-    check(game.garrisonContainerForTesting(worker)==int32_t(transport) && !game.repairTargetForTesting(worker),"A normal right-click boards the damaged transport");
+    check(game.garrisonContainerForTesting(worker)==int32_t(transport) &&
+          game.garrisonContainerForTesting(fighter)<0 && !game.repairTargetForTesting(worker),
+          "Only the worker boards the damaged transport on a normal right-click");
     std::puts("PASS: stock repair targets, worker and workboat appearance, directed diplomacy and garrisoned units");
 }
 
