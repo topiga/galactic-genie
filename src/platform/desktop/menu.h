@@ -334,6 +334,9 @@ class Menu {
         // Skip descriptions that advertise controls the desktop port lacks.
         int id=0;
         switch(command) {
+        case MusicDown: case MusicUp: id=31150;break;
+        case EffectsDown: case EffectsUp: id=31151;break;
+        case SlowerScroll: case FasterScroll: id=31153;break;
         case SinglePlayer: id=31000;break;
         case Training: id=31003;break;
         case Quit: id=31009;break;
@@ -421,15 +424,16 @@ class Menu {
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
-    std::array<swgb::Texture*,3> volumeSprites_{};
-    int volumeDrag_=-1, volumeGrip_=0;
+    std::array<swgb::Texture*,3> sliderSprites_{};
+    int sliderDrag_=-1, sliderGrip_=0;
+    int scrollDelay_=swgb::CameraScroll::normal, savedScrollDelay_=swgb::CameraScroll::normal;
     int savedMusic_ = 100, savedEffects_ = 100;
     bool initiallyExplored_ = false, conquest_=true, aridMap_=false;
     std::string startError_;
     static constexpr int setupChoiceStart=8;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
-                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
+                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
     swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
@@ -502,55 +506,73 @@ class Menu {
         // Center the visible panel, excluding sheet 50225's transparent margins.
         return {width()/2-337,height()/2-220};
     }
-    SDL_Rect volumeSlider(int channel) const {
+    SDL_Rect optionSlider(int channel) const {
+        if(!overlay()) return {440+80*channel,245,20,100};
         const auto o=optionsOrigin();
         return {o.x+209+100*channel,o.y+107,20,100};
     }
-    static int volumeThumb(int volume) {return 18+((100-volume)*48+50)/100;}
-    bool volumeInput(const SDL_Event &event,Action &action) {
+    static constexpr int scrollChannel=2;
+    int sliderPosition(int channel) const {
+        if(channel==scrollChannel) return scrollDelay_-swgb::CameraScroll::fastest;
+        return 100-(channel?effects_:music_);
+    }
+    int sliderThumb(int channel) const {
+        // Scroll uses 100 delay positions, unlike the 101 volume levels.
+        const int position=sliderPosition(channel);
+        if(channel==scrollChannel) return 18+position*48/99;
+        return 18+(position*48+50)/100;
+    }
+    bool sliderInput(const SDL_Event &event,Action &action) {
         if(event.type==SDL_KEYDOWN || (event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST))
-            volumeDrag_=-1;
+            sliderDrag_=-1;
         const bool down=event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT;
         const bool up=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT;
         if(!down && !up && event.type!=SDL_MOUSEMOTION) return false;
         if(down) {
-            volumeDrag_=-1;
+            sliderDrag_=-1;
             const SDL_Point p{event.button.x,event.button.y};
-            for(int i=0;i<2;++i) {
-                const auto r=volumeSlider(i);
+            for(int i=0;i<3;++i) {
+                const auto r=optionSlider(i);
                 if(!SDL_PointInRect(&p,&r)) continue;
-                const int y=p.y-r.y, grip=y-volumeThumb(i?effects_:music_);
+                const int y=p.y-r.y, grip=y-sliderThumb(i);
                 const bool onThumb=grip>=0 && grip<16;
                 if(!onThumb && (y<20 || y>=80)) return false;
                 pressed_=hovered_=-1;
                 focus_=2*i;
-                volumeDrag_=i;
-                volumeGrip_=onThumb?grip:8;
+                sliderDrag_=i;
+                sliderGrip_=onThumb?grip:8;
                 if(onThumb) return true;
                 break;
             }
         }
-        if(volumeDrag_<0) return false;
-        const auto r=volumeSlider(volumeDrag_);
-        int &volume=volumeDrag_?effects_:music_;
+        if(sliderDrag_<0) return false;
+        const auto r=optionSlider(sliderDrag_);
         const int y=event.type==SDL_MOUSEMOTION?event.motion.y:event.button.y;
-        const int top=std::clamp(y,r.y,r.y+r.h)-r.y-volumeGrip_;
+        const int top=std::clamp(y,r.y,r.y+r.h)-r.y-sliderGrip_;
         // A press and release on a rounded thumb must preserve the exact setting.
-        if(top!=volumeThumb(volume)) {
-            const int next=100-(std::clamp(top-18,0,48)*100+24)/48;
-            if(volume!=next) {volume=next;action=Action::Volume;}
+        if(top!=sliderThumb(sliderDrag_)) {
+            const int offset=std::clamp(top-18,0,48);
+            if(sliderDrag_==scrollChannel) {
+                scrollDelay_=swgb::CameraScroll::fastest+(offset*99+47)/48;
+            } else {
+                int &volume=sliderDrag_?effects_:music_;
+                const int next=100-(offset*100+24)/48;
+                if(volume!=next) {volume=next;action=Action::Volume;}
+            }
         }
-        if(up) volumeDrag_=-1;
+        if(up) sliderDrag_=-1;
         return true;
     }
-    void renderVolume(int channel) {
-        const auto r=volumeSlider(channel);
-        const int volume=channel?effects_:music_;
+    void renderSlider(int channel) {
+        const auto r=optionSlider(channel);
+        const bool scroll=channel==scrollChannel;
+        const int caption=overlay()?(scroll?9456:channel?9438:9435):(scroll?9518:channel?9514:9515);
+        const int maxLabel=overlay()?(scroll?9457:9436):(scroll?9519:9516);
         const auto white=std::array<uint8_t,3>{255,255,255};
-        campaignText(original(channel?9438:9435),{r.x-1,r.y-37,98,36},13,true);
-        campaignText(original(9436),{r.x+24,r.y+3,72,18},13,true,false,focus_==2*channel+1?optionsFocus_:white);
-        campaignText(original(9437),{r.x+24,r.y+83,72,18},13,true,false,focus_==2*channel?optionsFocus_:white);
-        campaignText(std::to_string(volume)+"%",{r.x+24,r.y+43,72,18},13,true);
+        campaignText(original(caption),{r.x-1,r.y-(overlay()?37:40),scroll?108:80,36},13,true);
+        campaignText(original(maxLabel),{r.x+24,r.y+3,54,18},13,true,false,focus_==2*channel+1?optionsFocus_:white);
+        campaignText(original(maxLabel+1),{r.x+24,r.y+83,54,18},13,true,false,focus_==2*channel?optionsFocus_:white);
+        if(!scroll) campaignText(std::to_string(100-sliderPosition(channel))+"%",{r.x+24,r.y+43,54,18},13,true);
         renderer_.fillRect(r.x,r.y,20,100,0,74,125,255);
         renderer_.fillRect(r.x+1,r.y+1,18,98,0,0,0,255);
         for(int y=19;y<82;++y) if(y%5!=3)
@@ -561,17 +583,17 @@ class Menu {
             renderer_.fillRect(r.x+3,r.y+y+1,14,14,0,0,0,255);
             // The arrows occupy a 14x13 aperture and the grip a 12x12 one.
             const float w=16-2*inset,h=w-(frame<2),src=11+inset;
-            renderer_.draw(volumeSprites_[frame],{float(r.x+2+inset),float(r.y+y+inset),w,h,src,src,src+w,src+h});
+            renderer_.draw(sliderSprites_[frame],{float(r.x+2+inset),float(r.y+y+inset),w,h,src,src,src+w,src+h});
         };
         tile(2,0,1);
         tile(82,1,1);
-        tile(volumeThumb(volume),2,2);
+        tile(sliderThumb(channel),2,2);
     }
     std::string soundLabel(bool muted) const {
         return singleLineOriginal(9438)+" — "+original(muted?9658:9657)+" (F8)";
     }
     void set(Screen s) {
-        volumeDrag_=-1;
+        sliderDrag_=-1;
         difficultyList_=false;setupOpen_=0;screen_=s;pressed_=hovered_=-1;
         // The F10 panel starts on Cancel, including after leaving Options.
         focus_=s==Screen::Pause ? int(pageButtons(false).size())-1 : 0;
@@ -592,6 +614,7 @@ public:
 #endif
     {
         if(!settings.valid()) throw std::runtime_error("Invalid menu settings");
+        scrollDelay_=settings.scrollDelay;
         music_=settings.music;effects_=settings.effects;humanCiv_=settings.humanCiv;aiCiv_=settings.aiCiv;
         populationLimit_=settings.population;initiallyExplored_=settings.explored;conquest_=settings.conquest;
         std::string languageError;
@@ -682,7 +705,7 @@ public:
         swgb::Slp arrows;
         if(!resources.read(50606,bytes) || !arrows.parse(bytes,&error))
             throw std::runtime_error("Missing options controls: "+error);
-        volumeSprites_={sprite(arrows,dialogPalette,8),sprite(arrows,dialogPalette,10),sprite(arrows,dialogPalette,0)};
+        sliderSprites_={sprite(arrows,dialogPalette,8),sprite(arrows,dialogPalette,10),sprite(arrows,dialogPalette,0)};
         // The F10 design (50015) names popup design 50007.
         loadBevel(50007,dialogPalette,confirmationBevel_);
         confirmationFocus_=focusColor(50007);
@@ -717,7 +740,7 @@ public:
 #endif
     }
     ~Menu() {
-        for(auto *t:volumeSprites_) if(t) renderer_.destroyTexture(t);
+        for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
         for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     Screen screen() const { return screen_; }
@@ -728,7 +751,8 @@ public:
         const bool preview=screen_==Screen::Options;
         return {preview?savedMusic_:music_,preview?savedEffects_:effects_,humanCiv_,aiCiv_,
                 populationLimit_,initiallyExplored_,conquest_,
-                screen_==Screen::Difficulty?savedDifficulty_:difficulty_,completed_};
+                screen_==Screen::Difficulty?savedDifficulty_:difficulty_,completed_,
+                preview?savedScrollDelay_:scrollDelay_};
     }
     bool conquest() const {return conquest_;}
     int populationLimit() const {return populationLimit_;}
@@ -800,6 +824,7 @@ public:
     void startFailed(const std::string &error) {startError_=error;errorReturn_=campaignSelected()?Screen::Missions:Screen::Setup;set(Screen::SetupError);}
     bool initiallyExplored() const { return initiallyExplored_; }
     int musicVolume() const { return music_; }
+    int scrollDelay() const { return scrollDelay_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
         return screen_ == Screen::Objectives || screen_ == Screen::Pause || confirming() ||
@@ -894,24 +919,20 @@ public:
         }
         case Screen::SetupError: return {{{315,430,170,35},original(4001),Back}};
         case Screen::Options: {
-            if(overlay()) {
-                const auto o=optionsOrigin();
-                auto arrow=[&](int channel,bool up) {
-                    auto r=volumeSlider(channel);
-                    r.h=20;
-                    if(!up) r.y+=80;
-                    return r;
-                };
-                return {{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
-                        {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
-                        {{o.x+187,o.y+254,300,30},soundLabel(muted),Mute},
-                        {{o.x+159,o.y+382,170,30},original(4001),ApplyOptions},
-                        {{o.x+349,o.y+382,170,30},original(9275),Back}};
-            }
-            const int x=455;
-            return {{{x,210,65,38},"-",MusicDown},{{x+235,210,65,38},"+",MusicUp},
-                    {{x,280,65,38},"-",EffectsDown},{{x+235,280,65,38},"+",EffectsUp},
-                    {{x,345,300,38},soundLabel(muted),Mute},{{x,405,145,38},original(4001),ApplyOptions},{{x+155,405,145,38},original(9275),Back}};
+            const auto o=optionsOrigin();
+            auto arrow=[&](int channel,bool up) {
+                auto r=optionSlider(channel);
+                r.h=20;
+                if(!up) r.y+=80;
+                return r;
+            };
+            const SDL_Rect mute=overlay()?SDL_Rect{o.x+187,o.y+254,300,30}:SDL_Rect{455,355,300,38};
+            const SDL_Rect ok=overlay()?SDL_Rect{o.x+159,o.y+382,170,30}:SDL_Rect{455,405,145,38};
+            const SDL_Rect cancel=overlay()?SDL_Rect{o.x+349,o.y+382,170,30}:SDL_Rect{610,405,145,38};
+            return {{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
+                    {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
+                    {arrow(2,false),"-",SlowerScroll},{arrow(2,true),"+",FasterScroll},
+                    {mute,soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),Back}};
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
@@ -964,7 +985,7 @@ public:
         }
         const bool cancelOptions=screen_==Screen::Options &&
             (command==Back || command==SinglePlayer || command==Training || command==Quit);
-        if(cancelOptions) {music_=savedMusic_;effects_=savedEffects_;}
+        if(cancelOptions) {music_=savedMusic_;effects_=savedEffects_;scrollDelay_=savedScrollDelay_;}
         switch(command) {
         case Training:
             episodeII_=false;
@@ -989,7 +1010,7 @@ public:
         case Options:
             if(screen_!=Screen::Options) {
                 return_ = screen_==Screen::SinglePlayer?Screen::Main:screen_;
-                savedMusic_=music_;savedEffects_=effects_;
+                savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
             }
             set(Screen::Options); break;
         case ApplyOptions: set(return_); return Action::SaveSettings;
@@ -1009,6 +1030,8 @@ public:
         case Help: return_ = screen_; set(Screen::Help); break;
         case Quit: return Action::Quit;
         case Mute: return Action::Mute;
+        case SlowerScroll: scrollDelay_=std::min(swgb::CameraScroll::slowest,scrollDelay_+10);break;
+        case FasterScroll: scrollDelay_=std::max(swgb::CameraScroll::fastest,scrollDelay_-10);break;
         case MusicDown: music_=std::max(0,music_-10); return Action::Volume;
         case MusicUp: music_=std::min(100,music_+10); return Action::Volume;
         case EffectsDown: effects_=std::max(0,effects_-10); return Action::Volume;
@@ -1052,9 +1075,9 @@ public:
                 }
             }
         }
-        if(screen_==Screen::Options && overlay()) {
+        if(screen_==Screen::Options) {
             Action action=Action::None;
-            if(volumeInput(event,action)) return action;
+            if(sliderInput(event,action)) return action;
         }
         auto controls = buttons(muted);
         if (controls.empty()) return Action::None;
@@ -1124,8 +1147,6 @@ public:
                 const auto o=optionsOrigin();
                 image(optionsArt_,o.x,o.y);
                 campaignText(original(9431),{o.x,o.y+23,674,36},27,true,true);
-                renderVolume(0);
-                renderVolume(1);
             } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
@@ -1190,11 +1211,8 @@ public:
                 for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B: actions / Q, E: action tabs", "Arrows: camera / wheel: zoom", "F3: pause / Space: center selection", "Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
             }
         }
-        if(screen_==Screen::Options && !overlay()) {
-            const int x=455;
-            text(singleLineOriginal(9435),x,185); text(std::to_string(music_)+"%",x+125,222);
-            text(singleLineOriginal(9438),x,255); text(std::to_string(effects_)+"%",x+125,292);
-        }
+        if(screen_==Screen::Options)
+            for(int channel=0;channel<3;++channel) renderSlider(channel);
         const auto controls=buttons(muted);
         if(screen_==Screen::Setup && focus_>=0 && focus_<int(controls.size()))
             campaignText(setupHint(controls[focus_].command),{395,505,380,78},captionPixels_,captionBold_);
@@ -1202,7 +1220,7 @@ public:
             const auto &b=controls[i]; const auto &r=b.rect;
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
             const bool optionsButton=screen_==Screen::Options && overlay();
-            if(optionsButton && b.command>=MusicDown && b.command<=EffectsUp) continue;
+            if(screen_==Screen::Options && i<6) continue; // Arrows are part of the sliders.
             const bool pauseButton=screen_==Screen::Pause || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {

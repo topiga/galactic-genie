@@ -53,6 +53,10 @@ int main(int argc,char **argv) {
             input.centerSelection=i==17;
             input.controlGroup=i==30?1:-1;input.storeControlGroup=i==30;
             const bool paused=i>=40 && i<50;
+            if(civ && (i==42 || i==53)) {
+                input.scrollDelay=i==42?105:70;
+                input.pointerX=0;
+            }
             if(i==40){save.suspend();game.suspendLocalSimulation();}
             save.frame(1000+i*50,.05f,input,paused);
             if(paused)game.updatePaused(.05f,input);
@@ -80,7 +84,8 @@ int main(int argc,char **argv) {
         game.updateLocal(200000+i*50,.05f,{});
         if(i%20==0)std::cout<<game.matchTime()<<' '<<game.legacyRandomForTesting()<<' '
             <<game.activeObjectCount()<<' '<<game.selectedObjectCount()<<' '
-            <<game.resource(2,0)<<' '<<game.resource(2,1)<<' '<<reads<<'\n';
+            <<game.resource(2,0)<<' '<<game.resource(2,1)<<' '<<reads
+            <<' '<<game.cameraForTesting()[0]<<' '<<game.cameraForTesting()[1]<<'\n';
     }
     if(mode=="resave" && !save.write(argv[2],game))return 9;
 }

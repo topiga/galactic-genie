@@ -22891,7 +22891,9 @@ void Game::updateCamera(float dt,const InputState &in,bool blocked) {
         else if (in.pointerY >= in.screenH - edge)
             scrollY = std::max(scrollY, (in.pointerY - (in.screenH - edge)) / edge);
     }
-    const float scrollSpeed = 900.0f / zoom_;
+    // Pan keys and edge scrolling share a rate. Direct drags stay in pixels.
+    const int delay=CameraScroll::valid(in.scrollDelay)?in.scrollDelay:CameraScroll::normal;
+    const float scrollSpeed = (900.0f / zoom_) * (float(CameraScroll::normal) / delay);
     camX_ += scrollX * scrollSpeed * dt -
              (blocked ? 0.0f
                                  : in.dragX / zoom_);

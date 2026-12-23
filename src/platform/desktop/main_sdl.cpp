@@ -449,8 +449,13 @@ void checkPreferences() {
     // A prior temporary file belongs to its creator, even after a crash.
     const auto pending=directory/"settings.txt.tmp";
     {std::ofstream file(pending);file<<"prior data";}
+    require(loaded.scrollDelay==swgb::CameraScroll::normal);
+    {std::ofstream file(path);file<<"3 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0\n";}
+    require(desktop::readPreferences(path,loaded) && loaded.scrollDelay==swgb::CameraScroll::normal &&
+            loaded.completedMissions==settings.completedMissions);
+    settings.scrollDelay=42;
     settings.music=60;require(desktop::writePreferences(path,settings,error));
-    require(desktop::readPreferences(path,loaded) && loaded.music==60);
+    require(desktop::readPreferences(path,loaded) && loaded.music==60 && loaded.scrollDelay==42);
     {std::ifstream file(pending);std::string line;std::getline(file,line);require(line=="prior data");}
     std::filesystem::remove(pending);
     // Failing the final rename must clean up only our own pending file.
@@ -465,10 +470,10 @@ void checkPreferences() {
     require(desktop::writePreferences(path,olderSession,error) && desktop::readPreferences(path,loaded));
     require(loaded.completedMissions[2]==1 && loaded.completedMissions[5]==4);
     auto victory=olderSession;
-    victory.music=20;victory.campaignDifficulty=1;victory.completedMissions[2]=2;
+    victory.scrollDelay=105;victory.music=20;victory.campaignDifficulty=1;victory.completedMissions[2]=2;
     require(desktop::writePreferences(path,victory,error,desktop::ProfileUpdate::Progress));
     require(desktop::readPreferences(path,loaded) && loaded.completedMissions[2]==2 &&
-            loaded.completedMissions[5]==4 && loaded.music==60 && loaded.campaignDifficulty==2);
+            loaded.completedMissions[5]==4 && loaded.music==60 && loaded.scrollDelay==42 && loaded.campaignDifficulty==2);
     std::array<std::thread,8> writers;
     std::array<bool,8> wrote{};
     for (size_t i=0; i<writers.size(); ++i) {
@@ -495,7 +500,8 @@ void checkPreferences() {
             recovered.completedMissions==loaded.completedMissions);
     settings.population=0;require(!desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.population==25);
-    for(const char *bad:{"3 30 80 7 8 25 1 1 3 0 0", "3 30 80 7 8 25 1 1 3 0 0 0 0 0 0 13 0", "", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
+    for(const char *bad:{"4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0", "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 9",
+                        "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 110", "3 30 80 7 8 25 1 1 3 0 0", "3 30 80 7 8 25 1 1 3 0 0 0 0 0 0 13 0", "", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
                         "1 30 80 0 8 25 1", "1 30 80 7 9 25 1", "1 30 80 7 8 26 1",
                         "1 30 80 7 8 25 2", "1 30 80 7 8 25 1 junk"}) {
         {std::ofstream file(path);file<<bad;}
@@ -503,10 +509,10 @@ void checkPreferences() {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"4 future profile";}
+    {std::ofstream file(path);file<<"5 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="4 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="5 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1135,8 +1141,13 @@ int run(const std::string &root, bool smoke) {
         require(key(SDLK_ESCAPE)==desktop::Action::Volume);
         require(menu.musicVolume()==100 && menu.effectsVolume()==100 && menu.screen()==desktop::Screen::Main);
         key(SDLK_DOWN); key(SDLK_RETURN);
+        choose(610,255);
+        require(menu.scrollDelay()==74 && menu.preferences().scrollDelay==84);
+        key(SDLK_ESCAPE);
+        require(menu.scrollDelay()==84);
+        key(SDLK_DOWN); key(SDLK_RETURN);
         key(SDLK_RETURN); // Preview music at 90%.
-        for(int i=0;i<5;++i) key(SDLK_TAB);
+        for(int i=0;i<7;++i) key(SDLK_TAB);
         require(key(SDLK_RETURN)==desktop::Action::SaveSettings); // OK retains the preview.
         require(menu.screen()==desktop::Screen::Main && menu.musicVolume()==90);
         key(SDLK_DOWN); key(SDLK_RETURN); key(SDLK_RETURN);
@@ -1199,7 +1210,7 @@ int run(const std::string &root, bool smoke) {
                 if(renderer.pixels()[(j*menu.width()+i)*4]>200) return true;
             return false;
         };
-        for(int x:{355,455}) require(hasArrow(x,162) && hasArrow(x,242));
+        for(int x:{355,455,555}) require(hasArrow(x,162) && hasArrow(x,242));
         const auto halfVolume=renderer.pixels();
         SDL_Event grip{};
         grip.type=SDL_MOUSEBUTTONDOWN;grip.button.button=SDL_BUTTON_LEFT;
@@ -1220,21 +1231,32 @@ int run(const std::string &root, bool smoke) {
         SDL_Event lost{};lost.type=SDL_WINDOWEVENT;lost.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
         menu.event(lost,false);
         require(menu.event(drag,false)==desktop::Action::None && menu.effectsVolume()==50);
+        // The scroll thumb controls camera delay, never either mixer gain.
+        grip.button.x=562;grip.button.y=219;
+        menu.event(grip,false);
+        drag.motion.y=0;menu.event(drag,false);
+        require(menu.scrollDelay()==10 && menu.musicVolume()==10 && menu.effectsVolume()==50);
+        grip.type=SDL_MOUSEBUTTONUP;grip.button.y=400;menu.event(grip,false);
+        require(menu.scrollDelay()==109 && menu.preferences().scrollDelay==84);
         require(choose(510,450)==desktop::Action::Volume && menu.screen()==desktop::Screen::Pause);
+        require(menu.scrollDelay()==84);
         require(menu.musicVolume()==90 && menu.effectsVolume()==100);
         key(SDLK_UP); key(SDLK_RETURN);
         // Keep the 90% value when its grip rounds to the nearest pixel.
         choose(362,189);
         require(menu.musicVolume()==90);
         key(SDLK_RETURN); require(menu.musicVolume()==80);
-        for(int i=0;i<6;++i) key(SDLK_TAB);
+        for(int i=0;i<8;++i) key(SDLK_TAB);
         require(key(SDLK_RETURN)==desktop::Action::Volume);
         require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==90);
         key(SDLK_UP); key(SDLK_RETURN);
         key(SDLK_RETURN);
         for(int i=0;i<5;++i) key(SDLK_TAB);
         key(SDLK_RETURN);
+        require(menu.scrollDelay()==74);
+        key(SDLK_TAB);key(SDLK_TAB);key(SDLK_RETURN);
         require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==80);
+        require(menu.preferences().scrollDelay==74);
         require(menu.preferences().music==80 && menu.preferences().effects==100);
         require(choose(379,210)==desktop::Action::None && menu.overlay());
         game.render(renderer,960,544);renderer.beginOverlay();menu.render(false);
@@ -1437,6 +1459,7 @@ int run(const std::string &root, bool smoke) {
         input.boxSelectActive = held && moved;
         input.boxStartX = startX; input.boxStartY = startY; input.boxEndX = input.boxSelectCommit?input.pointerX:x; input.boxEndY = input.boxSelectCommit?input.pointerY:y;
         const auto keys = SDL_GetKeyboardState(nullptr);
+        input.scrollDelay=menu.scrollDelay();
         input.scrollX = keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT];
         input.scrollY = keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP];
         const auto now = SDL_GetPerformanceCounter();

@@ -2,6 +2,7 @@
 // Genie-style simulation using the original SWGB data and presentation.
 #pragma once
 #include <utility>
+#include "../core/camera_scroll.h"
 #include "../core/genie_tactical_movement.h"
 #include "ai_military_scheduler.h"
 #include "ai_build_placement.h"
@@ -94,6 +95,7 @@ struct InputState {
     bool menuBack = false;
     bool actionTabLeft = false;
     bool actionTabRight = false;
+    int scrollDelay = CameraScroll::normal;
 };
 
 struct FrameStats {

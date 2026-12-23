@@ -179,6 +179,8 @@ int main(int argc,char **argv) {
                     for(uint32_t frame=0;frame<80;++frame) {
                         const auto host=1000+frame*50;
                         input.scrollX=frame<10?1:0;
+                        // Replay must use the recorded rate, even after a setting changes.
+                        input.scrollDelay=frame<5?105:70;
                         journal.frame(host,.05f,input,false);
                         game->updateLocal(host,.05f,input);
                     }

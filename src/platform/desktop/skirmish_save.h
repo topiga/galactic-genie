@@ -67,6 +67,10 @@ class SkirmishSave {
         &Input::toggleCheatMenu,&Input::menuUp,&Input::menuDown,&Input::menuLeft,&Input::menuRight,
         &Input::menuActivate,&Input::menuBack,&Input::actionTabLeft,&Input::actionTabRight
     };
+    // Old journals have zero in the upper seven bits. Keep that encoding
+    // at normal speed and record changes per frame, even while paused.
+    static_assert(sizeof(buttons)/sizeof(buttons[0])==25);
+    static_assert(swgb::CameraScroll::slowest<128);
     static constexpr float Input::*axes[]={
         &Input::scrollX,&Input::scrollY,&Input::dragX,&Input::dragY,&Input::pointerX,&Input::pointerY,
         &Input::boxStartX,&Input::boxStartY,&Input::boxEndX,&Input::boxEndY
@@ -129,6 +133,8 @@ public:
         put(paused?2:1);put(host);put(bits(dt));
         Word flags=0,mask=1;
         for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
+        if(!swgb::CameraScroll::valid(in.scrollDelay)) {failed=true;return;}
+        if(in.scrollDelay!=swgb::CameraScroll::normal)flags|=Word(in.scrollDelay)<<25;
         put(flags);put(in.controlGroup+1);put(in.zoomStep+1);put(in.screenW);put(in.screenH);
         for(auto a:axes)put(bits(in.*a));
         run=0;
@@ -243,7 +249,8 @@ public:
             Word group=get(),zoom=get();
             in.screenW=get();in.screenH=get();
             for(auto a:axes)in.*a=number();
-            if(failed || flags || group>10 || zoom>2 || dt<0 || dt>.05f ||
+            if(flags)in.scrollDelay=int(flags);
+            if(failed || !swgb::CameraScroll::valid(in.scrollDelay) || group>10 || zoom>2 || dt<0 || dt>.05f ||
                in.screenW!=960 || in.screenH!=544){failed=true;break;}
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
             advanceInstructions(host,dt);
