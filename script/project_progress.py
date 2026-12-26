@@ -235,29 +235,36 @@ def campaign_coverage(rows, out):
                      f'<strong>{sample["passed"]} / {sample["total"]}</strong>{trial_bar(sample)}'
                      f'<small>{date_label(sample["timestamp"])}</small></article>')
     profiles = []
+    breakdown = ''
     passed = tested = complete = 0
     for name, length in CAMPAIGN_LENGTHS.items():
         sample = series.get(f'{name} victories on one persistent profile')
         if not sample or sample['total'] != length:
+            profiles.append(f'<div><span>{name} 0/{length}</span><small>No sequence verified</small>'
+                            f'{bar([0, 0, length])}</div>')
             continue
         passed += sample['passed']
         tested += sample['tested']
         complete += sample['passed'] == length
-        profiles.append(f'<a href="{relative_link(sample["file"], out)}">'
-                        f'{name} {sample["passed"]}/{length}</a>')
-    if profiles:
+        remaining = length - sample['passed']
+        status = 'Complete' if not remaining else f'{remaining} left to verify'
+        profiles.append(f'<div><a href="{relative_link(sample["file"], out)}">'
+                        f'{name} {sample["passed"]}/{length}</a><small>{status}</small>'
+                        f'{trial_bar(sample)}</div>')
+    if tested:
         total = sum(CAMPAIGN_LENGTHS.values())
         cards.append('<article><b>Campaign progress across restarts</b>'
                      '<small>Native missions played in order on one profile per campaign</small>'
                      f'<strong>{passed} / {total}</strong>{bar([passed, tested-passed, total-tested])}'
-                     f'<small>{complete} of {len(CAMPAIGN_LENGTHS)} campaigns complete</small>'
-                     f'<small>{" · ".join(profiles)}</small></article>')
+                     f'<small>{complete} of {len(CAMPAIGN_LENGTHS)} campaigns complete</small></article>')
+        breakdown = ('<h3>Verified across restarts by campaign</h3>'
+                     '<div class="sequences">' + ''.join(profiles) + '</div>')
     if not cards:
         return ''
     return ('<h2>Campaign missions</h2>'
             '<p>Each mission counts once per series. Finishing on both platforms does not establish '
             'that the timing or gameplay matched.</p>'
-            '<div class="measurements">' + ''.join(cards) + '</div>')
+            '<div class="measurements">' + ''.join(cards) + '</div>' + breakdown)
 
 
 def milestones(rows, history, out):
