@@ -16,11 +16,11 @@ static void targetCommandQueueChecks(swgb::Assets &assets) {
         input.pointerPressed=input.pointerHeld=false;input.selectPressed=true;
         game.updateLocal(1011,.001f,input);
     };
-    const auto targetClick=[&](uint32_t target) {
+    const auto targetClick=[&](uint32_t target, bool right=false) {
         check(game.lookAtObject(target),"Center camera on command target");
         swgb::InputState input;input.screenW=960;input.screenH=544;
         check(game.objectScreenPosition(target,960,544,input.pointerX,input.pointerY),"Resolve actual command target screen position");
-        input.pointerY-=12;input.selectPressed=true;input.cursorVisible=true;
+        input.pointerY-=12;input.selectPressed=!right;input.commandPressed=right;input.cursorVisible=true;
         game.updateLocal(1020,.009f,input);
     };
     const auto changeViewAndSelection=[&](uint32_t other) {
@@ -111,6 +111,17 @@ static void targetCommandQueueChecks(swgb::Assets &assets) {
     game.updateLocal(1050,.03f,{});
     check(game.repairTargetForTesting(6)==4 && game.repairTargetForTesting(7)==0,
           "Repair dispatch retains the clicked building and worker through camera and selection changes");
+    const auto repairLabel=assets.localizedString(4127);
+    check(!repairLabel.empty() && game.statusMessageForTesting()==repairLabel+" - "+game.objectDisplayNameForTesting(4),
+          "The queued repair message names the original target in the installed language");
+
+    reset();
+    check(game.damageObjectForTesting(4,100) && game.selectObjectForTesting(6),"Prepare a contextual repair");
+    targetClick(4,true);
+    game.updateLocal(1050,.03f,{});
+    check(game.repairTargetForTesting(6)==4 &&
+          game.statusMessageForTesting()==repairLabel+" - "+game.objectDisplayNameForTesting(4),
+          "Right-click repair uses the same localized feedback as the HUD");
     std::puts("PASS: deferred patrol, guard and repair targets, captured actors/camera independence and stale target rejection");
 }
 

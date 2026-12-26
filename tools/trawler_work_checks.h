@@ -84,6 +84,8 @@ static void trawlerWorkChecks(swgb::Assets &assets) {
         order.commandPressed=true;
         game.update(.075f,order);
         check(game.repairTargetForTesting(boat)==built,"A normal Trawler click repairs a damaged stocked trap");
+        check(game.statusMessageForTesting()==assets.localizedString(4127)+" - "+game.objectDisplayNameForTesting(built),
+              "A damaged trap reports repair instead of gathering");
         for (int i=0;i<20 && game.objectHitPoints(built)==38;++i) game.update(.075f,{});
         check(std::abs(game.objectHitPoints(built)-(38+.075f*.43f*80))<.001f &&
               game.objectGraphicForTesting(boat)==10316+civ,"Trawler repair uses the original building rate and sprite");

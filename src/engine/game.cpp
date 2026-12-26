@@ -64,6 +64,10 @@ std::string orderFeedback(const Assets &assets, int labelId, const std::string &
     return subject.empty() ? label : label + " - " + subject;
 }
 
+std::string repairFeedback(const Assets &assets, const std::string &subject) {
+    return commandText(assets,4127,"Repair") + " - " + subject;
+}
+
 bool usesBuildingVolley(const dat::Unit &unit) {
     // A zero volley cap with a primary projectile means a single shot (releaseVolley).
     // Anti-air turrets and fortress guns fire it from their standing sprite.
@@ -14403,8 +14407,8 @@ void Game::executeContextCommand(const ContextCommand &command) {
         if (acknowledgement) {
             playJobAcknowledgement(*acknowledgement, false, repairing);
             flashCommandTarget(*resource);
-            statusMessage_ = (repairing ? "REPAIRING " : "GATHERING ") +
-                objectDisplayName(*resource);
+            const auto name = objectDisplayName(*resource);
+            statusMessage_ = repairing ? repairFeedback(assets_, name) : "GATHERING " + name;
             statusTime_ = 2.0f;
             return;
         }
@@ -14465,9 +14469,7 @@ void Game::executeContextCommand(const ContextCommand &command) {
         if (acknowledgement) {
             playJobAcknowledgement(*acknowledgement, false, true);
             flashCommandTarget(*friendly);
-            statusMessage_ =
-                "REPAIRING " +
-                objectDisplayName(*friendly);
+            statusMessage_ = repairFeedback(assets_, objectDisplayName(*friendly));
             statusTime_ = 2.0f;
             return;
         }
@@ -26320,9 +26322,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             playUnitAcknowledgement(
                 *acknowledgement, false);
             flashCommandTarget(*target);
-            statusMessage_ =
-                "REPAIRING " +
-                objectDisplayName(*target);
+            statusMessage_ = repairFeedback(assets_, objectDisplayName(*target));
             statusTime_ = 2.0f;
         } else {
             statusMessage_ =
