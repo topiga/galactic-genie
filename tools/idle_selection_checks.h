@@ -289,13 +289,42 @@ static void idleSelectionChecks(swgb::Assets &assets) {
         drag.boxStartX=400; drag.boxStartY=305;
         drag.pointerX=drag.boxEndX=555;
         drag.pointerY=drag.boxEndY=305;
-        drag.boxSelectActive=true;
-        game.update(.05f,drag);
-        check(game.underConstructionObjectCount()==0,"Wall preview leaves the map untouched");
-        drag.boxSelectActive=false;
-        drag.boxSelectCommit=true;
-        game.update(.05f,drag);
+        auto commitDrag=[&] {
+            const auto before=game.underConstructionObjectIds();
+            drag.boxSelectActive=true;
+            drag.boxSelectCommit=false;
+            game.update(.05f,drag);
+            check(game.underConstructionObjectIds()==before,"Wall preview leaves the map untouched");
+            drag.boxSelectActive=false;
+            drag.boxSelectCommit=true;
+            game.update(.05f,drag);
+        };
+        commitDrag();
         check(game.underConstructionObjectCount()>1 && game.objectSelected(2),
               "Wall drag builds a line without selecting a rectangle");
+        const auto built=game.underConstructionObjectIds();
+        const float carbon=game.resource(1,1);
+        slot(2);
+        slot(4);
+        check(game.statusMessageForTesting()==assets.localizedString(3096),"Reopen wall placement");
+        commitDrag();
+        check(game.underConstructionObjectIds()==built && game.resource(1,1)==carbon,
+              "Dragging over an existing wall does not charge for duplicate segments");
+        check(!assets.localizedString(3094).empty() && game.statusMessageForTesting()==assets.localizedString(3094),
+              "Fully blocked wall reports the localized construction cancellation");
+        const float oneSegment=(100-carbon)/built.size();
+        check(oneSegment>0,"The wall charged carbon");
+        for (int count : {0,1}) {
+            game.setResourceForTesting(1,1,100);
+            slot(2);
+            slot(4);
+            game.setResourceForTesting(1,1,count*oneSegment);
+            drag.boxStartY=drag.pointerY=drag.boxEndY=365;
+            commitDrag();
+            check(game.underConstructionObjectCount()==int(built.size())+count && game.resource(1,1)==0,
+                  "Only affordable wall segments are placed");
+            check(!assets.localizedString(3002).empty() && game.statusMessageForTesting()==assets.localizedString(3002),
+                  "Empty and partial wall orders identify the missing resource");
+        }
     }
 }

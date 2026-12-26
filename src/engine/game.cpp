@@ -13410,7 +13410,7 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
             builderIds.push_back(selected->spawnId);
     if (builderIds.empty() && placementBuilderId_) builderIds.push_back(placementBuilderId_);
     std::vector<uint32_t> foundations;
-    bool outOfMoney = false;
+    int missingResource = -1;
     for (const WallTile &tile : wallLine(x1, y1, x2, y2)) {
         const float x = tile.x + 0.5f, y = tile.y + 0.5f;
         Object candidate;
@@ -13419,15 +13419,13 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
         if (tile.x < 0 || tile.y < 0 || tile.x >= mapSize_ || tile.y >= mapSize_ ||
             !positionPassable(candidate, x, y, true))
             continue;
-        bool affordable = true;
         for (const dat::ResourceCost &cost : unitCosts(localPlayer_,*unit))
             if (cost.flag && cost.type >= 0 && cost.amount > 0 &&
-                resource(localPlayer_, cost.type) + 0.001f < cost.amount)
-                affordable = false;
-        if (!affordable) {
-            outOfMoney = true;
-            break;
-        }
+                resource(localPlayer_, cost.type) + 0.001f < cost.amount) {
+                missingResource = cost.type;
+                break;
+            }
+        if (missingResource >= 0) break;
         for (const dat::ResourceCost &cost : unitCosts(localPlayer_,*unit))
             if (cost.flag && cost.type >= 0 && cost.amount > 0)
                 resources_[(size_t)localPlayer_][cost.type] -= cost.amount;
@@ -13440,7 +13438,7 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
     // of the line, keep going in the line's direction over at most two free
     // tiles if that closes the gap to a wall, gate, tree, water/cliff or the
     // map edge. A single post extends away from its only wall neighbour.
-    if (!outOfMoney && !foundations.empty()) {
+    if (missingResource < 0 && !foundations.empty()) {
         auto objectOfClassAt = [&](int cls, int tx, int ty) {
             for (const Object &o : objects_)
                 if (o.active && !o.hidden && o.unit->cls == cls &&
@@ -13516,10 +13514,8 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
     placementBuilderId_ = 0;
     wallDragActive_ = false;
     if (foundations.empty()) {
-        statusMessage_ = outOfMoney ? "NOT ENOUGH RESOURCES" : "WALL CANNOT BE PLACED HERE";
-        statusTime_ = 3.0f;
-        playInterfaceFeedback(
-            kInterfaceCannotDoSound);
+        if (missingResource >= 0) showResourceShortage(missingResource);
+        else showCannotDo(3094, "WALL CANNOT BE PLACED HERE");
         return true;
     }
     Object *acknowledgement = nullptr;
@@ -13534,8 +13530,11 @@ bool Game::placeWallLine(int x1, int y1, int x2, int y2) {
             acknowledgement = worker;
     }
     if (acknowledgement) playJobAcknowledgement(*acknowledgement, true, false);
-    statusMessage_ = outOfMoney ? "NOT ENOUGH RESOURCES FOR THE WHOLE WALL"
-                                : orderFeedback(assets_, 4311, unitDisplayName(*unit), "CONSTRUCTION STARTED");
+    if (missingResource >= 0) {
+        showResourceShortage(missingResource);
+        return true;
+    }
+    statusMessage_ = orderFeedback(assets_, 4311, unitDisplayName(*unit), "CONSTRUCTION STARTED");
     statusTime_ = 2.0f;
     return true;
 }
