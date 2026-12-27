@@ -88,4 +88,26 @@ static void navalCombatChecks(swgb::Assets &assets) {
         check(!game.canAttackTargetForTesting(destroyer,bongo),"Stopping the attack conceals the Bongo again");
     }
     std::puts("PASS: original Gungan Bongo detection and naval pursuit after contact is lost");
+    {
+        reset();
+        const auto destroyer=spawn(1,186,18.5f,18.5f);
+        const auto city=spawn(2,1292,22.5f,18.5f);
+        game.update(.075f,{});
+        check(game.targetVisibleForTesting(1,city) && !game.objectVisibleForTesting(city) &&
+              !game.canAttackTargetForTesting(destroyer,city),
+              "A destroyer sees the water without detecting the underwater city");
+        const auto frigate=spawn(1,187,19.5f,20.5f);
+        game.update(.075f,{});
+        check(game.objectVisibleForTesting(city) && game.issueAttackForTesting(destroyer,city),
+              "The light frigate reveals the city for a destroyer attack");
+        const float hp=game.objectHitPoints(city);
+        for (int tick=0;tick<160 && game.objectHitPoints(city)==hp;++tick)
+            game.update(.075f,{});
+        check(game.objectHitPoints(city)<hp,"The destroyer damages the detected city");
+        game.moveObjectForTesting(frigate,40.5f,38.5f);
+        game.update(.075f,{});
+        check(!game.objectVisibleForTesting(city) && !game.canAttackTargetForTesting(destroyer,city),
+              "The city is concealed again when the detector leaves");
+    }
+    std::puts("PASS: destroyer attacks on a submerged city require light frigate detection");
 }
