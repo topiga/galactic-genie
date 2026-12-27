@@ -281,6 +281,11 @@ static void idleSelectionChecks(swgb::Assets &assets) {
             input.selectPressed=true;
             game.update(.05f,input);
         };
+        slot(3); // Stop
+        game.update(.075f,{});
+        check(game.aiGatherTargetForTesting(2)!=1,"Stop releases the selected worker's farm");
+        check(!assets.localizedString(4105).empty() && game.statusMessageForTesting()==assets.localizedString(4105),
+              "Stop feedback uses the installed command title");
         slot(0); // Economy
         slot(1); // Food Processing Center is available to every civilization
         check(!assets.localizedString(3095).empty() && game.statusMessageForTesting()==assets.localizedString(3095),

@@ -8653,7 +8653,7 @@ void Game::executeUnitCommand(
         if (acknowledgement)
             playUnitAcknowledgement(
                 *acknowledgement, false);
-        statusMessage_ = "STOPPED";
+        statusMessage_ = unitCommandTitle(UnitCommand::Stop);
         statusTime_ = 2.0f;
         playInterfaceFeedback(
             kInterfaceButtonSound);
