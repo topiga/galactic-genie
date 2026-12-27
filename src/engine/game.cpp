@@ -12779,7 +12779,9 @@ bool Game::cancelProductionItem(Object &building,
                 : building.productionQueue.front().duration;
     }
     if(feedback) {
-        statusMessage_ = "QUEUE ITEM CANCELLED";
+        const auto subject = item.unit ? unitDisplayName(*item.unit)
+                                       : technologyDisplayName(item.technologyId);
+        statusMessage_ = orderFeedback(assets_, 19240, subject, "QUEUE ITEM CANCELLED");
         statusTime_ = 2.0f;
         playInterfaceFeedback(kInterfaceCancelSound);
     }

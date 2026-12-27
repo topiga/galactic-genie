@@ -1001,6 +1001,11 @@ int main(int argc, char **argv) {
         check(game.productionQueueSizeForTesting(center)==1 && game.resource(1,0)<foodBefore,"HUD trains through the paid production handler");
         hudClick(200,125);
         check(game.productionQueueSizeForTesting(center)==0 && game.resource(1,0)==foodBefore,"HUD queue click cancels and refunds");
+        const auto &cancelLabel=assets.localizedString(19240);
+        const auto &workerLabel=assets.localizedString(19054);
+        check(cancelLabel.empty() || workerLabel.empty() ||
+              game.statusMessageForTesting()==cancelLabel+" - "+workerLabel,
+              "Queue cancellation identifies the refunded worker in the installed language");
         const int trainingSlot=assets.dat().techs[33].buttonId-1;
         const auto &novaName=assets.localizedString(4304);
         check(game.classicHudLabelForTesting(trainingSlot).find((novaName.empty()?"Nova":novaName)+": 50")!=std::string::npos,
@@ -1012,6 +1017,10 @@ int main(int argc, char **argv) {
         hudClick(200,125);
         check(game.productionQueueSizeForTesting(center)==0 && game.resource(1,3)==novaBefore,
               "Canceling Basic Training returns its nova payment");
+        const auto &trainingLabel=assets.localizedString(assets.dat().techs[33].languageDllName);
+        check(cancelLabel.empty() || trainingLabel.empty() ||
+              game.statusMessageForTesting()==cancelLabel+" - "+trainingLabel,
+              "Queue cancellation identifies the refunded technology in the installed language");
         hudClick(440,155);
         check(game.objectSelected(center),"Empty HUD does not select world behind it");
         hudClick(770,45); check(game.takeHudMenuRequest() && !game.takeHudMenuRequest(),"HUD menu request consumed once");
