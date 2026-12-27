@@ -24128,16 +24128,24 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 moved = true;
             } else if (!staticOk) {
                 // Slide along the obstruction edge (axis-separated move).
-                if (std::abs(dx) > 0.0001f &&
-                    positionPassable(o, nextX, o.y, false) &&
-                    !unitBlockerAt(o, nextX, o.y)) {
+                const Object *slideBlocker = nullptr;
+                const auto canSlide = [&](float x, float y) {
+                    if (!positionPassable(o, x, y, false)) return false;
+                    const Object *peer = unitBlockerAt(o, x, y);
+                    if (!slideBlocker) slideBlocker = peer;
+                    return !peer;
+                };
+                if (std::abs(dx) > 0.0001f && canSlide(nextX, o.y)) {
                     nextY = o.y;
                     moved = true;
-                } else if (std::abs(dy) > 0.0001f &&
-                           positionPassable(o, o.x, nextY, false) &&
-                           !unitBlockerAt(o, o.x, nextY)) {
+                } else if (std::abs(dy) > 0.0001f && canSlide(o.x, nextY)) {
                     nextX = o.x;
                     moved = true;
+                } else if (slideBlocker && o.attackTargetId && slideBlocker->player == o.player &&
+                           slideBlocker->attackTargetId == o.attackTargetId) {
+                    // At a bend the diagonal hits terrain, but a fellow attacker blocks
+                    // the slide. Let that peer detect the mutual obstruction and yield.
+                    o.blockerId = slideBlocker->spawnId;
                 }
             } else {
                 // Blocked by a unit. Idle friendly units are asked to step

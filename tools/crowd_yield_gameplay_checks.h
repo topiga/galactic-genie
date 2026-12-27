@@ -109,4 +109,37 @@
               game->objectPosition(blocker)==before,
               "A fully enclosed idle blocker receives no invalid escape route");
     }
+    {
+        auto scene = scenario;
+        scene.playerSlotCount = 2;
+        scene.players[1] = scene.players[0];
+        auto game = std::make_unique<swgb::Game>(assets);
+        std::string error;
+        check(game->initScenario(scene, &error), error.c_str());
+        game->setDiplomacyForTesting(1, 2, 3);
+        game->setDiplomacyForTesting(2, 1, 3);
+        // Two tiles wide, with a left turn followed by a right turn.
+        for (int x = 0; x < 64; ++x) {
+            for (int y = 16; y < 32; ++y) {
+                const bool open = (x >= 20 && x <= 21 && y <= 23) ||
+                                  (x >= 10 && x <= 21 && y >= 22 && y <= 23) ||
+                                  (x >= 10 && x <= 11 && y >= 22);
+                if (!open) game->setTerrainForTesting(x, y, 22);
+            }
+        }
+        const auto add = [&](int type, float x, float y) {
+            return game->spawnObjectForTesting(1, type, 1, x, y);
+        };
+        const auto target = game->spawnObjectForTesting(1, 276, 2, 6.5f, 46.5f);
+        game->setAttackModeForTesting(add(307, 9, 40.5f), 3);
+        const auto column = {add(277, 21.4f, 15.2f), add(172, 20.5f, 14.65f),
+                             add(277, 21.45f, 14.2f), add(277, 20.55f, 13.85f),
+                             add(172, 21.5f, 13.1f), add(277, 20.2f, 12.25f)};
+        game->visibleTargetsForTesting(1, 0);
+        for (auto id : column)
+            check(id && game->issueAttackForTesting(id, target), "Order attack through the bends");
+        for (int step = 0; step < 1300; ++step) game->update(.075f, {});
+        for (auto id : column)
+            check(game->objectPosition(id)[1] >= 32, "Every attacker clears the two bends");
+    }
 }
