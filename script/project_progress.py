@@ -246,8 +246,14 @@ def campaign_coverage(rows, out):
         passed += sample['passed']
         tested += sample['tested']
         complete += sample['passed'] == length
-        remaining = length - sample['passed']
-        status = 'Complete' if not remaining else f'{remaining} left to verify'
+        retry = sample['tested'] - sample['passed']
+        untested = length - sample['tested']
+        if retry:
+            status = f'{retry} to retry'
+            if untested:
+                status += f' · {untested} untested'
+        else:
+            status = f'{untested} left to verify' if untested else 'Complete'
         profiles.append(f'<div><a href="{relative_link(sample["file"], out)}">'
                         f'{name} {sample["passed"]}/{length}</a><small>{status}</small>'
                         f'{trial_bar(sample)}</div>')
@@ -256,7 +262,8 @@ def campaign_coverage(rows, out):
         cards.append('<article><b>Campaign progress across restarts</b>'
                      '<small>Native missions played in order on one profile per campaign</small>'
                      f'<strong>{passed} / {total}</strong>{bar([passed, tested-passed, total-tested])}'
-                     f'<small>{complete} of {len(CAMPAIGN_LENGTHS)} campaigns complete</small></article>')
+                     f'<small>{complete} of {len(CAMPAIGN_LENGTHS)} campaigns complete</small>'
+                     f'<small>{tested-passed} to retry · {total-tested} untested</small></article>')
         breakdown = ('<h3>Verified across restarts by campaign</h3>'
                      '<div class="sequences">' + ''.join(profiles) + '</div>')
     if not cards:

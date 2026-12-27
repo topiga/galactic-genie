@@ -297,6 +297,15 @@ class ProgressTest(unittest.TestCase):
             self.assertEqual(html.count('No sequence verified'), 6)
             self.assertIn('href="../run%202.log">Chewbacca 2/7</a>', html)
             self.assertIn('0/17 verified', html)
+            receipt = observations/'2.json'
+            record = json.loads(receipt.read_text())
+            record['tested'] = 3
+            receipt.write_text(json.dumps(record))
+            html = refresh(root).read_text()
+            self.assertIn('Chewbacca 2/7</a><small>1 to retry · 4 untested', html)
+            self.assertIn('1 to retry · 47 untested', html)
+            self.assertIn('9 / 57', html)
+            self.assertIn('0/17 verified', html)
             (root/'run 2.log').unlink()
             self.assertIn('8 / 57', refresh(root).read_text())
 
