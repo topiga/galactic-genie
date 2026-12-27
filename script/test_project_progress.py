@@ -225,6 +225,26 @@ class ProgressTest(unittest.TestCase):
             rows = {r['id']: r for r in collect(root, out)}
             self.assertEqual((rows['escrow']['status'], rows['escrow']['revision']), ('Verified', 'retested'))
 
+    def test_newer_failed_retry_explains_the_changed_status(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            archive = root/'windows-reference'/'restarts'
+            (archive/'progress').mkdir(parents=True)
+            for i, name in enumerate(['full', 'Empire', 'Tutorial']):
+                (archive/name).write_text('Evidence')
+                item = dict(check='campaign', passed=int(i != 1), total=1,
+                            detail=name + ' result', evidence='windows-reference/restarts/' + name,
+                            recorded_at=f'2026-12-04T01:00:0{i}+01:00', revision=name)
+                if i:
+                    item['series'] = name
+                (archive/'progress'/(name + '.json')).write_text(json.dumps(item))
+            row = next(r for r in collect(root, out) if r['id']=='campaign')
+            self.assertEqual(row['status'], 'Differs')
+            self.assertIn('Empire result', row['detail'])
+            self.assertIn('full result', row['detail'])
+            self.assertEqual(row['revision'], 'full')
+
     def test_parallel_series_retain_independent_results(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

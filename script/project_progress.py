@@ -168,8 +168,14 @@ def collect(research, output):
         if check['series'] and not check['file']:
             check['detail'] = 'The recorded comparisons cover part of this check.'
         check['latest'] = max([check['timestamp'], *(r['timestamp'] for r in check['series'].values())])
-        if any(r['status'] == DIFFER and (check['status'] != PASS or r['timestamp'] > check['timestamp'])
-               for r in check['series'].values()):
+        failures = [r for r in check['series'].values() if r['status'] == DIFFER]
+        if failures:
+            latest_failure = max(failures, key=lambda r: r['timestamp'])
+            if check['status'] == PASS:
+                if latest_failure['timestamp'] <= check['timestamp']:
+                    continue
+                check['detail'] = (f"Newer comparison · {latest_failure['detail']} "
+                                   f"Earlier evidence · {check['detail']}")
             check['status'] = DIFFER
     return checks
 
