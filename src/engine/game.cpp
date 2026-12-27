@@ -14408,7 +14408,14 @@ void Game::executeContextCommand(const ContextCommand &command) {
             playJobAcknowledgement(*acknowledgement, false, repairing);
             flashCommandTarget(*resource);
             const auto name = objectDisplayName(*resource);
-            statusMessage_ = repairing ? repairFeedback(assets_, name) : "GATHERING " + name;
+            if (repairing) {
+                statusMessage_ = repairFeedback(assets_, name);
+            } else {
+                statusMessage_ = assets_.localizedString(9701);
+                const auto marker = statusMessage_.find("%s");
+                if (marker != std::string::npos) statusMessage_.replace(marker, 2, name);
+                else statusMessage_ = "GATHERING " + name;
+            }
             statusTime_ = 2.0f;
             return;
         }

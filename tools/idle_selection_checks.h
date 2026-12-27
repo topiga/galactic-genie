@@ -267,6 +267,12 @@ static void idleSelectionChecks(swgb::Assets &assets) {
         game.update(.05f,click);
         game.update(.075f,{});
         check(game.aiGatherTargetForTesting(2)==1,"Right click works the farm beneath the worker");
+        auto resourceLabel=assets.localizedString(9701);
+        const auto marker=resourceLabel.find("%s");
+        if (marker!=std::string::npos) {
+            resourceLabel.replace(marker,2,game.objectDisplayNameForTesting(1));
+            check(game.statusMessageForTesting()==resourceLabel,"Gather feedback identifies the farm in the installed language");
+        }
         auto slot=[&](int index) {
             swgb::InputState input;
             input.screenW=800; input.screenH=600;
