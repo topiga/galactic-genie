@@ -1078,8 +1078,13 @@ int main(int argc, char **argv) {
         check(game.garrisonedCount(center)==2,"Pause blocks individual and all-passenger ejection");
         hudClick(333,62);
         check(game.garrisonedCount(center)==1 && game.objectSelected(center),"Garrison portrait ejects one unit and preserves container selection");
+        const auto &ejectLabel=assets.localizedString(19278);
+        check(ejectLabel.empty() || (game.statusMessageForTesting().find(ejectLabel+" - ")==0 &&
+              game.statusMessageForTesting().size()>ejectLabel.size()+3),"Portrait ejection names the unit in the installed language");
         hudClick(26,146);
         check(game.garrisonedCount(center)==0 && game.classicHudIconForTesting(12)==-1,"Eject-all empties garrison and disappears");
+        check(assets.localizedString(40014).empty() ||
+              game.statusMessageForTesting()==assets.localizedString(40014)+" (1)","Eject-all feedback uses the command label and count");
         check(game.initSkirmish(0x5A17,&error),error.c_str());
         game.selectObjectForTesting(center);
         check(game.setGatherPointForTesting(center,20,20),"Rally fixture");
@@ -1089,6 +1094,8 @@ int main(int argc, char **argv) {
         check(!game.gatherPointCursorActiveForTesting() && game.gatherPointActiveForTesting(center),"Cancel targeting preserves existing rally");
         hudClick(67,146); hudClick(26,23);
         check(!game.gatherPointCursorActiveForTesting() && !game.gatherPointActiveForTesting(center),"Remove rally clears destination and targeting mode");
+        check(assets.localizedString(4149).empty() || game.statusMessageForTesting()==assets.localizedString(4149),
+              "Clearing a rally point uses the local command label");
         hudClick(26,23);
         check(game.productionQueueSizeForTesting(center)==1,"Paused inspection production fixture");
         const float pausedTime=game.matchTime(),pausedQueue=game.productionRemainingForTesting(center);

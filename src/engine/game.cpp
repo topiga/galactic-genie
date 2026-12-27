@@ -9180,7 +9180,7 @@ void Game::executeBuildingCommand(Object &building, BuildingCommand command) {
     case BuildingCommand::RemoveGatherPoint:
         building.rallyActive = false;
         building.rallyTargetId = 0;
-        statusMessage_ = "GATHER POINT REMOVED";
+        statusMessage_ = buildingCommandTitle(building, command);
         statusTime_ = 2.0f;
         break;
     case BuildingCommand::Eject: {
@@ -9189,9 +9189,9 @@ void Game::executeBuildingCommand(Object &building, BuildingCommand command) {
             showCannotDo(3090,"NO CLEAR EXIT");
             break;
         }
-        statusMessage_ = ejected > 0 ? "EJECTED " + std::to_string(ejected) +
-                                           (ejected == 1 ? " UNIT" : " UNITS")
-                                     : "NO UNITS GARRISONED";
+        statusMessage_ = ejected > 0
+            ? buildingCommandTitle(building, command) + " (" + std::to_string(ejected) + ")"
+            : commandText(assets_, 3090, "NO UNITS GARRISONED");
         statusTime_ = 3.0f;
         break;
     }
@@ -9222,7 +9222,7 @@ void Game::setGatherPoint(Object &building, float screenX, float screenY, int sc
     commandMarkerTime_ = 0.65f;
     // UI sound 0x1a, gather.wav (interfac.drs 50329), as the original.
     if (playInterfaceSound_ && building.player == localPlayer_) playInterfaceSound_(50329);
-    statusMessage_ = "GATHER POINT SET";
+    statusMessage_ = buildingCommandTitle(building, BuildingCommand::SetGatherPoint);
     statusTime_ = 2.0f;
     });
 }
@@ -12738,7 +12738,8 @@ void Game::enqueueGarrisonEjection(Object &building, Object &unit, bool feedback
             !unit->active || unit->garrisonedInId!=int32_t(buildingId)) return;
         const std::string name=objectDisplayName(*unit);
         const bool ejected=ejectGarrisonedUnit(*building,*unit);
-        statusMessage_=ejected?"EJECTED "+name:commandText(assets_,3090,"NO CLEAR EXIT");
+        statusMessage_ = ejected ? commandText(assets_, 19278, "Eject") + " - " + name
+                                 : commandText(assets_, 3090, "NO CLEAR EXIT");
         statusTime_=ejected?2.f:3.f;
         if (feedback) playInterfaceFeedback(ejected?kInterfaceButtonSound:kInterfaceCannotDoSound);
     });

@@ -187,6 +187,8 @@ static void idleSelectionChecks(swgb::Assets &assets) {
         if(prototype==109) {
             game.update(.075f,{});
             check(game.gatherPointActiveForTesting(id),"Ground click sets the Command Center rally point");
+            check(assets.localizedString(4144).empty() || game.statusMessageForTesting()==assets.localizedString(4144),
+                  "Ground click confirms the rally point with the installed command label");
         } else {
             for(int tick=0;tick<170;++tick) game.update(.075f,{});
             check(game.objectUnitId(id)==169,"Ground click packs a deployed unit for travel");
