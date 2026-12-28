@@ -155,6 +155,8 @@ Run `python3 script/test_algorithms.py` for asset-independent RMS and military-g
 
 With CMake, configure `-DSWGB_BUILD_DESKTOP=ON -DSWGB_BUILD_SKIRMISH_TEST=ON` and build `swgb-desktop`, `swgb-skirmish-test` and `swgbtool`. Run `swgb-skirmish-test /path/to/Game/Data` and `swgbtool test-combat /path/to/Game/Data`. Desktop options are off by default; Vita and headless tool entry points remain available.
 
+Run `swgb-skirmish-test /path/to/Game/Data --mobile-roster` to check movement, Stop, reissue, attack cancellation and lethal damage across the eight civilizations. Each mobile creatable gets an isolated test lane, including scenario units and worker variants. This native regression also checks livestock decay. Special orders and Windows timing require separate comparisons.
+
 ## Limits
 
 This is a testable native skirmish, not a finished Clone Campaigns replacement. Original assets supply menus, terrain, units, HUD and audio; font metrics, every interaction and all unit behavior are not certified1:1. The renderer remains CPU-based at 960×544, without Metal or replacement graphics. Reusing the frame visibility snapshot reduced the measured world/HUD render stage from 31.1 ms to 5.3 ms (median of three trial means); six before/after captures are byte-identical. This headless CPU benchmark excludes SDL presentation and platform text rendering, so it is not a display frame-rate measurement. Native campaigns support mission unlocks and local saves. Save compatibility across builds, Expanding Fronts and Windows multiplayer remain open. Long matches and all map/civilization combinations need broader validation.
