@@ -102,7 +102,8 @@ class Audio {
     Voice speech_;
     std::map<std::string,float> terrainDurations_;
     SDL_AudioDeviceID device_ = 0;
-    std::atomic<int> musicGain_{100}, effectsGain_{100};
+    // Publish the slider pair in a single update when Options is cancelled.
+    std::atomic<unsigned> gains_{(100u<<8)|100u};
     std::atomic<unsigned> nonzero_{0}, musicSamples_{0}, musicLoops_{0};
     std::array<int16_t, 131072> musicRing_{};
     std::atomic<uint64_t> read_{0}, written_{0};
@@ -134,7 +135,7 @@ public:
         if (musicOpen_) ov_clear(&music_);
     }
     void setVolumes(int music, int effects) {
-        musicGain_=std::clamp(music,0,100); effectsGain_=std::clamp(effects,0,100);
+        gains_=(unsigned(std::clamp(music,0,100))<<8)|unsigned(std::clamp(effects,0,100));
     }
     void toggleMute() { muted_ = !muted_.load(); }
     bool muted() const { return !device_ || muted_; }
@@ -191,7 +192,22 @@ public:
         auto read = read_.load(std::memory_order_relaxed);
         const auto available = written_.load(std::memory_order_acquire);
         unsigned musicNonzero = 0, effectNonzero = 0;
-        const int musicGain=musicGain_, effectsGain=effectsGain_;
+        // Apply changes to both stereo channels at the same callback boundary.
+        const unsigned gains=gains_.load(std::memory_order_relaxed);
+        const int musicGain=int(gains>>8), effectsGain=int(gains&255);
+        const bool mute=muted_.load(std::memory_order_relaxed);
+        if(mute || (!musicGain && !effectsGain)) {
+            // Keep music and speech in sync with the match, including across
+            // an empty ring buffer. The decoder owns the unpublished samples.
+            const auto advance=[&](Voice &v) {
+                if(v.clip)v.at=std::min(v.at+size_t(samples),v.clip->samples.size());
+            };
+            for(auto &voice:voices_)advance(voice);
+            advance(speech_);
+            std::fill_n(out,samples,0);
+            read_.store(std::min(read+uint64_t(samples),available),std::memory_order_release);
+            return;
+        }
         // Mix contiguous runs from one clip at a time. SDL serializes play()
         // against the callback, so the active clips and their gains stay fixed.
         // Each sample can sum at most 257 signed 16-bit contributions.
@@ -219,7 +235,7 @@ public:
                 if(total)++effectNonzero;
                 const int music=read<available ? musicRing_[read++%musicRing_.size()] : 0;
                 if(music)++musicNonzero;
-                out[i]=muted_ ? 0 : static_cast<int16_t>(std::clamp(
+                out[i]=static_cast<int16_t>(std::clamp(
                     (total/3)*effectsGain/100+(music/8)*musicGain/100,-32768,32767));
             }
             out+=count;
@@ -337,6 +353,25 @@ public:
         if(out[0]!=500 || out[1]!=-500) throw std::runtime_error("Music volume check failed");
         musicRing_[2]=8000; written_=3; setVolumes(0,0); mix(out,1);
         if(out[0]) throw std::runtime_error("Zero volume check failed");
+        // Muting must advance every active stream, without consuming future
+        // samples if the decoder has only published a partial callback.
+        for(bool master:{false,true}) {
+            setVolumes(master?100:0,master?100:0);
+            if(master)toggleMute();
+            voices_[0]={clip,0};speech_={clip,0};
+            read_=musicRing_.size()-1;written_=musicRing_.size();
+            std::fill_n(out,6,123);
+            mix(out,2);
+            if(out[0] || out[1] || read_!=written_ || voices_[0].at!=2 || speech_.at!=2)
+                throw std::runtime_error("Silent callback stalled a stream");
+            if(master)toggleMute();
+            setVolumes(100,100);
+            musicRing_[0]=8000; musicRing_[1]=-8000; written_+=2;
+            mix(out,4);
+            if(out[0]!=5000 || out[1]!=-5000 || out[2] || out[3])
+                throw std::runtime_error("Stereo resume lost ring or voice position");
+        }
+        voices_={}; speech_={};
         read_=0; written_=0; setVolumes(100,100); musicSamples_=0;
         nonzero_ = 0;
         SDL_PauseAudioDevice(device_, 0);
