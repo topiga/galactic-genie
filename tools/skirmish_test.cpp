@@ -1034,6 +1034,12 @@ int main(int argc, char **argv) {
             in.pointerPressed=true; in.pointerHeld=true; game.update(0,in);
             in.pointerPressed=false; in.pointerHeld=false; in.selectPressed=true; game.update(0,in);
         };
+        using Shortcut=swgb::Game::HudShortcut;
+        const auto shortcutClick=[&](Shortcut action) {
+            swgb::InputState click;
+            check(game.collectHudShortcut(action,click),"Resolve visible HUD shortcut");
+            return click;
+        };
         const auto center=game.commandCenterId(1);
         check(game.selectObjectForTesting(center),"HUD command center selection");
         const auto recruits=game.productionOptionIds(center);
@@ -1041,7 +1047,9 @@ int main(int argc, char **argv) {
         const int slot=assets.dat().civs[1].units[recruits.front()].buttonId-1;
         check(slot>=0 && slot<12,"HUD recruit has a visible DAT slot");
         const float foodBefore=game.resource(1,0);
-        hudClick(20+(slot%4)*42,20+(slot/4)*42);
+        swgb::InputState absent;
+        check(!game.collectHudShortcut(Shortcut::DeleteUnit,absent),"Unit Delete cannot replace the alarm button");
+        game.update(0,shortcutClick(Shortcut::TrainWorker));
         check(game.productionQueueSizeForTesting(center)==1 && game.resource(1,0)<foodBefore,"HUD trains through the paid production handler");
         hudClick(200,125);
         check(game.productionQueueSizeForTesting(center)==0 && game.resource(1,0)==foodBefore,"HUD queue click cancels and refunds");
@@ -1259,7 +1267,7 @@ int main(int argc, char **argv) {
         check(game.damageObjectForTesting(4,300) && game.issueRepairForTesting(8,4),"Alarm repairer fixture");
         game.selectObjectForTesting(center);
         check(game.classicHudIconForTesting(14)==49,"Original inactive alarm icon and slot");
-        hudClick(108,146);
+        game.update(0,shortcutClick(Shortcut::Alarm));
         check(game.alarmActiveForTesting(center) && game.classicHudIconForTesting(14)==61,"Alarm becomes active with original icon");
         check(game.garrisonForTesting(6,center),"Redirect incoming sheltered worker without replacing saved job");
         hudClick(108,146);
@@ -1268,7 +1276,7 @@ int main(int argc, char **argv) {
         for(int i=0;i<1800 && game.garrisonedCount(center)<5;++i) game.update(1.f/30,{});
         check(game.garrisonedCount(center)==5,"Alarm shelters all five nearby workers");
         check(game.classicHudIconForTesting(11)==64,"Original return-to-work slot and icon");
-        swgb::InputState pausedReturn; pausedReturn.pointerX=149*1.2f; pausedReturn.pointerY=340+105*1.2f; pausedReturn.selectPressed=true;
+        const auto pausedReturn=shortcutClick(Shortcut::ReturnToWork);
         game.updatePaused(.1f,pausedReturn);
         check(game.garrisonedCount(center)==5,"Pause rejects return-to-work");
         const auto shelterPosition=game.objectPosition(center);

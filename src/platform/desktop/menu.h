@@ -794,15 +794,20 @@ class Menu {
     static constexpr int OpenKeys=94,ChangeKey=95,ResetKey=96,ResetKeys=97,CloseKeys=98,
                          KeyGroup=300,KeySlot=310;
     static constexpr Hotkeys::Slot keyRows[]={
-        Hotkeys::AttackGround,Hotkeys::Convert,Hotkeys::Deploy,Hotkeys::Build,Hotkeys::Garrison,
-        Hotkeys::Heal,Hotkeys::Repair,Hotkeys::Rally,Hotkeys::Stop,Hotkeys::Pack,Hotkeys::Unload,
+        Hotkeys::AttackGround,Hotkeys::Convert,Hotkeys::DefensePage,Hotkeys::DeleteUnit,Hotkeys::Deploy,
+        Hotkeys::Build,Hotkeys::Garrison,
+        Hotkeys::Heal,Hotkeys::MilitaryPage,Hotkeys::Repair,Hotkeys::Rally,Hotkeys::Stop,Hotkeys::Pack,Hotkeys::Unload,
         Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::Technology,Hotkeys::Military,Hotkeys::Worker,Hotkeys::Center,
-        Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up
+        Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
+        Hotkeys::ReturnToWork,Hotkeys::TrainMedic,Hotkeys::TrainProbot,Hotkeys::Alarm,Hotkeys::TrainWorker
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,11,17,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,20,24,Hotkeys::Count};
+    static constexpr int keyGroups[]={20000,20001,20002,20004};
     static constexpr int keyLabels[]={19214,19221,19301,19298,19282,19068,19023,19025,19009,19006,19007,19008,
-                                      19220,19222,19242,19012,19224,19002,19216,19241,19225};
+                                      19220,19222,19242,19012,19224,19002,19216,19241,19225,19212,19000,19215,
+                                      19324,19057,19058,19319,19054};
+    static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(!code)return "-";
         const auto key=hotkeySymbol(code);
@@ -810,6 +815,7 @@ class Menu {
         if(key.mod & KMOD_CTRL)name+="Ctrl+";
         if(key.mod & KMOD_ALT)name+="Alt+";
         if(key.mod & KMOD_SHIFT)name+="Shift+";
+        if(key.sym==SDLK_DELETE)return singleLineOriginal(19524);
         if(key.sym==SDLK_SPACE)return name+singleLineOriginal(19510);
         if(code>=Hotkeys::arrow && code<Hotkeys::arrow+4) {
             constexpr int arrows[]={19518,19515,19517,19516};
@@ -819,8 +825,8 @@ class Menu {
     }
     std::vector<Button> keyButtons() const {
         std::vector<Button> result;
-        for(int i=0;i<3;++i)
-            result.push_back({{98,97+i*21,234,21},singleLineOriginal(20000+i),KeyGroup+i});
+        for(int i=0;i<int(std::size(keyGroups));++i)
+            result.push_back({{98,97+i*21,234,21},singleLineOriginal(keyGroups[i]),KeyGroup+i});
         for(int i=keyStarts[keyGroup_];i<keyStarts[keyGroup_+1];++i)
             result.push_back({{389,97+(i-keyStarts[keyGroup_])*21,354,21},singleLineOriginal(keyLabels[keyRows[i]]),KeySlot+keyRows[i]});
         result.push_back({{96,369,258,35},singleLineOriginal(19716),ResetKeys});

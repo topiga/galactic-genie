@@ -570,12 +570,19 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
-    for(int i=0;i<Keys::oldCount;++i)old<<' '<<(i==Keys::Heal?'s':Keys::defaults[i]);
+    for(int i=0;i<Keys::countForVersion(11);++i)old<<' '<<(i==Keys::Heal?'s':Keys::defaults[i]);
     std::istringstream legacyKeys(old.str());
     require(desktop::parsePreferences(legacyKeys,11,loaded));
     require(loaded.hotkeys.keys[Keys::Stop]==0 && loaded.hotkeys.keys[Keys::Heal]=='s' && loaded.hotkeys.valid());
     std::istringstream truncatedKeys(old.str());
     require(!desktop::parsePreferences(truncatedKeys,12,loaded));
+    settings.hotkeys={};
+    require(settings.hotkeys.keys[Keys::Alarm]==settings.hotkeys.keys[Keys::Build]);
+    require(settings.hotkeys.assign(Keys::Alarm,'s') && !settings.hotkeys.keys[Keys::TrainMedic] &&
+            settings.hotkeys.keys[Keys::Stop]=='s' && settings.hotkeys.profileVersion()==13);
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
+    require(settings.hotkeys.assign(Keys::Alarm,'i') && !settings.hotkeys.keys[Keys::Rally]);
     settings.hotkeys={};
     settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
@@ -661,10 +668,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"13 future profile";}
+    {std::ofstream file(path);file<<"14 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="13 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="14 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -745,11 +752,33 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
     return true;
 }
 
+// Command Center keys can share a chord with unit commands (B and S
+// by default). Only consume the key if that production or alarm slot exists.
+bool collectCenterKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotkeys &map,
+                      SDL_Keysym pressed,int width,int height) {
+    using Command=swgb::Game::HudShortcut;
+    using Keys=desktop::Hotkeys;
+    constexpr Command commands[]={Command::ReturnToWork,Command::TrainMedic,Command::TrainProbot,
+                                  Command::Alarm,Command::TrainWorker};
+    static_assert(std::size(commands)==Keys::Count-Keys::ReturnToWork);
+    const int code=desktop::hotkeyCode(pressed);
+    if(code<=0)return false;
+    for(int i=Keys::ReturnToWork;i<Keys::Count;++i)if(map.keys[i]==code) {
+        in.screenW=width;
+        in.screenH=height;
+        return game.collectHudShortcut(commands[i-Keys::ReturnToWork],in);
+    }
+    return false;
+}
+
 bool collectCommandKey(swgb::Game &game,swgb::InputState &in,const SDL_Keysym &key,int width,int height) {
     using Command=swgb::Game::HudShortcut;
     if(key.mod & (KMOD_GUI|KMOD_MODE|KMOD_CTRL|KMOD_ALT|KMOD_SHIFT))return false;
     Command command;
     switch(key.sym) {
+    case SDLK_n: command=Command::DefensePage; break;
+    case SDLK_v: command=Command::MilitaryPage; break;
+    case SDLK_DELETE: command=Command::DeleteUnit; break;
     case SDLK_t: command=Command::AttackGround; break;
     case SDLK_c: command=Command::Convert; break;
     case SDLK_u: command=Command::Deploy; break;
@@ -1735,6 +1764,9 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Keys && menu.width()==800 && menu.height()==600);
             menu.render(false);
             require(renderer.savePng(name+"-keys.png"));
+            choose(145,169);
+            menu.render(false);
+            require(renderer.savePng(name+"-center-keys.png"));
             choose(145,127);
             choose(451,148);
             choose(530,420);
@@ -2136,8 +2168,11 @@ int run(const std::string &root, bool smoke) {
                 }
                 if(!held && game.matchResult()<0 &&
                    collectPanelKey(input,resolved,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
-                if(!held && !paused && game.matchResult()<0 &&
-                   collectCommandKey(game,input,resolved,menu.width(),menu.height()))break;
+                if(!held && game.matchResult()<0) {
+                    if(!paused && collectCenterKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
+                    const bool page=key==SDLK_n || key==SDLK_v;
+                    if((page || !paused) && collectCommandKey(game,input,resolved,menu.width(),menu.height()))break;
+                }
                 collectMatchKey(input,resolved);
                 if (key == SDLK_F8) audio.toggleMute();
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
@@ -2275,6 +2310,9 @@ int run(const std::string &root, bool smoke) {
                        collectCommandKey(game,click,desktop::hotkeySymbol(SDLK_s),size.width,size.height))
                         throw std::runtime_error("Worker shortcut did not resolve to the visible command");
                 };
+                checkShortcut(SDLK_n,2);
+                checkShortcut(SDLK_v,1);
+                checkShortcut(SDLK_DELETE,14);
                 checkShortcut(SDLK_s,3);
                 checkShortcut(SDLK_r,7);
                 checkShortcut(SDLK_g,12);
@@ -2330,20 +2368,31 @@ int run(const std::string &root, bool smoke) {
             if(!renderer.savePng("hud-garrison-pressed-smoke.png")) throw std::runtime_error("Pressed garrison frame failed");
             portraitPress.pointerPressed=false; portraitPress.pointerHeld=false; portraitPress.pointerX=440*1.2f; game.update(0,portraitPress);
 
-            swgb::InputState alarm; alarm.pointerX=108*1.2f; alarm.pointerY=340+146*1.2f; alarm.selectPressed=true;
+            desktop::Hotkeys centerKeys;
+            swgb::InputState alarm;
+            if(!collectCenterKey(game,alarm,centerKeys,desktop::hotkeySymbol('b'),960,544))
+                throw std::runtime_error("Command Center B must toggle the alarm");
             game.update(0,alarm);
             for(int i=0;i<1800 && game.garrisonedCount(game.commandCenterId(1))<7;++i) game.update(1.f/30,{});
             if(game.garrisonedCount(game.commandCenterId(1))<7 || game.classicHudIconForTesting(11)!=64) throw std::runtime_error("Alarm shelter fixture failed");
             game.render(renderer,960,544);
             if(!renderer.savePng("hud-alarm-smoke.png")) throw std::runtime_error("Alarm frame failed");
-            alarm.pointerX=149*1.2f; alarm.pointerY=340+105*1.2f;
-            game.update(0,alarm);
+            swgb::InputState work;
+            if(!collectCenterKey(game,work,centerKeys,desktop::hotkeySymbol('w'),960,544))
+                throw std::runtime_error("Command Center W must recall sheltered workers to work");
+            game.update(0,work);
             if(game.garrisonedCount(game.commandCenterId(1))!=2 || !game.alarmActiveForTesting(game.commandCenterId(1))) throw std::runtime_error("Return-to-work must leave soldiers and bell state unchanged");
             for(int id:{50357,50358}) {
                 std::vector<uint8_t> wave;
                 if(!assets.readSoundResource(id,wave) || wave.empty()) throw std::runtime_error("Original alarm WAV missing");
             }
-            alarm.pointerX=108*1.2f; alarm.pointerY=340+146*1.2f; game.update(0,alarm);
+            swgb::InputState remapped;
+            if(!centerKeys.assign(desktop::Hotkeys::Alarm,desktop::Hotkeys::ctrl+'k') ||
+               collectCenterKey(game,remapped,centerKeys,desktop::hotkeySymbol('b'),960,544) ||
+               !collectCenterKey(game,remapped,centerKeys,desktop::hotkeySymbol(desktop::Hotkeys::ctrl+'k'),960,544))
+                throw std::runtime_error("Command Center alarm did not honor its replacement binding");
+            game.update(0,remapped);
+            if(game.alarmActiveForTesting(game.commandCenterId(1)))throw std::runtime_error("Alarm still active");
             game.clearSelectionForTesting(); game.render(renderer,960,544);
             const float frozenTime=game.matchTime();
             const size_t frozenObjects=game.activeObjectCount();

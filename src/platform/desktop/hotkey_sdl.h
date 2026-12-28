@@ -34,9 +34,9 @@ inline SDL_Keysym hotkeySymbol(int code) {
 inline SDL_Keysym matchKey(const Hotkeys &map,SDL_Keysym pressed) {
     const int code=hotkeyCode(pressed);
     if(code<0)return pressed;
-    for(int i=0;i<Hotkeys::Count;++i)
+    for(int i=0;i<Hotkeys::ReturnToWork;++i)
         if(map.keys[i]==code)return hotkeySymbol(Hotkeys::defaults[i]);
-    for(int i=0;i<Hotkeys::Count;++i) {
+    for(int i=0;i<Hotkeys::ReturnToWork;++i) {
         const int original=Hotkeys::defaults[i];
         if(code==original)return {};
         if(original<Hotkeys::ctrl && code%Hotkeys::ctrl==original && map.keys[i]!=original)

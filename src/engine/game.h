@@ -178,7 +178,9 @@ public:
     }
     void setTerrainDetail(TerrainDetail detail) { terrainDetail_=detail; }
     void setFriendOrEnemyColors(bool enabled) { friendOrEnemyColors_=enabled; }
-    enum class HudShortcut { None, AttackGround, Convert, Deploy, Garrison, Repair, Rally, Stop, Pack, Unload };
+    enum class HudShortcut { None, AttackGround, Convert, Deploy, Garrison, Repair, Rally, Stop, Pack, Unload,
+                             DefensePage, MilitaryPage, DeleteUnit, Alarm, ReturnToWork,
+                             TrainWorker, TrainMedic, TrainProbot };
     bool collectHudShortcut(HudShortcut shortcut,InputState &input);
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }

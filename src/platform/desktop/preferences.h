@@ -50,7 +50,7 @@ struct Preferences {
 inline bool parsePreferences(std::istream &file,int version,Preferences &out) {
     Preferences parsed;int explored=0,conquest=0;
     if(!(file>>parsed.music>>parsed.effects>>parsed.humanCiv>>parsed.aiCiv>>parsed.population>>explored) ||
-       (version<1 || version>12) || (explored!=0 && explored!=1)) return false;
+       (version<1 || version>13) || (explored!=0 && explored!=1)) return false;
     if(version>=2 && (!(file>>conquest) || (conquest!=0 && conquest!=1))) return false;
     if(version>=3) {
         if(!(file>>parsed.campaignDifficulty)) return false;
@@ -70,9 +70,9 @@ inline bool parsePreferences(std::istream &file,int version,Preferences &out) {
     if(version>=9 && !toggle(parsed.twoButtonMouse))return false;
     if(version>=10 && !(file>>parsed.terrainDetail))return false;
     if(version>=11) {
-        const int count=version==11?Hotkeys::oldCount:int(Hotkeys::Count);
+        const int count=Hotkeys::countForVersion(version);
         for(int i=0;i<count;++i)if(!(file>>parsed.hotkeys.keys[i]))return false;
-        if(version==11)parsed.hotkeys.migrateOldBindings();
+        parsed.hotkeys.migrateOldBindings(count);
     }
     file>>std::ws;if(!file.eof() || !parsed.valid()) return false;
     parsed.conquest=conquest!=0;parsed.explored=explored!=0;out=parsed;return true;
@@ -95,7 +95,7 @@ inline PreferencesState loadPreferences(const std::filesystem::path &path,Prefer
     std::ifstream file(path);int version=0;
     if(!file)return PreferencesState::Invalid;
     if(file>>version) {
-        if(version<1 || version>12)return PreferencesState::Invalid;
+        if(version<1 || version>13)return PreferencesState::Invalid;
         if(parsePreferences(file,version,out))return PreferencesState::Loaded;
     } else if(!file.eof() || version!=0)return PreferencesState::Invalid;
     if(file.bad() || !readPreferences(preferencesBackup(path),out))return PreferencesState::Invalid;
@@ -145,7 +145,8 @@ inline bool publishPreferences(const std::filesystem::path &path,const Preferenc
     std::ostringstream line;
     // Only opt into a newer format when its extra fields are needed.
     const bool customScroll=settings.scrollDelay!=swgb::CameraScroll::normal;
-    const int version=settings.hotkeys.extended()?12:settings.hotkeys.keys!=Hotkeys::defaults?11:settings.terrainDetail!=3?10:!settings.twoButtonMouse?9:settings.friendOrEnemyColors?8:settings.oneClickGarrison?7:
+    const int bindings=settings.hotkeys.profileVersion();
+    const int version=bindings?bindings:settings.terrainDetail!=3?10:!settings.twoButtonMouse?9:settings.friendOrEnemyColors?8:settings.oneClickGarrison?7:
         !settings.audioTaunts?6:settings.matchSize?5:customScroll?4:3;
     line<<version<<' '<<settings.music<<' '<<settings.effects<<' '<<settings.humanCiv<<' '
         <<settings.aiCiv<<' '<<settings.population<<' '<<int(settings.explored)<<' '<<int(settings.conquest)<<' '<<settings.campaignDifficulty;
@@ -158,7 +159,7 @@ inline bool publishPreferences(const std::filesystem::path &path,const Preferenc
     if(version>=9)line<<' '<<int(settings.twoButtonMouse);
     if(version>=10)line<<' '<<settings.terrainDetail;
     if(version>=11) {
-        const int count=version==11?Hotkeys::oldCount:int(Hotkeys::Count);
+        const int count=Hotkeys::countForVersion(version);
         for(int i=0;i<count;++i)line<<' '<<settings.hotkeys.keys[i];
     }
     line<<'\n';

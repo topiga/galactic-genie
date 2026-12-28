@@ -66,6 +66,13 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
         for(size_t i=0;i<options.size();++i) {
             const auto *u=options[i];
             HudButton b; b.kind=HudButton::Action; b.tab=tab; b.option=i;
+            if(subject->unit->id==109 && tab==ActionMenuTab::Units) {
+                // Class and production row distinguish the eight civilization
+                // variants from unrelated scenario recruits in the same slot.
+                if(u->buttonId==1 && u->cls==58)b.shortcut=HudShortcut::TrainWorker;
+                if(u->buttonId==2 && u->cls==54)b.shortcut=HudShortcut::TrainMedic;
+                if(u->buttonId==3 && u->cls==52)b.shortcut=HudShortcut::TrainProbot;
+            }
             b.slp=(u->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+iconSet-1;
             b.icon=u->iconId; b.preferred=int(u->buttonId)-(u->buttonId>=17 && u->buttonId<=31?17:1); b.label=unitDisplayName(*u);
             appendCosts(b,unitCosts(subject->player,*u));
@@ -81,6 +88,8 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 if(options.empty()) continue;
                 HudButton b; b.kind=HudButton::Tab; b.tab=tab;
                 b.preferred=tab==ActionMenuTab::Economy?0:tab==ActionMenuTab::Military?1:2;
+                if(tab==ActionMenuTab::Military)b.shortcut=HudShortcut::MilitaryPage;
+                if(tab==ActionMenuTab::Defense)b.shortcut=HudShortcut::DefensePage;
                 b.icon=tab==ActionMenuTab::Economy?30:tab==ActionMenuTab::Military?31:29;
                 b.label=tab==ActionMenuTab::Economy?commandText(assets_,19214,"Economic buildings"):
                         tab==ActionMenuTab::Military?commandText(assets_,19215,"Military buildings"):
@@ -133,6 +142,8 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 if(commands[i]==BuildingCommand::Deploy) b.preferred=0;
                 if(commands[i]==BuildingCommand::CancelTransform) continue;
                 switch(commands[i]) {
+                case BuildingCommand::Alarm: b.shortcut=HudShortcut::Alarm; break;
+                case BuildingCommand::ReturnToWork: b.shortcut=HudShortcut::ReturnToWork; break;
                 case BuildingCommand::SetGatherPoint: b.shortcut=HudShortcut::Rally; break;
                 case BuildingCommand::Deploy: b.shortcut=HudShortcut::Deploy; break;
                 case BuildingCommand::Pack: b.shortcut=HudShortcut::Pack; break;
@@ -188,7 +199,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             }
         }
         if(subject->unit->type!=dat::UT_Building) {
-            HudButton b; b.kind=HudButton::Destroy; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
+            HudButton b; b.kind=HudButton::Destroy; b.shortcut=HudShortcut::DeleteUnit; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
         }
     }
     // Original constructors use these DAT slots directly; empty cells remain empty.
