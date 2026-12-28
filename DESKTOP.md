@@ -4,6 +4,12 @@ The broader product target and verification limits are recorded in [EXPERIENCE.m
 
 This branch wraps Galactic Genie's existing C++ simulation and software renderer in an SDL desktop frontend. It runs natively on Apple Silicon using your legally installed Clone Campaigns assets. The earlier static recompilation is a separate reference project.
 
+## Match resolution
+
+In Options, click Resolution to cycle through 960 × 544 (default), 800 × 600, 1024 × 768 and 1280 × 1024. Confirm with OK or discard with Cancel. During play use F10 to open Options. The battlefield, HUD and in-game dialogs use the chosen size. The launcher and pregame menus keep their own dimensions.
+
+The original sizes require a version 5 preferences file. Returning to 960 × 544 and saving Options writes the previous settings format. Older builds cannot replay saves containing frames at the new sizes.
+
 ## Play on this Mac
 
 Run `Play.command` in this checkout, or supply another asset location:
@@ -193,7 +199,7 @@ Native window verification: clicked disk launcher → main menu → Single Playe
 
 ## In-game overlays and audio (2026-11-09)
 
-Pause, Options and resignation confirmation now render over the match at the unchanged 960×544 window size. Simulation updates stop while these screens are open. Escape backs out of Options to pause, then resumes. Overlay coordinates remain in screen pixels regardless of world zoom.
+Pause, Options and resignation confirmation render over the match at the selected resolution. Simulation updates stop while these screens are open. Escape backs out of Options to pause, then resumes. Overlay coordinates remain in screen pixels regardless of world zoom.
 
 ### Audio and camera controls
 

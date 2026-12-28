@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "publish_file.h"
+#include "match_size.h"
 #include "../../core/camera_scroll.h"
 #include <sstream>
 #include <filesystem>
@@ -28,12 +29,14 @@ struct Preferences {
     int campaignDifficulty=3;
     std::array<int,8> completedMissions{};
     int scrollDelay=swgb::CameraScroll::normal;
+    int matchSize=0;
     void mergeProgress(const Preferences &other) {
         for(size_t i=0;i<completedMissions.size();++i)
             completedMissions[i]=(std::max)(completedMissions[i],other.completedMissions[i]);
     }
     bool valid() const {
-        return swgb::CameraScroll::valid(scrollDelay) && music>=0 && music<=100 && effects>=0 && effects<=100 &&
+        return matchSize>=0 && matchSize<int(matchSizes.size()) &&
+               swgb::CameraScroll::valid(scrollDelay) && music>=0 && music<=100 && effects>=0 && effects<=100 &&
                humanCiv>=1 && humanCiv<=8 && aiCiv>=1 && aiCiv<=8 &&
                population>=25 && population<=200 && population%25==0 && campaignDifficulty>=1 && campaignDifficulty<=3 &&
                std::all_of(completedMissions.begin(),completedMissions.end(),[](int count){return count>=0 && count<=12;});
@@ -42,13 +45,14 @@ struct Preferences {
 inline bool parsePreferences(std::istream &file,int version,Preferences &out) {
     Preferences parsed;int explored=0,conquest=0;
     if(!(file>>parsed.music>>parsed.effects>>parsed.humanCiv>>parsed.aiCiv>>parsed.population>>explored) ||
-       (version<1 || version>4) || (explored!=0 && explored!=1)) return false;
+       (version<1 || version>5) || (explored!=0 && explored!=1)) return false;
     if(version>=2 && (!(file>>conquest) || (conquest!=0 && conquest!=1))) return false;
     if(version>=3) {
         if(!(file>>parsed.campaignDifficulty)) return false;
         for(auto &count:parsed.completedMissions) if(!(file>>count)) return false;
     }
     if(version>=4 && !(file>>parsed.scrollDelay))return false;
+    if(version>=5 && !(file>>parsed.matchSize))return false;
     file>>std::ws;if(!file.eof() || !parsed.valid()) return false;
     parsed.conquest=conquest!=0;parsed.explored=explored!=0;out=parsed;return true;
 }
@@ -70,7 +74,7 @@ inline PreferencesState loadPreferences(const std::filesystem::path &path,Prefer
     std::ifstream file(path);int version=0;
     if(!file)return PreferencesState::Invalid;
     if(file>>version) {
-        if(version<1 || version>4)return PreferencesState::Invalid;
+        if(version<1 || version>5)return PreferencesState::Invalid;
         if(parsePreferences(file,version,out))return PreferencesState::Loaded;
     } else if(!file.eof() || version!=0)return PreferencesState::Invalid;
     if(file.bad() || !readPreferences(preferencesBackup(path),out))return PreferencesState::Invalid;
@@ -118,12 +122,13 @@ private:
 };
 inline bool publishPreferences(const std::filesystem::path &path,const Preferences &settings,std::string &error) {
     std::ostringstream line;
-    // Keep default-speed profiles readable by previous desktop builds.
+    // Keep default-size and default-speed profiles readable by previous desktop builds.
     const bool customScroll=settings.scrollDelay!=swgb::CameraScroll::normal;
-    line<<(customScroll?4:3)<<' '<<settings.music<<' '<<settings.effects<<' '<<settings.humanCiv<<' '
+    line<<(settings.matchSize?5:customScroll?4:3)<<' '<<settings.music<<' '<<settings.effects<<' '<<settings.humanCiv<<' '
         <<settings.aiCiv<<' '<<settings.population<<' '<<int(settings.explored)<<' '<<int(settings.conquest)<<' '<<settings.campaignDifficulty;
     for(int count:settings.completedMissions)line<<' '<<count;
-    if(customScroll)line<<' '<<settings.scrollDelay;
+    if(customScroll || settings.matchSize)line<<' '<<settings.scrollDelay;
+    if(settings.matchSize)line<<' '<<settings.matchSize;
     line<<'\n';
     if(!line) {error="Cannot encode settings";return false;}
     const auto text=line.str();
@@ -152,6 +157,7 @@ inline bool writePreferences(const std::filesystem::path &path,Preferences setti
             saved.music=settings.music;
             saved.effects=settings.effects;
             saved.scrollDelay=settings.scrollDelay;
+            saved.matchSize=settings.matchSize;
         } else if(update==ProfileUpdate::Campaign) {
             saved.campaignDifficulty=settings.campaignDifficulty;
         } else if(update==ProfileUpdate::Skirmish) {

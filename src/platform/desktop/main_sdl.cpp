@@ -453,6 +453,13 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     {std::ofstream file(path);file<<"3 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0\n";}
     require(desktop::readPreferences(path,loaded) && loaded.scrollDelay==swgb::CameraScroll::normal &&
             loaded.completedMissions==settings.completedMissions);
+    require(loaded.matchSize==0);
+    for(int mode=1;mode<int(desktop::matchSizes.size());++mode) {
+        settings.matchSize=mode;
+        require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+        require(desktop::readPreferences(path,loaded) && loaded.matchSize==mode);
+    }
+    settings.matchSize=0;
     settings.scrollDelay=42;
     settings.music=60;require(desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.music==60 && loaded.scrollDelay==42);
@@ -516,7 +523,7 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
             recovered.completedMissions==loaded.completedMissions);
     settings.population=0;require(!desktop::writePreferences(path,settings,error));
     require(desktop::readPreferences(path,loaded) && loaded.population==25);
-    for(const char *bad:{"4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0", "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 9",
+    for(const char *bad:{"5 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 84 4", "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0", "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 9",
                         "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 110", "3 30 80 7 8 25 1 1 3 0 0", "3 30 80 7 8 25 1 1 3 0 0 0 0 0 0 13 0", "", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
                         "1 30 80 0 8 25 1", "1 30 80 7 9 25 1", "1 30 80 7 8 26 1",
                         "1 30 80 7 8 25 2", "1 30 80 7 8 25 1 junk"}) {
@@ -525,10 +532,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"5 future profile";}
+    {std::ofstream file(path);file<<"6 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="5 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="6 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -955,6 +962,10 @@ int run(const std::string &root, bool smoke) {
             e.type=SDL_MOUSEBUTTONUP;return menu.event(e,false);
         };
         menu.render(false); require(renderer.savePng("launcher-smoke.png"));
+        choose(245,330);require(menu.screen()==desktop::Screen::Options);
+        choose(605,123);menu.render(false);require(renderer.savePng("launcher-options-smoke.png"));
+        require(menu.width()==800 && menu.height()==600 && menu.preferences().matchSize==0);
+        require(choose(680,422)==desktop::Action::Volume && menu.screen()==desktop::Screen::Launcher);
         key(SDLK_DOWN);key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Help);
         menu.render(false);require(renderer.savePng("launcher-help-smoke.png"));
         const auto helpFrame=renderer.pixels();
@@ -1435,6 +1446,34 @@ int run(const std::string &root, bool smoke) {
         require(menu.playing());
         require(startMatch() && game.aiRuleCountForTesting(2)==0);
         require(!menu.initiallyExplored() && game.tileVisibilityForTesting(60,2)==0);
+        const auto initialTime=game.matchTime();
+        require(game.selectObjectForTesting(6));
+        for(int mode:{1,2,3,0}) {
+            const int cx=menu.width()/2,cy=menu.height()/2;
+            menu.pause();
+            choose(cx,cy+17);
+            require(menu.screen()==desktop::Screen::Options);
+            choose(cx,cy+102);
+            require(menu.width()==cx*2 && menu.height()==cy*2 && menu.preferences().matchSize!=mode);
+            if(mode==1) {
+                key(SDLK_ESCAPE);
+                require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==0);
+                choose(cx,cy+17);choose(cx,cy+102);
+            }
+            require(choose(cx-90,cy+177)==desktop::Action::SaveSettings);
+            const auto &size=desktop::matchSizes[mode];
+            require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode &&
+                    menu.width()==size.width && menu.height()==size.height);
+            game.render(renderer,menu.width(),menu.height());
+            require(renderer.pixels().size()==size_t(size.width)*size.height*4);
+            const auto name="match-"+std::to_string(size.width)+"x"+std::to_string(size.height);
+            require(renderer.savePng(name+".png"));
+            renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(name+"-pause.png"));
+            choose(size.width/2,size.height/2+90);
+            require(menu.playing() && game.matchTime()==initialTime);
+        }
+        game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
         SDL_Event workerClick{}; workerClick.type=SDL_MOUSEBUTTONDOWN; workerClick.button.button=SDL_BUTTON_LEFT;
@@ -1640,6 +1679,7 @@ int run(const std::string &root, bool smoke) {
         if (menu.playing() && (wasPlaying || !smoke)) {
             const auto host=smoke ? 1000u+uint32_t(frames)*33u : SDL_GetTicks();
             const float interval=smoke && !paused ? 1.f/30 : dt;
+            input.screenW=menu.width(); input.screenH=menu.height();
             journal.frame(host,interval,input,paused);
             if(paused) game.updatePaused(interval,input);
             else game.updateLocal(host,interval,input);
@@ -1658,10 +1698,10 @@ int run(const std::string &root, bool smoke) {
             std::fprintf(stderr, "input: select=%d command=%d actions=%d box=%d paused=%d selected=%zu pointer=%.0f,%.0f polled=%d,%d\n",
                          input.selectPressed, input.commandPressed, input.cycleAttackMode, input.boxSelectCommit,
                          paused, game.selectedObjectCount(),input.pointerX,input.pointerY,x,y);
-        if (menu.playing() || menu.overlay()) game.render(renderer, 960, 544);
+        if (menu.playing() || menu.overlay()) game.render(renderer,menu.width(),menu.height());
         if (menu.playing() && paused) {
             renderer.beginOverlay();
-            menu.drawPauseCaption(960,544);
+            menu.drawPauseCaption(menu.width(),menu.height());
         }
         if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted()); }
         present(menu);

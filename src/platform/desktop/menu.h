@@ -439,6 +439,7 @@ class Menu {
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
     std::array<swgb::Texture*,3> sliderSprites_{};
     int sliderDrag_=-1, sliderGrip_=0;
+    int matchSize_=0,pendingSize_=0;
     int scrollDelay_=swgb::CameraScroll::normal, savedScrollDelay_=swgb::CameraScroll::normal;
     int savedMusic_ = 100, savedEffects_ = 100;
     bool initiallyExplored_ = false, conquest_=true, aridMap_=false;
@@ -482,7 +483,7 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=8;
+    static constexpr int setupChoiceStart=8, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -711,6 +712,7 @@ public:
     {
         if(!settings.valid()) throw std::runtime_error("Invalid menu settings");
         scrollDelay_=settings.scrollDelay;
+        matchSize_=settings.matchSize;
         music_=settings.music;effects_=settings.effects;humanCiv_=settings.humanCiv;aiCiv_=settings.aiCiv;
         populationLimit_=settings.population;initiallyExplored_=settings.explored;conquest_=settings.conquest;
         std::string languageError;
@@ -849,7 +851,7 @@ public:
         return {preview?savedMusic_:music_,preview?savedEffects_:effects_,humanCiv_,aiCiv_,
                 populationLimit_,initiallyExplored_,conquest_,
                 screen_==Screen::Difficulty?savedDifficulty_:difficulty_,completed_,
-                preview?savedScrollDelay_:scrollDelay_};
+                preview?savedScrollDelay_:scrollDelay_,matchSize_};
     }
     bool conquest() const {return conquest_;}
     int populationLimit() const {return populationLimit_;}
@@ -927,8 +929,8 @@ public:
         return screen_ == Screen::Objectives || screen_ == Screen::Pause || confirming() ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
-    int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? 960 : 800; }
-    int height() const { return screen_ == Screen::Launcher ? 482 : (playing() || overlay()) ? 544 : 600; }
+    int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? matchSizes[matchSize_].width : 800; }
+    int height() const { return screen_ == Screen::Launcher ? 482 : (playing() || overlay()) ? matchSizes[matchSize_].height : 600; }
     SDL_Rect restoreCancelButton() const {
         return {width()/2-96,height()/2+13,192,30};
     }
@@ -1044,13 +1046,19 @@ public:
                 if(!up) r.y+=80;
                 return r;
             };
+            const auto &size=matchSizes[pendingSize_];
+            const auto dimensions=size.label && !strings_.get(size.label).empty()?singleLineOriginal(size.label):
+                std::to_string(size.width)+" x "+std::to_string(size.height);
+            const auto title=strings_.get(9440).empty()?"Resolution":singleLineOriginal(9440);
+            const SDL_Rect resolution=overlay()?SDL_Rect{o.x+187,o.y+307,300,30}:SDL_Rect{455,105,300,38};
             const SDL_Rect mute=overlay()?SDL_Rect{o.x+187,o.y+254,300,30}:SDL_Rect{455,355,300,38};
             const SDL_Rect ok=overlay()?SDL_Rect{o.x+159,o.y+382,170,30}:SDL_Rect{455,405,145,38};
             const SDL_Rect cancel=overlay()?SDL_Rect{o.x+349,o.y+382,170,30}:SDL_Rect{610,405,145,38};
             return {{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
                     {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
                     {arrow(2,false),"-",SlowerScroll},{arrow(2,true),"+",FasterScroll},
-                    {mute,soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),Back}};
+                    {mute,soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),Back},
+                    {resolution,title+"   "+dimensions,NextResolution}};
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
@@ -1128,10 +1136,12 @@ public:
         case Options:
             if(screen_!=Screen::Options) {
                 return_ = screen_==Screen::SinglePlayer?Screen::Main:screen_;
+                pendingSize_=matchSize_;
                 savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
             }
             set(Screen::Options); break;
-        case ApplyOptions: set(return_); return Action::SaveSettings;
+        case NextResolution: pendingSize_=(pendingSize_+1)%int(matchSizes.size());break;
+        case ApplyOptions: matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
         case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location:
             if(setupOpen_==command) closeSetupChoices();
             else {
