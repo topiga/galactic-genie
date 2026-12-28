@@ -434,7 +434,7 @@ std::pair<float,int> sampleSlope(int slope,float u,float v) {
     case 12: return {std::max(0.f,u+v-1),0};
     case 13: return {std::max(v,1-u),0};
     case 14: return {std::max(u,1-v),1};
-    case 15: return {std::max(u,v),u>v?1:0};
+    case 15: return {std::max(u,v),1};
     case 16: return {1-std::min(u,v),1};
     default: return {0,0};
     }
@@ -14892,16 +14892,21 @@ void Game::refreshVisibility() {
 }
 
 std::array<int,2> Game::worldSoundMix(float x,float y) const {
-    float sx,sy; toScreen(x,y,sx,sy);
+    // Original map axes are reversed Y and X. Keep deltas in tile space
+    // until the final truncation, especially at the attenuation thresholds.
     const float originalX=mapSize_-y,originalY=x;
     const float u=originalX-std::floor(originalX),v=originalY-std::floor(originalY);
-    const int tx=std::clamp(int(x),0,mapSize_-1),ty=std::clamp(int(std::ceil(y))-1,0,mapSize_-1);
-    const int raised=sampleSlope(tileSlope_[size_t(ty)*mapSize_+tx],u,v).second;
-    const int offset=int((raised+v+1-u-elevationAt(x,y))*kTileHalfH);
-    const float scale=2000.f*zoom_/soundViewWidth_;
+    const int tx=std::clamp(int(x),0,mapSize_-1),ty=std::clamp(int(originalX),0,mapSize_-1);
+    const size_t tile=size_t(mapSize_-1-ty)*mapSize_+tx;
+    const auto [height,raised]=sampleSlope(tileSlope_[tile],u,v);
+    const float z=rmsTileElevation_?tileElevation_[tile]+height:elevationAt(x,y);
+    const int offset=int((raised+double(v)+1-u-z)*kTileHalfH);
     const float listenerY=camY_-(classicHud_?classicHudHeight(soundViewWidth_,legacyHudReplay_)/(2*zoom_):0);
-    const int pan=int((sx-camX_)*scale);
-    const int vertical=int((sy-listenerY)*2*scale+offset*scale);
+    const double dx=double(originalX)-mapSize_+(double(listenerY)/kTileHalfH-double(camX_)/kTileHalfW)*0.5;
+    const double dy=double(originalY)-(double(listenerY)/kTileHalfH+double(camX_)/kTileHalfW)*0.5;
+    const float scale=kTileHalfW*2000.f*zoom_/soundViewWidth_;
+    const int pan=int((dx+dy)*scale);
+    const int vertical=int((dy-dx)*scale+offset*2000.0*zoom_/soundViewWidth_);
     const int volume=3*std::min(0,1000-std::abs(vertical))-6*std::max(0,std::abs(pan)-1000);
     return {std::clamp(pan,-1000,1000),volume};
 }

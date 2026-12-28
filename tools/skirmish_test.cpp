@@ -1356,6 +1356,12 @@ int main(int argc, char **argv) {
             check(std::abs(sight.elevationForTesting(10.25f,10.25f)-0.75f)<0.001f &&
                   std::abs(sight.elevationForTesting(10.75f,10.25f)-0.25f)<0.001f,"Original triangular corner slope height");
             sight.setClassicHud(false); sight.lookAt(20.5f,20.5f);
+            // Slope 15 uses the raised sound offset on both sides of the diagonal.
+            check(sight.setCornerElevationForTesting(11,10,1) &&
+                  sight.setCornerElevationForTesting(11,11,1),"Raised sound slope fixture");
+            check(sight.worldSoundMixForTesting(10.75f,10.5f)==std::array<int,2>{25,-2700} &&
+                  sight.worldSoundMixForTesting(10.25f,10.5f)==std::array<int,2>{-25,-2886},
+                  "Three raised corners retain the sound offset across the ridge");
             const auto full=sight.cameraForTesting();
             sight.setClassicHud(true); sight.lookAt(20.5f,20.5f);
             const auto hud=sight.cameraForTesting();
