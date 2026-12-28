@@ -23,7 +23,7 @@ namespace {
 #ifdef __APPLE__
 class DesktopRenderer : public swgb::SoftRenderer {
     desktop::NativeText text_{*this};
-    desktop::NativeText inventoryText_{*this,true};
+    desktop::NativeText hudText_{*this,true};
     desktop::NativeText instructionText_{*this,true};
     int instructionPixels_=12;
     bool instructionBold_=true;
@@ -34,7 +34,7 @@ public:
         if(!strings.load(root+"/language.dll",&error) || strings.get(102).empty())
             throw std::runtime_error("Missing gameplay font definition: "+error);
         text_.family(strings.get(102));
-        inventoryText_.family(strings.get(102));
+        hudText_.family(strings.get(102));
         instructionText_.family(strings.get(170));
         instructionPixels_=int(std::lround(std::stoi(strings.get(171))*96./72.));
         instructionBold_=strings.get(172)=="B";
@@ -47,10 +47,13 @@ public:
     void drawInterfaceText(const std::string &value,float x,float y,int pixels,uint8_t r,uint8_t g,uint8_t b) override {
         text_.drawColored(value,x,y,r,g,b,pixels,false,textScale_);
     }
-    bool drawInventoryValue(const std::string &value,float right,float top,int pixels) override {
-        const float left=right-inventoryText_.width(value,pixels,true,true)/textScale_;
-        inventoryText_.drawColored(value,left,top,255,255,255,pixels,true,textScale_,true,-1,true);
-        return true;
+    float measureHudText(const std::string &value,int pixels,HudFont font) override {
+        return hudText_.width(value,pixels,font!=HudFont::Value,true);
+    }
+    void drawHudText(const std::string &value,float x,float y,int pixels,HudFont font,
+                     uint8_t red,uint8_t green,uint8_t blue) override {
+        hudText_.drawColored(value,x,y,red,green,blue,pixels,font!=HudFont::Value,
+                             textScale_,font==HudFont::Counter,-1,true);
     }
     bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b,bool centered=false) override {
         const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
@@ -838,6 +841,22 @@ int run(const std::string &root, bool smoke) {
         renderer.drawInterfaceText("Éclaireur",5,2.5f,14,210,160,90);
         if(renderer.pixels()!=unzoomed || renderer.measureInterfaceText("Éclaireur",14)!=measured || measured<=0)
             throw std::runtime_error("Gameplay typography changed with world zoom");
+        for(const auto font:{swgb::Renderer::HudFont::Counter,swgb::Renderer::HudFont::Heading,
+                             swgb::Renderer::HudFont::Value}) {
+            const bool number=font==swgb::Renderer::HudFont::Value;
+            const int size=number?11:12;
+            const std::string sample=number?"2500/2500":"Niveau tech. 1";
+            const auto renderHud=[&](float zoom) {
+                renderer.beginFrame(200,40,zoom,0,0,0);
+                renderer.drawHudText(sample,10/zoom,4/zoom,size,font,255,255,255);
+            };
+            renderHud(1);
+            const auto original=renderer.pixels();
+            renderHud(2);
+            if(renderer.pixels()!=original || renderer.measureHudText(sample,size,font)<=0 ||
+               std::any_of(original.begin(),original.end(),[](uint8_t v){return v!=0 && v!=255;}))
+                throw std::runtime_error("HUD typography lost monochrome or zoom invariance");
+        }
         desktop::NativeText text(renderer); text.family("Arial");
         renderer.beginFrame(200,40,1,0,0,0);
         text.draw("Éditeur de cartes",0,0,true,14,false);

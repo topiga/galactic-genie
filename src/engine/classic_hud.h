@@ -417,16 +417,31 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const float rows=std::min(float(f.h),h/layout.scale);
         r.draw(f.tex,{0,layout.top*unit,width*unit,h*unit,f.u,f.v+f.h-rows,f.u+f.w,f.v+f.h});
     }
+    // Stock counters are bold with a shadow. The object panel uses bold
+    // headings and smaller regular numbers, both without a shadow.
+    using HudFont=Renderer::HudFont;
+    const auto hudPixel=[&](HudFont font) {
+        return (font==HudFont::Value?11:12)*layout.scale*unit/9;
+    };
+    const auto hudWidth=[&](const std::string &value,HudFont font) {
+        const float pixel=hudPixel(font);
+        const float width=r.measureHudText(value,interfaceFontPixels(pixel),font);
+        return width<0?textWidth(r,value,pixel):width*unit;
+    };
+    const auto hudText=[&](const std::string &value,float x,float y,HudFont font,
+                           uint8_t red=255,uint8_t green=255,uint8_t blue=255) {
+        const float pixel=hudPixel(font);
+        const int pixels=interfaceFontPixels(pixel);
+        if(r.measureHudText("",pixels,font)<0) drawBitmapText(r,{value},x,y,pixel,red,green,blue);
+        else r.drawHudText(value,x,y,pixels,font,red,green,blue);
+    };
     const std::string &ageLabel=assets_.localizedString(4200+aiTechLevel(localPlayer_));
-    const float ageFont=11*layout.scale*unit/9;
-    drawBitmapText(r,{ageLabel},layout.x(layout.ageX)*unit-textWidth(r,ageLabel,ageFont)/2,layout.y(layout.ageY)*unit,ageFont);
+    const float halfAge=std::floor(hudWidth(ageLabel,HudFont::Counter)/(2*unit))*unit;
+    hudText(ageLabel,layout.x(layout.ageX)*unit-halfAge,layout.y(layout.ageY)*unit,HudFont::Counter);
     const int resources[]={1,0,3,2};
-    // Stock inventory fields are right aligned. Their spacing varies between skins.
     const auto inventory=[&](size_t field,const std::string &value) {
-        const float right=layout.x(layout.inventoryRight[field])*unit,top=layout.y(layout.inventoryY)*unit;
-        const float pixel=12*layout.scale*unit/9;
-        if(!r.drawInventoryValue(value,right,top,interfaceFontPixels(pixel)))
-            drawBitmapText(r,{value},right-textWidth(r,value,pixel),top,pixel);
+        const float right=layout.x(layout.inventoryRight[field])*unit;
+        hudText(value,right-hudWidth(value,HudFont::Counter),layout.y(layout.inventoryY)*unit,HudFont::Counter);
     };
     for(int i=0;i<4;++i) inventory(i,std::to_string(int(resource(localPlayer_,resources[i]))));
     inventory(4,std::to_string(int(populationUsed(localPlayer_)))+"/"+std::to_string(int(populationCapacity(localPlayer_))));
@@ -525,20 +540,24 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
            cursorY_>=layout.y(originY+y) && cursorY_<layout.y(originY+y+height))
             hoverLabel=assets_.localizedString(stringId);
     };
+    const auto panelValue=[&](const std::string &value,float x,float y) {
+        hudText(value,layout.x(originX+x)*unit,layout.y(originY+y)*unit,HudFont::Value);
+    };
     if(selected.size()==1) {
     const int sheet=subject->unit->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase;
     rect(180,47,40,40,255,201,121);
     rect(182,49,36,36,0,0,0);
     icon(sheet+selectedIcons-1,subject->unit->iconId,182,49,36);
-    drawBitmapText(r,{objectDisplayName(*subject)},layout.x(originX+180)*unit,
-                   layout.y(originY+32)*unit,12*layout.scale*unit/9,0,255,0);
-    text(std::to_string(int(subject->hitPoints))+"/"+std::to_string(int(subject->maxHitPoints)),223,84,10);
+    hudText(objectDisplayName(*subject),layout.x(originX+180)*unit,
+                   layout.y(originY+32)*unit,HudFont::Heading,0,255,0);
+    const float healthX=layout.skinBase==51100?223:225;
+    panelValue(std::to_string(int(subject->hitPoints))+"/"+std::to_string(int(subject->maxHitPoints)),healthX,84);
     rect(180,89,40,4,75,10,10);
     rect(180,89,40*std::clamp(subject->hitPoints/std::max(1.f,subject->maxHitPoints),0.f,1.f),4,0,255,0);
     if(subject->maxShieldPoints>0) {
         rect(180,99,40,3,75,45,0);
         rect(180,99,40*std::clamp(subject->shieldPoints/subject->maxShieldPoints,0.f,1.f),3,240,185,40);
-        text(std::to_string(int(subject->shieldPoints))+"/"+std::to_string(int(subject->maxShieldPoints)),223,94,10);
+        panelValue(std::to_string(int(subject->shieldPoints))+"/"+std::to_string(int(subject->maxShieldPoints)),healthX,94);
     }
     if(subject->unit->cls==50 && !aiConversionSourceVirtual30(subject->unit->id,subject->unit->copyId)) {
         icon(50731,10,280,94,16);
@@ -577,9 +596,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             const int column=row/3;
             const float x=185+column*89,y=107+(row%3)*18;
             icon(50731,stat.icon,x,y,14);
-            text(stat.text,x+20,y+2,10);
+            panelValue(stat.text,x+20,y);
             // The one-line help strings precede their detailed entries by 1000.
-            const float valueWidth=textWidth(r,stat.text,10*layout.scale*unit/9)/(layout.scale*unit);
+            const float valueWidth=hudWidth(stat.text,HudFont::Value)/(layout.scale*unit);
             statHelp(x,y,20+valueWidth,14,stat.help-1000);
             if(++row==(busy?1:members.empty() && subject->player==localPlayer_?6:3)) break;
         }
@@ -588,16 +607,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             const float scale=layout.scale*unit;
             const auto ownerLine=[&](std::string value,float y,int red=255,int green=255,int blue=255) {
                 if(value.empty()) return;
-                const float pixel=11*scale/9;
-                if(value.size()>128 || textWidth(r,value,pixel)>132*scale) {
+                if(value.size()>128 || hudWidth(value,HudFont::Heading)>132*scale) {
                     do {
                         size_t last=std::min<size_t>(128,value.size()-1);
                         while(last && (value[last]&0xc0)==0x80) --last;
                         value.resize(last);
-                    } while(!value.empty() && textWidth(r,value+"...",pixel)>132*scale);
+                    } while(!value.empty() && hudWidth(value+"...",HudFont::Heading)>132*scale);
                     value+="...";
                 }
-                drawBitmapText(r,{value},layout.x(originX+300)*unit,layout.y(originY+y)*unit,pixel,red,green,blue);
+                hudText(value,layout.x(originX+300)*unit,layout.y(originY+y)*unit,HudFont::Heading,red,green,blue);
             };
             const auto &civName=assets_.localizedString(10230+selectedCiv);
             ownerLine(civName.empty()?factionName(selectedCiv):civName,62);
