@@ -57,6 +57,56 @@ static void tradeGameplayChecks(swgb::Assets &assets) {
         check(game.stopUnitForTesting(ship) && !game.objectTaskReferencesForTesting(port) &&
               !game.objectTaskReferencesForTesting(home),"Stop releases both trade buildings");
     }
+    // Interrupt either leg through the player command or ownership pipeline.
+    // These cases have no alternative home, unlike the reroute test below.
+    enum class Interrupt { LoseShip, LoseHome, TransferShip, TransferHome,
+                           TransferPartner, Move, LoseEmptyShip, LosePartnerBeforePickup };
+    for(int civ=1;civ<=8;++civ) {
+        scene.players[0].civilization=scene.civilizations[0]=civ;
+        for(auto event:{Interrupt::LoseShip,Interrupt::LoseHome,Interrupt::TransferShip,
+                        Interrupt::TransferHome,Interrupt::TransferPartner,Interrupt::Move,
+                        Interrupt::LoseEmptyShip,Interrupt::LosePartnerBeforePickup}) {
+            swgb::Game game(assets);
+            std::string error;
+            check(game.initScenario(scene,&error),error.c_str());
+            game.setKeyboardMouseControls(true);
+            game.setDiplomacyForTesting(1,2,0);
+            game.setDiplomacyForTesting(2,1,0);
+            const auto home=game.spawnObjectForTesting(civ,84,1,7.5f,18.5f);
+            const auto partner=game.spawnObjectForTesting(1,84,2,27.5f,18.5f);
+            const auto ship=game.spawnObjectForTesting(civ,931,1,23.5f,18.5f);
+            const auto income=game.resource(1,101),otherIncome=game.resource(2,101);
+            const auto nova=game.resource(1,3),otherNova=game.resource(2,3);
+            clickPort(game,ship,partner);
+            const bool outbound=event==Interrupt::LoseEmptyShip || event==Interrupt::LosePartnerBeforePickup;
+            if(!outbound) for(int i=0;i<200 && game.objectCarriedAmount(ship)<=0;++i)
+                game.update(.075f,{});
+            check(game.objectTaskReferencesForTesting(partner)>0 &&
+                  (game.objectCarriedAmount(ship)>0)==!outbound,"Interrupt the intended trade leg");
+            bool applied=false;
+            switch(event) {
+                case Interrupt::LoseEmptyShip:
+                case Interrupt::LoseShip: applied=game.damageObjectForTesting(ship,1e6f); break;
+                case Interrupt::LoseHome: applied=game.damageObjectForTesting(home,1e6f); break;
+                case Interrupt::LosePartnerBeforePickup: applied=game.damageObjectForTesting(partner,1e6f); break;
+                case Interrupt::TransferShip: applied=game.transferObjectForTesting(ship,2); break;
+                case Interrupt::TransferHome: applied=game.transferObjectForTesting(home,2); break;
+                case Interrupt::TransferPartner: applied=game.transferObjectForTesting(partner,1); break;
+                case Interrupt::Move: applied=game.issuePointMoveForTesting(ship,19,12); break;
+            }
+            check(applied,"Interrupt the trade route");
+            for(int i=0;i<600;++i) game.update(.075f,{});
+            check(!game.objectTaskReferencesForTesting(home) && !game.objectTaskReferencesForTesting(partner) &&
+                  !game.objectCarriedAmount(ship),"Interrupted trade clears both ports and cargo");
+            check(game.resource(1,101)==income && game.resource(2,101)==otherIncome &&
+                  game.resource(1,3)==nova && game.resource(2,3)==otherNova,
+                  "Neither owner is credited for an interrupted delivery");
+            if(event==Interrupt::Move) {
+                const auto pos=game.objectPosition(ship);
+                check(std::hypot(pos[0]-19,pos[1]-12)<.1f,"The replacement move survives trade cancellation");
+            }
+        }
+    }
     scene.players[0].civilization=scene.civilizations[0]=1;
     {
         // A freighter can approach a port from a grid node just outside pickup range.
