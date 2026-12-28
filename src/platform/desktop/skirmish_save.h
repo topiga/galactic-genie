@@ -32,6 +32,9 @@ class SkirmishSave {
     // Earlier input records placed tribute in the chat slot at every width.
     static constexpr Word fiveButtonLive=12, fiveButtonPaused=13;
     static constexpr Word voiceCheckpoint=5, voiceStart=6, voiceUnavailable=7, voiceActive=8, voiceDone=9;
+    // A speed change may be followed immediately by a save without a live frame.
+    static constexpr Word speedChange=14;
+    int speedIndex_=1;
     static constexpr Word noVoice=0xffffffffu;
     std::optional<Word> previousHost,voiceFrame;
     uint64_t instructionMs=0;
@@ -101,6 +104,17 @@ public:
     Preferences setup;
     bool arid=false;
     CampaignPosition mission;
+    int speedIndex() const { return speedIndex_; }
+    // Options 45aa6a assigns 1, 1.5 and 2 to the three speed rows.
+    float worldSpeed() const { return 1.f+0.5f*speedIndex_; }
+    void setSpeed(int index) {
+        if(index<0 || index>2 || speedIndex_==index)return;
+        speedIndex_=index;
+        if(!words.empty() && !failed) {
+            put(speedChange);put(Word(index));
+            run=0;
+        }
+    }
     double instructionTime() const { return double(instructionMs)/1000.; }
     std::optional<Word> savedInstructionFrame() const { return voiceFrame; }
     float instructionStarted(float duration) {
@@ -238,7 +252,7 @@ public:
         if(!readSlot(file,bool(initMission),header))return false;
         file.close();
         cursor=0;left=0;run=0;failed=false;
-        mission={};previousHost.reset();voiceFrame.reset();instructionMs=0;
+        mission={};speedIndex_=1;previousHost.reset();voiceFrame.reset();instructionMs=0;
         bool ok=false;
         if(initMission) {
             mission=savedPosition();
@@ -275,6 +289,12 @@ public:
             }
             Word kind=get();
             if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
+            if(kind==speedChange) {
+                const Word index=get();
+                if(index>2) {failed=true;break;}
+                speedIndex_=int(index);
+                continue;
+            }
             if(kind==4 && mission.valid()) {game.acknowledgeObjectives();continue;}
             if(kind==voiceCheckpoint && mission.valid()) {
                 const auto frame=get();
@@ -301,7 +321,7 @@ public:
             if(large && !swgb::hasLargeHud(in.screenW)){failed=true;break;}
             game.setLegacyHudReplay(!fiveButtons && !large && swgb::hasLargeHud(in.screenW),!fiveButtons);
             if(kind==2)game.updatePaused(dt,in);
-            else game.updateLocal(host,dt,in);
+            else game.updateLocal(host,dt,in,worldSpeed());
             game.setLegacyHudReplay(false);
             game.takeHudMenuRequest();game.takeHudObjectivesRequest();game.takeHudDiplomacyRequest();game.takeHudTreeRequest();game.takeHudChatRequest();
             if(left)failed=true;

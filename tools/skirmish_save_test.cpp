@@ -69,13 +69,23 @@ int main(int argc,char **argv) {
                 input.pointerX=0;
             }
             if(i==40){save.suspend();game.suspendLocalSimulation();}
+            if(civ==7) {
+                if(i==10)save.setSpeed(0);
+                if(i==42)save.setSpeed(2); // paused
+                if(i==100)save.setSpeed(1);
+            }
             save.frame(1000+i*50,.05f,input,paused);
             if(paused)game.updatePaused(.05f,input);
-            else game.updateLocal(1000+i*50,.05f,input);
+            else game.updateLocal(1000+i*50,.05f,input,save.worldSpeed());
+            if(civ==7 && (i==39 || i==50 || i==99 || i==100)) {
+                const double expected=i<=50?2.175:i==99?7.075:7.150;
+                if(std::abs(game.matchTime()-expected)>.0001)return 9;
+            }
             if(i%400==0 || (civ==8 && (i==42 || i==120 || i==240)))
                 game.render(renderer,input.screenW,input.screenH);
         }
         game.suspendLocalSimulation();save.suspend();
+        if(civ==7)save.setSpeed(2); // saved before the next world update
         if(!save.write(argv[2],game))return 5;
     } else {
         if(civ) {
@@ -93,7 +103,7 @@ int main(int argc,char **argv) {
     reads=0;
     for(int i=0;i<(civ?160:500);++i) {
         save.frame(200000+i*50,.05f,{},false);
-        game.updateLocal(200000+i*50,.05f,{});
+        game.updateLocal(200000+i*50,.05f,{},save.worldSpeed());
         if(i%20==0)std::cout<<game.matchTime()<<' '<<game.legacyRandomForTesting()<<' '
             <<game.activeObjectCount()<<' '<<game.selectedObjectCount()<<' '
             <<game.resource(2,0)<<' '<<game.resource(2,1)<<' '<<reads

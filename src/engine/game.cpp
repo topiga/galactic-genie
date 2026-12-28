@@ -26035,9 +26035,9 @@ void Game::update(float dt,const InputState &in) {
     updateFrame(dt,dt,in,true,gameTime_+dt);
 }
 
-void Game::updateLocal(uint32_t hostMilliseconds,float uiDt,const InputState &in) {
+void Game::updateLocal(uint32_t hostMilliseconds,float uiDt,const InputState &in,float speed) {
     // Original new-game world61e61f and game4247da both default to 1.5x.
-    const auto step=localClock_.advance(hostMilliseconds,1.5f);
+    const auto step=localClock_.advance(hostMilliseconds,speed);
     // Original world time is uint32 milliseconds; float dt belongs only to simulation consumers.
     const uint32_t milliseconds=uint32_t(std::llround(gameTime_*1000.0))+step.deltaMilliseconds;
     const double worldTime=step.admitted?double(milliseconds)/1000.0:gameTime_;

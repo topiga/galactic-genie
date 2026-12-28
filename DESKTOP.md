@@ -6,7 +6,7 @@ This branch wraps Galactic Genie's existing C++ simulation and software renderer
 
 ## Match resolution
 
-In Options, click Resolution to cycle through 960 × 544 (default), 800 × 600, 1024 × 768 and 1280 × 1024. Confirm with OK or discard with Cancel. During play use F10 to open Options. The battlefield, HUD and in-game dialogs use the chosen size. The launcher and pregame menus keep their own dimensions.
+In pregame Options, click Resolution to cycle through 960 × 544 (default), 800 × 600, 1024 × 768 and 1280 × 1024. Confirm with OK or discard with Cancel. During play, open **F10 → Options** and select a resolution directly. The speed buttons set Slow (1×), Normal (1.5×) or Fast (2×). Confirm with OK to change simulation time while keeping camera and dialogue timing independent. The speed is saved with the match. New matches start on Normal. Older builds cannot load recordings that include speed changes. The battlefield, HUD and in-game dialogs use the chosen size. The launcher and pregame menus keep their own dimensions.
 
 The original sizes require a version 5 preferences file. Returning to 960 × 544 and saving Options writes the previous settings format. Older builds cannot replay saves containing frames at the new sizes.
 

@@ -288,7 +288,7 @@ public:
         int player, int resourceType) const;
     // Explicit admitted simulation step; host-driven play uses updateLocal.
     void update(float dt, const InputState &in);
-    void updateLocal(uint32_t hostMilliseconds,float uiDt,const InputState &in);
+    void updateLocal(uint32_t hostMilliseconds,float uiDt,const InputState &in,float speed=1.5f);
     void primeRecordedLocalClock(uint32_t hostMilliseconds) {localClock_.advance(hostMilliseconds);}
     void suspendLocalSimulation() {localClock_.suspend();}
     void updatePaused(float uiDt, const InputState &in);

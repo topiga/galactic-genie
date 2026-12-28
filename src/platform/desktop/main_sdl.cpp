@@ -444,6 +444,7 @@ struct DesktopSession {
             menu.prepareMissionObjectives(scene,game.missionObjectives());
             menu.play();
         } else menu.resumeSkirmish(journal.setup,journal.arid);
+        menu.setMatchSpeed(journal.speedIndex());
         suspend();
         return true;
     }
@@ -1005,6 +1006,7 @@ int run(const std::string &root, bool smoke) {
     const auto voices=desktop::tauntFiles(std::filesystem::path(root)/"Taunt");
     const auto startMatch=[&]() {
         active->menu.resetChat();
+        active->menu.setMatchSpeed(1);
         auto &game=active->game;
         auto &menu=active->menu;
         auto &journal=active->journal;
@@ -1592,14 +1594,24 @@ int run(const std::string &root, bool smoke) {
             menu.pause();
             choose(cx,cy+17);
             require(menu.screen()==desktop::Screen::Options);
+            require(menu.matchSpeed()==1);
+            // Change the simulation rate independently of resolution.
+            for(int speed:{0,2,1}) {
+                choose(cx-265,cy-120+35*speed);
+                require(menu.matchSpeed()==(speed==0?1:speed==2?0:2));
+                require(choose(cx-90,cy+155)==desktop::Action::SaveSettings);
+                require(menu.matchSpeed()==speed);
+                choose(cx,cy+17);
+            }
             const int row=mode?mode-1:3;
             const int rowY=cy+20+row*35;
             choose(cx-265,rowY);
 
             require(menu.width()==cx*2 && menu.height()==cy*2 && menu.preferences().matchSize!=mode);
             if(mode==1) {
+                choose(cx-180,cy-120);
                 key(SDLK_ESCAPE);
-                require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==0);
+                require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==0 && menu.matchSpeed()==1);
                 choose(cx,cy+17);choose(cx-153,rowY); // label also selects the mode
             }
             require(choose(cx-90,cy+155)==desktop::Action::SaveSettings);
@@ -1860,7 +1872,10 @@ int run(const std::string &root, bool smoke) {
                 if (action == desktop::Action::Quit) {running=false;break;}
                 if (action == desktop::Action::Mute) audio.toggleMute();
                 if (action == desktop::Action::Volume) audio.setVolumes(menu.musicVolume(),menu.effectsVolume());
-                if (action == desktop::Action::SaveSettings) saveSettings(desktop::ProfileUpdate::Options);
+                if (action == desktop::Action::SaveSettings) {
+                    if(menu.screen()==desktop::Screen::Pause) journal.setSpeed(menu.matchSpeed());
+                    saveSettings(desktop::ProfileUpdate::Options);
+                }
                 if (action == desktop::Action::SaveMatch) {
                     const bool campaign=menu.campaignSelected();
                     const auto &slot=campaign?campaignSlot:skirmishSlot;
@@ -2020,7 +2035,7 @@ int run(const std::string &root, bool smoke) {
             input.screenW=menu.width(); input.screenH=menu.height();
             journal.frame(host,interval,input,paused);
             if(paused) game.updatePaused(interval,input);
-            else game.updateLocal(host,interval,input);
+            else game.updateLocal(host,interval,input,journal.worldSpeed());
         }
         if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) {
             pendingVictory=menu.savedMissionTitle(journal.mission);

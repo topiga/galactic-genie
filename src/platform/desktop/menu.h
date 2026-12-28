@@ -444,6 +444,7 @@ class Menu {
     int sliderDrag_=-1, sliderGrip_=0;
     swgb::Texture *selectedRadio_=nullptr;
     int matchSize_=0,pendingSize_=0;
+    int speed_=1,pendingSpeed_=1;
     std::string resolutionLabel(int index) const {
         const auto &size=matchSizes[index];
         return size.label && !strings_.get(size.label).empty()?singleLineOriginal(size.label):
@@ -492,7 +493,7 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=8, ResolutionChoice=80, NextResolution=90;
+    static constexpr int setupChoiceStart=8, SpeedChoice=70, ResolutionChoice=80, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -1045,6 +1046,8 @@ public:
     void startFailed(const std::string &error) {showStartError(error,campaignSelected()?Screen::Missions:Screen::Setup);}
     bool initiallyExplored() const { return initiallyExplored_; }
     int musicVolume() const { return music_; }
+    void setMatchSpeed(int speed) { speed_=pendingSpeed_=speed; }
+    int matchSpeed() const { return speed_; }
     int scrollDelay() const { return scrollDelay_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
@@ -1194,6 +1197,8 @@ public:
                     {arrow(2,false),"-",SlowerScroll},{arrow(2,true),"+",FasterScroll},
                     {mute,soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),Back}};
             if(overlay()) {
+                for(int row=0;row<3;++row)
+                    choices.push_back({{o.x+59,o.y+107+35*row,146,30},original(9432+row),SpeedChoice+row});
                 // Keep the three original rows in place and the compact desktop size last.
                 for(int row=0;row<int(matchSizes.size());++row) {
                     const int mode=(row+1)%int(matchSizes.size());
@@ -1248,6 +1253,10 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Options && command>=SpeedChoice && command<SpeedChoice+3) {
+            pendingSpeed_=command-SpeedChoice;
+            return Action::None;
+        }
         if(screen_==Screen::Options && command>=ResolutionChoice && command<ResolutionChoice+int(matchSizes.size())) {
             pendingSize_=command-ResolutionChoice;
             return Action::None;
@@ -1317,12 +1326,12 @@ public:
         case Options:
             if(screen_!=Screen::Options) {
                 return_ = screen_==Screen::SinglePlayer?Screen::Main:screen_;
-                pendingSize_=matchSize_;
+                pendingSize_=matchSize_;pendingSpeed_=speed_;
                 savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
             }
             set(Screen::Options); break;
         case NextResolution: pendingSize_=(pendingSize_+1)%int(matchSizes.size());break;
-        case ApplyOptions: matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
+        case ApplyOptions: speed_=pendingSpeed_;matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
         case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location:
             if(setupOpen_==command) closeSetupChoices();
             else {
@@ -1504,6 +1513,7 @@ public:
             if(screen_==Screen::Options) {
                 const auto o=optionsOrigin();
                 image(optionsArt_,o.x,o.y);
+                campaignText(singleLineOriginal(9439),{o.x+64,o.y+78,140,20},13,true);
                 campaignText(singleLineOriginal(9440),{o.x+64,o.y+218,140,20},13,true);
                 campaignText(original(9431),{o.x,o.y+23,674,36},27,true,true);
             } else if(screen_==Screen::Pause) {
@@ -1583,8 +1593,10 @@ public:
             if(screen_==Screen::Chat && b.command<=ChatRow) continue;
             const bool pauseButton=screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
-            if(optionsButton && b.command>=ResolutionChoice && b.command<ResolutionChoice+int(matchSizes.size())) {
-                const bool selected=b.command==ResolutionChoice+pendingSize_;
+            const bool speedRow=b.command>=SpeedChoice && b.command<SpeedChoice+3;
+            const bool sizeRow=b.command>=ResolutionChoice && b.command<ResolutionChoice+int(matchSizes.size());
+            if(optionsButton && (speedRow || sizeRow)) {
+                const bool selected=b.command==(speedRow?SpeedChoice+pendingSpeed_:ResolutionChoice+pendingSize_);
                 const int inset=selected || pushed;
                 renderer_.fillRect(r.x,r.y,30,30,0,0,0,255);
                 bevel({r.x,r.y,30,30},optionsBevel_,inset);
