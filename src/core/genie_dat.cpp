@@ -15,10 +15,6 @@ constexpr int kTerrainCount = 55;      // fixed-size terrain table in SWGB/CC
 constexpr int kTerrainBorderCount = 16;
 constexpr int kTileTypeCount = 19;
 constexpr int kTerrainUnits = 30;
-constexpr int kTechTreeSlots = 20;     // SWGB widened AoK's 10 slots
-constexpr int kTechTreeZones = 20;
-constexpr int kTechTreeAges = 5;
-
 using R = ByteReader;
 
 void readRestriction(R &r, TerrainRestriction &t, int terrains) {
@@ -485,41 +481,6 @@ void readTech(R &r, Tech &t) {
     t.name2 = sizedStr(r);
 }
 
-// --- tech tree (validated, not stored yet) ---
-void skipCommon(R &r) { r.skip(4 + kTechTreeSlots * 4 * 2); }
-void skipI32List(R &r) { uint8_t n = r.u8(); r.skip((size_t)n * 4); }
-
-void readTechTree(R &r, bool wideUnitCount) {
-    uint8_t ages = r.u8();
-    uint8_t buildings = r.u8();
-    int unitsCount = wideUnitCount ? r.i16() : r.u8();
-    uint8_t researches = r.u8();
-    r.i32(); // total unit tech groups
-    for (int i = 0; i < ages; i++) {
-        r.i32(); r.u8();
-        skipI32List(r); skipI32List(r); skipI32List(r);
-        skipCommon(r);
-        r.u8(); r.skip(kTechTreeZones); r.skip(kTechTreeZones); r.u8(); r.i32();
-    }
-    for (int i = 0; i < buildings; i++) {
-        r.i32(); r.u8();
-        skipI32List(r); skipI32List(r); skipI32List(r);
-        skipCommon(r);
-        r.u8(); r.skip(kTechTreeAges); r.skip(kTechTreeAges); r.i32(); r.i32();
-    }
-    for (int i = 0; i < unitsCount; i++) {
-        r.i32(); r.u8(); r.i32();
-        skipCommon(r);
-        r.i32(); skipI32List(r); r.i32(); r.i32(); r.i32(); r.i32();
-    }
-    for (int i = 0; i < researches; i++) {
-        r.i32(); r.u8(); r.i32();
-        skipI32List(r); skipI32List(r); skipI32List(r);
-        skipCommon(r);
-        r.i32(); r.i32(); r.i32();
-    }
-}
-
 } // namespace
 
 bool inflateRaw(const std::vector<uint8_t> &in, std::vector<uint8_t> &out, std::string *err) {
@@ -575,7 +536,6 @@ bool DatFile::loadFromCompressed(const std::vector<uint8_t> &compressed, std::st
 }
 
 bool DatFile::loadFromRaw(const std::vector<uint8_t> &raw, std::string *err) {
-    size_t techTreeStart = 0;
     try {
         R r(raw);
         version = r.fixedStr(8);
@@ -655,20 +615,7 @@ bool DatFile::loadFromRaw(const std::vector<uint8_t> &raw, std::string *err) {
         razingKillRate = r.i32();
         razingKillTotal = r.i32();
 
-        // The tech-tree unit-connection count is 8-bit in AoK; try that
-        // first and fall back to 16-bit, requiring an exact EOF either way.
-        techTreeStart = r.pos();
-        bool parsed = false;
-        for (int wide = 0; wide < 2 && !parsed; wide++) {
-            R t(raw);
-            t.seek(techTreeStart);
-            try {
-                readTechTree(t, wide != 0);
-                parsed = t.remaining() == 0;
-            } catch (const FormatError &) {
-            }
-        }
-        if (!parsed) {
+        if (!readTechTree(r,techTree)) {
             if (err) *err = "tech tree did not end at EOF (layout mismatch)";
             return false;
         }

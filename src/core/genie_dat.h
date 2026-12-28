@@ -6,6 +6,7 @@
 // the reader can verify it ends exactly at EOF.
 #pragma once
 
+#include "tech_tree.h"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -302,7 +303,7 @@ struct DatFile {
     std::vector<Tech> techs;
     int32_t timeSlice = 0, unitKillRate = 0, unitKillTotal = 0, unitHitPointRate = 0;
     int32_t unitHitPointTotal = 0, razingKillRate = 0, razingKillTotal = 0;
-    // Tech tree is parsed for validation but not stored yet.
+    TechTree techTree;
 
     bool load(const std::string &path, std::string *err = nullptr);
     bool loadFromCompressed(const std::vector<uint8_t> &compressed, std::string *err = nullptr);
