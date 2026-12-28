@@ -1737,6 +1737,36 @@ int run(const std::string &root, bool smoke) {
         grip.type=SDL_MOUSEBUTTONUP;grip.button.y=450;
         require(menu.event(grip,false)==desktop::Action::Volume && menu.musicVolume()==0);
         require(menu.screen()==desktop::Screen::Options && menu.effectsVolume()==100);
+        // F10 arrow sweeps captured on Windows. The two endpoints have
+        // different rounding. Verify the actual rendered thumb on each row.
+        const int fromLow[]={66,60,55,51,46,41,36,31,27,22,18};
+        const int fromHigh[]={18,22,27,32,37,42,46,51,56,61,66};
+        renderPause();
+        const auto sliderBaseline=renderer.pixels();
+        const auto checkThumb=[&](int x,int position) {
+            for(int y=0;y<16;++y)for(int col=0;col<16;++col) {
+                const int src=((137+18+y)*menu.width()+452+col)*4;
+                const int dst=((137+position+y)*menu.width()+x+col)*4;
+                require(std::equal(sliderBaseline.begin()+src,sliderBaseline.begin()+src+4,
+                                   renderer.pixels().begin()+dst));
+            }
+        };
+        for(int i=0;i<=10;++i) {
+            if(i) {
+                require(choose(360,147)==desktop::Action::Volume);
+                require(choose(460,227)==desktop::Action::Volume);
+            }
+            renderPause();
+            require(menu.musicVolume()==10*i && menu.effectsVolume()==100-10*i);
+            checkThumb(352,fromLow[i]);
+            checkThumb(452,fromHigh[i]);
+        }
+        for(int i=1;i<=10;++i) {
+            choose(360,227);choose(460,147);
+            renderPause();
+            checkThumb(352,fromHigh[i]);
+            checkThumb(452,fromLow[i]);
+        }
         require(choose(360,147)==desktop::Action::Volume && menu.musicVolume()==10);
         require(choose(460,227)==desktop::Action::Volume && menu.effectsVolume()==90);
         grip.type=SDL_MOUSEBUTTONDOWN;grip.button.x=460;grip.button.y=187;

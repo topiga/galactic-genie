@@ -448,6 +448,9 @@ class Menu {
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
     std::array<swgb::Texture*,3> sliderSprites_{},keyScrollSprites_{};
     int sliderDrag_=-1, sliderGrip_=0;
+    // The F10 scrollbar has 100 positions while the saved mixer has 101
+    // levels. A run of arrow clicks from silence starts at stop 99.
+    std::array<bool,2> fromSilent_{};
     swgb::Texture *selectedRadio_=nullptr;
     int matchSize_=0,pendingSize_=0;
     int speed_=1,pendingSpeed_=1;
@@ -720,6 +723,10 @@ class Menu {
         // Scroll uses 100 delay positions, unlike the 101 volume levels.
         const int position=sliderPosition(channel);
         if(channel==scrollChannel) return 18+position*48/99;
+        if(overlay()) {
+            if(position==100)return 66;
+            return 18+std::max(0,position-int(fromSilent_[channel]))*48/100;
+        }
         return 18+(position*48+50)/100;
     }
     bool sliderInput(const SDL_Event &event,Action &action) {
@@ -757,6 +764,7 @@ class Menu {
             } else {
                 int &volume=sliderDrag_?effects_:music_;
                 const int next=100-(offset*100+24)/48;
+                fromSilent_[sliderDrag_]=false;
                 if(volume!=next) {volume=next;action=Action::Volume;}
             }
         }
@@ -1591,6 +1599,7 @@ public:
                 pendingSize_=matchSize_;pendingSpeed_=speed_;pendingTaunts_=audioTaunts_;
                 pendingGarrison_=oneClickGarrison_;pendingColors_=friendOrEnemyColors_;pendingTwoButton_=twoButtonMouse_;pendingDetail_=terrainDetail_;pendingKeys_=hotkeys_;
                 savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
+                fromSilent_={};
             }
             set(Screen::Options); break;
         case NextResolution: pendingSize_=(pendingSize_+1)%int(matchSizes.size());break;
@@ -1616,10 +1625,13 @@ public:
         case Mute: return Action::Mute;
         case SlowerScroll: scrollDelay_=std::min(swgb::CameraScroll::slowest,scrollDelay_+10);break;
         case FasterScroll: scrollDelay_=std::max(swgb::CameraScroll::fastest,scrollDelay_-10);break;
-        case MusicDown: music_=std::max(0,music_-10); return Action::Volume;
-        case MusicUp: music_=std::min(100,music_+10); return Action::Volume;
-        case EffectsDown: effects_=std::max(0,effects_-10); return Action::Volume;
-        case EffectsUp: effects_=std::min(100,effects_+10); return Action::Volume;
+        case MusicDown: case MusicUp: case EffectsDown: case EffectsUp: {
+            const bool effects=command==EffectsDown || command==EffectsUp;
+            int &volume=effects?effects_:music_;
+            if(volume==0 || volume==100)fromSilent_[effects]=volume==0;
+            volume=std::clamp(volume+((command==MusicUp || command==EffectsUp)?10:-10),0,100);
+            return Action::Volume;
+        }
         case SaveMatch: return Action::SaveMatch;
         case LoadMatch:
             if(screen_!=Screen::Pause)return Action::LoadMatch;
