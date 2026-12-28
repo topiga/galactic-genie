@@ -26080,22 +26080,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             subject->unit->type !=
                 dat::UT_Building) {
         } else if (subject && isBuilder(*subject)) {
-            const int direction =
-                in.actionTabRight ? 1 : -1;
-            int category =
-                actionMenuTab_ == ActionMenuTab::Economy
-                    ? 0
-                    : actionMenuTab_ ==
-                              ActionMenuTab::Military
-                          ? 1
-                          : 2;
-            category = (category + direction + 3) % 3;
-            actionMenuTab_ =
-                category == 0
-                    ? ActionMenuTab::Economy
-                    : category == 1
-                          ? ActionMenuTab::Military
-                          : ActionMenuTab::Defense;
+            actionMenuTab_ = cycleBuildingTab(actionMenuTab_, in.actionTabRight);
         } else if (subject) {
             std::vector<ActionMenuTab> tabs;
             if (subject->unit->type !=

@@ -1314,7 +1314,7 @@ public:
             } else if(screen_==Screen::Help) {
                 text("HOW TO PLAY",465,125);
                 int y=180;
-                for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B: actions / Q, E: action tabs", "Arrows: camera / wheel: zoom", "F3: pause / Space: center selection", "Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
+                for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B or Tab: worker buildings / Q, E: pages", "Arrows: camera / wheel: zoom", "F3: pause / Space: center selection", "Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
             }
         }
         if(screen_==Screen::Options)

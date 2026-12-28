@@ -950,6 +950,9 @@ int run(const std::string &root, bool smoke) {
         };
         auto require = [](bool ok) { if (!ok) throw std::runtime_error("Menu navigation self-check failed"); };
         menu.render(false); require(renderer.savePng("launcher-smoke.png"));
+        key(SDLK_DOWN);key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Help);
+        menu.render(false);require(renderer.savePng("launcher-help-smoke.png"));
+        key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::Launcher);
         key(SDLK_RETURN); require(menu.screen() == desktop::Screen::Main);
         menu.render(false); require(renderer.savePng("menu-smoke.png"));
         const auto menuBackground=renderer.pixels();
@@ -1665,7 +1668,37 @@ int run(const std::string &root, bool smoke) {
             swgb::InputState actions; actions.cycleAttackMode=true;
             game.update(0,actions); game.render(renderer,960,544);
             if(!game.classicHudSubmenuOpen() || !renderer.savePng("hud-actions-smoke.png")) throw std::runtime_error("HUD action fixture failed");
+            // The worker shortcuts must follow the same three pages as the HUD arrow.
+            const auto page=[&] {
+                std::array<int,13> icons{};
+                for(size_t i=0;i<icons.size();++i) icons[i]=game.classicHudIconForTesting(i);
+                return icons;
+            };
+            const auto nextPage=[&] {
+                swgb::InputState click;
+                click.pointerX=80; click.pointerY=515; // Center of command slot 13 at 960 x 544.
+                click.pointerTap=true;
+                game.update(0,click);
+                return page();
+            };
+            const auto shortcut=[&](SDL_Keycode key,bool paused=false) {
+                SDL_Keysym sym{}; sym.sym=key;
+                swgb::InputState input;
+                collectMatchKey(input,sym);
+                if(paused) game.updatePaused(0,input); else game.update(0,input);
+                return page();
+            };
+            const auto economy=page(), military=nextPage(), defense=nextPage();
+            if(economy==military || military==defense || defense==economy || nextPage()!=economy)
+                throw std::runtime_error("Worker category arrow cycle failed");
+            if(shortcut(SDLK_e)!=military || shortcut(SDLK_e)!=defense || shortcut(SDLK_e)!=economy ||
+               shortcut(SDLK_q,true)!=defense || shortcut(SDLK_q)!=military || shortcut(SDLK_q)!=economy)
+                throw std::runtime_error("Worker Q/E shortcuts differ from the HUD category arrow");
             actions={}; actions.menuBack=true; game.update(0,actions);
+            const auto root=page();
+            if(shortcut(SDLK_e)!=root || game.classicHudSubmenuOpen() || shortcut(SDLK_b)!=economy ||
+               shortcut(SDLK_TAB)!=root || game.classicHudSubmenuOpen())
+                throw std::runtime_error("Worker category shortcuts escaped their submenu");
             if(!game.selectObjectsForTesting({11,12,13,14})) throw std::runtime_error("Formation fixture selection failed");
             game.render(renderer,960,544);
             if(!renderer.savePng("hud-formations-smoke.png")) throw std::runtime_error("Formation frame failed");

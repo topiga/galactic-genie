@@ -30,6 +30,7 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Left click / drag | Select / box select |
 | Right click | Contextual command; cancel building placement |
 | B or Tab | Worker building submenu |
+| Q / E in the worker building submenu | Previous / next category, including while paused |
 | Arrow in worker build grid | Cycle Economy / Military / Defense |
 | Arrows / wheel | Pan / zoom |
 | Minimap left / right click | Move camera / issue order |

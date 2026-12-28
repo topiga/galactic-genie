@@ -202,8 +202,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
     if(!classicHudRoot_) {
         // 0x504490/0x504900/0x504b80 and action 12: Economy -> Military -> Defense.
         slots[13].kind=HudButton::Tab; slots[13].icon=32;
-        slots[13].tab=classicHudTab_==ActionMenuTab::Economy?ActionMenuTab::Military:
-            classicHudTab_==ActionMenuTab::Military?ActionMenuTab::Defense:ActionMenuTab::Economy;
+        slots[13].tab=cycleBuildingTab(classicHudTab_,true);
         slots[13].label=commandText(assets_,4112,"Next building category");
         slots[14].kind=HudButton::Root; slots[14].icon=0; slots[14].label=commandText(assets_,9306,"Back");
     }
@@ -287,9 +286,14 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     syncClassicHud();
     Object *subject=findObject(classicHudSubject_);
     if(in.menuBack && !classicHudRoot_) {classicHudRoot_=true; in.menuBack=false;}
+    const bool worker=subject && subject->player==localPlayer_ && isWorker(*subject);
     if(in.cycleAttackMode) {
-        if(subject && isWorker(*subject)) {classicHudRoot_=!classicHudRoot_; classicHudTab_=ActionMenuTab::Economy;}
+        if(worker) {classicHudRoot_=!classicHudRoot_; classicHudTab_=ActionMenuTab::Economy;}
         in.cycleAttackMode=false;
+    } else if(worker && !classicHudRoot_ && !hudTargeting() && !actionMenuOpen_ &&
+              (in.actionTabLeft || in.actionTabRight)) {
+        classicHudTab_=cycleBuildingTab(classicHudTab_,in.actionTabRight);
+        in.actionTabLeft=in.actionTabRight=false;
     }
     const ClassicHudLayout layout(in.screenW,in.screenH);
     if(in.boxStartY>=layout.top) {in.boxSelectActive=false; in.boxSelectCommit=false;}

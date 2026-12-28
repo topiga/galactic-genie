@@ -2671,6 +2671,12 @@ private:
     uint32_t classicGarrisonPressed_=0;
     uint32_t classicHudSubject_=0;
     ActionMenuTab classicHudTab_=ActionMenuTab::Units;
+    static ActionMenuTab cycleBuildingTab(ActionMenuTab tab,bool forward) {
+        using Tab=ActionMenuTab;
+        if(tab==Tab::Economy) return forward?Tab::Military:Tab::Defense;
+        if(tab==Tab::Military) return forward?Tab::Defense:Tab::Economy;
+        return forward?Tab::Economy:Tab::Military;
+    }
     struct HudButton {
         enum Kind { Empty, Action, Tab, Root, Garrison, Repair, Destroy, Formation, CancelTarget, RemoveRally, Buy, Sell } kind=Empty;
         ActionMenuTab tab=ActionMenuTab::Units;
