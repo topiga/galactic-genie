@@ -16,7 +16,7 @@ inline float classicHudHeight(int width,bool legacy=false) {
 
 struct ClassicHudLayout {
     float scale,top;
-    int skinBase=51100;
+    int skinBase=51100,minimapSheet=50788;
     float gridX=6,gridY=3,pitch=41;
     float mapX=586,mapY=98,rx=133,ry=67;
     float idleX=450,idleY=116,idleSize=42;
@@ -33,7 +33,7 @@ struct ClassicHudLayout {
         scale(!legacy && hasLargeHud(w)?1.f:w/800.f),top(h-classicHudHeight(w,legacy)) {
         if(legacy) return;
         if(w==1024) {
-            skinBase=51120;
+            skinBase=51120;minimapSheet=50789;
             gridX=16;gridY=18;pitch=42;
             mapX=770;mapY=113;rx=163;ry=82;
             idleX=615;idleY=137;idleSize=47;
@@ -42,7 +42,7 @@ struct ClassicHudLayout {
             panelX=66;panelY=15;
             infoX=70;infoY=8;
         } else if(w==1280) {
-            skinBase=51140;
+            skinBase=51140;minimapSheet=50790;
             gridX=27;gridY=29;pitch=51;
             mapX=966;mapY=145;rx=197;ry=99;
             idleX=780;idleY=179;idleSize=47;

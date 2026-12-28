@@ -487,7 +487,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         idleButtonLastBlink_=now;
     }
     idleButtonActive_=idleWorker;
-    croppedIcon(50788,idleButtonBright_?16:12,layout.idleX,layout.idleY,layout.idleX,layout.idleY,layout.idleSize,layout.idleSize);
+    croppedIcon(layout.minimapSheet,idleButtonBright_?16:12,layout.idleX,layout.idleY,layout.idleX,layout.idleY,layout.idleSize,layout.idleSize);
     croppedIcon(50754,0,layout.sideX,layout.menuY,layout.sideX,layout.menuY,50,19);
     // A restore replays the UI clock without drawing intermediate frames.
     // Keep both the icon and the text on the same one-second cadence.
