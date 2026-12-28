@@ -112,7 +112,8 @@ static void boardingQueueChecks(swgb::Game &game) {
         scene.units.push_back(t);
     };
     tree(15.5f,16.5f); tree(16.5f,18.5f); tree(14.5f,17.5f);
-    for (bool narrow : {false,true}) {
+    for (int pass=0;pass<3;++pass) {
+        const bool narrow=pass==2;
         // With the wider bend the second rider queues behind the first.
         // At the narrow bend the medic keeps yielding into the rider's path.
         if (narrow) {
@@ -128,6 +129,9 @@ static void boardingQueueChecks(swgb::Game &game) {
         game.update(0,{});
         check(ship && first && second && medic && game.garrisonForTesting(first,ship) &&
               game.garrisonForTesting(second,ship),"Order two riders to the same pickup");
+        if (pass==1)
+            check(game.issuePointMoveForTesting(medic,21.5f,17.5f),
+                  "Send the medic across the riders' route to the ship");
         const auto aboard=[&](uint32_t id){return game.garrisonContainerForTesting(id)==int(ship);};
         for (int tick=0;tick<400 && (!aboard(first) || !aboard(second));++tick) game.update(.075f,{});
         check(aboard(first) && aboard(second) && game.objectActive(medic) && !aboard(medic),

@@ -24201,7 +24201,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool formationPeers = o.marchGroupId && o.marchGroupId == other->marchGroupId;
                 const bool boardingCrossing = navalApproach && !other->moveGoalActive &&
                     !other->pathGoalId && !other->garrisonTargetId;
-                const bool stalledPair = (formationPeers || boardingCrossing ||
+                // A boarding passenger can yield repeatedly while a crossing mover
+                // keeps waiting for it. Let the mover detour after a sustained stall.
+                const bool crossingPassenger = o.moveGoalActive &&
+                    other->navalPickupApproach == Object::NavalPickupApproach::Moving &&
+                    other->moveStallTime >= 3.f;
+                const bool stalledPair = (formationPeers || boardingCrossing || crossingPassenger ||
                     (o.constructionTargetId && other->movingToFieldPosition())) &&
                     other->blockerId == o.spawnId && other->moveStallTime >= 1.5f;
                 // A carrier in its three-second delivery retry delay is still in Walk
