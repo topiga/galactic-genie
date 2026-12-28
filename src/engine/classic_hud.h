@@ -311,7 +311,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         classicHudMenuRequested_=true;
     } else if(sideButton(layout.objectivesY)) {
         classicHudObjectivesRequested_=true;
-    } else if (sideButton(layout.chatY) && allowOrders) {
+    } else if (sideButton(legacyTributeSlot_?layout.chatY:layout.diplomacyY) && allowOrders) {
         if (!hasTributeSpaceport(localPlayer_)) showCannotDo(9863,"Tribute requires a Spaceport");
         else {
             cancelTarget();
@@ -320,6 +320,8 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
             if (tribute_.recipients.empty()) { playInterfaceFeedback(kInterfaceCannotDoSound); }
             else { tribute_.open=true;playInterfaceFeedback(kInterfaceButtonSound); }
         }
+    } else if (!legacyTributeSlot_ && (sideButton(layout.chatY) || sideButton(layout.treeY))) {
+        showCannotDo(-1,sideButton(layout.chatY)?"Chat unavailable":"Technology tree unavailable");
     } else if(clicked && subject && subject->player==localPlayer_) {
         const auto selected=selectedObjectsInOrder(false);
         if(selected.size()>1 && x>=185 && x<425 && y>=82 && y<162) {
@@ -493,7 +495,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     // Keep both the icon and the text on the same one-second cadence.
     const bool noticeVisible=objectivesChanged_ && now>=objectiveNoticeStart_;
     const bool noticeBright=noticeVisible && std::fmod(now-objectiveNoticeStart_,2.)<1.;
-    croppedIcon(50754,tribute_.open?7:6,layout.sideX,layout.chatY,layout.sideX,layout.chatY,50,19);
+    croppedIcon(50754,2,layout.sideX,layout.chatY,layout.sideX,layout.chatY,50,19);
+    croppedIcon(50754,tribute_.open?7:6,layout.sideX,layout.diplomacyY,layout.sideX,layout.diplomacyY,50,19);
+    croppedIcon(50754,4,layout.sideX,layout.treeY,layout.sideX,layout.treeY,50,19);
     croppedIcon(50754,noticeBright ? 10 : 8,layout.sideX,layout.objectivesY,layout.sideX,layout.objectivesY,50,19);
     if (noticeVisible) {
         // GAME.SIN centers this panel in the right half of the viewport at y=6.
@@ -668,8 +672,14 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     originX=originY=0;
     if(!hudPointerVisible_ || tribute_.open || cheatMenuOpen_) return;
     const int hover=layout.slot(cursorX_,cursorY_);
-    if (!tribute_.open && cursorX_>=layout.x(layout.sideX) && cursorX_<layout.x(layout.sideX+50) &&
-        cursorY_>=layout.y(layout.chatY) && cursorY_<layout.y(layout.chatY+19)) hoverLabel=commandText(assets_,10555,"Tribute");
+    if (cursorX_>=layout.x(layout.sideX) && cursorX_<layout.x(layout.sideX+50)) {
+        const auto over=[&](float y){return cursorY_>=layout.y(y) && cursorY_<layout.y(y+19);};
+        if(over(layout.menuY)) hoverLabel=commandText(assets_,19299,"Menu");
+        else if(over(layout.objectivesY)) hoverLabel=commandText(assets_,19300,"Objectives");
+        else if(over(layout.chatY)) hoverLabel=commandText(assets_,19301,"Chat");
+        else if(over(layout.diplomacyY)) hoverLabel=commandText(assets_,19298,"Diplomacy");
+        else if(over(layout.treeY)) hoverLabel=commandText(assets_,19282,"Technology tree");
+    }
     if(hover>=0 && buttons[size_t(hover)].kind!=HudButton::Empty) hoverLabel=buttons[size_t(hover)].label;
     if(selected.size()==1) {
         const auto members=classicGarrisonMembers();

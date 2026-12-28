@@ -29,6 +29,8 @@ class SkirmishSave {
     // A resumed save can contain both scaled and original-size HUD clicks.
     // Keep old frame records intact and distinguish the layout per new frame.
     static constexpr Word largeLive=10, largePaused=11;
+    // Earlier input records placed tribute in the chat slot at every width.
+    static constexpr Word fiveButtonLive=12, fiveButtonPaused=13;
     static constexpr Word voiceCheckpoint=5, voiceStart=6, voiceUnavailable=7, voiceActive=8, voiceDone=9;
     static constexpr Word noVoice=0xffffffffu;
     std::optional<Word> previousHost,voiceFrame;
@@ -137,7 +139,7 @@ public:
         advanceInstructions(host,dt);
         if(words.empty() || failed)return;
         suspended=false;
-        put(swgb::hasLargeHud(in.screenW)?(paused?largePaused:largeLive):(paused?2:1));put(host);put(bits(dt));
+        put(paused?fiveButtonPaused:fiveButtonLive);put(host);put(bits(dt));
         Word flags=0,mask=1;
         for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
         if(!swgb::CameraScroll::valid(in.scrollDelay) || !supportedMatchSize(in.screenW,in.screenH)) {failed=true;return;}
@@ -281,7 +283,9 @@ public:
                 continue;
             }
             const bool large=kind==largeLive || kind==largePaused;
-            if(large) kind=kind==largePaused?2:1;
+            const bool fiveButtons=kind==fiveButtonLive || kind==fiveButtonPaused;
+            if(fiveButtons) kind=kind==fiveButtonPaused?2:1;
+            else if(large) kind=kind==largePaused?2:1;
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
             Input in;
@@ -295,7 +299,7 @@ public:
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
             advanceInstructions(host,dt);
             if(large && !swgb::hasLargeHud(in.screenW)){failed=true;break;}
-            game.setLegacyHudReplay(!large && swgb::hasLargeHud(in.screenW));
+            game.setLegacyHudReplay(!fiveButtons && !large && swgb::hasLargeHud(in.screenW),!fiveButtons);
             if(kind==2)game.updatePaused(dt,in);
             else game.updateLocal(host,dt,in);
             game.setLegacyHudReplay(false);

@@ -16,15 +16,16 @@
     check(game.initScenario(scene,&error),error.c_str());
     game.setClassicHud(true);
     game.setKeyboardMouseControls(true);
+    int width=800,height=600;
     const auto click=[&](float x,float y,bool right=false,bool paused=false) {
         swgb::InputState input;
-        input.screenW=800;input.screenH=600;
+        input.screenW=width;input.screenH=height;
         input.pointerX=x;input.pointerY=y;
         input.commandPressed=right;input.selectPressed=!right;
         if (paused) game.updatePaused(.075f,input);
         else game.update(.075f,input);
     };
-    click(765,526);
+    click(765,551);
     check(!game.handlesEscape(),"Tribute requires an owned spaceport");
     const auto port=game.spawnObjectForTesting(1,84,1,20,20);
     check(port && game.selectObjectForTesting(port),"Select the spaceport");
@@ -33,12 +34,17 @@
     game.setResourceForTesting(1,1,1000);
     game.setResourceForTesting(1,3,1000);
     click(765,526);
-    check(game.handlesEscape(),"Open tribute from the HUD");
+    click(765,576);
+    check(!game.handlesEscape(),"Chat and technology slots must not open tribute");
+    game.setLegacyHudReplay(false,true);
+    click(765,526);
+    game.setLegacyHudReplay(false);
+    check(game.handlesEscape(),"Old journals retain third-slot tribute gestures");
     // 800x600, two recipients. Carbon on the first row, nova on the second.
     click(370,273);
     click(620,389);
     check(!game.handlesEscape() && game.resource(2,1)==0,"Cancel discards tribute");
-    click(765,526);
+    click(765,551);
     click(370,273);click(370,273);click(370,273,true);
     click(566,305);click(566,305);
     click(465,389,false,true);
@@ -57,9 +63,23 @@
           game.resource(1,53)==300 && game.resource(1,103)==100 && game.resource(1,104)==200 &&
           game.resource(2,156)==100 && game.resource(3,171)==200,
           "HUD tribute uses the queued transfer, DAT fee and participant statistics");
-    click(765,526);
+    click(765,551);
     swgb::InputState escape;escape.menuBack=true;
     game.update(0,escape);
     check(!game.handlesEscape(),"Escape closes tribute without opening the game menu");
+    const auto verifySlots=[&](int w,int h,int x,int chat,int diplomacy,int tree) {
+        width=w;height=h;
+        click(x,chat);
+        check(!game.handlesEscape(),"Chat is separate from diplomacy");
+        click(x,tree);
+        check(!game.handlesEscape(),"Technology tree is separate from diplomacy");
+        click(x,diplomacy);
+        check(game.handlesEscape(),"Diplomacy opens tribute at the stock resolution");
+        escape.screenW=w;escape.screenH=h;
+        game.update(0,escape);
+        check(!game.handlesEscape(),"Dismiss diplomacy before resizing");
+    };
+    verifySlots(1024,768,984,678,705,731);
+    verifySlots(1280,1024,1231,908,936,966);
     std::puts("PASS: spaceport tribute, fees, multiple recipients, pause and cancellation");
 }

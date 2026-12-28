@@ -20,7 +20,7 @@ struct ClassicHudLayout {
     float gridX=6,gridY=3,pitch=41;
     float mapX=586,mapY=98,rx=133,ry=67;
     float idleX=450,idleY=116,idleSize=42;
-    float sideX=743,menuY=37,objectivesY=62,chatY=87;
+    float sideX=743,menuY=37,objectivesY=62,chatY=87,diplomacyY=112,treeY=137;
     float ageX=353,ageY=4,inventoryY=6;
     std::array<float,5> inventoryRight={503,574,645,716,787};
     // Keep portrait, queue and garrison cells at their natural size inside
@@ -37,7 +37,7 @@ struct ClassicHudLayout {
             gridX=16;gridY=18;pitch=42;
             mapX=770;mapY=113;rx=163;ry=82;
             idleX=615;idleY=137;idleSize=47;
-            sideX=959;menuY=49;objectivesY=76;chatY=101;
+            sideX=959;menuY=49;objectivesY=76;chatY=101;diplomacyY=128;treeY=154;
             ageX=475;ageY=4;inventoryRight={679,757,837,915,994};
             panelX=66;panelY=15;
             infoX=70;infoY=8;
@@ -46,7 +46,7 @@ struct ClassicHudLayout {
             gridX=27;gridY=29;pitch=51;
             mapX=966;mapY=145;rx=197;ry=99;
             idleX=780;idleY=179;idleSize=47;
-            sideX=1206;menuY=67;objectivesY=96;chatY=125;
+            sideX=1206;menuY=67;objectivesY=96;chatY=125;diplomacyY=153;treeY=183;
             ageX=585;ageY=11;inventoryY=14;inventoryRight={849,948,1047,1144,1240};
             panelX=139;panelY=40;
             infoX=130;infoY=29;
