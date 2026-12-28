@@ -792,7 +792,7 @@ class Menu {
     int keyGroup_=0,keySlot_=0;
     bool binding_=false,confirmKeys_=false,keyConflict_=false,invalidKey_=false;
     static constexpr int OpenKeys=94,ChangeKey=95,ResetKey=96,ResetKeys=97,CloseKeys=98,
-                         KeyGroup=300,KeySlot=310;
+                         KeyGroup=300,KeySlot=400;
     static constexpr Hotkeys::Slot keyRows[]={
         Hotkeys::AttackGround,Hotkeys::Convert,Hotkeys::DefensePage,Hotkeys::DeleteUnit,Hotkeys::Deploy,
         Hotkeys::Build,Hotkeys::Garrison,
@@ -806,16 +806,26 @@ class Menu {
         Hotkeys::PlaceTemple,Hotkeys::PlaceMech,Hotkeys::PlaceShipyard,Hotkeys::PlaceTroops,
         Hotkeys::PlaceAntiAir,Hotkeys::PlaceGate,Hotkeys::PlaceLightWall,Hotkeys::PlaceSentry,
         Hotkeys::PlaceShield,Hotkeys::PlaceTurret,Hotkeys::PlaceWall,
-        Hotkeys::ReturnToWork,Hotkeys::TrainMedic,Hotkeys::TrainProbot,Hotkeys::Alarm,Hotkeys::TrainWorker
+        Hotkeys::ReturnToWork,Hotkeys::TrainMedic,Hotkeys::TrainProbot,Hotkeys::Alarm,Hotkeys::TrainWorker,
+        Hotkeys::TrainAirDestroyer,Hotkeys::TrainCruiser,Hotkeys::TrainDestroyer,Hotkeys::TrainFrigate,
+        Hotkeys::TrainTransport,Hotkeys::TrainTrawler,Hotkeys::TrainAirTransport,Hotkeys::TrainAWing,
+        Hotkeys::TrainBomber,Hotkeys::TrainFighter,Hotkeys::TrainAirTrooper,Hotkeys::TrainGrenadier,
+        Hotkeys::TrainMounted,Hotkeys::TrainTrooper,Hotkeys::TrainAssaultMech,Hotkeys::TrainMechDestroyer,
+        Hotkeys::TrainScout,Hotkeys::TrainStrikeMech,Hotkeys::TrainAntiAir,Hotkeys::TrainArtillery,
+        Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,20,24,37,44,51,Hotkeys::Count};
-    static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004};
+    static constexpr int keyStarts[]={0,14,20,24,37,44,51,56,62,66,70,74,Hotkeys::Count};
+    static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
+    static_assert(std::size(keyGroups)+1==std::size(keyStarts));
+    static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
     static constexpr int keyLabels[]={19214,19221,19301,19298,19282,19068,19023,19025,19009,19006,19007,19008,
                                       19220,19222,19242,19012,19224,19002,19216,19241,19225,19212,19000,19215,
                                       19324,19057,19058,19319,19054,
                                       19217,19283,19238,19200,19236,19209,19218,19288,19064,19213,19208,19237,19063,
-                                      19207,19066,19205,19065,19206,19067,19062,19204,19264,19210,19203,19233,19201,19211};
+                                      19207,19066,19205,19065,19206,19067,19062,19204,19264,19210,19203,19233,19201,19211,
+                                      19044,19280,19059,19279,19320,19045,19036,19014,19034,19035,
+                                      19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(!code)return "-";

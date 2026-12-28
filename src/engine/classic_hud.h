@@ -105,6 +105,41 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 if(u->buttonId==2 && u->cls==54)b.shortcut=HudShortcut::TrainMedic;
                 if(u->buttonId==3 && u->cls==52)b.shortcut=HudShortcut::TrainProbot;
             }
+            // Production rows use the effective unit's DAT location, slot and
+            // class. This includes upgrades while excluding unrelated heroes.
+            if(tab==ActionMenuTab::Units) {
+                struct TrainingKey { int location,slot,unitClass; HudShortcut command; };
+                static constexpr TrainingKey training[]={
+                    {45,7,16,HudShortcut::TrainAirDestroyer},
+                    {45,7,40,HudShortcut::TrainAirDestroyer},
+                    {45,8,11,HudShortcut::TrainCruiser},
+                    {45,6,13,HudShortcut::TrainDestroyer},
+                    {45,5,15,HudShortcut::TrainFrigate},
+                    {45,5,39,HudShortcut::TrainFrigate},
+                    {45,2,17,HudShortcut::TrainTransport},
+                    {45,1,14,HudShortcut::TrainTrawler},
+                    {317,3,59,HudShortcut::TrainAirTransport},
+                    {317,7,48,HudShortcut::TrainAWing},
+                    {317,2,43,HudShortcut::TrainBomber},
+                    {317,1,48,HudShortcut::TrainFighter},
+                    {87,2,55,HudShortcut::TrainAirTrooper},
+                    {87,4,49,HudShortcut::TrainGrenadier},
+                    {87,3,56,HudShortcut::TrainMounted},
+                    {87,1,52,HudShortcut::TrainTrooper},
+                    {101,4,53,HudShortcut::TrainAssaultMech},
+                    {101,3,53,HudShortcut::TrainMechDestroyer},
+                    {101,1,47,HudShortcut::TrainScout},
+                    {101,2,53,HudShortcut::TrainStrikeMech},
+                    {49,3,33,HudShortcut::TrainAntiAir},
+                    {49,2,32,HudShortcut::TrainArtillery},
+                    {49,1,35,HudShortcut::TrainPummel},
+                };
+                for(const auto &row:training)
+                    if(row.location==u->trainLocationId && row.slot==u->buttonId && row.unitClass==u->cls) {
+                        b.shortcut=row.command;
+                        break;
+                    }
+            }
             b.slp=(u->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+iconSet-1;
             b.icon=u->iconId; b.preferred=int(u->buttonId)-(u->buttonId>=17 && u->buttonId<=31?17:1); b.label=unitDisplayName(*u);
             appendCosts(b,unitCosts(subject->player,*u));
@@ -249,14 +284,15 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
 
 // Resolve after slot collisions and page filtering. The ordinary HUD click
 // handles targeting, queued commands, feedback and save replay.
-bool Game::collectHudShortcut(HudShortcut shortcut,InputState &in) {
-    if(!classicHud_ || shortcut==HudShortcut::None || tribute_.open || cheatMenuOpen_ ||
+bool Game::collectHudShortcuts(const HudShortcut *choices,size_t count,InputState &in) {
+    if(!classicHud_ || !count || tribute_.open || cheatMenuOpen_ ||
        in.selectPressed || in.pointerPressed || in.pointerHeld || in.commandPressed ||
        in.pointerTap || in.boxSelectActive || in.boxSelectCommit)return false;
     const auto buttons=classicHudButtons();
     const ClassicHudLayout layout(in.screenW,in.screenH,legacyHudReplay_);
     for(int slot=0;slot<16;++slot) {
-        if(buttons[slot].shortcut!=shortcut)continue;
+        const auto command=buttons[slot].shortcut;
+        if(command==HudShortcut::None || std::find(choices,choices+count,command)==choices+count)continue;
         in.pointerX=layout.x(layout.gridX+(slot%4)*layout.pitch+20);
         in.pointerY=layout.y(layout.gridY+(slot/4)*layout.pitch+20);
         in.selectPressed=true;

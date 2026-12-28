@@ -187,8 +187,17 @@ public:
                              PlaceWarCenter,PlaceAirbase,PlaceFortress,PlaceHeavy,
                              PlaceTemple,PlaceMech,PlaceShipyard,PlaceTroops,
                              PlaceAntiAir,PlaceGate,PlaceLightWall,PlaceSentry,
-                             PlaceShield,PlaceTurret,PlaceWall };
-    bool collectHudShortcut(HudShortcut shortcut,InputState &input);
+                             PlaceShield,PlaceTurret,PlaceWall,
+                             TrainAirDestroyer,TrainCruiser,TrainDestroyer,TrainFrigate,
+                             TrainTransport,TrainTrawler,TrainAirTransport,TrainAWing,
+                             TrainBomber,TrainFighter,TrainAirTrooper,TrainGrenadier,
+                             TrainMounted,TrainTrooper,TrainAssaultMech,TrainMechDestroyer,
+                             TrainScout,TrainStrikeMech,TrainAntiAir,TrainArtillery,
+                             TrainPummel };
+    bool collectHudShortcut(HudShortcut shortcut,InputState &input) {
+        return collectHudShortcuts(&shortcut,1,input);
+    }
+    bool collectHudShortcuts(const HudShortcut *choices,size_t count,InputState &input);
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
     bool hudTargeting() const {

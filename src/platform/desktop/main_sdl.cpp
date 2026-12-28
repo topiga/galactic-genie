@@ -589,6 +589,11 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(settings.hotkeys.profileVersion()==14 && desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
     settings.hotkeys={};
+    require(settings.hotkeys.assign(Keys::TrainFighter,'s') && !settings.hotkeys.keys[Keys::TrainBomber] &&
+            settings.hotkeys.keys[Keys::TrainArtillery]=='s' && settings.hotkeys.keys[Keys::TrainMedic]=='s');
+    require(settings.hotkeys.profileVersion()==15 && desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
+    settings.hotkeys={};
     settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
     settings.oneClickGarrison=false;
@@ -673,10 +678,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"15 future profile";}
+    {std::ofstream file(path);file<<"16 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="15 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="16 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -757,48 +762,40 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
     return true;
 }
 
-// Command Center keys can share a chord with unit commands (B and S
-// by default). Only consume the key if that production or alarm slot exists.
-bool collectCenterKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotkeys &map,
-                      SDL_Keysym pressed,int width,int height) {
-    using Command=swgb::Game::HudShortcut;
-    using Keys=desktop::Hotkeys;
-    constexpr Command commands[]={Command::ReturnToWork,Command::TrainMedic,Command::TrainProbot,
-                                  Command::Alarm,Command::TrainWorker};
-    static_assert(std::size(commands)==Keys::PlaceNursery-Keys::ReturnToWork);
-    const int code=desktop::hotkeyCode(pressed);
-    if(code<=0)return false;
-    for(int i=Keys::ReturnToWork;i<Keys::PlaceNursery;++i)if(map.keys[i]==code) {
-        in.screenW=width;
-        in.screenH=height;
-        return game.collectHudShortcut(commands[i-Keys::ReturnToWork],in);
-    }
-    return false;
-}
-
-bool collectBuildingKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotkeys &map,
-                        SDL_Keysym pressed,int width,int height) {
-    if(!game.classicHudSubmenuOpen())return false;
+// A key can be shared by multiple producers and worker pages. Build the
+// visible grid just once and only dispatch an action offered by that grid.
+bool collectContextKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotkeys &map,
+                       SDL_Keysym pressed,int width,int height) {
     using Command=swgb::Game::HudShortcut;
     using Keys=desktop::Hotkeys;
     constexpr Command commands[]={
+        Command::ReturnToWork,Command::TrainMedic,Command::TrainProbot,
+        Command::Alarm,Command::TrainWorker,
         Command::PlaceNursery,Command::PlaceCarbon,Command::PlaceCenter,Command::PlaceFarm,
         Command::PlaceFood,Command::PlaceMonument,Command::PlaceNova,Command::PlaceOre,
         Command::PlacePower,Command::PlacePrefab,Command::PlaceResearch,Command::PlaceSpaceport,
         Command::PlaceWarCenter,Command::PlaceAirbase,Command::PlaceFortress,Command::PlaceHeavy,
         Command::PlaceTemple,Command::PlaceMech,Command::PlaceShipyard,Command::PlaceTroops,
         Command::PlaceAntiAir,Command::PlaceGate,Command::PlaceLightWall,Command::PlaceSentry,
-        Command::PlaceShield,Command::PlaceTurret,Command::PlaceWall
+        Command::PlaceShield,Command::PlaceTurret,Command::PlaceWall,
+        Command::TrainAirDestroyer,Command::TrainCruiser,Command::TrainDestroyer,Command::TrainFrigate,
+        Command::TrainTransport,Command::TrainTrawler,Command::TrainAirTransport,Command::TrainAWing,
+        Command::TrainBomber,Command::TrainFighter,Command::TrainAirTrooper,Command::TrainGrenadier,
+        Command::TrainMounted,Command::TrainTrooper,Command::TrainAssaultMech,Command::TrainMechDestroyer,
+        Command::TrainScout,Command::TrainStrikeMech,Command::TrainAntiAir,Command::TrainArtillery,
+        Command::TrainPummel
     };
-    static_assert(std::size(commands)==Keys::Count-Keys::PlaceNursery);
+    static_assert(std::size(commands)==Keys::Count-Keys::ReturnToWork);
     const int code=desktop::hotkeyCode(pressed);
     if(code<=0)return false;
-    for(int i=Keys::PlaceNursery;i<Keys::Count;++i)if(map.keys[i]==code) {
-        in.screenW=width;
-        in.screenH=height;
-        if(game.collectHudShortcut(commands[i-Keys::PlaceNursery],in))return true;
-    }
-    return false;
+    Command choices[std::size(commands)];
+    size_t count=0;
+    for(int i=Keys::ReturnToWork;i<Keys::Count;++i)
+        if(map.keys[i]==code)choices[count++]=commands[i-Keys::ReturnToWork];
+    if(!count)return false;
+    in.screenW=width;
+    in.screenH=height;
+    return game.collectHudShortcuts(choices,count,in);
 }
 
 bool collectCommandKey(swgb::Game &game,swgb::InputState &in,const SDL_Keysym &key,int width,int height) {
@@ -1797,6 +1794,9 @@ int run(const std::string &root, bool smoke) {
             choose(145,169);
             menu.render(false);
             require(renderer.savePng(name+"-economic-keys.png"));
+            choose(145,337);
+            menu.render(false);
+            require(renderer.savePng(name+"-heavy-keys.png"));
             choose(145,232);
             menu.render(false);
             require(renderer.savePng(name+"-center-keys.png"));
@@ -2202,8 +2202,7 @@ int run(const std::string &root, bool smoke) {
                 if(!held && game.matchResult()<0 &&
                    collectPanelKey(input,resolved,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
                 if(!held && game.matchResult()<0) {
-                    if(!paused && collectBuildingKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
-                    if(!paused && collectCenterKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
+                    if(!paused && collectContextKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
                     const bool page=key==SDLK_n || key==SDLK_v;
                     if((page || !paused) && collectCommandKey(game,input,resolved,menu.width(),menu.height()))break;
                 }
@@ -2383,7 +2382,7 @@ int run(const std::string &root, bool smoke) {
                 for(const auto size:desktop::matchSizes) {
                     const swgb::ClassicHudLayout layout(size.width,size.height);
                     swgb::InputState click;
-                    if(!collectBuildingKey(game,click,{},desktop::hotkeySymbol(key),size.width,size.height) ||
+                    if(!collectContextKey(game,click,{},desktop::hotkeySymbol(key),size.width,size.height) ||
                        !click.selectPressed || layout.slot(click.pointerX,click.pointerY)!=slot)
                         throw std::runtime_error("Worker building key missed its current command page");
                 }
@@ -2419,7 +2418,7 @@ int run(const std::string &root, bool smoke) {
 
             desktop::Hotkeys centerKeys;
             swgb::InputState alarm;
-            if(!collectCenterKey(game,alarm,centerKeys,desktop::hotkeySymbol('b'),960,544))
+            if(!collectContextKey(game,alarm,centerKeys,desktop::hotkeySymbol('b'),960,544))
                 throw std::runtime_error("Command Center B must toggle the alarm");
             game.update(0,alarm);
             for(int i=0;i<1800 && game.garrisonedCount(game.commandCenterId(1))<7;++i) game.update(1.f/30,{});
@@ -2427,7 +2426,7 @@ int run(const std::string &root, bool smoke) {
             game.render(renderer,960,544);
             if(!renderer.savePng("hud-alarm-smoke.png")) throw std::runtime_error("Alarm frame failed");
             swgb::InputState work;
-            if(!collectCenterKey(game,work,centerKeys,desktop::hotkeySymbol('w'),960,544))
+            if(!collectContextKey(game,work,centerKeys,desktop::hotkeySymbol('w'),960,544))
                 throw std::runtime_error("Command Center W must recall sheltered workers to work");
             game.update(0,work);
             if(game.garrisonedCount(game.commandCenterId(1))!=2 || !game.alarmActiveForTesting(game.commandCenterId(1))) throw std::runtime_error("Return-to-work must leave soldiers and bell state unchanged");
@@ -2437,8 +2436,8 @@ int run(const std::string &root, bool smoke) {
             }
             swgb::InputState remapped;
             if(!centerKeys.assign(desktop::Hotkeys::Alarm,desktop::Hotkeys::ctrl+'k') ||
-               collectCenterKey(game,remapped,centerKeys,desktop::hotkeySymbol('b'),960,544) ||
-               !collectCenterKey(game,remapped,centerKeys,desktop::hotkeySymbol(desktop::Hotkeys::ctrl+'k'),960,544))
+               collectContextKey(game,remapped,centerKeys,desktop::hotkeySymbol('b'),960,544) ||
+               !collectContextKey(game,remapped,centerKeys,desktop::hotkeySymbol(desktop::Hotkeys::ctrl+'k'),960,544))
                 throw std::runtime_error("Command Center alarm did not honor its replacement binding");
             game.update(0,remapped);
             if(game.alarmActiveForTesting(game.commandCenterId(1)))throw std::runtime_error("Alarm still active");
@@ -2456,6 +2455,30 @@ int run(const std::string &root, bool smoke) {
             if (!renderer.savePng("desktop-smoke.png")) throw std::runtime_error("Cannot write smoke frame");
             if (!audio.musicVerified()) throw std::runtime_error("Music stream/EOF-loop check failed");
             if (!audio.mixedSamples()) throw std::runtime_error("Audio callback produced no PCM");
+            // The same key trains different units at the two producers.
+            // Changing the Troop Center must leave the Command Center alone.
+            desktop::Hotkeys training;
+            const auto barracks=game.spawnObjectForTesting(menu.humanCiv(),87,1,16,16);
+            const auto train=[&](uint32_t building,int key,bool expected) {
+                game.clearSelectionForTesting();
+                if(!building || !game.selectObjectForTesting(building))
+                    throw std::runtime_error("Missing shortcut test producer");
+                swgb::InputState order;
+                if(collectContextKey(game,order,training,desktop::hotkeySymbol(key),960,544)!=expected)
+                    throw std::runtime_error("Training key crossed producer groups");
+                if(!expected)return;
+                for(int resource=0;resource<4;++resource)game.setResourceForTesting(1,resource,5000);
+                const auto before=game.productionQueueSizeForTesting(building);
+                game.update(0,order);
+                if(game.productionQueueSizeForTesting(building)!=before+1)
+                    throw std::runtime_error("Training key did not enqueue a recruit");
+            };
+            train(barracks,'a',true);
+            if(!training.assign(desktop::Hotkeys::TrainTrooper,'f'))
+                throw std::runtime_error("Training binding rejected");
+            train(barracks,'a',false);
+            train(barracks,'f',true);
+            train(game.commandCenterId(1),'a',true);
             std::fprintf(stderr, "SMOKE PASS: 60 update/render/present frames, effects + streamed music + EOF loop verified, %zu objects\n", game.activeObjectCount());
             running = false;
         }

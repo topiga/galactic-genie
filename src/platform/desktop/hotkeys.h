@@ -17,18 +17,26 @@ struct Hotkeys {
                 PlaceWarCenter,PlaceAirbase,PlaceFortress,PlaceHeavy,
                 PlaceTemple,PlaceMech,PlaceShipyard,PlaceTroops,
                 PlaceAntiAir,PlaceGate,PlaceLightWall,PlaceSentry,
-                PlaceShield,PlaceTurret,PlaceWall, Count };
+                PlaceShield,PlaceTurret,PlaceWall,
+                TrainAirDestroyer,TrainCruiser,TrainDestroyer,TrainFrigate,
+                TrainTransport,TrainTrawler,TrainAirTransport,TrainAWing,
+                TrainBomber,TrainFighter,TrainAirTrooper,TrainGrenadier,
+                TrainMounted,TrainTrooper,TrainAssaultMech,TrainMechDestroyer,
+                TrainScout,TrainStrikeMech,TrainAntiAir,TrainArtillery,
+                TrainPummel, Count };
     static constexpr int function=256, arrow=300, ctrl=512, alt=1024, shift=2048;
     static constexpr std::array<int,Count> defaults{
         'b','y',alt+'t',alt+'d',function+2,',','.',' ',arrow,arrow+1,arrow+2,arrow+3,
         't','c','u','g','r','i','s','p','l','n',127,'v',
         'w','s','d','b','a',
-        'r','s','v','e','w','t','f','d','a','q','c','z','x','x','v','z','s','a','w','q','e','d','a','q','z','w','s'
+        'r','s','v','e','w','t','f','d','a','q','c','z','x','x','v','z','s','a','w','q','e','d','a','q','z','w','s',
+        'd','f','s','a','w','q','d','v','s','a','s','f','d','a','f','d','a','s','d','s','a'
     };
     std::array<int,Count> keys=defaults;
 
     static constexpr int countForVersion(int version) {
-        return version==11 ? AttackGround : version==12 ? DefensePage : version==13 ? PlaceNursery : Count;
+        return version==11 ? AttackGround : version==12 ? DefensePage : version==13 ? PlaceNursery :
+               version==14 ? TrainAirDestroyer : Count;
     }
     static constexpr bool unitOnly(int slot) {
         return slot==Build || slot==Heal || (slot>=AttackGround && slot<ReturnToWork && slot!=Rally);
@@ -47,18 +55,24 @@ struct Hotkeys {
         return (base>='a' && base<='z' && base!='m' && base!='q' && base!='e') ||
                base==' ' || base=='.' || base==',';
     }
-    // Continuous scrolling polls the base key even while modifiers are held.
+    // Each unit grid, construction page or producer has its own bindings.
+    // Selection, panels, scrolling and rally remain shared across grids.
     static constexpr int page(int slot) {
-        return slot>=PlaceAntiAir?3:slot>=PlaceAirbase?2:slot>=PlaceNursery?1:0;
+        if(unitOnly(slot))return 1;
+        if(slot<ReturnToWork)return 0;
+        if(slot<PlaceNursery)return 2;
+        if(slot<PlaceAirbase)return 3;
+        if(slot<PlaceAntiAir)return 4;
+        if(slot<TrainAirDestroyer)return 5;
+        if(slot<TrainAirTransport)return 6;
+        if(slot<TrainAirTrooper)return 7;
+        if(slot<TrainAssaultMech)return 8;
+        if(slot<TrainAntiAir)return 9;
+        return 10;
     }
     static bool conflicts(int a,int x,int b,int y) {
-        // Each construction page replaces both the unit grid and the other
-        // pages. Global commands and scrolling are active on every page.
-        if(page(a)!=page(b) && (unitOnly(a) || a>=ReturnToWork) &&
-                                (unitOnly(b) || b>=ReturnToWork))return false;
-        // A center and a mobile unit never occupy the same command grid.
-        // Rally, selection, scrolling and panel commands remain shared.
-        if((a>=ReturnToWork && unitOnly(b)) || (b>=ReturnToWork && unitOnly(a)))return false;
+        if(page(a) && page(b) && page(a)!=page(b))return false;
+        // Continuous scrolling polls the base key even while modifiers are held.
         return x && y && (x==y || ((scroll(a) || scroll(b)) && x%ctrl==y%ctrl));
     }
     // Earlier profiles could bind any of the new defaults to an older command.
@@ -70,7 +84,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {
