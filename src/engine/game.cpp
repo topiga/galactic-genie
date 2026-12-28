@@ -525,7 +525,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     currentInstructionPlayer_ = -1;
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
-    cursorVisible_ = false;
+    cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
     commandMarkerTime_ = 0;
     attackOrdersIssued_ = attacksLanded_ = unitsKilled_ = 0;
@@ -1392,7 +1392,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     currentInstructionPlayer_ = -1;
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
-    cursorVisible_ = false;
+    cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
     commandMarkerTime_ = 0;
     attackOrdersIssued_ = attacksLanded_ = unitsKilled_ = 0;

@@ -1468,6 +1468,29 @@ int run(const std::string &root, bool smoke) {
             game.render(renderer,960,544);
             require(regionChanged({358,412,158,29},enemy));
             const auto workerPanel=renderer.pixels();
+            // The icon and adjacent value share a localized rollover, even while paused.
+            const SDL_Rect helpStrip{10,316,210,18};
+            const auto hoverStat=[&](int x,int y,bool visible=true) {
+                swgb::InputState pointer;
+                pointer.cursorVisible=visible;
+                pointer.pointerX=x;
+                pointer.pointerY=y;
+                game.updatePaused(0,pointer);
+                game.render(renderer,960,544);
+            };
+            hoverStat(229,477);
+            require(regionChanged(helpStrip,workerPanel));
+            const auto attackHelp=renderer.pixels();
+            require(renderer.savePng("hud-attack-help-smoke.png"));
+            hoverStat(249,477);
+            require(!regionChanged(helpStrip,attackHelp));
+            hoverStat(229,498);
+            require(regionChanged(helpStrip,attackHelp) && regionChanged(helpStrip,workerPanel));
+            require(renderer.savePng("hud-armor-help-smoke.png"));
+            hoverStat(229,498,false);
+            require(!regionChanged(helpStrip,workerPanel));
+            hoverStat(229,489);
+            require(!regionChanged(helpStrip,workerPanel));
             game.clearSelectionForTesting();
             game.render(renderer,960,544);
             // Check attack and armor separately, including the values beside their icons.

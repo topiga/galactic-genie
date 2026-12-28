@@ -269,6 +269,8 @@ void Game::selectNextIdle(bool military) {
 #include "classic_tribute.h"
 
 void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
+    // Save focus before consuming HUD input and hiding the world cursor.
+    hudPointerVisible_=in.cursorVisible;
     if (tribute_.open) return;
     const auto cancelTarget = [this] {
         unitCommandCursorActive_=unitCommandJustBegun_=false;
@@ -507,6 +509,13 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const int selectedCiv=civilizationForPlayer(subject->player);
     const int selectedIcons=std::max(1,int(assets_.dat().civs[size_t(selectedCiv)].iconSet));
     const auto selected=selectedObjectsInOrder(false);
+    std::string hoverLabel;
+    const auto statHelp=[&](float x,float y,float width,float height,int stringId) {
+        if(hudPointerVisible_ && !tribute_.open && stringId>=0 &&
+           cursorX_>=layout.x(x) && cursorX_<layout.x(x+width) &&
+           cursorY_>=layout.y(y) && cursorY_<layout.y(y+height))
+            hoverLabel=assets_.localizedString(stringId);
+    };
     if(selected.size()==1) {
     icon((subject->unit->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+selectedIcons-1,subject->unit->iconId,180,47,35);
     text(objectDisplayName(*subject),180,32,10);
@@ -520,6 +529,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     }
     if(subject->unit->cls==50 && !aiConversionSourceVirtual30(subject->unit->id,subject->unit->copyId)) {
         icon(50731,10,280,94,16);
+        statHelp(280,94,50,16,42027);
         text(std::to_string(int(subject->conversionCharge+.5f))+"%",300,94,10);
     }
     }
@@ -547,6 +557,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             const float x=185+column*89,y=107+(row%3)*18;
             icon(50731,stat.icon,x,y,14);
             text(stat.text,x+20,y+2,10);
+            // The one-line help strings precede their detailed entries by 1000.
+            const float valueWidth=textWidth(r,stat.text,10*layout.scale*unit/9)/(layout.scale*unit);
+            statHelp(x,y,20+valueWidth,14,stat.help-1000);
             if(++row==(busy?1:members.empty() && subject->player==localPlayer_?6:3)) break;
         }
         // The portrait grid replaces the owner block while a building is occupied.
@@ -611,8 +624,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         else if(item.technologyId>=0) icon(kTechnologyIconSlpBase+selectedIcons-1,assets_.dat().techs[size_t(item.technologyId)].iconId,187+i*48,124,34);
         if(i==0) rect(185,163,43*std::clamp(1-subject->productionRemaining/std::max(.1f,item.duration),0.f,1.f),3,50,190,240);
     }
+    if(!hudPointerVisible_ || tribute_.open || cheatMenuOpen_) return;
     const int hover=layout.slot(cursorX_,cursorY_);
-    std::string hoverLabel;
     if (!tribute_.open && cursorX_>=layout.x(743) && cursorX_<layout.x(793) &&
         cursorY_>=layout.y(87) && cursorY_<layout.y(106)) hoverLabel=commandText(assets_,10555,"Tribute");
     if(hover>=0 && buttons[size_t(hover)].kind!=HudButton::Empty) hoverLabel=buttons[size_t(hover)].label;

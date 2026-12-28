@@ -2763,7 +2763,7 @@ private:
     int lastSelectionUnitId_ = -1;
     std::vector<uint32_t> selectionOrder_;
     std::array<std::vector<uint32_t>,10> controlGroups_;
-    bool cursorVisible_ = false;
+    bool cursorVisible_ = false, hudPointerVisible_ = false;
     CursorMode cursorMode_ = CursorMode::Normal;
     FormationType selectedFormation_ = FormationType::Line;
     // Destination of each active group move, so a formation change can
