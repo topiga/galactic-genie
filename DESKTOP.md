@@ -52,6 +52,12 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 
 Original WAV effects play through the existing decoder and a 16-voice mixer. `MUSIC/Track02.ogg` streams on a background thread into a bounded buffer and loops. No system volume setting changes. Outputs/logs live in `~/.local/share/swgb/galactic-genie-build`; the original assets are read-only. Set `SWGB_DESKTOP_BUILD` to another absolute output directory if needed.
 
+## Local chat and voice lines
+
+Open Chat on the right side of the match HUD. Select a line from the list or type a number from 1 to 62 and press Enter to play its installed recording. Use the wheel or arrow keys to browse. Ordinary text stays in the match’s local history. Escape closes the panel.
+
+The panel suspends the single-player simulation. Messages do not reach AI players or other computers. Recipient controls are disabled and chat history is excluded from saves and replays.
+
 ## Campaigns
 
 From **Single Player**, open either campaign collection and select a mission. A victory unlocks the following mission in that campaign. After the ending, press Enter to select the next available mission. Escape in the difficulty dialog restores your previous choice. Campaign progress is stored in your preferences. Use **F10 → Save** to save during a mission. See [Local campaign and skirmish saves](#local-campaign-and-skirmish-saves) for the limits.

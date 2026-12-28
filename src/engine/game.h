@@ -210,6 +210,7 @@ public:
     };
     TreeView technologyTreeView(int previewCivilization=0) const;
     std::vector<TreeView> matchTechnologyTrees() const;
+    bool takeHudChatRequest() { return std::exchange(classicHudChatRequested_,false); }
     bool takeHudTreeRequest() { return std::exchange(classicHudTreeRequested_,false); }
     bool takeHudDiplomacyRequest() { return std::exchange(classicHudDiplomacyRequested_,false); }
     bool takeHudObjectivesRequest() { return std::exchange(classicHudObjectivesRequested_,false); }
@@ -2701,7 +2702,7 @@ private:
     } holocronWarnings_;
     int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
-    bool classicHudDiplomacyRequested_=false,classicHudTreeRequested_=false;
+    bool classicHudDiplomacyRequested_=false,classicHudTreeRequested_=false,classicHudChatRequested_=false;
     bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false, classicHudObjectivesRequested_=false;
     uint32_t classicGarrisonPressed_=0;
     uint32_t classicHudSubject_=0;

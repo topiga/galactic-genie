@@ -945,7 +945,10 @@ int run(const std::string &root, bool smoke) {
             }
         } while(pendingVictory && dialogs.retryProgress(*pendingVictory,failure,quitting));
     };
+    bool chatStartedInput=false;
+    const auto voices=desktop::tauntFiles(std::filesystem::path(root)/"Taunt");
     const auto startMatch=[&]() {
+        active->menu.resetChat();
         auto &game=active->game;
         auto &menu=active->menu;
         auto &journal=active->journal;
@@ -1556,6 +1559,41 @@ int run(const std::string &root, bool smoke) {
             inspect.screenW=size.width;inspect.screenH=size.height;
             inspect.selectPressed=true;
             inspect.pointerX=side.x(side.sideX+25);
+            if(mode==0) {
+                int decoded=0;
+                for(int id=1;id<=desktop::LocalChat::last;++id) {
+                    if(voices[id].empty()) continue;
+                    swgb::AudioClip clip;
+                    require(swgb::loadMp3(voices[id],clip) && !clip.samples.empty());
+                    ++decoded;
+                }
+                std::printf("CHAT: decoded %d installed taunts\n",decoded);
+            }
+            inspect.pointerY=side.y(side.chatY+9);
+            game.updatePaused(0,inspect);
+            require(game.takeHudChatRequest() && !game.takeHudChatRequest());
+            menu.showChat(game);
+            require(menu.overlay() && menu.width()==size.width && menu.height()==size.height);
+            const int chatX=size.width/2-297,chatY=size.height/2-274+(size.height<548?12:0);
+            choose(chatX+175,chatY+391);
+            require(menu.chat().selected==1);
+            require(key(SDLK_RETURN)==desktop::Action::LocalMessage && menu.chat().history.back().voice==1);
+            SDL_Event inputText{};
+            inputText.type=SDL_TEXTINPUT;
+            SDL_strlcpy(inputText.text.text,"Test é",sizeof(inputText.text.text));
+            menu.event(inputText,false);
+            key(SDLK_BACKSPACE);
+            require(menu.chat().draft=="Test ");
+            require(choose(chatX+151,chatY+485)==desktop::Action::LocalMessage && menu.chat().history.back().voice==0);
+            game.render(renderer,size.width,size.height);
+            renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(name+"-chat.png"));
+            SDL_strlcpy(inputText.text.text,"62",sizeof(inputText.text.text));
+            menu.event(inputText,false);
+            require(key(SDLK_KP_ENTER)==desktop::Action::LocalMessage && menu.chat().history.back().voice==62);
+            if(mode==1) choose(chatX+360,chatY+485);
+            else key(SDLK_ESCAPE);
+            require(menu.playing());
             inspect.pointerY=side.y(side.diplomacyY+9);
             game.updatePaused(0,inspect);
             require(game.takeHudDiplomacyRequest());
@@ -1738,6 +1776,14 @@ int run(const std::string &root, bool smoke) {
                 if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F8) audio.toggleMute();
                 const auto before = menu.screen();
                 const auto action = menu.event(event, audio.muted());
+                if(action==desktop::Action::LocalMessage) {
+                    const auto id=menu.chat().history.back().voice;
+                    if(id && !voices[id].empty()) audio.file(voices[id],false);
+                }
+                if(before==desktop::Screen::Chat && menu.screen()!=before && chatStartedInput) {
+                    SDL_StopTextInput();
+                    chatStartedInput=false;
+                }
                 if(before==desktop::Screen::Story && menu.screen()!=before) audio.stopNarration();
                 // Drag motion can generate a new preview every pixel. Avoid
                 // filling the effects mixer with a burst of button clicks.
@@ -1914,6 +1960,12 @@ int run(const std::string &root, bool smoke) {
         if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) {
             pendingVictory=menu.savedMissionTitle(journal.mission);
             saveSettings(desktop::ProfileUpdate::Progress);
+        }
+        if(game.takeHudChatRequest() && menu.playing()) {
+            menu.showChat(game);
+            chatStartedInput=!SDL_IsTextInputActive();
+            if(chatStartedInput) SDL_StartTextInput();
+            held=moved=false;
         }
         if(game.takeHudTreeRequest() && menu.playing()) {
             menu.showTechnology(game,assets);held=false;

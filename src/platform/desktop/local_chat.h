@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <algorithm>
+#include <array>
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace desktop {
+
+// Single-player messages never become simulation commands or network packets.
+class LocalChat {
+public:
+    static constexpr int last=62,visible=4;
+    struct Line { std::string text; int voice=0; };
+    std::vector<Line> history;
+    std::string draft;
+    int first=1;
+    int selected=0;
+
+    static int number(std::string_view input) {
+        if(input.empty() || input.size()>2) return 0;
+        int n=0;
+        for(char c:input) {
+            if(c<'0' || c>'9') return 0;
+            n=10*n+c-'0';
+        }
+        return n<=last?n:0;
+    }
+    void scroll(int rows) { first=std::clamp(first+rows,1,last-visible+1); }
+    void choose(int id,const std::string &text) {
+        if(id<1 || id>last || text.empty()) return;
+        draft=text;
+        selected=id;
+    }
+    void clearDraft() { draft.clear();selected=0; }
+    void type(std::string_view input) {
+        // SDL_TEXTINPUT supplies whole UTF-8 code points. Never truncate a sequence.
+        for(size_t i=0;i<input.size();) {
+            size_t end=i+1;
+            while(end<input.size() && (input[end]&0xc0)==0x80) ++end;
+            if(draft.size()+end-i>240) break;
+            if(static_cast<unsigned char>(input[i])>=32) {
+                draft.append(input.substr(i,end-i));
+                selected=0;
+            }
+            i=end;
+        }
+    }
+    void erase() {
+        if(draft.empty()) return;
+        size_t pos=draft.size()-1;
+        while(pos && (draft[pos]&0xc0)==0x80) --pos;
+        draft.resize(pos);
+        selected=0;
+    }
+    template<class Lookup> bool send(Lookup label) {
+        if(draft.find_first_not_of(' ')==std::string::npos) return false;
+        int voice=selected?selected:number(draft);
+        std::string text=voice?label(voice):draft;
+        if(text.empty()) {text=draft;voice=0;}
+        if(history.size()==64) history.erase(history.begin());
+        history.push_back({std::move(text),voice});
+        clearDraft();
+        return true;
+    }
+};
+
+// Stock recordings are named "01, ...mp3". Their descriptive suffix varies
+// across releases. User input must never be treated as a filename.
+inline std::array<std::string,LocalChat::last+1> tauntFiles(const std::filesystem::path &directory) {
+    std::array<std::string,LocalChat::last+1> files{};
+    std::error_code ec;
+    for(std::filesystem::directory_iterator it(directory,ec),end; !ec && it!=end;it.increment(ec)) {
+        const auto &path=it->path();
+        const auto name=path.filename().string();
+        if(name.size()<7 || name[2]!=',' || (path.extension()!=".mp3" && path.extension()!=".MP3")) continue;
+        const int id=LocalChat::number(std::string_view(name).substr(0,2));
+        if(id && it->is_regular_file(ec) && (files[id].empty() || path.string()<files[id])) files[id]=path.string();
+    }
+    return files;
+}
+} // namespace desktop

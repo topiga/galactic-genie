@@ -327,7 +327,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     } else if (!legacyTributeSlot_ && sideButton(layout.treeY)) {
         classicHudTreeRequested_=true;
     } else if (!legacyTributeSlot_ && sideButton(layout.chatY)) {
-        showCannotDo(-1,"Chat unavailable");
+        classicHudChatRequested_=true;
     } else if(clicked && subject && subject->player==localPlayer_) {
         const auto selected=selectedObjectsInOrder(false);
         if(selected.size()>1 && x>=185 && x<425 && y>=82 && y<162) {

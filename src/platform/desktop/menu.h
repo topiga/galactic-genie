@@ -12,6 +12,7 @@
 #include <sstream>
 #include "native_text.h"
 #include "preferences.h"
+#include "local_chat.h"
 #include "campaign_menu.h"
 #include "campaign_position.h"
 #include <zlib.h>
@@ -20,8 +21,8 @@
 
 namespace desktop {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Diplomacy, Technology, Pause, Resign, Restart, Load };
-enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, ReadObjectives };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load };
+enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
 // Desktop navigation uses the original installed art; no game assets are bundled.
@@ -537,6 +538,73 @@ class Menu {
 #endif
 #include "technology_browser.h"
     std::vector<swgb::Game::DiplomacyRow> diplomacy_;
+    LocalChat chat_;
+    static constexpr int ChatSend=-100,ChatUp=-101,ChatDown=-102,ChatRow=-110;
+    SDL_Rect chatBox() const { return {width()/2-297,height()/2-274+(height()<548?12:0),566,520}; }
+    std::string chatLabel(int id) const { return strings_.get(7109+id); }
+    std::vector<Button> chatButtons() const {
+        const auto box=chatBox();
+        const int x=box.x,y=box.y;
+        std::vector<Button> buttons={
+            {{x+68,y+470,200,30},original(9952),ChatSend},
+            {{x+308,y+470,200,30},original(9249),Resume},
+            {{x+516,y+380,20,20},original(9839),ChatUp},
+            {{x+516,y+450,20,20},original(9840),ChatDown}};
+        for(int i=0;i<LocalChat::visible;++i)
+            buttons.push_back({{x+128,y+381+21*i,387,21},"",ChatRow-i});
+        return buttons;
+    }
+    void renderChat() {
+        const auto box=chatBox();
+        const int x=box.x,y=box.y;
+        drawDialogPanel(box);
+        const auto cell=[&](std::string value,int left,int top,int width,bool tail=false) {
+            std::replace(value.begin(),value.end(),'\n',' ');
+            while(!value.empty() && lineWidth(value,12,true)>width) {
+                if(tail) {
+                    size_t i=1;
+                    while(i<value.size() && (value[i]&0xc0)==0x80) ++i;
+                    value.erase(0,i);
+                } else {
+                    size_t i=value.size()-1;
+                    while(i && (value[i]&0xc0)==0x80) --i;
+                    value.resize(i);
+                }
+            }
+            campaignText(value,{x+left,y+top,width,19},12,true);
+        };
+        campaignText(original(9832),{x,y+20,box.w,36},27,true,true);
+        for(int i=0;i<4;++i) {
+            SDL_Rect r{x+36+128*i,y+80,120,30};
+            bevel(r,pauseBevel_,false);
+            campaignText(original(i==3?9950:9833+i),{r.x,r.y+7,r.w,18},12,false,true,{147,142,138});
+        }
+        // Leave room for the last message even in an eight-player game.
+        const int pitch=diplomacy_.size()>6?23:28;
+        const int bottom=126+int(diplomacy_.size())*pitch;
+        for(size_t i=0;i<diplomacy_.size();++i) {
+            const auto &row=diplomacy_[i];
+            const int top=123+int(i)*pitch;
+            const auto c=row.color;
+            renderer_.fillRect(x+38,y+top,494,pitch-4,c.r,c.g,c.b,255);
+            cell(row.name,82,top+3,180);
+            cell(strings_.get(4200+row.level),272,top+3,104);
+            cell(row.civilization,382,top+3,145);
+        }
+        const int lines=std::max(0,(340-bottom)/20);
+        for(int i=0;i<lines && i<int(chat_.history.size());++i)
+            cell(chat_.history[chat_.history.size()-1-i].text,42,320-i*20,487);
+        renderer_.fillRect(x+127,y+350,409,23,0,0,0,255);
+        campaignText(original(9687),{x+28,y+352,99,23},15,true,true);
+        cell(chat_.draft+"|",132,352,397,true);
+        campaignText(original(9951),{x+28,y+380,98,30},12,false,true);
+        for(int i=0;i<LocalChat::visible;++i) {
+            const int id=chat_.first+i;
+            SDL_Rect r{x+128,y+381+21*i,387,21};
+            bevel(r,pauseBevel_,chat_.selected==id || hovered_==4+i);
+            cell(std::to_string(id)+") "+chatLabel(id),134,382+21*i,374);
+        }
+    }
     SDL_Rect diplomacyBox() const { return {width()/2-370,height()/2-232,754,470}; }
     void renderDiplomacy() {
         const auto box=diplomacyBox();
@@ -972,7 +1040,7 @@ public:
     int scrollDelay() const { return scrollDelay_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
-        return screen_ == Screen::Objectives || screen_ == Screen::Technology || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
+        return screen_ == Screen::Chat || screen_ == Screen::Objectives || screen_ == Screen::Technology || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? matchSizes[matchSize_].width : 800; }
@@ -1017,6 +1085,13 @@ public:
         selectTree(0);
         if(!treePages_.empty()) set(Screen::Technology);
     }
+    void resetChat() { chat_=LocalChat{}; }
+    void showChat(const swgb::Game &game) {
+        diplomacy_=game.diplomacyRows();
+        chat_.clearDraft();
+        set(Screen::Chat);
+    }
+    const LocalChat &chat() const { return chat_; }
     void showDiplomacy(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
         set(Screen::Diplomacy);
@@ -1132,6 +1207,7 @@ public:
                     {{treeLeft()+68,height()-22,50,20},">",NextTree},
                     {box,"",TreeSelector,treeViews_.size()>1}};
         }
+        case Screen::Chat: return chatButtons();
         case Screen::Diplomacy: {
             const auto box=diplomacyBox();
             return {{{box.x+498,box.y+418,217,30},original(4002),Resume}};
@@ -1159,6 +1235,15 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Chat && command!=Resume) {
+            if(command==ChatSend && chat_.send([&](int id){return chatLabel(id);})) return Action::LocalMessage;
+            if(command==ChatUp || command==ChatDown) chat_.scroll(command==ChatUp?-1:1);
+            if(command<=ChatRow) {
+                const int id=chat_.first+ChatRow-command;
+                chat_.choose(id,chatLabel(id));
+            }
+            return Action::None;
+        }
         if(screen_==Screen::Technology && treeList_ && command>=TreeChoice &&
            size_t(command-TreeChoice)<treeViews_.size()) {
             selectTree(command-TreeChoice);
@@ -1264,6 +1349,18 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        if(screen_==Screen::Chat) {
+            if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
+            if(event.type==SDL_MOUSEWHEEL) { pressed_=-1;chat_.scroll(-std::clamp(event.wheel.y,-4,4));return Action::None; }
+            if(event.type==SDL_KEYDOWN) {
+                const auto key=event.key.keysym.sym;
+                if(key==SDLK_ESCAPE) play();
+                else if(key==SDLK_BACKSPACE) chat_.erase();
+                else if(key==SDLK_UP || key==SDLK_DOWN) chat_.scroll(key==SDLK_UP?-1:1);
+                else if(isEnterKey(key) && !event.key.repeat) return activate(ChatSend);
+                return Action::None;
+            }
+        }
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_GAINED &&
            (screen_==Screen::Campaigns || screen_==Screen::Missions)) {
             const auto before=campaignButtons();
@@ -1394,7 +1491,8 @@ public:
             } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
-            } else if(screen_==Screen::Diplomacy) renderDiplomacy();
+            } else if(screen_==Screen::Chat) renderChat();
+            else if(screen_==Screen::Diplomacy) renderDiplomacy();
             else if(screen_==Screen::Technology) renderTree();
             else if(confirming()) renderConfirmation();
         } else if(screen_==Screen::Launcher) {
@@ -1464,7 +1562,8 @@ public:
                 if(b.command==TreeSelector) continue; // Drawn in the faction pane.
                 if(treeList_) renderer_.fillRect(r.x,r.y,r.w,r.h,8,30,42,255);
             }
-            const bool pauseButton=screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
+            if(screen_==Screen::Chat && b.command<=ChatRow) continue;
+            const bool pauseButton=screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
@@ -1486,7 +1585,9 @@ public:
             if(pauseButton) {
                 const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
                 const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?highlight:std::array<uint8_t,3>{255,255,255};
-                if(screen_==Screen::Technology)
+                if(screen_==Screen::Chat && r.w<30)
+                    campaignText(b.label,r,12,true,true,color);
+                else if(screen_==Screen::Technology)
                     campaignText(b.label,{r.x,r.y+2,r.w,16},12,true,true,color);
                 else drawPanelLabel(b.label,r,pushed,b.enabled,color);
                 continue;
