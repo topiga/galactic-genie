@@ -175,6 +175,7 @@ public:
         legacyHudReplay_=legacy;
         legacyTributeSlot_=oldTributeSlot;
     }
+    void setFriendOrEnemyColors(bool enabled) { friendOrEnemyColors_=enabled; }
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
     bool hudTargeting() const {
@@ -2714,6 +2715,7 @@ private:
     int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
     bool classicHudDiplomacyRequested_=false,classicHudTreeRequested_=false,classicHudChatRequested_=false;
+    bool friendOrEnemyColors_=false;
     bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false, classicHudObjectivesRequested_=false;
     uint32_t classicGarrisonPressed_=0;
     uint32_t classicHudSubject_=0;

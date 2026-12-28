@@ -21386,8 +21386,18 @@ int Game::playerColorBase(int player) const {
     if (player <= 0)
         return pc.size() > 6 ? pc[6].playerColorBase : 128;
     const size_t playerIndex = (size_t)(player - 1);
-    const size_t colorIndex = playerIndex < players_.size() && players_[playerIndex].color < pc.size()
+    size_t colorIndex = playerIndex < players_.size() && players_[playerIndex].color < pc.size()
                                 ? players_[playerIndex].color : playerIndex;
+    // 4c2250 reads the viewer's stance, even for asymmetric diplomacy.
+    // Unknown stances keep the assigned color. Never mutate the scenario.
+    if(friendOrEnemyColors_ && playerIndex<players_.size()) {
+        if(player==localPlayer_) colorIndex=0;
+        else switch(localStanceToward(player)) {
+        case 0: colorIndex=3; break; // allied
+        case 1: colorIndex=6; break; // neutral
+        case 3: colorIndex=1; break; // enemy
+        }
+    }
     return colorIndex < pc.size() ? pc[colorIndex].playerColorBase : 16;
 }
 

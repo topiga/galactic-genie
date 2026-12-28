@@ -8,6 +8,7 @@
     scene.nextUnitId=1;
     scene.playerSlotCount=3;
     for (int i=0;i<3;++i) {
+        scene.players[i].color=uint32_t(i+4);
         scene.players[i].active=scene.players[i].human=true;
         scene.players[i].civilization=scene.civilizations[i]=1;
     }
@@ -33,6 +34,30 @@
     const auto rows=game.diplomacyRows();
     check(rows.size()==3 && rows[0].self && !rows[1].self && rows[1].ours==3 && rows[1].theirs==0,
           "The diplomacy view preserves asymmetric player stances");
+    const auto same=[](const swgb::Rgba &a,const swgb::Rgba &b) {
+        return a.r==b.r && a.g==b.g && a.b==b.b;
+    };
+    const auto palette=[&](size_t index) {
+        return assets.palette()[uint8_t(assets.dat().playerColours.at(index).playerColorBase+3)];
+    };
+    game.setFriendOrEnemyColors(true);
+    auto colors=game.diplomacyRows();
+    check(same(colors[0].color,palette(0)) && same(colors[1].color,palette(1)),
+          "Own and hostile colors follow the viewer, not the other player's alliance");
+    game.setLocalPlayerForTesting(2);
+    game.setDiplomacyForTesting(2,3,1);
+    colors=game.diplomacyRows();
+    check(same(colors[0].color,palette(3)) && same(colors[1].color,palette(0)) &&
+          same(colors[2].color,palette(6)),"Switching viewer remaps allies, self and neutrals");
+    game.setDiplomacyForTesting(2,3,2);
+    check(same(game.diplomacyRows()[2].color,rows[2].color),"Other stances keep their assigned color");
+    game.setDiplomacyForTesting(2,3,scene.players[1].diplomacy[3]);
+    game.setLocalPlayerForTesting(1);
+    game.setFriendOrEnemyColors(false);
+    colors=game.diplomacyRows();
+    for(size_t i=0;i<rows.size();++i)
+        check(same(colors[i].color,rows[i].color) && colors[i].ours==rows[i].ours &&
+              colors[i].theirs==rows[i].theirs,"Restoring colors preserves ownership and diplomacy");
     const auto port=game.spawnObjectForTesting(1,84,1,20,20);
     check(port && game.selectObjectForTesting(port),"Select the spaceport");
     for (int id=1;id<=3;++id) for (int type:{0,1,2,3,53,103,104,156,171,175})

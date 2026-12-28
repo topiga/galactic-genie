@@ -54,6 +54,8 @@ Original WAV effects play through the existing decoder and a 16-voice mixer. `MU
 
 Hold **Alt** (Option on Mac) while right-clicking a friendly building to garrison eligible units. In **F10 → Options**, enable **One-Click Garrison** to use a plain right-click instead. The setting is off by default. Enabling it writes a version 7 profile. Older builds cannot replay saves that include the modified click.
 
+In **F10 → Options**, enable **Friend or Enemy Colors** to show your units in blue, allies in yellow, neutral players in gray and enemies in red. The display follows your diplomacy and leaves scenario assignments intact. This option writes a version 8 profile when enabled. Turn it off before returning to an older build.
+
 ## Local chat and voice lines
 
 Open Chat on the right side of the match HUD. Select a line from the list or type a number from 1 to 62 and press Enter to play its installed recording. Use the wheel or arrow keys to browse. Ordinary text stays in the match’s local history. Escape closes the panel.
