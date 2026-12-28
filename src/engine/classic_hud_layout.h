@@ -27,6 +27,30 @@ struct ClassicHudLayout {
         const float dx=px-helpX-radius,dy=py-helpY-radius;
         return dx*dx+dy*dy<=radius*radius;
     }
+    // GAME.SIN boxes include long decorative leads. Use the round ends
+    // for hit testing, so the transparent part never intercepts the map.
+    enum MapButton { Advanced, Normal, Combat, Economic, Terrain, ButtonCount };
+    struct MapControl { int frame, label, x, y, inset, diameter; int clipLeft=0, clipWidth=240; };
+    MapControl mapControl(int index) const {
+        static constexpr MapControl controls[3][ButtonCount]={
+            {{14,4128,516,39,136,25},{8,40050,631,133,22,25},{4,40051,672,113,21,25,1,45},
+             {10,40053,679,133,0,25},{18,40049,495,133,0,25,0,46}},
+            {{14,4128,698,42,149,29},{8,40050,816,153,29,30},{4,40051,869,131,22,30},
+             {10,40053,874,154,0,30},{18,40049,661,154,0,30,1,51}},
+            {{14,4128,865,68,206,30},{8,40050,1036,194,34,30},{4,40051,1087,172,31,30},
+             {10,40053,1100,193,0,30},{18,40049,833,193,0,30}}
+        };
+        return controls[minimapSheet-50788][index];
+    }
+    int mapControlAt(float px,float py,bool advanced) const {
+        for(int i=0;i<(advanced?ButtonCount:1);++i) {
+            const auto c=mapControl(i);
+            const float radius=c.diameter*.5f;
+            const float dx=px-c.x-c.inset-radius,dy=py-c.y-radius;
+            if(dx*dx+dy*dy<=radius*radius)return i;
+        }
+        return -1;
+    }
     float idleX=450,idleY=116,idleSize=42;
     float sideX=743,menuY=37,objectivesY=62,chatY=87,diplomacyY=112,treeY=137;
     float ageX=353,ageY=4,inventoryY=6;

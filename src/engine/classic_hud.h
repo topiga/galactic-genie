@@ -413,7 +413,20 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         return clicked && px>=layout.sideX && px<layout.sideX+50 && py>=top && py<top+19;
     };
     float tx,ty;
-    if(clicked && layout.helpHit(px,py)) {
+    const int mapButton=layout.mapControlAt(px,py,advancedMap_);
+    if(mapButton>=0) {
+        if(clicked) {
+            if(mapButton==ClassicHudLayout::Advanced) {
+                advancedMap_=!advancedMap_;
+                if(!advancedMap_) {
+                    mapFilter_=ClassicHudLayout::Normal;
+                    mapTerrain_=true;
+                }
+            } else if(mapButton==ClassicHudLayout::Terrain)mapTerrain_=!mapTerrain_;
+            else mapFilter_=mapButton;
+            playInterfaceFeedback(kInterfaceButtonSound);
+        }
+    } else if(clicked && layout.helpHit(px,py)) {
         popupHelp_=!popupHelp_;
         playInterfaceFeedback(kInterfaceButtonSound);
     } else if (clicked && px>=layout.idleX && px<layout.idleX+layout.idleSize &&
@@ -574,6 +587,10 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const auto &terrains=assets_.dat().terrainBlock.terrains;
     for(int y=int(layout.mapY-layout.ry);y<layout.mapY+layout.ry;++y) {
         const float halfWidth=(layout.rx+5)*(1-std::abs((y+.5f-layout.mapY)/layout.ry));
+        if(!mapTerrain_) {
+            rect(layout.mapX-halfWidth,y,2*halfWidth,1,0,0,0);
+            continue;
+        }
         for(int x=int(std::ceil(layout.mapX-halfWidth));x<layout.mapX+halfWidth;x+=2) {
             float tx,ty;
             if(!layout.mapPoint(layout.x(x+.5f),layout.y(y+.5f),mapSize_,tx,ty)) continue;
@@ -587,6 +604,20 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     }
     auto marker=[&](const Object &o,bool remembered) {
         if(!o.active || o.hidden || o.player<=0) return;
+        if(mapFilter_==ClassicHudLayout::Combat && (!o.unit || !populationClass(o.unit->cls,true)))return;
+        if(mapFilter_==ClassicHudLayout::Economic) {
+            if(!o.unit)return;
+            // The installed help specifies traders, depots and trade buildings.
+            // DAT command families also cover the alternate depot graphics.
+            if(o.unit->cls!=45) {
+                if(o.unit->type!=dat::UT_Building)return;
+                if(o.player!=localPlayer_ && o.unit->hotKeyId!=16346 && o.unit->id!=530)return;
+                switch(o.unit->hotKeyId) {
+                case 16301: case 16305: case 16309: case 16319: case 16346: break;
+                default: if(o.unit->id!=530)return;
+                }
+            }
+        }
         const auto p=layout.project(o.x,o.y,mapSize_); const auto c=assets_.palette()[uint8_t(playerColorBase(o.player)+4)];
         const float light=remembered?144.f/255:1.f;
         r.fillRect(p[0]*unit,p[1]*unit,3*layout.scale*unit,3*layout.scale*unit,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light),255);
@@ -614,6 +645,12 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     idleButtonActive_=idleWorker;
     croppedIcon(layout.minimapSheet,popupHelp_?1:0,layout.helpX,layout.helpY,
                 layout.helpX,layout.helpY,layout.helpSize,layout.helpSize);
+    for(int i=0;i<(advancedMap_?ClassicHudLayout::ButtonCount:1);++i) {
+        const auto c=layout.mapControl(i);
+        const bool active=i==mapFilter_;
+        // GAME.SIN clips the horizontal leads when a frame is wider than its control.
+        croppedIcon(layout.minimapSheet,c.frame+int(active),c.x,c.y,c.x+c.clipLeft,c.y,c.clipWidth,32);
+    }
     croppedIcon(layout.minimapSheet,idleButtonBright_?16:12,layout.idleX,layout.idleY,layout.idleX,layout.idleY,layout.idleSize,layout.idleSize);
     croppedIcon(50754,0,layout.sideX,layout.menuY,layout.sideX,layout.menuY,50,19);
     // A restore replays the UI clock without drawing intermediate frames.
@@ -661,9 +698,31 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             if(dx || dy)hudText(label,left+dx*unit,top+dy*unit,HudFont::Heading,0,0,0);
         hudText(label,left,top,HudFont::Heading);
     };
-    const bool overHelp=hudPointerVisible_ && !tribute_.open && !cheatMenuOpen_ &&
-        layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale);
-    if(overHelp)prompt(assets_.localizedString(popupHelp_?40110:40109));
+
+    const auto showHelp=[&](const std::string &title,const std::string &body) {
+        if(body.empty()) {
+            if(!title.empty())prompt(title);
+            return;
+        }
+        // GAME.SIN rollover panel starts 4 pixels from the left. The
+        // original leaves 130 pixels for help above the compact HUD.
+        const float top=layout.y(-130)*unit;
+        r.fillRect(layout.x(4)*unit,top,layout.x(540)*unit,layout.x(128)*unit,0,0,0,128);
+        hudText(title,layout.x(9)*unit,top, HudFont::Heading);
+        const auto lines=wrapText(body,84);
+        for(int i=0;i<std::min(6,int(lines.size()));++i)
+            hudText(lines[i],layout.x(9)*unit,top+layout.x(18+i*18)*unit,HudFont::Value);
+    };
+    if(hudPointerVisible_ && !tribute_.open && !cheatMenuOpen_) {
+        const int mapButton=layout.mapControlAt(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale,advancedMap_);
+        if(mapButton>=0) {
+            const auto c=layout.mapControl(mapButton);
+            const int label=mapButton==ClassicHudLayout::Advanced && advancedMap_?4129:c.label;
+            const int help=mapButton==ClassicHudLayout::Terrain?41114:label+(label<10000?800:1000);
+            showHelp(assets_.localizedString(label),popupHelp_?originalHelpText(help,nullptr,nullptr):std::string{});
+        } else if(layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale))
+            prompt(assets_.localizedString(popupHelp_?40110:40109));
+    }
     Object *subject=findObject(classicHudSubject_);
     if(!subject || !isInspectable(*subject)) return;
     const int selectedCiv=civilizationForPlayer(subject->player);
@@ -864,13 +923,5 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             }
         }
     }
-    if(!detail.empty()) {
-        const auto lines=wrapText(detail,72);
-        const int count=std::min(7,int(lines.size()));
-        const float top=layout.y(-25-count*15)*unit;
-        r.fillRect(layout.x(4)*unit,top,layout.x(540)*unit,layout.x(count*15+4)*unit,0,0,0,180);
-        for(int i=0;i<count;++i)
-            hudText(lines[i],layout.x(8)*unit,top+layout.x(2+i*15)*unit,HudFont::Value);
-    }
-    if(!hoverLabel.empty())prompt(hoverLabel);
+    showHelp(hoverLabel,detail);
 }

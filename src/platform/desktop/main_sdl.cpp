@@ -851,7 +851,7 @@ void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int w
 
 // Use the same HUD hit regions as the mouse so tribute availability,
 // paused inspection and replay all follow the ordinary click path.
-bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int height) {
+bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int height,bool advanced=false) {
     if(in.pointerPressed || in.selectPressed || in.commandPressed ||
        in.boxSelectCommit || (key.mod & (KMOD_SHIFT|KMOD_GUI|KMOD_CTRL|KMOD_MODE)))return false;
     const swgb::ClassicHudLayout hud(width,height);
@@ -859,7 +859,22 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
     if(key.mod & KMOD_ALT) {
         if(key.sym==SDLK_t)y=hud.chatY;
         else if(key.sym==SDLK_d)y=hud.diplomacyY;
-        else return false;
+        else if(advanced) {
+            using Map=swgb::ClassicHudLayout;
+            int button;
+            switch(key.sym) {
+            case SDLK_n: button=Map::Normal; break;
+            case SDLK_c: button=Map::Combat; break;
+            case SDLK_r: button=Map::Economic; break;
+            case SDLK_m: button=Map::Terrain; break;
+            default: return false;
+            }
+            const auto c=hud.mapControl(button);
+            in.selectPressed=true;
+            in.pointerX=hud.x(c.x+c.inset+c.diameter*.5f);
+            in.pointerY=hud.y(c.y+c.diameter*.5f);
+            return true;
+        } else return false;
     } else if(key.sym==SDLK_F1) {
         in.selectPressed=true;
         in.pointerX=hud.x(hud.helpX+hud.helpSize/2);
@@ -2012,8 +2027,8 @@ int run(const std::string &root, bool smoke) {
                 pressed.sym=code;pressed.mod=mod;
                 swgb::InputState command;
                 command.screenW=size.width;command.screenH=size.height;
-                if(!collectPanelKey(command,pressed,size.width,size.height))return false;
-                require(!collectPanelKey(command,pressed,size.width,size.height));
+                if(!collectPanelKey(command,pressed,size.width,size.height,game.advancedMapEnabled()))return false;
+                require(!collectPanelKey(command,pressed,size.width,size.height,game.advancedMapEnabled()));
                 game.updatePaused(0,command);
                 return true;
             };
@@ -2027,6 +2042,36 @@ int run(const std::string &root, bool smoke) {
             helpClick.pointerY=side.y(side.helpY+10);
             game.updatePaused(0,helpClick);
             require(!game.popupHelpEnabled());
+            using Map=swgb::ClassicHudLayout;
+            const auto clickMap=[&](int button) {
+                const auto c=side.mapControl(button);
+                auto click=helpClick;
+                click.pointerX=side.x(c.x+c.inset+c.diameter*.5f);
+                click.pointerY=side.y(c.y+c.diameter*.5f);
+                game.updatePaused(0,click);
+            };
+            require(!game.advancedMapEnabled() && game.mapTerrainVisible());
+            clickMap(Map::Advanced);
+            require(game.advancedMapEnabled() && game.mapFilter()==Map::Normal);
+            game.render(renderer,size.width,size.height);
+            require(renderer.savePng(name+"-map-controls.png"));
+            for(int filter:{Map::Combat,Map::Economic,Map::Normal}) {
+                clickMap(filter);
+                require(game.mapFilter()==filter);
+                game.render(renderer,size.width,size.height);
+            }
+            require(panelKey(SDLK_c,KMOD_LALT) && game.mapFilter()==Map::Combat);
+            require(panelKey(SDLK_r,KMOD_RALT) && game.mapFilter()==Map::Economic);
+            require(panelKey(SDLK_n,KMOD_LALT) && game.mapFilter()==Map::Normal);
+            require(panelKey(SDLK_m,KMOD_LALT) && !game.mapTerrainVisible());
+            require(panelKey(SDLK_m,KMOD_LALT) && game.mapTerrainVisible());
+            clickMap(Map::Terrain);
+            require(!game.mapTerrainVisible());
+            game.render(renderer,size.width,size.height);
+            require(renderer.savePng(name+"-map-black.png"));
+            clickMap(Map::Combat);
+            clickMap(Map::Advanced);
+            require(!game.advancedMapEnabled() && game.mapTerrainVisible() && game.mapFilter()==Map::Normal);
             require(panelKey(SDLK_t,KMOD_LALT) && game.takeHudChatRequest());
             require(panelKey(SDLK_d,KMOD_RALT) && game.takeHudDiplomacyRequest());
             require(panelKey(SDLK_F2,KMOD_NONE) && game.takeHudTreeRequest());
@@ -2347,7 +2392,7 @@ int run(const std::string &root, bool smoke) {
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0 &&
-                   collectPanelKey(input,resolved,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
+                   collectPanelKey(input,resolved,menu.width(),menu.height(),game.advancedMapEnabled()))break; // Keep later pointer events for the panel.
                 if(!held && game.matchResult()<0) {
                     if(!paused && collectContextKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
                     const bool page=key==SDLK_n || key==SDLK_v;
