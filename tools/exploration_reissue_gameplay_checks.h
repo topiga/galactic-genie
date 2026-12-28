@@ -8,6 +8,52 @@ static void explorationReissueGameplayChecks(swgb::Assets &assets) {
     for(int i=0;i<2;++i){scenario.players[i].active=true;scenario.players[i].human=i==0;scenario.players[i].civilization=1;}
     swgb::Game game(assets);std::string error;
     check(game.initScenario(scenario,&error),error.c_str());
+    {
+        swgb::Game field(assets);
+        auto setup=scenario;
+        swgb::ScenarioUnit animal;
+        animal.spawnId=1;animal.unitId=833;animal.player=0;animal.state=2;
+        animal.x=31.5f;animal.y=34.5f;
+        setup.units={animal};setup.nextUnitId=2;
+        check(field.initScenario(setup,&error),error.c_str());
+        check(field.loadAiSourceForTesting(2,"herd-sight","",{},&error),error.c_str());
+        for (int tick=0;tick<7;++tick) field.update(.09f,{});
+        field.spawnObjectForTesting(1,83,2,32,32);
+        field.update(.09f,{});
+        check(field.objectPlayer(1)==0 && field.selectedActorOwnerForTesting()==2,
+              "The animal is neutral until its capture poll on the computer's visit");
+        uint32_t expected=30461;
+        field.seedLegacyRandomForTesting(expected);
+        swgb::GenieTroopIdleClock animalSight;
+        animalSight.updateSight(180,expected);
+        expected=swgb::genieRandomDraw(expected); // Player one
+        expected=swgb::genieRandomDraw(expected); // Player two
+        expected=swgb::genieRandomDraw(expected); // Auxiliary pass
+        swgb::genieRandomDraw(expected); // World checkpoint
+        field.update(.09f,{});
+        check(field.objectPlayer(1)==2 && field.legacyRandomForTesting()==expected,
+              "A direct capture polls the animal's sight before the next player runs");
+    }
+    for (bool herd : {false,true}) {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        check(field.loadAiSourceForTesting(2,"animal-sight","",{},&error),error.c_str());
+        const auto scout=field.spawnObjectForTesting(1,550,2,32,31.7f);
+        check(field.issueExploreForTesting(scout,32,32,true),"Approach a herd at the scout destination");
+        for (int tick=0;tick<4;++tick) field.update(.075f,{});
+        const auto first=herd ? field.spawnObjectForTesting(0,833,0,31.5f,29.5f) : 0;
+        const auto second=herd ? field.spawnObjectForTesting(0,833,0,31.5f,27.5f) : 0;
+        field.update(.075f,{});
+        field.seedLegacyRandomForTesting(2);
+        field.update(.075f,{});
+        field.update(.075f,{});
+        const auto goal=field.explorationDestinationForTesting(scout);
+        check(!herd || (field.objectPlayer(first)==2 && field.objectPlayer(second)==2),
+              "Capture the herd on the scout's new destination visit");
+        check(herd || goal==std::array<float,2>{28.f,29.f},"The unobstructed spiral reaches the control tile");
+        check(goal[0]>=0 && goal[1]>0 && !field.observedForTesting(2,int(goal[0]),int(goal[1])-1),
+              "The scout skips tiles already revealed by the newly captured herd");
+    }
     for (bool touching : {false,true}) {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());

@@ -3151,6 +3151,12 @@ void Game::captureLivestockHerd(Object &first, int player) {
     std::map<int,std::vector<uint8_t>> regions;
     const auto capture = [&](Object &livestock, bool directCapture) {
         transferObjectPrototype(livestock, player);
+        // The new owner's scouts can request another destination in this same
+        // update. Publish the animal's sight before the next visibility refresh.
+        if (livestock.providesSight() && visibleTiles_.size()==size_t(mapSize_)*mapSize_) {
+            const int radius=std::clamp(int(modifiedUnitAttribute(livestock,1,livestock.unit->lineOfSight)),0,20);
+            stampSight(livestock,radius,player,false,visibleTiles_);
+        }
         // 56583b notifies InfoAI before the capture scan recurses to the next animal.
         auto &ai=aiPlayers_[player];
         if (ai.loaded) {
@@ -25194,7 +25200,16 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool wildlifeStepFinished=wildlifeMove && advanceTactical();
         using HerdMove = Object::HerdMove;
         const bool preparingHerd = advanceHerdMovement(o,dt);
-        if (o.player != player) return false;
+        if (o.player != player) {
+            // The animal that triggered the transfer is already in its action
+            // callback. Poll sight here, before the next player's AI runs.
+            if (o.player>player && actorOwnerSchedule_.selected==uint32_t(o.player) &&
+                o.idleAcquisition.secondaryThreshold && aiPlayers_[size_t(o.player)].loaded &&
+                !players_[size_t(o.player-1)].human &&
+                o.idleAcquisition.updateSight(actorOwnerSchedule_.delta(uint32_t(o.player)),legacyRandomState_))
+                reportSightedAiResources(o);
+            return false;
+        }
         // A successful local request turns in place. The owner can cancel the child
         // on this same update, retaining the physical heading without taking a step.
         if (preparingHerd && o.herdMove==HerdMove::Following && o.state==State::Walk && o.pathIndex<o.path.size()) {
