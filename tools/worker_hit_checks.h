@@ -34,6 +34,16 @@ static void huntedAnimalWeaponChecks(swgb::Assets &assets) {
     std::puts("PASS: ranged hunter approach and blaster impact for small game and all stock big-game prototypes");
 }
 
+static void visitWorkerCounterOwner(swgb::Game &game,uint32_t worker) {
+    for (int visit=0;visit<3;++visit) {
+        const bool selected=game.selectedActorOwnerForTesting()==1;
+        game.update(.075f,{});
+        if (selected) return;
+        check(!game.attackTargetForTesting(worker),"The worker waits for its turn to counterattack");
+    }
+    check(false,"The two-player rotation visits the worker owner");
+}
+
 static void workerScoutRaidChecks(swgb::Assets &assets) {
     enum Job { idle, approachingTree, constructing, repairing, sheltering };
     for (Job job : {idle, approachingTree, constructing, repairing, sheltering}) for (int tech : {-1,63,64}) {
@@ -82,7 +92,8 @@ static void workerScoutRaidChecks(swgb::Assets &assets) {
             check(game.damageObjectForTesting(site,100) && game.issueRepairForTesting(worker,site),"Start repair on a damaged prefab");
         }
         check(game.damageObjectForTesting(worker,1,scout),"Hit worker during opening scout raid");
-        game.update(0,{});
+        if (tech<0 && job!=repairing) visitWorkerCounterOwner(game,worker);
+        else game.update(0,{});
         if (job==repairing) {
             check(game.repairTargetForTesting(worker)==site && !game.attackTargetForTesting(worker) &&
                   game.pointMovementStatusForTesting(worker)<0,"A worker keeps its repair order when hit by the scout");
@@ -155,7 +166,8 @@ static void workerShelterApproachChecks(swgb::Assets &assets) {
             check(game.objectPosition(worker)!=start && game.garrisonContainerForTesting(worker)<0,"The recalled worker has started walking");
         }
         check(game.damageObjectForTesting(worker,1,scout),"Scout attacks the worker on the way to shelter");
-        game.update(0,{});
+        if (!moving && !upgraded) visitWorkerCounterOwner(game,worker);
+        else game.update(0,{});
         check((game.attackTargetForTesting(worker)==scout)==(!moving && !upgraded),"Only the stationary worker counterattacks the base scout");
         check((game.pointMovementStatusForTesting(worker)>=0)==(!moving && upgraded),"Only the stationary worker flees from an upgraded scout");
         if (!moving && !upgraded) check(game.damageObjectForTesting(scout,10000),"End the worker's counterattack");

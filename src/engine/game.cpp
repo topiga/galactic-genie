@@ -15404,6 +15404,8 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     // A distant order binds its movement child before the first actor update.
     // Close orders keep the attack parent's ordinary melee reach.
     if ((!automatic && (usesExplicitPredatorPursuit(*source.unit) || usesMountedRangedPursuit(*source.unit))) ||
+        (automatic && isWorker(source) &&
+         (source.attackMode==AttackMode::Aggressive || source.attackMode==AttackMode::Defensive)) ||
         (automatic && source.attackMode==AttackMode::Aggressive &&
          usesAutomaticFootTrooperPursuit(*source.unit,*target.unit))) {
         const float range=std::max(0.f,modifiedUnitAttribute(source,12,source.unit->maxRange));
@@ -17452,6 +17454,12 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         pursuit={};
         return false;
     case Phase::Failed:
+        // A blocked last step can leave the worker inside the attack parent's melee reach.
+        if (source.attackAutomatic && isWorker(source) && edgeGap<=.5f) {
+            setAttackChildTarget(source,0);
+            pursuit={};
+            return false;
+        }
         finishAttack(source,false);
         return true;
     case Phase::Planning:
@@ -17506,6 +17514,8 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         // A mounted child that enters weapon range ends before requesting a fresh leg.
         const bool targetMoved=std::abs(pursuit.goal[0]-target.x)>.5f || std::abs(pursuit.goal[1]-target.y)>.5f;
         if (targetMoved && !(mounted && edgeGap<=range)) {
+            // The child can replan while event 508 waits for the worker owner's visit.
+            if (source.attackAutomatic && isWorker(source)) source.attackChildRefresh=true;
             pursuit.phase=Phase::Planning;
         } else if (edgeGap<=range || (!source.path.empty() && source.pathIndex==source.path.size())) {
             source.path.clear();
@@ -17757,7 +17767,9 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
             modifiedUnitAttribute(
                 source, 12,
                 source.unit->maxRange));
-    if (updateAttackPursuit(source,*target,maximumRange,edgeGap)) return;
+    // A worker on the footprint boundary needs the same contact tolerance as its attack parent.
+    const float pursuitRange=source.attackAutomatic && isWorker(source) ? std::max(maximumRange,.01f) : maximumRange;
+    if (updateAttackPursuit(source,*target,pursuitRange,edgeGap)) return;
     bool firingCycleCompleted=false;
     if ((usesMountedRangedPursuit(*source.unit) || (source.unit->cls==53 && rangedTrooper)) &&
         source.unit->frameDelay>0 && source.state==State::Attack &&
@@ -17814,6 +17826,10 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         const bool targetMoved=std::abs(source.attackRangeCheckPoint[0]-position[0])>.5f ||
             std::abs(source.attackRangeCheckPoint[1]-position[1])>.5f ||
             std::abs(source.attackRangeCheckPoint[2]-position[2])>.5f;
+        // A reloading mounted attacker tests minimum range at the same displacement
+        // boundary as maximum range (40269f), before it can request retreat via 510.
+        if (!targetMoved && wasReloading && source.attackCooldown>0.f && !source.attackShotPending &&
+            !finishingSprite && edgeGap<minimumRange(source) && usesMountedRangedPursuit(*source.unit)) return;
         // State 7 finishes the firing sprite. State 6 uses its last in-range target position (40269f).
         if (firingGap>reach && wasReloading && !source.attackShotPending) {
             if (finishingSprite) return;
@@ -25446,7 +25462,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             o.pendingWorkerHelp.clear();
         }
-        if (o.workerCounterTarget) {
+        if (o.workerCounterTarget && actorOwnerSchedule_.selected==uint32_t(player)) {
             auto *attacker = findObject(o.workerCounterTarget);
             o.workerCounterTarget = 0;
             if (attacker && isEnemy(o, *attacker) && canAttackTarget(o, *attacker)) {
@@ -25565,7 +25581,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
         const bool automaticFootPursuit=o.attackAutomatic && trooperTarget &&
             usesAutomaticFootTrooperPursuit(*o.unit,*trooperTarget->unit);
         const bool advancedTrooper=walkingTrooper &&
-            (mountedPursuit || footReloadPursuit || automaticFootPursuit ||
+            (mountedPursuit || footReloadPursuit || automaticFootPursuit || (o.attackAutomatic && isWorker(o)) ||
              o.attackPursuit.phase==Object::AttackPursuit::Phase::Planning || endsPursuitInFog);
         bool advancedAirAttack=false;
         bool finishedAirMove=false;
@@ -25911,6 +25927,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             if (!finalize && o.rescueSight) updateScenarioRescue(o);
             // 4450aa drains ActorAI messages after the action, when 61fdd0 selects this owner.
             if (!finalize && actorOwnerSchedule_.selected==uint32_t(player)) {
+                if (o.attackChildRefresh && o.attackAutomatic && isWorker(o)) finishAttack(o,false);
                 if (o.pendingTrooperMinimumTarget) drainTrooperMinimumRange(o);
                 if (!o.pendingActorAttackEvents.empty()) drainActorAttackerEvents(o);
                 if (o.pendingTrooperDistanceChecks) drainTrooperDistanceChecks(o,o.pendingTrooperDistanceChecks);

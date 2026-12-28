@@ -79,24 +79,48 @@ static void workerCounterAndMoveOnHitChecks(swgb::Assets &assets) {
         const auto start=game.objectPosition(worker);
         const auto hp=game.objectHitPoints(worker);
         check(game.issueAttackForTesting(scout,worker),"Order the mounted scout to fire at the worker");
-        for (int visit=0;visit<24 && game.objectHitPoints(worker)==hp;++visit) game.update(.075f,{});
+        int visit=0;
+        auto step=[&] { game.update(.075f,{}); ++visit; };
+        while (visit<24 && game.objectHitPoints(worker)==hp) step();
         check(game.objectHitPoints(worker)<hp && game.projectilesLaunchedForTesting()==1,
               "An ordinary mounted projectile hits the worker once");
         const float afterHit=game.objectHitPoints(worker);
-        game.update(.075f,{});
+        // Gaia, worker owner, shooter owner. The first hit queues a message for the next worker poll.
+        do {
+            check(game.objectHitPoints(worker)==afterHit && !game.attackTargetForTesting(worker),
+                  "The counter waits for the worker owner's visit");
+            step();
+        } while (visit%3!=2);
         // 55053d writes the restored combat master on the next owner visit,
         // even for a passive worker that will immediately drop its target.
         const float restored=float((double(afterHit)/hp+1.e-7f)*hp);
         check(game.objectHitPoints(worker)==restored && restored>afterHit,
               "A stationary worker restores its health ratio once on the counter order");
-        for (int visit=1;visit<10;++visit) game.update(.075f,{});
-        check(game.objectHitPoints(worker)==restored,"Pursuit does not reapply the health transfer");
-        if (stance<2)
-            check(game.attackTargetForTesting(worker)==scout && game.objectPosition(worker)[1]>start[1],
-                  "An Aggressive or Defensive counter pursues the mounted shooter");
-        else
+        step();
+        check(game.objectPosition(worker)==start,"The counter plans its first leg before moving");
+        step();
+        check((game.objectPosition(worker)[1]>start[1])==(stance<2),
+              "Only mobile counters step on the visit after planning");
+        if (stance<2) {
+            // Original 75 ms owner rotation, measured from the shooter's initial order.
+            constexpr int release[]{35,44,38,38,38,38,38,38};
+            const int retreat=civ==2 ? 36 : 30;
+            while (visit<release[civ-1]) {
+                check(game.attackTargetForTesting(worker)==scout,"The worker tracks the shooter until event 508");
+                check((game.attackTargetForTesting(scout)==worker)==(visit<retreat),
+                      "The mounted shooter rechecks minimum range on displacement during reload");
+                step();
+            }
+            const auto stop=game.objectPosition(worker);
+            step();
+            check(!game.attackTargetForTesting(worker) && game.objectPosition(worker)==stop,
+                  "The worker stops after the last scheduled step of the counter");
+        } else {
+            for (int i=0;i<7;++i) step();
             check(!game.attackTargetForTesting(worker) && game.objectPosition(worker)==start,
                   "A Stand Ground or Passive counter retires outside melee reach");
+        }
+        check(game.objectHitPoints(worker)==restored,"Pursuit does not reapply the health transfer");
     }
     for (int stance=0;stance<4;++stance) {
         Game game(assets);
