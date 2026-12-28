@@ -23,6 +23,7 @@ namespace {
 #ifdef __APPLE__
 class DesktopRenderer : public swgb::SoftRenderer {
     desktop::NativeText text_{*this};
+    desktop::NativeText inventoryText_{*this,true};
     desktop::NativeText instructionText_{*this,true};
     int instructionPixels_=12;
     bool instructionBold_=true;
@@ -33,6 +34,7 @@ public:
         if(!strings.load(root+"/language.dll",&error) || strings.get(102).empty())
             throw std::runtime_error("Missing gameplay font definition: "+error);
         text_.family(strings.get(102));
+        inventoryText_.family(strings.get(102));
         instructionText_.family(strings.get(170));
         instructionPixels_=int(std::lround(std::stoi(strings.get(171))*96./72.));
         instructionBold_=strings.get(172)=="B";
@@ -44,6 +46,11 @@ public:
     float measureInterfaceText(const std::string &value,int pixels) override { return text_.width(value,pixels,false); }
     void drawInterfaceText(const std::string &value,float x,float y,int pixels,uint8_t r,uint8_t g,uint8_t b) override {
         text_.drawColored(value,x,y,r,g,b,pixels,false,textScale_);
+    }
+    bool drawInventoryValue(const std::string &value,float right,float top,int pixels) override {
+        const float left=right-inventoryText_.width(value,pixels,true,true)/textScale_;
+        inventoryText_.drawColored(value,left,top,255,255,255,pixels,true,textScale_,true,-1,true);
+        return true;
     }
     bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b,bool centered=false) override {
         const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
@@ -1588,6 +1595,30 @@ int run(const std::string &root, bool smoke) {
                     } else require(colorAt(x,y,old[0],old[1],old[2]));
                 }
                 require(changed>0 && renderer.savePng(name+"-low-food.png"));
+                // Reducing the number of digits keeps food aligned to the same edge.
+                const int foodRight=mode==1?572:mode==2?755:946;
+                const int foodY=mode==1?439:mode==2?577:791;
+                const auto rightEdge=[&] {
+                    for(int x=foodRight+3;x>=foodRight-30;--x) for(int y=foodY;y<foodY+9;++y) {
+                        const auto *p=renderer.pixels().data()+4*(y*size.width+x);
+                        if(p[0]>192 && p[1]>192 && p[2]>192) return x;
+                    }
+                    return -1;
+                };
+                require(std::abs(rightEdge()-foodRight)<=2);
+                // Capture all four counters at the standard Tiny Desert opening.
+                const float carbon=game.resource(1,1),ore=game.resource(1,2),nova=game.resource(1,3);
+                game.setResourceForTesting(1,1,200);
+                game.setResourceForTesting(1,2,250);
+                game.setResourceForTesting(1,3,100);
+                game.render(renderer,size.width,size.height);
+                require(renderer.savePng(name+"-inventory.png"));
+                game.setResourceForTesting(1,1,carbon);
+                game.setResourceForTesting(1,2,ore);
+                game.setResourceForTesting(1,3,nova);
+                game.setResourceForTesting(1,0,8);
+                game.render(renderer,size.width,size.height);
+                require(std::abs(rightEdge()-foodRight)<=2);
                 game.setResourceForTesting(1,0,food);
                 require(game.selectObjectForTesting(6));
             }

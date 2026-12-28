@@ -421,8 +421,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const float ageFont=11*layout.scale*unit/9;
     drawBitmapText(r,{ageLabel},layout.x(layout.ageX)*unit-textWidth(r,ageLabel,ageFont)/2,layout.y(layout.ageY)*unit,ageFont);
     const int resources[]={1,0,3,2};
-    for(int i=0;i<4;++i) text(std::to_string(int(resource(localPlayer_,resources[i]))),layout.inventoryX+i*layout.resourcePitch,layout.inventoryY,10);
-    text(std::to_string(int(populationUsed(localPlayer_)))+"/"+std::to_string(int(populationCapacity(localPlayer_))),layout.populationX,layout.inventoryY,9);
+    // Stock inventory fields are right aligned. Their spacing varies between skins.
+    const auto inventory=[&](size_t field,const std::string &value) {
+        const float right=layout.x(layout.inventoryRight[field])*unit,top=layout.y(layout.inventoryY)*unit;
+        const float pixel=12*layout.scale*unit/9;
+        if(!r.drawInventoryValue(value,right,top,interfaceFontPixels(pixel)))
+            drawBitmapText(r,{value},right-textWidth(r,value,pixel),top,pixel);
+    };
+    for(int i=0;i<4;++i) inventory(i,std::to_string(int(resource(localPlayer_,resources[i]))));
+    inventory(4,std::to_string(int(populationUsed(localPlayer_)))+"/"+std::to_string(int(populationCapacity(localPlayer_))));
     // Terrain and objects use the same isometric transform as minimap input.
     const auto &terrains=assets_.dat().terrainBlock.terrains;
     for(int y=int(layout.mapY-layout.ry);y<layout.mapY+layout.ry;++y) {
