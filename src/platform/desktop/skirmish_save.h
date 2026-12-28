@@ -2,6 +2,7 @@
 #pragma once
 #include "../../engine/game.h"
 #include "preferences.h"
+#include "match_size.h"
 #include "publish_file.h"
 #include "campaign_position.h"
 #include <zlib.h>
@@ -135,7 +136,7 @@ public:
         put(paused?2:1);put(host);put(bits(dt));
         Word flags=0,mask=1;
         for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
-        if(!swgb::CameraScroll::valid(in.scrollDelay)) {failed=true;return;}
+        if(!swgb::CameraScroll::valid(in.scrollDelay) || !supportedMatchSize(in.screenW,in.screenH)) {failed=true;return;}
         if(in.scrollDelay!=swgb::CameraScroll::normal)flags|=Word(in.scrollDelay)<<25;
         put(flags);put(in.controlGroup+1);put(in.zoomStep+1);put(in.screenW);put(in.screenH);
         for(auto a:axes)put(bits(in.*a));
@@ -284,7 +285,7 @@ public:
             for(auto a:axes)in.*a=number();
             if(flags)in.scrollDelay=int(flags);
             if(failed || !swgb::CameraScroll::valid(in.scrollDelay) || group>10 || zoom>2 || dt<0 || dt>.05f ||
-               in.screenW!=960 || in.screenH!=544){failed=true;break;}
+               !supportedMatchSize(in.screenW,in.screenH)){failed=true;break;}
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
             advanceInstructions(host,dt);
             if(kind==2)game.updatePaused(dt,in);

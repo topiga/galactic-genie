@@ -3,6 +3,10 @@
 #include "render/soft_renderer.h"
 #include <iostream>
 
+static_assert(desktop::supportedMatchSize(960,544) && desktop::supportedMatchSize(800,600) &&
+              desktop::supportedMatchSize(1024,768) && desktop::supportedMatchSize(1280,1024));
+static_assert(!desktop::supportedMatchSize(800,768) && !desktop::supportedMatchSize(0,0));
+
 int main(int argc,char **argv) {
     if(argc!=4 && argc!=5)return 2;
     const int civ=argc==5 ? argv[4][0]-'0' : 0;
@@ -46,6 +50,13 @@ int main(int argc,char **argv) {
         }
         for(int i=0;i<(civ?440:3200);++i) {
             swgb::InputState input;
+            // Change display modes both while paused and in live play.
+            // Retain the original widescreen-only cases for the other civilizations.
+            if(civ==8) {
+                if(i>=42 && i<120) {input.screenW=800; input.screenH=600;}
+                if(i>=120 && i<240) {input.screenW=1024; input.screenH=768;}
+                if(i>=240 && i<400) {input.screenW=1280; input.screenH=1024;}
+            }
             input.nextIdleWorker=i==6;
             input.cursorVisible=true;
             input.pointerX=510;input.pointerY=300;
@@ -61,7 +72,8 @@ int main(int argc,char **argv) {
             save.frame(1000+i*50,.05f,input,paused);
             if(paused)game.updatePaused(.05f,input);
             else game.updateLocal(1000+i*50,.05f,input);
-            if(i%400==0)game.render(renderer,960,544);
+            if(i%400==0 || (civ==8 && (i==42 || i==120 || i==240)))
+                game.render(renderer,input.screenW,input.screenH);
         }
         game.suspendLocalSimulation();save.suspend();
         if(!save.write(argv[2],game))return 5;
