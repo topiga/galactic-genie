@@ -1567,6 +1567,23 @@ int run(const std::string &root, bool smoke) {
             if(mode==1) choose(size.width/2+236,size.height/2+201);
             else key(SDLK_ESCAPE);
             require(menu.playing());
+            inspect.pointerY=side.y(side.treeY+9);
+            game.updatePaused(0,inspect);
+            require(game.takeHudTreeRequest() && !game.takeHudTreeRequest());
+            menu.showTechnology(game,assets);
+            require(menu.overlay() && menu.screen()==desktop::Screen::Technology);
+            renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(name+"-tree.png"));
+            const auto firstPage=renderer.pixels();
+            key(SDLK_RIGHT);
+            renderer.beginOverlay();menu.render(false);
+            require(firstPage!=renderer.pixels());
+            key(SDLK_LEFT);
+            renderer.beginOverlay();menu.render(false);
+            require(firstPage==renderer.pixels());
+            if(mode==1) choose(size.width-70,size.height-20);
+            else key(SDLK_ESCAPE);
+            require(menu.playing());
             menu.pause();
             if(mode==2 || mode==3) {
                 const swgb::ClassicHudLayout hud(size.width,size.height);
@@ -1876,6 +1893,9 @@ int run(const std::string &root, bool smoke) {
         if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) {
             pendingVictory=menu.savedMissionTitle(journal.mission);
             saveSettings(desktop::ProfileUpdate::Progress);
+        }
+        if(game.takeHudTreeRequest() && menu.playing()) {
+            menu.showTechnology(game,assets);held=false;
         }
         if(game.takeHudDiplomacyRequest() && menu.playing()) {
             menu.showDiplomacy(game);held=false;

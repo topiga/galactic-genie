@@ -20,7 +20,7 @@
 
 namespace desktop {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Diplomacy, Pause, Resign, Restart, Load };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Diplomacy, Technology, Pause, Resign, Restart, Load };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -488,7 +488,7 @@ class Menu {
     static constexpr int setupChoiceStart=8, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
-                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
+                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
     swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
@@ -535,6 +535,7 @@ class Menu {
         pauseButtonText_.drawColored(label,x,y,color[0],color[1],color[2],pixels,dialogBold_,1,enabled,-1,true);
     }
 #endif
+#include "technology_browser.h"
     std::vector<swgb::Game::DiplomacyRow> diplomacy_;
     SDL_Rect diplomacyBox() const { return {width()/2-370,height()/2-232,754,470}; }
     void renderDiplomacy() {
@@ -971,7 +972,7 @@ public:
     int scrollDelay() const { return scrollDelay_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
-        return screen_ == Screen::Objectives || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
+        return screen_ == Screen::Objectives || screen_ == Screen::Technology || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? matchSizes[matchSize_].width : 800; }
@@ -1008,6 +1009,21 @@ public:
 #else
         text(label,(w-int(label.size())*8)/2,centerY-5);
 #endif
+    }
+    void showTechnology(const swgb::Game &game,swgb::Assets &assets) {
+        tree_=game.technologyTreeView();
+        treeAssets_=&assets;
+        treePointer_={-1,-1};
+        treePages_.clear();
+        treePage_=0;
+        for(size_t i=0;i<tree_.branches.size();++i) {
+            const auto &branch=tree_.branches[i];
+            size_t count=0;
+            for(const auto &row:branch.levels) count=std::max(count,row.size());
+            if(branch.building.id==87 && count) treePage_=treePages_.size(); // Troop Center
+            for(size_t first=0;first<count;first+=treeColumns()) treePages_.push_back({i,first});
+        }
+        if(!treePages_.empty()) set(Screen::Technology);
     }
     void showDiplomacy(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
@@ -1111,6 +1127,10 @@ public:
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
+        case Screen::Technology:
+            return {{{width()-120,height()-36,110,30},original(20101),Resume},
+                    {{width()/2-56,height()-36,52,30},"<",PreviousTree},
+                    {{width()/2+4,height()-36,52,30},">",NextTree}};
         case Screen::Diplomacy: {
             const auto box=diplomacyBox();
             return {{{box.x+498,box.y+418,217,30},original(4002),Resume}};
@@ -1224,6 +1244,8 @@ public:
         case ConfirmLoad:
             // Remain suspended if slot selection or reconstruction is cancelled.
             set(Screen::Pause);return Action::LoadMatch;
+        case PreviousTree: turnTreePage(-1); break;
+        case NextTree: turnTreePage(1); break;
         case Resume: play(); break;
         case Resign: return_ = Screen::Playing; set(Screen::Resign); break;
         case Confirm: play(); return Action::Resign;
@@ -1257,6 +1279,13 @@ public:
                (event.key.keysym.sym==SDLK_ESCAPE || event.key.keysym.sym==SDLK_SPACE || isEnterKey(event.key.keysym.sym)))
                 return finishStory();
             return Action::None;
+        }
+        if(screen_==Screen::Technology) {
+            if(event.type==SDL_MOUSEMOTION) treePointer_={event.motion.x,event.motion.y};
+            if(event.type==SDL_KEYDOWN && (event.key.keysym.sym==SDLK_LEFT || event.key.keysym.sym==SDLK_RIGHT)) {
+                turnTreePage(event.key.keysym.sym==SDLK_LEFT?-1:1);
+                return Action::None;
+            }
         }
         if(screen_==Screen::Objectives || screen_==Screen::SetupError) {
             const bool objectives=screen_==Screen::Objectives;
@@ -1318,7 +1347,7 @@ public:
             auto key=event.key.keysym.sym;
             if(key==SDLK_ESCAPE) {
                 if(setupOpen_) {closeSetupChoices();return Action::None;}
-                if(screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy) play();
+                if(screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy || screen_==Screen::Technology) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
             } else if(confirming() && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
@@ -1354,6 +1383,7 @@ public:
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
             } else if(screen_==Screen::Diplomacy) renderDiplomacy();
+            else if(screen_==Screen::Technology) renderTree();
             else if(confirming()) renderConfirmation();
         } else if(screen_==Screen::Launcher) {
             image(launcher_,0,0);
@@ -1418,7 +1448,7 @@ public:
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
             const bool optionsButton=screen_==Screen::Options && overlay();
             if(screen_==Screen::Options && i<6) continue; // Arrows are part of the sliders.
-            const bool pauseButton=screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
+            const bool pauseButton=screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);

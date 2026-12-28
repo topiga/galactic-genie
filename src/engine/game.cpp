@@ -546,7 +546,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
     tribute_={};
-    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=classicHudDiplomacyRequested_=false;
+    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=classicHudDiplomacyRequested_=classicHudTreeRequested_=false;
     actionMenuOpen_ = false;
     actionMenuObjectId_ = 0;
     actionMenuTab_ = ActionMenuTab::Units;
@@ -1519,7 +1519,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     selectionOrder_.clear();
     for(auto &group:controlGroups_) group.clear();
     tribute_={};
-    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=classicHudDiplomacyRequested_=false;
+    classicHudSubject_=0; classicHudRoot_=true; classicHudMenuRequested_=classicHudObjectivesRequested_=classicHudDiplomacyRequested_=classicHudTreeRequested_=false;
     actionMenuOpen_ = false;
     actionMenuObjectId_ = 0;
     actionMenuTab_ = ActionMenuTab::Units;

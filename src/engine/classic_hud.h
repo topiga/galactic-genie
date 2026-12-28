@@ -248,6 +248,7 @@ void Game::selectNextIdle(bool military) {
 }
 
 #include "classic_tribute.h"
+#include "classic_tech_tree.h"
 
 void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     // Save focus before consuming HUD input and hiding the world cursor.
@@ -323,8 +324,10 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
             if (tribute_.recipients.empty()) { playInterfaceFeedback(kInterfaceCannotDoSound); }
             else { tribute_.open=true;playInterfaceFeedback(kInterfaceButtonSound); }
         }
-    } else if (!legacyTributeSlot_ && (sideButton(layout.chatY) || sideButton(layout.treeY))) {
-        showCannotDo(-1,sideButton(layout.chatY)?"Chat unavailable":"Technology tree unavailable");
+    } else if (!legacyTributeSlot_ && sideButton(layout.treeY)) {
+        classicHudTreeRequested_=true;
+    } else if (!legacyTributeSlot_ && sideButton(layout.chatY)) {
+        showCannotDo(-1,"Chat unavailable");
     } else if(clicked && subject && subject->player==localPlayer_) {
         const auto selected=selectedObjectsInOrder(false);
         if(selected.size()>1 && x>=185 && x<425 && y>=82 && y<162) {

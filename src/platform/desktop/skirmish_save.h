@@ -303,7 +303,7 @@ public:
             if(kind==2)game.updatePaused(dt,in);
             else game.updateLocal(host,dt,in);
             game.setLegacyHudReplay(false);
-            game.takeHudMenuRequest();game.takeHudObjectivesRequest();game.takeHudDiplomacyRequest();
+            game.takeHudMenuRequest();game.takeHudObjectivesRequest();game.takeHudDiplomacyRequest();game.takeHudTreeRequest();
             if(left)failed=true;
         }
         replay=false;
