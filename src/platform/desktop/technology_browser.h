@@ -38,6 +38,11 @@ void renderTree() {
     for(int x=panel+152;x<width();x+=152) art(50341,mode,x,0,152,height());
     art(50342,mode,0,0,panel,height());
     art(50342,3+5*mode+std::clamp(tree_.level-1,0,4),panel,0,152,height());
+    // The disabled overlay is the same transparent frame on all eight
+    // installed technology sheets. The legend uses a smaller copy.
+    const auto unavailable=[&](int x,int top,int size) {
+        art(53261,146,x,top,size,size);
+    };
     const int band=height()/4;
     const swgb::Game::TreeCard *detail=nullptr;
     const auto tile=[&](const swgb::Game::TreeCard &card,int x,int top,bool producer) {
@@ -50,7 +55,7 @@ void renderTree() {
         renderer_.fillRect(x,top,64,64,over?255:185,over?216:185,over?105:185,255);
         renderer_.fillRect(x+1,top+1,62,62,color.r,color.g,color.b,255);
         art(card.sheet,card.icon,x+14,top+3,36,36);
-        if(card.disabled) campaignText("X",{x+10,top,43,41},32,true,true,{255,45,35});
+        if(card.disabled) unavailable(x+14,top+3,36);
         int lineY=top+39;
         wrapText(card.name,61,10,false,[&](const std::string &line){
             if(lineY>top+51) return;
@@ -128,7 +133,7 @@ void renderTree() {
     for(int i=0;i<3;++i)
         campaignText(original(i==0?20121:i==1?20122:20120),
                      {legendX+30,legendY+y(23*i)+3,panel-legendX-42,18},11,false);
-    campaignText("X",{markX,markY,35,38},28,true,true,{255,30,30});
+    unavailable(markX+5,markY+10,25);
     campaignText(original(20119),{markX+42,markY+14,panel-markX-60,26},10,false);
     campaignText(std::to_string(treePage_+1)+" / "+std::to_string(treePages_.size()),
                  {treeLeft(),18,82,24},13,true,true);
