@@ -179,28 +179,38 @@ public:
         const auto available = written_.load(std::memory_order_acquire);
         unsigned musicNonzero = 0, effectNonzero = 0;
         const int musicGain=musicGain_, effectsGain=effectsGain_;
-        // Snapshot once per callback so quiet frames only mix active clips.
-        // SDL serializes play() and stopNarration() against this callback.
-        std::array<Voice *,effectCapacity+1> active;
-        size_t count=0;
-        const auto include=[&](Voice &v) {
-            if(v.clip && v.at<v.clip->samples.size()) active[count++]=&v;
-        };
-        for(auto &v:voices_) include(v);
-        include(speech_);
-        for (int i = 0; i < samples; ++i) {
-            int total = 0;
-            for(size_t j=0;j<count;++j) {
-                Voice &v=*active[j];
-                if(v.at<v.clip->samples.size()) {
-                    total += int(std::lround(v.clip->samples[v.at]*v.gain[v.at%2]));
-                    ++v.at;
+        // Mix contiguous runs from one clip at a time. SDL serializes play()
+        // against the callback, so the active clips and their gains stay fixed.
+        // Each sample can sum at most 257 signed 16-bit contributions.
+        constexpr int block=2048; // One 1024-frame stereo callback.
+        while(samples>0) {
+            const int count=std::min(samples,block);
+            std::array<int,block> totals;
+            std::fill_n(totals.begin(),count,0);
+            const auto accumulate=[&](Voice &v) {
+                if(!v.clip || v.at>=v.clip->samples.size())return;
+                const int length=int(std::min<size_t>(count,v.clip->samples.size()-v.at));
+                const auto *pcm=v.clip->samples.data()+v.at;
+                if(v.gain[0]==1.f && v.gain[1]==1.f) {
+                    for(int i=0;i<length;++i)totals[i]+=pcm[i];
+                } else {
+                    for(int i=0;i<length;++i)
+                        totals[i]+=int(std::lround(pcm[i]*v.gain[(v.at+i)%2]));
                 }
+                v.at+=length;
+            };
+            for(auto &voice:voices_)accumulate(voice);
+            accumulate(speech_);
+            for(int i=0;i<count;++i) {
+                const int total=totals[i];
+                if(total)++effectNonzero;
+                const int music=read<available ? musicRing_[read++%musicRing_.size()] : 0;
+                if(music)++musicNonzero;
+                out[i]=muted_ ? 0 : static_cast<int16_t>(std::clamp(
+                    (total/3)*effectsGain/100+(music/8)*musicGain/100,-32768,32767));
             }
-            if (total) ++effectNonzero;
-            int music = read < available ? musicRing_[read++ % musicRing_.size()] : 0;
-            if (music) ++musicNonzero;
-            out[i] = muted_ ? 0 : static_cast<int16_t>(std::clamp((total / 3) * effectsGain / 100 + (music / 8) * musicGain / 100, -32768, 32767));
+            out+=count;
+            samples-=count;
         }
         read_.store(read, std::memory_order_release);
         nonzero_.fetch_add(effectNonzero, std::memory_order_relaxed);
@@ -276,6 +286,20 @@ public:
         mix(out,2);
         if(out[0]!=10 || out[1]!=10 || !play(clip) || effect.use_count()!=1)
             throw std::runtime_error("Finished effects must retire after the last cue");
+        // A partial callback can leave the next block on the right channel.
+        // Mix through the block boundary and the end of both clips.
+        voices_={};
+        auto longClip=std::make_shared<swgb::AudioClip>();
+        longClip->samples.assign(2052,3000);
+        voices_[0]={longClip,0};
+        voices_[1]={longClip,0,soundGains(2000,0)};
+        std::array<int16_t,2054> tail;
+        mix(out,1);
+        mix(tail.data(),int(tail.size()));
+        for(size_t i=0;i<tail.size();++i) {
+            const int expected=i>=2051 ? 0 : (i%2 ? 1100 : 2000);
+            if(tail[i]!=expected)throw std::runtime_error("Mixer block lost stereo phase or clip end");
+        }
         voices_={}; musicRing_[0]=8000; musicRing_[1]=-8000; written_=2; read_=0;
         setVolumes(50,0); mix(out,2);
         if(out[0]!=500 || out[1]!=-500) throw std::runtime_error("Music volume check failed");
