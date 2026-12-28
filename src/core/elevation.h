@@ -11,6 +11,13 @@ namespace swgb {
 
 constexpr size_t kSlopeCount = 17;
 
+enum class TerrainDetail : uint8_t { Low=0, Normal=2, High=3 };
+
+struct LowSample {
+    uint16_t source;
+    uint8_t light;
+};
+
 struct SlopeTemplate {
     int width = 0, height = 0;
     int hotspotX = 0, hotspotY = 0;
@@ -42,6 +49,8 @@ public:
               const std::string &icmPath, const std::string &lightPath,
               const std::string &patternPath, std::string *err);
 
+    bool loadLowMaps(const std::string &path);
+    const std::vector<LowSample> &lowMap(size_t slope) const { return low_[slope]; }
     const SlopeTemplate &slopeTemplate(size_t slope) const { return templates_[slope]; }
     const FilterMap &filterMap(size_t slope) const { return filters_[slope]; }
     uint8_t colorIndex(size_t map, uint8_t r, uint8_t g, uint8_t b) const;
@@ -54,6 +63,7 @@ private:
     bool loadTextureMaps(const std::string &path, size_t count,
                          std::vector<std::array<uint8_t, 4096>> &maps, std::string *err);
 
+    std::array<std::vector<LowSample>, kSlopeCount> low_;
     std::array<SlopeTemplate, kSlopeCount> templates_;
     std::array<FilterMap, kSlopeCount> filters_;
     std::vector<uint8_t> icm_;

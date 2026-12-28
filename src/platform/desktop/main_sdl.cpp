@@ -388,6 +388,7 @@ struct DesktopSession {
         game.setAiBudgetClockForTesting([this]{return journal.clock(swgb::aiHostMilliseconds());});
         game.setKeyboardMouseControls(true);
         game.setClassicHud(true);
+        game.setTerrainDetail(swgb::TerrainDetail(settings.terrainDetail));
         game.setFriendOrEnemyColors(settings.friendOrEnemyColors);
         game.setLogger([](const std::string &message) { std::fprintf(stderr, "%s\n", message.c_str()); });
         game.setSoundPlayer([this](const std::string &name) {
@@ -538,6 +539,12 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     settings.twoButtonMouse=false;
     require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && !loaded.twoButtonMouse && loaded.friendOrEnemyColors);
+    require(loaded.terrainDetail==3);
+    for(int detail:{0,2,3}) {
+        settings.terrainDetail=detail;
+        require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+        require(desktop::readPreferences(path,loaded) && loaded.terrainDetail==detail && !loaded.twoButtonMouse);
+    }
     settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
     settings.oneClickGarrison=false;
@@ -622,10 +629,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"10 future profile";}
+    {std::ofstream file(path);file<<"11 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="10 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="11 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1651,6 +1658,8 @@ int run(const std::string &root, bool smoke) {
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-options.png"));
             require(!menu.buildingGarrison(KMOD_NONE) && menu.buildingGarrison(KMOD_LALT) && menu.buildingGarrison(KMOD_RALT));
+            choose(size.width/2+185,size.height/2-85);
+            require(menu.preferences().terrainDetail==3);
             choose(size.width/2-116,size.height/2+62);
             require(menu.twoButtonMouse() && menu.preferences().twoButtonMouse);
             choose(size.width/2-116,size.height/2+97);
@@ -1661,14 +1670,17 @@ int run(const std::string &root, bool smoke) {
             require(menu.preferences().audioTaunts);
             key(SDLK_ESCAPE);
             require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode && menu.preferences().audioTaunts);
+            require(menu.preferences().terrainDetail==3);
             require(menu.twoButtonMouse() && !menu.buildingGarrison(KMOD_NONE) && !menu.preferences().friendOrEnemyColors);
             if(mode==0) {
                 choose(size.width/2,size.height/2+17);
+                choose(size.width/2+220,size.height/2-50);
                 choose(size.width/2-55,size.height/2+62);
                 choose(size.width/2-55,size.height/2+97);
                 choose(size.width/2-55,size.height/2+27);
                 choose(size.width/2-55,size.height/2-8);
                 require(choose(size.width/2-90,size.height/2+155)==desktop::Action::SaveSettings);
+                require(menu.preferences().terrainDetail==0);
                 require(menu.preferences().friendOrEnemyColors && !menu.twoButtonMouse() && !menu.preferences().twoButtonMouse);
                 require(!menu.preferences().audioTaunts && menu.preferences().oneClickGarrison && menu.buildingGarrison(KMOD_NONE));
             }
@@ -1918,6 +1930,7 @@ int run(const std::string &root, bool smoke) {
                 if (action == desktop::Action::Volume) audio.setVolumes(menu.musicVolume(),menu.effectsVolume());
                 if (action == desktop::Action::SaveSettings) {
                     if(menu.screen()==desktop::Screen::Pause) journal.setSpeed(menu.matchSpeed());
+                    game.setTerrainDetail(swgb::TerrainDetail(menu.preferences().terrainDetail));
                     game.setFriendOrEnemyColors(menu.preferences().friendOrEnemyColors);
                     saveSettings(desktop::ProfileUpdate::Options);
                 }

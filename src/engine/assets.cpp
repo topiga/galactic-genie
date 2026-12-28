@@ -310,6 +310,9 @@ bool Assets::init(const std::string &dataDir, std::string *err) {
     } else {
         auto maps = std::make_unique<ElevationMaps>();
         if (!maps->load(templatePath, filterPath, icmPath, lightPath, patternPath, err)) return false;
+        const auto lowPath=findFileNoCase(dataDir,"LoQMaps.dat");
+        if (!lowPath.empty() && !maps->loadLowMaps(lowPath))
+            log("invalid LoQMaps.dat, using single-source filters for low detail");
         elevationMaps_ = std::move(maps);
         log("loaded terrain elevation maps: " + std::to_string(kSlopeCount) + " slope types");
     }
@@ -629,19 +632,21 @@ bool Assets::SlopeFrameKey::operator<(const SlopeFrameKey &other) const {
     if (slpId != other.slpId) return slpId < other.slpId;
     if (frame != other.frame) return frame < other.frame;
     if (slope != other.slope) return slope < other.slope;
+    if (detail != other.detail) return detail < other.detail;
     if (lighting.count != other.lighting.count) return lighting.count < other.lighting.count;
     return lighting.patterns < other.lighting.patterns;
 }
 
 const SpriteFrame *Assets::terrainSlopeFrame(int32_t slpId, int slope, size_t frame,
-                                             const std::array<int8_t, 8> &neighbors) {
+                                             const std::array<int8_t, 8> &neighbors, TerrainDetail detail) {
     if (slope == 0 || !elevationMaps_) {
         const SpriteSheet *sheet = terrainSheet(slpId);
         return sheet && frame < sheet->frames.size() ? &sheet->frames[frame] : nullptr;
     }
     if (slope < 0 || (size_t)slope >= kSlopeCount || frame > 0xFFFFFF) return nullptr;
     SlopeFrameKey key{
-        slpId, (uint32_t)frame, (uint8_t)slope, selectSlopeLighting((uint8_t)slope, neighbors)};
+        slpId, (uint32_t)frame, (uint8_t)slope, detail==TerrainDetail::Low && !elevationMaps_->lowMap(slope).empty()
+            ? SlopeLighting{} : selectSlopeLighting((uint8_t)slope, neighbors), detail};
     auto it = slopeFrames_.find(key);
     if (it != slopeFrames_.end()) {
         slopeFrameUse_[key] = terrainGeneration_;
@@ -766,6 +771,8 @@ const SpriteFrame *Assets::buildTerrainSlopeFrame(const SlopeFrameKey &key) {
     out.kind.assign((size_t)out.width * out.height, PX_TRANSPARENT);
     out.index.assign((size_t)out.width * out.height, 0);
     bool valid = true;
+    const auto &low=elevationMaps_->lowMap(slope);
+    size_t index=0;
     for (int y = 0; y < out.height && valid; y++) {
         const FilterLine &line = filter.lines[(size_t)y];
         int x = shape.leftEdges[(size_t)y];
@@ -774,6 +781,19 @@ const SpriteFrame *Assets::buildTerrainSlopeFrame(const SlopeFrameKey &key) {
             break;
         }
         for (const FilterPixel &pixel : line.pixels) {
+            if (key.detail!=TerrainDetail::High) {
+                const bool fixed=key.detail==TerrainDetail::Low && !low.empty();
+                const auto source=fixed ? low[index].source : pixel.sources.front().sourceOffset;
+                if (source>=commandPalette.size()) { valid=false; break; }
+                const auto light=fixed ? low[index].light : elevationMaps_->lightIndex(
+                    pixel.lightIndex,key.lighting.patterns.data(),key.lighting.count);
+                const auto &color=palette_[commandPalette[source]];
+                const size_t dst=(size_t)y*out.width+x++;
+                out.kind[dst]=PX_COLOR;
+                out.index[dst]=elevationMaps_->colorIndex(light,color.r>>3,color.g>>3,color.b>>3);
+                ++index;
+                continue;
+            }
             uint32_t r = 0, g = 0, b = 0;
             for (const FilterSource &sample : pixel.sources) {
                 if (sample.sourceOffset >= commandPalette.size()) {

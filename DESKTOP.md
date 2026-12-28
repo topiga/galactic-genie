@@ -56,6 +56,8 @@ Hold **Alt** (Option on Mac) while right-clicking a friendly building to garriso
 
 In **F10 → Options**, enable **Friend or Enemy Colors** to show your units in blue, allies in yellow, neutral players in gray and enemies in red. The display follows your diplomacy and leaves scenario assignments intact. This option writes a version 8 profile when enabled. Turn it off before returning to an older build.
 
+In **F10 → Options**, Graphics Detail controls terrain rendering. High blends weighted samples on slopes. Normal uses the first sample with dynamic lighting. Low uses the installed `LoQMaps.dat` single-sample slope maps with fixed lighting. Without those maps, Low falls back to Normal slope sampling. Older builds cannot read profiles saved with a non-default detail level.
+
 Clear **Two-Button Mouse Interface** in **F10 → Options** to select a unit and then use the same mouse button to give an order. Click open ground to move, or click a target with an action cursor. Shift-click still edits the selection. This mode writes a version 9 profile. Older builds cannot replay saves containing one-button clicks.
 
 ## Local chat and voice lines

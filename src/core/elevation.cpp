@@ -41,6 +41,7 @@ bool ElevationMaps::load(const std::string &templatePath, const std::string &fil
                          const std::string &patternPath, std::string *err) {
     templates_ = {};
     filters_ = {};
+    low_ = {};
     icm_.clear();
     lightMaps_.clear();
     patternMasks_.clear();
@@ -109,6 +110,40 @@ bool ElevationMaps::loadTemplates(const std::string &path, std::string *err) {
         templates_ = {};
         return false;
     }
+}
+
+// LoQMaps stores one source and a fixed light table per output pixel.
+// Optional in older installations. Never expose a partially parsed set.
+bool ElevationMaps::loadLowMaps(const std::string &path) {
+    low_ = {};
+    std::vector<uint8_t> data;
+    if (!readFile(path, data, nullptr)) return false;
+    decltype(low_) maps;
+    try {
+        ByteReader file(data);
+        for (size_t slope=0; slope<kSlopeCount; ++slope) {
+            const auto &shape=templates_[slope];
+            const uint32_t size=file.u32();
+            ByteReader block(file.ptr(size), size);
+            if (shape.height<=0 || block.u32()!=uint32_t(shape.height)) return false;
+            for (int row=0; row<shape.height; ++row) {
+                const int width=shape.width-shape.leftEdges[row]-shape.rightEdges[row];
+                if (block.u32()!=uint32_t(width)) return false;
+                for (int x=0; x<width; ++x) {
+                    const auto source=block.u16();
+                    const auto light=block.u8();
+                    if (light>=lightMaps_.size()) return false;
+                    maps[slope].push_back({source,light});
+                }
+            }
+            if (block.remaining()) return false;
+        }
+        if (file.remaining()) return false;
+    } catch (const FormatError &) {
+        return false;
+    }
+    low_=std::move(maps);
+    return true;
 }
 
 bool ElevationMaps::loadFilters(const std::string &path, std::string *err) {

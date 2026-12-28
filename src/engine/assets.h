@@ -69,7 +69,8 @@ public:
     const SpriteSheet *interfaceSheet(int32_t slpId);
     const SpriteSheet *terrainSheet(int32_t slpId);
     const SpriteFrame *terrainSlopeFrame(int32_t slpId, int slope, size_t frame,
-                                         const std::array<int8_t, 8> &neighbors);
+                                         const std::array<int8_t, 8> &neighbors,
+                                         TerrainDetail detail=TerrainDetail::High);
     const SpriteFrame *blendMask(int mode, int mask, int slope = 0);
     // External WAV basename without the extension, or empty for a silent terrain.
     std::string terrainSoundName(int soundId, uint32_t sequence) const;
@@ -113,6 +114,7 @@ private:
         uint32_t frame;
         uint8_t slope;
         SlopeLighting lighting;
+        TerrainDetail detail;
 
         bool operator<(const SlopeFrameKey &other) const;
     };

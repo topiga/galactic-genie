@@ -1502,7 +1502,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
         const SpriteSheet *sheet = assets_.terrainSheet(entry.first);
         const size_t variants = sheet && !sheet->frames.empty() ? 1 : 0;
         for (size_t frame = 0; frame < variants; frame++)
-            assets_.terrainSlopeFrame(entry.first, entry.second, frame, canonicalNeighbors);
+            assets_.terrainSlopeFrame(entry.first, entry.second, frame, canonicalNeighbors, terrainDetail_);
     }
 
     objects_.clear();
@@ -27368,7 +27368,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             const dat::Terrain &draw = drawTerrain(terrains, terrainId);
             const SpriteSheet *flat = assets_.terrainSheet(draw.slp);
             const size_t terrainFrame = frameIndexFor(flat, tx, ty, slope);
-            assets_.terrainSlopeFrame(draw.slp, slope, terrainFrame, neighborSlopes);
+            assets_.terrainSlopeFrame(draw.slp, slope, terrainFrame, neighborSlopes, terrainDetail_);
             const int visibility=tileVisibility(tx,ty);
             if(assets_.hasFogEdges() && visibility>0) {
                 const int deltaY=slope<int(assets_.dat().terrainBlock.tileSizes.size())?assets_.dat().terrainBlock.tileSizes[size_t(slope)].deltaY:0;
@@ -27406,7 +27406,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                 const SpriteSheet *flatOverlay = assets_.terrainSheet(drawOverlay.slp);
                 assets_.terrainSlopeFrame(drawOverlay.slp, slope,
                                           frameIndexFor(flatOverlay, tx, ty, slope),
-                                          neighborSlopes);
+                                          neighborSlopes, terrainDetail_);
                 std::array<int, 5> maskIds;
                 int maskCount = blendMasksFor(entry.second, tx, ty, maskIds);
                 int mode = blendModeFor(terrain.blendType, overlay.blendType);
@@ -27665,7 +27665,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             const SpriteSheet *flatBase = assets_.terrainSheet(draw.slp);
             const size_t terrainFrame = frameIndexFor(flatBase, tx, ty, slope);
             const SpriteFrame *baseFrame =
-                assets_.terrainSlopeFrame(draw.slp, slope, terrainFrame, neighborSlopes);
+                assets_.terrainSlopeFrame(draw.slp, slope, terrainFrame, neighborSlopes, terrainDetail_);
             if (!baseFrame) continue;
             const SpriteFrame &f = *baseFrame;
             const int deltaY = slope < (int)assets_.dat().terrainBlock.tileSizes.size()
@@ -27713,7 +27713,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                 const SpriteSheet *flatOverlay = assets_.terrainSheet(drawOverlay.slp);
                 const size_t overlayFrame = frameIndexFor(flatOverlay, tx, ty, slope);
                 const SpriteFrame *overlay =
-                    assets_.terrainSlopeFrame(drawOverlay.slp, slope, overlayFrame, neighborSlopes);
+                    assets_.terrainSlopeFrame(drawOverlay.slp, slope, overlayFrame, neighborSlopes, terrainDetail_);
                 if (!overlay) continue;
                 Quad overlayQ{sx - kTileHalfW, tileY, (float)overlay->w, (float)overlay->h,
                               overlay->u, overlay->v, overlay->u + overlay->w, overlay->v + overlay->h};

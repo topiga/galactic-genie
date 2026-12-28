@@ -1537,6 +1537,21 @@ int main(int argc, char **argv) {
         }
         check(game.initSkirmish(0x5A17,&error),error.c_str());
         game.resignSkirmish();check(game.matchResult()==0,"Resign ends match");
+        if(assets.hasElevationMaps()) {
+            using swgb::TerrainDetail;
+            const auto slp=assets.dat().terrainBlock.terrains.at(0).slp;
+            for(int slope=1;slope<int(swgb::kSlopeCount);++slope) {
+                const auto high=assets.terrainSlopeFrame(slp,slope,0,{});
+                const auto normal=assets.terrainSlopeFrame(slp,slope,0,{},TerrainDetail::Normal);
+                const auto low=assets.terrainSlopeFrame(slp,slope,0,{},TerrainDetail::Low);
+                check(high && normal && low && high!=normal && normal!=low && high!=low,
+                      "Each terrain detail has an independent slope cache entry");
+                check(high->w==normal->w && high->w==low->w && high->h==normal->h && high->h==low->h &&
+                      high==assets.terrainSlopeFrame(slp,slope,0,{},TerrainDetail::High),
+                      "Changing detail preserves tile geometry and restores the original texture");
+            }
+            std::printf("PASS: terrain detail switching across all 16 non-flat slopes\n");
+        }
         playerMatch(game,assets,renderer);
         check(game.initCompactTestMap(0x5A17,64,&error),error.c_str());
         check(!game.skirmishActive() && game.matchResult()==-1,"Sandbox must not inherit skirmish state");

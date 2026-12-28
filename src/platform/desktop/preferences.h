@@ -31,12 +31,14 @@ struct Preferences {
     int scrollDelay=swgb::CameraScroll::normal;
     int matchSize=0;
     bool audioTaunts=true, oneClickGarrison=false, friendOrEnemyColors=false, twoButtonMouse=true;
+    int terrainDetail=3;
     void mergeProgress(const Preferences &other) {
         for(size_t i=0;i<completedMissions.size();++i)
             completedMissions[i]=(std::max)(completedMissions[i],other.completedMissions[i]);
     }
     bool valid() const {
-        return matchSize>=0 && matchSize<int(matchSizes.size()) &&
+        return (terrainDetail==0 || terrainDetail==2 || terrainDetail==3) &&
+               matchSize>=0 && matchSize<int(matchSizes.size()) &&
                swgb::CameraScroll::valid(scrollDelay) && music>=0 && music<=100 && effects>=0 && effects<=100 &&
                humanCiv>=1 && humanCiv<=8 && aiCiv>=1 && aiCiv<=8 &&
                population>=25 && population<=200 && population%25==0 && campaignDifficulty>=1 && campaignDifficulty<=3 &&
@@ -46,7 +48,7 @@ struct Preferences {
 inline bool parsePreferences(std::istream &file,int version,Preferences &out) {
     Preferences parsed;int explored=0,conquest=0;
     if(!(file>>parsed.music>>parsed.effects>>parsed.humanCiv>>parsed.aiCiv>>parsed.population>>explored) ||
-       (version<1 || version>9) || (explored!=0 && explored!=1)) return false;
+       (version<1 || version>10) || (explored!=0 && explored!=1)) return false;
     if(version>=2 && (!(file>>conquest) || (conquest!=0 && conquest!=1))) return false;
     if(version>=3) {
         if(!(file>>parsed.campaignDifficulty)) return false;
@@ -64,6 +66,7 @@ inline bool parsePreferences(std::istream &file,int version,Preferences &out) {
     if(version>=7 && !toggle(parsed.oneClickGarrison))return false;
     if(version>=8 && !toggle(parsed.friendOrEnemyColors))return false;
     if(version>=9 && !toggle(parsed.twoButtonMouse))return false;
+    if(version>=10 && !(file>>parsed.terrainDetail))return false;
     file>>std::ws;if(!file.eof() || !parsed.valid()) return false;
     parsed.conquest=conquest!=0;parsed.explored=explored!=0;out=parsed;return true;
 }
@@ -85,7 +88,7 @@ inline PreferencesState loadPreferences(const std::filesystem::path &path,Prefer
     std::ifstream file(path);int version=0;
     if(!file)return PreferencesState::Invalid;
     if(file>>version) {
-        if(version<1 || version>9)return PreferencesState::Invalid;
+        if(version<1 || version>10)return PreferencesState::Invalid;
         if(parsePreferences(file,version,out))return PreferencesState::Loaded;
     } else if(!file.eof() || version!=0)return PreferencesState::Invalid;
     if(file.bad() || !readPreferences(preferencesBackup(path),out))return PreferencesState::Invalid;
@@ -135,7 +138,7 @@ inline bool publishPreferences(const std::filesystem::path &path,const Preferenc
     std::ostringstream line;
     // Only opt into a newer format when its extra fields are needed.
     const bool customScroll=settings.scrollDelay!=swgb::CameraScroll::normal;
-    const int version=!settings.twoButtonMouse?9:settings.friendOrEnemyColors?8:settings.oneClickGarrison?7:
+    const int version=settings.terrainDetail!=3?10:!settings.twoButtonMouse?9:settings.friendOrEnemyColors?8:settings.oneClickGarrison?7:
         !settings.audioTaunts?6:settings.matchSize?5:customScroll?4:3;
     line<<version<<' '<<settings.music<<' '<<settings.effects<<' '<<settings.humanCiv<<' '
         <<settings.aiCiv<<' '<<settings.population<<' '<<int(settings.explored)<<' '<<int(settings.conquest)<<' '<<settings.campaignDifficulty;
@@ -146,6 +149,7 @@ inline bool publishPreferences(const std::filesystem::path &path,const Preferenc
     if(version>=7)line<<' '<<int(settings.oneClickGarrison);
     if(version>=8)line<<' '<<int(settings.friendOrEnemyColors);
     if(version>=9)line<<' '<<int(settings.twoButtonMouse);
+    if(version>=10)line<<' '<<settings.terrainDetail;
     line<<'\n';
     if(!line) {error="Cannot encode settings";return false;}
     const auto text=line.str();
@@ -179,6 +183,7 @@ inline bool writePreferences(const std::filesystem::path &path,Preferences setti
             saved.oneClickGarrison=settings.oneClickGarrison;
             saved.friendOrEnemyColors=settings.friendOrEnemyColors;
             saved.twoButtonMouse=settings.twoButtonMouse;
+            saved.terrainDetail=settings.terrainDetail;
         } else if(update==ProfileUpdate::Campaign) {
             saved.campaignDifficulty=settings.campaignDifficulty;
         } else if(update==ProfileUpdate::Skirmish) {
