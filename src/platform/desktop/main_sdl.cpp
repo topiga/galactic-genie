@@ -92,7 +92,11 @@ class Audio {
         return {std::pow(10.f,(volume-std::max(0,pan))/2000.f),
                 std::pow(10.f,(volume+std::min(0,pan))/2000.f)};
     }
-    std::array<Voice, 16> voices_{};
+    // The original queues up to 255 requests per flush (545250) and
+    // previously started buffers can keep playing across flushes. Bound
+    // the desktop pool separately from that per-flush request limit.
+    static constexpr size_t effectCapacity=256;
+    std::array<Voice,effectCapacity> voices_{};
     // Story narration and the mission dialogue queue never speak together.
     // Neither should compete with combat effects for a free voice.
     Voice speech_;
@@ -175,15 +179,24 @@ public:
         const auto available = written_.load(std::memory_order_acquire);
         unsigned musicNonzero = 0, effectNonzero = 0;
         const int musicGain=musicGain_, effectsGain=effectsGain_;
+        // Snapshot once per callback so quiet frames only mix active clips.
+        // SDL serializes play() and stopNarration() against this callback.
+        std::array<Voice *,effectCapacity+1> active;
+        size_t count=0;
+        const auto include=[&](Voice &v) {
+            if(v.clip && v.at<v.clip->samples.size()) active[count++]=&v;
+        };
+        for(auto &v:voices_) include(v);
+        include(speech_);
         for (int i = 0; i < samples; ++i) {
             int total = 0;
-            const auto mixVoice=[&](Voice &v) {
-                if (v.clip && v.at < v.clip->samples.size()) {
-                    total += int(std::lround(v.clip->samples[v.at]*v.gain[v.at%2])); ++v.at;
+            for(size_t j=0;j<count;++j) {
+                Voice &v=*active[j];
+                if(v.at<v.clip->samples.size()) {
+                    total += int(std::lround(v.clip->samples[v.at]*v.gain[v.at%2]));
+                    ++v.at;
                 }
-            };
-            for (auto &v : voices_) mixVoice(v);
-            mixVoice(speech_);
+            }
             if (total) ++effectNonzero;
             int music = read < available ? musicRing_[read++ % musicRing_.size()] : 0;
             if (music) ++musicNonzero;
@@ -237,25 +250,32 @@ public:
         // A busy battle must leave room for the story and mission speaker.
         voices_={};
         auto effect=std::make_shared<swgb::AudioClip>();
-        effect->samples.resize(12,300);
-        for(int i=0;i<16;++i)
-            if(!play(effect))throw std::runtime_error("Effect capacity changed");
-        if(play(effect) || !play(clip,0,0,narrationKey))
+        effect->samples.resize(12,30);
+        for(int i=0;i<255;++i)
+            if(!play(effect,0,0,unitSoundKey(i,1)))throw std::runtime_error("Effect burst truncated");
+        mix(out,2);
+        if(out[0]!=2550 || out[1]!=2550 || !play(effect,0,0,unitSoundKey(255,1)))
+            throw std::runtime_error("Effect burst blocked the following cue");
+        if(!play(clip,0,0,narrationKey))
             throw std::runtime_error("Busy mixer dropped story narration");
         mix(out,2);
-        if(out[0]!=2600 || out[1]!=600)
-            throw std::runtime_error("Narration must mix with all 16 effects");
+        if(out[0]!=3560 || out[1]!=1560)
+            throw std::runtime_error("Narration must mix with all active effects");
         if(!play(clip,0,0,instructionKey,1) || instructionFrame()!=1)
             throw std::runtime_error("Busy mixer dropped resumed mission speech");
         stopNarration();
         mix(out,2);
-        if(out[0]!=3600 || out[1]!=-400 || instructionFrame())
+        if(out[0]!=4560 || out[1]!=560 || instructionFrame())
             throw std::runtime_error("Mission speech must replace the story and end at the saved offset");
         if(!play(clip,0,0,instructionKey))throw std::runtime_error("Mission speech restart failed");
         stopNarration(instructionKey);
         mix(out,2);
-        if(out[0]!=1600 || out[1]!=1600 || instructionFrame())
+        if(out[0]!=2560 || out[1]!=2560 || instructionFrame())
             throw std::runtime_error("Stopping dialogue must leave effects playing");
+        mix(out,4);
+        mix(out,2);
+        if(out[0]!=10 || out[1]!=10 || !play(clip) || effect.use_count()!=1)
+            throw std::runtime_error("Finished effects must retire after the last cue");
         voices_={}; musicRing_[0]=8000; musicRing_[1]=-8000; written_=2; read_=0;
         setVolumes(50,0); mix(out,2);
         if(out[0]!=500 || out[1]!=-500) throw std::runtime_error("Music volume check failed");
@@ -269,10 +289,16 @@ public:
                SoundReplay replay=SoundReplay::Restart) {
         if (firstFrame>=clip->frameCount() || clip->samples.size() > 44100 * 2 * 120) return 0;
         SDL_LockAudioDevice(device_);
-        Voice *chosen=nullptr;
+        Voice *chosen=nullptr, *freeSlot=nullptr;
         if(soundKey==narrationKey || soundKey==instructionKey) chosen=&speech_;
-        else if(soundKey) for(auto &voice:voices_) if(voice.soundKey==soundKey) {chosen=&voice;break;}
-        if(!chosen) for(auto &voice:voices_) if(!voice.clip || voice.at>=voice.clip->samples.size()) {chosen=&voice;break;}
+        for(auto &voice:voices_) {
+            // Retire finished clips on the caller thread after a busy battle.
+            if(voice.clip && voice.at>=voice.clip->samples.size()) voice={};
+            if(!voice.clip) {
+                if(!freeSlot) freeSlot=&voice;
+            } else if(soundKey && voice.soundKey==soundKey) chosen=&voice;
+        }
+        if(!chosen) chosen=freeSlot;
         const bool accepted=chosen!=nullptr;
         // Animation cues use mode 2 (54a17a). The original applies the new
         // spatial gains before checking whether the buffer is playing (545040).
