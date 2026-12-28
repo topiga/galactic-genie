@@ -694,6 +694,25 @@ void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int w
         SDL_BlitScaled(source.get(),nullptr,&surface,nullptr)!=0) throw std::runtime_error(SDL_GetError());
 }
 
+// Use the same HUD hit regions as the mouse so tribute availability,
+// paused inspection and replay all follow the ordinary click path.
+bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int height) {
+    if(in.pointerPressed || in.selectPressed || in.commandPressed ||
+       in.boxSelectCommit || (key.mod & (KMOD_SHIFT|KMOD_GUI|KMOD_CTRL|KMOD_MODE)))return false;
+    const swgb::ClassicHudLayout hud(width,height);
+    int y;
+    if(key.mod & KMOD_ALT) {
+        if(key.sym==SDLK_t)y=hud.chatY;
+        else if(key.sym==SDLK_d)y=hud.diplomacyY;
+        else return false;
+    } else if(key.sym==SDLK_F2)y=hud.treeY;
+    else return false;
+    in.selectPressed=true;
+    in.pointerX=hud.x(hud.sideX+25);
+    in.pointerY=hud.y(y+9);
+    return true;
+}
+
 // SDL may deliver several key-downs before the next simulation update.
 void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
     const auto key=sym.sym;
@@ -1498,7 +1517,8 @@ int run(const std::string &root, bool smoke) {
         require(menu.scrollDelay()==10 && menu.musicVolume()==10 && menu.effectsVolume()==50);
         grip.type=SDL_MOUSEBUTTONUP;grip.button.y=400;menu.event(grip,false);
         require(menu.scrollDelay()==109 && menu.preferences().scrollDelay==84);
-        require(choose(508,428)==desktop::Action::Volume && menu.screen()==desktop::Screen::Pause);
+        require(choose(508,428)==desktop::Action::Volume && menu.playing());
+        menu.pause();
         require(menu.scrollDelay()==84);
         require(menu.musicVolume()==90 && menu.effectsVolume()==100);
         key(SDLK_UP); key(SDLK_RETURN);
@@ -1508,7 +1528,8 @@ int run(const std::string &root, bool smoke) {
         key(SDLK_RETURN); require(menu.musicVolume()==80);
         for(int i=0;i<8;++i) key(SDLK_TAB);
         require(key(SDLK_RETURN)==desktop::Action::Volume);
-        require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==90);
+        require(menu.playing() && menu.musicVolume()==90);
+        menu.pause();
         key(SDLK_UP); key(SDLK_RETURN);
         key(SDLK_RETURN);
         for(int i=0;i<5;++i) key(SDLK_TAB);
@@ -1700,6 +1721,21 @@ int run(const std::string &root, bool smoke) {
                 }
                 std::printf("CHAT: decoded %d installed taunts\n",decoded);
             }
+            const auto panelKey=[&](SDL_Keycode code,Uint16 mod) {
+                SDL_Keysym pressed{};
+                pressed.sym=code;pressed.mod=mod;
+                swgb::InputState command;
+                command.screenW=size.width;command.screenH=size.height;
+                if(!collectPanelKey(command,pressed,size.width,size.height))return false;
+                require(!collectPanelKey(command,pressed,size.width,size.height));
+                game.updatePaused(0,command);
+                return true;
+            };
+            require(!panelKey(SDLK_F2,KMOD_LALT) && !panelKey(SDLK_t,KMOD_NONE) &&
+                    !panelKey(SDLK_d,KMOD_LCTRL|KMOD_LALT));
+            require(panelKey(SDLK_t,KMOD_LALT) && game.takeHudChatRequest());
+            require(panelKey(SDLK_d,KMOD_RALT) && game.takeHudDiplomacyRequest());
+            require(panelKey(SDLK_F2,KMOD_NONE) && game.takeHudTreeRequest());
             inspect.pointerY=side.y(side.chatY+9);
             game.updatePaused(0,inspect);
             require(game.takeHudChatRequest() && !game.takeHudChatRequest());
@@ -2015,6 +2051,8 @@ int run(const std::string &root, bool smoke) {
                     paused=!paused;
                     if(paused) active->suspend();
                 }
+                if(!held && game.matchResult()<0 &&
+                   collectPanelKey(input,event.key.keysym,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
                 collectMatchKey(input,event.key.keysym);
                 if (key == SDLK_F8) audio.toggleMute();
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {

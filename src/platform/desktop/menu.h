@@ -1211,7 +1211,7 @@ public:
             std::vector<Button> choices={{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
                     {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
                     {arrow(2,false),"-",SlowerScroll},{arrow(2,true),"+",FasterScroll},
-                    {mute,overlay()?"Audio "+original(muted?9658:9657)+" (F8)":soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),Back}};
+                    {mute,overlay()?"Audio "+original(muted?9658:9657)+" (F8)":soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),overlay()?Resume:Back}};
             if(overlay()) {
                 for(int row=0;row<3;++row)
                     choices.push_back({{o.x+59,o.y+107+35*row,146,30},original(9432+row),SpeedChoice+row});
@@ -1342,7 +1342,7 @@ public:
             return objectiveTab_==0 ? Action::ReadObjectives : Action::None;
         }
         const bool cancelOptions=screen_==Screen::Options &&
-            (command==Back || command==SinglePlayer || command==Training || command==Quit);
+            (command==Back || command==Resume || command==SinglePlayer || command==Training || command==Quit);
         if(cancelOptions) {music_=savedMusic_;effects_=savedEffects_;scrollDelay_=savedScrollDelay_;}
         switch(command) {
         case Training:

@@ -43,6 +43,8 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Ctrl+0–9 / 0–9 | Store / recall an owned-unit or building group |
 | Period / Comma | Find the next idle civilian or military unit and center the map. The flashing worker button below the minimap also cycles civilians. Garrisoned units select their host. |
 | Space | Center the map on the primary selected object, including while paused |
+| F2 | Open the technology tree |
+| Alt+T / Alt+D | Open chat / activate the diplomacy or tribute button. Use Option on a Mac. |
 | F3 | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
 | F8 | Mute/unmute effects and music (some Mac keyboards require Fn) |
 | F10 | Game menu with Save, Load, Options, Quit, Restart and Cancel |
@@ -55,6 +57,8 @@ Original WAV effects play through the existing decoder and a 16-voice mixer. `MU
 Hold **Alt** (Option on Mac) while right-clicking a friendly building to garrison eligible units. In **F10 → Options**, enable **One-Click Garrison** to use a plain right-click instead. The setting is off by default. Enabling it writes a version 7 profile. Older builds cannot replay saves that include the modified click.
 
 In **F10 → Options**, enable **Friend or Enemy Colors** to show your units in blue, allies in yellow, neutral players in gray and enemies in red. The display follows your diplomacy and leaves scenario assignments intact. This option writes a version 8 profile when enabled. Turn it off before returning to an older build.
+
+The in-game **Cancel** button discards the preview and returns directly to the battlefield. Escape returns to the pause menu.
 
 In **F10 → Options**, Graphics Detail controls terrain rendering. High blends weighted samples on slopes. Normal uses the first sample with dynamic lighting. Low uses the installed `LoQMaps.dat` single-sample slope maps with fixed lighting. Without those maps, Low falls back to Normal slope sampling. Older builds cannot read profiles saved with a non-default detail level.
 
