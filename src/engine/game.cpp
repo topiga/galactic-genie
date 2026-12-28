@@ -11032,6 +11032,8 @@ void Game::updateGathering(Object &worker, float dt) {
         if (!depot) return false;
         setDropOffTarget(worker,depot->spawnId);
         setGatherChildTarget(worker,depot->spawnId);
+        // The delivery child must not retry a partial route to the previous resource.
+        worker.regionRetryAt=-1.f;
         worker.resourcePreparationState=kGatherDeliveryApproach;
         worker.manualDropOff=true;
         return true;

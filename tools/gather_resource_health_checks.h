@@ -725,6 +725,43 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto place=[&](int master,float x,float y) {
             return game.spawnObjectForTesting(1,master,1,y,120.f-x);
         };
+        const auto prey=place(833,83.47940f,22.602962f);
+        const auto other=place(833,84.27993f,22.681202f);
+        game.damageObjectForTesting(other,100);
+        game.damageObjectForTesting(prey,100);
+        game.update(.075f,{});
+        place(109,83.f,25.f);
+        game.spawnObjectForTesting(0,349,0,21.5f,34.5f);
+        place(293,84.85323f,22.737043f);
+        const auto peer=place(293,81.f,21.8f);
+        const auto hunter=place(83,85.25f,27.3f);
+        game.update(.075f,{});
+        check(game.issueGatherForTesting(hunter,prey),"Approach the hunt from behind the command center");
+        for (int tick=0;tick<108;++tick) game.update(.075f,{});
+        check(game.issuePointMoveForTesting(peer,21.8f,120.f-83.8f),"Cross the approach to force a local retry");
+        bool loaded=false,clear=true,delivered=false;
+        for (int tick=0;tick<550;++tick) {
+            game.update(.075f,{});
+            const float carried=game.objectCarriedAmount(hunter);
+            if (carried>=9.9f) loaded=true;
+            if (!loaded) continue;
+            const auto p=game.physicalPositionForTesting(hunter);
+            if (std::abs(p[0]-84.27993f)<.35f && std::abs(p[1]-22.681202f)<.35f) clear=false;
+            if (carried==0.f) {
+                delivered=true;
+                break;
+            }
+        }
+        check(clear && delivered,"A hunter with a pending retry delivers without crossing the adjacent carcass");
+    }
+    {
+        auto field=scenario;
+        field.map.width=field.map.height=120;
+        field.map.tiles.resize(120*120);
+        check(game.initScenario(field,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,120.f-x);
+        };
         const auto prey=place(833,16.249f,83.47213f);
         place(833,16.25f,84.35152f);
         place(833,15.55f,84.314438f);
