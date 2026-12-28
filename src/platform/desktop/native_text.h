@@ -153,13 +153,13 @@ public:
                 // GDI grid-fits the TrueType advance when hdmx omits this pixel size.
                 auto hinted=deviceWidths ? nullptr : hintedFace(row.font,pixels);
 #endif
-                std::vector<CGSize> unkerned(count);
-                CTFontGetAdvancesForGlyphs(row.font,kCTFontOrientationHorizontal,row.glyphs.data(),unkerned.data(),count);
+                // GDI uses hdmx advances directly. Core Text pair kerning
+                // would shift subsequent glyphs away from their device positions.
                 for(CFIndex j=0;j<count;++j) {
                     row.positions[j].x=2+advance;
                     row.positions[j].y+=2+descent;
                     if(deviceWidths && row.glyphs[j]<glyphCount)
-                        advance+=deviceWidths[row.glyphs[j]]+std::round(widths[j].width-unkerned[j].width);
+                        advance+=deviceWidths[row.glyphs[j]];
 #ifdef SWGB_FREETYPE
                     else if(hinted && !FT_Load_Glyph(hinted,row.glyphs[j],FT_LOAD_TARGET_MONO))
                         advance+=hinted->glyph->advance.x/64;

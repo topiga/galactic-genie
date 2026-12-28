@@ -44,6 +44,14 @@ int main(int argc,char **argv) {
     }
     Menu menu(renderer,argv[1],{});
     auto require=[](bool ok,const char *label) {if(!ok)throw std::runtime_error(label);};
+#ifdef __APPLE__
+    // Windows GetTextExtentExPointW, 27 px bold Arial. The space after A
+    // must keep its full advance even when Core Text would kern the pair.
+    NativeText metrics(renderer,true);
+    metrics.family("Arial");
+    require(metrics.width("A",27)==19 && metrics.width("A ",27)==27 &&
+            metrics.width("A very wide doorway",27)==273,"GDI device advances");
+#endif
     auto key=[&](int k) {
         SDL_Event event{};event.type=SDL_KEYDOWN;event.key.keysym.sym=k;
         return menu.event(event,false);
