@@ -26,7 +26,13 @@
         else game.update(.075f,input);
     };
     click(765,551);
-    check(!game.handlesEscape(),"Tribute requires an owned spaceport");
+    check(!game.handlesEscape() && game.takeHudDiplomacyRequest() && !game.takeHudDiplomacyRequest(),
+          "Diplomacy remains visible without an owned spaceport");
+    game.setDiplomacyForTesting(1,2,3);
+    game.setDiplomacyForTesting(2,1,0);
+    const auto rows=game.diplomacyRows();
+    check(rows.size()==3 && rows[0].self && !rows[1].self && rows[1].ours==3 && rows[1].theirs==0,
+          "The diplomacy view preserves asymmetric player stances");
     const auto port=game.spawnObjectForTesting(1,84,1,20,20);
     check(port && game.selectObjectForTesting(port),"Select the spaceport");
     for (int id=1;id<=3;++id) for (int type:{0,1,2,3,53,103,104,156,171,175})

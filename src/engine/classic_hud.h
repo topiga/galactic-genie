@@ -311,6 +311,9 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         classicHudMenuRequested_=true;
     } else if(sideButton(layout.objectivesY)) {
         classicHudObjectivesRequested_=true;
+    } else if (!legacyTributeSlot_ && sideButton(layout.diplomacyY) && !hasTributeSpaceport(localPlayer_)) {
+        // The Spaceport gates payment, not inspection of the other players.
+        classicHudDiplomacyRequested_=true;
     } else if (sideButton(legacyTributeSlot_?layout.chatY:layout.diplomacyY) && allowOrders) {
         if (!hasTributeSpaceport(localPlayer_)) showCannotDo(9863,"Tribute requires a Spaceport");
         else {

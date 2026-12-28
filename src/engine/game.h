@@ -183,6 +183,15 @@ public:
     bool handlesEscape() const {
         return tribute_.open || actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
     }
+    struct DiplomacyRow {
+        std::string name,civilization;
+        int level;
+        Rgba color;
+        bool self,alliedVictory;
+        uint32_t theirs,ours;
+    };
+    std::vector<DiplomacyRow> diplomacyRows() const;
+    bool takeHudDiplomacyRequest() { return std::exchange(classicHudDiplomacyRequested_,false); }
     bool takeHudObjectivesRequest() { return std::exchange(classicHudObjectivesRequested_,false); }
     bool takeHudMenuRequest() { const bool requested=classicHudMenuRequested_; classicHudMenuRequested_=false; return requested; }
     bool skirmishActive() const { return skirmish_; }
@@ -2672,6 +2681,7 @@ private:
     } holocronWarnings_;
     int startingHolocrons_ = 0;
     bool keyboardMouseControls_ = false;
+    bool classicHudDiplomacyRequested_=false;
     bool classicHud_=false, classicHudRoot_=true, classicHudMenuRequested_=false, classicHudObjectivesRequested_=false;
     uint32_t classicGarrisonPressed_=0;
     uint32_t classicHudSubject_=0;

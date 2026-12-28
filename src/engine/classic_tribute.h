@@ -14,6 +14,23 @@ struct TributeLayout {
 };
 }
 
+std::vector<Game::DiplomacyRow> Game::diplomacyRows() const {
+    std::vector<DiplomacyRow> rows;
+    for(int id=1; id<=8 && size_t(id)<=players_.size() && uint32_t(id)<=worldPlayerCount_; ++id) {
+        const auto &slot=players_[id-1];
+        if(!slot.active || resignedPlayers_[id]) continue;
+        auto name=playerDisplayName(id);
+        if(name.empty()) name=slot.human?commandText(assets_,9646,"Player"):commandText(assets_,9683,"Computer");
+        const int civ=civilizationForPlayer(id);
+        const auto &title=assets_.localizedString(10230+civ);
+        const auto theirs=size_t(localPlayer_)<slot.diplomacy.size()?slot.diplomacy[localPlayer_]:UINT32_MAX;
+        rows.push_back({name,title.empty()?factionName(civ):title,aiTechLevel(id),
+                        assets_.palette()[uint8_t(playerColorBase(id)+3)],id==localPlayer_,
+                        slot.alliedVictory,theirs,localStanceToward(id)});
+    }
+    return rows;
+}
+
 bool Game::tributeRecipient(int player) const {
     return player>=1 && player<=8 && player!=localPlayer_ &&
            uint32_t(player)<=worldPlayerCount_ && players_[size_t(player-1)].active &&

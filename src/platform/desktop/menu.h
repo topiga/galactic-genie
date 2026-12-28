@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../../engine/assets.h"
+#include "../../engine/game.h"
 #include "../../engine/classic_hud_layout.h"
 #include "../../engine/skirmish_text.h"
 #include "../../engine/font_atlas.h"
@@ -19,7 +20,7 @@
 
 namespace desktop {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Pause, Resign, Restart, Load };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Diplomacy, Pause, Resign, Restart, Load };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -534,8 +535,51 @@ class Menu {
         pauseButtonText_.drawColored(label,x,y,color[0],color[1],color[2],pixels,dialogBold_,1,enabled,-1,true);
     }
 #endif
-    void drawDialogPanel() {
-        const auto box=confirmationBox();
+    std::vector<swgb::Game::DiplomacyRow> diplomacy_;
+    SDL_Rect diplomacyBox() const { return {width()/2-370,height()/2-232,754,470}; }
+    void renderDiplomacy() {
+        const auto box=diplomacyBox();
+        drawDialogPanel(box);
+        const auto cell=[&](std::string value,int x,int y,int w,bool center=false) {
+            // Scenario names can contain long unbroken words or line breaks.
+            std::replace(value.begin(),value.end(),'\n',' ');
+            if(value.size()>128 || lineWidth(value,12,true)>w) {
+                do {
+                    size_t end=std::min<size_t>(128,value.size()-1);
+                    while(end && (value[end]&0xc0)==0x80) --end;
+                    value.resize(end);
+                } while(!value.empty() && lineWidth(value+"...",12,true)>w);
+                value+="...";
+            }
+            campaignText(value,{box.x+x,box.y+y,w,18},12,true,center);
+        };
+        campaignText(original(9851),{box.x,box.y+22,box.w,36},27,true,true);
+        cell(original(9862),32,111,102);
+        cell(original(11363),128,93,76,true);
+        cell(original(9852),182,111,97);
+        cell(original(9865),278,93,62,true);
+        cell(original(9866),278,111,62,true);
+        cell(original(9864),324,93,211,true);
+        for(int i=0;i<3;++i) cell(original(9853+i),324+i*70,111,70,true);
+        const auto stance=[](uint32_t value){ return value==0?0:value==3?2:1; };
+        for(size_t i=0;i<diplomacy_.size();++i) {
+            const auto &row=diplomacy_[i];
+            const int y=134+int(i)*30;
+            const auto c=row.color;
+            renderer_.fillRect(box.x+28,box.y+y,494,24,c.r,c.g,c.b,255);
+            cell(row.name,32,y+4,104);
+            cell(std::to_string(row.level),135,y+4,44,true);
+            cell(row.civilization,182,y+4,97);
+            if(row.self) {
+                if(row.alliedVictory) cell(original(9857),382,386,195);
+            } else {
+                cell(original(9853+stance(row.theirs)),278,y+4,62,true);
+                cell("X",324+70*stance(row.ours),y+4,70,true);
+            }
+        }
+        campaignText(original(9863),{box.x+544,box.y+142,172,90},12,true,true);
+    }
+    void drawDialogPanel(SDL_Rect box) {
         // Keep the installed scan lines at their native pitch.
         for(int y=0;y<box.h;y+=confirmationArt_->height) {
             for(int x=0;x<box.w;x+=confirmationArt_->width) {
@@ -547,7 +591,7 @@ class Menu {
         bevel(box,confirmationBevel_,false);
     }
     void renderConfirmation() {
-        drawDialogPanel();
+        drawDialogPanel(confirmationBox());
         const auto box=confirmationBox();
         // F10 uses Quit Current Game (3101), distinct from Resign (3103).
         const auto &prompt=original(screen_==Screen::Load?3100:screen_==Screen::Restart?3102:3101);
@@ -927,7 +971,7 @@ public:
     int scrollDelay() const { return scrollDelay_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
-        return screen_ == Screen::Objectives || screen_ == Screen::Pause || confirming() ||
+        return screen_ == Screen::Objectives || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? matchSizes[matchSize_].width : 800; }
@@ -936,7 +980,7 @@ public:
         return {width()/2-96,height()/2+13,192,30};
     }
     void drawRestoreProgress(const std::string &status,const std::string &cancel,int percent,bool pushed) {
-        drawDialogPanel();
+        drawDialogPanel(confirmationBox());
         const auto box=confirmationBox();
         campaignText(status,{box.x+8,box.y+10,box.w-16,26},dialogPixels_,dialogBold_,true);
         const SDL_Rect bar{box.x+24,box.y+37,box.w-48,16};
@@ -964,6 +1008,10 @@ public:
 #else
         text(label,(w-int(label.size())*8)/2,centerY-5);
 #endif
+    }
+    void showDiplomacy(const swgb::Game &game) {
+        diplomacy_=game.diplomacyRows();
+        set(Screen::Diplomacy);
     }
     void pause() { if (playing()) set(Screen::Pause); }
     void main() {archive_.reset();campaign_=mission_=0;set(Screen::Main);}
@@ -1063,6 +1111,10 @@ public:
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
+        case Screen::Diplomacy: {
+            const auto box=diplomacyBox();
+            return {{{box.x+498,box.y+418,217,30},original(4002),Resume}};
+        }
         case Screen::Pause: {
             // The single-player panel has seven rows with wider gaps
             // after Quit Current Game and before Cancel.
@@ -1266,7 +1318,7 @@ public:
             auto key=event.key.keysym.sym;
             if(key==SDLK_ESCAPE) {
                 if(setupOpen_) {closeSetupChoices();return Action::None;}
-                if(screen_==Screen::Pause || screen_==Screen::Objectives) play();
+                if(screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
             } else if(confirming() && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
@@ -1301,7 +1353,8 @@ public:
             } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
-            } else if(confirming()) renderConfirmation();
+            } else if(screen_==Screen::Diplomacy) renderDiplomacy();
+            else if(confirming()) renderConfirmation();
         } else if(screen_==Screen::Launcher) {
             image(launcher_,0,0);
             if(!launcher_) text("STAR WARS GALACTIC BATTLEGROUNDS",70,75);
@@ -1365,7 +1418,7 @@ public:
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
             const bool optionsButton=screen_==Screen::Options && overlay();
             if(screen_==Screen::Options && i<6) continue; // Arrows are part of the sliders.
-            const bool pauseButton=screen_==Screen::Pause || confirming() || optionsButton;
+            const bool pauseButton=screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);

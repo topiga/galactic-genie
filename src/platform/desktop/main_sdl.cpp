@@ -1550,6 +1550,24 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(name+".png"));
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-pause.png"));
+            menu.play();
+            const swgb::ClassicHudLayout side(size.width,size.height);
+            swgb::InputState inspect;
+            inspect.screenW=size.width;inspect.screenH=size.height;
+            inspect.selectPressed=true;
+            inspect.pointerX=side.x(side.sideX+25);
+            inspect.pointerY=side.y(side.diplomacyY+9);
+            game.updatePaused(0,inspect);
+            require(game.takeHudDiplomacyRequest());
+            menu.showDiplomacy(game);
+            require(menu.overlay() && menu.width()==size.width && menu.height()==size.height);
+            game.render(renderer,size.width,size.height);
+            renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(name+"-diplomacy.png"));
+            if(mode==1) choose(size.width/2+236,size.height/2+201);
+            else key(SDLK_ESCAPE);
+            require(menu.playing());
+            menu.pause();
             if(mode==2 || mode==3) {
                 const swgb::ClassicHudLayout hud(size.width,size.height);
                 const swgb::ClassicHudLayout legacy(size.width,size.height,true);
@@ -1858,6 +1876,9 @@ int run(const std::string &root, bool smoke) {
         if(menu.playing() && game.matchResult()==1 && menu.recordCampaignVictory()) {
             pendingVictory=menu.savedMissionTitle(journal.mission);
             saveSettings(desktop::ProfileUpdate::Progress);
+        }
+        if(game.takeHudDiplomacyRequest() && menu.playing()) {
+            menu.showDiplomacy(game);held=false;
         }
         if(game.takeHudObjectivesRequest() && menu.playing()) {
             journal.readObjectives(game);
