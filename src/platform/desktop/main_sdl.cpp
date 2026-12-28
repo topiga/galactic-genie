@@ -534,6 +534,11 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     settings.friendOrEnemyColors=true;
     require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.friendOrEnemyColors && loaded.oneClickGarrison && !loaded.audioTaunts);
+    require(loaded.twoButtonMouse);
+    settings.twoButtonMouse=false;
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && !loaded.twoButtonMouse && loaded.friendOrEnemyColors);
+    settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
     settings.oneClickGarrison=false;
     settings.audioTaunts=true;
@@ -542,7 +547,7 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     for(int mode=1;mode<int(desktop::matchSizes.size());++mode) {
         settings.matchSize=mode;
         require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
-        require(desktop::readPreferences(path,loaded) && loaded.matchSize==mode && loaded.audioTaunts && !loaded.oneClickGarrison && !loaded.friendOrEnemyColors);
+        require(desktop::readPreferences(path,loaded) && loaded.matchSize==mode && loaded.audioTaunts && !loaded.oneClickGarrison && !loaded.friendOrEnemyColors && loaded.twoButtonMouse);
     }
     settings.matchSize=0;
     settings.scrollDelay=42;
@@ -617,10 +622,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"9 future profile";}
+    {std::ofstream file(path);file<<"10 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="9 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="10 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1646,6 +1651,8 @@ int run(const std::string &root, bool smoke) {
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-options.png"));
             require(!menu.buildingGarrison(KMOD_NONE) && menu.buildingGarrison(KMOD_LALT) && menu.buildingGarrison(KMOD_RALT));
+            choose(size.width/2-116,size.height/2+62);
+            require(menu.twoButtonMouse() && menu.preferences().twoButtonMouse);
             choose(size.width/2-116,size.height/2+97);
             require(!menu.preferences().friendOrEnemyColors);
             choose(size.width/2-116,size.height/2+27);
@@ -1654,14 +1661,15 @@ int run(const std::string &root, bool smoke) {
             require(menu.preferences().audioTaunts);
             key(SDLK_ESCAPE);
             require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode && menu.preferences().audioTaunts);
-            require(!menu.buildingGarrison(KMOD_NONE) && !menu.preferences().friendOrEnemyColors);
+            require(menu.twoButtonMouse() && !menu.buildingGarrison(KMOD_NONE) && !menu.preferences().friendOrEnemyColors);
             if(mode==0) {
                 choose(size.width/2,size.height/2+17);
+                choose(size.width/2-55,size.height/2+62);
                 choose(size.width/2-55,size.height/2+97);
                 choose(size.width/2-55,size.height/2+27);
                 choose(size.width/2-55,size.height/2-8);
                 require(choose(size.width/2-90,size.height/2+155)==desktop::Action::SaveSettings);
-                require(menu.preferences().friendOrEnemyColors);
+                require(menu.preferences().friendOrEnemyColors && !menu.twoButtonMouse() && !menu.preferences().twoButtonMouse);
                 require(!menu.preferences().audioTaunts && menu.preferences().oneClickGarrison && menu.buildingGarrison(KMOD_NONE));
             }
             menu.play();
@@ -2013,7 +2021,10 @@ int run(const std::string &root, bool smoke) {
                 std::hypot(event.motion.x - startX, event.motion.y - startY) > 5) moved = true;
             if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT && held) {
                 held = false; input.boxSelectCommit = moved; input.selectPressed = !moved;
-                input.addToSelection=(SDL_GetModState() & KMOD_SHIFT)!=0;
+                const auto mods=SDL_GetModState();
+                input.addToSelection=(mods & KMOD_SHIFT)!=0;
+                input.oneButtonMouse=!moved && !menu.twoButtonMouse();
+                if(input.oneButtonMouse) input.buildingGarrison=menu.buildingGarrison(mods);
                 input.pointerX=event.button.x; input.pointerY=event.button.y;
             }
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
@@ -2037,7 +2048,7 @@ int run(const std::string &root, bool smoke) {
         if(!input.pointerPressed && !input.selectPressed && !input.boxSelectCommit && !input.commandPressed) {
             input.pointerX = x; input.pointerY = y;
         }
-        if(!input.commandPressed) input.buildingGarrison=menu.buildingGarrison(SDL_GetModState());
+        if(!input.commandPressed && !input.oneButtonMouse) input.buildingGarrison=menu.buildingGarrison(SDL_GetModState());
         input.cursorVisible = !smoke && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MOUSE_FOCUS) != 0;
         input.pointerHeld=held;
         input.boxSelectActive = held && moved;

@@ -14150,6 +14150,67 @@ std::vector<Game::Object *> Game::selectedContextActors() {
     return selected;
 }
 
+Game::CursorMode Game::contextCursorAt(const InputState &in,float x,float y) {
+    Object *hovered =
+        objectAtScreen(
+            x, y,
+            in.screenW, in.screenH);
+    Object *gatherable =
+        gatherableAtScreen(
+            x, y,
+            in.screenW, in.screenH);
+    const Object *cursorWorker = nullptr;
+    bool canGather = false, dropOff = false;
+    for (const Object *actor : selectedObjectsInOrder(true)) {
+        if (isBuilder(*actor) && !cursorWorker) cursorWorker=actor;
+        if (gatherable && canGatherFrom(*actor,*gatherable,true)) canGather=true;
+        if (!hovered || !hasCarry(*actor) || hovered->player!=actor->player ||
+            hovered->unit->type!=dat::UT_Building || hovered->underConstruction) continue;
+        for (int type=0;type<4;++type)
+            if (((actor->carriedResourceType==type && actor->carriedAmount>.001f) || actor->stash[type]>.001f) &&
+                siteAcceptsType(*actor,*hovered,type)) dropOff=true;
+    }
+    bool garrisonable = false;
+    if (hovered)
+        for (const Object &object : objects_)
+            if (object.selected && isSelectable(object) &&
+                (in.buildingGarrison ? canGarrison(object,*hovered) : canContextGarrison(object,*hovered))) {
+                garrisonable = true;
+                break;
+            }
+    bool convertible=false;
+    if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
+        if (!canAttackTarget(*unit,*hovered,true) && canConvert(*unit,*hovered,true)) {convertible=true;break;}
+    bool healable=false;
+    if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
+        if (!(isTransport(*hovered) && canGarrison(*unit,*hovered)) && canHeal(*unit,*hovered)) { healable=true; break; }
+    bool holocronOrder=false;
+    if (hovered && (hovered->unit->cls==28 || hovered->unit->id==104)) for (const Object *unit:selectedObjectsInOrder(true))
+        if (holocronOrderTask(*unit,*hovered)) {holocronOrder=true;break;}
+    bool tradeOrder=false;
+    if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
+        if (tradeTask(*unit,*hovered)) {tradeOrder=true;break;}
+    return
+        holocronOrder || tradeOrder ? CursorMode::ContextWork :
+        convertible ? CursorMode::Convert :
+        healable ? CursorMode::Heal :
+        garrisonable ? CursorMode::Garrison
+        : canGather || dropOff
+            ? CursorMode::ContextWork
+            : cursorWorker && hovered &&
+                      (hovered->underConstruction ||
+                       (cursorWorker &&
+                        isRepairableBy(
+                            *cursorWorker,
+                            *hovered)))
+                  ? CursorMode::ContextWork
+            : enemyAtScreen(
+                  x, y,
+                  in.screenW, in.screenH)
+                  ? CursorMode::Attack
+                  : CursorMode::Normal;
+}
+
 void Game::commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison) {
     const auto selected=selectedContextActors();
     if (selected.empty()) {
@@ -26675,9 +26736,18 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 in.pointerX, in.pointerY, in.screenW, in.screenH);
         else if (!handleSelectionPanelClick(
                      in.pointerX, in.pointerY, in.screenW,
-                     in.screenH))
-            selectAtScreen(in.pointerX, in.pointerY, in.screenW,
-                           in.screenH, in.addToSelection);
+                     in.screenH)) {
+            // In one-button mode use the action at release, even if the
+            // cursor was elsewhere last frame. Shift always edits selection.
+            const float x=in.pointerX,y=in.pointerY;
+            if(in.oneButtonMouse && !in.commandPressed && !in.addToSelection && !selectedContextActors().empty() &&
+               (contextCursorAt(in,x,y)!=CursorMode::Normal ||
+                (!objectAtScreen(x,y,in.screenW,in.screenH,PickMode::Gather) &&
+                 !rememberedBuildingAtScreen(x,y,in.screenW,in.screenH)))) {
+                lastSelectionUnitId_=-1;
+                commandAtScreen(x,y,in.screenW,in.screenH,in.buildingGarrison);
+            } else selectAtScreen(x,y,in.screenW,in.screenH,in.addToSelection);
+        }
     }
     if (!consumeWorldInput &&
         !actionMenuControlConsumed &&
@@ -26807,64 +26877,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
     }
     else if (!consumeWorldInput && cursorVisible_ &&
         !boxSelectActive_ && hasSelectedUnit()) {
-        Object *hovered =
-            objectAtScreen(
-                cursorX_, cursorY_,
-                in.screenW, in.screenH);
-        Object *gatherable =
-            gatherableAtScreen(
-                cursorX_, cursorY_,
-                in.screenW, in.screenH);
-        const Object *cursorWorker = nullptr;
-        bool canGather = false, dropOff = false;
-        for (const Object *actor : selectedObjectsInOrder(true)) {
-            if (isBuilder(*actor) && !cursorWorker) cursorWorker=actor;
-            if (gatherable && canGatherFrom(*actor,*gatherable,true)) canGather=true;
-            if (!hovered || !hasCarry(*actor) || hovered->player!=actor->player ||
-                hovered->unit->type!=dat::UT_Building || hovered->underConstruction) continue;
-            for (int type=0;type<4;++type)
-                if (((actor->carriedResourceType==type && actor->carriedAmount>.001f) || actor->stash[type]>.001f) &&
-                    siteAcceptsType(*actor,*hovered,type)) dropOff=true;
-        }
-        bool garrisonable = false;
-        if (hovered)
-            for (const Object &object : objects_)
-                if (object.selected && isSelectable(object) &&
-                    (in.buildingGarrison ? canGarrison(object,*hovered) : canContextGarrison(object,*hovered))) {
-                    garrisonable = true;
-                    break;
-                }
-        bool convertible=false;
-        if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
-            if (!canAttackTarget(*unit,*hovered,true) && canConvert(*unit,*hovered,true)) {convertible=true;break;}
-        bool healable=false;
-        if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
-            if (!(isTransport(*hovered) && canGarrison(*unit,*hovered)) && canHeal(*unit,*hovered)) { healable=true; break; }
-        bool holocronOrder=false;
-        if (hovered && (hovered->unit->cls==28 || hovered->unit->id==104)) for (const Object *unit:selectedObjectsInOrder(true))
-            if (holocronOrderTask(*unit,*hovered)) {holocronOrder=true;break;}
-        bool tradeOrder=false;
-        if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
-            if (tradeTask(*unit,*hovered)) {tradeOrder=true;break;}
-        cursorMode_ =
-            holocronOrder || tradeOrder ? CursorMode::ContextWork :
-            convertible ? CursorMode::Convert :
-            healable ? CursorMode::Heal :
-            garrisonable ? CursorMode::Garrison
-            : canGather || dropOff
-                ? CursorMode::ContextWork
-                : cursorWorker && hovered &&
-                          (hovered->underConstruction ||
-                           (cursorWorker &&
-                            isRepairableBy(
-                                *cursorWorker,
-                                *hovered)))
-                      ? CursorMode::ContextWork
-                : enemyAtScreen(
-                      cursorX_, cursorY_,
-                      in.screenW, in.screenH)
-                      ? CursorMode::Attack
-                      : CursorMode::Normal;
+        cursorMode_=contextCursorAt(in,cursorX_,cursorY_);
     }
 
     if(!advanceWorld)return;

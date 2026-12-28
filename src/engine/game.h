@@ -97,6 +97,7 @@ struct InputState {
     bool actionTabRight = false;
     int scrollDelay = CameraScroll::normal;
     bool buildingGarrison = false;
+    bool oneButtonMouse = false;
 };
 
 struct FrameStats {
@@ -2321,6 +2322,7 @@ private:
     Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target,FormationType formation=FormationType::Line);
     Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
+    CursorMode contextCursorAt(const InputState &in,float x,float y);
     void commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison=false);
     bool applyAttackMode(Object &unit, AttackMode mode);
     void cycleSelectedAttackMode();

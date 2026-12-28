@@ -56,6 +56,8 @@ Hold **Alt** (Option on Mac) while right-clicking a friendly building to garriso
 
 In **F10 → Options**, enable **Friend or Enemy Colors** to show your units in blue, allies in yellow, neutral players in gray and enemies in red. The display follows your diplomacy and leaves scenario assignments intact. This option writes a version 8 profile when enabled. Turn it off before returning to an older build.
 
+Clear **Two-Button Mouse Interface** in **F10 → Options** to select a unit and then use the same mouse button to give an order. Click open ground to move, or click a target with an action cursor. Shift-click still edits the selection. This mode writes a version 9 profile. Older builds cannot replay saves containing one-button clicks.
+
 ## Local chat and voice lines
 
 Open Chat on the right side of the match HUD. Select a line from the list or type a number from 1 to 62 and press Enter to play its installed recording. Use the wheel or arrow keys to browse. Ordinary text stays in the match’s local history. Escape closes the panel.

@@ -34,6 +34,7 @@ class SkirmishSave {
     static constexpr Word voiceCheckpoint=5, voiceStart=6, voiceUnavailable=7, voiceActive=8, voiceDone=9;
     // A speed change may be followed immediately by a save without a live frame.
     static constexpr Word speedChange=14, buildingGarrisonLive=15;
+    static constexpr Word oneButtonLive=16, oneButtonGarrisonLive=17;
     int speedIndex_=1;
     static constexpr Word noVoice=0xffffffffu;
     std::optional<Word> previousHost,voiceFrame;
@@ -154,7 +155,9 @@ public:
         if(words.empty() || failed)return;
         suspended=false;
         // Save the effective modifier with the click, independent of the current profile.
-        put(paused?fiveButtonPaused:in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive);
+        if(paused) put(fiveButtonPaused);
+        else if(in.selectPressed && in.oneButtonMouse) put(in.buildingGarrison?oneButtonGarrisonLive:oneButtonLive);
+        else put(in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive);
         put(host);put(bits(dt));
         Word flags=0,mask=1;
         for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
@@ -305,15 +308,17 @@ public:
                 continue;
             }
             const bool large=kind==largeLive || kind==largePaused;
-            const bool buildingGarrison=kind==buildingGarrisonLive;
-            const bool fiveButtons=buildingGarrison || kind==fiveButtonLive || kind==fiveButtonPaused;
+            const bool oneButton=kind==oneButtonLive || kind==oneButtonGarrisonLive;
+            const bool buildingGarrison=kind==buildingGarrisonLive || kind==oneButtonGarrisonLive;
+            const bool fiveButtons=oneButton || buildingGarrison || kind==fiveButtonLive || kind==fiveButtonPaused;
             if(fiveButtons) kind=kind==fiveButtonPaused?2:1;
             else if(large) kind=kind==largePaused?2:1;
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
             Input in;
             for(auto b:buttons){in.*b=flags&1;flags>>=1;}
-            if(buildingGarrison && !in.commandPressed) {failed=true;break;}
+            if(oneButton ? !in.selectPressed : (buildingGarrison && !in.commandPressed)) {failed=true;break;}
+            in.oneButtonMouse=oneButton;
             in.buildingGarrison=buildingGarrison;
             Word group=get(),zoom=get();
             in.screenW=get();in.screenH=get();

@@ -1179,18 +1179,39 @@ int main(int argc, char **argv) {
         for(size_t i=0;i<ordersBefore.size();++i) check(ordersBefore[i].spawnId==ordersAfter[i].spawnId && ordersBefore[i].targetX==ordersAfter[i].targetX && ordersBefore[i].targetY==ordersAfter[i].targetY,"Paused map/world clicks preserve existing destinations");
         check(game.matchTime()==pausedTime && game.objectPosition(6)==pausedWorker && game.activeObjectCount()==pausedCount,"Pause freezes simulation, objects and activities");
         game.update(.1f,{}); check(game.matchTime()>pausedTime,"Simulation resumes normally");
-        for(bool enabled:{false,true}) {
+        {
+            check(game.initSkirmish(0x5A17,&error),error.c_str());
+            const auto worker=game.objectPosition(6);
+            game.lookAt(worker[0],worker[1]);
+            game.clearSelectionForTesting();
+            swgb::InputState click;
+            click.oneButtonMouse=click.selectPressed=true;
+            click.pointerX=480;click.pointerY=158;
+            game.update(.075f,click);
+            check(game.objectSelected(6),"One-button first click selects a worker");
+            click.pointerX=720;click.pointerY=105;
+            game.updatePaused(.075f,click);
+            check(game.objectPosition(6)==worker,"Paused one-button inspection cannot move a worker");
+            check(game.selectObjectForTesting(6),"Reselect one-button worker");
+            game.update(.075f,click);
+            for(int i=0;i<12;++i)game.update(.075f,{});
+            check(game.objectSelected(6) && game.objectPosition(6)!=worker,
+                  "One-button ground click orders movement without clearing the selection");
+        }
+        for(bool primary:{false,true}) for(bool enabled:{false,true}) {
             check(game.initSkirmish(0x5A17,&error),error.c_str());
             const auto home=game.objectPosition(center);
             game.lookAt(home[0],home[1]);
             check(game.selectObjectsForTesting({6,11}),"Worker and trooper shelter selection");
             swgb::InputState order;
-            order.commandPressed=true;
+            order.commandPressed=!primary;
+            order.selectPressed=order.oneButtonMouse=primary;
             order.buildingGarrison=enabled;
             order.pointerX=480;order.pointerY=160;
             game.updatePaused(.05f,order);
             for(int i=0;i<5;++i) game.update(.075f,{});
             check(!game.garrisonedCount(center),"Paused shelter clicks must not queue");
+            if(primary) check(game.selectObjectsForTesting({6,11}),"Reselect after paused inspection");
             game.update(.075f,order);
             game.selectObjectForTesting(center);
             for(int i=0;i<320 && game.garrisonedCount(center)<2;++i)game.update(.075f,{});
