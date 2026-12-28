@@ -658,6 +658,35 @@ class Menu {
     std::string soundLabel(bool muted) const {
         return singleLineOriginal(9438)+" — "+original(muted?9658:9657)+" (F8)";
     }
+    void renderHelp() {
+        // The French installation has English and Japanese resource tags.
+        // Match the visible Help label for desktop-only instructions.
+        const bool french=strings_.get(9205)=="Aide";
+        auto label=[&](int id,const char *fallback) {
+            return strings_.get(id).empty()?std::string(fallback):singleLineOriginal(id);
+        };
+        campaignText(label(9300,"Shortcuts"),{410,15,365,31},dialogPixels_,dialogBold_,true);
+        int y=93;
+        auto row=[&](const std::string &key,const std::string &description) {
+            campaignText(key,{434,y,105,22},captionPixels_,captionBold_,false,{163,208,255});
+            campaignText(description,{541,y,225,22},captionPixels_,captionBold_);
+            y+=23;
+        };
+        row(french?"Clic gauche":"Left click",french?"Sélectionner ou tracer un cadre":"Select or drag a selection box");
+        row(french?"Clic droit":"Right click",french?"Donner un ordre ou annuler la pose":"Give an order or cancel placement");
+        row("B / "+label(19501,"Tab"),label(40062,"Buildings"));
+        row("Q / E",french?"Catégorie précédente / suivante":"Previous / next building category");
+        row(french?"Flèches":"Arrow keys",french?"Déplacer la caméra":"Pan the camera");
+        row(french?"Molette":"Mouse wheel","Zoom");
+        row(label(19510,"Space"),label(19025,"Center selection"));
+        row(french?"Point (.)":"Period (.)",label(19023,"Next idle worker"));
+        row(french?"Virgule (,)":"Comma (,)",label(19068,"Next idle military unit"));
+        row("Ctrl + 0-9 / 0-9",french?"Créer / rappeler un groupe":"Store / recall a group");
+        row("F3",label(19323,"Pause"));
+        row("F8",french?"Couper ou rétablir le son":"Mute or restore sound");
+        row(french?"F10 / Échap":"F10 / Esc",label(10020,"Game menu"));
+        row("Cmd + Q",label(9509,"Quit"));
+    }
     void set(Screen s) {
         if(s==Screen::Campaigns || s==Screen::Missions) refreshProgress();
         sliderDrag_=-1;
@@ -1312,9 +1341,7 @@ public:
             } else if(screen_==Screen::Options) {
                 text(original(9506),445,18);
             } else if(screen_==Screen::Help) {
-                text("HOW TO PLAY",465,125);
-                int y=180;
-                for(const auto *line:{"Left click: select / drag: group", "Right click: order / cancel placement", "B or Tab: worker buildings / Q, E: pages", "Arrows: camera / wheel: zoom", "F3: pause / Space: center selection", "Escape: game menu", "F8: mute / Command-Q: quit", "Ctrl+0..9: store / 0..9: recall"}) {text(line,435,y);y+=30;}
+                renderHelp();
             }
         }
         if(screen_==Screen::Options)

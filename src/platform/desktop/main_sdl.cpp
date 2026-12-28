@@ -949,10 +949,19 @@ int run(const std::string &root, bool smoke) {
             return menu.event(event, audio.muted());
         };
         auto require = [](bool ok) { if (!ok) throw std::runtime_error("Menu navigation self-check failed"); };
+        const auto choose=[&](int x,int y) {
+            SDL_Event e{};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;
+            e.button.x=x;e.button.y=y;menu.event(e,false);
+            e.type=SDL_MOUSEBUTTONUP;return menu.event(e,false);
+        };
         menu.render(false); require(renderer.savePng("launcher-smoke.png"));
         key(SDLK_DOWN);key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Help);
         menu.render(false);require(renderer.savePng("launcher-help-smoke.png"));
+        const auto helpFrame=renderer.pixels();
         key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::Launcher);
+        choose(245,265);require(menu.screen()==desktop::Screen::Help);
+        menu.render(false);require(renderer.pixels()==helpFrame);
+        choose(595,447);require(menu.screen()==desktop::Screen::Launcher);
         key(SDLK_RETURN); require(menu.screen() == desktop::Screen::Main);
         menu.render(false); require(renderer.savePng("menu-smoke.png"));
         const auto menuBackground=renderer.pixels();
@@ -965,6 +974,11 @@ int run(const std::string &root, bool smoke) {
             }
             return false;
         };
+        require(regionChanged({410,15,365,31},helpFrame));
+        for(int row=0;row<14;++row) {
+            require(regionChanged({434,93+row*23,105,22},helpFrame));
+            require(regionChanged({541,93+row*23,225,22},helpFrame));
+        }
         key(SDLK_UP);
         menu.render(false);
         require(regionChanged({275,120,137,60},menuBackground));
@@ -978,11 +992,6 @@ int run(const std::string &root, bool smoke) {
         require(menu.event(disabled,false)==desktop::Action::None && menu.screen()==desktop::Screen::Main);
         key(SDLK_RETURN); require(menu.screen() == desktop::Screen::SinglePlayer);
         menu.render(false); require(renderer.savePng("single-player-smoke.png"));
-        const auto choose=[&](int x,int y) {
-            SDL_Event e{};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;
-            e.button.x=x;e.button.y=y;menu.event(e,false);
-            e.type=SDL_MOUSEBUTTONUP;return menu.event(e,false);
-        };
         require(choose(570,340)==desktop::Action::LoadMatch);
         const auto checkProgress=[&](const char *name) {
             restoreBackground();
