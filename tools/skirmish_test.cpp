@@ -965,7 +965,11 @@ int main(int argc, char **argv) {
         swgb::SoftRenderer renderer;
         swgb::Assets assets(&renderer); std::string error;
         check(assets.init(argv[1], &error), error.c_str());
-        if(supportRoster) {supportRosterChecks(assets);return 0;}
+        if(supportRoster) {
+            supportRosterChecks(assets);
+            conversionRosterChecks(assets);
+            return 0;
+        }
         if(transportRoster) {transportRosterChecks(assets);return 0;}
         if(stationaryRoster) {stationaryRosterChecks(assets);return 0;}
         if(mobileRoster) {mobileRosterChecks(assets);return 0;}

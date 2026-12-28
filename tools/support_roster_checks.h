@@ -64,3 +64,69 @@ static void supportRosterChecks(swgb::Assets &assets) {
         std::printf("PASS: civ %d, %d medic patients, %d worker repairs\n",civ,healed,repaired);
     }
 }
+
+// Baseline master orders before advanced conversion research. Use a separate
+// scene per target so an earlier capture cannot change a later visibility test.
+static void conversionRosterChecks(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.enabledPlayerCount=scene.playerSlotCount=2;
+    for(int civ=1;civ<=8;++civ) {
+        for(int i=0;i<2;++i) {
+            auto &owner=scene.players[i];
+            owner.active=owner.human=true;
+            owner.diplomacy.fill(3);
+            owner.diplomacy[i+1]=0;
+            owner.civilization=scene.civilizations[i]=civ;
+        }
+        const auto &units=assets.dat().civs.at(civ).units;
+        const auto master=std::find_if(units.begin(),units.end(),[&](const auto &u) {
+            return u.exists && u.civilization==civ && u.name2=="UNIT-JEDI4";
+        });
+        check(master!=units.end(),"Missing master for conversion roster");
+        int converted=0,refused=0;
+        for(const auto &unit:units) {
+            if(!unit.exists || unit.type!=swgb::dat::UT_Creatable || unit.speed<=0 ||
+               (unit.civilization && unit.civilization!=civ)) continue;
+            const auto require=[&](bool ok,const char *stage) {
+                if(!ok) throw std::runtime_error("Conversion roster civ "+std::to_string(civ)+
+                    ", target "+std::to_string(unit.id)+" failed at "+stage);
+            };
+            swgb::Game game(assets);
+            std::string err;
+            if(!game.initScenario(scene,&err)) throw std::runtime_error(err);
+            const auto source=game.spawnObjectForTesting(civ,master->id,1,20,20);
+            const auto target=game.spawnObjectForTesting(civ,unit.id,2,23,20);
+            require(source && target,"spawn");
+            game.setAttackModeForTesting(source,3);
+            game.setAttackModeForTesting(target,3);
+            game.update(0,{});
+            const auto order=[&]{return game.issueConversionForTesting(source,target);};
+            const auto released=[&]{return !game.objectTaskReferencesForTesting(target) &&
+                                           !game.conversionTargetForTesting(source);};
+            constexpr int basicClasses[]={47,49,52,54,55,56,58,61};
+            const bool eligible=!unit.heroMode && unit.id!=4 && unit.id!=977 &&
+                std::find(std::begin(basicClasses),std::end(basicClasses),unit.cls)!=std::end(basicClasses);
+            require(order()==eligible,"admission");
+            if(!eligible) {
+                require(released() && game.conversionChargeForTesting(source)==100,"refusal");
+                ++refused;
+                continue;
+            }
+            for(int i=0;i<4;++i) game.update(.075f,{});
+            require(game.conversionTargetForTesting(source)==target &&
+                    game.objectTaskReferencesForTesting(target)==1,"retain target");
+            require(game.stopUnitForTesting(source) && released() && game.objectPlayer(target)==2 &&
+                    game.conversionChargeForTesting(source)==100,"interrupt");
+            require(order(),"resume");
+            for(int i=0;i<600 && game.objectPlayer(target)==2;++i) game.update(.075f,{});
+            require(game.objectPlayer(target)==1 && game.objectActive(target) && released() &&
+                    game.conversionChargeForTesting(source)==0,"transfer");
+            ++converted;
+        }
+        check(converted && refused,"Empty conversion roster category");
+        std::printf("PASS: civ %d, %d conversions, %d refusals\n",civ,converted,refused);
+    }
+}
