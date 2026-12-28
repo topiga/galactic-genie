@@ -1128,9 +1128,9 @@ public:
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
         case Screen::Technology:
-            return {{{width()-120,height()-36,110,30},original(20101),Resume},
-                    {{width()/2-56,height()-36,52,30},"<",PreviousTree},
-                    {{width()/2+4,height()-36,52,30},">",NextTree}};
+            return {{{width()-105,height()-22,100,20},original(20101),Resume},
+                    {{treeLeft()+8,height()-22,50,20},"<",PreviousTree},
+                    {{treeLeft()+68,height()-22,50,20},">",NextTree}};
         case Screen::Diplomacy: {
             const auto box=diplomacyBox();
             return {{{box.x+498,box.y+418,217,30},original(4002),Resume}};
@@ -1470,7 +1470,9 @@ public:
             if(pauseButton) {
                 const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
                 const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?highlight:std::array<uint8_t,3>{255,255,255};
-                drawPanelLabel(b.label,r,pushed,b.enabled,color);
+                if(screen_==Screen::Technology)
+                    campaignText(b.label,{r.x,r.y+2,r.w,16},12,true,true,color);
+                else drawPanelLabel(b.label,r,pushed,b.enabled,color);
                 continue;
             }
 #endif

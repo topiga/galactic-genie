@@ -10,6 +10,8 @@ Game::TreeView Game::technologyTreeView() const {
     if(civ<=0 || size_t(civ)>=data.civs.size()) return view;
     const auto &faction=data.civs[civ];
     const int offset=std::max(1,int(faction.iconSet))-1;
+    view.civilizationId=civ;
+    view.level=aiTechLevel(player);
     view.civilization=commandText(assets_,10230+civ,factionName(civ).c_str());
     const auto price=[&](const auto &costs) {
         static constexpr const char *names[]={"Food","Carbon","Ore","Nova"};

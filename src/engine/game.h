@@ -204,6 +204,7 @@ public:
         std::array<std::vector<TreeCard>,4> levels;
     };
     struct TreeView {
+        int civilizationId=0,level=1;
         std::string civilization;
         std::vector<TreeBranch> branches;
     };

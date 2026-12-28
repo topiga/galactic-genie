@@ -1575,6 +1575,14 @@ int run(const std::string &root, bool smoke) {
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-tree.png"));
             const auto firstPage=renderer.pixels();
+            if(mode==1) {
+                SDL_Event hover{};
+                hover.type=SDL_MOUSEMOTION;hover.motion.x=540;hover.motion.y=95;
+                menu.event(hover,false);
+                renderer.beginOverlay();menu.render(false);
+                require(firstPage!=renderer.pixels());
+                require(renderer.savePng(name+"-tree-hover.png"));
+            }
             key(SDLK_RIGHT);
             renderer.beginOverlay();menu.render(false);
             require(firstPage!=renderer.pixels());
