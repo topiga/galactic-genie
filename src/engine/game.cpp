@@ -11418,6 +11418,11 @@ void Game::updateGathering(Object &worker, float dt) {
     if (followsFellingRoute) worker.resourcePreparationState = 0;
     bool inRange=completedHerdApproach || (ownedLivestock && worker.resourcePreparationState!=12
         ? objectEdgeDistance(worker,*resource)<=workRange : withinInteractionRange(worker,*resource,workRange));
+    // A new order on an already felled tree starts the approach child
+    // using the task range. The wider arrival tolerance applies afterwards.
+    if (inRange && worker.state==State::Idle && worker.resourcePreparationState==0 &&
+        resource->felled && resource->unit->cls==31 && task && task->actionType==110)
+        inRange=withinInteractionRange(worker,*resource,task->workRange);
     if (meleeSlaughter && worker.resourcePreparationState==12 && worker.pathGoalId==resource->spawnId) {
         const auto snapshot=LocalPathPoint{worker.targetX,worker.targetY};
         const auto &self=worker.unit->collisionSize, &prey=resource->unit->collisionSize;

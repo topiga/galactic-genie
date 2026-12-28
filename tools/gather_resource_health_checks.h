@@ -725,6 +725,30 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto place=[&](int master,float x,float y) {
             return game.spawnObjectForTesting(1,master,1,y,120.f-x);
         };
+        const auto tree=game.spawnObjectForTesting(0,350,0,31.5f,36.5f);
+        const auto helper=place(83,83.5f,30.75f);
+        check(game.issueGatherForTesting(helper,tree),"Prepare the felled tree");
+        for (int tick=0;tick<800 && !game.objectFelled(tree);++tick) game.update(.075f,{});
+        check(game.objectFelled(tree) && game.stopUnitForTesting(helper) &&
+              game.moveObjectForTesting(helper,30.f,44.f),"Clear the felled tree");
+        place(70,84.f,33.f);
+        const auto cutter=place(293,84.35886f,31.71698f);
+        check(game.issueGatherForTesting(cutter,tree),"Start cutting just outside the stump");
+        for (int tick=0;tick<3;++tick) game.update(.075f,{});
+        const auto p=game.physicalPositionForTesting(cutter);
+        check(std::hypot(p[0]-84.2425f,p[1]-31.6876f)<.002f && !game.objectCarriedAmount(cutter),
+              "A new cutter walks to the stump before gathering carbon");
+        for (int tick=0;tick<6;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(cutter)>0.f,"Gather carbon once the approach finishes");
+    }
+    {
+        auto field=scenario;
+        field.map.width=field.map.height=120;
+        field.map.tiles.resize(120*120);
+        check(game.initScenario(field,&error),error.c_str());
+        const auto place=[&](int master,float x,float y) {
+            return game.spawnObjectForTesting(1,master,1,y,120.f-x);
+        };
         const auto prey=place(833,83.47940f,22.602962f);
         const auto other=place(833,84.27993f,22.681202f);
         game.damageObjectForTesting(other,100);
