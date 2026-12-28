@@ -902,6 +902,7 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
             case SDLK_c: button=Map::Combat; break;
             case SDLK_r: button=Map::Economic; break;
             case SDLK_m: button=Map::Terrain; break;
+            case SDLK_f: button=Map::Flare; break;
             default: return false;
             }
             const auto c=hud.mapControl(button);
@@ -2166,6 +2167,46 @@ int run(const std::string &root, bool smoke) {
             require(!game.mapTerrainVisible());
             game.render(renderer,size.width,size.height);
             require(renderer.savePng(name+"-map-black.png"));
+            const auto priorCamera=game.cameraForTesting();
+            double flareClock=active->journal.instructionTime();
+            game.setScenarioInstructionClock([&flareClock]{return flareClock;});
+            require(panelKey(SDLK_f,KMOD_LALT) && game.hudTargeting());
+            swgb::InputState marker=helpClick;
+            marker.pointerX=side.x(side.mapX+30);
+            marker.pointerY=side.y(side.mapY+15);
+            game.updatePaused(0,marker);
+            require(!game.hudTargeting() && priorCamera==game.cameraForTesting());
+            marker.pointerTap=false;
+            flareClock+=.40;
+            game.updatePaused(0,marker);
+            game.render(renderer,size.width,size.height);
+            require(renderer.savePng(name+"-map-flare.png"));
+            if(side.scale==1.f) {
+                const auto colorAt=[&](int dx,int dy,int red,int green,int blue) {
+                    const auto pos=4*((int(marker.pointerY)+dy)*size.width+int(marker.pointerX)+dx);
+                    const auto &pixels=renderer.pixels();
+                    return pixels[pos]==red && pixels[pos+1]==green && pixels[pos+2]==blue;
+                };
+                for(int d=-4;d<=4;++d)require(colorAt(d,d,255,255,255) && colorAt(d,-d,255,255,255));
+                flareClock+=1.15;
+                game.updatePaused(0,marker);
+                game.render(renderer,size.width,size.height);
+                for(int d=-6;d<=6;++d)for(int edge:{-6,6})
+                    require(colorAt(d,edge,255,247,37) && colorAt(edge,d,255,247,37));
+            }
+            game.setScenarioInstructionClock([session=active.get()]{return session->journal.instructionTime();});
+            clickMap(Map::Flare);
+            require(game.handlesEscape());
+            marker.menuBack=true;
+            game.updatePaused(0,marker);
+            require(!game.hudTargeting());
+            clickMap(Map::Flare);
+            marker={};
+            marker.screenW=size.width;marker.screenH=size.height;
+            marker.commandPressed=true;
+            marker.pointerX=size.width/2;marker.pointerY=size.height/3;
+            game.updatePaused(0,marker);
+            require(!game.hudTargeting() && priorCamera==game.cameraForTesting());
             clickMap(Map::Combat);
             clickMap(Map::Advanced);
             require(!game.advancedMapEnabled() && game.mapTerrainVisible() && game.mapFilter()==Map::Normal);

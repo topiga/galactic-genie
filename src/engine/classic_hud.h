@@ -36,6 +36,11 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
     syncClassicHud();
     std::array<HudButton,16> slots{};
     Object *subject=findObject(classicHudSubject_);
+    if(mapFlare_.targeting) {
+        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0;
+        slots[14].label=commandText(assets_,19240,"Cancel");
+        return slots;
+    }
     if(!subject || subject->player!=localPlayer_ || !isInspectable(*subject)) return slots;
     if(healingCursorActive() || conversionCursorActive()) {
         slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
@@ -364,6 +369,7 @@ void Game::selectNextIdle(bool military) {
 #include "classic_tech_tree.h"
 
 void Game::cancelHudTarget() {
+    mapFlare_.targeting=false;
     unitCommandCursorActive_=unitCommandJustBegun_=false;
     attackGroundCursorActive_=attackGroundJustBegun_=false;
     garrisonCursorActive_=repairCursorActive_=false;
@@ -396,6 +402,22 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     const ClassicHudLayout layout(in.screenW,in.screenH,legacyHudReplay_);
     if(in.boxStartY>=layout.top) {in.boxSelectActive=false; in.boxSelectCommit=false;}
     else {in.boxEndY=std::min(in.boxEndY,layout.top-1);}
+    // A flare is a local presentation gesture. Consume it before either
+    // selection or command dispatch, even with no selected unit or on pause.
+    if(mapFlare_.targeting && (in.selectPressed || in.pointerTap || in.commandPressed || in.boxSelectCommit)) {
+        float fx,fy;
+        const bool world=in.pointerY<layout.top;
+        const bool map=layout.mapPoint(in.pointerX,in.pointerY,mapSize_,fx,fy);
+        if(world || map || layout.slot(in.pointerX,in.pointerY)==14) {
+            if(world)screenToWorld(in.pointerX,in.pointerY,in.screenW,in.screenH,fx,fy);
+            if((world || map) && !in.boxSelectCommit)
+                mapFlare_={false,fx,fy,scenarioInstructions_.now()};
+            else mapFlare_.targeting=false;
+            in.selectPressed=in.pointerTap=in.commandPressed=in.boxSelectCommit=in.boxSelectActive=false;
+            lastSelectionUnitId_=-1;
+            return;
+        }
+    }
     if(in.pointerY<layout.top) {if(!in.pointerHeld) classicGarrisonPressed_=0; return;}
     const auto members=classicGarrisonMembers();
     const ClassicGarrisonLayout garrison(members.size(),subject && !subject->productionQueue.empty());
@@ -417,11 +439,16 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     if(mapButton>=0) {
         if(clicked) {
             if(mapButton==ClassicHudLayout::Advanced) {
+                mapFlare_.targeting=false;
                 advancedMap_=!advancedMap_;
                 if(!advancedMap_) {
                     mapFilter_=ClassicHudLayout::Normal;
                     mapTerrain_=true;
                 }
+            } else if(mapButton==ClassicHudLayout::Flare) {
+                const bool begin=!mapFlare_.targeting;
+                cancelHudTarget();
+                mapFlare_.targeting=begin;
             } else if(mapButton==ClassicHudLayout::Terrain)mapTerrain_=!mapTerrain_;
             else mapFilter_=mapButton;
             playInterfaceFeedback(kInterfaceButtonSound);
@@ -637,6 +664,26 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         idleWorker=!(index&projectileEntry) && idleSelectionCandidate(objects_[index],false);
     }
     const double now=scenarioInstructions_.now();
+    const double flareAge=now-mapFlare_.start;
+    // The 12-second reference capture bounds the cadence but not the
+    // expiration. Use a finite local lifetime until the end is measured.
+    if(flareAge>=0 && flareAge<20) {
+        const auto p=layout.project(mapFlare_.x,mapFlare_.y,mapSize_);
+        const float x=std::round(p[0]/layout.scale),y=std::round((p[1]-layout.top)/layout.scale);
+        // Windows samples at 40 ms show a 9x9 X and a short 13x13 ring.
+        if(std::fmod(flareAge,.70)>=.35) {
+            for(int i=-4;i<=4;++i) {
+                rect(x+i,y+i,1,1,255,255,255);
+                if(i)rect(x-i,y+i,1,1,255,255,255);
+            }
+        }
+        if(flareAge>=1.3 && flareAge<1.65) {
+            for(int i:{-6,6}) {
+                rect(x-6,y+i,13,1,255,247,37);
+                rect(x+i,y-5,1,11,255,247,37);
+            }
+        }
+    }
     if (!idleWorker) idleButtonBright_=false;
     else if (!idleButtonActive_ || now-idleButtonLastBlink_>=1.) {
         idleButtonBright_=!idleButtonBright_;
@@ -649,7 +696,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const auto c=layout.mapControl(i);
         const bool active=i==mapFilter_;
         // GAME.SIN clips the horizontal leads when a frame is wider than its control.
-        croppedIcon(layout.minimapSheet,c.frame+int(active),c.x,c.y,c.x+c.clipLeft,c.y,c.clipWidth,32);
+        croppedIcon(layout.minimapSheet,c.frame+int(active),c.x,c.y,c.x+c.clipLeft,c.y,c.clipWidth,std::max(32,c.diameter));
     }
     croppedIcon(layout.minimapSheet,idleButtonBright_?16:12,layout.idleX,layout.idleY,layout.idleX,layout.idleY,layout.idleSize,layout.idleSize);
     croppedIcon(50754,0,layout.sideX,layout.menuY,layout.sideX,layout.menuY,50,19);
@@ -722,6 +769,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             showHelp(assets_.localizedString(label),popupHelp_?originalHelpText(help,nullptr,nullptr):std::string{});
         } else if(layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale))
             prompt(assets_.localizedString(popupHelp_?40110:40109));
+    }
+    if(mapFlare_.targeting) {
+        const auto message=assets_.localizedString(3097);
+        const float x=(width*unit-hudWidth(message,HudFont::Heading))/2;
+        const float y=(layout.top-54*layout.scale)*unit;
+        hudText(message,x+unit,y+unit,HudFont::Heading,0,0,0);
+        hudText(message,x,y,HudFont::Heading,255,247,37);
+        if(hudPointerVisible_ && cursorY_<layout.top)prompt(assets_.localizedString(3917));
+        return;
     }
     Object *subject=findObject(classicHudSubject_);
     if(!subject || !isInspectable(*subject)) return;

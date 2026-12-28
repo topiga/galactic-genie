@@ -205,7 +205,7 @@ public:
     int mapFilter() const { return mapFilter_; }
     bool popupHelpEnabled() const { return popupHelp_; }
     bool hudTargeting() const {
-        return unitCommandCursorActive_ || attackGroundCursorActive_ ||
+        return mapFlare_.targeting || unitCommandCursorActive_ || attackGroundCursorActive_ ||
                garrisonCursorActive_ || repairCursorActive_ || gatherPointBuildingId_ || placementUnit_;
     }
     bool handlesEscape() const {
@@ -2844,6 +2844,11 @@ private:
     std::vector<uint32_t> selectionOrder_;
     std::array<std::vector<uint32_t>,10> controlGroups_;
     bool cursorVisible_ = false, hudPointerVisible_ = false, popupHelp_ = false;
+    struct MapFlare {
+        bool targeting=false;
+        float x=0,y=0;
+        double start=-100;
+    } mapFlare_;
     bool advancedMap_=false, mapTerrain_=true;
     int mapFilter_=1; // ClassicHudLayout::Normal
     CursorMode cursorMode_ = CursorMode::Normal;
