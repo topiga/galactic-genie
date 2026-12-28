@@ -488,7 +488,7 @@ class Menu {
     static constexpr int setupChoiceStart=8, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
-                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
+                         Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
     swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
@@ -1011,18 +1011,10 @@ public:
 #endif
     }
     void showTechnology(const swgb::Game &game,swgb::Assets &assets) {
-        tree_=game.technologyTreeView();
+        treeViews_=game.matchTechnologyTrees();
         treeAssets_=&assets;
-        treePointer_={-1,-1};
         treePages_.clear();
-        treePage_=0;
-        for(size_t i=0;i<tree_.branches.size();++i) {
-            const auto &branch=tree_.branches[i];
-            size_t count=0;
-            for(const auto &row:branch.levels) for(const auto &card:row) count=std::max(count,card.column+1);
-            if(branch.building.id==87 && count) treePage_=treePages_.size(); // Troop Center
-            for(size_t first=0;first<count;first+=treeColumns()) treePages_.push_back({i,first});
-        }
+        selectTree(0);
         if(!treePages_.empty()) set(Screen::Technology);
     }
     void showDiplomacy(const swgb::Game &game) {
@@ -1127,10 +1119,19 @@ public:
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
-        case Screen::Technology:
+        case Screen::Technology: {
+            const auto box=treeSelector();
+            if(treeList_) {
+                std::vector<Button> rows;
+                for(size_t i=0;i<treeViews_.size();++i)
+                    rows.push_back({{box.x,box.y+24+24*int(i),box.w,24},treeLabel(i),TreeChoice+int(i)});
+                return rows;
+            }
             return {{{width()-105,height()-22,100,20},original(20101),Resume},
                     {{treeLeft()+8,height()-22,50,20},"<",PreviousTree},
-                    {{treeLeft()+68,height()-22,50,20},">",NextTree}};
+                    {{treeLeft()+68,height()-22,50,20},">",NextTree},
+                    {box,"",TreeSelector,treeViews_.size()>1}};
+        }
         case Screen::Diplomacy: {
             const auto box=diplomacyBox();
             return {{{box.x+498,box.y+418,217,30},original(4002),Resume}};
@@ -1158,6 +1159,11 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Technology && treeList_ && command>=TreeChoice &&
+           size_t(command-TreeChoice)<treeViews_.size()) {
+            selectTree(command-TreeChoice);
+            return Action::None;
+        }
         if(command>CivChoice && command<=CivChoice+8 && (setupOpen_==HumanCiv || setupOpen_==AiCiv)) {
             (setupOpen_==HumanCiv?humanCiv_:aiCiv_)=command-CivChoice;closeSetupChoices();return Action::None;
         }
@@ -1244,6 +1250,9 @@ public:
         case ConfirmLoad:
             // Remain suspended if slot selection or reconstruction is cancelled.
             set(Screen::Pause);return Action::LoadMatch;
+        case TreeSelector:
+            treeList_=true;focus_=int(treeChoice_);pressed_=hovered_=-1;
+            break;
         case PreviousTree: turnTreePage(-1); break;
         case NextTree: turnTreePage(1); break;
         case Resume: play(); break;
@@ -1282,7 +1291,7 @@ public:
         }
         if(screen_==Screen::Technology) {
             if(event.type==SDL_MOUSEMOTION) treePointer_={event.motion.x,event.motion.y};
-            if(event.type==SDL_KEYDOWN && (event.key.keysym.sym==SDLK_LEFT || event.key.keysym.sym==SDLK_RIGHT)) {
+            if(!treeList_ && event.type==SDL_KEYDOWN && (event.key.keysym.sym==SDLK_LEFT || event.key.keysym.sym==SDLK_RIGHT)) {
                 turnTreePage(event.key.keysym.sym==SDLK_LEFT?-1:1);
                 return Action::None;
             }
@@ -1324,6 +1333,7 @@ public:
         }
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
             pressed_=-1;
+            if(screen_==Screen::Technology && treeList_) closeTreeList();
             if(difficultyList_) closeDifficultyChoices();
             if(setupOpen_) closeSetupChoices();
         }
@@ -1333,6 +1343,7 @@ public:
             for(size_t i=controls.size();i-->0;) if(controls[i].enabled && SDL_PointInRect(&p,&controls[i].rect)) {
                 hovered_=pressed_=focus_=int(i); break;
             }
+            if(screen_==Screen::Technology && treeList_ && pressed_<0) closeTreeList();
             if(difficultyList_ && pressed_<0) closeDifficultyChoices();
             if(setupOpen_ && pressed_<0) closeSetupChoices();
         }
@@ -1346,6 +1357,7 @@ public:
             pressed_=-1;
             auto key=event.key.keysym.sym;
             if(key==SDLK_ESCAPE) {
+                if(screen_==Screen::Technology && treeList_) {closeTreeList();return Action::None;}
                 if(setupOpen_) {closeSetupChoices();return Action::None;}
                 if(screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy || screen_==Screen::Technology) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
@@ -1448,6 +1460,10 @@ public:
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
             const bool optionsButton=screen_==Screen::Options && overlay();
             if(screen_==Screen::Options && i<6) continue; // Arrows are part of the sliders.
+            if(screen_==Screen::Technology) {
+                if(b.command==TreeSelector) continue; // Drawn in the faction pane.
+                if(treeList_) renderer_.fillRect(r.x,r.y,r.w,r.h,8,30,42,255);
+            }
             const bool pauseButton=screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             if(screen_==Screen::Launcher && button_) {

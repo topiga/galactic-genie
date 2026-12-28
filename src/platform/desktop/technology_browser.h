@@ -2,7 +2,9 @@
 // Included inside Menu. Each page keeps all four levels visible and advances
 // horizontally when a production building has more cards than fit the window.
 struct TreePage { size_t branch,first; };
-swgb::Game::TreeView tree_;
+std::vector<swgb::Game::TreeView> treeViews_;
+size_t treeChoice_=0;
+bool treeList_=false;
 std::vector<TreePage> treePages_;
 size_t treePage_=0;
 SDL_Point treePointer_{-1,-1};
@@ -12,6 +14,34 @@ int treePanelWidth() const { return treeMode()==1?452:treeMode()==0?352:340; }
 int treeLeft() const { return treePanelWidth()+172; }
 int treeColumns() const { return std::max(1,(width()-treeLeft())/67); }
 
+SDL_Rect treeSelector() const {
+    return {56,height()<600?73:80,treePanelWidth()-112,24};
+}
+std::string treeLabel(size_t i) const {
+    return treeViews_[i].civilization+(i==0?strings_.get(20126):"");
+}
+void closeTreeList() {
+    treeList_=false;
+    hovered_=pressed_=-1;
+    focus_=0;
+}
+void selectTree(size_t choice) {
+    const int producer=treePages_.empty()?87:
+        treeViews_[treeChoice_].branches[treePages_[treePage_].branch].building.id;
+    treeChoice_=choice;
+    treePointer_={-1,-1};
+    treePages_.clear();
+    treePage_=0;
+    const auto &branches=treeViews_[choice].branches;
+    for(size_t i=0;i<branches.size();++i) {
+        const auto &branch=branches[i];
+        size_t count=0;
+        for(const auto &row:branch.levels) for(const auto &card:row) count=std::max(count,card.column+1);
+        if(branch.building.id==producer && count) treePage_=treePages_.size();
+        for(size_t first=0;first<count;first+=treeColumns()) treePages_.push_back({i,first});
+    }
+    closeTreeList();
+}
 void turnTreePage(int step) {
     if(treePages_.empty()) return;
     treePage_=(int(treePage_)+step+int(treePages_.size()))%int(treePages_.size());
@@ -21,7 +51,7 @@ void turnTreePage(int step) {
 
 void renderTree() {
     const auto page=treePages_[treePage_];
-    const auto &branch=tree_.branches[page.branch];
+    const auto &branch=treeViews_[treeChoice_].branches[page.branch];
     const auto &building=branch.building;
     const int mode=treeMode(),panel=treePanelWidth();
     const float sy=height()<600?height()/600.f:1.f;
@@ -37,7 +67,7 @@ void renderTree() {
     renderer_.fillRect(0,0,width(),height(),0,0,0,255);
     for(int x=panel+152;x<width();x+=152) art(50341,mode,x,0,152,height());
     art(50342,mode,0,0,panel,height());
-    art(50342,3+5*mode+std::clamp(tree_.level-1,0,4),panel,0,152,height());
+    art(50342,3+5*mode+(treeChoice_?4:std::clamp(treeViews_[treeChoice_].level-1,0,3)),panel,0,152,height());
     // The disabled overlay is the same transparent frame on all eight
     // installed technology sheets. The legend uses a smaller copy.
     const auto unavailable=[&](int x,int top,int size) {
@@ -96,8 +126,12 @@ void renderTree() {
     const int markX=mode==1?123:mode==0?111:100;
     const int markY=y(mode==1?925:mode==0?663:522);
     campaignText(original(20125),{60,y(56),panel-85,24},12,false);
-    renderer_.fillRect(56,y(80),panel-114,24,90,221,94,255);
-    const auto faction=tree_.civilization+strings_.get(20126);
+    const auto selector=treeSelector();
+    renderer_.fillRect(selector.x,selector.y,selector.w,24,0,0,0,255);
+    renderer_.fillRect(selector.x+1,selector.y+1,selector.w-21,22,90,221,94,255);
+    if(treeViews_.size()>1) for(int i=0;i<6;++i)
+        renderer_.fillRect(selector.x+selector.w-16+i,selector.y+8+i,11-2*i,1,255,86,26,255);
+    const auto faction=treeLabel(treeChoice_);
 #ifdef __APPLE__
     nativeText_.drawColored(faction,61,y(82),0,0,0,12,false,1,false);
 #else
@@ -112,7 +146,7 @@ void renderTree() {
         if(detail->disabled)
             campaignText(original(20119),{36,bodyTop+183,panel-72,44},12,true,false,{255,105,90});
     } else {
-        auto bonus=strings_.get(20149+tree_.civilizationId);
+        auto bonus=strings_.get(20149+treeViews_[treeChoice_].civilizationId);
         for(size_t pos=0;(pos=bonus.find("<b>",pos))!=std::string::npos;) bonus.erase(pos,3);
         int pixels=12;
         std::vector<std::string> lines;

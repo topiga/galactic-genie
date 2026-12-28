@@ -208,7 +208,8 @@ public:
         std::string civilization;
         std::vector<TreeBranch> branches;
     };
-    TreeView technologyTreeView() const;
+    TreeView technologyTreeView(int previewCivilization=0) const;
+    std::vector<TreeView> matchTechnologyTrees() const;
     bool takeHudTreeRequest() { return std::exchange(classicHudTreeRequested_,false); }
     bool takeHudDiplomacyRequest() { return std::exchange(classicHudDiplomacyRequested_,false); }
     bool takeHudObjectivesRequest() { return std::exchange(classicHudObjectivesRequested_,false); }

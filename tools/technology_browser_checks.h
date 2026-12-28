@@ -8,7 +8,18 @@
         std::string error;
         check(game.initSkirmish(10,&error,true,civ,3),error.c_str());
         const auto rng=game.legacyRandomForTesting();
-        const auto view=game.technologyTreeView();
+        const auto trees=game.matchTechnologyTrees();
+        check(trees.size()==(civ==3?1u:2u),"Match list should contain each civilization once");
+        const auto &view=trees.front();
+        check(view.civilizationId==civ && view.level==1,"Local civilization must appear first");
+        if(civ!=3) {
+            const auto &preview=trees.back();
+            check(preview.civilizationId==3 && !preview.level,"Faction preview must hide the opponent's tech level");
+            for(const auto &branch:preview.branches)
+                for(const auto &level:branch.levels)
+                    for(const auto &card:level)
+                        check(!card.completed,"Preview exposed live research");
+        }
         check(!view.civilization.empty() && !view.branches.empty(),"Missing civilization tree");
         std::set<int> units,research;
         bool mounted=false,heavy=false,advanced=false;
