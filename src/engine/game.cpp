@@ -16087,6 +16087,12 @@ void Game::killObject(Object &object, bool countKill, DeathMode mode) {
     object.selected = false;
     object.state = State::Idle;
     object.path.clear();
+    // Dying actors can stay registered until their final animation completes.
+    // Cancel unreleased hits without affecting projectiles already in flight.
+    object.attackShotPending = false;
+    object.workAttack.pendingHit = false;
+    object.attackGroundActive = false;
+    object.attackAutomatic = false;
     setAttackTarget(object, 0);
 
     // Annexes (gate end posts) share their parent's state in the original
