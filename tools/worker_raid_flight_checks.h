@@ -82,7 +82,15 @@ static void workerCounterAndMoveOnHitChecks(swgb::Assets &assets) {
         for (int visit=0;visit<24 && game.objectHitPoints(worker)==hp;++visit) game.update(.075f,{});
         check(game.objectHitPoints(worker)<hp && game.projectilesLaunchedForTesting()==1,
               "An ordinary mounted projectile hits the worker once");
-        for (int visit=0;visit<10;++visit) game.update(.075f,{});
+        const float afterHit=game.objectHitPoints(worker);
+        game.update(.075f,{});
+        // 55053d writes the restored combat master on the next owner visit,
+        // even for a passive worker that will immediately drop its target.
+        const float restored=float((double(afterHit)/hp+1.e-7f)*hp);
+        check(game.objectHitPoints(worker)==restored && restored>afterHit,
+              "A stationary worker restores its health ratio once on the counter order");
+        for (int visit=1;visit<10;++visit) game.update(.075f,{});
+        check(game.objectHitPoints(worker)==restored,"Pursuit does not reapply the health transfer");
         if (stance<2)
             check(game.attackTargetForTesting(worker)==scout && game.objectPosition(worker)[1]>start[1],
                   "An Aggressive or Defensive counter pursues the mounted shooter");

@@ -15245,7 +15245,9 @@ void Game::issueAttack(Object &source, Object &target, float approachAngle,
     if (isWorker(source)) {
         const auto *role=effectiveUnitForPlayer(source.player,workerTaskUnit(source,7));
         const auto *current=source.jobUnit ? source.jobUnit : source.unit;
-        if (role && (role->id!=current->id || role->id!=source.unit->id)) {
+        // A reactive worker order rebinds even the same combat master
+        // (422e2a calls 5503b0). A direct attack keeps the existing master.
+        if (role && (automatic || role->id!=current->id || role->id!=source.unit->id)) {
             // 4092b0 picks the group's attack task, and 5503b0 transfers the worker's health ratio.
             const bool captured=bool(source.privatePrototype);
             const double healthRatio=double(source.hitPoints)/source.maxHitPoints;
