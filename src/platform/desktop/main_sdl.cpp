@@ -1467,6 +1467,14 @@ int run(const std::string &root, bool smoke) {
             require(game.selectObjectForTesting(6));
             game.render(renderer,960,544);
             require(regionChanged({358,412,158,29},enemy));
+            const auto workerPanel=renderer.pixels();
+            game.clearSelectionForTesting();
+            game.render(renderer,960,544);
+            // Check attack and armor separately, including the values beside their icons.
+            for(int y:{470,492}) {
+                require(regionChanged({222,y,18,17},workerPanel));
+                require(regionChanged({246,y,38,17},workerPanel));
+            }
             require(startMatch());
         }
         const auto initialTime=game.matchTime();

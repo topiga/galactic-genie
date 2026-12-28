@@ -532,11 +532,23 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             rect(x,y+35,34*std::clamp(o->hitPoints/std::max(1.f,o->maxHitPoints),0.f,1.f),2,20,210,40);
         }
     }
-    else if(subject->resourceAmount>0) text(std::to_string(int(subject->resourceAmount)),185,82);
     if(subject->underConstruction) text(std::to_string(int(100*(1-subject->constructionRemaining/std::max(1.f,subject->constructionTotal))))+"%",300,101);
     if(selected.size()==1) {
         const auto members=classicGarrisonMembers();
         const ClassicGarrisonLayout garrison(members.size(),!subject->productionQueue.empty());
+        // A queue or transformation takes the space below the first stat.
+        const bool busy=subject->player==localPlayer_ &&
+            (!subject->productionQueue.empty() || subject->cannonTransformWork>=0.f);
+        int row=0;
+        for(const auto &stat:selectionStats(subject)) {
+            if(subject->player!=localPlayer_ && (stat.help==43029 || stat.help==43030 ||
+                (stat.help>=43201 && stat.help<=43204))) continue;
+            const int column=row/3;
+            const float x=185+column*89,y=107+(row%3)*18;
+            icon(50731,stat.icon,x,y,14);
+            text(stat.text,x+20,y+2,10);
+            if(++row==(busy?1:members.empty() && subject->player==localPlayer_?6:3)) break;
+        }
         // The portrait grid replaces the owner block while a building is occupied.
         if(members.empty() && subject->player>0 && selectedCiv>0) {
             const float scale=layout.scale*unit;

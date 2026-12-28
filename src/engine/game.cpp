@@ -27020,6 +27020,100 @@ void Game::drawGraphicNow(Renderer &r, int graphicId, float sx, float sy, float 
     g_draws.clear();
 }
 
+std::vector<Game::StatRow> Game::selectionStats(const Object *panelObject) {
+    std::vector<StatRow> statRows;
+    // Original info panel rows (0x5d98a0 / AddRow 0x5db840): stat
+    // icons from itemicon.shp (SLP 50731) with "base+bonus" values —
+    // base from the master's displayed fields, bonus from upgrades.
+    const dat::Unit &unit = *panelObject->unit;
+    auto plus = [](int base, int current) {
+        return current > base ? std::to_string(base) + "+" + std::to_string(current - base)
+                              : std::to_string(current);
+    };
+    if (canAttack(*panelObject)) {
+        const int current = primaryAttackAmount(*panelObject);
+        std::string value = plus(std::max<int>(0, unit.displayedAttack), current);
+        if (unit.type == dat::UT_Building && unit.maxTotalProjectiles > 0) {
+            const int extra = garrisonVolleySize(*panelObject) - 1;
+            if (extra > 0) value += " (+" + std::to_string(extra) + ")";
+        }
+        statRows.push_back({7, value, unit.type == dat::UT_Building ? 43041 : 43024});
+    }
+    bool meleePresent = false, piercePresent = false;
+    const int melee = modifiedArmourAmount(*panelObject, 4, meleePresent);
+    const int pierce = modifiedArmourAmount(*panelObject, 3, piercePresent);
+    const int meleeNow = meleePresent ? melee : unit.displayedMeleeArmour;
+    const int pierceNow = piercePresent ? pierce : unit.displayedPierceArmour;
+    if (meleeNow > 0 || pierceNow > 0 || canAttack(*panelObject))
+        statRows.push_back({8, plus(unit.displayedMeleeArmour, meleeNow) + "/" +
+                                   plus(unit.displayedPierceArmour, pierceNow), 43025});
+    const float baseRange =
+        unit.displayedRange > 0 ? unit.displayedRange : unit.maxRange;
+    const float range = modifiedUnitAttribute(*panelObject, 12, unit.maxRange);
+    if (canAttack(*panelObject) && std::max(baseRange, range) > 0.99f)
+        statRows.push_back({6, plus((int)baseRange, (int)std::lround(range)), 43026});
+    if (panelObject->player == localPlayer_ && unit.garrisonCapacity > 0)
+        statRows.push_back({4, std::to_string(occupiedGarrisonSlots(*panelObject)) + "/" +
+                                   std::to_string(unit.garrisonCapacity), 43028});
+    const float nurseryRate =
+        animalNurseryFoodRate(
+            *panelObject);
+    if (nurseryRate > 0.0f) {
+        std::ostringstream rate;
+        rate << std::fixed
+             << std::setprecision(2)
+             << nurseryRate << "/s";
+        statRows.push_back(
+            {2, rate.str(), -1});
+    }
+    // Resource left in the object (0x5daf72): itemicon 2 food, 0
+    // carbon, 1 ore, 3 nova; amount rounded.
+    const bool showFoodReserve=panelObject->foodProducer.task && panelObject->unit->cls==7 &&
+        panelObject->foodProducer.state!=Object::FoodProducer::Pending;
+    const float available=showFoodReserve ? panelObject->remainingFood() : panelObject->resourceAmount;
+    if ((showFoodReserve || (!panelObject->foodProducer.task && available>0.f)) &&
+        panelObject->resourceType >= 0 && panelObject->resourceType <= 3) {
+        static constexpr int resourceIcon[] = {2, 0, 1, 3};
+        statRows.clear();
+        static constexpr int resourceHelp[] = {43036, 43037, 43039, 43038};
+        statRows.push_back({resourceIcon[panelObject->resourceType],
+                            std::to_string((int)(available + 0.5f)),
+                            resourceHelp[panelObject->resourceType]});
+    }
+    if (panelObject->unit->interfaceKind == 9) {
+        const float food=panelObject->carriedResourceType == 0 ? panelObject->carriedAmount : 0.f;
+        statRows.push_back({2,std::to_string(int(std::lround(food))),43029});
+    }
+    if (panelObject->unit->interfaceKind == 5 && panelObject->carriedResourceType==3 &&
+        panelObject->carriedAmount>0.f)
+        statRows.push_back({3,std::to_string(int(std::lround(panelObject->carriedAmount))),43030});
+    if (isWorker(*panelObject) &&
+        hasCarry(*panelObject)) {
+        // Carried resources as item icons (itemicon 2 food, 0 carbon,
+        // 1 ore, 3 nova) beside the stats; the current load shows its
+        // capacity. Rollover: the resource's original help (43201+slot).
+        static constexpr int resourceIcon[] = {2, 0, 1, 3};
+        static constexpr int slotForResource[] = {1, 0, 3, 2};
+        const dat::Unit *gatherer = gathererUnit(*panelObject);
+        for (int type = 0; type < 4; type++) {
+            float amount = panelObject->stash[(size_t)type];
+            std::string text;
+            if (panelObject->carriedResourceType == type &&
+                panelObject->carriedAmount > 0.001f) {
+                amount += panelObject->carriedAmount;
+                text = std::to_string((int)std::lround(amount)) + "/" +
+                       std::to_string(gatherer ? int(workerCapacity(workerRolePrototype(*panelObject, *gatherer))) : 0);
+            } else if (amount > 0.001f) {
+                text = std::to_string((int)std::lround(amount));
+            } else {
+                continue;
+            }
+            statRows.push_back({resourceIcon[type], text, 43201 + slotForResource[type]});
+        }
+    }
+    return statRows;
+}
+
 void Game::render(Renderer &r, int screenW, int screenH) {
     refreshVisibility();
     stats_ = FrameStats{};
@@ -28359,11 +28453,6 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         }
 
         std::string combatLine;
-        struct StatRow {
-            int icon;
-            std::string text;
-            int help = -1; // original rollover (42xxx short, +1000 long)
-        };
         std::vector<StatRow> statRows;
         if (panelMixedUnits) {
             bool hasAttack = false;
@@ -28403,96 +28492,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
                          : "   ") +
                     std::string("RANGE --");
         } else {
-            // Original info panel rows (0x5d98a0 / AddRow 0x5db840): stat
-            // icons from itemicon.shp (SLP 50731) with "base+bonus" values —
-            // base from the master's displayed fields, bonus from upgrades.
-            const dat::Unit &unit = *panelObject->unit;
-            auto plus = [](int base, int current) {
-                return current > base ? std::to_string(base) + "+" + std::to_string(current - base)
-                                      : std::to_string(current);
-            };
-            if (canAttack(*panelObject)) {
-                const int current = primaryAttackAmount(*panelObject);
-                std::string value = plus(std::max<int>(0, unit.displayedAttack), current);
-                if (unit.type == dat::UT_Building && unit.maxTotalProjectiles > 0) {
-                    const int extra = garrisonVolleySize(*panelObject) - 1;
-                    if (extra > 0) value += " (+" + std::to_string(extra) + ")";
-                }
-                statRows.push_back({7, value, unit.type == dat::UT_Building ? 43041 : 43024});
-            }
-            bool meleePresent = false, piercePresent = false;
-            const int melee = modifiedArmourAmount(*panelObject, 4, meleePresent);
-            const int pierce = modifiedArmourAmount(*panelObject, 3, piercePresent);
-            const int meleeNow = meleePresent ? melee : unit.displayedMeleeArmour;
-            const int pierceNow = piercePresent ? pierce : unit.displayedPierceArmour;
-            if (meleeNow > 0 || pierceNow > 0 || canAttack(*panelObject))
-                statRows.push_back({8, plus(unit.displayedMeleeArmour, meleeNow) + "/" +
-                                           plus(unit.displayedPierceArmour, pierceNow), 43025});
-            const float baseRange =
-                unit.displayedRange > 0 ? unit.displayedRange : unit.maxRange;
-            const float range = modifiedUnitAttribute(*panelObject, 12, unit.maxRange);
-            if (canAttack(*panelObject) && std::max(baseRange, range) > 0.99f)
-                statRows.push_back({6, plus((int)baseRange, (int)std::lround(range)), 43026});
-            if (panelObject->player == localPlayer_ && unit.garrisonCapacity > 0)
-                statRows.push_back({4, std::to_string(occupiedGarrisonSlots(*panelObject)) + "/" +
-                                           std::to_string(unit.garrisonCapacity), 43028});
-            const float nurseryRate =
-                animalNurseryFoodRate(
-                    *panelObject);
-            if (nurseryRate > 0.0f) {
-                std::ostringstream rate;
-                rate << std::fixed
-                     << std::setprecision(2)
-                     << nurseryRate << "/s";
-                statRows.push_back(
-                    {2, rate.str(), -1});
-            }
-            // Resource left in the object (0x5daf72): itemicon 2 food, 0
-            // carbon, 1 ore, 3 nova; amount rounded.
-            const bool showFoodReserve=panelObject->foodProducer.task && panelObject->unit->cls==7 &&
-                panelObject->foodProducer.state!=Object::FoodProducer::Pending;
-            const float available=showFoodReserve ? panelObject->remainingFood() : panelObject->resourceAmount;
-            if ((showFoodReserve || (!panelObject->foodProducer.task && available>0.f)) &&
-                panelObject->resourceType >= 0 && panelObject->resourceType <= 3) {
-                static constexpr int resourceIcon[] = {2, 0, 1, 3};
-                statRows.clear();
-                static constexpr int resourceHelp[] = {43036, 43037, 43039, 43038};
-                statRows.push_back({resourceIcon[panelObject->resourceType],
-                                    std::to_string((int)(available + 0.5f)),
-                                    resourceHelp[panelObject->resourceType]});
-            }
-        }
-        if (!panelMixedUnits && panelObject->unit->interfaceKind == 9) {
-            const float food=panelObject->carriedResourceType == 0 ? panelObject->carriedAmount : 0.f;
-            statRows.push_back({2,std::to_string(int(std::lround(food))),43029});
-        }
-        if (!panelMixedUnits && panelObject->unit->interfaceKind == 5 && panelObject->carriedResourceType==3 &&
-            panelObject->carriedAmount>0.f)
-            statRows.push_back({3,std::to_string(int(std::lround(panelObject->carriedAmount))),43030});
-        if (!panelMixedUnits &&
-            isWorker(*panelObject) &&
-            hasCarry(*panelObject)) {
-            // Carried resources as item icons (itemicon 2 food, 0 carbon,
-            // 1 ore, 3 nova) beside the stats; the current load shows its
-            // capacity. Rollover: the resource's original help (43201+slot).
-            static constexpr int resourceIcon[] = {2, 0, 1, 3};
-            static constexpr int slotForResource[] = {1, 0, 3, 2};
-            const dat::Unit *gatherer = gathererUnit(*panelObject);
-            for (int type = 0; type < 4; type++) {
-                float amount = panelObject->stash[(size_t)type];
-                std::string text;
-                if (panelObject->carriedResourceType == type &&
-                    panelObject->carriedAmount > 0.001f) {
-                    amount += panelObject->carriedAmount;
-                    text = std::to_string((int)std::lround(amount)) + "/" +
-                           std::to_string(gatherer ? int(workerCapacity(workerRolePrototype(*panelObject, *gatherer))) : 0);
-                } else if (amount > 0.001f) {
-                    text = std::to_string((int)std::lround(amount));
-                } else {
-                    continue;
-                }
-                statRows.push_back({resourceIcon[type], text, 43201 + slotForResource[type]});
-            }
+            statRows=selectionStats(panelObject);
         }
         if (!combatLine.empty())
             drawBitmapText(

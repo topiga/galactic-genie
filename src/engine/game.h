@@ -2694,6 +2694,12 @@ private:
     void handleSelectionShortcuts(const InputState &input);
     static bool idleSelectionCandidate(const Object &object,bool military);
     void selectNextIdle(bool military);
+    struct StatRow {
+        int icon;
+        std::string text;
+        int help = -1; // original rollover (42xxx short, +1000 long)
+    };
+    std::vector<StatRow> selectionStats(const Object *panelObject);
     void renderClassicHud(Renderer &renderer,int width,int height);
     bool activateActionMenuOption(size_t optionIndex);
     void executeResearchCommand(uint32_t buildingId,int owner,int technologyId,bool computer);
