@@ -545,6 +545,25 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
         require(desktop::readPreferences(path,loaded) && loaded.terrainDetail==detail && !loaded.twoButtonMouse);
     }
+    using Keys=desktop::Hotkeys;
+    require(loaded.hotkeys.keys==Keys::defaults);
+    require(settings.hotkeys.assign(Keys::Heal,'b') && settings.hotkeys.keys[Keys::Build]==0);
+    require(settings.hotkeys.assign(Keys::Technology,Keys::ctrl+'k'));
+    require(!settings.hotkeys.assign(Keys::Left,Keys::ctrl+'k'));
+    require(!settings.hotkeys.assign(Keys::Chat,Keys::function+10));
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol('b')).sym==SDLK_y);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol('y')).sym==SDLK_UNKNOWN);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'k')).sym==SDLK_F2);
+    require(settings.hotkeys.assign(Keys::Left,'t') && !settings.hotkeys.keys[Keys::Chat]);
+    require(settings.hotkeys.assign(Keys::Chat,Keys::alt+'t') && !settings.hotkeys.keys[Keys::Left]);
+    require(settings.hotkeys.assign(Keys::Right,'k') && !settings.hotkeys.keys[Keys::Technology]);
+    std::array<Uint8,SDL_NUM_SCANCODES> heldKeys{};
+    heldKeys[SDL_GetScancodeFromKey(SDLK_k)]=1;
+    require(desktop::scrollHeld(settings.hotkeys,Keys::Right,heldKeys.data()));
+    require(!desktop::scrollHeld(settings.hotkeys,Keys::Left,heldKeys.data()));
+    settings.hotkeys={};
     settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
     settings.oneClickGarrison=false;
@@ -629,10 +648,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"11 future profile";}
+    {std::ofstream file(path);file<<"12 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="11 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="12 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1678,6 +1697,17 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Options);
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-options.png"));
+            choose(size.width/2+187,size.height/2+53);
+            require(menu.screen()==desktop::Screen::Keys && menu.width()==800 && menu.height()==600);
+            menu.render(false);
+            require(renderer.savePng(name+"-keys.png"));
+            choose(145,127);
+            choose(451,148);
+            choose(530,420);
+            key(SDLK_k);
+            require(menu.preferences().hotkeys.keys==desktop::Hotkeys::defaults);
+            choose(209,557);
+            require(menu.screen()==desktop::Screen::Options && menu.width()==size.width);
             require(!menu.buildingGarrison(KMOD_NONE) && menu.buildingGarrison(KMOD_LALT) && menu.buildingGarrison(KMOD_RALT));
             choose(size.width/2+185,size.height/2-85);
             require(menu.preferences().terrainDetail==3);
@@ -1695,6 +1725,23 @@ int run(const std::string &root, bool smoke) {
             require(menu.twoButtonMouse() && !menu.buildingGarrison(KMOD_NONE) && !menu.preferences().friendOrEnemyColors);
             if(mode==0) {
                 choose(size.width/2,size.height/2+17);
+                choose(size.width/2+187,size.height/2+53);
+                choose(145,127);
+                choose(451,148);
+                choose(530,420);
+                key(SDLK_k);
+                choose(200,383);
+                key(SDLK_RETURN);
+                choose(530,420);
+                key(SDLK_DELETE);
+                choose(530,460);
+                choose(530,420);
+                key(SDLK_F10);
+                key(SDLK_k);
+                choose(200,383);
+                key(SDLK_ESCAPE);
+                key(SDLK_ESCAPE);
+                require(menu.screen()==desktop::Screen::Options);
                 choose(size.width/2+220,size.height/2-50);
                 choose(size.width/2-55,size.height/2+62);
                 choose(size.width/2-55,size.height/2+97);
@@ -1702,6 +1749,7 @@ int run(const std::string &root, bool smoke) {
                 choose(size.width/2-55,size.height/2-8);
                 require(choose(size.width/2-90,size.height/2+155)==desktop::Action::SaveSettings);
                 require(menu.preferences().terrainDetail==0);
+                require(menu.hotkeys().keys[desktop::Hotkeys::Technology]=='k');
                 require(menu.preferences().friendOrEnemyColors && !menu.twoButtonMouse() && !menu.preferences().twoButtonMouse);
                 require(!menu.preferences().audioTaunts && menu.preferences().oneClickGarrison && menu.buildingGarrison(KMOD_NONE));
             }
@@ -1942,7 +1990,7 @@ int run(const std::string &root, bool smoke) {
         while (SDL_PollEvent(&event)) {
             if(requestsQuit(event)) {running=false;break;}
             if (!menu.playing()) {
-                if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F8) audio.toggleMute();
+                if (event.type == SDL_KEYDOWN && !event.key.repeat && menu.screen()!=desktop::Screen::Keys && event.key.keysym.sym == SDLK_F8) audio.toggleMute();
                 const auto before = menu.screen();
                 const auto action = menu.event(event, audio.muted());
                 if(action==desktop::Action::LocalMessage) {
@@ -2045,15 +2093,16 @@ int run(const std::string &root, bool smoke) {
                 paused = true; active->suspend(); held = false; moved = false;
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
-                const auto key = event.key.keysym.sym;
+                const auto resolved=desktop::matchKey(menu.hotkeys(),event.key.keysym);
+                const auto key=resolved.sym;
                 if (key==SDLK_F3 && SDL_GetTicks()-lastManualPause>=1000u) {
                     lastManualPause=SDL_GetTicks();
                     paused=!paused;
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0 &&
-                   collectPanelKey(input,event.key.keysym,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
-                collectMatchKey(input,event.key.keysym);
+                   collectPanelKey(input,resolved,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
+                collectMatchKey(input,resolved);
                 if (key == SDLK_F8) audio.toggleMute();
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
                     menu.pause(); active->suspend(); held = false; moved = false; input = {}; continue;
@@ -2106,8 +2155,9 @@ int run(const std::string &root, bool smoke) {
         input.boxStartX = startX; input.boxStartY = startY; input.boxEndX = input.boxSelectCommit?input.pointerX:x; input.boxEndY = input.boxSelectCommit?input.pointerY:y;
         const auto keys = SDL_GetKeyboardState(nullptr);
         input.scrollDelay=menu.scrollDelay();
-        input.scrollX = keys[SDL_SCANCODE_RIGHT] - keys[SDL_SCANCODE_LEFT];
-        input.scrollY = keys[SDL_SCANCODE_DOWN] - keys[SDL_SCANCODE_UP];
+        const auto scroll=[&](int slot){return desktop::scrollHeld(menu.hotkeys(),slot,keys);};
+        input.scrollX = scroll(desktop::Hotkeys::Right)-scroll(desktop::Hotkeys::Left);
+        input.scrollY = scroll(desktop::Hotkeys::Down)-scroll(desktop::Hotkeys::Up);
         const auto now = SDL_GetPerformanceCounter();
         const float dt = std::min(0.05, double(now - previous) / SDL_GetPerformanceFrequency()); previous = now;
         if (!running) break;

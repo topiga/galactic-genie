@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "hotkeys.h"
+#include <SDL.h>
+
+namespace desktop {
+inline constexpr SDL_Keycode directions[]={SDLK_DOWN,SDLK_LEFT,SDLK_RIGHT,SDLK_UP};
+
+inline int hotkeyCode(SDL_Keysym key) {
+    if(key.mod & (KMOD_GUI|KMOD_MODE))return -1;
+    int base=key.sym;
+    if(base>=SDLK_F1 && base<=SDLK_F12)base=Hotkeys::function+1+base-SDLK_F1;
+    else if(base>=128) {
+        base=-1;
+        for(int i=0;i<4;++i)if(key.sym==directions[i])base=Hotkeys::arrow+i;
+    }
+    if(base<=0)return -1;
+    return base | ((key.mod & KMOD_CTRL)?Hotkeys::ctrl:0) |
+           ((key.mod & KMOD_ALT)?Hotkeys::alt:0) | ((key.mod & KMOD_SHIFT)?Hotkeys::shift:0);
+}
+inline SDL_Keysym hotkeySymbol(int code) {
+    SDL_Keysym key{};
+    const int base=code%Hotkeys::ctrl;
+    if(base>=Hotkeys::arrow && base<Hotkeys::arrow+4)key.sym=directions[base-Hotkeys::arrow];
+    else if(base>Hotkeys::function)key.sym=SDLK_F1+base-Hotkeys::function-1;
+    else key.sym=base;
+    key.mod=((code & Hotkeys::ctrl)?KMOD_CTRL:0) | ((code & Hotkeys::alt)?KMOD_ALT:0) |
+            ((code & Hotkeys::shift)?KMOD_SHIFT:0);
+    return key;
+}
+
+// Translate before collecting frame actions. Journals contain the resolved
+// action, so replay never consults the current player's keyboard settings.
+inline SDL_Keysym matchKey(const Hotkeys &map,SDL_Keysym pressed) {
+    const int code=hotkeyCode(pressed);
+    if(code<0)return pressed;
+    for(int i=0;i<Hotkeys::Count;++i)
+        if(map.keys[i]==code)return hotkeySymbol(Hotkeys::defaults[i]);
+    for(int i=0;i<Hotkeys::Count;++i) {
+        const int original=Hotkeys::defaults[i];
+        if(code==original)return {};
+        if(original<Hotkeys::ctrl && code%Hotkeys::ctrl==original && map.keys[i]!=original)
+            return {};
+    }
+    return pressed;
+}
+inline bool scrollHeld(const Hotkeys &map,int slot,const Uint8 *keys) {
+    const auto scan=SDL_GetScancodeFromKey(hotkeySymbol(map.keys[slot]).sym);
+    return scan!=SDL_SCANCODE_UNKNOWN && keys[scan];
+}
+} // namespace desktop

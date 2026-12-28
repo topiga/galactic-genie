@@ -58,6 +58,10 @@ Hold **Alt** (Option on Mac) while right-clicking a friendly building to garriso
 
 In **F10 → Options**, enable **Friend or Enemy Colors** to show your units in blue, allies in yellow, neutral players in gray and enemies in red. The display follows your diplomacy and leaves scenario assignments intact. This option writes a version 8 profile when enabled. Turn it off before returning to an older build.
 
+Open **F10 → Options → Hotkeys** to change the 12 supported bindings for unit commands, game panels, selection and scrolling. Select a group and command, click Change, then press the key. Delete or Backspace clears a binding. Reset restores one default. Reset All asks for Enter to confirm or Escape to cancel. Choose Back to Options and OK to save. Custom bindings require profile version 11. Match replays use the recorded actions regardless of later key changes.
+
+Use letters (except Q, E and M), Space, comma, period or F1–F12 (except F3, F8 and F10). Ctrl, Alt and Shift combinations work for discrete actions. Scrolling accepts unmodified keys or arrows and reserves the base key across modifiers. Assigning a conflicting shortcut clears its old binding. Tab still opens the worker building menu. Additional command groups and mouse bindings remain open.
+
 The in-game **Cancel** button discards the preview and returns directly to the battlefield. Escape returns to the pause menu.
 
 In **F10 → Options**, Graphics Detail controls terrain rendering. High blends weighted samples on slopes. Normal uses the first sample with dynamic lighting. Low uses the installed `LoQMaps.dat` single-sample slope maps with fixed lighting. Without those maps, Low falls back to Normal slope sampling. Older builds cannot read profiles saved with a non-default detail level.

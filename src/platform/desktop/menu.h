@@ -12,6 +12,7 @@
 #include <sstream>
 #include "native_text.h"
 #include "preferences.h"
+#include "hotkey_sdl.h"
 #include "local_chat.h"
 #include "campaign_menu.h"
 #include "campaign_position.h"
@@ -21,7 +22,7 @@
 
 namespace desktop {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Help, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -436,7 +437,7 @@ class Menu {
     NativeText pauseButtonText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
-    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
+    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
@@ -786,6 +787,98 @@ class Menu {
     std::string soundLabel(bool muted) const {
         return singleLineOriginal(9438)+" — "+original(muted?9658:9657)+" (F8)";
     }
+    std::array<swgb::Rgba,6> keyBevel_{};
+    Hotkeys hotkeys_,pendingKeys_;
+    int keyGroup_=0,keySlot_=0;
+    bool binding_=false,confirmKeys_=false,keyConflict_=false,invalidKey_=false;
+    static constexpr int OpenKeys=94,ChangeKey=95,ResetKey=96,ResetKeys=97,CloseKeys=98,
+                         KeyGroup=300,KeySlot=310;
+    static constexpr int keyStarts[]={0,Hotkeys::Chat,Hotkeys::Down,Hotkeys::Count};
+    static constexpr int keyLabels[]={19214,19221,19301,19298,19282,19068,19023,19025,19009,19006,19007,19008};
+    std::string keyName(int code) const {
+        if(!code)return "-";
+        const auto key=hotkeySymbol(code);
+        std::string name;
+        if(key.mod & KMOD_CTRL)name+="Ctrl+";
+        if(key.mod & KMOD_ALT)name+="Alt+";
+        if(key.mod & KMOD_SHIFT)name+="Shift+";
+        if(key.sym==SDLK_SPACE)return name+singleLineOriginal(19510);
+        if(code>=Hotkeys::arrow && code<Hotkeys::arrow+4) {
+            constexpr int arrows[]={19518,19515,19517,19516};
+            return singleLineOriginal(arrows[code-Hotkeys::arrow]);
+        }
+        return name+SDL_GetKeyName(key.sym);
+    }
+    std::vector<Button> keyButtons() const {
+        std::vector<Button> result;
+        for(int i=0;i<3;++i)
+            result.push_back({{98,97+i*21,234,21},singleLineOriginal(20000+i),KeyGroup+i});
+        for(int i=keyStarts[keyGroup_];i<keyStarts[keyGroup_+1];++i)
+            result.push_back({{389,97+(i-keyStarts[keyGroup_])*21,354,21},singleLineOriginal(keyLabels[i]),KeySlot+i});
+        result.push_back({{96,369,258,35},singleLineOriginal(19716),ResetKeys});
+        result.push_back({{387,405,358,36},singleLineOriginal(9303),ChangeKey});
+        result.push_back({{387,443,358,36},singleLineOriginal(19715),ResetKey});
+        result.push_back({{122,537,202,45},singleLineOriginal(19718),CloseKeys});
+        result.push_back({{774,1,25,24},"X",CloseKeys});
+        return result;
+    }
+    void bindKey(int code) {
+        const auto &keys=pendingKeys_.keys;
+        invalidKey_=!Hotkeys::allowed(keySlot_,code);
+        if(invalidKey_)return;
+        for(int i=0;i<Hotkeys::Count;++i)
+            if(i!=keySlot_ && Hotkeys::conflicts(keySlot_,code,i,keys[i]))keyConflict_=true;
+        pendingKeys_.assign(keySlot_,code);
+        binding_=false;
+    }
+    void renderKeys() {
+        image(keyArt_,0,0);
+        campaignText(original(9300),{242,8,325,35},27,true,true);
+        campaignText(original(9301),{100,73,257,22},17,true);
+        campaignText(original(9300),{391,73,350,22},17,true);
+        auto panel=[&](SDL_Rect r,bool active) {
+            renderer_.fillRect(r.x,r.y,r.w,r.h,0,0,0,active?195:110);
+            bevel(r,keyBevel_,active);
+        };
+        panel({95,95,260,265},false);
+        panel({386,95,360,305},false);
+        const auto controls=keyButtons();
+        int help=31206;
+        for(size_t i=0;i<controls.size();++i) {
+            const auto &b=controls[i];
+            const auto r=b.rect;
+            const int c=b.command;
+            const bool focus=int(i)==focus_;
+            const bool selected=c==KeyGroup+keyGroup_ || c==KeySlot+keySlot_;
+            const bool active=focus && pressed_==int(i);
+            const std::array<uint8_t,3> color=selected || focus ? std::array<uint8_t,3>{255,255,0} :
+                                                               std::array<uint8_t,3>{195,220,193};
+            if(c>=KeyGroup) {
+                if(selected)panel(r,true);
+                int width=r.w-8;
+                if(c>=KeySlot) {
+                    const auto name=binding_ && selected?"...":keyName(pendingKeys_.keys[c-KeySlot]);
+                    const int length=lineWidth(name,12,false);
+                    width-=length+6;
+                    campaignText(name,{r.x+r.w-3-length,r.y+3,length+1,17},12,false,false,color);
+                }
+                campaignText(b.label,{r.x+4,r.y+3,width,17},12,false,false,color);
+            } else {
+                panel(r,active);
+                campaignText(b.label,{r.x,r.y+(r.h-18)/2,r.w,21},17,true,true,color);
+            }
+            if(focus)help=c==ResetKeys?31203:c==ChangeKey?31201:c==ResetKey?31200:
+                          c==CloseKeys?31207:c>=KeySlot?31206:31205;
+        }
+        const bool french=strings_.get(9205)=="Aide";
+        const auto hint=confirmKeys_?singleLineOriginal(19734)+"  [Enter / Esc]":
+            binding_ && invalidKey_?(french?"Touche indisponible. Essayez une autre touche ou Échap.":
+                                           "Unavailable key. Try another key or press Esc."):
+            binding_?(french?"Appuyez sur une touche. Suppr pour effacer. Échap pour annuler.":
+                             "Press a key. Delete clears the binding. Esc cancels."):
+            keyConflict_?singleLineOriginal(19733):singleLineOriginal(help);
+        campaignText(hint,{396,515,370,78},13,true,false,{195,220,193});
+    }
     void renderHelp() {
         // The French installation has English and Japanese resource tags.
         // Match the visible Help label for desktop-only instructions.
@@ -802,13 +895,13 @@ class Menu {
         };
         row(french?"Clic gauche":"Left click",french?"Sélectionner ou tracer un cadre":"Select or drag a selection box");
         row(french?"Clic droit":"Right click",french?"Donner un ordre ou annuler la pose":"Give an order or cancel placement");
-        row("B / "+label(19501,"Tab"),label(40062,"Buildings"));
+        row(keyName(hotkeys_.keys[Hotkeys::Build])+" / "+label(19501,"Tab"),label(40062,"Buildings"));
         row("Q / E",french?"Catégorie précédente / suivante":"Previous / next building category");
-        row(french?"Flèches":"Arrow keys",french?"Déplacer la caméra":"Pan the camera");
+        row(keyName(hotkeys_.keys[Hotkeys::Left])+" / "+keyName(hotkeys_.keys[Hotkeys::Right]),french?"Défilement horizontal":"Pan horizontally");
         row(french?"Molette":"Mouse wheel","Zoom");
-        row(label(19510,"Space"),label(19025,"Center selection"));
-        row(french?"Point (.)":"Period (.)",label(19023,"Next idle worker"));
-        row(french?"Virgule (,)":"Comma (,)",label(19068,"Next idle military unit"));
+        row(keyName(hotkeys_.keys[Hotkeys::Center]),label(19025,"Center selection"));
+        row(keyName(hotkeys_.keys[Hotkeys::Worker]),label(19023,"Next idle worker"));
+        row(keyName(hotkeys_.keys[Hotkeys::Military]),label(19068,"Next idle military unit"));
         row("Ctrl + 0-9 / 0-9",french?"Créer / rappeler un groupe":"Store / recall a group");
         row("F3",label(19323,"Pause"));
         row("F8",french?"Couper ou rétablir le son":"Mute or restore sound");
@@ -844,7 +937,7 @@ public:
         oneClickGarrison_=settings.oneClickGarrison;
         friendOrEnemyColors_=settings.friendOrEnemyColors;
         twoButtonMouse_=settings.twoButtonMouse;
-        terrainDetail_=settings.terrainDetail;
+        terrainDetail_=settings.terrainDetail;hotkeys_=settings.hotkeys;
         music_=settings.music;effects_=settings.effects;humanCiv_=settings.humanCiv;aiCiv_=settings.aiCiv;
         populationLimit_=settings.population;initiallyExplored_=settings.explored;conquest_=settings.conquest;
         std::string languageError;
@@ -944,6 +1037,11 @@ public:
         pauseFocus_=focusColor(50015); optionsFocus_=focusColor(50018);
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
+        keyArt_=originalArt(50103,50532);
+        swgb::Palette keyPalette;
+        if(!resources.read(50532,bytes) || !keyPalette.parse(bytes,&error))
+            throw std::runtime_error("Missing hotkey palette");
+        loadBevel(50084,keyPalette,keyBevel_);
         optionsArt_=originalArt(50225,50500);
         auto loadBmp = [&](const char *name, bool transparent) -> swgb::Texture * {
             SDL_Surface *bmp = SDL_LoadBMP((root + "/Launcher/" + name).c_str());
@@ -973,19 +1071,20 @@ public:
     ~Menu() {
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
-        for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+        for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
+    const Hotkeys &hotkeys() const { return hotkeys_; }
     Preferences preferences() const {
         // A pending victory can be retried on quit before a profile exists.
         // Never publish previews when creating that first profile.
-        const bool preview=screen_==Screen::Options;
+        const bool preview=screen_==Screen::Options || screen_==Screen::Keys;
         return {preview?savedMusic_:music_,preview?savedEffects_:effects_,humanCiv_,aiCiv_,
                 populationLimit_,initiallyExplored_,conquest_,
                 screen_==Screen::Difficulty?savedDifficulty_:difficulty_,completed_,
-                preview?savedScrollDelay_:scrollDelay_,matchSize_,audioTaunts_,oneClickGarrison_,friendOrEnemyColors_,twoButtonMouse_,terrainDetail_};
+                preview?savedScrollDelay_:scrollDelay_,matchSize_,audioTaunts_,oneClickGarrison_,friendOrEnemyColors_,twoButtonMouse_,terrainDetail_,hotkeys_};
     }
     bool conquest() const {return conquest_;}
     int populationLimit() const {return populationLimit_;}
@@ -1005,7 +1104,7 @@ public:
         }
         // Menu overlays suspend play independently of the F3 pause flag.
         if(overlay()) return title+" | "+original(9001)+(muted?" | "+soundLabel(true):"");
-        title+=paused?" | "+original(9001)+" (F3)":" | B: "+singleLineOriginal(9956)+" | F3: "+original(19323);
+        title+=paused?" | "+original(9001)+" (F3)":" | "+keyName(hotkeys_.keys[Hotkeys::Build])+": "+singleLineOriginal(9956)+" | F3: "+original(19323);
         return title+" | "+soundLabel(muted);
     }
     std::string savedMissionTitle(const CampaignPosition &saved) const {
@@ -1197,6 +1296,7 @@ public:
             return controls;
         }
         case Screen::SetupError: return {{{315,430,170,35},original(4001),Back}};
+        case Screen::Keys: return keyButtons();
         case Screen::Options: {
             const auto o=optionsOrigin();
             auto arrow=[&](int channel,bool up) {
@@ -1205,13 +1305,13 @@ public:
                 if(!up) r.y+=80;
                 return r;
             };
-            const SDL_Rect mute=overlay()?SDL_Rect{o.x+449,o.y+281,160,30}:SDL_Rect{455,355,300,38};
+            const SDL_Rect mute=overlay()?SDL_Rect{o.x+449,o.y+280,160,30}:SDL_Rect{455,355,300,38};
             const SDL_Rect ok=overlay()?SDL_Rect{o.x+159,o.y+382,170,30}:SDL_Rect{455,405,145,38};
             const SDL_Rect cancel=overlay()?SDL_Rect{o.x+349,o.y+382,170,30}:SDL_Rect{610,405,145,38};
             std::vector<Button> choices={{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
                     {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
                     {arrow(2,false),"-",SlowerScroll},{arrow(2,true),"+",FasterScroll},
-                    {mute,overlay()?"Audio "+original(muted?9658:9657)+" (F8)":soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),overlay()?Resume:Back}};
+                    {mute,overlay()?original(9529):soundLabel(muted),overlay()?OpenKeys:Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),overlay()?Resume:Back}};
             if(overlay()) {
                 for(int row=0;row<3;++row)
                     choices.push_back({{o.x+59,o.y+107+35*row,146,30},original(9432+row),SpeedChoice+row});
@@ -1275,6 +1375,24 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Keys) {
+            keyConflict_=invalidKey_=false;
+            if(command==CloseKeys || command==Back)set(Screen::Options);
+            else if(command==ResetKeys)confirmKeys_=true;
+            else if(command==ResetKey)bindKey(Hotkeys::defaults[keySlot_]);
+            else if(command==ChangeKey)binding_=true;
+            else if(command>=KeySlot)keySlot_=command-KeySlot;
+            else if(command>=KeyGroup) {
+                keyGroup_=command-KeyGroup;
+                keySlot_=keyStarts[keyGroup_];
+                pressed_=hovered_=-1;
+            }
+            return Action::None;
+        }
+        if(command==OpenKeys) {
+            keyGroup_=keySlot_=0;binding_=confirmKeys_=keyConflict_=false;
+            set(Screen::Keys);return Action::None;
+        }
         if(screen_==Screen::Options && command==TwoButtonMouse) {
             pendingTwoButton_=!pendingTwoButton_;
             return Action::None;
@@ -1369,14 +1487,14 @@ public:
             if(screen_!=Screen::Options) {
                 return_ = screen_==Screen::SinglePlayer?Screen::Main:screen_;
                 pendingSize_=matchSize_;pendingSpeed_=speed_;pendingTaunts_=audioTaunts_;
-                pendingGarrison_=oneClickGarrison_;pendingColors_=friendOrEnemyColors_;pendingTwoButton_=twoButtonMouse_;pendingDetail_=terrainDetail_;
+                pendingGarrison_=oneClickGarrison_;pendingColors_=friendOrEnemyColors_;pendingTwoButton_=twoButtonMouse_;pendingDetail_=terrainDetail_;pendingKeys_=hotkeys_;
                 savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
             }
             set(Screen::Options); break;
         case NextResolution: pendingSize_=(pendingSize_+1)%int(matchSizes.size());break;
         case ApplyOptions:
             oneClickGarrison_=pendingGarrison_;audioTaunts_=pendingTaunts_;
-            friendOrEnemyColors_=pendingColors_;twoButtonMouse_=pendingTwoButton_;terrainDetail_=pendingDetail_;
+            friendOrEnemyColors_=pendingColors_;twoButtonMouse_=pendingTwoButton_;terrainDetail_=pendingDetail_;hotkeys_=pendingKeys_;
             speed_=pendingSpeed_;matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
         case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location:
             if(setupOpen_==command) closeSetupChoices();
@@ -1421,6 +1539,19 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        if(screen_==Screen::Keys && (binding_ || confirmKeys_)) {
+            if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+                binding_=confirmKeys_=false;
+            if(event.type==SDL_KEYDOWN && !event.key.repeat) {
+                const auto key=event.key.keysym.sym;
+                if(key==SDLK_ESCAPE)binding_=confirmKeys_=false;
+                else if(confirmKeys_) {
+                    if(isEnterKey(key)) {pendingKeys_={};confirmKeys_=false;}
+                } else if(key<SDLK_LCTRL || key>SDLK_RGUI)
+                    bindKey(key==SDLK_DELETE || key==SDLK_BACKSPACE?0:hotkeyCode(event.key.keysym));
+            }
+            return Action::None;
+        }
         if(screen_==Screen::Chat) {
             if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
             if(event.type==SDL_MOUSEWHEEL) { pressed_=-1;chat_.scroll(-std::clamp(event.wheel.y,-4,4));return Action::None; }
@@ -1542,6 +1673,7 @@ public:
     }
     void render(bool muted) {
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
+        if(screen_==Screen::Keys) {renderKeys();renderer_.endFrame();return;}
         if(screen_==Screen::Story) {
             image(campaignArt_.briefingFrame(0),0,0);
             for(const auto &cue:story_.cues) {
