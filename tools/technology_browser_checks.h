@@ -11,9 +11,17 @@
         const auto view=game.technologyTreeView();
         check(!view.civilization.empty() && !view.branches.empty(),"Missing civilization tree");
         std::set<int> units,research;
+        bool mounted=false,heavy=false,advanced=false;
         for(const auto &branch:view.branches) {
             for(size_t level=0;level<branch.levels.size();++level) {
                 for(const auto &card:branch.levels[level]) {
+                    // The Windows Empire tree crosses out only the final
+                    // mounted upgrade, even before reaching level two.
+                    if(civ==1 && !card.research) {
+                        if(card.id==359) mounted=!card.disabled;
+                        if(card.id==391) heavy=!card.disabled;
+                        if(card.id==329) advanced=card.disabled;
+                    }
                     const auto *sheet=assets.interfaceSheet(card.sheet);
                     check(sheet && size_t(card.icon)<sheet->frames.size() && !card.name.empty(),
                           "Missing technology tree icon or name");
@@ -25,6 +33,7 @@
                 }
             }
         }
+        if(civ==1) check(mounted && heavy && advanced,"Empire mounted upgrade restrictions");
         check(!units.empty() && !research.empty(),"Empty technology tree");
         for(const auto &age:data.techTree.ages) {
             for(int id:age.units) {

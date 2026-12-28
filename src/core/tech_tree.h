@@ -10,6 +10,7 @@ namespace swgb::dat {
 struct TreeConnection {
     struct Link { int32_t id,kind; };
     int32_t id=-1,location=-1;
+    int32_t upgradeTech=-1; // unit rows only, distinct from initial enablement
     uint8_t status=0;
     std::vector<int32_t> buildings,units,research;
     std::vector<Link> links;
@@ -51,7 +52,9 @@ inline TechTree readTreeLayout(ByteReader &r,bool wide) {
             if(kind==Kind::Unit) {
                 r.i32();
                 row.units=list();
-                r.skip(4*4);
+                r.i32();
+                row.upgradeTech=r.i32();
+                r.skip(2*4);
             } else if(kind==Kind::Research) r.skip(3*4);
             else if(kind==Kind::Age) r.skip(1+2*zones+1+4);
             else r.skip(1+2*ages+2*4);

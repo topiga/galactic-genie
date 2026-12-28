@@ -21,10 +21,17 @@ Game::TreeView Game::technologyTreeView() const {
         }
         return line;
     };
+    // A unit can be trainable later without being trainable now. Only
+    // permanent restrictions should mark it unavailable in the browser.
+    std::vector<bool> blockedUpgrade(faction.units.size());
+    for(const auto &row:data.techTree.units) {
+        if(size_t(row.id)<blockedUpgrade.size() && size_t(row.upgradeTech)<data.techs.size())
+            blockedUpgrade[row.id]=disabledTechs_[player].count(row.upgradeTech)!=0;
+    }
     const auto unitCard=[&](int id,int sheet) {
         const auto &u=faction.units[id];
         return TreeCard{id,sheet+offset,u.iconId,unitDisplayName(u),price(unitCosts(player,u)),
-                        false,disabledUnits_[player].count(id)!=0,false};
+                        false,disabledUnits_[player].count(id)!=0 || blockedUpgrade[id],false};
     };
     // Index the age lists once. The starting research (0) has no age entry.
     std::vector<int> unitAge(faction.units.size(),-1),techAge(data.techs.size(),-1);
