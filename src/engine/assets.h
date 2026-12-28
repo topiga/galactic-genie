@@ -83,6 +83,7 @@ public:
         return interfac_.read(resourceId, data) || sounds_.read(resourceId, data);
     }
     Texture *selectionRing();
+    Texture *commandStipple();
     const SpriteFrame *fogMask(int slope,int pattern,int kind); // 0 edge fog, 1 black, 2 full fog
     bool hasFogEdges() const {return fogEdges_!=nullptr;}
     bool hasBlendMasks() const { return blendMaskTexture_ != nullptr; }
@@ -143,6 +144,7 @@ private:
     std::map<int32_t, std::unique_ptr<Slp>> terrainSlps_;
     std::map<int32_t, std::vector<uint8_t>> soundDataCache_;
     Texture *blendMaskTexture_ = nullptr;
+    Texture *commandStipple_ = nullptr;
     Texture *selectionRingTexture_ = nullptr;
     bool selectionRingAttempted_ = false;
     std::vector<std::vector<SpriteFrame>> blendMasks_;

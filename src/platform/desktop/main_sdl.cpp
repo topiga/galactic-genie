@@ -1572,6 +1572,23 @@ int run(const std::string &root, bool smoke) {
                     require(colorAt(px+offset,py+42,0,255,0));
                 }
                 require(renderer.savePng(name+"-center.png"));
+                // At 200 food the Windows Command Center shades the Tech 2 button.
+                const float food=game.resource(1,0);
+                const auto funded=renderer.pixels();
+                game.setResourceForTesting(1,0,200);
+                game.render(renderer,size.width,size.height);
+                const int left=mode==1?8:mode==2?18:29;
+                const int top=mode==1?517:mode==2?672:907;
+                int changed=0;
+                for(int y=top;y<top+36;++y) for(int x=left;x<left+36;++x) {
+                    const auto *old=funded.data()+4*(y*size.width+x);
+                    if((x+y)%2) {
+                        require(colorAt(x,y,0,0,0));
+                        if(old[0] || old[1] || old[2]) ++changed;
+                    } else require(colorAt(x,y,old[0],old[1],old[2]));
+                }
+                require(changed>0 && renderer.savePng(name+"-low-food.png"));
+                game.setResourceForTesting(1,0,food);
                 require(game.selectObjectForTesting(6));
             }
             choose(size.width/2,size.height/2+90);

@@ -2684,6 +2684,7 @@ private:
         ActionMenuTab tab=ActionMenuTab::Units;
         size_t option=0;
         int slp=50721, icon=-1, preferred=0;
+        bool shortOnResources=false;
         std::string label;
     };
     std::vector<Object *> classicGarrisonMembers();

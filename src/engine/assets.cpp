@@ -41,7 +41,20 @@ Assets::~Assets() {
         if (kv.second)
             for (Texture *t : kv.second->pages) renderer_->destroyTexture(t);
     renderer_->destroyTexture(blendMaskTexture_);
+    renderer_->destroyTexture(commandStipple_);
     renderer_->destroyTexture(selectionRingTexture_);
+}
+
+Texture *Assets::commandStipple() {
+    if (!commandStipple_) {
+        // The extra column lets either screen parity use a single 36px draw.
+        std::array<uint8_t,37*36*4> pixels{};
+        for (int y=0;y<36;++y) for (int x=0;x<37;++x)
+            if ((x+y)%2) pixels[4*(y*37+x)+3]=255;
+        commandStipple_=renderer_->createTexture(37,36,pixels.data());
+        if (commandStipple_) textureBytes_+=pixels.size();
+    }
+    return commandStipple_;
 }
 
 Texture *Assets::selectionRing() {

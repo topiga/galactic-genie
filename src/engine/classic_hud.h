@@ -54,11 +54,12 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
     const int civ=civilizationForPlayer(subject->player);
     const int iconSet=std::max(1,int(assets_.dat().civs[size_t(civ)].iconSet));
     std::vector<HudButton> entries;
-    auto appendCosts=[&](std::string &label,const auto &costs) {
+    auto appendCosts=[&](HudButton &button,const auto &costs) {
         static constexpr const char *names[]={"Food","Carbon","Ore","Nova"};
         for(const auto &cost:costs) {
             if(!cost.flag || cost.type<0 || cost.type>=4 || cost.amount<=0) continue;
-            label+="  "+commandText(assets_,4301+cost.type,names[cost.type])+": "+std::to_string(cost.amount);
+            if(resource(subject->player,cost.type)+.001f<cost.amount) button.shortOnResources=true;
+            button.label+="  "+commandText(assets_,4301+cost.type,names[cost.type])+": "+std::to_string(cost.amount);
         }
     };
     auto units=[&](ActionMenuTab tab,const std::vector<const dat::Unit *> &options) {
@@ -67,7 +68,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             HudButton b; b.kind=HudButton::Action; b.tab=tab; b.option=i;
             b.slp=(u->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+iconSet-1;
             b.icon=u->iconId; b.preferred=int(u->buttonId)-(u->buttonId>=17 && u->buttonId<=31?17:1); b.label=unitDisplayName(*u);
-            appendCosts(b.label,unitCosts(subject->player,*u));
+            appendCosts(b,unitCosts(subject->player,*u));
             entries.push_back(b);
         }
     };
@@ -116,7 +117,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 HudButton b; b.kind=HudButton::Action; b.tab=ActionMenuTab::Research; b.option=i;
                 b.slp=kTechnologyIconSlpBase+iconSet-1; b.icon=tech.iconId; b.preferred=int(tech.buttonId)-1;
                 b.label=technologyDisplayName(technologies[i]);
-                appendCosts(b.label,researchCosts(subject->player,tech));
+                appendCosts(b,researchCosts(subject->player,tech));
                 entries.push_back(b);
             }
         }
@@ -490,7 +491,17 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             const auto price=std::to_string(commodityPrice(localPlayer_,int(buttons[i].option),buy));
             icon(buttons[i].slp,buttons[i].icon,x+7,y+1,25);
             text((buy?"-":"+")+price,x+4,y+27,9);
-        } else if(buttons[i].icon>=0) icon(buttons[i].slp,buttons[i].icon,x+2,y+2,35);
+        } else if(buttons[i].icon>=0) {
+            icon(buttons[i].slp,buttons[i].icon,x+2,y+2,36);
+            // Keep the command interactive so a click still explains the shortage.
+            if(buttons[i].shortOnResources) {
+                if(auto *mask=assets_.commandStipple()) {
+                    const float left=layout.x(x+2),top=layout.y(y+2),size=36*layout.scale*unit;
+                    const float u=(int(left)+int(top))%2;
+                    r.draw(mask,{left*unit,top*unit,size,size,u,0,u+36,36});
+                }
+            }
+        }
         else text(buttons[i].label,x+2,y+13,9);
     }
     Object *subject=findObject(classicHudSubject_);
