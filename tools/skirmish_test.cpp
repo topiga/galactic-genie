@@ -879,6 +879,7 @@ static void sampleAiClock(swgb::Assets &assets,uint32_t seed,uint32_t rate,uint3
 #include "mobile_roster_checks.h"
 #include "stationary_roster_checks.h"
 #include "transport_roster_checks.h"
+#include "support_roster_checks.h"
 
 int main(int argc, char **argv) {
     const bool sample=argc>=3 && std::string_view(argv[2])=="--ai-sample-clock";
@@ -952,17 +953,19 @@ int main(int argc, char **argv) {
             return 2;
         }
     }
+    const bool supportRoster=argc==3 && std::string_view(argv[2])=="--support-roster";
     const bool transportRoster=argc==3 && std::string_view(argv[2])=="--transport-roster";
     const bool stationaryRoster=argc==3 && std::string_view(argv[2])=="--stationary-roster";
     const bool mobileRoster=argc==3 && std::string_view(argv[2])=="--mobile-roster";
     const bool allCivilizations=argc==3 && std::string(argv[2])=="--civilizations";
     const bool conquestMatch=argc==3 && std::string(argv[2])=="--conquest";
     const bool playerConquest=argc==3 && std::string(argv[2])=="--player-conquest";
-    if (argc != 2 && !transportRoster && !stationaryRoster && !mobileRoster && !allCivilizations && !conquestMatch && !playerConquest && !originalAi && !duel && !scenarioReplay && !traceClock && !sample) return 2;
+    if (argc != 2 && !supportRoster && !transportRoster && !stationaryRoster && !mobileRoster && !allCivilizations && !conquestMatch && !playerConquest && !originalAi && !duel && !scenarioReplay && !traceClock && !sample) return 2;
     try {
         swgb::SoftRenderer renderer;
         swgb::Assets assets(&renderer); std::string error;
         check(assets.init(argv[1], &error), error.c_str());
+        if(supportRoster) {supportRosterChecks(assets);return 0;}
         if(transportRoster) {transportRosterChecks(assets);return 0;}
         if(stationaryRoster) {stationaryRosterChecks(assets);return 0;}
         if(mobileRoster) {mobileRosterChecks(assets);return 0;}

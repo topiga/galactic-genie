@@ -159,6 +159,8 @@ Run `swgb-skirmish-test /path/to/Game/Data --mobile-roster` to check movement, S
 
 Run `swgb-skirmish-test /path/to/Game/Data --stationary-roster` to exercise buildings and immobile creatables with positive hit points. The native test checks lethal damage in isolation and exercises rally points, worker boarding, emergency evacuation and attack replacement where applicable. It includes scenario props and excludes already-dead farm remains.
 
+Run `swgb-skirmish-test /path/to/Game/Data --support-roster` to check medic and worker eligibility for every mobile creatable across all eight civilizations. The test stops and resumes treatment, checks health recovery, then verifies that losing either participant releases the order. It uses native scenarios on open terrain.
+
 Run `swgb-skirmish-test /path/to/Game/Data --transport-roster` to check air and sea transport orders for every mobile creatable. Each accepted passenger faces carrier destruction during the approach in one scenario. In another, it stops, boards, disembarks and boards again before losing the carrier. The test compares admission to the installed task table and uses a straight shoreline. Windows timing and irregular shorelines need separate checks.
 
 ## Limits
