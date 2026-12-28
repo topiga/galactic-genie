@@ -521,11 +521,17 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     {std::ofstream file(path);file<<"3 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0\n";}
     require(desktop::readPreferences(path,loaded) && loaded.scrollDelay==swgb::CameraScroll::normal &&
             loaded.completedMissions==settings.completedMissions);
-    require(loaded.matchSize==0);
+    require(loaded.matchSize==0 && loaded.audioTaunts);
+    settings.audioTaunts=false;
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && !loaded.audioTaunts && loaded.matchSize==0);
+    settings.audioTaunts=true;
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Skirmish));
+    require(desktop::readPreferences(path,loaded) && !loaded.audioTaunts);
     for(int mode=1;mode<int(desktop::matchSizes.size());++mode) {
         settings.matchSize=mode;
         require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
-        require(desktop::readPreferences(path,loaded) && loaded.matchSize==mode);
+        require(desktop::readPreferences(path,loaded) && loaded.matchSize==mode && loaded.audioTaunts);
     }
     settings.matchSize=0;
     settings.scrollDelay=42;
@@ -594,16 +600,16 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     for(const char *bad:{"5 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 84 4", "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0", "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 9",
                         "4 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 110", "3 30 80 7 8 25 1 1 3 0 0", "3 30 80 7 8 25 1 1 3 0 0 0 0 0 0 13 0", "", "1 30 80", "2 30 80 7 8 25 1", "1 101 80 7 8 25 1",
                         "1 30 80 0 8 25 1", "1 30 80 7 9 25 1", "1 30 80 7 8 26 1",
-                        "1 30 80 7 8 25 2", "1 30 80 7 8 25 1 junk"}) {
+                        "6 30 80 7 8 25 1 1 2 0 0 0 0 0 4 0 0 84 1 2", "1 30 80 7 8 25 2", "1 30 80 7 8 25 1 junk"}) {
         {std::ofstream file(path);file<<bad;}
         loaded=desktop::Preferences{};
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"6 future profile";}
+    {std::ofstream file(path);file<<"7 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="6 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="7 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1628,8 +1634,16 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Options);
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-options.png"));
+            choose(size.width/2-116,size.height/2-8);
+            require(menu.preferences().audioTaunts);
             key(SDLK_ESCAPE);
-            require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode);
+            require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode && menu.preferences().audioTaunts);
+            if(mode==0) {
+                choose(size.width/2,size.height/2+17);
+                choose(size.width/2-55,size.height/2-8);
+                require(choose(size.width/2-90,size.height/2+155)==desktop::Action::SaveSettings);
+                require(!menu.preferences().audioTaunts);
+            }
             menu.play();
             const swgb::ClassicHudLayout side(size.width,size.height);
             swgb::InputState inspect;
@@ -1655,6 +1669,7 @@ int run(const std::string &root, bool smoke) {
             choose(chatX+175,chatY+391);
             require(menu.chat().selected==1);
             require(key(SDLK_RETURN)==desktop::Action::LocalMessage && menu.chat().history.back().voice==1);
+            require(menu.chatVoice()==(mode?1:0));
             SDL_Event inputText{};
             inputText.type=SDL_TEXTINPUT;
             SDL_strlcpy(inputText.text.text,"Test é",sizeof(inputText.text.text));
@@ -1668,6 +1683,7 @@ int run(const std::string &root, bool smoke) {
             SDL_strlcpy(inputText.text.text,"62",sizeof(inputText.text.text));
             menu.event(inputText,false);
             require(key(SDLK_KP_ENTER)==desktop::Action::LocalMessage && menu.chat().history.back().voice==62);
+            require(menu.chatVoice()==(mode?62:0));
             if(mode==1) choose(chatX+360,chatY+485);
             else key(SDLK_ESCAPE);
             require(menu.playing());
@@ -1854,7 +1870,7 @@ int run(const std::string &root, bool smoke) {
                 const auto before = menu.screen();
                 const auto action = menu.event(event, audio.muted());
                 if(action==desktop::Action::LocalMessage) {
-                    const auto id=menu.chat().history.back().voice;
+                    const auto id=menu.chatVoice();
                     if(id && !voices[id].empty()) audio.file(voices[id],false);
                 }
                 if(before==desktop::Screen::Chat && menu.screen()!=before && chatStartedInput) {

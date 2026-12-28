@@ -56,6 +56,8 @@ Original WAV effects play through the existing decoder and a 16-voice mixer. `MU
 
 Open Chat on the right side of the match HUD. Select a line from the list or type a number from 1 to 62 and press Enter to play its installed recording. Use the wheel or arrow keys to browse. Ordinary text stays in the match’s local history. Escape closes the panel.
 
+In **F10 → Options**, clear **Allow Audio Taunts** to silence local chat recordings while keeping their text. The setting leaves mission dialogue, music and battle sounds unchanged. Disabling taunts writes a version 6 profile. Re-enable them before switching to an older desktop build.
+
 The panel suspends the single-player simulation. Messages do not reach AI players or other computers. Recipient controls are disabled and chat history is excluded from saves and replays.
 
 ## Campaigns
