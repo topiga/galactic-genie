@@ -533,10 +533,39 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         }
     }
     else if(subject->resourceAmount>0) text(std::to_string(int(subject->resourceAmount)),185,82);
-    if(subject->underConstruction) text(std::to_string(int(100*(1-subject->constructionRemaining/std::max(1.f,subject->constructionTotal))))+"%",300,82);
+    if(subject->underConstruction) text(std::to_string(int(100*(1-subject->constructionRemaining/std::max(1.f,subject->constructionTotal))))+"%",300,101);
     if(selected.size()==1) {
         const auto members=classicGarrisonMembers();
         const ClassicGarrisonLayout garrison(members.size(),!subject->productionQueue.empty());
+        // The portrait grid replaces the owner block while a building is occupied.
+        if(members.empty() && subject->player>0 && selectedCiv>0) {
+            const float scale=layout.scale*unit;
+            const auto ownerLine=[&](std::string value,float y,int red=255,int green=255,int blue=255) {
+                if(value.empty()) return;
+                const float pixel=11*scale/9;
+                if(value.size()>128 || textWidth(r,value,pixel)>132*scale) {
+                    do {
+                        size_t last=std::min<size_t>(128,value.size()-1);
+                        while(last && (value[last]&0xc0)==0x80) --last;
+                        value.resize(last);
+                    } while(!value.empty() && textWidth(r,value+"...",pixel)>132*scale);
+                    value+="...";
+                }
+                drawBitmapText(r,{value},layout.x(300)*unit,layout.y(y)*unit,pixel,red,green,blue);
+            };
+            const auto &civName=assets_.localizedString(10230+selectedCiv);
+            ownerLine(civName.empty()?factionName(selectedCiv):civName,62);
+            auto name=playerDisplayName(subject->player);
+            if(name.empty()) name=players_[size_t(subject->player)-1].human?
+                commandText(assets_,9646,"Player"):commandText(assets_,9683,"Computer");
+            ownerLine(name,77);
+            if(subject->player!=localPlayer_) {
+                const auto stance=localStanceToward(subject->player);
+                if(stance==3) ownerLine(commandText(assets_,9855,"Enemy"),122,255,40,20);
+                else if(stance==0) ownerLine(commandText(assets_,9853,"Ally"),122,60,255,60);
+                else ownerLine(commandText(assets_,9854,"Neutral"),122);
+            }
+        }
         if(!members.empty()) {
             for(size_t i=garrison.first;i<garrison.first+garrison.count;++i) {
                 const auto *o=members[i];

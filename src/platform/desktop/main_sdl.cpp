@@ -1446,6 +1446,29 @@ int run(const std::string &root, bool smoke) {
         require(menu.playing());
         require(startMatch() && game.aiRuleCountForTesting(2)==0);
         require(!menu.initiallyExplored() && game.tileVisibilityForTesting(60,2)==0);
+        // A visible foreign object shows our diplomatic stance toward its owner.
+        // Compare only the owner panel so changes on the map cannot satisfy the test.
+        {
+            const auto worker=game.objectPosition(6);
+            const auto opponent=game.spawnObjectForTesting(menu.aiCiv(),83,2,worker[0]+1,worker[1]);
+            require(opponent && game.selectObjectForTesting(opponent));
+            game.render(renderer,960,544);
+            const auto enemy=renderer.pixels();
+            require(renderer.savePng("hud-enemy-smoke.png"));
+            game.setDiplomacyForTesting(1,2,0);
+            game.render(renderer,960,544);
+            require(regionChanged({358,482,158,28},enemy));
+            const auto allied=renderer.pixels();
+            require(renderer.savePng("hud-ally-smoke.png"));
+            game.setDiplomacyForTesting(1,2,1);
+            game.render(renderer,960,544);
+            require(regionChanged({358,482,158,28},allied));
+            require(renderer.savePng("hud-neutral-smoke.png"));
+            require(game.selectObjectForTesting(6));
+            game.render(renderer,960,544);
+            require(regionChanged({358,412,158,29},enemy));
+            require(startMatch());
+        }
         const auto initialTime=game.matchTime();
         require(game.selectObjectForTesting(6));
         for(int mode:{1,2,3,0}) {

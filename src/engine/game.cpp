@@ -9855,19 +9855,19 @@ std::string Game::playerDisplayName(int player) const {
     return slot.name;
 }
 
+uint32_t Game::localStanceToward(int player) const {
+    if(localPlayer_<=0 || size_t(localPlayer_)>players_.size()) return UINT32_MAX;
+    const auto &stances=players_[size_t(localPlayer_)-1].diplomacy;
+    return player>=0 && size_t(player)<stances.size()?stances[size_t(player)]:UINT32_MAX;
+}
+
 std::string Game::ownershipLabel(int player) const {
     std::string relationship;
     if (player == 0) return ""; // nature: no owner line, like the original
     if (player == localPlayer_) {
         relationship = "PLAYER";
     } else {
-        uint32_t stance = UINT32_MAX;
-        if (localPlayer_ > 0 &&
-            (size_t)localPlayer_ <= players_.size() &&
-            player >= 0 && player < 16)
-            stance =
-                players_[(size_t)localPlayer_ - 1]
-                    .diplomacy[(size_t)player];
+        const auto stance=localStanceToward(player);
         relationship =
             stance == 0
                 ? "ALLY"

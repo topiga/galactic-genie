@@ -2129,6 +2129,7 @@ private:
     std::string objectDisplayName(const Object &object) const;
     std::string unitDisplayName(const dat::Unit &unit) const;
     std::string playerDisplayName(int player) const;
+    uint32_t localStanceToward(int player) const;
     std::string ownershipLabel(int player) const;
     std::string factionName(int civilization) const;
     char factionAbbreviation(int civilization) const;
