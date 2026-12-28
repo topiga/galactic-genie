@@ -1095,6 +1095,21 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
             check(forest.objectGraphicForTesting(scout)==6500,"The parent restores standing when it consumes the failed child");
         }
     }
+    {
+        swgb::Game stand(assets);
+        check(stand.initScenario(scenario,&error),error.c_str());
+        // A protruding tree hides the corner of the requested tree behind it.
+        const std::array<std::string_view,9> rows{
+            ".....##","...####","...####","..#####",".######","..#####","..#####","...####","#######"};
+        for (int y=0;y<9;++y) for (int x=0;x<7;++x)
+            if (rows[y][x]=='#') stand.spawnObjectForTesting(0,350,0,30.5f+y,37.5f-x);
+        const auto scout=stand.spawnObjectForTesting(1,550,1,27.5f,37.5f);
+        check(stand.issueExploreForTesting(scout,35,35,true),"Explore behind a protruding tree");
+        for (int i=0;i<60 && stand.explorationChildStatusForTesting(scout)==0;++i)
+            stand.update(.075f,{});
+        check(stand.objectPosition(scout)==std::array<float,2>{35.25f,36.25f} &&
+              stand.explorationChildStatusForTesting(scout)==1,"The scout stops where it touches the requested tree");
+    }
     for (bool transpose : {false,true}) {
         swgb::Game grove(assets);
         check(grove.initScenario(scenario,&error),error.c_str());

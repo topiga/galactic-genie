@@ -3683,9 +3683,35 @@ bool Game::installExplorePath(Object &scout,float targetX,float targetY,bool blo
         for (const auto tile:tiles) coarse.push_back({tile[1]+.5f,mapSize_-tile[0]-.5f});
         coarse.back()={targetX,targetY};
         pruneCoarsePath(scout,coarse);
-        if (clipped && coarse.size()==2 && distance<=10.f && tiles.size()>1 && tiles.front()==tiles.back()) {
-            const auto approach=expandedExplorePocket(scout,goal[0],goal[1],true);
-            if (!approach.empty() && approach.back()!=coarse.back() &&
+        if (clipped && coarse.size()==2 && distance<=10.f) {
+            auto approach=expandedExplorePocket(scout,goal[0],goal[1],true);
+            // The local search can reach a recess past the fallback tile. Refine
+            // the last leg only if it ends against the requested obstacle.
+            const auto remaining=[&](Point p){return std::hypot(p[0]-goal[0],p[1]-goal[1]);};
+            if (!approach.empty() && remaining(approach.back())<remaining(coarse.back())) {
+                Object probe=scout;
+                probe.x=approach.back()[0];
+                probe.y=approach.back()[1];
+                const auto tail=expandedExplorePocket(probe,goal[0],goal[1]);
+                const auto *requested=staticObjectAtPoint(scout,goal[0],goal[1]);
+                if (requested && tail.size()==1) {
+                    const auto &half=requested->unit->collisionSize;
+                    const float radius=collisionRadius(scout);
+                    const auto end=tail.front();
+                    if (std::abs(end[0]-requested->x)<=half[0]+radius &&
+                        std::abs(end[1]-requested->y)<=half[1]+radius &&
+                        !unitBlockerAt(scout,end[0],end[1]) &&
+                        segmentClear(scout,probe.x,probe.y,end[0],end[1],nullptr,nullptr,SegmentBounds::Local)) {
+                        approach.push_back(end);
+                        scout.path=std::move(approach);
+                        scout.targetX=end[0];
+                        scout.targetY=end[1];
+                        scout.explorationRetriesLeft=-1;
+                        return true;
+                    }
+                }
+            }
+            if (tiles.size()>1 && tiles.front()==tiles.back() && !approach.empty() && approach.back()!=coarse.back() &&
                 segmentClear(scout,approach.back()[0],approach.back()[1],targetX,targetY,nullptr,nullptr,SegmentBounds::Local)) {
                 coarse.insert(coarse.end()-1,approach.begin(),approach.end());
                 coarse.push_back(coarse.back());
