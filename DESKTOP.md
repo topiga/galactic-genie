@@ -157,6 +157,8 @@ With CMake, configure `-DSWGB_BUILD_DESKTOP=ON -DSWGB_BUILD_SKIRMISH_TEST=ON` an
 
 Run `swgb-skirmish-test /path/to/Game/Data --mobile-roster` to check movement, Stop, reissue, attack cancellation and lethal damage across the eight civilizations. Each mobile creatable gets an isolated test lane, including scenario units and worker variants. This native regression also checks livestock decay. Special orders and Windows timing require separate comparisons.
 
+Run `swgb-skirmish-test /path/to/Game/Data --stationary-roster` to exercise buildings and immobile creatables with positive hit points. The native test checks lethal damage in isolation and exercises rally points, worker boarding, emergency evacuation and attack replacement where applicable. It includes scenario props and excludes already-dead farm remains.
+
 ## Limits
 
 This is a testable native skirmish, not a finished Clone Campaigns replacement. Original assets supply menus, terrain, units, HUD and audio; font metrics, every interaction and all unit behavior are not certified1:1. The renderer remains CPU-based at 960×544, without Metal or replacement graphics. Reusing the frame visibility snapshot reduced the measured world/HUD render stage from 31.1 ms to 5.3 ms (median of three trial means); six before/after captures are byte-identical. This headless CPU benchmark excludes SDL presentation and platform text rendering, so it is not a display frame-rate measurement. Native campaigns support mission unlocks and local saves. Save compatibility across builds, Expanding Fronts and Windows multiplayer remain open. Long matches and all map/civilization combinations need broader validation.
