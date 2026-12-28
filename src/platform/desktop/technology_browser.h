@@ -37,9 +37,11 @@ void renderTree() {
         campaignText(original(20110+age),{222,y+band/2-39,94,42},30,true,true);
         campaignText(original(20114),{222,y+band/2+9,94,35},12,true,true);
         const auto &cards=branch.levels[age];
-        for(size_t i=page.first;i<cards.size() && i<page.first+treeColumns();++i) {
-            const auto &card=cards[i];
-            const int x=325+int(i-page.first)*94,top=y+(band-100)/2;
+        for(const auto &card:cards) {
+            if(card.column<page.first || card.column>=page.first+treeColumns()) continue;
+            const int x=325+int(card.column-page.first)*94,top=y+(band-100)/2;
+            if(card.linkedAbove)
+                renderer_.fillRect(x+43,top-band+96,2,band-96,225,237,251,255);
             SDL_Rect box{x,top,89,96};
             const bool over=SDL_PointInRect(&treePointer_,&box);
             if(over) detail=&card;

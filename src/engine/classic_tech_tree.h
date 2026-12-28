@@ -23,15 +23,19 @@ Game::TreeView Game::technologyTreeView() const {
     };
     // A unit can be trainable later without being trainable now. Only
     // permanent restrictions should mark it unavailable in the browser.
+    std::vector<int> unitGroup(faction.units.size(),-1),techGroup(data.techs.size(),-1);
+    for(const auto &row:data.techTree.research)
+        if(size_t(row.id)<techGroup.size()) techGroup[row.id]=row.group;
     std::vector<bool> blockedUpgrade(faction.units.size());
     for(const auto &row:data.techTree.units) {
+        if(size_t(row.id)<unitGroup.size()) unitGroup[row.id]=row.group;
         if(size_t(row.id)<blockedUpgrade.size() && size_t(row.upgradeTech)<data.techs.size())
             blockedUpgrade[row.id]=disabledTechs_[player].count(row.upgradeTech)!=0;
     }
     const auto unitCard=[&](int id,int sheet) {
         const auto &u=faction.units[id];
         return TreeCard{id,sheet+offset,u.iconId,unitDisplayName(u),price(unitCosts(player,u)),
-                        false,disabledUnits_[player].count(id)!=0 || blockedUpgrade[id],false};
+                        false,disabledUnits_[player].count(id)!=0 || blockedUpgrade[id],false,unitGroup[id]};
     };
     // Index the age lists once. The starting research (0) has no age entry.
     std::vector<int> unitAge(faction.units.size(),-1),techAge(data.techs.size(),-1);
@@ -55,7 +59,30 @@ Game::TreeView Game::technologyTreeView() const {
             if(t.civ>=0 && t.civ!=civ) continue;
             branch.levels[techAge[id]].push_back({id,kTechnologyIconSlpBase+offset,t.iconId,
                 technologyDisplayName(id),price(researchCosts(player,t)),true,
-                disabledTechs_[player].count(id)!=0,researchedTechs_[player].count(id)!=0});
+                disabledTechs_[player].count(id)!=0,researchedTechs_[player].count(id)!=0,techGroup[id]});
+        }
+        // Place continuing chains first, then fill the free columns in DAT
+        // group order. Some Jedi groups have two upgrades at the same level.
+        for(size_t age=0;age<branch.levels.size();++age) {
+            auto &cards=branch.levels[age];
+            std::stable_sort(cards.begin(),cards.end(),[](const auto &a,const auto &b){
+                return a.group<b.group;
+            });
+            std::set<size_t> occupied;
+            if(age) for(auto &card:cards) {
+                if(card.group<0) continue;
+                for(const auto &prior:branch.levels[age-1]) {
+                    if(prior.group!=card.group || !occupied.insert(prior.column).second) continue;
+                    card.column=prior.column;
+                    card.linkedAbove=true;
+                    break;
+                }
+            }
+            size_t next=0;
+            for(auto &card:cards) if(!card.linkedAbove) {
+                while(!occupied.insert(next).second) ++next;
+                card.column=next++;
+            }
         }
         view.branches.push_back(std::move(branch));
     }

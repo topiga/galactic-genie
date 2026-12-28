@@ -195,6 +195,9 @@ public:
         int id,sheet,icon;
         std::string name,cost;
         bool research,disabled,completed;
+        int group=-1;
+        size_t column=0;
+        bool linkedAbove=false;
     };
     struct TreeBranch {
         TreeCard building;

@@ -1019,7 +1019,7 @@ public:
         for(size_t i=0;i<tree_.branches.size();++i) {
             const auto &branch=tree_.branches[i];
             size_t count=0;
-            for(const auto &row:branch.levels) count=std::max(count,row.size());
+            for(const auto &row:branch.levels) for(const auto &card:row) count=std::max(count,card.column+1);
             if(branch.building.id==87 && count) treePage_=treePages_.size(); // Troop Center
             for(size_t first=0;first<count;first+=treeColumns()) treePages_.push_back({i,first});
         }

@@ -21,11 +21,12 @@ static std::vector<uint8_t> fixture(bool wide,int links=1) {
         put(123); bytes.resize(bytes.size()+19*4);
         put(3); bytes.resize(bytes.size()+19*4);
         if(kind==2) {
-            put(0);put(1,1);put(78);
+            put(12);put(1,1);put(78);
             put(1);put(236);put(3);put(-1);
             return;
         }
-        const int trailing[]={46,19,0,12};
+        if(kind==3) put(32);
+        const int trailing[]={46,19,0,8};
         bytes.resize(bytes.size()+trailing[kind]);
     };
     row(1,0); row(42,1);
@@ -42,6 +43,7 @@ int main() {
         assert(graph.unitGroups==7 && graph.ages.at(0).buildings.at(0)==42);
         assert(graph.buildings.at(0).units.at(0)==77 && graph.buildings.at(0).research.at(0)==92);
         assert(graph.units.size()==(wide?256:1) && graph.units.back().units.at(0)==78);
+        assert(graph.units.front().group==12 && graph.research.front().group==32);
         assert(graph.units.back().upgradeTech==236 && graph.buildings.front().upgradeTech==-1);
         assert(graph.units.front().location==42 && graph.research.at(0).id==92);
         const auto &link=graph.research.at(0).links.at(0);

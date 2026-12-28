@@ -14,14 +14,25 @@
         bool mounted=false,heavy=false,advanced=false;
         for(const auto &branch:view.branches) {
             for(size_t level=0;level<branch.levels.size();++level) {
+                std::set<size_t> columns;
                 for(const auto &card:branch.levels[level]) {
+                    check(columns.insert(card.column).second,"Overlapping technology cards");
+                    if(card.linkedAbove) {
+                        check(level>0,"A first-level card cannot have a predecessor");
+                        const auto &prior=branch.levels[level-1];
+                        check(std::any_of(prior.begin(),prior.end(),[&](const auto &other) {
+                            return other.column==card.column && other.group==card.group;
+                        }),"Technology connector has no matching predecessor");
+                    }
                     // The Windows Empire tree crosses out only the final
                     // mounted upgrade, even before reaching level two.
                     if(civ==1 && !card.research) {
-                        if(card.id==359) mounted=!card.disabled;
-                        if(card.id==391) heavy=!card.disabled;
-                        if(card.id==329) advanced=card.disabled;
+                        if(card.id==359) mounted=!card.disabled && card.column==0 && !card.linkedAbove;
+                        if(card.id==391) heavy=!card.disabled && card.column==0 && card.linkedAbove;
+                        if(card.id==329) advanced=card.disabled && card.column==0 && card.linkedAbove;
                     }
+                    if(civ==1 && card.research && (card.id==197 || card.id==199 || card.id==203))
+                        check(card.column==2 && card.linkedAbove==(card.id!=197),"Scanner upgrade column");
                     const auto *sheet=assets.interfaceSheet(card.sheet);
                     check(sheet && size_t(card.icon)<sheet->frames.size() && !card.name.empty(),
                           "Missing technology tree icon or name");
