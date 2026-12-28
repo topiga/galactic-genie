@@ -1524,6 +1524,37 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(name+".png"));
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-pause.png"));
+            if(mode==2 || mode==3) {
+                const swgb::ClassicHudLayout hud(size.width,size.height);
+                const swgb::ClassicHudLayout legacy(size.width,size.height,true);
+                require(hud.top==(mode==2?568:774) && legacy.top<hud.top);
+                require(hud.slot(mode==2?16:27,mode==2?586:803)==0);
+                require(hud.slot(mode==2?163:200,mode==2?733:976)==15);
+                require(hud.slot(mode==2?57:68,mode==2?586:803)==-1);
+                const auto center=hud.project(48,48,96);
+                require(center[0]==(mode==2?770:966) && center[1]==(mode==2?681:919));
+                for(int tx:{1,48,95}) for(int ty:{1,48,95}) {
+                    const auto point=hud.project(tx,ty,96);
+                    float x,y;
+                    require(hud.mapPoint(point[0],point[1],96,x,y) &&
+                            std::abs(x-tx)<.001f && std::abs(y-ty)<.001f);
+                }
+                // Screen-space button corners from the two larger GAME.SIN layouts.
+                swgb::InputState click;
+                click.screenW=size.width; click.screenH=size.height;
+                click.selectPressed=true;
+                click.pointerX=mode==2?959:1206;
+                click.pointerY=mode==2?617:841;
+                game.updatePaused(0,click);
+                require(game.takeHudMenuRequest());
+                click.pointerX+=49;
+                click.pointerY=(mode==2?644:870)+18;
+                game.updatePaused(0,click);
+                require(game.takeHudObjectivesRequest());
+                click.pointerX+=1;
+                game.updatePaused(0,click);
+                require(!game.takeHudObjectivesRequest());
+            }
             choose(size.width/2,size.height/2+90);
             require(menu.playing() && game.matchTime()==initialTime);
         }

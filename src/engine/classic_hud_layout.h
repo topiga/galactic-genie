@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace swgb {
+// GAME.SIN (interface resource 53290). Non-stock widths retain the scaled
+// compact layout, including the 960x544 desktop default.
+inline bool hasLargeHud(int width) { return width==1024 || width==1280; }
+
+inline float classicHudHeight(int width,bool legacy=false) {
+    if(legacy) return 170.f*width/800;
+    return width==1024?200.f:width==1280?250.f:170.f*width/800;
+}
+
+struct ClassicHudLayout {
+    float scale,top;
+    int skinBase=51100;
+    float gridX=6,gridY=3,pitch=41;
+    float mapX=586,mapY=98,rx=133,ry=67;
+    float idleX=450,idleY=116,idleSize=42;
+    float sideX=743,menuY=37,objectivesY=62,chatY=87;
+    float ageX=354,ageY=4,inventoryX=469,inventoryY=5,resourcePitch=73,populationX=758;
+    // Keep portrait, queue and garrison cells at their natural size inside
+    // the larger object panels. All their hit tests use the same inset.
+    float panelX=0,panelY=0;
+    ClassicHudLayout(int w,int h,bool legacy=false):
+        scale(!legacy && hasLargeHud(w)?1.f:w/800.f),top(h-classicHudHeight(w,legacy)) {
+        if(legacy) return;
+        if(w==1024) {
+            skinBase=51120;
+            gridX=16;gridY=18;pitch=42;
+            mapX=770;mapY=113;rx=163;ry=82;
+            idleX=615;idleY=137;idleSize=47;
+            sideX=959;menuY=49;objectivesY=76;chatY=101;
+            ageX=475;ageY=6;inventoryX=643;inventoryY=7;resourcePitch=78;populationX=953;
+            panelX=66;panelY=15;
+        } else if(w==1280) {
+            skinBase=51140;
+            gridX=27;gridY=29;pitch=51;
+            mapX=966;mapY=145;rx=197;ry=99;
+            idleX=780;idleY=179;idleSize=47;
+            sideX=1206;menuY=67;objectivesY=96;chatY=125;
+            ageX=585;ageY=14;inventoryX=817;inventoryY=16;resourcePitch=98;populationX=1208;
+            panelX=139;panelY=40;
+        }
+    }
+    float x(float v) const {return v*scale;}
+    float y(float v) const {return top+v*scale;}
+    int slot(float px,float py) const {
+        const float dx=px/scale-gridX,dy=(py-top)/scale-gridY;
+        if(dx<0 || dy<0 || dx>=4*pitch || dy>=4*pitch ||
+           std::fmod(dx,pitch)>=41 || std::fmod(dy,pitch)>=41) return -1;
+        return int(dy/pitch)*4+int(dx/pitch);
+    }
+    bool mapPoint(float px,float py,int size,float &tx,float &ty) const {
+        const float dx=(px/scale-mapX)/rx,dy=((py-top)/scale-mapY)/ry;
+        if(std::abs(dx)+std::abs(dy)>1) return false;
+        tx=std::clamp((dy+1+dx)*size/2,0.f,size-0.001f);
+        ty=std::clamp((dy+1-dx)*size/2,0.f,size-0.001f);
+        return true;
+    }
+    std::array<float,2> project(float tx,float ty,int size) const {
+        return {x(mapX+(tx-ty)*rx/size),y(mapY+((tx+ty)/size-1)*ry)};
+    }
+};
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "../../engine/classic_hud_layout.h"
 #include "../../engine/game.h"
 #include "preferences.h"
 #include "match_size.h"
@@ -25,6 +26,9 @@ class SkirmishSave {
     bool replay=false, failed=false, suspended=false;
     // Campaign voices are asynchronous. Record start and poll outcomes,
     // never the sound or text. Older journals have no voice events.
+    // A resumed save can contain both scaled and original-size HUD clicks.
+    // Keep old frame records intact and distinguish the layout per new frame.
+    static constexpr Word largeLive=10, largePaused=11;
     static constexpr Word voiceCheckpoint=5, voiceStart=6, voiceUnavailable=7, voiceActive=8, voiceDone=9;
     static constexpr Word noVoice=0xffffffffu;
     std::optional<Word> previousHost,voiceFrame;
@@ -133,7 +137,7 @@ public:
         advanceInstructions(host,dt);
         if(words.empty() || failed)return;
         suspended=false;
-        put(paused?2:1);put(host);put(bits(dt));
+        put(swgb::hasLargeHud(in.screenW)?(paused?largePaused:largeLive):(paused?2:1));put(host);put(bits(dt));
         Word flags=0,mask=1;
         for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
         if(!swgb::CameraScroll::valid(in.scrollDelay) || !supportedMatchSize(in.screenW,in.screenH)) {failed=true;return;}
@@ -276,6 +280,8 @@ public:
                 if(cursor==words.size() && frame!=noVoice)voiceFrame=frame;
                 continue;
             }
+            const bool large=kind==largeLive || kind==largePaused;
+            if(large) kind=kind==largePaused?2:1;
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
             Input in;
@@ -288,8 +294,11 @@ public:
                !supportedMatchSize(in.screenW,in.screenH)){failed=true;break;}
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
             advanceInstructions(host,dt);
+            if(large && !swgb::hasLargeHud(in.screenW)){failed=true;break;}
+            game.setLegacyHudReplay(!large && swgb::hasLargeHud(in.screenW));
             if(kind==2)game.updatePaused(dt,in);
             else game.updateLocal(host,dt,in);
+            game.setLegacyHudReplay(false);
             game.takeHudMenuRequest();game.takeHudObjectivesRequest();
             if(left)failed=true;
         }

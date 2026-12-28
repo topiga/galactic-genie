@@ -170,6 +170,7 @@ public:
     bool initAridSkirmish(uint32_t seed, std::string *err, bool initiallyExplored = false, int populationLimit = 75, bool conquest = true,
                          int humanCiv = 1, int aiCiv = 1, std::optional<uint32_t> sessionSeed = std::nullopt);
     void setKeyboardMouseControls(bool enabled) { keyboardMouseControls_ = enabled; }
+    void setLegacyHudReplay(bool legacy) { legacyHudReplay_=legacy; }
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
     bool hudTargeting() const {
@@ -2733,6 +2734,7 @@ private:
     std::set<int> warnedEffects_;
     std::set<int> warnedConditions_;
     int localPlayer_ = 0;
+    bool legacyHudReplay_=false;
     int soundViewWidth_=960;
     float camX_ = 0, camY_ = 0; // world-pixel position of the screen centre
     float zoom_ = 1.0f;

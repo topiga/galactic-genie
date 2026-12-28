@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "classic_hud_layout.h"
 #include "ai_player_facts.h"
 #include "ai_unit_line.h"
 #include "ai_counter_identity.h"
@@ -14896,7 +14897,7 @@ std::array<int,2> Game::worldSoundMix(float x,float y) const {
     const int raised=sampleSlope(tileSlope_[size_t(ty)*mapSize_+tx],u,v).second;
     const int offset=int((raised+v+1-u-elevationAt(x,y))*kTileHalfH);
     const float scale=2000.f*zoom_/soundViewWidth_;
-    const float listenerY=camY_-(classicHud_?170.f*soundViewWidth_/800/(2*zoom_):0);
+    const float listenerY=camY_-(classicHud_?classicHudHeight(soundViewWidth_,legacyHudReplay_)/(2*zoom_):0);
     const int pan=int((sx-camX_)*scale);
     const int vertical=int((sy-listenerY)*2*scale+offset*scale);
     const int volume=3*std::min(0,1000-std::abs(vertical))-6*std::max(0,std::abs(pan)-1000);
@@ -14923,7 +14924,7 @@ void Game::updateAmbience(float dt, int screenW, int screenH) {
     if (ambienceTime_ > 0) return;
 
     float worldX = 0, worldY = 0;
-    screenToWorld(screenW * 0.5f, (screenH-(classicHud_?170.f*screenW/800:0))*0.5f,
+    screenToWorld(screenW * 0.5f, (screenH-(classicHud_?classicHudHeight(screenW,legacyHudReplay_):0))*0.5f,
                   screenW, screenH, worldX, worldY);
     const int x = std::max(
         0, std::min(mapSize_ - 1, (int)std::floor(worldX)));
@@ -21352,7 +21353,7 @@ int Game::playerColorBase(int player) const {
 
 void Game::lookAt(float tx, float ty) {
     toScreen(tx,ty,camX_,camY_);
-    if(classicHud_) camY_+=170.f*soundViewWidth_/800/(2*zoom_);
+    if(classicHud_) camY_+=classicHudHeight(soundViewWidth_,legacyHudReplay_)/(2*zoom_);
 }
 
 bool Game::lookAtObject(uint32_t spawnId) {
@@ -23018,7 +23019,7 @@ void Game::updateCamera(float dt,const InputState &in,bool blocked) {
             zoom_ = std::max(0.4f, zoom_ / 1.25f);
         if (in.toggleDebug) debug_ = !debug_;
     }
-    const float hudHalf=classicHud_?170.f*in.screenW/800/2:0;
+    const float hudHalf=classicHud_?classicHudHeight(in.screenW,legacyHudReplay_)/2:0;
     camY_+=hudHalf*(1/zoom_-1/oldZoom);
     // Clamp the gameplay center, rather than the point hidden behind the HUD.
     const float minX=-mapSize_*kTileHalfW,maxX=mapSize_*kTileHalfW;

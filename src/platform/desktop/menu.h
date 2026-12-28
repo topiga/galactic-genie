@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "../../engine/assets.h"
+#include "../../engine/classic_hud_layout.h"
 #include "../../engine/skirmish_text.h"
 #include "../../engine/font_atlas.h"
 #include <SDL.h>
@@ -955,7 +956,7 @@ public:
     void drawPauseCaption(int w,int h) {
         const auto &label=original(9001);
         // The pause panel is centered inside the playable viewport.
-        const int centerY=(h-170*w/800)/2;
+        const int centerY=(h-int(swgb::classicHudHeight(w)))/2;
 #ifdef __APPLE__
         const int x=w/2-objectiveText_.width(label,pausePixels_,pauseBold_)/2;
         const int y=centerY-(objectiveText_.height(label,pausePixels_,pauseBold_)+1)/2-2;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Included by game.cpp: desktop presentation using the installed 800px HUD sheets.
+// Included by game.cpp: desktop presentation using the installed HUD sheets.
 namespace {
 struct ClassicGarrisonLayout {
     size_t first, count, columns=4;
@@ -21,27 +21,7 @@ struct ClassicGarrisonLayout {
         return -1;
     }
 };
-struct ClassicHudLayout {
-    float scale, top;
-    ClassicHudLayout(int w,int h):scale(w/800.f),top(h-170*scale) {}
-    float x(float value) const { return value*scale; }
-    float y(float value) const { return top+value*scale; }
-    int slot(float px,float py) const {
-        const float x=px/scale-6, y=(py-top)/scale-3;
-        if(x<0 || y<0 || x>=164 || y>=164) return -1;
-        return int(y/41)*4+int(x/41);
-    }
-    bool mapPoint(float px,float py,int size,float &tx,float &ty) const {
-        const float dx=(px/scale-586)/133, dy=((py-top)/scale-98)/67;
-        if(std::abs(dx)+std::abs(dy)>1) return false;
-        tx=std::clamp((dy+1+dx)*size/2,0.f,size-0.001f);
-        ty=std::clamp((dy+1-dx)*size/2,0.f,size-0.001f);
-        return true;
-    }
-    std::array<float,2> project(float tx,float ty,int size) const {
-        return {x(586+(tx-ty)*133/size),y(98+((tx+ty)/size-1)*67)};
-    }
-};
+
 }
 
 void Game::syncClassicHud() {
@@ -297,23 +277,28 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         classicHudTab_=cycleBuildingTab(classicHudTab_,in.actionTabRight);
         in.actionTabLeft=in.actionTabRight=false;
     }
-    const ClassicHudLayout layout(in.screenW,in.screenH);
+    const ClassicHudLayout layout(in.screenW,in.screenH,legacyHudReplay_);
     if(in.boxStartY>=layout.top) {in.boxSelectActive=false; in.boxSelectCommit=false;}
     else {in.boxEndY=std::min(in.boxEndY,layout.top-1);}
     if(in.pointerY<layout.top) {if(!in.pointerHeld) classicGarrisonPressed_=0; return;}
     const auto members=classicGarrisonMembers();
     const ClassicGarrisonLayout garrison(members.size(),subject && !subject->productionQueue.empty());
     if(in.pointerPressed) {
-        const int hit=garrison.hit(in.boxStartX/layout.scale,(in.boxStartY-layout.top)/layout.scale);
+        const int hit=garrison.hit(in.boxStartX/layout.scale-layout.panelX,(in.boxStartY-layout.top)/layout.scale-layout.panelY);
         classicGarrisonPressed_=selectedObjectsInOrder(false).size()==1 && hit>=0?members[size_t(hit)]->spawnId:0;
     }
 
     const bool clicked=in.selectPressed || in.pointerTap;
     // A HUD click, including a minimap jump, breaks the battlefield double-click sequence.
     if (clicked) lastSelectionUnitId_=-1;
-    const float x=in.pointerX/layout.scale,y=(in.pointerY-layout.top)/layout.scale;
+    const float px=in.pointerX/layout.scale,py=(in.pointerY-layout.top)/layout.scale;
+    const float x=px-layout.panelX,y=py-layout.panelY;
+    const auto sideButton=[&](float top) {
+        return clicked && px>=layout.sideX && px<layout.sideX+50 && py>=top && py<top+19;
+    };
     float tx,ty;
-    if (clicked && x>=450 && x<492 && y>=116 && y<158) {
+    if (clicked && px>=layout.idleX && px<layout.idleX+layout.idleSize &&
+        py>=layout.idleY && py<layout.idleY+layout.idleSize) {
         selectNextIdle(false);
     } else if(layout.mapPoint(in.pointerX,in.pointerY,mapSize_,tx,ty)) {
         if(clicked) lookAt(tx,ty);
@@ -321,11 +306,11 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
             float sx,sy; toScreen(tx,ty,sx,sy);
             commandAtScreen((sx-camX_)*zoom_+in.screenW/2.f,(sy-camY_)*zoom_+in.screenH/2.f,in.screenW,in.screenH);
         }
-    } else if(clicked && x>=743 && x<793 && y>=37 && y<56) {
+    } else if(sideButton(layout.menuY)) {
         classicHudMenuRequested_=true;
-    } else if(clicked && x>=743 && x<793 && y>=62 && y<81) {
+    } else if(sideButton(layout.objectivesY)) {
         classicHudObjectivesRequested_=true;
-    } else if (clicked && x>=743 && x<793 && y>=87 && y<106 && allowOrders) {
+    } else if (sideButton(layout.chatY) && allowOrders) {
         if (!hasTributeSpaceport(localPlayer_)) showCannotDo(9863,"Tribute requires a Spaceport");
         else {
             cancelTarget();
@@ -396,11 +381,12 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     syncClassicHud();
     const ClassicHudLayout layout(width,height);
     const float unit=1/zoom_;
+    float originX=0,originY=0;
     auto rect=[&](float x,float y,float w,float h,uint8_t red,uint8_t green,uint8_t blue) {
-        r.fillRect(layout.x(x)*unit,layout.y(y)*unit,w*layout.scale*unit,h*layout.scale*unit,red,green,blue,255);
+        r.fillRect(layout.x(originX+x)*unit,layout.y(originY+y)*unit,w*layout.scale*unit,h*layout.scale*unit,red,green,blue,255);
     };
     auto text=[&](const std::string &s,float x,float y,float size=11) {
-        drawBitmapText(r,{s},layout.x(x)*unit,layout.y(y)*unit,size*layout.scale*unit/9);
+        drawBitmapText(r,{s},layout.x(originX+x)*unit,layout.y(originY+y)*unit,size*layout.scale*unit/9);
     };
     auto icon=[&](int slp,int index,float x,float y,float size) {
         const auto *sheet=assets_.interfaceSheet(slp);
@@ -408,7 +394,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const auto &frame=sheet->frames[size_t(index)];
         if(frame.w<=0 || frame.h<=0) return;
         const float factor=std::min(size/frame.w,size/frame.h);
-        r.draw(frame.tex,{layout.x(x+(size-frame.w*factor)/2)*unit,layout.y(y+(size-frame.h*factor)/2)*unit,
+        r.draw(frame.tex,{layout.x(originX+x+(size-frame.w*factor)/2)*unit,layout.y(originY+y+(size-frame.h*factor)/2)*unit,
             frame.w*factor*layout.scale*unit,frame.h*factor*layout.scale*unit,frame.u,frame.v,frame.u+frame.w,frame.v+frame.h});
     };
     auto croppedIcon=[&](int slp,int index,float x,float y,float cx,float cy,float cw,float ch) {
@@ -417,27 +403,30 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const auto &f=sheet->frames[size_t(index)];
         const float left=std::max(x,cx),top=std::max(y,cy),right=std::min(x+f.w,cx+cw),bottom=std::min(y+f.h,cy+ch);
         if(right<=left || bottom<=top) return;
-        r.draw(f.tex,{layout.x(left)*unit,layout.y(top)*unit,(right-left)*layout.scale*unit,(bottom-top)*layout.scale*unit,
+        r.draw(f.tex,{layout.x(originX+left)*unit,layout.y(originY+top)*unit,(right-left)*layout.scale*unit,(bottom-top)*layout.scale*unit,
             f.u+left-x,f.v+top-y,f.u+right-x,f.v+bottom-y});
     };
     const int civ=civilizationForPlayer(localPlayer_);
     const int iconSet=std::max(1,int(assets_.dat().civs[size_t(civ)].iconSet));
-    const auto *skin=assets_.interfaceSheet(51100+std::clamp(iconSet,1,8));
+    const auto *skin=assets_.interfaceSheet(layout.skinBase+std::clamp(iconSet,1,8));
     if(skin && !skin->frames.empty()) {
         const auto &f=skin->frames.front();
-        r.draw(f.tex,{0,layout.top*unit,width*unit,170*layout.scale*unit,f.u,f.v,f.u+f.w,f.v+f.h});
+        // The expansion's 1024-wide sheets have 131 leading transparent rows.
+        const float h=classicHudHeight(width);
+        const float rows=std::min(float(f.h),h/layout.scale);
+        r.draw(f.tex,{0,layout.top*unit,width*unit,h*unit,f.u,f.v+f.h-rows,f.u+f.w,f.v+f.h});
     }
     const std::string &ageLabel=assets_.localizedString(4200+aiTechLevel(localPlayer_));
     const float ageFont=11*layout.scale*unit/9;
-    drawBitmapText(r,{ageLabel},layout.x(354)*unit-textWidth(r,ageLabel,ageFont)/2,layout.y(4)*unit,ageFont);
+    drawBitmapText(r,{ageLabel},layout.x(layout.ageX)*unit-textWidth(r,ageLabel,ageFont)/2,layout.y(layout.ageY)*unit,ageFont);
     const int resources[]={1,0,3,2};
-    for(int i=0;i<4;++i) text(std::to_string(int(resource(localPlayer_,resources[i]))),469+i*73,5,10);
-    text(std::to_string(int(populationUsed(localPlayer_)))+"/"+std::to_string(int(populationCapacity(localPlayer_))),758,5,9);
+    for(int i=0;i<4;++i) text(std::to_string(int(resource(localPlayer_,resources[i]))),layout.inventoryX+i*layout.resourcePitch,layout.inventoryY,10);
+    text(std::to_string(int(populationUsed(localPlayer_)))+"/"+std::to_string(int(populationCapacity(localPlayer_))),layout.populationX,layout.inventoryY,9);
     // Terrain and objects use the same isometric transform as minimap input.
     const auto &terrains=assets_.dat().terrainBlock.terrains;
-    for(int y=31;y<165;++y) {
-        const float halfWidth=138*(1-std::abs((y+.5f-98)/67));
-        for(int x=int(std::ceil(586-halfWidth));x<586+halfWidth;x+=2) {
+    for(int y=int(layout.mapY-layout.ry);y<layout.mapY+layout.ry;++y) {
+        const float halfWidth=(layout.rx+5)*(1-std::abs((y+.5f-layout.mapY)/layout.ry));
+        for(int x=int(std::ceil(layout.mapX-halfWidth));x<layout.mapX+halfWidth;x+=2) {
             float tx,ty;
             if(!layout.mapPoint(layout.x(x+.5f),layout.y(y+.5f),mapSize_,tx,ty)) continue;
             const int terrain=rememberedTerrainAt(int(tx),int(ty));
@@ -445,7 +434,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             const auto c=assets_.palette()[terrains[size_t(terrain)].colors[0]];
             const int visibility=tileVisibility(int(tx),int(ty));
             const float light=visibility==2?1.f:visibility==1?144.f/255:0;
-            rect(x,y,std::min(2.f,586+halfWidth-x),1,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light));
+            rect(x,y,std::min(2.f,layout.mapX+halfWidth-x),1,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light));
         }
     }
     auto marker=[&](const Object &o,bool remembered) {
@@ -475,14 +464,14 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         idleButtonLastBlink_=now;
     }
     idleButtonActive_=idleWorker;
-    croppedIcon(50788,idleButtonBright_?16:12,450,116,450,116,42,42);
-    croppedIcon(50754,0,743,37,743,37,50,19);
+    croppedIcon(50788,idleButtonBright_?16:12,layout.idleX,layout.idleY,layout.idleX,layout.idleY,layout.idleSize,layout.idleSize);
+    croppedIcon(50754,0,layout.sideX,layout.menuY,layout.sideX,layout.menuY,50,19);
     // A restore replays the UI clock without drawing intermediate frames.
     // Keep both the icon and the text on the same one-second cadence.
     const bool noticeVisible=objectivesChanged_ && now>=objectiveNoticeStart_;
     const bool noticeBright=noticeVisible && std::fmod(now-objectiveNoticeStart_,2.)<1.;
-    croppedIcon(50754,tribute_.open?7:6,743,87,743,87,50,19);
-    croppedIcon(50754,noticeBright ? 10 : 8,743,62,743,62,50,19);
+    croppedIcon(50754,tribute_.open?7:6,layout.sideX,layout.chatY,layout.sideX,layout.chatY,50,19);
+    croppedIcon(50754,noticeBright ? 10 : 8,layout.sideX,layout.objectivesY,layout.sideX,layout.objectivesY,50,19);
     if (noticeVisible) {
         // GAME.SIN centers this panel in the right half of the viewport at y=6.
         const std::string &notice=assets_.localizedString(3117);
@@ -495,7 +484,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     }
     const auto buttons=classicHudButtons();
     for(size_t i=0;i<buttons.size();++i) if(buttons[i].kind!=HudButton::Empty) {
-        const float x=6+float(i%4)*41,y=3+float(i/4)*41;
+        const float x=layout.gridX+float(i%4)*layout.pitch,y=layout.gridY+float(i/4)*layout.pitch;
         if(buttons[i].kind==HudButton::Sell || buttons[i].kind==HudButton::Buy) {
             const bool buy=buttons[i].kind==HudButton::Buy;
             const auto price=std::to_string(commodityPrice(localPlayer_,int(buttons[i].option),buy));
@@ -509,11 +498,13 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const int selectedCiv=civilizationForPlayer(subject->player);
     const int selectedIcons=std::max(1,int(assets_.dat().civs[size_t(selectedCiv)].iconSet));
     const auto selected=selectedObjectsInOrder(false);
+    originX=layout.panelX;
+    originY=layout.panelY;
     std::string hoverLabel;
     const auto statHelp=[&](float x,float y,float width,float height,int stringId) {
         if(hudPointerVisible_ && !tribute_.open && stringId>=0 &&
-           cursorX_>=layout.x(x) && cursorX_<layout.x(x+width) &&
-           cursorY_>=layout.y(y) && cursorY_<layout.y(y+height))
+           cursorX_>=layout.x(originX+x) && cursorX_<layout.x(originX+x+width) &&
+           cursorY_>=layout.y(originY+y) && cursorY_<layout.y(originY+y+height))
             hoverLabel=assets_.localizedString(stringId);
     };
     if(selected.size()==1) {
@@ -576,7 +567,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                     } while(!value.empty() && textWidth(r,value+"...",pixel)>132*scale);
                     value+="...";
                 }
-                drawBitmapText(r,{value},layout.x(300)*unit,layout.y(y)*unit,pixel,red,green,blue);
+                drawBitmapText(r,{value},layout.x(originX+300)*unit,layout.y(originY+y)*unit,pixel,red,green,blue);
             };
             const auto &civName=assets_.localizedString(10230+selectedCiv);
             ownerLine(civName.empty()?factionName(selectedCiv):civName,62);
@@ -624,15 +615,16 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         else if(item.technologyId>=0) icon(kTechnologyIconSlpBase+selectedIcons-1,assets_.dat().techs[size_t(item.technologyId)].iconId,187+i*48,124,34);
         if(i==0) rect(185,163,43*std::clamp(1-subject->productionRemaining/std::max(.1f,item.duration),0.f,1.f),3,50,190,240);
     }
+    originX=originY=0;
     if(!hudPointerVisible_ || tribute_.open || cheatMenuOpen_) return;
     const int hover=layout.slot(cursorX_,cursorY_);
-    if (!tribute_.open && cursorX_>=layout.x(743) && cursorX_<layout.x(793) &&
-        cursorY_>=layout.y(87) && cursorY_<layout.y(106)) hoverLabel=commandText(assets_,10555,"Tribute");
+    if (!tribute_.open && cursorX_>=layout.x(layout.sideX) && cursorX_<layout.x(layout.sideX+50) &&
+        cursorY_>=layout.y(layout.chatY) && cursorY_<layout.y(layout.chatY+19)) hoverLabel=commandText(assets_,10555,"Tribute");
     if(hover>=0 && buttons[size_t(hover)].kind!=HudButton::Empty) hoverLabel=buttons[size_t(hover)].label;
     if(selected.size()==1) {
         const auto members=classicGarrisonMembers();
         const ClassicGarrisonLayout garrison(members.size(),!subject->productionQueue.empty());
-        const float x=cursorX_/layout.scale,y=(cursorY_-layout.top)/layout.scale;
+        const float x=cursorX_/layout.scale-layout.panelX,y=(cursorY_-layout.top)/layout.scale-layout.panelY;
         const int index=garrison.hit(x,y);
         if(subject->cannonTransformWork>=0.f && x>=185 && x<228 && y>=123 && y<162)
             hoverLabel=buildingCommandHelp(*subject,BuildingCommand::CancelTransform);
