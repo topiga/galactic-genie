@@ -769,8 +769,15 @@ static void combatModifierChecks(swgb::Assets &assets) {
                 duel.update(0,input);
             };
             auto click=[&](size_t slot) {clickAt(20+float(slot%4)*42,20+float(slot/4)*42);};
+            const auto shortcut=[&](swgb::Game::HudShortcut command,int slot) {
+                swgb::InputState click;
+                check(duel.collectHudShortcut(command,click) &&
+                      swgb::ClassicHudLayout(960,544).slot(click.pointerX,click.pointerY)==slot,
+                      "Cannon shortcut follows the current transform state");
+                return click;
+            };
             check(duel.damageObjectForTesting(cannon,60.f),"Damage the traveling cannon");
-            click(0);
+            duel.update(0,shortcut(swgb::Game::HudShortcut::Deploy,0));
             check(duel.objectGraphicForTesting(cannon)==332,
                   "Deploy starts the packed cannon's construction animation");
             for (int i=0;i<148;++i) duel.update(.075f,{});
@@ -780,7 +787,8 @@ static void combatModifierChecks(swgb::Assets &assets) {
                   "Deploy replaces the prototype on the same living cannon");
             check(duel.classicHudIconForTesting(1)==12 && duel.classicHudIconForTesting(2)==60,
                   "A deployed cannon offers Pack and Attack Ground in their original slots");
-            click(1);
+            shortcut(swgb::Game::HudShortcut::AttackGround,2);
+            duel.update(0,shortcut(swgb::Game::HudShortcut::Pack,1));
             for (int i=0;i<148;++i) duel.update(.075f,{});
             check(duel.objectUnitId(cannon)==468,"Pack also accumulates 149 work updates");
             duel.update(.075f,{});

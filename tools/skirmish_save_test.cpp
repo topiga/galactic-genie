@@ -71,6 +71,8 @@ int main(int argc,char **argv) {
                 input.commandPressed=false;
                 input.oneButtonMouse=input.selectPressed=true;
             }
+            // Save the resolved HUD click. Replay has no keyboard profile.
+            if(civ==3 && i==14 && !game.collectHudShortcut(swgb::Game::HudShortcut::Stop,input))return 11;
             input.centerSelection=i==17;
             input.controlGroup=i==30?1:-1;input.storeControlGroup=i==30;
             const bool paused=i>=40 && i<50;

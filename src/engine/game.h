@@ -178,6 +178,8 @@ public:
     }
     void setTerrainDetail(TerrainDetail detail) { terrainDetail_=detail; }
     void setFriendOrEnemyColors(bool enabled) { friendOrEnemyColors_=enabled; }
+    enum class HudShortcut { None, AttackGround, Convert, Deploy, Garrison, Repair, Rally, Stop, Pack, Unload };
+    bool collectHudShortcut(HudShortcut shortcut,InputState &input);
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
     bool hudTargeting() const {
@@ -2735,12 +2737,14 @@ private:
         ActionMenuTab tab=ActionMenuTab::Units;
         size_t option=0;
         int slp=50721, icon=-1, preferred=0;
+        HudShortcut shortcut=HudShortcut::None;
         bool shortOnResources=false;
         std::string label;
     };
     std::vector<Object *> classicGarrisonMembers();
     void applyFormation(FormationType formation);
     void syncClassicHud();
+    void cancelHudTarget();
     std::array<HudButton,16> classicHudButtons();
     void handleClassicHudInput(InputState &input, bool allowOrders=true);
     void updateCamera(float dt,const InputState &input,bool blocked);

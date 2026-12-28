@@ -7,6 +7,10 @@ static void selectTransportUnload(swgb::Game &game,uint32_t carrier,uint32_t see
     check(game.lookAtObject(carrier) && game.selectObjectForTesting(carrier) &&
           game.classicHudIconForTesting(13)==17,"Select a loaded stock carrier with the Unload button");
     swgb::InputState click;
+    check(game.collectHudShortcut(swgb::Game::HudShortcut::Unload,click) &&
+          swgb::ClassicHudLayout(960,544).slot(click.pointerX,click.pointerY)==13,
+          "A loaded carrier exposes the Unload shortcut");
+    click={};
     click.pointerX=click.boxStartX=68*1.2f;
     click.pointerY=click.boxStartY=340+146*1.2f;
     click.pointerPressed=click.pointerHeld=true;

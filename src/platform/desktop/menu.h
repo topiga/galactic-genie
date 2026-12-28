@@ -793,8 +793,16 @@ class Menu {
     bool binding_=false,confirmKeys_=false,keyConflict_=false,invalidKey_=false;
     static constexpr int OpenKeys=94,ChangeKey=95,ResetKey=96,ResetKeys=97,CloseKeys=98,
                          KeyGroup=300,KeySlot=310;
-    static constexpr int keyStarts[]={0,Hotkeys::Chat,Hotkeys::Down,Hotkeys::Count};
-    static constexpr int keyLabels[]={19214,19221,19301,19298,19282,19068,19023,19025,19009,19006,19007,19008};
+    static constexpr Hotkeys::Slot keyRows[]={
+        Hotkeys::AttackGround,Hotkeys::Convert,Hotkeys::Deploy,Hotkeys::Build,Hotkeys::Garrison,
+        Hotkeys::Heal,Hotkeys::Repair,Hotkeys::Rally,Hotkeys::Stop,Hotkeys::Pack,Hotkeys::Unload,
+        Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::Technology,Hotkeys::Military,Hotkeys::Worker,Hotkeys::Center,
+        Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up
+    };
+    static_assert(std::size(keyRows)==Hotkeys::Count);
+    static constexpr int keyStarts[]={0,11,17,Hotkeys::Count};
+    static constexpr int keyLabels[]={19214,19221,19301,19298,19282,19068,19023,19025,19009,19006,19007,19008,
+                                      19220,19222,19242,19012,19224,19002,19216,19241,19225};
     std::string keyName(int code) const {
         if(!code)return "-";
         const auto key=hotkeySymbol(code);
@@ -814,7 +822,7 @@ class Menu {
         for(int i=0;i<3;++i)
             result.push_back({{98,97+i*21,234,21},singleLineOriginal(20000+i),KeyGroup+i});
         for(int i=keyStarts[keyGroup_];i<keyStarts[keyGroup_+1];++i)
-            result.push_back({{389,97+(i-keyStarts[keyGroup_])*21,354,21},singleLineOriginal(keyLabels[i]),KeySlot+i});
+            result.push_back({{389,97+(i-keyStarts[keyGroup_])*21,354,21},singleLineOriginal(keyLabels[keyRows[i]]),KeySlot+keyRows[i]});
         result.push_back({{96,369,258,35},singleLineOriginal(19716),ResetKeys});
         result.push_back({{387,405,358,36},singleLineOriginal(9303),ChangeKey});
         result.push_back({{387,443,358,36},singleLineOriginal(19715),ResetKey});
@@ -1384,13 +1392,13 @@ public:
             else if(command>=KeySlot)keySlot_=command-KeySlot;
             else if(command>=KeyGroup) {
                 keyGroup_=command-KeyGroup;
-                keySlot_=keyStarts[keyGroup_];
+                keySlot_=keyRows[keyStarts[keyGroup_]];
                 pressed_=hovered_=-1;
             }
             return Action::None;
         }
         if(command==OpenKeys) {
-            keyGroup_=keySlot_=0;binding_=confirmKeys_=keyConflict_=false;
+            keyGroup_=0;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
             set(Screen::Keys);return Action::None;
         }
         if(screen_==Screen::Options && command==TwoButtonMouse) {

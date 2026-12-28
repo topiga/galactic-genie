@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../src/engine/game.h"
+#include "../src/engine/classic_hud_layout.h"
 #include "../src/render/soft_renderer.h"
 #include <algorithm>
 #include "ai_budget_trace.h"
@@ -1197,6 +1198,32 @@ int main(int argc, char **argv) {
             for(int i=0;i<12;++i)game.update(.075f,{});
             check(game.objectSelected(6) && game.objectPosition(6)!=worker,
                   "One-button ground click orders movement without clearing the selection");
+        }
+        {
+            check(game.initSkirmish(0x5A17,&error),error.c_str());
+            check(game.selectObjectForTesting(center),"Select the Command Center for rally targeting");
+            swgb::InputState key;
+            check(!game.collectHudShortcut(swgb::Game::HudShortcut::Stop,key) &&
+                  game.collectHudShortcut(swgb::Game::HudShortcut::Rally,key),"Offer only the building's visible commands");
+            game.updatePaused(0,key);
+            check(!game.hudTargeting(),"Paused rally shortcut cannot start targeting");
+            game.update(0,key);
+            check(game.hudTargeting(),"Rally shortcut starts targeting");
+            check(game.initSkirmish(0x5A17,&error) && !game.hudTargeting(),
+                  "A new skirmish must not inherit a rally cursor for the reused center ID");
+            check(game.selectObjectForTesting(center),"Reselect the new center");
+            game.update(0,key);
+            check(game.hudTargeting(),"Reopen rally targeting before scenario import");
+            swgb::Scenario scene;
+            scene.map.width=scene.map.height=40;
+            scene.map.tiles.resize(1600);
+            scene.playerSlotCount=scene.enabledPlayerCount=2;
+            for(int i=0;i<2;++i) {
+                scene.players[i].active=scene.players[i].human=true;
+                scene.civilizations[i]=scene.players[i].civilization=i+1;
+            }
+            check(game.initScenario(scene,&error) && !game.hudTargeting(),
+                  "Scenario imports must not inherit targeting from a skirmish");
         }
         for(bool primary:{false,true}) for(bool enabled:{false,true}) {
             check(game.initSkirmish(0x5A17,&error),error.c_str());

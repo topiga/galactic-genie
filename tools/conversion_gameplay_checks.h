@@ -167,7 +167,10 @@
     check(conversionSound>=0,"Actual conversion proceeding graphic supplies its original sound");
     g.setUnitSoundPlayer([&](int sound,int){if(sound==conversionSound)++conversionSounds;});
     g.lookAt(23,20);g.render(renderer,960,544);
-    swgb::InputState button;button.selectPressed=true;button.pointerX=80;button.pointerY=510;
+    swgb::InputState button;
+    check(g.collectHudShortcut(swgb::Game::HudShortcut::Convert,button) &&
+          swgb::ClassicHudLayout(960,544).slot(button.pointerX,button.pointerY)==13,
+          "The Convert shortcut selects the visible conversion button");
     g.updatePaused(0,button);
     check(!g.conversionCursorActive(),"Pause blocks new conversion commands");
     g.update(0,button);

@@ -552,8 +552,9 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     actionMenuTab_ = ActionMenuTab::Units;
     actionMenuSelection_ = 0;
     actionMenuScroll_ = 0;
-    placementUnit_ = nullptr;
-    placementBuilderId_ = 0;
+    // Spawn IDs can be reused by the next world, including the rally target.
+    cancelHudTarget();
+    classicGarrisonPressed_=0;
     cheatMenuOpen_ = false;
     cheatMenuSelection_ = 0;
     forceBuildCheat_ = false;
@@ -562,10 +563,6 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     ambienceSequence_ = 0;
     forceExploreCheat_ = false;
     forceSightCheat_ = false;
-    garrisonCursorActive_ = false;
-    repairCursorActive_ = false;
-    statusMessage_.clear();
-    statusTime_ = 0;
     objectIndices_.clear();
     aiTownCenters_ = {};
     pendingCombatBirths_.clear();
@@ -1525,8 +1522,9 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     actionMenuTab_ = ActionMenuTab::Units;
     actionMenuSelection_ = 0;
     actionMenuScroll_ = 0;
-    placementUnit_ = nullptr;
-    placementBuilderId_ = 0;
+    // Spawn IDs can be reused by the next world, including the rally target.
+    cancelHudTarget();
+    classicGarrisonPressed_=0;
     cheatMenuOpen_ = false;
     cheatMenuSelection_ = 0;
     forceBuildCheat_ = false;
@@ -1535,10 +1533,6 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     ambienceSequence_ = 0;
     forceExploreCheat_ = false;
     forceSightCheat_ = false;
-    garrisonCursorActive_ = false;
-    repairCursorActive_ = false;
-    statusMessage_.clear();
-    statusTime_ = 0;
     objects_.reserve(scenario.units.size() * 2);
     if(!rmsCompletionOrder) {
         genieRandomDraw(legacyRandomState_); // 61e0a2 after map allocation

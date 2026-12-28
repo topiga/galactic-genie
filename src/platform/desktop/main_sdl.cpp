@@ -563,6 +563,19 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     heldKeys[SDL_GetScancodeFromKey(SDLK_k)]=1;
     require(desktop::scrollHeld(settings.hotkeys,Keys::Right,heldKeys.data()));
     require(!desktop::scrollHeld(settings.hotkeys,Keys::Left,heldKeys.data()));
+    require(settings.hotkeys.assign(Keys::Stop,Keys::ctrl+'s'));
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'s')).sym==SDLK_s);
+    // A v11 user could already have claimed S for another command.
+    std::ostringstream old;
+    old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
+    for(int i=0;i<Keys::oldCount;++i)old<<' '<<(i==Keys::Heal?'s':Keys::defaults[i]);
+    std::istringstream legacyKeys(old.str());
+    require(desktop::parsePreferences(legacyKeys,11,loaded));
+    require(loaded.hotkeys.keys[Keys::Stop]==0 && loaded.hotkeys.keys[Keys::Heal]=='s' && loaded.hotkeys.valid());
+    std::istringstream truncatedKeys(old.str());
+    require(!desktop::parsePreferences(truncatedKeys,12,loaded));
     settings.hotkeys={};
     settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
@@ -648,10 +661,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"12 future profile";}
+    {std::ofstream file(path);file<<"13 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="12 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="13 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -730,6 +743,27 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
     in.pointerX=hud.x(hud.sideX+25);
     in.pointerY=hud.y(y+9);
     return true;
+}
+
+bool collectCommandKey(swgb::Game &game,swgb::InputState &in,const SDL_Keysym &key,int width,int height) {
+    using Command=swgb::Game::HudShortcut;
+    if(key.mod & (KMOD_GUI|KMOD_MODE|KMOD_CTRL|KMOD_ALT|KMOD_SHIFT))return false;
+    Command command;
+    switch(key.sym) {
+    case SDLK_t: command=Command::AttackGround; break;
+    case SDLK_c: command=Command::Convert; break;
+    case SDLK_u: command=Command::Deploy; break;
+    case SDLK_g: command=Command::Garrison; break;
+    case SDLK_r: command=Command::Repair; break;
+    case SDLK_i: command=Command::Rally; break;
+    case SDLK_s: command=Command::Stop; break;
+    case SDLK_p: command=Command::Pack; break;
+    case SDLK_l: command=Command::Unload; break;
+    default: return false;
+    }
+    in.screenW=width;
+    in.screenH=height;
+    return game.collectHudShortcut(command,in);
 }
 
 // SDL may deliver several key-downs before the next simulation update.
@@ -2102,6 +2136,8 @@ int run(const std::string &root, bool smoke) {
                 }
                 if(!held && game.matchResult()<0 &&
                    collectPanelKey(input,resolved,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
+                if(!held && !paused && game.matchResult()<0 &&
+                   collectCommandKey(game,input,resolved,menu.width(),menu.height()))break;
                 collectMatchKey(input,resolved);
                 if (key == SDLK_F8) audio.toggleMute();
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
@@ -2230,9 +2266,25 @@ int run(const std::string &root, bool smoke) {
             game.render(renderer,960,544);
             if(!renderer.savePng("hud-selection-smoke.png")) throw std::runtime_error("Cannot save selection HUD frame");
             if(!game.selectObjectForTesting(6)) throw std::runtime_error("HUD worker fixture missing");
+            for(const auto size:desktop::matchSizes) {
+                const swgb::ClassicHudLayout layout(size.width,size.height);
+                const auto checkShortcut=[&](SDL_Keycode key,int slot) {
+                    swgb::InputState click;
+                    if(!collectCommandKey(game,click,desktop::hotkeySymbol(key),size.width,size.height) ||
+                       !click.selectPressed || layout.slot(click.pointerX,click.pointerY)!=slot ||
+                       collectCommandKey(game,click,desktop::hotkeySymbol(SDLK_s),size.width,size.height))
+                        throw std::runtime_error("Worker shortcut did not resolve to the visible command");
+                };
+                checkShortcut(SDLK_s,3);
+                checkShortcut(SDLK_r,7);
+                checkShortcut(SDLK_g,12);
+            }
             swgb::InputState actions; actions.cycleAttackMode=true;
             game.update(0,actions); game.render(renderer,960,544);
             if(!game.classicHudSubmenuOpen() || !renderer.savePng("hud-actions-smoke.png")) throw std::runtime_error("HUD action fixture failed");
+            swgb::InputState hidden;
+            if(collectCommandKey(game,hidden,desktop::hotkeySymbol(SDLK_s),960,544))
+                throw std::runtime_error("Stop replaced a building choice on a different command page");
             // The worker shortcuts must follow the same three pages as the HUD arrow.
             const auto page=[&] {
                 std::array<int,13> icons{};

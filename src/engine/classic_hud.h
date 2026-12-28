@@ -132,6 +132,13 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 if(commands[i]==BuildingCommand::Pack) b.preferred=1;
                 if(commands[i]==BuildingCommand::Deploy) b.preferred=0;
                 if(commands[i]==BuildingCommand::CancelTransform) continue;
+                switch(commands[i]) {
+                case BuildingCommand::SetGatherPoint: b.shortcut=HudShortcut::Rally; break;
+                case BuildingCommand::Deploy: b.shortcut=HudShortcut::Deploy; break;
+                case BuildingCommand::Pack: b.shortcut=HudShortcut::Pack; break;
+                case BuildingCommand::CannonGround: b.shortcut=HudShortcut::AttackGround; break;
+                default: break;
+                }
                 b.icon=buildingCommandIcon(*subject,commands[i]); b.label=buildingCommandTitle(*subject,commands[i]); entries.push_back(b);
             }
         } else {
@@ -142,6 +149,13 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 if(canAttackGround(*subject) && commands[i]!=UnitCommand::Stop && commands[i]!=UnitCommand::AttackGround && commands[i]!=UnitCommand::Unload && commands[i]!=UnitCommand::DropHolocron) continue;
                 // 503055 sets the carried holocron's command in slot zero.
                 b.preferred=commands[i]==UnitCommand::DropHolocron?0:(commands[i]==UnitCommand::Unload || commands[i]==UnitCommand::Convert)?13:commands[i]==UnitCommand::Stop?3:commands[i]==UnitCommand::Guard?1:commands[i]==UnitCommand::Follow?2:0;
+                switch(commands[i]) {
+                case UnitCommand::Stop: b.shortcut=HudShortcut::Stop; break;
+                case UnitCommand::Convert: b.shortcut=HudShortcut::Convert; break;
+                case UnitCommand::AttackGround: b.shortcut=HudShortcut::AttackGround; break;
+                case UnitCommand::Unload: b.shortcut=HudShortcut::Unload; break;
+                default: break;
+                }
                 b.icon=unitCommandIcon(commands[i]); b.label=unitCommandTitle(commands[i]); entries.push_back(b);
             }
             if(!isWorker(*subject) && canAttack(*subject)) for(size_t i=0;i<4;++i) {
@@ -150,10 +164,10 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 b.label=assets_.localizedString(kStanceNameStrings[i]); entries.push_back(b);
             }
             if(hasAnyGarrisonTask(*subject)) {
-                HudButton b; b.kind=HudButton::Garrison; b.preferred=12; b.icon=int(kCommandGarrisonIcon); b.label=commandText(assets_,40068,"Garrison"); entries.push_back(b);
+                HudButton b; b.kind=HudButton::Garrison; b.shortcut=HudShortcut::Garrison; b.preferred=12; b.icon=int(kCommandGarrisonIcon); b.label=commandText(assets_,40068,"Garrison"); entries.push_back(b);
             }
             if(isBuilder(*subject)) {
-                HudButton b; b.kind=HudButton::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label=commandText(assets_,4127,"Repair"); entries.push_back(b);
+                HudButton b; b.kind=HudButton::Repair; b.shortcut=HudShortcut::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label=commandText(assets_,4127,"Repair"); entries.push_back(b);
             }
         }
         const auto selected=selectedObjectsInOrder(false);
@@ -188,6 +202,24 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
         slots[14].kind=HudButton::Root; slots[14].icon=0; slots[14].label=commandText(assets_,9306,"Back");
     }
     return slots;
+}
+
+// Resolve after slot collisions and page filtering. The ordinary HUD click
+// handles targeting, queued commands, feedback and save replay.
+bool Game::collectHudShortcut(HudShortcut shortcut,InputState &in) {
+    if(!classicHud_ || shortcut==HudShortcut::None || tribute_.open || cheatMenuOpen_ ||
+       in.selectPressed || in.pointerPressed || in.pointerHeld || in.commandPressed ||
+       in.pointerTap || in.boxSelectActive || in.boxSelectCommit)return false;
+    const auto buttons=classicHudButtons();
+    const ClassicHudLayout layout(in.screenW,in.screenH,legacyHudReplay_);
+    for(int slot=0;slot<16;++slot) {
+        if(buttons[slot].shortcut!=shortcut)continue;
+        in.pointerX=layout.x(layout.gridX+(slot%4)*layout.pitch+20);
+        in.pointerY=layout.y(layout.gridY+(slot/4)*layout.pitch+20);
+        in.selectPressed=true;
+        return true;
+    }
+    return false;
 }
 
 std::vector<Game::Object *> Game::classicGarrisonMembers() {
@@ -250,21 +282,22 @@ void Game::selectNextIdle(bool military) {
 #include "classic_tribute.h"
 #include "classic_tech_tree.h"
 
+void Game::cancelHudTarget() {
+    unitCommandCursorActive_=unitCommandJustBegun_=false;
+    attackGroundCursorActive_=attackGroundJustBegun_=false;
+    garrisonCursorActive_=repairCursorActive_=false;
+    gatherPointBuildingId_=0; gatherPointJustBegun_=false;
+    placementUnit_=nullptr; placementBuilderId_=0;
+    placementJustBegun_=wallDragActive_=false;
+    statusMessage_.clear(); statusTime_=0;
+}
+
 void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     // Save focus before consuming HUD input and hiding the world cursor.
     hudPointerVisible_=in.cursorVisible;
     if (tribute_.open) return;
-    const auto cancelTarget = [this] {
-        unitCommandCursorActive_=unitCommandJustBegun_=false;
-        attackGroundCursorActive_=attackGroundJustBegun_=false;
-        garrisonCursorActive_=repairCursorActive_=false;
-        gatherPointBuildingId_=0; gatherPointJustBegun_=false;
-        placementUnit_=nullptr; placementBuilderId_=0;
-        placementJustBegun_=wallDragActive_=false;
-        statusMessage_.clear(); statusTime_=0;
-    };
     if(in.menuBack && hudTargeting()) {
-        cancelTarget();
+        cancelHudTarget();
         in.menuBack=false;
     }
     syncClassicHud();
@@ -318,7 +351,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     } else if (sideButton(legacyTributeSlot_?layout.chatY:layout.diplomacyY) && allowOrders) {
         if (!hasTributeSpaceport(localPlayer_)) showCannotDo(9863,"Tribute requires a Spaceport");
         else {
-            cancelTarget();
+            cancelHudTarget();
             // Keep each row on the same player if a recipient resigns mid-click.
             for (int id=1;id<=8;++id) if (tributeRecipient(id)) tribute_.recipients.push_back(id);
             if (tribute_.recipients.empty()) { playInterfaceFeedback(kInterfaceCannotDoSound); }
@@ -353,7 +386,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
                 const auto b=classicHudButtons()[size_t(slot)];
                 if(b.kind==HudButton::Tab) {classicHudTab_=b.tab; classicHudRoot_=false;}
                 if(b.kind==HudButton::Root) {classicHudRoot_=true;}
-                if(b.kind==HudButton::CancelTarget) cancelTarget();
+                if(b.kind==HudButton::CancelTarget) cancelHudTarget();
                 if(allowOrders && b.kind==HudButton::RemoveRally) {
                     executeBuildingCommand(*subject,BuildingCommand::RemoveGatherPoint);
                     gatherPointBuildingId_=0; gatherPointJustBegun_=false;

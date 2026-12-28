@@ -43,6 +43,9 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Ctrl+0–9 / 0–9 | Store / recall an owned-unit or building group |
 | Period / Comma | Find the next idle civilian or military unit and center the map. The flashing worker button below the minimap also cycles civilians. Garrisoned units select their host. |
 | Space | Center the map on the primary selected object, including while paused |
+| S / G / R | Stop, garrison or repair |
+| T / C / L | Attack ground, convert or unload a transport |
+| U / P / I | Deploy, pack or set the gather point |
 | F2 | Open the technology tree |
 | Alt+T / Alt+D | Open chat / activate the diplomacy or tribute button. Use Option on a Mac. |
 | F3 | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
@@ -58,7 +61,9 @@ Hold **Alt** (Option on Mac) while right-clicking a friendly building to garriso
 
 In **F10 → Options**, enable **Friend or Enemy Colors** to show your units in blue, allies in yellow, neutral players in gray and enemies in red. The display follows your diplomacy and leaves scenario assignments intact. This option writes a version 8 profile when enabled. Turn it off before returning to an older build.
 
-Open **F10 → Options → Hotkeys** to change the 12 supported bindings for unit commands, game panels, selection and scrolling. Select a group and command, click Change, then press the key. Delete or Backspace clears a binding. Reset restores one default. Reset All asks for Enter to confirm or Escape to cancel. Choose Back to Options and OK to save. Custom bindings require profile version 11. Match replays use the recorded actions regardless of later key changes.
+Open **F10 → Options → Hotkeys** to change the 21 supported bindings for unit commands, game panels, selection and scrolling. Select a group and command, click Change, then press the key. Delete or Backspace clears a binding. Reset restores one default. Reset All asks for Enter to confirm or Escape to cancel. Choose Back to Options and OK to save. Custom bindings use profile version 11 or 12. Earlier custom bindings take priority over new defaults. Match replays use the recorded actions regardless of later key changes.
+
+The nine command shortcuts above work when their button is visible and orders are allowed.
 
 Use letters (except Q, E and M), Space, comma, period or F1–F12 (except F3, F8 and F10). Ctrl, Alt and Shift combinations work for discrete actions. Scrolling accepts unmodified keys or arrows and reserves the base key across modifiers. Assigning a conflicting shortcut clears its old binding. Tab still opens the worker building menu. Additional command groups and mouse bindings remain open.
 
