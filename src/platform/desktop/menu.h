@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <sstream>
+#include <fstream>
 #include "native_text.h"
 #include "preferences.h"
 #include "hotkey_sdl.h"
@@ -22,7 +23,7 @@
 
 namespace desktop {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -162,7 +163,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if(screen_==Screen::Options && overlay())return pauseButtonText_.width(line,pixels,bold,true);
+        if((screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -207,7 +208,9 @@ class Menu {
             const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold))/2:0);
 #ifdef __APPLE__
             const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
-            if(options)
+            if(screen_==Screen::About || screen_==Screen::Credits)
+                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,false,-1,true);
+            else if(options)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,true,-1,true);
             else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
@@ -1000,6 +1003,61 @@ class Menu {
         row(french?"F10 / Échap":"F10 / Esc",label(10020,"Game menu"));
         row("Cmd + Q",label(9509,"Quit"));
     }
+    static constexpr int OpenAbout=60,OpenCredits=61;
+    swgb::Texture *leftLogo_=nullptr,*rightLogo_=nullptr,*creditsImage_=nullptr;
+    swgb::Slp creditsSheet_;
+    swgb::Palette creditsPalette_;
+    std::vector<std::string> creditsLines_;
+    int creditsFrame_=-1;
+    uint64_t creditsElapsed_=0;
+    void loadCredits(const std::string &root) {
+        const auto path=swgb::findFileNoCase(root+"/Data","LIST_x1.CRX");
+        std::ifstream input(path,std::ios::binary);
+        if(!input)return;
+        std::vector<uint8_t> bytes;
+        std::string error;
+        if(!interfaceResources_.read(50588,bytes) || !creditsPalette_.parse(bytes,&error) ||
+           !interfaceResources_.read(50188,bytes) || !creditsSheet_.parse(std::move(bytes),&error) ||
+           !creditsSheet_.frameCount())return;
+        std::string line;
+        while(std::getline(input,line)) {
+            if(!line.empty() && line.back()=='\r')line.pop_back();
+            if(line.empty()) {creditsLines_.emplace_back();continue;}
+            char *text=SDL_iconv_string("UTF-8","ISO-8859-1",line.c_str(),line.size()+1);
+            if(!text)continue;
+            wrapText(text,452,16,false,[&](const std::string &part){creditsLines_.push_back(part);});
+            SDL_free(text);
+        }
+    }
+    void renderCredits() {
+        // Keep only the current illustration decoded. The full sheet is
+        // much larger than the other interface textures.
+        const int distance=int(creditsElapsed_/40);
+        const int travel=320+int(creditsLines_.size())*20;
+        const int frame=int(size_t(distance)*creditsSheet_.frameCount()/travel);
+        if(frame!=creditsFrame_) {
+            auto *next=sprite(creditsSheet_,creditsPalette_,frame);
+            if(creditsImage_)renderer_.destroyTexture(creditsImage_);
+            creditsImage_=next;creditsFrame_=frame;
+        }
+        image(creditsImage_,0,0);
+        for(size_t i=0;i<creditsLines_.size();++i) {
+            const int y=440+int(i)*20-distance;
+            if(y<132 || y>424 || creditsLines_[i].empty())continue;
+            campaignText(creditsLines_[i],{320,y,452,18},16,false,true,{64,104,161});
+        }
+    }
+    SDL_Point aboutOrigin() const {return {width()/2-290,height()/2-261};}
+    void renderAbout() {
+        const auto o=aboutOrigin();
+        drawDialogPanel({o.x,o.y,580,522});
+        renderer_.fillRect(o.x+10,o.y+10,560,450,0,0,0,255);
+        image(leftLogo_,o.x+15,o.y+14);
+        image(rightLogo_,o.x+438,o.y+14);
+        campaignText(original(9241),{o.x+142,o.y+25,296,40},15,false,true);
+        campaignText("Galactic Genie",{o.x+142,o.y+65,296,20},15,false,true);
+        campaignText(original(9247),{o.x+25,o.y+135,530,320},15,false);
+    }
     void set(Screen s) {
         if(s==Screen::Campaigns || s==Screen::Missions) refreshProgress();
         sliderDrag_=-1;
@@ -1126,6 +1184,9 @@ public:
         loadBevel(50007,dialogPalette,confirmationBevel_);
         confirmationFocus_=focusColor(50007);
         confirmationArt_=originalArt(50212,50500);
+        leftLogo_=originalArt(53201,50500);
+        rightLogo_=originalArt(53203,50500);
+        loadCredits(root);
         pauseFocus_=focusColor(50015); optionsFocus_=focusColor(50018);
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
@@ -1181,7 +1242,7 @@ public:
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
-        for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }
@@ -1271,7 +1332,7 @@ public:
     int scrollDelay() const { return scrollDelay_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
-        return screen_ == Screen::Chat || screen_ == Screen::Objectives || screen_ == Screen::Technology || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
+        return screen_ == Screen::About || screen_ == Screen::Chat || screen_ == Screen::Objectives || screen_ == Screen::Technology || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? matchSizes[matchSize_].width : 800; }
@@ -1331,6 +1392,13 @@ public:
     void showDiplomacy(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
         set(Screen::Diplomacy);
+    }
+    // Finish before the desktop selects a surface. Switching back to a
+    // larger match during render would misinterpret an 800x600 frame.
+    void advanceCredits(Uint32 milliseconds) {
+        if(screen_!=Screen::Credits)return;
+        creditsElapsed_+=milliseconds;
+        if(creditsElapsed_/40>=320+creditsLines_.size()*20)play();
     }
     void pause() { if (playing()) set(Screen::Pause); }
     void main() {archive_.reset();campaign_=mission_=0;set(Screen::Main);}
@@ -1462,6 +1530,11 @@ public:
             const auto box=diplomacyBox();
             return {{{box.x+498,box.y+418,217,30},original(4002),Resume}};
         }
+        case Screen::About: {
+            const auto o=aboutOrigin();
+            return {{{o.x+90,o.y+480,170,30},original(9248),OpenCredits,!creditsLines_.empty()},
+                    {{o.x+320,o.y+480,170,30},original(9249),Resume}};
+        }
         case Screen::Pause: {
             // The single-player panel has seven rows with wider gaps
             // after Quit Current Game and before Cancel.
@@ -1470,7 +1543,7 @@ public:
                 return Button{{origin.x+38,origin.y+y,220,30},original(label),command,enabled};
             };
             return {row(26,9273,Resign),row(66,9272,SaveMatch),row(99,9276,LoadMatch),
-                    row(132,9279,Restart),row(165,9506,Options),row(198,9508,Help,false),row(238,9275,Resume)};
+                    row(132,9279,Restart),row(165,9506,Options),row(198,9508,OpenAbout),row(238,9275,Resume)};
         }
         case Screen::Restart: case Screen::Resign: case Screen::Load: return confirmationButtons();
         default: return {};
@@ -1620,6 +1693,12 @@ public:
             initiallyExplored_=command==RevealExplored;closeSetupChoices();break;
         case CustomMap: case AridMap:
             aridMap_=command==AridMap;closeSetupChoices();break;
+        case OpenAbout:
+            set(Screen::About);
+            if(creditsLines_.empty())focus_=1;
+            break;
+        case OpenCredits:
+            creditsElapsed_=0;set(Screen::Credits);break;
         case Help: return_ = screen_; set(Screen::Help); break;
         case Quit: return Action::Quit;
         case Mute: return Action::Mute;
@@ -1653,6 +1732,10 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        if(screen_==Screen::Credits) {
+            if(event.type==SDL_MOUSEBUTTONUP || (event.type==SDL_KEYDOWN && !event.key.repeat))play();
+            return Action::None;
+        }
         if(screen_==Screen::Keys && (binding_ || confirmKeys_)) {
             if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
                 binding_=confirmKeys_=false;
@@ -1774,7 +1857,7 @@ public:
             if(key==SDLK_ESCAPE) {
                 if(screen_==Screen::Technology && treeList_) {closeTreeList();return Action::None;}
                 if(setupOpen_) {closeSetupChoices();return Action::None;}
-                if(screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy || screen_==Screen::Technology) play();
+                if(screen_==Screen::About || screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy || screen_==Screen::Technology) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
             } else if(confirming() && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
@@ -1796,6 +1879,7 @@ public:
     }
     void render(bool muted) {
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
+        if(screen_==Screen::Credits) {renderCredits();renderer_.endFrame();return;}
         if(screen_==Screen::Keys) {renderKeys();renderer_.endFrame();return;}
         if(screen_==Screen::Story) {
             image(campaignArt_.briefingFrame(0),0,0);
@@ -1821,7 +1905,8 @@ public:
             } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
-            } else if(screen_==Screen::Chat) renderChat();
+            } else if(screen_==Screen::About) renderAbout();
+            else if(screen_==Screen::Chat) renderChat();
             else if(screen_==Screen::Diplomacy) renderDiplomacy();
             else if(screen_==Screen::Technology) renderTree();
             else if(confirming()) renderConfirmation();
@@ -1893,7 +1978,7 @@ public:
                 if(treeList_) renderer_.fillRect(r.x,r.y,r.w,r.h,8,30,42,255);
             }
             if(screen_==Screen::Chat && b.command<=ChatRow) continue;
-            const bool pauseButton=screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
+            const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             const bool speedRow=b.command>=SpeedChoice && b.command<SpeedChoice+3;
             const bool detailRow=b.command>=DetailChoice && b.command<DetailChoice+3;

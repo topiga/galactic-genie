@@ -1747,7 +1747,7 @@ int run(const std::string &root, bool smoke) {
         menu.pause();
         require(key(SDLK_RETURN)==desktop::Action::None && menu.playing());
         menu.pause();
-        key(SDLK_UP); key(SDLK_RETURN);
+        key(SDLK_UP); key(SDLK_UP); key(SDLK_RETURN);
         require(menu.overlay() && menu.screen()==desktop::Screen::Options);
         // The F10 sliders share the live audio preview and Cancel baseline.
         // Click the middle, grab off-center and release over OK without accepting.
@@ -1821,7 +1821,7 @@ int run(const std::string &root, bool smoke) {
         menu.pause();
         require(menu.scrollDelay()==84);
         require(menu.musicVolume()==90 && menu.effectsVolume()==100);
-        key(SDLK_UP); key(SDLK_RETURN);
+        key(SDLK_UP); key(SDLK_UP); key(SDLK_RETURN);
         // Keep the 90% value when its grip rounds to the nearest pixel.
         choose(360,167);
         require(menu.musicVolume()==90);
@@ -1830,7 +1830,7 @@ int run(const std::string &root, bool smoke) {
         require(key(SDLK_RETURN)==desktop::Action::Volume);
         require(menu.playing() && menu.musicVolume()==90);
         menu.pause();
-        key(SDLK_UP); key(SDLK_RETURN);
+        key(SDLK_UP); key(SDLK_UP); key(SDLK_RETURN);
         key(SDLK_RETURN);
         for(int i=0;i<5;++i) key(SDLK_TAB);
         key(SDLK_RETURN);
@@ -1984,6 +1984,38 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(name+".png"));
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-pause.png"));
+            const auto openAbout=[&] {
+                choose(size.width/2+8,size.height/2+50);
+                require(menu.screen()==desktop::Screen::About && menu.overlay());
+            };
+            openAbout();
+            renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(name+"-about.png"));
+            choose(size.width/2+115,size.height/2+234);
+            require(menu.playing());
+            menu.pause();
+            key(SDLK_UP);key(SDLK_RETURN);
+            require(menu.screen()==desktop::Screen::About);
+            key(SDLK_ESCAPE);
+            require(menu.playing());
+            menu.pause();openAbout();
+            if(menu.buttons(false).front().enabled) {
+                choose(size.width/2-115,size.height/2+234);
+                require(menu.screen()==desktop::Screen::Credits && menu.width()==800);
+                menu.render(false);
+                require(renderer.savePng(name+"-credits.png"));
+                const auto firstArt=renderer.pixels();
+                menu.advanceCredits(4000);
+                menu.render(false);
+                require(firstArt!=renderer.pixels());
+                if(mode==0)key(SDLK_ESCAPE);
+                else if(mode==1)choose(403,275);
+                else menu.advanceCredits(3600000);
+            } else key(SDLK_ESCAPE);
+            require(menu.playing() && game.matchTime()==initialTime);
+            require(menu.width()==size.width && menu.height()==size.height);
+            menu.pause();
+            game.render(renderer,menu.width(),menu.height());
             choose(menu.width()/2,menu.height()/2+17);
             require(menu.screen()==desktop::Screen::Options);
             renderer.beginOverlay();menu.render(false);
@@ -2530,6 +2562,7 @@ int run(const std::string &root, bool smoke) {
                 saveSettings(desktop::ProfileUpdate::Campaign);paused=false;held=false;moved=false;
             }
         }
+        menu.advanceCredits(storyTick-previousStoryTick);
         previousStoryTick=storyTick;
         int windowWidth, windowHeight;
         SDL_GetWindowSize(window.get(), &windowWidth, &windowHeight);
@@ -2706,7 +2739,7 @@ int run(const std::string &root, bool smoke) {
             const size_t frozenObjects=game.activeObjectCount();
             menu.pause(); renderer.beginOverlay(); menu.render(audio.muted());
             if(!renderer.savePng("pause-smoke.png")) throw std::runtime_error("Cannot save pause frame");
-            SDL_Event nav{}; nav.type=SDL_KEYDOWN; nav.key.keysym.sym=SDLK_UP; menu.event(nav,false);
+            SDL_Event nav{}; nav.type=SDL_KEYDOWN; nav.key.keysym.sym=SDLK_UP; menu.event(nav,false); menu.event(nav,false);
             nav.key.keysym.sym=SDLK_RETURN; menu.event(nav,false);
             game.render(renderer,960,544); renderer.beginOverlay(); menu.render(audio.muted());
             if(!renderer.savePng("options-smoke.png") || game.matchTime()!=frozenTime || game.activeObjectCount()!=frozenObjects)

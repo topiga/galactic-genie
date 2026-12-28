@@ -57,7 +57,7 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | + beside the minimap | Show or hide advanced map controls |
 | Alt-N, Alt-C, Alt-R, Alt-M with advanced map controls visible | Normal, combat, economic and terrain display |
 | F1 or the question mark above the minimap | Toggle extended help on supported HUD commands and statistics |
-| F10 | Game menu with Save, Load, Options, Quit, Restart and Cancel |
+| F10 | Game menu with Save, Load, Options, Quit, Restart, About and Cancel |
 | Enter after result | Return to main menu |
 | Escape | Close action menu, otherwise open game menu |
 | Cmd-Q / close window | Quit |
@@ -246,6 +246,8 @@ Native window verification: clicked disk launcher → main menu → Single Playe
 ## In-game overlays and audio (2026-11-09)
 
 Pause, Options and resignation confirmation render over the match at the selected resolution. Simulation updates stop while these screens are open. Escape backs out of Options to pause, then resumes. Overlay coordinates remain in screen pixels regardless of world zoom.
+
+**F10 → About** shows the installed notices and identifies Galactic Genie. Credits uses the installed expansion artwork and `Data/LIST_x1.CRX`. Click or press Escape to leave the credits. Closing either screen resumes the match. The scrolling rate and illustration timing are approximate.
 
 ### Audio and camera controls
 
