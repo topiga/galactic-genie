@@ -23,20 +23,20 @@ struct Hotkeys {
                 TrainBomber,TrainFighter,TrainAirTrooper,TrainGrenadier,
                 TrainMounted,TrainTrooper,TrainAssaultMech,TrainMechDestroyer,
                 TrainScout,TrainStrikeMech,TrainAntiAir,TrainArtillery,
-                TrainPummel, Count };
+                TrainPummel, PlaceAqua, MoreBuildings, Count };
     static constexpr int function=256, arrow=300, ctrl=512, alt=1024, shift=2048;
     static constexpr std::array<int,Count> defaults{
         'b','y',alt+'t',alt+'d',function+2,',','.',' ',arrow,arrow+1,arrow+2,arrow+3,
         't','c','u','g','r','i','s','p','l','n',127,'v',
         'w','s','d','b','a',
         'r','s','v','e','w','t','f','d','a','q','c','z','x','x','v','z','s','a','w','q','e','d','a','q','z','w','s',
-        'd','f','s','a','w','q','d','v','s','a','s','f','d','a','f','d','a','s','d','s','a'
+        'd','f','s','a','w','q','d','v','s','a','s','f','d','a','f','d','a','s','d','s','a','g','b'
     };
     std::array<int,Count> keys=defaults;
 
     static constexpr int countForVersion(int version) {
         return version==11 ? AttackGround : version==12 ? DefensePage : version==13 ? PlaceNursery :
-               version==14 ? TrainAirDestroyer : Count;
+               version==14 ? TrainAirDestroyer : version==15 ? PlaceAqua : Count;
     }
     static constexpr bool unitOnly(int slot) {
         return slot==Build || slot==Heal || (slot>=AttackGround && slot<ReturnToWork && slot!=Rally);
@@ -58,6 +58,7 @@ struct Hotkeys {
     // Each unit grid, construction page or producer has its own bindings.
     // Selection, panels, scrolling and rally remain shared across grids.
     static constexpr int page(int slot) {
+        if(slot==PlaceAqua || slot==MoreBuildings)return 3;
         if(unitOnly(slot))return 1;
         if(slot<ReturnToWork)return 0;
         if(slot<PlaceNursery)return 2;
@@ -71,6 +72,9 @@ struct Hotkeys {
         return 10;
     }
     static bool conflicts(int a,int x,int b,int y) {
+        // Trawlers show their construction button next to mobile commands.
+        if((a==PlaceAqua && (b==Stop || b==DeleteUnit || b==Repair)) ||
+           (b==PlaceAqua && (a==Stop || a==DeleteUnit || a==Repair)))return x && x==y;
         if(page(a) && page(b) && page(a)!=page(b))return false;
         // Continuous scrolling polls the base key even while modifiers are held.
         return x && y && (x==y || ((scroll(a) || scroll(b)) && x%ctrl==y%ctrl));
@@ -84,7 +88,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {

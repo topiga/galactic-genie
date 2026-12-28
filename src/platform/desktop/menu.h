@@ -441,7 +441,7 @@ class Menu {
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
-    std::array<swgb::Texture*,3> sliderSprites_{};
+    std::array<swgb::Texture*,3> sliderSprites_{},keyScrollSprites_{};
     int sliderDrag_=-1, sliderGrip_=0;
     swgb::Texture *selectedRadio_=nullptr;
     int matchSize_=0,pendingSize_=0;
@@ -789,7 +789,7 @@ class Menu {
     }
     std::array<swgb::Rgba,6> keyBevel_{};
     Hotkeys hotkeys_,pendingKeys_;
-    int keyGroup_=0,keySlot_=0;
+    int keyGroup_=0,keySlot_=0,keyOffset_=0,keyDrag_=-1;
     bool binding_=false,confirmKeys_=false,keyConflict_=false,invalidKey_=false;
     static constexpr int OpenKeys=94,ChangeKey=95,ResetKey=96,ResetKeys=97,CloseKeys=98,
                          KeyGroup=300,KeySlot=400;
@@ -799,8 +799,8 @@ class Menu {
         Hotkeys::Heal,Hotkeys::MilitaryPage,Hotkeys::Repair,Hotkeys::Rally,Hotkeys::Stop,Hotkeys::Pack,Hotkeys::Unload,
         Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::Technology,Hotkeys::Military,Hotkeys::Worker,Hotkeys::Center,
         Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
-        Hotkeys::PlaceNursery,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
-        Hotkeys::PlaceFood,Hotkeys::PlaceMonument,Hotkeys::PlaceNova,Hotkeys::PlaceOre,
+        Hotkeys::PlaceNursery,Hotkeys::PlaceAqua,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
+        Hotkeys::PlaceFood,Hotkeys::PlaceMonument,Hotkeys::MoreBuildings,Hotkeys::PlaceNova,Hotkeys::PlaceOre,
         Hotkeys::PlacePower,Hotkeys::PlacePrefab,Hotkeys::PlaceResearch,Hotkeys::PlaceSpaceport,
         Hotkeys::PlaceWarCenter,Hotkeys::PlaceAirbase,Hotkeys::PlaceFortress,Hotkeys::PlaceHeavy,
         Hotkeys::PlaceTemple,Hotkeys::PlaceMech,Hotkeys::PlaceShipyard,Hotkeys::PlaceTroops,
@@ -815,7 +815,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,20,24,37,44,51,56,62,66,70,74,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,20,24,39,46,53,58,64,68,72,76,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -825,7 +825,7 @@ class Menu {
                                       19217,19283,19238,19200,19236,19209,19218,19288,19064,19213,19208,19237,19063,
                                       19207,19066,19205,19065,19206,19067,19062,19204,19264,19210,19203,19233,19201,19211,
                                       19044,19280,19059,19279,19320,19045,19036,19014,19034,19035,
-                                      19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056};
+                                      19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(!code)return "-";
@@ -842,12 +842,49 @@ class Menu {
         }
         return name+SDL_GetKeyName(key.sym);
     }
+    static constexpr int keyVisible=14;
+    int keyOverflow() const {
+        return std::max(0,keyStarts[keyGroup_+1]-keyStarts[keyGroup_]-keyVisible);
+    }
+    int keyThumb() const { return 113+253*keyOffset_/std::max(1,keyOverflow()); }
+    void scrollKeys(int offset) {
+        keyOffset_=std::clamp(offset,0,keyOverflow());
+        pressed_=hovered_=-1;
+    }
+    bool keyScrollEvent(const SDL_Event &event) {
+        if(!keyOverflow())return false;
+        if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)keyDrag_=-1;
+        if(event.type==SDL_MOUSEWHEEL) {
+            const int direction=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?1:-1;
+            scrollKeys(keyOffset_+direction*std::clamp(event.wheel.y,-4,4));
+            return true;
+        }
+        if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT &&
+           event.button.x>=728 && event.button.x<744 && event.button.y>=97 && event.button.y<398) {
+            const int y=event.button.y;
+            pressed_=hovered_=-1;
+            if(y<113)scrollKeys(keyOffset_-1);
+            else if(y>=382)scrollKeys(keyOffset_+1);
+            else if(y>=keyThumb() && y<keyThumb()+16)keyDrag_=y-keyThumb();
+            else scrollKeys(keyOffset_+(y<keyThumb()?-keyVisible:keyVisible));
+            return true;
+        }
+        const bool released=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT;
+        if(keyDrag_>=0 && (event.type==SDL_MOUSEMOTION || released)) {
+            const int y=released?event.button.y:event.motion.y;
+            scrollKeys((std::clamp(y-keyDrag_-113,0,253)*keyOverflow()+126)/253);
+            if(released)keyDrag_=-1;
+            return true;
+        }
+        return false;
+    }
     std::vector<Button> keyButtons() const {
         std::vector<Button> result;
         for(int i=0;i<int(std::size(keyGroups));++i)
             result.push_back({{98,97+i*21,234,21},singleLineOriginal(keyGroups[i]),KeyGroup+i});
-        for(int i=keyStarts[keyGroup_];i<keyStarts[keyGroup_+1];++i)
-            result.push_back({{389,97+(i-keyStarts[keyGroup_])*21,354,21},singleLineOriginal(keyLabels[keyRows[i]]),KeySlot+keyRows[i]});
+        const int start=keyStarts[keyGroup_]+keyOffset_;
+        for(int i=start;i<std::min(start+keyVisible,keyStarts[keyGroup_+1]);++i)
+            result.push_back({{389,97+(i-start)*21,keyOverflow()?338:354,21},singleLineOriginal(keyLabels[keyRows[i]]),KeySlot+keyRows[i]});
         result.push_back({{96,369,258,35},singleLineOriginal(19716),ResetKeys});
         result.push_back({{387,405,358,36},singleLineOriginal(9303),ChangeKey});
         result.push_back({{387,443,358,36},singleLineOriginal(19715),ResetKey});
@@ -875,6 +912,15 @@ class Menu {
         };
         panel({95,95,260,265},false);
         panel({386,95,360,305},false);
+        if(keyOverflow()) {
+            auto tile=[&](int y,int frame) {
+                panel({728,y,16,16},false);
+                image(keyScrollSprites_[frame],730,y+2);
+            };
+            tile(97,0);
+            tile(382,1);
+            tile(keyThumb(),2);
+        }
         const auto controls=keyButtons();
         int help=31206;
         for(size_t i=0;i<controls.size();++i) {
@@ -1075,6 +1121,23 @@ public:
         if(!resources.read(50532,bytes) || !keyPalette.parse(bytes,&error))
             throw std::runtime_error("Missing hotkey palette");
         loadBevel(50084,keyPalette,keyBevel_);
+        // Design 50084 uses monochrome glyphs from the middle 12x12 of
+        // the list controls. The background around the glyph is opaque.
+        swgb::Slp controls;
+        if(!resources.read(50688,bytes) || !controls.parse(bytes,&error))
+            throw std::runtime_error("Missing hotkey list controls");
+        auto keySprite=[&](int frame,int mask,int ink) {
+            swgb::SlpImage img;
+            if(!controls.decode(frame,img,&error) || img.width!=39 || img.height!=39)
+                throw std::runtime_error("Invalid hotkey list control");
+            std::array<uint8_t,12*12*4> pixels{};
+            for(int i=0;i<144;++i) {
+                const auto color=keyPalette[img.index[(13+i/12)*39+13+i%12]==mask?ink:0];
+                pixels[4*i]=color.r;pixels[4*i+1]=color.g;pixels[4*i+2]=color.b;pixels[4*i+3]=255;
+            }
+            return renderer_.createTexture(12,12,pixels.data());
+        };
+        keyScrollSprites_={keySprite(8,240,241),keySprite(10,240,241),keySprite(0,130,163)};
         optionsArt_=originalArt(50225,50500);
         auto loadBmp = [&](const char *name, bool transparent) -> swgb::Texture * {
             SDL_Surface *bmp = SDL_LoadBMP((root + "/Launcher/" + name).c_str());
@@ -1103,6 +1166,7 @@ public:
     }
     ~Menu() {
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
+        for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
         for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
@@ -1416,14 +1480,14 @@ public:
             else if(command==ChangeKey)binding_=true;
             else if(command>=KeySlot)keySlot_=command-KeySlot;
             else if(command>=KeyGroup) {
-                keyGroup_=command-KeyGroup;
+                keyGroup_=command-KeyGroup;keyOffset_=0;keyDrag_=-1;
                 keySlot_=keyRows[keyStarts[keyGroup_]];
                 pressed_=hovered_=-1;
             }
             return Action::None;
         }
         if(command==OpenKeys) {
-            keyGroup_=0;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
+            keyGroup_=keyOffset_=0;keyDrag_=-1;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
             set(Screen::Keys);return Action::None;
         }
         if(screen_==Screen::Options && command==TwoButtonMouse) {
@@ -1585,6 +1649,7 @@ public:
             }
             return Action::None;
         }
+        if(screen_==Screen::Keys && keyScrollEvent(event))return Action::None;
         if(screen_==Screen::Chat) {
             if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
             if(event.type==SDL_MOUSEWHEEL) { pressed_=-1;chat_.scroll(-std::clamp(event.wheel.y,-4,4));return Action::None; }
@@ -1699,6 +1764,14 @@ public:
                 focus_=1-focus_;
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
                 int step=key==SDLK_UP || (key==SDLK_TAB && (event.key.keysym.mod & KMOD_SHIFT))?-1:1;
+                if(screen_==Screen::Keys && keyOverflow()) {
+                    const int row=focus_-int(std::size(keyGroups));
+                    if((step<0 && row==0 && keyOffset_>0) ||
+                       (step>0 && row==keyVisible-1 && keyOffset_<keyOverflow())) {
+                        scrollKeys(keyOffset_+step);
+                        return Action::None;
+                    }
+                }
                 do { focus_=(focus_+step+int(controls.size()))%int(controls.size()); } while(!controls[focus_].enabled);
             } else if((isEnterKey(key) || key==SDLK_SPACE) && controls[focus_].enabled) return activate(controls[focus_].command);
         }

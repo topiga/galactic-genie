@@ -594,6 +594,11 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(settings.hotkeys.profileVersion()==15 && desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
     settings.hotkeys={};
+    require(settings.hotkeys.assign(Keys::MoreBuildings,'g') && !settings.hotkeys.keys[Keys::PlaceAqua] &&
+            settings.hotkeys.keys[Keys::Garrison]=='g' && settings.hotkeys.profileVersion()==16);
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
+    settings.hotkeys={};
     settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
     settings.oneClickGarrison=false;
@@ -678,10 +683,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"16 future profile";}
+    {std::ofstream file(path);file<<"17 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="16 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="17 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -783,7 +788,7 @@ bool collectContextKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotk
         Command::TrainBomber,Command::TrainFighter,Command::TrainAirTrooper,Command::TrainGrenadier,
         Command::TrainMounted,Command::TrainTrooper,Command::TrainAssaultMech,Command::TrainMechDestroyer,
         Command::TrainScout,Command::TrainStrikeMech,Command::TrainAntiAir,Command::TrainArtillery,
-        Command::TrainPummel
+        Command::TrainPummel,Command::PlaceAqua,Command::MoreBuildings
     };
     static_assert(std::size(commands)==Keys::Count-Keys::ReturnToWork);
     const int code=desktop::hotkeyCode(pressed);
@@ -1794,6 +1799,24 @@ int run(const std::string &root, bool smoke) {
             choose(145,169);
             menu.render(false);
             require(renderer.savePng(name+"-economic-keys.png"));
+            const auto firstBinding=[&] { return menu.buttons(false).at(12).command; };
+            const int initial=firstBinding();
+            choose(736,390);
+            require(firstBinding()!=initial);
+            menu.render(false);
+            require(renderer.savePng(name+"-economic-bottom.png"));
+            SDL_Event wheel{};wheel.type=SDL_MOUSEWHEEL;wheel.wheel.y=1;
+            menu.event(wheel,false);
+            require(firstBinding()==initial);
+            SDL_Event drag{};drag.type=SDL_MOUSEBUTTONDOWN;drag.button.button=SDL_BUTTON_LEFT;
+            drag.button.x=736;drag.button.y=120;menu.event(drag,false);
+            drag.type=SDL_MOUSEBUTTONUP;drag.button.y=373;menu.event(drag,false);
+            require(firstBinding()!=initial);
+            choose(736,104);
+            require(firstBinding()==initial);
+            choose(450,380);
+            key(SDLK_DOWN);
+            require(firstBinding()!=initial);
             choose(145,337);
             menu.render(false);
             require(renderer.savePng(name+"-heavy-keys.png"));
@@ -2389,6 +2412,7 @@ int run(const std::string &root, bool smoke) {
             };
             checkBuildKey(SDLK_q,0);
             checkBuildKey(SDLK_w,1);
+            checkBuildKey(SDLK_b,13);
             const auto economy=page(), military=nextPage();
             checkBuildKey(SDLK_q,0);
             const auto defense=nextPage();

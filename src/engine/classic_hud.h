@@ -68,6 +68,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             HudButton b; b.kind=HudButton::Action; b.tab=tab; b.option=i;
             // The DAT hotkey resource follows the building, even for upgraded
             // walls and turrets. Scenario-only buttons may reuse a grid cell.
+            if(isWorkboat(*subject) && u->id==199)b.shortcut=HudShortcut::PlaceAqua;
             if(!classicHudRoot_)switch(u->hotKeyId) {
                 case 16352: b.shortcut=HudShortcut::PlaceNursery; break;
                 case 16309: b.shortcut=HudShortcut::PlaceCarbon; break;
@@ -275,6 +276,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
     if(!classicHudRoot_) {
         // 0x504490/0x504900/0x504b80 and action 12: Economy -> Military -> Defense.
         slots[13].kind=HudButton::Tab; slots[13].icon=32;
+        if(classicHudTab_==ActionMenuTab::Economy)slots[13].shortcut=HudShortcut::MoreBuildings;
         slots[13].tab=cycleBuildingTab(classicHudTab_,true);
         slots[13].label=commandText(assets_,4112,"Next building category");
         slots[14].kind=HudButton::Root; slots[14].icon=0; slots[14].label=commandText(assets_,9306,"Back");

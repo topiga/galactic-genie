@@ -193,7 +193,7 @@ public:
                              TrainBomber,TrainFighter,TrainAirTrooper,TrainGrenadier,
                              TrainMounted,TrainTrooper,TrainAssaultMech,TrainMechDestroyer,
                              TrainScout,TrainStrikeMech,TrainAntiAir,TrainArtillery,
-                             TrainPummel };
+                             TrainPummel, PlaceAqua, MoreBuildings };
     bool collectHudShortcut(HudShortcut shortcut,InputState &input) {
         return collectHudShortcuts(&shortcut,1,input);
     }
