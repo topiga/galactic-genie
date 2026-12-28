@@ -14150,7 +14150,7 @@ std::vector<Game::Object *> Game::selectedContextActors() {
     return selected;
 }
 
-void Game::commandAtScreen(float screenX, float screenY, int screenW, int screenH) {
+void Game::commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison) {
     const auto selected=selectedContextActors();
     if (selected.empty()) {
         // Right-click with an eligible building selected sets its gather
@@ -14162,6 +14162,7 @@ void Game::commandAtScreen(float screenX, float screenY, int screenW, int screen
     }
 
     ContextCommand command;
+    command.buildingGarrison=buildingGarrison;
     for (const auto *object:selected) command.actors.push_back(object->spawnId);
     command.player=localPlayer_;
     command.formation=selectedFormation_;
@@ -14426,6 +14427,15 @@ void Game::executeContextCommand(const ContextCommand &command) {
         return object && object->active?object:nullptr;
     };
     Object *friendly = live(command.friendly);
+    // Alt and One-Click Garrison opt into the building shelter task. Keep
+    // normal right-click orders for targets that cannot house the selection.
+    if(command.buildingGarrison && friendly && friendly->unit->type==dat::UT_Building &&
+       std::any_of(selected.begin(),selected.end(),[&](const Object *unit) {
+           return canGarrison(*unit,*friendly);
+       })) {
+        if(issueGarrisonCommand(*friendly,selected)) flashCommandTarget(*friendly);
+        return;
+    }
     if (friendly && friendly->unit->id!=104) {
         // A rejected campaign hero return still replaces that actor's previous order.
         // The rest of the selection keeps its own context orders.
@@ -26687,7 +26697,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
                 kInterfaceCancelSound);
         } else {
             commandAtScreen(in.pointerX, in.pointerY,
-                            in.screenW, in.screenH);
+                            in.screenW, in.screenH, in.buildingGarrison);
         }
     }
     if (!consumeWorldInput &&
@@ -26809,7 +26819,8 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         bool garrisonable = false;
         if (hovered)
             for (const Object &object : objects_)
-                if (object.selected && isSelectable(object) && canContextGarrison(object,*hovered)) {
+                if (object.selected && isSelectable(object) &&
+                    (in.buildingGarrison ? canGarrison(object,*hovered) : canContextGarrison(object,*hovered))) {
                     garrisonable = true;
                     break;
                 }

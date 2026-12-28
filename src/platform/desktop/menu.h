@@ -446,6 +446,7 @@ class Menu {
     int matchSize_=0,pendingSize_=0;
     int speed_=1,pendingSpeed_=1;
     bool audioTaunts_=true,pendingTaunts_=true;
+    bool oneClickGarrison_=false,pendingGarrison_=false;
     std::string resolutionLabel(int index) const {
         const auto &size=matchSizes[index];
         return size.label && !strings_.get(size.label).empty()?singleLineOriginal(size.label):
@@ -494,7 +495,7 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=8, AudioTaunts=69, SpeedChoice=70, ResolutionChoice=80, NextResolution=90;
+    static constexpr int setupChoiceStart=8, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, ResolutionChoice=80, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -836,6 +837,7 @@ public:
         scrollDelay_=settings.scrollDelay;
         matchSize_=settings.matchSize;
         audioTaunts_=settings.audioTaunts;
+        oneClickGarrison_=settings.oneClickGarrison;
         music_=settings.music;effects_=settings.effects;humanCiv_=settings.humanCiv;aiCiv_=settings.aiCiv;
         populationLimit_=settings.population;initiallyExplored_=settings.explored;conquest_=settings.conquest;
         std::string languageError;
@@ -976,7 +978,7 @@ public:
         return {preview?savedMusic_:music_,preview?savedEffects_:effects_,humanCiv_,aiCiv_,
                 populationLimit_,initiallyExplored_,conquest_,
                 screen_==Screen::Difficulty?savedDifficulty_:difficulty_,completed_,
-                preview?savedScrollDelay_:scrollDelay_,matchSize_,audioTaunts_};
+                preview?savedScrollDelay_:scrollDelay_,matchSize_,audioTaunts_,oneClickGarrison_};
     }
     bool conquest() const {return conquest_;}
     int populationLimit() const {return populationLimit_;}
@@ -1098,6 +1100,7 @@ public:
         selectTree(0);
         if(!treePages_.empty()) set(Screen::Technology);
     }
+    bool buildingGarrison(SDL_Keymod mods) const { return oneClickGarrison_ || (mods & KMOD_ALT); }
     int chatVoice() const {
         return audioTaunts_ && !chat_.history.empty()?chat_.history.back().voice:0;
     }
@@ -1194,7 +1197,7 @@ public:
                 if(!up) r.y+=80;
                 return r;
             };
-            const SDL_Rect mute=overlay()?SDL_Rect{o.x+210,o.y+254,300,30}:SDL_Rect{455,355,300,38};
+            const SDL_Rect mute=overlay()?SDL_Rect{o.x+210,o.y+321,300,30}:SDL_Rect{455,355,300,38};
             const SDL_Rect ok=overlay()?SDL_Rect{o.x+159,o.y+382,170,30}:SDL_Rect{455,405,145,38};
             const SDL_Rect cancel=overlay()?SDL_Rect{o.x+349,o.y+382,170,30}:SDL_Rect{610,405,145,38};
             std::vector<Button> choices={{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
@@ -1205,6 +1208,7 @@ public:
                 for(int row=0;row<3;++row)
                     choices.push_back({{o.x+59,o.y+107+35*row,146,30},original(9432+row),SpeedChoice+row});
                 choices.push_back({{o.x+209,o.y+220,300,28},singleLineOriginal(9526),AudioTaunts});
+                choices.push_back({{o.x+209,o.y+255,300,28},singleLineOriginal(9453),OneClickGarrison});
                 // Keep the three original rows in place and the compact desktop size last.
                 for(int row=0;row<int(matchSizes.size());++row) {
                     const int mode=(row+1)%int(matchSizes.size());
@@ -1259,6 +1263,10 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Options && command==OneClickGarrison) {
+            pendingGarrison_=!pendingGarrison_;
+            return Action::None;
+        }
         if(screen_==Screen::Options && command==AudioTaunts) {
             pendingTaunts_=!pendingTaunts_;
             return Action::None;
@@ -1337,11 +1345,14 @@ public:
             if(screen_!=Screen::Options) {
                 return_ = screen_==Screen::SinglePlayer?Screen::Main:screen_;
                 pendingSize_=matchSize_;pendingSpeed_=speed_;pendingTaunts_=audioTaunts_;
+                pendingGarrison_=oneClickGarrison_;
                 savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
             }
             set(Screen::Options); break;
         case NextResolution: pendingSize_=(pendingSize_+1)%int(matchSizes.size());break;
-        case ApplyOptions: audioTaunts_=pendingTaunts_;speed_=pendingSpeed_;matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
+        case ApplyOptions:
+            oneClickGarrison_=pendingGarrison_;audioTaunts_=pendingTaunts_;
+            speed_=pendingSpeed_;matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
         case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location:
             if(setupOpen_==command) closeSetupChoices();
             else {
@@ -1605,12 +1616,13 @@ public:
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             const bool speedRow=b.command>=SpeedChoice && b.command<SpeedChoice+3;
             const bool sizeRow=b.command>=ResolutionChoice && b.command<ResolutionChoice+int(matchSizes.size());
-            if(optionsButton && (speedRow || sizeRow || b.command==AudioTaunts)) {
-                const bool selected=b.command==AudioTaunts?pendingTaunts_:
+            const bool toggle=b.command==AudioTaunts || b.command==OneClickGarrison;
+            if(optionsButton && (speedRow || sizeRow || toggle)) {
+                const bool selected=b.command==OneClickGarrison?pendingGarrison_:b.command==AudioTaunts?pendingTaunts_:
                     b.command==(speedRow?SpeedChoice+pendingSpeed_:ResolutionChoice+pendingSize_);
                 // A checked toggle keeps its raised border. Only a selected
                 // radio button stays depressed after release.
-                const int inset=(selected && b.command!=AudioTaunts) || pushed;
+                const int inset=(selected && !toggle) || pushed;
                 renderer_.fillRect(r.x,r.y,r.h,r.h,0,0,0,255);
                 bevel({r.x,r.y,r.h,r.h},optionsBevel_,inset);
                 const float side=r.h-6, origin=(40-side)/2-1;
@@ -1618,7 +1630,7 @@ public:
                 renderer_.draw(selected?selectedRadio_:sliderSprites_[2],
                                {float(r.x+3),float(r.y+3),side,side,u,v,u+side,v+side});
                 const auto color=int(i)==focus_?optionsFocus_:std::array<uint8_t,3>{255,255,255};
-                const int labelOffset=b.command==AudioTaunts?35:39;
+                const int labelOffset=toggle?35:39;
                 campaignText(b.label,{r.x+labelOffset,r.y+7,r.w-labelOffset,20},13,true,false,color);
                 continue;
             }

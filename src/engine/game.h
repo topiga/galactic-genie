@@ -96,6 +96,7 @@ struct InputState {
     bool actionTabLeft = false;
     bool actionTabRight = false;
     int scrollDelay = CameraScroll::normal;
+    bool buildingGarrison = false;
 };
 
 struct FrameStats {
@@ -2311,6 +2312,7 @@ private:
     struct ContextCommand {
         std::vector<uint32_t> actors;
         uint32_t resource=0, friendly=0, enemy=0, memory=0;
+        bool buildingGarrison=false;
         float x=0, y=0;
         int player=0;
         FormationType formation=FormationType::Line;
@@ -2318,7 +2320,7 @@ private:
     Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target,FormationType formation=FormationType::Line);
     Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
-    void commandAtScreen(float screenX, float screenY, int screenW, int screenH);
+    void commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison=false);
     bool applyAttackMode(Object &unit, AttackMode mode);
     void cycleSelectedAttackMode();
     void setSelectedAttackMode(AttackMode mode);

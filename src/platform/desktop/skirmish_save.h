@@ -33,7 +33,7 @@ class SkirmishSave {
     static constexpr Word fiveButtonLive=12, fiveButtonPaused=13;
     static constexpr Word voiceCheckpoint=5, voiceStart=6, voiceUnavailable=7, voiceActive=8, voiceDone=9;
     // A speed change may be followed immediately by a save without a live frame.
-    static constexpr Word speedChange=14;
+    static constexpr Word speedChange=14, buildingGarrisonLive=15;
     int speedIndex_=1;
     static constexpr Word noVoice=0xffffffffu;
     std::optional<Word> previousHost,voiceFrame;
@@ -153,7 +153,9 @@ public:
         advanceInstructions(host,dt);
         if(words.empty() || failed)return;
         suspended=false;
-        put(paused?fiveButtonPaused:fiveButtonLive);put(host);put(bits(dt));
+        // Save the effective modifier with the click, independent of the current profile.
+        put(paused?fiveButtonPaused:in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive);
+        put(host);put(bits(dt));
         Word flags=0,mask=1;
         for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
         if(!swgb::CameraScroll::valid(in.scrollDelay) || !supportedMatchSize(in.screenW,in.screenH)) {failed=true;return;}
@@ -303,13 +305,16 @@ public:
                 continue;
             }
             const bool large=kind==largeLive || kind==largePaused;
-            const bool fiveButtons=kind==fiveButtonLive || kind==fiveButtonPaused;
+            const bool buildingGarrison=kind==buildingGarrisonLive;
+            const bool fiveButtons=buildingGarrison || kind==fiveButtonLive || kind==fiveButtonPaused;
             if(fiveButtons) kind=kind==fiveButtonPaused?2:1;
             else if(large) kind=kind==largePaused?2:1;
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
             Input in;
             for(auto b:buttons){in.*b=flags&1;flags>>=1;}
+            if(buildingGarrison && !in.commandPressed) {failed=true;break;}
+            in.buildingGarrison=buildingGarrison;
             Word group=get(),zoom=get();
             in.screenW=get();in.screenH=get();
             for(auto a:axes)in.*a=number();

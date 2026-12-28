@@ -61,6 +61,12 @@ int main(int argc,char **argv) {
             input.cursorVisible=true;
             input.pointerX=510;input.pointerY=300;
             input.commandPressed=i==12;
+            if(civ==6 && input.commandPressed) {
+                input.buildingGarrison=true;
+                if(!game.objectScreenPosition(game.commandCenterId(1),input.screenW,input.screenH,
+                                              input.pointerX,input.pointerY))return 10;
+                input.pointerY-=10;
+            }
             input.centerSelection=i==17;
             input.controlGroup=i==30?1:-1;input.storeControlGroup=i==30;
             const bool paused=i>=40 && i<50;
@@ -97,6 +103,10 @@ int main(int argc,char **argv) {
         const bool ok=save.load(argv[2],game,err);
         if(mode=="reject")return ok?6:0;
         if(!ok){std::cerr<<err<<" reload failed at "<<game.matchTime()<<"\n";return 7;}
+    }
+    if(civ==6 && mode=="write" && !game.garrisonedCount(game.commandCenterId(1))) {
+        std::cerr<<"Garrison click missing after "<<mode<<"\n";
+        return 10;
     }
     game.suspendLocalSimulation();
     save.suspend();

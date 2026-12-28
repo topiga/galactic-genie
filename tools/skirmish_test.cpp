@@ -1179,6 +1179,24 @@ int main(int argc, char **argv) {
         for(size_t i=0;i<ordersBefore.size();++i) check(ordersBefore[i].spawnId==ordersAfter[i].spawnId && ordersBefore[i].targetX==ordersAfter[i].targetX && ordersBefore[i].targetY==ordersAfter[i].targetY,"Paused map/world clicks preserve existing destinations");
         check(game.matchTime()==pausedTime && game.objectPosition(6)==pausedWorker && game.activeObjectCount()==pausedCount,"Pause freezes simulation, objects and activities");
         game.update(.1f,{}); check(game.matchTime()>pausedTime,"Simulation resumes normally");
+        for(bool enabled:{false,true}) {
+            check(game.initSkirmish(0x5A17,&error),error.c_str());
+            const auto home=game.objectPosition(center);
+            game.lookAt(home[0],home[1]);
+            check(game.selectObjectsForTesting({6,11}),"Worker and trooper shelter selection");
+            swgb::InputState order;
+            order.commandPressed=true;
+            order.buildingGarrison=enabled;
+            order.pointerX=480;order.pointerY=160;
+            game.updatePaused(.05f,order);
+            for(int i=0;i<5;++i) game.update(.075f,{});
+            check(!game.garrisonedCount(center),"Paused shelter clicks must not queue");
+            game.update(.075f,order);
+            game.selectObjectForTesting(center);
+            for(int i=0;i<320 && game.garrisonedCount(center)<2;++i)game.update(.075f,{});
+            check(game.garrisonedCount(center)==(enabled?2:0),
+                  "Building right-click shelters the selected worker and trooper only when enabled");
+        }
         check(game.initSkirmish(0x5A17,&error),error.c_str());
         std::vector<int> alarmSounds;
         game.setInterfaceSoundPlayer([&](int id) {alarmSounds.push_back(id);});

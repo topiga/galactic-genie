@@ -525,13 +525,18 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     settings.audioTaunts=false;
     require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && !loaded.audioTaunts && loaded.matchSize==0);
+    require(!loaded.oneClickGarrison);
+    settings.oneClickGarrison=true;
+    require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.oneClickGarrison && !loaded.audioTaunts);
+    settings.oneClickGarrison=false;
     settings.audioTaunts=true;
     require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Skirmish));
     require(desktop::readPreferences(path,loaded) && !loaded.audioTaunts);
     for(int mode=1;mode<int(desktop::matchSizes.size());++mode) {
         settings.matchSize=mode;
         require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
-        require(desktop::readPreferences(path,loaded) && loaded.matchSize==mode && loaded.audioTaunts);
+        require(desktop::readPreferences(path,loaded) && loaded.matchSize==mode && loaded.audioTaunts && !loaded.oneClickGarrison);
     }
     settings.matchSize=0;
     settings.scrollDelay=42;
@@ -606,10 +611,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"7 future profile";}
+    {std::ofstream file(path);file<<"8 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="7 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="8 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1634,15 +1639,20 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Options);
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-options.png"));
+            require(!menu.buildingGarrison(KMOD_NONE) && menu.buildingGarrison(KMOD_LALT) && menu.buildingGarrison(KMOD_RALT));
+            choose(size.width/2-116,size.height/2+27);
+            require(!menu.preferences().oneClickGarrison);
             choose(size.width/2-116,size.height/2-8);
             require(menu.preferences().audioTaunts);
             key(SDLK_ESCAPE);
             require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode && menu.preferences().audioTaunts);
+            require(!menu.buildingGarrison(KMOD_NONE));
             if(mode==0) {
                 choose(size.width/2,size.height/2+17);
+                choose(size.width/2-55,size.height/2+27);
                 choose(size.width/2-55,size.height/2-8);
                 require(choose(size.width/2-90,size.height/2+155)==desktop::Action::SaveSettings);
-                require(!menu.preferences().audioTaunts);
+                require(!menu.preferences().audioTaunts && menu.preferences().oneClickGarrison && menu.buildingGarrison(KMOD_NONE));
             }
             menu.play();
             const swgb::ClassicHudLayout side(size.width,size.height);
@@ -1996,6 +2006,7 @@ int run(const std::string &root, bool smoke) {
                 input.pointerX=event.button.x; input.pointerY=event.button.y;
             }
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT) {
+                input.buildingGarrison=menu.buildingGarrison(SDL_GetModState());
                 input.commandPressed = true; input.pointerX=event.button.x; input.pointerY=event.button.y;
             }
         }
@@ -2015,6 +2026,7 @@ int run(const std::string &root, bool smoke) {
         if(!input.pointerPressed && !input.selectPressed && !input.boxSelectCommit && !input.commandPressed) {
             input.pointerX = x; input.pointerY = y;
         }
+        if(!input.commandPressed) input.buildingGarrison=menu.buildingGarrison(SDL_GetModState());
         input.cursorVisible = !smoke && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MOUSE_FOCUS) != 0;
         input.pointerHeld=held;
         input.boxSelectActive = held && moved;

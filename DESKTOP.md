@@ -52,6 +52,8 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 
 Original WAV effects play through the existing decoder and a 16-voice mixer. `MUSIC/Track02.ogg` streams on a background thread into a bounded buffer and loops. No system volume setting changes. Outputs/logs live in `~/.local/share/swgb/galactic-genie-build`; the original assets are read-only. Set `SWGB_DESKTOP_BUILD` to another absolute output directory if needed.
 
+Hold **Alt** (Option on Mac) while right-clicking a friendly building to garrison eligible units. In **F10 → Options**, enable **One-Click Garrison** to use a plain right-click instead. The setting is off by default. Enabling it writes a version 7 profile. Older builds cannot replay saves that include the modified click.
+
 ## Local chat and voice lines
 
 Open Chat on the right side of the match HUD. Select a line from the list or type a number from 1 to 62 and press Enter to play its installed recording. Use the wheel or arrow keys to browse. Ordinary text stays in the match’s local history. Escape closes the panel.
