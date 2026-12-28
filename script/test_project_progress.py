@@ -337,15 +337,21 @@ class ProgressTest(unittest.TestCase):
             self.assertIn('0/17 verified', html)
             receipt = observations/'2.json'
             record = json.loads(receipt.read_text())
+            self.assertNotIn('class="retry-note"', html)
             record['tested'] = 3
+            record['detail'] = 'Landing failed <west> & east.'
             receipt.write_text(json.dumps(record))
             html = refresh(root).read_text()
             self.assertIn('Chewbacca 2/7</a><small>1 to retry · 4 untested', html)
             self.assertIn('1 to retry · 47 untested', html)
+            self.assertEqual(html.count('class="retry-note"'), 1)
+            self.assertIn('class="retry-note">Landing failed &lt;west&gt; &amp; east.', html)
             self.assertIn('9 / 57', html)
             self.assertIn('0/17 verified', html)
             (root/'run 2.log').unlink()
-            self.assertIn('8 / 57', refresh(root).read_text())
+            restored = refresh(root).read_text()
+            self.assertIn('8 / 57', restored)
+            self.assertNotIn('class="retry-note"', restored)
 
     def test_measurements_show_regression_and_scope_without_awarding_credit(self):
         with TemporaryDirectory() as temp:

@@ -254,7 +254,10 @@ def campaign_coverage(rows, out):
         complete += sample['passed'] == length
         retry = sample['tested'] - sample['passed']
         untested = length - sample['tested']
+        note = ''
         if retry:
+            note = (f'<small class="retry-note">{escape(sample["detail"])} '
+                    f'· {date_label(sample["timestamp"])}</small>')
             status = f'{retry} to retry'
             if untested:
                 status += f' · {untested} untested'
@@ -262,7 +265,7 @@ def campaign_coverage(rows, out):
             status = f'{untested} left to verify' if untested else 'Complete'
         profiles.append(f'<div><a href="{relative_link(sample["file"], out)}">'
                         f'{name} {sample["passed"]}/{length}</a><small>{status}</small>'
-                        f'{trial_bar(sample)}</div>')
+                        f'{trial_bar(sample)}{note}</div>')
     if tested:
         total = sum(CAMPAIGN_LENGTHS.values())
         cards.append('<article><b>Campaign progress across restarts</b>'
