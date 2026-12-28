@@ -8381,6 +8381,11 @@ std::vector<Game::BuildingCommand> Game::buildingCommands(const Object &building
     return commands;
 }
 
+// Original Guard dispatch (41ecf9) excludes the freighter, but Follow does not.
+static bool permitsGuard(const dat::Unit &unit) {
+    return unit.id!=931;
+}
+
 std::vector<Game::UnitCommand> Game::unitCommands(
     const Object &unit) const {
     std::vector<UnitCommand> commands;
@@ -8389,12 +8394,9 @@ std::vector<Game::UnitCommand> Game::unitCommands(
         unit.unit->type == dat::UT_Building ||
         unit.unit->speed <= 0)
         return commands;
-    commands = {
-        UnitCommand::Stop,
-        UnitCommand::Patrol,
-        UnitCommand::Guard,
-        UnitCommand::Follow,
-    };
+    commands = {UnitCommand::Stop,UnitCommand::Patrol};
+    if (permitsGuard(*unit.unit)) commands.push_back(UnitCommand::Guard);
+    commands.push_back(UnitCommand::Follow);
     if (healingTask(unit)) {
         commands = {UnitCommand::Heal};
         if (unit.state != State::Idle || unit.healTargetId || unit.moveGoalActive)
@@ -21491,7 +21493,7 @@ void Game::approachEscortTarget(Object &unit,const Object &target,float range,fl
 bool Game::canIssueEscortOrder(const Object &unit,const Object &target,UnitCommand command) const {
     if (&unit==&target || unitCommands(unit).empty()) return false;
     if (command==UnitCommand::Follow) return true;
-    return command==UnitCommand::Guard && unit.unit->id!=931 && isFriendlyPlayer(unit.player,target.player);
+    return command==UnitCommand::Guard && permitsGuard(*unit.unit) && isFriendlyPlayer(unit.player,target.player);
 }
 
 bool Game::issueEscortOrder(Object &unit,const Object &target,UnitCommand command) {

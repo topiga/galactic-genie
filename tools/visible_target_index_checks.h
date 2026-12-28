@@ -305,6 +305,12 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
                   game.guardTargetForTesting(escort)==leader,"The guard keeps its order when its worker takes shelter");
             check(game.followTargetForTesting(follower)==leader,"Follow remains valid when the visible worker takes shelter");
             const auto cargo=game.spawnObjectForTesting(civ,931,1,15.f,28.f);
+            game.setClassicHud(true);
+            game.setKeyboardMouseControls(true);
+            check(game.selectObjectForTesting(cargo) && game.classicHudIconForTesting(0)==6 &&
+                  game.classicHudIconForTesting(1)<0 && game.classicHudIconForTesting(2)==8 &&
+                  game.classicHudIconForTesting(3)==3,
+                  "Freighter omits Guard without shifting Patrol, Follow or Stop");
             check(!game.issueGuardForTesting(cargo,leader) && game.issueFollowForTesting(cargo,escort),
                   "The cargo ship can Follow a friendly unit and refuses Guard");
         }
