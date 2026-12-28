@@ -162,6 +162,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
+        if(screen_==Screen::Options && overlay())return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -198,13 +199,17 @@ class Menu {
     }
     void campaignText(const std::string &value,SDL_Rect box,int pixels,bool bold,bool center=false,
                       std::array<uint8_t,3> color={255,255,255}) {
+        const bool options=screen_==Screen::Options && overlay();
+        if(options && pixels==13)pixels=12;
         int y=box.y;
         wrapText(value,box.w,pixels,bold,[&](const std::string &line) {
             if(y+pixels>box.y+box.h) return;
             const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold))/2:0);
 #ifdef __APPLE__
             const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
-            (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
+            if(options)
+                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,true,-1,true);
+            else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
             text(line,float(x),float(y));
 #endif
@@ -1800,7 +1805,7 @@ public:
                 campaignText(singleLineOriginal(9439),{o.x+64,o.y+78,140,20},13,true);
                 campaignText(original(9533),{o.x+509,o.y+67,140,38},13,true);
                 campaignText(singleLineOriginal(9440),{o.x+64,o.y+218,140,20},13,true);
-                campaignText(original(9431),{o.x,o.y+23,674,36},27,true,true);
+                campaignText(original(9431),{o.x,o.y+24,678,36},28,true,true);
             } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
                 image(pauseArt_,origin.x,origin.y);
@@ -1903,8 +1908,8 @@ public:
                 renderer_.draw(selected?selectedRadio_:sliderSprites_[2],
                                {float(r.x+3),float(r.y+3),side,side,u,v,u+side,v+side});
                 const auto color=int(i)==focus_?optionsFocus_:std::array<uint8_t,3>{255,255,255};
-                const int labelOffset=toggle?35:39;
-                campaignText(b.label,{r.x+labelOffset,r.y+7,r.w-labelOffset,20},13,true,false,color);
+                const int labelOffset=toggle?35:40;
+                campaignText(b.label,{r.x+labelOffset,r.y+6,r.w-labelOffset,20},13,true,false,color);
                 continue;
             }
             if(screen_==Screen::Launcher && button_) {
