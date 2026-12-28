@@ -1213,6 +1213,18 @@ int run(const std::string &root, bool smoke) {
         menu.render(false);require(renderer.savePng("setup-arid-smoke.png"));
         menu.startFailed("The selected map could not be loaded. Your setup choices have been kept.");
         menu.render(false);require(renderer.savePng("setup-error-smoke.png"));
+        const auto shortError=renderer.pixels();
+        std::string path;
+        for(int i=0;i<110;++i) path+="Éclaireur/";
+        menu.startFailed(path+"final.scx");menu.render(false);
+        const auto firstErrorPage=renderer.pixels();
+        require(!regionChanged({690,230,110,190},shortError) && !regionChanged({300,425,200,50},shortError));
+        key(SDLK_END);menu.render(false);
+        require(regionChanged({115,235,570,180},firstErrorPage) && !regionChanged({300,425,200,50},shortError));
+        key(SDLK_HOME);menu.render(false);require(renderer.pixels()==firstErrorPage);
+        key(SDLK_PAGEDOWN);menu.render(false);require(renderer.pixels()!=firstErrorPage);
+        menu.startFailed("The selected map could not be loaded. Your setup choices have been kept.");
+        menu.render(false);require(renderer.pixels()==shortError);
         key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Setup && menu.aridMap() && menu.populationLimit()==75);
         require(key(SDLK_RETURN)==desktop::Action::Start && startMatch());
         const auto aridCount=game.activeObjectCount();const auto aridCheckpoint=game.worldCheckpointForTesting();

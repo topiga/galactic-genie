@@ -127,7 +127,7 @@ class Menu {
             else if(previous) focusCampaignCard(previous);
         } catch(const std::runtime_error &error) {
             archive_.reset();campaign_=mission_=0;
-            startError_=error.what();errorReturn_=Screen::SinglePlayer;set(Screen::SetupError);
+            showStartError(error.what(),Screen::SinglePlayer);
         }
     }
     std::vector<Button> campaignButtons() const {
@@ -442,7 +442,46 @@ class Menu {
     int scrollDelay_=swgb::CameraScroll::normal, savedScrollDelay_=swgb::CameraScroll::normal;
     int savedMusic_ = 100, savedEffects_ = 100;
     bool initiallyExplored_ = false, conquest_=true, aridMap_=false;
-    std::string startError_;
+    static constexpr int errorPageSize=9;
+    std::vector<std::string> errorLines_;
+    int errorScroll_=0;
+    void showStartError(const std::string &message,Screen back) {
+        errorReturn_=back;
+        set(Screen::SetupError);
+        errorScroll_=0;
+        errorLines_.clear();
+        // Filenames can be wider than the panel. Split only between UTF-8
+        // characters and bound the size of temporary CoreText labels.
+        auto fits=[&](const std::string &s) {
+            return s.size()<=512 && lineWidth(s,captionPixels_,captionBold_)<=570;
+        };
+        std::istringstream words(message);
+        std::string word,line;
+        while(words>>word) {
+            if(!line.empty()) {
+                if(word.size()<=512 && fits(line+" "+word)) {line+=" "+word;continue;}
+                errorLines_.push_back(line);
+            }
+            size_t start=0;
+            while(start<word.size()) {
+                size_t end=std::min(start+512,word.size());
+                while(true) {
+                    while(end>start && end<word.size() && (word[end]&0xc0)==0x80) --end;
+                    if(end==start) {
+                        do { ++end; } while(end<word.size() && (word[end]&0xc0)==0x80);
+                        line=word.substr(start,end-start);
+                        break;
+                    }
+                    line=word.substr(start,end-start);
+                    if(fits(line)) break;
+                    end=start+(end-start)/2;
+                }
+                start=end;
+                if(start<word.size()) errorLines_.push_back(line);
+            }
+        }
+        if(!line.empty()) errorLines_.push_back(line);
+    }
     static constexpr int setupChoiceStart=8;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
@@ -850,7 +889,7 @@ public:
         showMissionObjectives(std::move(rows),true);
     }
     int difficulty() const {return difficulty_;}
-    void startFailed(const std::string &error) {startError_=error;errorReturn_=campaignSelected()?Screen::Missions:Screen::Setup;set(Screen::SetupError);}
+    void startFailed(const std::string &error) {showStartError(error,campaignSelected()?Screen::Missions:Screen::Setup);}
     bool initiallyExplored() const { return initiallyExplored_; }
     int musicVolume() const { return music_; }
     int scrollDelay() const { return scrollDelay_; }
@@ -1127,20 +1166,23 @@ public:
                 return finishStory();
             return Action::None;
         }
-        if(screen_==Screen::Objectives) {
-            if(scrollObjectives(event)) return Action::None;
-            const int last=lastObjectivePage();
+        if(screen_==Screen::Objectives || screen_==Screen::SetupError) {
+            const bool objectives=screen_==Screen::Objectives;
+            if(objectives && scrollObjectives(event)) return Action::None;
+            int &offset=objectives?objectiveScroll_:errorScroll_;
+            const int page=objectives?objectivePageSize():errorPageSize;
+            const int last=objectives?lastObjectivePage():std::max(0,int(errorLines_.size())-page);
             if(event.type==SDL_MOUSEWHEEL) {
                 const int direction=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?1:-1;
-                objectiveScroll_=std::clamp(objectiveScroll_+direction*3*std::clamp(event.wheel.y,-1,1),0,last);
+                offset=std::clamp(offset+direction*3*std::clamp(event.wheel.y,-1,1),0,last);
                 return Action::None;
             }
             if(event.type==SDL_KEYDOWN) {
                 switch(event.key.keysym.sym) {
-                case SDLK_HOME: objectiveScroll_=0;return Action::None;
-                case SDLK_END: objectiveScroll_=last;return Action::None;
-                case SDLK_PAGEUP: objectiveScroll_=std::max(0,objectiveScroll_-objectivePageSize());return Action::None;
-                case SDLK_PAGEDOWN: objectiveScroll_=std::min(last,objectiveScroll_+objectivePageSize());return Action::None;
+                case SDLK_HOME: offset=0;return Action::None;
+                case SDLK_END: offset=last;return Action::None;
+                case SDLK_PAGEUP: offset=std::max(0,offset-page);return Action::None;
+                case SDLK_PAGEDOWN: offset=std::min(last,offset+page);return Action::None;
                 }
             }
         }
@@ -1227,17 +1269,12 @@ public:
             image(setup_,0,0);
             renderer_.draw(pauseArt_,{90,170,620,310,0,0,float(pauseArt_->width),float(pauseArt_->height)});
             text(original(2006),115,195);
-            std::istringstream words(startError_);std::string word,line;int y=235;
-            while(words>>word) {
-                const auto candidate=line.empty()?word:line+" "+word;
-#ifdef __APPLE__
-                const bool wrap=nativeText_.width(candidate,captionPixels_,captionBold_)>570;
-#else
-                const bool wrap=candidate.size()>76;
-#endif
-                if(wrap && !line.empty()) {text(line,115,float(y));y+=20;line=word;} else line=candidate;
-            }
-            if(!line.empty())text(line,115,float(y));
+            const int count=int(errorLines_.size());
+            for(int i=0;i<errorPageSize && errorScroll_+i<count;++i)
+                text(errorLines_[errorScroll_+i],115,235+20*i);
+            if(count>errorPageSize)
+                text(std::to_string(errorScroll_+1)+"-"+std::to_string(errorScroll_+errorPageSize)+
+                     " / "+std::to_string(count),115,435);
         } else if(screen_==Screen::Setup) {
             image(setup_,0,0);
             text(original(9226),230,25);
