@@ -413,7 +413,10 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         return clicked && px>=layout.sideX && px<layout.sideX+50 && py>=top && py<top+19;
     };
     float tx,ty;
-    if (clicked && px>=layout.idleX && px<layout.idleX+layout.idleSize &&
+    if(clicked && layout.helpHit(px,py)) {
+        popupHelp_=!popupHelp_;
+        playInterfaceFeedback(kInterfaceButtonSound);
+    } else if (clicked && px>=layout.idleX && px<layout.idleX+layout.idleSize &&
         py>=layout.idleY && py<layout.idleY+layout.idleSize) {
         selectNextIdle(false);
     } else if(layout.mapPoint(in.pointerX,in.pointerY,mapSize_,tx,ty)) {
@@ -609,6 +612,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         idleButtonLastBlink_=now;
     }
     idleButtonActive_=idleWorker;
+    croppedIcon(layout.minimapSheet,popupHelp_?1:0,layout.helpX,layout.helpY,
+                layout.helpX,layout.helpY,layout.helpSize,layout.helpSize);
     croppedIcon(layout.minimapSheet,idleButtonBright_?16:12,layout.idleX,layout.idleY,layout.idleX,layout.idleY,layout.idleSize,layout.idleSize);
     croppedIcon(50754,0,layout.sideX,layout.menuY,layout.sideX,layout.menuY,50,19);
     // A restore replays the UI clock without drawing intermediate frames.
@@ -650,6 +655,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         }
         else text(buttons[i].label,x+2,y+13,9);
     }
+    const auto prompt=[&](const std::string &label) {
+        const float left=layout.x(4)*unit,top=layout.y(-19)*unit;
+        for(int dx=-1;dx<=1;++dx)for(int dy=-1;dy<=1;++dy)
+            if(dx || dy)hudText(label,left+dx*unit,top+dy*unit,HudFont::Heading,0,0,0);
+        hudText(label,left,top,HudFont::Heading);
+    };
+    const bool overHelp=hudPointerVisible_ && !tribute_.open && !cheatMenuOpen_ &&
+        layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale);
+    if(overHelp)prompt(assets_.localizedString(popupHelp_?40110:40109));
     Object *subject=findObject(classicHudSubject_);
     if(!subject || !isInspectable(*subject)) return;
     const int selectedCiv=civilizationForPlayer(subject->player);
@@ -657,12 +671,14 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const auto selected=selectedObjectsInOrder(false);
     originX=selected.size()==1?layout.infoX:layout.panelX;
     originY=selected.size()==1?layout.infoY:layout.panelY;
-    std::string hoverLabel;
+    std::string hoverLabel,detail;
     const auto statHelp=[&](float x,float y,float width,float height,int stringId) {
         if(hudPointerVisible_ && !tribute_.open && stringId>=0 &&
            cursorX_>=layout.x(originX+x) && cursorX_<layout.x(originX+x+width) &&
-           cursorY_>=layout.y(originY+y) && cursorY_<layout.y(originY+y+height))
+           cursorY_>=layout.y(originY+y) && cursorY_<layout.y(originY+y+height)) {
             hoverLabel=assets_.localizedString(stringId);
+            if(popupHelp_)detail=originalHelpText(stringId+1000,nullptr,nullptr);
+        }
     };
     const auto panelValue=[&](const std::string &value,float x,float y) {
         hudText(value,layout.x(originX+x)*unit,layout.y(originY+y)*unit,HudFont::Value);
@@ -831,8 +847,30 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             return;
         }
     }
-    if(!hoverLabel.empty()) {
-        r.fillRect(4*unit,(layout.top-24)*unit,(width-8)*unit,22*unit,0,0,0,230);
-        drawBitmapText(r,{hoverLabel},10*unit,(layout.top-20)*unit,1.1f*unit);
+    if(popupHelp_ && hover>=0 && buttons[size_t(hover)].kind==HudButton::Action) {
+        const auto &button=buttons[size_t(hover)];
+        if(button.tab==ActionMenuTab::Research) {
+            const auto options=researchOptions(*subject);
+            if(button.option<options.size()) {
+                const auto &tech=assets_.dat().techs[size_t(options[button.option])];
+                detail=originalHelpText(tech.languageDllDescription+20000,nullptr,&tech);
+            }
+        } else if(button.tab!=ActionMenuTab::Commands) {
+            const auto options=button.tab==ActionMenuTab::Units ? productionOptions(*subject) :
+                buildingOptions(*subject,button.tab);
+            if(button.option<options.size()) {
+                const auto *option=options[button.option];
+                detail=originalHelpText(option->languageDllCreation+20000,option,nullptr);
+            }
+        }
     }
+    if(!detail.empty()) {
+        const auto lines=wrapText(detail,72);
+        const int count=std::min(7,int(lines.size()));
+        const float top=layout.y(-25-count*15)*unit;
+        r.fillRect(layout.x(4)*unit,top,layout.x(540)*unit,layout.x(count*15+4)*unit,0,0,0,180);
+        for(int i=0;i<count;++i)
+            hudText(lines[i],layout.x(8)*unit,top+layout.x(2+i*15)*unit,HudFont::Value);
+    }
+    if(!hoverLabel.empty())prompt(hoverLabel);
 }

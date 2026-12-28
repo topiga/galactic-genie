@@ -19,6 +19,14 @@ struct ClassicHudLayout {
     int skinBase=51100,minimapSheet=50788;
     float gridX=6,gridY=3,pitch=41;
     float mapX=586,mapY=98,rx=133,ry=67;
+    // Popup Help frames include a transparent tail. Only the round
+    // control at the top is interactive, leaving the map below usable.
+    float helpX=680,helpY=38,helpSize=25;
+    bool helpHit(float px,float py) const {
+        const float radius=helpSize/2;
+        const float dx=px-helpX-radius,dy=py-helpY-radius;
+        return dx*dx+dy*dy<=radius*radius;
+    }
     float idleX=450,idleY=116,idleSize=42;
     float sideX=743,menuY=37,objectivesY=62,chatY=87,diplomacyY=112,treeY=137;
     float ageX=353,ageY=4,inventoryY=6;
@@ -36,6 +44,7 @@ struct ClassicHudLayout {
             skinBase=51120;minimapSheet=50789;
             gridX=16;gridY=18;pitch=42;
             mapX=770;mapY=113;rx=163;ry=82;
+            helpX=876;helpY=41;helpSize=30;
             idleX=615;idleY=137;idleSize=47;
             sideX=959;menuY=49;objectivesY=76;chatY=101;diplomacyY=128;treeY=154;
             ageX=475;ageY=4;inventoryRight={679,757,837,915,994};
@@ -45,6 +54,7 @@ struct ClassicHudLayout {
             skinBase=51140;minimapSheet=50790;
             gridX=27;gridY=29;pitch=51;
             mapX=966;mapY=145;rx=197;ry=99;
+            helpX=1099;helpY=69;helpSize=30;
             idleX=780;idleY=179;idleSize=47;
             sideX=1206;menuY=67;objectivesY=96;chatY=125;diplomacyY=153;treeY=183;
             ageX=585;ageY=11;inventoryY=14;inventoryRight={849,948,1047,1144,1240};

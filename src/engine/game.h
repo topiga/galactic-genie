@@ -200,6 +200,7 @@ public:
     bool collectHudShortcuts(const HudShortcut *choices,size_t count,InputState &input);
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
+    bool popupHelpEnabled() const { return popupHelp_; }
     bool hudTargeting() const {
         return unitCommandCursorActive_ || attackGroundCursorActive_ ||
                garrisonCursorActive_ || repairCursorActive_ || gatherPointBuildingId_ || placementUnit_;
@@ -2839,7 +2840,7 @@ private:
     int lastSelectionUnitId_ = -1;
     std::vector<uint32_t> selectionOrder_;
     std::array<std::vector<uint32_t>,10> controlGroups_;
-    bool cursorVisible_ = false, hudPointerVisible_ = false;
+    bool cursorVisible_ = false, hudPointerVisible_ = false, popupHelp_ = false;
     CursorMode cursorMode_ = CursorMode::Normal;
     FormationType selectedFormation_ = FormationType::Line;
     // Destination of each active group move, so a formation change can

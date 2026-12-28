@@ -138,13 +138,26 @@ public:
     }
     void toggleMute() { muted_ = !muted_.load(); }
     bool muted() const { return !device_ || muted_; }
-    void startMusic(const std::string &path, bool testLoop) {
+    void startMusic(const std::string &root, bool testLoop) {
         if (!device_) return;
-        if (ov_fopen(path.c_str(), &music_) != 0) throw std::runtime_error("Cannot open soundtrack: " + path);
+        // Disc installations may have CD audio only. A missing or unreadable
+        // optional track must not take down effects, speech or the match.
+        const auto unavailable=[&](const std::string &reason) {
+            if(musicOpen_) { ov_clear(&music_); musicOpen_=false; }
+            if(testLoop)throw std::runtime_error(reason);
+            std::fprintf(stderr,"Music disabled: %s\n",reason.c_str());
+        };
+        std::string path;
+        for(const auto *folder:{"MUSIC","Music","music"}) {
+            path=swgb::findFileNoCase(root+"/"+folder,"Track02.ogg");
+            if(!path.empty())break;
+        }
+        if(path.empty())return unavailable("Track02.ogg not found in the game music folder");
+        if(ov_fopen(path.c_str(),&music_)!=0)return unavailable("Cannot open soundtrack: "+path);
         musicOpen_ = true;
         const auto *info = ov_info(&music_, -1);
         if (!info || info->channels != 2 || info->rate != 44100)
-            throw std::runtime_error("Soundtrack must be 44100 Hz stereo Vorbis");
+            return unavailable("Soundtrack must be 44100 Hz stereo Vorbis");
         if (testLoop && ov_pcm_seek(&music_, std::max<ogg_int64_t>(0, ov_pcm_total(&music_, -1) - 1024)) != 0)
             throw std::runtime_error("Music seek test failed");
         musicThread_ = std::thread([this] {
@@ -847,6 +860,11 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
         if(key.sym==SDLK_t)y=hud.chatY;
         else if(key.sym==SDLK_d)y=hud.diplomacyY;
         else return false;
+    } else if(key.sym==SDLK_F1) {
+        in.selectPressed=true;
+        in.pointerX=hud.x(hud.helpX+hud.helpSize/2);
+        in.pointerY=hud.y(hud.helpY+hud.helpSize/2);
+        return true;
     } else if(key.sym==SDLK_F2)y=hud.treeY;
     else return false;
     in.selectPressed=true;
@@ -1830,6 +1848,16 @@ int run(const std::string &root, bool smoke) {
             require(!regionChanged(helpStrip,workerPanel));
             hoverStat(229,489);
             require(!regionChanged(helpStrip,workerPanel));
+            swgb::InputState toggleHelp;
+            SDL_Keysym helpKey{};
+            helpKey.sym=SDLK_F1;
+            require(collectPanelKey(toggleHelp,helpKey,960,544));
+            game.updatePaused(0,toggleHelp);
+            hoverStat(229,477);
+            require(game.popupHelpEnabled() && regionChanged({10,270,205,40},attackHelp));
+            require(renderer.savePng("hud-extended-help-smoke.png"));
+            game.updatePaused(0,toggleHelp);
+            require(!game.popupHelpEnabled());
             game.clearSelectionForTesting();
             game.render(renderer,960,544);
             // Check attack and armor separately, including the values beside their icons.
@@ -1991,6 +2019,14 @@ int run(const std::string &root, bool smoke) {
             };
             require(!panelKey(SDLK_F2,KMOD_LALT) && !panelKey(SDLK_t,KMOD_NONE) &&
                     !panelKey(SDLK_d,KMOD_LCTRL|KMOD_LALT));
+            require(!game.popupHelpEnabled() && panelKey(SDLK_F1,KMOD_NONE) && game.popupHelpEnabled());
+            swgb::InputState helpClick;
+            helpClick.screenW=size.width;helpClick.screenH=size.height;
+            helpClick.pointerTap=true;
+            helpClick.pointerX=side.x(side.helpX+10);
+            helpClick.pointerY=side.y(side.helpY+10);
+            game.updatePaused(0,helpClick);
+            require(!game.popupHelpEnabled());
             require(panelKey(SDLK_t,KMOD_LALT) && game.takeHudChatRequest());
             require(panelKey(SDLK_d,KMOD_RALT) && game.takeHudDiplomacyRequest());
             require(panelKey(SDLK_F2,KMOD_NONE) && game.takeHudTreeRequest());
@@ -2175,7 +2211,7 @@ int run(const std::string &root, bool smoke) {
         std::fprintf(stderr, "MENU PASS: launcher, main, disabled mode, setup/back, shared navigation, options, start, pause/resign/restart/cancel\n");
     }
     std::fprintf(stderr, "Ready: %zu objects. Left click/select, drag/box, right click/command, arrows/pan, wheel/zoom, Tab/actions, Q/E/pages, F3/pause, Space/center selection, Escape/menu back, Cmd-Q/quit.\n", active->game.activeObjectCount());
-    audio.startMusic(root + "/MUSIC/Track02.ogg", smoke);
+    audio.startMusic(root,smoke);
     Uint32 lastManualPause=SDL_GetTicks()-1000u;
     std::optional<desktop::Screen> titleScreen;
     bool running = true, paused = false, held = false, moved = false, lastPaused = false, lastMuted = false;

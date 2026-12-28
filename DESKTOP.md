@@ -54,12 +54,13 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Alt+T / Alt+D | Open chat / activate the diplomacy or tribute button. Use Option on a Mac. |
 | F3 | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
 | F8 | Mute/unmute effects and music (some Mac keyboards require Fn) |
+| F1 or the question mark above the minimap | Toggle extended help on supported HUD commands and statistics |
 | F10 | Game menu with Save, Load, Options, Quit, Restart and Cancel |
 | Enter after result | Return to main menu |
 | Escape | Close action menu, otherwise open game menu |
 | Cmd-Q / close window | Quit |
 
-Original WAV effects play through the existing decoder and a mixer with 256 effect voices and a separate speech channel. The desktop queues up to 255 DAT unit sound requests per presented frame. Repeated requests count toward that limit, including animation cues that only update the pan of an active buffer. The voice pool spans frames. Interface sounds and narration bypass this queue. `MUSIC/Track02.ogg` streams on a background thread into a bounded buffer and loops. No system volume setting changes. Outputs/logs live in `~/.local/share/swgb/galactic-genie-build`; the original assets are read-only. Set `SWGB_DESKTOP_BUILD` to another absolute output directory if needed.
+Original WAV effects play through the existing decoder and a mixer with 256 effect voices and a separate speech channel. The desktop queues up to 255 DAT unit sound requests per presented frame. Repeated requests count toward that limit, including animation cues that only update the pan of an active buffer. The voice pool spans frames. Interface sounds and narration bypass this queue. `MUSIC/Track02.ogg` streams on a background thread into a bounded buffer and loops. If the soundtrack is missing or cannot be opened, normal play continues with effects and speech. The desktop smoke test still requires a working soundtrack. No system volume setting changes. Outputs/logs live in `~/.local/share/swgb/galactic-genie-build`; the original assets are read-only. Set `SWGB_DESKTOP_BUILD` to another absolute output directory if needed.
 
 Hold **Alt** (Option on Mac) while right-clicking a friendly building to garrison eligible units. In **F10 → Options**, enable **One-Click Garrison** to use a plain right-click instead. The setting is off by default. Enabling it writes a version 7 profile. Older builds cannot replay saves that include the modified click.
 

@@ -767,7 +767,7 @@ class Menu {
         campaignText(original(caption),{r.x-1,r.y-(overlay()?37:40),scroll?108:80,36},13,true);
         campaignText(original(maxLabel),{r.x+24,r.y+3,54,18},13,true,false,focus_==2*channel+1?optionsFocus_:white);
         campaignText(original(maxLabel+1),{r.x+24,r.y+83,54,18},13,true,false,focus_==2*channel?optionsFocus_:white);
-        if(!scroll) campaignText(std::to_string(100-sliderPosition(channel))+"%",{r.x+24,r.y+43,54,18},13,true);
+        if(!scroll && (!overlay() || sliderDrag_==channel)) campaignText(std::to_string(100-sliderPosition(channel))+"%",{r.x+24,r.y+43,54,18},13,true);
         renderer_.fillRect(r.x,r.y,20,100,0,74,125,255);
         renderer_.fillRect(r.x+1,r.y+1,18,98,0,0,0,255);
         for(int y=19;y<82;++y) if(y%5!=3)
