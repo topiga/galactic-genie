@@ -442,7 +442,13 @@ class Menu {
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
     std::array<swgb::Texture*,3> sliderSprites_{};
     int sliderDrag_=-1, sliderGrip_=0;
+    swgb::Texture *selectedRadio_=nullptr;
     int matchSize_=0,pendingSize_=0;
+    std::string resolutionLabel(int index) const {
+        const auto &size=matchSizes[index];
+        return size.label && !strings_.get(size.label).empty()?singleLineOriginal(size.label):
+            std::to_string(size.width)+" x "+std::to_string(size.height);
+    }
     int scrollDelay_=swgb::CameraScroll::normal, savedScrollDelay_=swgb::CameraScroll::normal;
     int savedMusic_ = 100, savedEffects_ = 100;
     bool initiallyExplored_ = false, conquest_=true, aridMap_=false;
@@ -486,7 +492,7 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=8, NextResolution=90;
+    static constexpr int setupChoiceStart=8, ResolutionChoice=80, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -684,8 +690,8 @@ class Menu {
         return {width()/2-140,height()/2-163};
     }
     SDL_Point optionsOrigin() const {
-        // Center the visible panel, excluding sheet 50225's transparent margins.
-        return {width()/2-337,height()/2-220};
+        // Sheet 50225 sits above the screen midpoint at all three classic sizes.
+        return {width()/2-339,height()/2-242};
     }
     SDL_Rect optionSlider(int channel) const {
         if(!overlay()) return {440+80*channel,245,20,100};
@@ -917,6 +923,7 @@ public:
         swgb::Slp arrows;
         if(!resources.read(50606,bytes) || !arrows.parse(bytes,&error))
             throw std::runtime_error("Missing options controls: "+error);
+        selectedRadio_=sprite(arrows,dialogPalette,2);
         sliderSprites_={sprite(arrows,dialogPalette,8),sprite(arrows,dialogPalette,10),sprite(arrows,dialogPalette,0)};
         // The F10 design (50015) names popup design 50007.
         loadBevel(50007,dialogPalette,confirmationBevel_);
@@ -952,6 +959,7 @@ public:
 #endif
     }
     ~Menu() {
+        if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
         for (auto *t : {background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
@@ -1178,19 +1186,24 @@ public:
                 if(!up) r.y+=80;
                 return r;
             };
-            const auto &size=matchSizes[pendingSize_];
-            const auto dimensions=size.label && !strings_.get(size.label).empty()?singleLineOriginal(size.label):
-                std::to_string(size.width)+" x "+std::to_string(size.height);
-            const auto title=strings_.get(9440).empty()?"Resolution":singleLineOriginal(9440);
-            const SDL_Rect resolution=overlay()?SDL_Rect{o.x+187,o.y+307,300,30}:SDL_Rect{455,105,300,38};
-            const SDL_Rect mute=overlay()?SDL_Rect{o.x+187,o.y+254,300,30}:SDL_Rect{455,355,300,38};
+            const SDL_Rect mute=overlay()?SDL_Rect{o.x+210,o.y+254,300,30}:SDL_Rect{455,355,300,38};
             const SDL_Rect ok=overlay()?SDL_Rect{o.x+159,o.y+382,170,30}:SDL_Rect{455,405,145,38};
             const SDL_Rect cancel=overlay()?SDL_Rect{o.x+349,o.y+382,170,30}:SDL_Rect{610,405,145,38};
-            return {{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
+            std::vector<Button> choices={{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
                     {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
                     {arrow(2,false),"-",SlowerScroll},{arrow(2,true),"+",FasterScroll},
-                    {mute,soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),Back},
-                    {resolution,title+"   "+dimensions,NextResolution}};
+                    {mute,soundLabel(muted),Mute},{ok,original(4001),ApplyOptions},{cancel,original(9275),Back}};
+            if(overlay()) {
+                // Keep the three original rows in place and the compact desktop size last.
+                for(int row=0;row<int(matchSizes.size());++row) {
+                    const int mode=(row+1)%int(matchSizes.size());
+                    choices.push_back({{o.x+59,o.y+247+35*row,146,30},resolutionLabel(mode),ResolutionChoice+mode});
+                }
+            } else {
+                const auto title=strings_.get(9440).empty()?"Resolution":singleLineOriginal(9440);
+                choices.push_back({{455,105,300,38},title+"   "+resolutionLabel(pendingSize_),NextResolution});
+            }
+            return choices;
         }
         case Screen::Objectives: return objectiveButtons();
         case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
@@ -1235,6 +1248,10 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Options && command>=ResolutionChoice && command<ResolutionChoice+int(matchSizes.size())) {
+            pendingSize_=command-ResolutionChoice;
+            return Action::None;
+        }
         if(screen_==Screen::Chat && command!=Resume) {
             if(command==ChatSend && chat_.send([&](int id){return chatLabel(id);})) return Action::LocalMessage;
             if(command==ChatUp || command==ChatDown) chat_.scroll(command==ChatUp?-1:1);
@@ -1487,6 +1504,7 @@ public:
             if(screen_==Screen::Options) {
                 const auto o=optionsOrigin();
                 image(optionsArt_,o.x,o.y);
+                campaignText(singleLineOriginal(9440),{o.x+64,o.y+218,140,20},13,true);
                 campaignText(original(9431),{o.x,o.y+23,674,36},27,true,true);
             } else if(screen_==Screen::Pause) {
                 const auto origin=pauseOrigin();
@@ -1565,6 +1583,18 @@ public:
             if(screen_==Screen::Chat && b.command<=ChatRow) continue;
             const bool pauseButton=screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
+            if(optionsButton && b.command>=ResolutionChoice && b.command<ResolutionChoice+int(matchSizes.size())) {
+                const bool selected=b.command==ResolutionChoice+pendingSize_;
+                const int inset=selected || pushed;
+                renderer_.fillRect(r.x,r.y,30,30,0,0,0,255);
+                bevel({r.x,r.y,30,30},optionsBevel_,inset);
+                const float u=7-inset,v=7+inset;
+                renderer_.draw(selected?selectedRadio_:sliderSprites_[2],
+                               {float(r.x+3),float(r.y+3),24,24,u,v,u+24,v+24});
+                const auto color=int(i)==focus_?optionsFocus_:std::array<uint8_t,3>{255,255,255};
+                campaignText(b.label,{r.x+39,r.y+7,r.w-39,20},13,true,false,color);
+                continue;
+            }
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
             } else if(mainModeButton || pauseButton) {

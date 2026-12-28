@@ -1431,7 +1431,7 @@ int run(const std::string &root, bool smoke) {
         require(menu.overlay() && menu.screen()==desktop::Screen::Options);
         // The F10 sliders share the live audio preview and Cancel baseline.
         // Click the middle, grab off-center and release over OK without accepting.
-        choose(362,209);
+        choose(360,187);
         require(menu.musicVolume()==50 && menu.effectsVolume()==100);
         renderPause();
         auto hasArrow=[&](int x,int y) {
@@ -1439,40 +1439,40 @@ int run(const std::string &root, bool smoke) {
                 if(renderer.pixels()[(j*menu.width()+i)*4]>200) return true;
             return false;
         };
-        for(int x:{355,455,555}) require(hasArrow(x,162) && hasArrow(x,242));
+        for(int x:{353,453,553}) require(hasArrow(x,140) && hasArrow(x,220));
         const auto halfVolume=renderer.pixels();
         SDL_Event grip{};
         grip.type=SDL_MOUSEBUTTONDOWN;grip.button.button=SDL_BUTTON_LEFT;
-        grip.button.x=362;grip.button.y=202;
+        grip.button.x=360;grip.button.y=180;
         require(menu.event(grip,false)==desktop::Action::None && menu.musicVolume()==50);
-        SDL_Event drag{};drag.type=SDL_MOUSEMOTION;drag.motion.x=462;drag.motion.y=190;
+        SDL_Event drag{};drag.type=SDL_MOUSEMOTION;drag.motion.x=460;drag.motion.y=168;
         require(menu.event(drag,false)==desktop::Action::Volume && menu.musicVolume()==75);
         renderPause();
-        require(regionChanged({354,201,16,16},halfVolume) && !regionChanged({452,159,20,100},halfVolume));
+        require(regionChanged({352,179,16,16},halfVolume) && !regionChanged({450,137,20,100},halfVolume));
         grip.type=SDL_MOUSEBUTTONUP;grip.button.y=450;
         require(menu.event(grip,false)==desktop::Action::Volume && menu.musicVolume()==0);
         require(menu.screen()==desktop::Screen::Options && menu.effectsVolume()==100);
-        require(choose(362,169)==desktop::Action::Volume && menu.musicVolume()==10);
-        require(choose(462,249)==desktop::Action::Volume && menu.effectsVolume()==90);
-        grip.type=SDL_MOUSEBUTTONDOWN;grip.button.x=462;grip.button.y=209;
+        require(choose(360,147)==desktop::Action::Volume && menu.musicVolume()==10);
+        require(choose(460,227)==desktop::Action::Volume && menu.effectsVolume()==90);
+        grip.type=SDL_MOUSEBUTTONDOWN;grip.button.x=460;grip.button.y=187;
         require(menu.event(grip,false)==desktop::Action::Volume && menu.effectsVolume()==50);
         require(menu.preferences().music==90 && menu.preferences().effects==100);
         SDL_Event lost{};lost.type=SDL_WINDOWEVENT;lost.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
         menu.event(lost,false);
         require(menu.event(drag,false)==desktop::Action::None && menu.effectsVolume()==50);
         // The scroll thumb controls camera delay, never either mixer gain.
-        grip.button.x=562;grip.button.y=219;
+        grip.button.x=560;grip.button.y=197;
         menu.event(grip,false);
         drag.motion.y=0;menu.event(drag,false);
         require(menu.scrollDelay()==10 && menu.musicVolume()==10 && menu.effectsVolume()==50);
         grip.type=SDL_MOUSEBUTTONUP;grip.button.y=400;menu.event(grip,false);
         require(menu.scrollDelay()==109 && menu.preferences().scrollDelay==84);
-        require(choose(510,450)==desktop::Action::Volume && menu.screen()==desktop::Screen::Pause);
+        require(choose(508,428)==desktop::Action::Volume && menu.screen()==desktop::Screen::Pause);
         require(menu.scrollDelay()==84);
         require(menu.musicVolume()==90 && menu.effectsVolume()==100);
         key(SDLK_UP); key(SDLK_RETURN);
         // Keep the 90% value when its grip rounds to the nearest pixel.
-        choose(362,189);
+        choose(360,167);
         require(menu.musicVolume()==90);
         key(SDLK_RETURN); require(menu.musicVolume()==80);
         for(int i=0;i<8;++i) key(SDLK_TAB);
@@ -1592,14 +1592,17 @@ int run(const std::string &root, bool smoke) {
             menu.pause();
             choose(cx,cy+17);
             require(menu.screen()==desktop::Screen::Options);
-            choose(cx,cy+102);
+            const int row=mode?mode-1:3;
+            const int rowY=cy+20+row*35;
+            choose(cx-265,rowY);
+
             require(menu.width()==cx*2 && menu.height()==cy*2 && menu.preferences().matchSize!=mode);
             if(mode==1) {
                 key(SDLK_ESCAPE);
                 require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==0);
-                choose(cx,cy+17);choose(cx,cy+102);
+                choose(cx,cy+17);choose(cx-153,rowY); // label also selects the mode
             }
-            require(choose(cx-90,cy+177)==desktop::Action::SaveSettings);
+            require(choose(cx-90,cy+155)==desktop::Action::SaveSettings);
             const auto &size=desktop::matchSizes[mode];
             require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode &&
                     menu.width()==size.width && menu.height()==size.height);
@@ -1609,6 +1612,12 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(name+".png"));
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-pause.png"));
+            choose(menu.width()/2,menu.height()/2+17);
+            require(menu.screen()==desktop::Screen::Options);
+            renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(name+"-options.png"));
+            key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode);
             menu.play();
             const swgb::ClassicHudLayout side(size.width,size.height);
             swgb::InputState inspect;
