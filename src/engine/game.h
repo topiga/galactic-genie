@@ -381,8 +381,15 @@ public:
     void setSpatialInterfaceSoundPlayer(std::function<void(int,int,int)> fn) {
         playSpatialInterfaceSound_=std::move(fn);
     }
-    void setSpatialUnitSoundPlayer(std::function<void(int,int,int,int)> fn) {
+    enum class SoundReplay { Restart, KeepPlaying };
+    void setWorldSoundPlayer(std::function<void(int,int,int,int,SoundReplay)> fn) {
         playSpatialUnitSound_=std::move(fn);
+    }
+    void setSpatialUnitSoundPlayer(std::function<void(int,int,int,int)> fn) {
+        if (!fn) { playSpatialUnitSound_={}; return; }
+        setWorldSoundPlayer([fn=std::move(fn)](int id,int civ,int pan,int volume,SoundReplay) {
+            fn(id,civ,pan,volume);
+        });
     }
     void setUnitSoundPlayer(std::function<void(int, int)> fn) {
         playUnitSound_ = std::move(fn);
@@ -2372,7 +2379,7 @@ private:
     void screenToWorld(float screenX, float screenY, int screenW, int screenH,
                        float &worldX, float &worldY) const;
     void playUnitAcknowledgement(const Object &object, bool attack);
-    void playWorldUnitSound(const Object &object, int soundId);
+    void playWorldUnitSound(const Object &object, int soundId, SoundReplay replay=SoundReplay::Restart);
     bool worldSoundVisible(float x,float y) const;
     uint16_t sharedSightMask(int viewer) const;
     bool playerSees(int viewer,float x,float y) const;
@@ -2402,7 +2409,7 @@ private:
     Object *rememberedBuildingAtScreen(float x,float y,int width,int height);
     uint16_t viewSightMask_=0;
     bool initiallyExplored_=true;
-    void playWorldSound(int soundId,int player,float x,float y);
+    void playWorldSound(int soundId,int player,float x,float y,SoundReplay replay=SoundReplay::Restart);
     std::array<int,2> worldSoundMix(float x,float y) const;
     void updateAmbience(float dt, int screenW, int screenH);
     void updateFrame(float dt,float uiDt,const InputState &in,bool advanceWorld,double worldTime);
@@ -2917,7 +2924,7 @@ private:
     std::function<float(const std::string &)> playSound_;
     std::function<void(int)> playInterfaceSound_;
     std::function<void(int,int,int)> playSpatialInterfaceSound_;
-    std::function<void(int,int,int,int)> playSpatialUnitSound_;
+    std::function<void(int,int,int,int,SoundReplay)> playSpatialUnitSound_;
     std::function<void(int, int)> playUnitSound_;
     std::function<float(const std::string &)> playAmbientSound_;
 };

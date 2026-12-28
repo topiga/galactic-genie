@@ -11714,7 +11714,7 @@ void Game::updateGathering(Object &worker, float dt) {
                             resource->fellingPending = true;
                         }
                     }
-                    playWorldUnitSound(worker, graphicSound(job.unit->attackGraphic));
+                    playWorldUnitSound(worker, graphicSound(job.unit->attackGraphic), SoundReplay::KeepPlaying);
                 }
                 return;
             }
@@ -14906,15 +14906,15 @@ std::array<int,2> Game::worldSoundMix(float x,float y) const {
     return {std::clamp(pan,-1000,1000),volume};
 }
 
-void Game::playWorldUnitSound(const Object &object, int soundId) {
-    playWorldSound(soundId,object.player,object.x,object.y);
+void Game::playWorldUnitSound(const Object &object, int soundId, SoundReplay replay) {
+    playWorldSound(soundId,object.player,object.x,object.y,replay);
 }
 
-void Game::playWorldSound(int soundId,int player,float x,float y) {
+void Game::playWorldSound(int soundId,int player,float x,float y,SoundReplay replay) {
     if(soundId<0 || (!playSpatialUnitSound_ && !playUnitSound_) || !worldSoundVisible(x,y)) return;
     const auto mix=worldSoundMix(x,y);
     if(mix[1]<=-5000) return;
-    if(playSpatialUnitSound_) playSpatialUnitSound_(soundId,civilizationForPlayer(player),mix[0],mix[1]);
+    if(playSpatialUnitSound_) playSpatialUnitSound_(soundId,civilizationForPlayer(player),mix[0],mix[1],replay);
     else playUnitSound_(soundId,civilizationForPlayer(player));
 }
 
@@ -16199,7 +16199,8 @@ void Game::killObject(Object &object, bool countKill, DeathMode mode) {
 
     int soundId = object.unit->dyingSound;
     if (soundId < 0) soundId = graphicSound(object.unit->dyingGraphic);
-    if (!object.dyingSoundPlayed) playWorldUnitSound(object, soundId);
+    if (!object.dyingSoundPlayed) playWorldUnitSound(object, soundId,
+        object.unit->dyingSound<0 ? SoundReplay::KeepPlaying : SoundReplay::Restart);
     object.dyingSoundPlayed = true;
     if (countKill) unitsKilled_++;
     if (wasStatic && !object.retainsStaticObstruction()) rebuildAdjacency();
@@ -16391,14 +16392,17 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     }
 
     int soundId = object.unit->damageSound;
+    auto replay=SoundReplay::Restart;
     const float currentDamage =
         100.0f * (1.0f - object.hitPoints / std::max(1.0f, object.maxHitPoints));
     for (const dat::DamageGraphic &damageGraphic : object.unit->damageGraphics)
         if (object.unit->type != dat::UT_Building && // buildings loop it in update
             previousDamage < damageGraphic.damagePercent &&
-            currentDamage >= damageGraphic.damagePercent)
+            currentDamage >= damageGraphic.damagePercent) {
             soundId = graphicSound(damageGraphic.graphicId);
-    playWorldUnitSound(object, soundId);
+            replay=SoundReplay::KeepPlaying;
+        }
+    playWorldUnitSound(object, soundId, replay);
 }
 
 // The hunting controllers remember unique attackers in insertion order.
@@ -16593,7 +16597,7 @@ void Game::launchProjectile(const Object &source,const Object *target,float x,fl
         projectileUnitForTarget(source, target);
     if (!projectileUnit || projectileUnit->standingGraphic[0] < 0) {
         const int soundId = graphicSound(source.unit->attackGraphic);
-        playWorldUnitSound(source, soundId);
+        playWorldUnitSound(source, soundId, SoundReplay::KeepPlaying);
         if (target) {
             if (Object *live=findObject(target->spawnId))
                 damageObject(*live,attackDamage(source,*live),source.spawnId);
@@ -16623,7 +16627,7 @@ void Game::launchProjectile(const Object &source,const Object *target,float x,fl
 
     int soundId = graphicSound(projectileUnit->standingGraphic[0]);
     if (soundId < 0) soundId = graphicSound(source.unit->attackGraphic);
-    playWorldUnitSound(source, soundId);
+    playWorldUnitSound(source, soundId, SoundReplay::KeepPlaying);
 }
 
 // 4443c0 reads the ground tile's base elevation, including on slopes.
@@ -16754,7 +16758,7 @@ void Game::launchVolleyBolt(Object &source,const Object *target,float x,float y)
     projectile.maximumTravel=modifiedUnitAttribute(source,12,source.unit->maxRange)+std::hypot(source.unit->collisionSize[0],source.unit->collisionSize[1])+6.f;
     pendingCombatBirths_.emplace_back(projectile);
     projectilesLaunched_++;
-    playWorldUnitSound(source, graphicSound(unit->standingGraphic[0]));
+    playWorldUnitSound(source, graphicSound(unit->standingGraphic[0]), SoundReplay::KeepPlaying);
 }
 
 // Action 8, 407840. Type zero retains the launch direction even when the
@@ -16922,7 +16926,8 @@ bool Game::updateProjectile(size_t index,float dt) {
             remains_.push_back(impact);
             int sound = shot.unit->dyingSound;
             if (sound < 0) sound = graphicSound(impact.dyingGraphic);
-            playWorldSound(sound,shot.player,shot.x,shot.y);
+            playWorldSound(sound,shot.player,shot.x,shot.y,
+                           shot.unit->dyingSound<0 ? SoundReplay::KeepPlaying : SoundReplay::Restart);
         }
         return false;
     }
@@ -17947,7 +17952,7 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
                 launchProjectile(source,target,target->x,target->y);
             } else {
                 const int soundId = graphicSound(attackActionGraphic(source));
-                playWorldUnitSound(source, soundId);
+                playWorldUnitSound(source, soundId, SoundReplay::KeepPlaying);
                 const float tx = target->x, ty = target->y;
                 if (source.unit->blastWidth>0)
                     applyContactDamage(source,source.spawnId,target,tx,ty,1.f);
@@ -23372,7 +23377,7 @@ Game::FoundationCompletions Game::updateConstructionAndDecay(float dt,int player
                                           graphic->replayDelay
                                     : 0.0f;
         object.damageSoundTime = std::max(2.0f, cycle);
-        playWorldUnitSound(object, graphicSound(stage->graphicId));
+        playWorldUnitSound(object, graphicSound(stage->graphicId), SoundReplay::KeepPlaying);
     }
     return completions;
 }
@@ -25188,7 +25193,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 o.resourceDeathState = dying ? 4 : 5;
                 beginDeathGraphic(o,dying);
                 const int sound = o.unit->dyingSound >= 0 ? o.unit->dyingSound : graphicSound(o.unit->dyingGraphic);
-                playWorldUnitSound(o, sound);
+                playWorldUnitSound(o, sound, o.unit->dyingSound<0 ? SoundReplay::KeepPlaying : SoundReplay::Restart);
                 o.dyingSoundPlayed = true;
             } else if (o.resourceDeathState == 4) {
                 // 422cd0 checks whether the dying sprite finished before advancing its clock.
@@ -25546,7 +25551,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             o.animTime = 0.f;
             int sound = o.unit->dyingSound;
             if (sound < 0) sound = graphicSound(o.unit->dyingGraphic);
-            playWorldUnitSound(o, sound);
+            playWorldUnitSound(o, sound, o.unit->dyingSound<0 ? SoundReplay::KeepPlaying : SoundReplay::Restart);
             o.dyingSoundPlayed = true;
             rebuildAdjacency();
         }

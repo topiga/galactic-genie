@@ -77,10 +77,15 @@ public:
 };
 #endif
 class Audio {
+    using SoundReplay=swgb::Game::SoundReplay;
+    // A DAT entry owns its buffer. Keep distinct variants and interface resources separate.
+    static int64_t unitSoundKey(int id,int resource) {
+        return (int64_t(id)+1)*0x100000000LL+uint32_t(resource);
+    }
     struct Voice {
         std::shared_ptr<swgb::AudioClip> clip; size_t at = 0;
         std::array<float,2> gain{1,1};
-        int soundKey=0;
+        int64_t soundKey=0;
     };
     static std::array<float,2> soundGains(int pan,int volume) {
         pan=std::clamp(pan,-10000,10000); volume=std::clamp(volume,-10000,0);
@@ -215,6 +220,20 @@ public:
         mix(out,2);
         if(out[0]!=2000 || out[1]!=-2000 || instructionFrame() || play(clip,0,0,instructionKey,2))
             throw std::runtime_error("Instruction resume offset or end check failed");
+        // A repeated shot updates its pan without replaying the opening sample.
+        const auto shot=unitSoundKey(7,50331);
+        if(!play(clip,0,0,shot)) throw std::runtime_error("Missing initial shot");
+        mix(out,2);
+        if(play(clip,2000,0,shot,0,SoundReplay::KeepPlaying))
+            throw std::runtime_error("A repeated animation restarted its buffer");
+        mix(out,2);
+        if(out[0]!=200 || out[1]!=-2000)
+            throw std::runtime_error("Animation lost its position or new pan");
+        if(!play(clip,0,0,shot,0,SoundReplay::KeepPlaying) ||
+           !play(clip,0,0,unitSoundKey(7,50332)) || !play(clip,0,0,50331))
+            throw std::runtime_error("Sound variants must have independent buffers");
+        mix(out,2);
+        if(out[0]!=3000 || out[1]!=-3000) throw std::runtime_error("Sound variant overlap check failed");
         // A busy battle must leave room for the story and mission speaker.
         voices_={};
         auto effect=std::make_shared<swgb::AudioClip>();
@@ -246,7 +265,8 @@ public:
         nonzero_ = 0;
         SDL_PauseAudioDevice(device_, 0);
     }
-    float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int soundKey=0, uint32_t firstFrame=0) {
+    float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int64_t soundKey=0, uint32_t firstFrame=0,
+               SoundReplay replay=SoundReplay::Restart) {
         if (firstFrame>=clip->frameCount() || clip->samples.size() > 44100 * 2 * 120) return 0;
         SDL_LockAudioDevice(device_);
         Voice *chosen=nullptr;
@@ -254,6 +274,14 @@ public:
         else if(soundKey) for(auto &voice:voices_) if(voice.soundKey==soundKey) {chosen=&voice;break;}
         if(!chosen) for(auto &voice:voices_) if(!voice.clip || voice.at>=voice.clip->samples.size()) {chosen=&voice;break;}
         const bool accepted=chosen!=nullptr;
+        // Animation cues use mode 2 (54a17a). The original applies the new
+        // spatial gains before checking whether the buffer is playing (545040).
+        if(chosen && replay==SoundReplay::KeepPlaying && soundKey && chosen->soundKey==soundKey &&
+           chosen->clip && chosen->at<chosen->clip->samples.size()) {
+            chosen->gain=soundGains(pan,volume);
+            SDL_UnlockAudioDevice(device_);
+            return 0;
+        }
         if(chosen) *chosen={clip,size_t(firstFrame)*swgb::AudioClip::kChannels,soundGains(pan,volume),soundKey};
         SDL_UnlockAudioDevice(device_);
         return accepted ? float(clip->frameCount()-firstFrame) / swgb::AudioClip::kSampleRate : 0;
@@ -302,10 +330,17 @@ public:
         terrainDurations_[key]=duration;
         return duration;
     }
-    void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int soundKey=0) {
+    void unitEffect(swgb::Assets &assets,int id,int civ,uint32_t choice,int pan,int volume,SoundReplay replay) {
+        std::vector<uint8_t> bytes;
+        int resource=0;
+        if(assets.readSound(id,civ,choice,bytes,&resource))
+            effect(bytes,pan,volume,unitSoundKey(id,resource),replay);
+    }
+    void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int64_t soundKey=0,
+                SoundReplay replay=SoundReplay::Restart) {
         if (!device_) return;
         auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
-        if (swgb::decodeWav(bytes, *clip, &error)) play(clip,pan,volume,soundKey);
+        if (swgb::decodeWav(bytes, *clip, &error)) play(clip,pan,volume,soundKey,0,replay);
         else std::fprintf(stderr, "audio: %s\n", error.c_str());
     }
 };
@@ -342,21 +377,17 @@ struct DesktopSession {
         });
         game.setInterfaceSoundPlayer([this,&assets](int id) {
             if(restoring)return;
-            std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(bytes);
+            std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(bytes,0,0,id);
         });
         game.setSpatialInterfaceSoundPlayer([this,&assets](int id,int pan,int volume) {
             if(restoring)return;
             std::vector<uint8_t> bytes; if(assets.readSoundResource(id,bytes)) audio.effect(bytes,pan,volume,id);
         });
-        game.setSpatialUnitSoundPlayer([this,&assets,&choice](int id,int civ,int pan,int volume) {
-            if(restoring)return;
-            std::vector<uint8_t> bytes;
-            if(assets.readSound(id,civ,choice++,bytes)) audio.effect(bytes,pan,volume);
+        game.setWorldSoundPlayer([this,&assets,&choice](int id,int civ,int pan,int volume,swgb::Game::SoundReplay replay) {
+            if(!restoring) audio.unitEffect(assets,id,civ,choice++,pan,volume,replay);
         });
         game.setUnitSoundPlayer([this,&assets,&choice](int id, int civ) {
-            if(restoring)return;
-            std::vector<uint8_t> bytes;
-            if (assets.readSound(id, civ, choice++, bytes)) audio.effect(bytes);
+            if(!restoring) audio.unitEffect(assets,id,civ,choice++,0,0,swgb::Game::SoundReplay::Restart);
         });
     }
     DesktopSession(const DesktopSession &)=delete;
@@ -907,7 +938,7 @@ int run(const std::string &root, bool smoke) {
     if (smoke) {
         std::vector<uint8_t> wave;
         if (!assets.readSoundResource(50331, wave)) throw std::runtime_error("Smoke click WAV missing");
-        audio.effect(wave);
+        audio.effect(wave,0,0,50331);
     }
     const auto playDialogue=[&](const std::string &name) {
         return audio.file(desktop::campaignVoicePath(root,name),false,Audio::narrationKey);
@@ -1789,7 +1820,7 @@ int run(const std::string &root, bool smoke) {
                 // filling the effects mixer with a burst of button clicks.
                 if (menu.screen() != before || (action != desktop::Action::None && event.type!=SDL_MOUSEMOTION)) {
                     std::vector<uint8_t> wave;
-                    if (assets.readSoundResource(50331, wave)) audio.effect(wave);
+                    if (assets.readSoundResource(50331, wave)) audio.effect(wave,0,0,50331);
                 }
                 if (action == desktop::Action::ReadObjectives) journal.readObjectives(game);
                 if (action == desktop::Action::Quit) {running=false;break;}
