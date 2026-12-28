@@ -122,6 +122,35 @@ static void workerCounterAndMoveOnHitChecks(swgb::Assets &assets) {
         }
         check(game.objectHitPoints(worker)==restored,"Pursuit does not reapply the health transfer");
     }
+    for (int civ=1;civ<=8;++civ) for (int tech:{63,64}) for (int stance=0;stance<4;++stance) {
+        Game game(assets);
+        initialize(game,civ);
+        check(game.researchTechnologyForTesting(2,tech),"Apply the scout attack or armour upgrade");
+        const auto worker=game.spawnObjectForTesting(civ,83,1,20,17);
+        const auto scout=game.spawnObjectForTesting(civ,mounted[civ-1],2,20,20);
+        game.setAttackModeForTesting(scout,3);
+        game.setAttackModeForTesting(worker,stance);
+        const auto start=game.objectPosition(worker);
+        const auto hp=game.objectHitPoints(worker);
+        check(game.issueAttackForTesting(scout,worker),"Order the upgraded scout to fire");
+        for (int i=0;i<24 && game.objectHitPoints(worker)==hp;++i) game.update(.075f,{});
+        check(game.objectHitPoints(worker)<hp,"The upgraded scout lands a hit");
+        for (int i=0;i<3 && game.selectedActorOwnerForTesting()!=1;++i) {
+            game.update(.075f,{});
+            check(game.tacticalMovementStateForTesting(worker)<0,"No escape order before the worker poll");
+        }
+        game.update(.075f,{});
+        check(!game.attackTargetForTesting(worker) &&
+              (game.tacticalMovementStateForTesting(worker)>=0)==(stance<2),
+              "Only mobile workers escape an upgraded scout on their owner visit");
+        const auto goal=game.pointMovementDestinationForTesting(worker);
+        game.update(.075f,{});
+        check(game.objectPosition(worker)==start,"Escape planning precedes the first step");
+        for (int i=0;i<28;++i) game.update(.075f,{});
+        const auto end=game.objectPosition(worker);
+        check(stance<2 ? goal[1]<start[1] && std::abs(end[1]-goal[1])<.001f : end==start,
+              "A fleeing worker takes the last fractional step to the escape point");
+    }
     for (int stance=0;stance<4;++stance) {
         Game game(assets);
         initialize(game,4);

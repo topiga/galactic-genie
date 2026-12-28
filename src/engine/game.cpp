@@ -24658,6 +24658,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                      o.resourcePreparationState != kFellingCornerApproach &&
                      // Work starts on the field waypoint itself. Use the final movement step.
                      !(o.movingToFieldPosition() && o.pathIndex+1==o.path.size()) &&
+                     // A free worker reaches its escape point. Preserve the existing handoff to interrupted work.
+                     !(isWorker(o) && !o.workInterruptedByThreat && o.tacticalMovement.present &&
+                       !o.tacticalMovement.targetId && o.tacticalMovement.range==0.f &&
+                       o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{o.tacticalMovement.destinationX,o.tacticalMovement.destinationY}) &&
                      wx * wx + wy * wy <= 0.0025f)) {
                     const bool enteredRegion=!gatherArrived && !o.retainedRegionGoals.empty() &&
                         (gatherTravel ? o.pathIndex+o.retainedRegionGoals.size()==o.path.size() :
@@ -25475,9 +25479,12 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 return false;
             }
         }
-        if (!o.escapeThreats.empty()) {
+        // Idle workers process flight on the owner poll. Interrupted jobs still save their order immediately.
+        if (!o.escapeThreats.empty() &&
+            (o.interruptedWorkOrder().valid || actorOwnerSchedule_.selected==uint32_t(player))) {
             // 41dac0 sums remembered attackers after the worker records this hit.
-            fleeFromThreats(o,o.reportedWorkerAttackers);
+            // A Stop between impact and the poll can unregister the only attacker.
+            fleeFromThreats(o,o.reportedWorkerAttackers.empty() ? o.escapeThreats : o.reportedWorkerAttackers);
             o.escapeThreats.clear();
             return false;
         }

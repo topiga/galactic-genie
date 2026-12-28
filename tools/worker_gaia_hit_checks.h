@@ -121,6 +121,16 @@ static void workerGaiaHitChecks(swgb::Assets &assets) {
             for (int i=0; i<160 && game.objectHitPoints(worker)==initialHp; ++i) game.update(.025f,{});
         } else check(game.damageObjectForTesting(worker,1,attacker),"Deliver the animal or lava hit during this job");
         check(game.objectHitPoints(worker)<initialHp,"The worker received damage");
+        // A Gaia strike can reach the worker before its poll on the same visit.
+        // Otherwise wait for the next poll and reject premature reactions.
+        if (raid.job==idle && !game.attackTargetForTesting(worker) && game.pointMovementStatusForTesting(worker)<0) {
+            for (int i=0;i<2 && game.selectedActorOwnerForTesting()!=1;++i) {
+                game.update(.025f,{});
+                check(!game.attackTargetForTesting(worker) && game.pointMovementStatusForTesting(worker)<0,
+                      "The worker waits for the owner poll before responding to an animal or lava hit");
+            }
+            check(game.selectedActorOwnerForTesting()==1,"The worker owner gets a turn in the three-slot rotation");
+        }
         game.update(.025f,{});
         const bool interrupt=human && raid.job!=repair && (raid.job!=hunt || raid.owner!=0);
         const bool counter=interrupt && raid.unit==1251 && raid.owner==0;

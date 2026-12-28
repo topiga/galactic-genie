@@ -34,7 +34,7 @@ static void huntedAnimalWeaponChecks(swgb::Assets &assets) {
     std::puts("PASS: ranged hunter approach and blaster impact for small game and all stock big-game prototypes");
 }
 
-static void visitWorkerCounterOwner(swgb::Game &game,uint32_t worker) {
+static void visitWorkerHitOwner(swgb::Game &game,uint32_t worker) {
     for (int visit=0;visit<3;++visit) {
         const bool selected=game.selectedActorOwnerForTesting()==1;
         game.update(.075f,{});
@@ -92,7 +92,7 @@ static void workerScoutRaidChecks(swgb::Assets &assets) {
             check(game.damageObjectForTesting(site,100) && game.issueRepairForTesting(worker,site),"Start repair on a damaged prefab");
         }
         check(game.damageObjectForTesting(worker,1,scout),"Hit worker during opening scout raid");
-        if (tech<0 && job!=repairing) visitWorkerCounterOwner(game,worker);
+        if (job==idle || (tech<0 && job!=repairing)) visitWorkerHitOwner(game,worker);
         else game.update(0,{});
         if (job==repairing) {
             check(game.repairTargetForTesting(worker)==site && !game.attackTargetForTesting(worker) &&
@@ -166,7 +166,7 @@ static void workerShelterApproachChecks(swgb::Assets &assets) {
             check(game.objectPosition(worker)!=start && game.garrisonContainerForTesting(worker)<0,"The recalled worker has started walking");
         }
         check(game.damageObjectForTesting(worker,1,scout),"Scout attacks the worker on the way to shelter");
-        if (!moving && !upgraded) visitWorkerCounterOwner(game,worker);
+        if (!moving && !upgraded) visitWorkerHitOwner(game,worker);
         else game.update(0,{});
         check((game.attackTargetForTesting(worker)==scout)==(!moving && !upgraded),"Only the stationary worker counterattacks the base scout");
         check((game.pointMovementStatusForTesting(worker)>=0)==(!moving && upgraded),"Only the stationary worker flees from an upgraded scout");
@@ -286,7 +286,8 @@ static void troopWorkerHitOrderChecks(swgb::Assets &assets) {
             check(game->damageObjectForTesting(worker,1,attacker),"Trooper hits worker");
         }
         if (order==superseded) check(game->issuePointMoveForTesting(worker,30,30),"New move replaces pending hit response");
-        game->update(0,{});
+        if (human && order!=explicitAttack && order!=superseded && order!=gathering) visitWorkerHitOwner(*game,worker);
+        else game->update(0,{});
         check(game->combatStats().retaliationOrders==retaliations,"Worker does not issue generic retaliation");
         check(game->attackTargetForTesting(worker)==(order==explicitAttack ? other : 0),"Explicit worker attack survives the hit");
         if (order==superseded) {
