@@ -173,6 +173,42 @@ static void shipyardPlacementChecks(swgb::Assets &assets) {
     std::puts("PASS: shipyard centre, shoreline and footprint across eight civilizations");
 }
 
+static void boardingUnderFireChecks(swgb::Game &game) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=32;
+    scene.map.tiles.resize(32*32);
+    for (int y=0;y<32;++y) for (int x=0;x<32;++x)
+        scene.map.tiles[y*32+x].terrain=y<9 ? 1 : y==9 ? 2 : 6;
+    scene.playerSlotCount=2;
+    scene.nextUnitId=40;
+    for (int p=0;p<2;++p) {
+        auto &player=scene.players[p];
+        player.active=player.human=true;
+        scene.civilizations[p]=player.civilization=p ? 4 : 6;
+        player.diplomacy.fill(3);
+        player.diplomacy[p+1]=0;
+    }
+    std::string err;
+    check(game.initScenario(scene,&err),err.c_str());
+    const auto ship=game.spawnObjectForTesting(6,842,1,7.5f,17.5f);
+    const auto passenger=game.spawnObjectForTesting(6,1082,1,18.75f,17.25f);
+    const auto shooter=game.spawnObjectForTesting(4,303,2,21.75f,17.25f);
+    game.update(0,{});
+    const float hp=game.objectHitPoints(passenger);
+    check(game.garrisonForTesting(passenger,ship) && game.issueAttackForTesting(shooter,passenger),
+          "Order a melee passenger to board while a trooper shoots from behind");
+    // The passenger may regenerate to full health before reaching the ship.
+    bool hit=false,retaliated=false;
+    for (int tick=0;tick<540 && game.garrisonContainerForTesting(passenger)<0;++tick) {
+        game.update(.075f,{});
+        hit |= game.objectHitPoints(passenger)<hp;
+        retaliated |= game.attackTargetForTesting(passenger)==shooter;
+    }
+    check(hit && !retaliated &&
+          game.garrisonContainerForTesting(passenger)==int(ship),
+          "A hit cannot start a second pursuit during a human boarding order");
+}
+
 static void navalBoardingChecks(swgb::Assets &assets) {
     shipyardPlacementChecks(assets);
     constexpr int size=32;
@@ -184,6 +220,7 @@ static void navalBoardingChecks(swgb::Assets &assets) {
         return unit;
     };
     swgb::Game game(assets);
+    boardingUnderFireChecks(game);
     const auto board=[&](int passenger=2,float dt=0.f) {
         game.setClassicHud(true);
         game.setKeyboardMouseControls(true);

@@ -15595,6 +15595,7 @@ void Game::acquireAutomaticTarget(Object &source,bool predatorSearch) {
         genieGenericTroopController(source.unit->cls);
     // At 419ae0 the worker table dispatches to 5b3dc0, which simply returns 5.
     if (isWorker(source) || !canAttack(source) || source.attackTargetId || source.unloadActive ||
+        (source.garrisonTargetId && source.player>0 && players_[size_t(source.player-1)].human) ||
         source.attackMode == AttackMode::Passive ||
         (!patrolScan && (source.state != State::Idle || source.moveGoalActive)) ||
         source.pointMovement.present || source.exploration ||
@@ -16448,6 +16449,9 @@ void Game::respondToAttackThreat(Object &object,Object *attacker,bool conversion
         (humanTroop || (attacker && attacker->player > 0))) return;
     // 41f56e keeps a human higher order on hit. Ordinary move 710 is distinct from waypoints 711/733.
     if (humanTroop && object.pointMovement.independentPlayerOrder) return;
+    // Boarding owns the movement child even for passengers with a specialized
+    // controller, such as Jedi. Retaliation would keep steering them off course.
+    if (object.garrisonTargetId && object.player>0 && players_[size_t(object.player-1)].human) return;
     if (conversionThreat) {
         // Original41f558: generic500 response respects human higher orders.
         // Native order adapter: idle/current attack correspond to -1/600;
