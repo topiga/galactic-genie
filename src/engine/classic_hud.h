@@ -498,8 +498,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const int selectedCiv=civilizationForPlayer(subject->player);
     const int selectedIcons=std::max(1,int(assets_.dat().civs[size_t(selectedCiv)].iconSet));
     const auto selected=selectedObjectsInOrder(false);
-    originX=layout.panelX;
-    originY=layout.panelY;
+    originX=selected.size()==1?layout.infoX:layout.panelX;
+    originY=selected.size()==1?layout.infoY:layout.panelY;
     std::string hoverLabel;
     const auto statHelp=[&](float x,float y,float width,float height,int stringId) {
         if(hudPointerVisible_ && !tribute_.open && stringId>=0 &&
@@ -508,11 +508,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             hoverLabel=assets_.localizedString(stringId);
     };
     if(selected.size()==1) {
-    icon((subject->unit->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+selectedIcons-1,subject->unit->iconId,180,47,35);
-    text(objectDisplayName(*subject),180,32,10);
+    const int sheet=subject->unit->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase;
+    rect(180,47,40,40,255,201,121);
+    rect(182,49,36,36,0,0,0);
+    icon(sheet+selectedIcons-1,subject->unit->iconId,182,49,36);
+    drawBitmapText(r,{objectDisplayName(*subject)},layout.x(originX+180)*unit,
+                   layout.y(originY+32)*unit,12*layout.scale*unit/9,0,255,0);
     text(std::to_string(int(subject->hitPoints))+"/"+std::to_string(int(subject->maxHitPoints)),223,84,10);
     rect(180,89,40,4,75,10,10);
-    rect(180,89,40*std::clamp(subject->hitPoints/std::max(1.f,subject->maxHitPoints),0.f,1.f),4,20,210,40);
+    rect(180,89,40*std::clamp(subject->hitPoints/std::max(1.f,subject->maxHitPoints),0.f,1.f),4,0,255,0);
     if(subject->maxShieldPoints>0) {
         rect(180,99,40,3,75,45,0);
         rect(180,99,40*std::clamp(subject->shieldPoints/subject->maxShieldPoints,0.f,1.f),3,240,185,40);
@@ -541,7 +545,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const bool busy=subject->player==localPlayer_ &&
             (!subject->productionQueue.empty() || subject->cannonTransformWork>=0.f);
         int row=0;
-        for(const auto &stat:selectionStats(subject)) {
+        auto stats=selectionStats(subject);
+        if(subject->unit->type==dat::UT_Building) {
+            // The classic building panel starts with capacity and omits the
+            // mobile unit armor row. Preserve the order of the other stats.
+            const auto capacity=std::find_if(stats.begin(),stats.end(),[](const StatRow &s){return s.icon==4;});
+            if(capacity!=stats.end()) std::rotate(stats.begin(),capacity,capacity+1);
+            stats.erase(std::remove_if(stats.begin(),stats.end(),[](const StatRow &s){return s.icon==8;}),stats.end());
+        }
+        for(const auto &stat:stats) {
             if(subject->player!=localPlayer_ && (stat.help==43029 || stat.help==43030 ||
                 (stat.help>=43201 && stat.help<=43204))) continue;
             const int column=row/3;
@@ -582,6 +594,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 else ownerLine(commandText(assets_,9854,"Neutral"),122);
             }
         }
+        originX=layout.panelX;
+        originY=layout.panelY;
         if(!members.empty()) {
             for(size_t i=garrison.first;i<garrison.first+garrison.count;++i) {
                 const auto *o=members[i];

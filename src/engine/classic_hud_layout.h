@@ -25,6 +25,9 @@ struct ClassicHudLayout {
     // Keep portrait, queue and garrison cells at their natural size inside
     // the larger object panels. All their hit tests use the same inset.
     float panelX=0,panelY=0;
+    // The single-object readout has its own anchor, separate from the
+    // clickable queue, garrison and multi-selection grids.
+    float infoX=0,infoY=0;
     ClassicHudLayout(int w,int h,bool legacy=false):
         scale(!legacy && hasLargeHud(w)?1.f:w/800.f),top(h-classicHudHeight(w,legacy)) {
         if(legacy) return;
@@ -36,6 +39,7 @@ struct ClassicHudLayout {
             sideX=959;menuY=49;objectivesY=76;chatY=101;
             ageX=475;ageY=6;inventoryX=643;inventoryY=7;resourcePitch=78;populationX=953;
             panelX=66;panelY=15;
+            infoX=70;infoY=8;
         } else if(w==1280) {
             skinBase=51140;
             gridX=27;gridY=29;pitch=51;
@@ -44,6 +48,7 @@ struct ClassicHudLayout {
             sideX=1206;menuY=67;objectivesY=96;chatY=125;
             ageX=585;ageY=14;inventoryX=817;inventoryY=16;resourcePitch=98;populationX=1208;
             panelX=139;panelY=40;
+            infoX=130;infoY=29;
         }
     }
     float x(float v) const {return v*scale;}

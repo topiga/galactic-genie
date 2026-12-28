@@ -1555,6 +1555,25 @@ int run(const std::string &root, bool smoke) {
                 game.updatePaused(0,click);
                 require(!game.takeHudObjectivesRequest());
             }
+            if(mode!=0) {
+                // Check the portrait border and health bar against the original
+                // Command Center placement, independent of the command grid.
+                require(game.selectObjectForTesting(game.commandCenterId(1)));
+                game.render(renderer,size.width,size.height);
+                const int px=mode==1?180:mode==2?250:310;
+                const int py=mode==1?477:mode==2?623:850;
+                const auto colorAt=[&](int x,int y,int red,int green,int blue) {
+                    const auto *p=renderer.pixels().data()+4*(y*size.width+x);
+                    return p[0]==red && p[1]==green && p[2]==blue;
+                };
+                for(int offset=0;offset<40;++offset) {
+                    require(colorAt(px+offset,py,255,201,121));
+                    require(colorAt(px+offset,py+39,255,201,121));
+                    require(colorAt(px+offset,py+42,0,255,0));
+                }
+                require(renderer.savePng(name+"-center.png"));
+                require(game.selectObjectForTesting(6));
+            }
             choose(size.width/2,size.height/2+90);
             require(menu.playing() && game.matchTime()==initialTime);
         }
