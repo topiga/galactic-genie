@@ -257,6 +257,25 @@ public:
             throw std::runtime_error("Sound variants must have independent buffers");
         mix(out,2);
         if(out[0]!=3000 || out[1]!=-3000) throw std::runtime_error("Sound variant overlap check failed");
+        // Duplicate requests occupy queue slots even when only one buffer
+        // plays. Rejected requests must not spill into the following frame.
+        for(auto mode:{SoundReplay::KeepPlaying,SoundReplay::Restart}) {
+            voices_={};
+            for(int i=0;i<255;++i)queueUnit(clip,0,0,shot,mode);
+            queueUnit(clip,0,0,unitSoundKey(8,50331),mode);
+            mix(out,2);
+            if(out[0] || out[1])throw std::runtime_error("Unit effect started before presentation");
+            flushUnitEffects();
+            mix(out,2);
+            if(out[0]!=1000 || out[1]!=-1000)throw std::runtime_error("DAT queue exceeded its request limit");
+            queueUnit(clip,2000,0,shot,mode);
+            queueUnit(clip,0,0,unitSoundKey(8,50331),mode);
+            flushUnitEffects();
+            mix(out,2);
+            const bool restart=mode==SoundReplay::Restart;
+            if(out[0]!=(restart?1100:1200) || out[1]!=(restart?-2000:-3000))
+                throw std::runtime_error("Deferred unit restart, pan or next-frame admission failed");
+        }
         // A busy battle must leave room for the story and mission speaker.
         voices_={};
         auto effect=std::make_shared<swgb::AudioClip>();
@@ -309,10 +328,16 @@ public:
         nonzero_ = 0;
         SDL_PauseAudioDevice(device_, 0);
     }
-    float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int64_t soundKey=0, uint32_t firstFrame=0,
-               SoundReplay replay=SoundReplay::Restart) {
-        if (firstFrame>=clip->frameCount() || clip->samples.size() > 44100 * 2 * 120) return 0;
-        SDL_LockAudioDevice(device_);
+private:
+    // The DAT dispatcher (544400) queues modes 1 and 2, including repeats.
+    // 545250 counts requests, independently of the number of active voices.
+    struct Request { Voice voice; SoundReplay replay; };
+    std::array<Request,255> pending_{};
+    size_t pendingCount_=0;
+
+    // Caller holds the audio lock. Never decode or compute gains here.
+    bool startLocked(const Voice &next,SoundReplay replay) {
+        const auto soundKey=next.soundKey;
         Voice *chosen=nullptr, *freeSlot=nullptr;
         if(soundKey==narrationKey || soundKey==instructionKey) chosen=&speech_;
         for(auto &voice:voices_) {
@@ -323,16 +348,46 @@ public:
             } else if(soundKey && voice.soundKey==soundKey) chosen=&voice;
         }
         if(!chosen) chosen=freeSlot;
-        const bool accepted=chosen!=nullptr;
-        // Animation cues use mode 2 (54a17a). The original applies the new
-        // spatial gains before checking whether the buffer is playing (545040).
-        if(chosen && replay==SoundReplay::KeepPlaying && soundKey && chosen->soundKey==soundKey &&
+        if(!chosen)return false;
+        if(replay==SoundReplay::KeepPlaying && soundKey && chosen->soundKey==soundKey &&
            chosen->clip && chosen->at<chosen->clip->samples.size()) {
-            chosen->gain=soundGains(pan,volume);
-            SDL_UnlockAudioDevice(device_);
-            return 0;
+            chosen->gain=next.gain;
+            return false;
         }
-        if(chosen) *chosen={clip,size_t(firstFrame)*swgb::AudioClip::kChannels,soundGains(pan,volume),soundKey};
+        *chosen=next;
+        return true;
+    }
+    void queueUnit(std::shared_ptr<swgb::AudioClip> clip,int pan,int volume,int64_t key,SoundReplay replay) {
+        if(!clip->frameCount() || clip->samples.size()>44100*2*120)return;
+        const auto gain=soundGains(pan,volume);
+        // Pan and volume belong to the shared buffer and are set before
+        // admission. Even a rejected retrigger can reposition a playing cue.
+        SDL_LockAudioDevice(device_);
+        for(auto &voice:voices_)if(voice.soundKey==key)voice.gain=gain;
+        SDL_UnlockAudioDevice(device_);
+        for(size_t i=0;i<pendingCount_;++i) {
+            auto &voice=pending_[i].voice;
+            if(voice.soundKey==key) {
+                voice.gain=gain;
+                clip=voice.clip;
+            }
+        }
+        if(pendingCount_<pending_.size())pending_[pendingCount_++]={{clip,0,gain,key},replay};
+    }
+public:
+    void flushUnitEffects() {
+        if(!pendingCount_)return;
+        SDL_LockAudioDevice(device_);
+        for(size_t i=0;i<pendingCount_;++i)startLocked(pending_[i].voice,pending_[i].replay);
+        SDL_UnlockAudioDevice(device_);
+        while(pendingCount_)pending_[--pendingCount_].voice.clip.reset();
+    }
+    float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int64_t soundKey=0, uint32_t firstFrame=0,
+               SoundReplay replay=SoundReplay::Restart) {
+        if (firstFrame>=clip->frameCount() || clip->samples.size() > 44100 * 2 * 120) return 0;
+        const Voice next{clip,size_t(firstFrame)*swgb::AudioClip::kChannels,soundGains(pan,volume),soundKey};
+        SDL_LockAudioDevice(device_);
+        const bool accepted=startLocked(next,replay);
         SDL_UnlockAudioDevice(device_);
         return accepted ? float(clip->frameCount()-firstFrame) / swgb::AudioClip::kSampleRate : 0;
     }
@@ -381,10 +436,19 @@ public:
         return duration;
     }
     void unitEffect(swgb::Assets &assets,int id,int civ,uint32_t choice,int pan,int volume,SoundReplay replay) {
+        if(!device_)return;
         std::vector<uint8_t> bytes;
         int resource=0;
-        if(assets.readSound(id,civ,choice,bytes,&resource))
-            effect(bytes,pan,volume,unitSoundKey(id,resource),replay);
+        if(!assets.readSound(id,civ,choice,bytes,&resource))return;
+        const auto key=unitSoundKey(id,resource);
+        for(size_t i=0;i<pendingCount_;++i)if(pending_[i].voice.soundKey==key) {
+            queueUnit(pending_[i].voice.clip,pan,volume,key,replay);
+            return;
+        }
+        auto clip=std::make_shared<swgb::AudioClip>();
+        std::string error;
+        if(swgb::decodeWav(bytes,*clip,&error))queueUnit(clip,pan,volume,key,replay);
+        else std::fprintf(stderr,"audio: %s\n",error.c_str());
     }
     void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int64_t soundKey=0,
                 SoundReplay replay=SoundReplay::Restart) {
@@ -2372,6 +2436,8 @@ int run(const std::string &root, bool smoke) {
         }
         if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted()); }
         present(menu);
+        // Presentation drains and clears the DAT queue (429938, 42993f).
+        audio.flushUnitEffects();
         if(smoke && frames==0) {
             if(!game.objectSelected(8)) throw std::runtime_error("Button event position was replaced by mouse polling");
             game.clearSelectionForTesting();
