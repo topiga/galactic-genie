@@ -22,6 +22,22 @@
               "Builder already in range starts work without stepping toward the center");
         check(game.objectHitPoints(site)>1,"Adjacent builder begins construction after the order visit");
     }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        field.spawnObjectForTesting(1,109,1,25,45);
+        const auto builder=field.spawnObjectForTesting(1,83,1,27.4f,45.94f);
+        const auto site=field.spawnFoundationForTesting(1,68,1,15,47,{builder});
+        check(site && field.objectBuildingTarget(builder,site),"Build a food depot beyond the command center");
+        bool corner=false,waypoint=false;
+        for (int tick=0;tick<100;++tick) {
+            field.update(.075f,{});
+            const auto p=field.objectPosition(builder);
+            corner |= std::hypot(p[0]-27.2f,p[1]-47.2f)<.001f;
+            waypoint |= std::hypot(p[0]-23.5f,p[1]-47.5f)<.001f;
+        }
+        check(corner && waypoint,"The builder rounds the command center before reaching its regional waypoint");
+    }
     // Approach the opposite face from either side of the Command Center.
     for (float side:{-1.f,1.f}) {
         check(game.initScenario(scenario,&error),error.c_str());

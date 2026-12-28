@@ -13175,8 +13175,15 @@ bool Game::approachFoundation(Object &worker, const Object &building, float rang
             const bool longLeg=std::hypot(region[1][0]-worker.x,region[1][1]-worker.y)>10.f;
             if (longLeg)
                 route=targetRegionLeg(worker,{worker.x,worker.y},region[1],building,range);
-            else if (region.size()>2)
+            else if (region.size()>2) {
                 route=localObjectContactPath(worker,{worker.x,worker.y},region[1],building,range);
+                // For a distant site, try the regional turn before falling back to
+                // the tile grid. Nearby foundations get their own local search below.
+                if (route.empty() && distance>10.f) {
+                    auto detour=targetRegionLeg(worker,{worker.x,worker.y},region[1],building,range);
+                    if (detour.size()>1) route=std::move(detour);
+                }
+            }
             if (!route.empty() && (longLeg || route.back()==region[1])) {
                 goals.assign(region.begin()+1,region.end());
                 if (goals.size()>1) goals.front()=route.back();
