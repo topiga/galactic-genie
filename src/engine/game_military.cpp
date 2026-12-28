@@ -365,31 +365,39 @@ AiGroupTargetAdmission Game::militaryTileFallback(const Object &mover,const Obje
     const std::array<int,2> start{int(source[0]),int(source[1])};
     const int tx=int(goal[0]),ty=int(goal[1]);
     const auto &grid=coarsePathGrid(mover);
-    const auto occupied=occupiedPathTiles(mover,&target);
-    std::unordered_set<int> registrations;
+    // Tile queries use dense map indices. Keep registration and occupancy
+    // separate: the mover and the target still register in the wall test.
+    struct Tile { bool registered=false, occupied=false; };
+    std::vector<Tile> tiles(size_t(mapSize_)*mapSize_);
     std::unordered_map<int,int32_t> walls;
     for (const auto &object:objects_) {
         if (!object.active || object.hidden || object.garrisonedInId>=0 || !object.unit) continue;
         const auto pos=originalObjectPosition(object);
         const int key=int(pos[0])*mapSize_+int(pos[1]);
-        registrations.insert(key);
+        if (size_t(key)<tiles.size()) tiles[key].registered=true;
+        // Match occupiedPathTiles, which uses projected rather than physical coordinates.
+        if (&object!=&target && object.spawnId!=mover.spawnId && object.unit->collisionSize[2]>0 &&
+            object.unit->flyMode==mover.unit->flyMode) {
+            const int projected=int(mapSize_-object.y)*mapSize_+int(object.x);
+            if (size_t(projected)<tiles.size()) tiles[projected].occupied=true;
+        }
         if (object.player==target.player && object.unit->cls==6) walls.emplace(key,int32_t(object.spawnId));
     }
     const auto canCross=[&](int x,int y) {
         const int key=x*mapSize_+y;
-        if (grid.at(x,y,0).edges && !occupied.count(key)) return true;
+        if (grid.at(x,y,0).edges && !tiles[key].occupied) return true;
         if (!terrainPassable(mover,y+.5f,mapSize_-x-.5f)) return false;
         for (int xx=std::max(0,x-1);xx<=std::min(mapSize_-1,x+1);++xx)
             for (int yy=std::max(0,y-1);yy<=std::min(mapSize_-1,y+1);++yy) {
                 const int neighbor=xx*mapSize_+yy;
-                if (registrations.count(neighbor) && !walls.count(neighbor)) return false;
+                if (tiles[neighbor].registered && !walls.count(neighbor)) return false;
             }
         return true;
     };
     const int budget=std::min(20001,25*int(std::hypot(tx-start[0],ty-start[1]))+1);
     const auto route=tileTargetRoute(mapSize_,start[0],start[1],tx,ty,goal[0],goal[1],
         target.unit->collisionSize[1],target.unit->collisionSize[0],canCross,
-        [&](int x,int y) { return !occupied.count(x*mapSize_+y) && staticPassableAt(mover,y+.5f,mapSize_-x-.5f,&target); },budget);
+        [&](int x,int y) { return !tiles[x*mapSize_+y].occupied && staticPassableAt(mover,y+.5f,mapSize_-x-.5f,&target); },budget);
     if (route.empty()) return AiGroupTargetAdmission::Rejected;
     if (walls.empty()) return AiGroupTargetAdmission::Accepted;
     // 4be980 scans each reconstructed tile, except the approach's start tile.
@@ -532,6 +540,10 @@ bool Game::updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,b
             if(!aggregate || !aggregate->landMode)return;
             group.targetCandidates.clear();group.targetRanking={};group.targetRange=aggregate->minRange;
             group.targetSearchUnsupported=false;
+            // The same known enemies defend each candidate. Resolve their current
+            // ranges once per ranking, preserving the order and any repeated records.
+            struct Defender { const Object *object; float range; };
+            std::optional<std::vector<Defender>> defenders;
             std::vector<AiTargetCandidate> metrics;
             for(const auto &record:state.militaryKnownObjects) {
                 const auto *target=findObject(uint32_t(record.id));
@@ -557,13 +569,21 @@ bool Game::updateAiMilitaryTargets(int player,uint32_t started,uint32_t budget,b
                 const auto admission=filterAiGroupTarget(*aggregate,filter);
                 if(admission==AiGroupTargetAdmission::Unsupported)group.targetSearchUnsupported=true;
                 if(admission!=AiGroupTargetAdmission::Accepted)continue;
+                if (!defenders) {
+                    defenders.emplace();
+                    const auto &diplomacy=players_[size_t(player-1)].diplomacy;
+                    for (const auto &known:state.militaryKnownObjects) {
+                        if (known.owner<=0 || size_t(known.owner)>=diplomacy.size() || diplomacy[size_t(known.owner)]!=3)
+                            continue;
+                        const auto *threat=findObject(uint32_t(known.id));
+                        if (threat && threat->unit && threat->active)
+                            defenders->push_back({threat,range(*threat)});
+                    }
+                }
                 std::vector<const Object*> threats;
-                for(const auto &known:state.militaryKnownObjects) {
-                    const auto *threat=findObject(uint32_t(known.id));
-                    const bool enemy=known.owner>0 && size_t(known.owner)<players_[size_t(player-1)].diplomacy.size() &&
-                        players_[size_t(player-1)].diplomacy[size_t(known.owner)]==3;
-                    if(threat && threat->unit && aiGroupThreatInRange(enemy,threat->active,2,threat->hitPoints,
-                        distance(*threat,float(mapSize_)-target->y,target->x),range(*threat)))threats.push_back(threat);
+                for (const auto &[threat,reach]:*defenders) {
+                    if (aiGroupThreatInRange(true,true,2,threat->hitPoints,
+                        distance(*threat,float(mapSize_)-target->y,target->x),reach)) threats.push_back(threat);
                 }
                 std::vector<AiGroupCombatMember> combat;
                 for(int32_t id:group.members) {
