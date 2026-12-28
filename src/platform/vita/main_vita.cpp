@@ -159,12 +159,11 @@ int main() {
             }
             audio.playEffect(resourceId, data);
         });
-        uint32_t unitSoundChoice = 0;
         game.setUnitSoundPlayer([&](int soundId, int civilization) {
             std::vector<uint8_t> data;
             int resourceId = -1;
             std::string fileName;
-            if (!assets.readSound(soundId, civilization, unitSoundChoice++, data,
+            if (!assets.readSound(soundId, civilization, game.unitSoundChoice(), data,
                                   &resourceId, &fileName)) {
                 logf("unit sound %d not found", soundId);
                 return;

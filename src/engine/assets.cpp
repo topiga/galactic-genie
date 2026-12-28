@@ -385,30 +385,21 @@ bool Assets::readSound(int soundId, int civilization, uint32_t choice,
     const auto *sound = findSound(dat_, soundId);
     if (!sound || sound->items.empty()) return false;
 
-    std::vector<const dat::SoundItem *> eligible;
-    int totalWeight = 0;
-    for (const dat::SoundItem &item : sound->items)
-        if (item.civilization < 0 || item.civilization == civilization) {
-            eligible.push_back(&item);
-            totalWeight += std::max<int>(1, item.probability);
-        }
-    if (totalWeight <= 0) return false;
-    int selectedWeight = (int)(choice % (uint32_t)totalWeight);
-    size_t selectedIndex = 0;
-    for (; selectedIndex < eligible.size(); selectedIndex++) {
-        selectedWeight -= std::max<int>(1, eligible[selectedIndex]->probability);
-        if (selectedWeight < 0) {
-            break;
-        }
-    }
-    for (size_t offset = 0; offset < eligible.size(); offset++) {
-        const dat::SoundItem &selected =
-            *eligible[(selectedIndex + offset) % eligible.size()];
+    // 544400 maps world+90 to an inclusive percentile and walks the DAT
+    // backwards. Unassigned probability is silence, not another variant.
+    int roll=int((choice & 0x7fffu)*100u/32767u);
+    for (auto it=sound->items.rbegin();it!=sound->items.rend();++it) {
+        const auto &selected=*it;
+        if ((selected.civilization!=-1 && selected.civilization!=civilization) ||
+            selected.iconSet!=-1) continue;
+        roll-=selected.probability;
+        if (roll>0) continue;
+        if (selected.resourceId<0) return false;
         const auto cached = soundDataCache_.find(selected.resourceId);
         if (cached != soundDataCache_.end()) {
             data = cached->second;
         } else {
-            if (!sounds_.read(selected.resourceId, data)) continue;
+            if (!sounds_.read(selected.resourceId, data)) return false;
             if (soundDataCache_.size() >= 32) soundDataCache_.clear();
             soundDataCache_[selected.resourceId] = data;
         }

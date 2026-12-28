@@ -218,6 +218,8 @@ public:
     bool skirmishActive() const { return skirmish_; }
     int matchResult() const { return victoryState_; }
     float matchTime() const { return matchTime_; }
+    // All cues on a visit sample the same checkpoint without advancing the simulation.
+    uint32_t unitSoundChoice() const { return worldRandomCheckpoint_.value_or(0); }
     void seedLegacyRandomForTesting(uint32_t state) { legacyRandomState_ = state; worldRandomCheckpoint_=state; }
     void setAmbientRandomForTesting(uint32_t state) { legacyRandomState_=state; }
     uint32_t legacyRandomForTesting() const {return legacyRandomState_;}

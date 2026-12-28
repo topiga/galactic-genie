@@ -707,7 +707,30 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     rmsGroupedChecks(assets);
 }
 
+static void unitSoundChoiceChecks(swgb::Assets &assets) {
+    swgb::Game game(assets);
+    std::vector<uint8_t> bytes;
+    const auto sample=[&](int sound,int civ,uint32_t checkpoint) {
+        game.seedLegacyRandomForTesting(checkpoint);
+        game.setAmbientRandomForTesting(12345);
+        int resource=-1;
+        const bool played=assets.readSound(sound,civ,game.unitSoundChoice(),bytes,&resource);
+        check(game.legacyRandomForTesting()==12345 && game.unitSoundChoice()==checkpoint,
+              "Reading a sound leaves the simulation stream and world checkpoint unchanged");
+        check(played==(resource>=0) && (!played || !bytes.empty()),"Read the selected sound resource");
+        return resource;
+    };
+    // 544400 visits the ten equal entries of stock group 17 from last to first.
+    check(sample(17,1,0)==6360 && sample(17,1,3604)==6360 &&
+          sample(17,1,3605)==6359 && sample(17,1,32767)==6351,
+          "Sound selection uses inclusive original weight boundaries");
+    check(sample(402,3,16711)==5224 && sample(402,3,16712)==-1 && sample(402,2,16712)==6459,
+          "A half-weight civilization variant leaves the upper part of its range silent");
+    std::puts("PASS: original unit sound weights, civilization filtering and shared world checkpoint");
+}
+
 [[gnu::noinline]] static void gameplayIntegrationChecks(swgb::Assets &assets,swgb::SoftRenderer &renderer) {
+    unitSoundChoiceChecks(assets);
     pointMoveChecks(assets);
     fogRendering(assets,renderer);
     memoryInspectionChecks(assets,renderer);

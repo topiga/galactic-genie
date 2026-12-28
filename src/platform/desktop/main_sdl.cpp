@@ -357,7 +357,7 @@ struct DesktopSession {
     bool restoring=false;
 
     DesktopSession(swgb::Renderer &renderer,swgb::Assets &assets,const std::string &directory,
-                   Audio &mixer,uint32_t &choice,const desktop::Preferences &settings)
+                   Audio &mixer,const desktop::Preferences &settings)
         : root(directory),audio(mixer),menu(renderer,root,settings),game(assets) {
         game.setAiBudgetClockForTesting([this]{return journal.clock(swgb::aiHostMilliseconds());});
         game.setKeyboardMouseControls(true);
@@ -383,11 +383,11 @@ struct DesktopSession {
             if(restoring)return;
             std::vector<uint8_t> bytes; if(assets.readSoundResource(id,bytes)) audio.effect(bytes,pan,volume,id);
         });
-        game.setWorldSoundPlayer([this,&assets,&choice](int id,int civ,int pan,int volume,swgb::Game::SoundReplay replay) {
-            if(!restoring) audio.unitEffect(assets,id,civ,choice++,pan,volume,replay);
+        game.setWorldSoundPlayer([this,&assets](int id,int civ,int pan,int volume,swgb::Game::SoundReplay replay) {
+            if(!restoring) audio.unitEffect(assets,id,civ,game.unitSoundChoice(),pan,volume,replay);
         });
-        game.setUnitSoundPlayer([this,&assets,&choice](int id, int civ) {
-            if(!restoring) audio.unitEffect(assets,id,civ,choice++,0,0,swgb::Game::SoundReplay::Restart);
+        game.setUnitSoundPlayer([this,&assets](int id, int civ) {
+            if(!restoring) audio.unitEffect(assets,id,civ,game.unitSoundChoice(),0,0,swgb::Game::SoundReplay::Restart);
         });
     }
     DesktopSession(const DesktopSession &)=delete;
@@ -943,9 +943,8 @@ int run(const std::string &root, bool smoke) {
     const auto playDialogue=[&](const std::string &name) {
         return audio.file(desktop::campaignVoicePath(root,name),false,Audio::narrationKey);
     };
-    uint32_t choice=0;
     const auto createSession=[&](const desktop::Preferences &prefs) {
-        auto session=std::make_unique<DesktopSession>(renderer,assets,root,audio,choice,prefs);
+        auto session=std::make_unique<DesktopSession>(renderer,assets,root,audio,prefs);
         if(!protectProfile)session->menu.setProgressPath(settingsPath);
         return session;
     };
