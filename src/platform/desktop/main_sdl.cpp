@@ -584,6 +584,11 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
     require(settings.hotkeys.assign(Keys::Alarm,'i') && !settings.hotkeys.keys[Keys::Rally]);
     settings.hotkeys={};
+    require(settings.hotkeys.assign(Keys::PlacePrefab,'w') && !settings.hotkeys.keys[Keys::PlaceFood] &&
+            settings.hotkeys.keys[Keys::PlaceShipyard]=='w' && settings.hotkeys.keys[Keys::ReturnToWork]=='w');
+    require(settings.hotkeys.profileVersion()==14 && desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
+    settings.hotkeys={};
     settings.twoButtonMouse=true;
     settings.friendOrEnemyColors=false;
     settings.oneClickGarrison=false;
@@ -668,10 +673,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"14 future profile";}
+    {std::ofstream file(path);file<<"15 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="14 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="15 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -760,13 +765,38 @@ bool collectCenterKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotke
     using Keys=desktop::Hotkeys;
     constexpr Command commands[]={Command::ReturnToWork,Command::TrainMedic,Command::TrainProbot,
                                   Command::Alarm,Command::TrainWorker};
-    static_assert(std::size(commands)==Keys::Count-Keys::ReturnToWork);
+    static_assert(std::size(commands)==Keys::PlaceNursery-Keys::ReturnToWork);
     const int code=desktop::hotkeyCode(pressed);
     if(code<=0)return false;
-    for(int i=Keys::ReturnToWork;i<Keys::Count;++i)if(map.keys[i]==code) {
+    for(int i=Keys::ReturnToWork;i<Keys::PlaceNursery;++i)if(map.keys[i]==code) {
         in.screenW=width;
         in.screenH=height;
         return game.collectHudShortcut(commands[i-Keys::ReturnToWork],in);
+    }
+    return false;
+}
+
+bool collectBuildingKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotkeys &map,
+                        SDL_Keysym pressed,int width,int height) {
+    if(!game.classicHudSubmenuOpen())return false;
+    using Command=swgb::Game::HudShortcut;
+    using Keys=desktop::Hotkeys;
+    constexpr Command commands[]={
+        Command::PlaceNursery,Command::PlaceCarbon,Command::PlaceCenter,Command::PlaceFarm,
+        Command::PlaceFood,Command::PlaceMonument,Command::PlaceNova,Command::PlaceOre,
+        Command::PlacePower,Command::PlacePrefab,Command::PlaceResearch,Command::PlaceSpaceport,
+        Command::PlaceWarCenter,Command::PlaceAirbase,Command::PlaceFortress,Command::PlaceHeavy,
+        Command::PlaceTemple,Command::PlaceMech,Command::PlaceShipyard,Command::PlaceTroops,
+        Command::PlaceAntiAir,Command::PlaceGate,Command::PlaceLightWall,Command::PlaceSentry,
+        Command::PlaceShield,Command::PlaceTurret,Command::PlaceWall
+    };
+    static_assert(std::size(commands)==Keys::Count-Keys::PlaceNursery);
+    const int code=desktop::hotkeyCode(pressed);
+    if(code<=0)return false;
+    for(int i=Keys::PlaceNursery;i<Keys::Count;++i)if(map.keys[i]==code) {
+        in.screenW=width;
+        in.screenH=height;
+        if(game.collectHudShortcut(commands[i-Keys::PlaceNursery],in))return true;
     }
     return false;
 }
@@ -1766,6 +1796,9 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(name+"-keys.png"));
             choose(145,169);
             menu.render(false);
+            require(renderer.savePng(name+"-economic-keys.png"));
+            choose(145,232);
+            menu.render(false);
             require(renderer.savePng(name+"-center-keys.png"));
             choose(145,127);
             choose(451,148);
@@ -2169,6 +2202,7 @@ int run(const std::string &root, bool smoke) {
                 if(!held && game.matchResult()<0 &&
                    collectPanelKey(input,resolved,menu.width(),menu.height()))break; // Keep later pointer events for the panel.
                 if(!held && game.matchResult()<0) {
+                    if(!paused && collectBuildingKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
                     if(!paused && collectCenterKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
                     const bool page=key==SDLK_n || key==SDLK_v;
                     if((page || !paused) && collectCommandKey(game,input,resolved,menu.width(),menu.height()))break;
@@ -2343,7 +2377,22 @@ int run(const std::string &root, bool smoke) {
                 if(paused) game.updatePaused(0,input); else game.update(0,input);
                 return page();
             };
-            const auto economy=page(), military=nextPage(), defense=nextPage();
+            // Q is shared by three building pages. Resolve it to the same
+            // displayed slot as a mouse click, without queuing a world order.
+            const auto checkBuildKey=[&](SDL_Keycode key,int slot) {
+                for(const auto size:desktop::matchSizes) {
+                    const swgb::ClassicHudLayout layout(size.width,size.height);
+                    swgb::InputState click;
+                    if(!collectBuildingKey(game,click,{},desktop::hotkeySymbol(key),size.width,size.height) ||
+                       !click.selectPressed || layout.slot(click.pointerX,click.pointerY)!=slot)
+                        throw std::runtime_error("Worker building key missed its current command page");
+                }
+            };
+            checkBuildKey(SDLK_q,0);
+            checkBuildKey(SDLK_w,1);
+            const auto economy=page(), military=nextPage();
+            checkBuildKey(SDLK_q,0);
+            const auto defense=nextPage();
             if(economy==military || military==defense || defense==economy || nextPage()!=economy)
                 throw std::runtime_error("Worker category arrow cycle failed");
             if(shortcut(SDLK_e)!=military || shortcut(SDLK_e)!=defense || shortcut(SDLK_e)!=economy ||

@@ -66,6 +66,38 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
         for(size_t i=0;i<options.size();++i) {
             const auto *u=options[i];
             HudButton b; b.kind=HudButton::Action; b.tab=tab; b.option=i;
+            // The DAT hotkey resource follows the building, even for upgraded
+            // walls and turrets. Scenario-only buttons may reuse a grid cell.
+            if(!classicHudRoot_)switch(u->hotKeyId) {
+                case 16352: b.shortcut=HudShortcut::PlaceNursery; break;
+                case 16309: b.shortcut=HudShortcut::PlaceCarbon; break;
+                case 16319: b.shortcut=HudShortcut::PlaceCenter; break;
+                case 16376: b.shortcut=HudShortcut::PlaceFarm; break;
+                case 16301: b.shortcut=HudShortcut::PlaceFood; break;
+                case 16339: b.shortcut=HudShortcut::PlaceMonument; break;
+                case 16351: b.shortcut=HudShortcut::PlaceNova; break;
+                case 16305: b.shortcut=HudShortcut::PlaceOre; break;
+                case 16353: b.shortcut=HudShortcut::PlacePower; break;
+                case 16313: b.shortcut=HudShortcut::PlacePrefab; break;
+                case 16344: b.shortcut=HudShortcut::PlaceResearch; break;
+                case 16346: b.shortcut=HudShortcut::PlaceSpaceport; break;
+                case 16340: b.shortcut=HudShortcut::PlaceWarCenter; break;
+                case 16350: b.shortcut=HudShortcut::PlaceAirbase; break;
+                case 16317: b.shortcut=HudShortcut::PlaceFortress; break;
+                case 16367: b.shortcut=HudShortcut::PlaceHeavy; break;
+                case 16357: b.shortcut=HudShortcut::PlaceTemple; break;
+                case 16361: b.shortcut=HudShortcut::PlaceMech; break;
+                case 16349: b.shortcut=HudShortcut::PlaceShipyard; break;
+                case 16364: b.shortcut=HudShortcut::PlaceTroops; break;
+                case 16375: case 16007: b.shortcut=HudShortcut::PlaceAntiAir; break;
+                case 16378: b.shortcut=HudShortcut::PlaceGate; break;
+                case 16371: b.shortcut=HudShortcut::PlaceLightWall; break;
+                case 16318: b.shortcut=HudShortcut::PlaceSentry; break;
+                case 16354: b.shortcut=HudShortcut::PlaceShield; break;
+                case 16372: case 16373: case 16374: b.shortcut=HudShortcut::PlaceTurret; break;
+                case 16369: case 16370: case 16379: b.shortcut=HudShortcut::PlaceWall; break;
+                default: break;
+            }
             if(subject->unit->id==109 && tab==ActionMenuTab::Units) {
                 // Class and production row distinguish the eight civilization
                 // variants from unrelated scenario recruits in the same slot.

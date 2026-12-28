@@ -10,23 +10,32 @@ struct Hotkeys {
     enum Slot { Build, Heal, Chat, Diplomacy, Technology, Military, Worker, Center,
                 Down, Left, Right, Up, AttackGround, Convert, Deploy, Garrison, Repair,
                 Rally, Stop, Pack, Unload, DefensePage, DeleteUnit, MilitaryPage,
-                ReturnToWork, TrainMedic, TrainProbot, Alarm, TrainWorker, Count };
+                ReturnToWork, TrainMedic, TrainProbot, Alarm, TrainWorker,
+                PlaceNursery,PlaceCarbon,PlaceCenter,PlaceFarm,
+                PlaceFood,PlaceMonument,PlaceNova,PlaceOre,
+                PlacePower,PlacePrefab,PlaceResearch,PlaceSpaceport,
+                PlaceWarCenter,PlaceAirbase,PlaceFortress,PlaceHeavy,
+                PlaceTemple,PlaceMech,PlaceShipyard,PlaceTroops,
+                PlaceAntiAir,PlaceGate,PlaceLightWall,PlaceSentry,
+                PlaceShield,PlaceTurret,PlaceWall, Count };
     static constexpr int function=256, arrow=300, ctrl=512, alt=1024, shift=2048;
     static constexpr std::array<int,Count> defaults{
         'b','y',alt+'t',alt+'d',function+2,',','.',' ',arrow,arrow+1,arrow+2,arrow+3,
         't','c','u','g','r','i','s','p','l','n',127,'v',
-        'w','s','d','b','a'
+        'w','s','d','b','a',
+        'r','s','v','e','w','t','f','d','a','q','c','z','x','x','v','z','s','a','w','q','e','d','a','q','z','w','s'
     };
     std::array<int,Count> keys=defaults;
 
     static constexpr int countForVersion(int version) {
-        return version==11 ? AttackGround : version==12 ? DefensePage : Count;
+        return version==11 ? AttackGround : version==12 ? DefensePage : version==13 ? PlaceNursery : Count;
     }
     static constexpr bool unitOnly(int slot) {
         return slot==Build || slot==Heal || (slot>=AttackGround && slot<ReturnToWork && slot!=Rally);
     }
     static constexpr bool scroll(int slot) { return slot>=Down && slot<=Up; }
     static bool allowed(int slot,int code) {
+        if(slot>=PlaceNursery && (code=='q' || code=='e'))return true;
         if(code==127)return slot==DeleteUnit; // SDL Delete
         if(code==0)return true; // explicitly cleared
         if(code<0 || code>=2*shift)return false;
@@ -39,7 +48,14 @@ struct Hotkeys {
                base==' ' || base=='.' || base==',';
     }
     // Continuous scrolling polls the base key even while modifiers are held.
+    static constexpr int page(int slot) {
+        return slot>=PlaceAntiAir?3:slot>=PlaceAirbase?2:slot>=PlaceNursery?1:0;
+    }
     static bool conflicts(int a,int x,int b,int y) {
+        // Each construction page replaces both the unit grid and the other
+        // pages. Global commands and scrolling are active on every page.
+        if(page(a)!=page(b) && (unitOnly(a) || a>=ReturnToWork) &&
+                                (unitOnly(b) || b>=ReturnToWork))return false;
         // A center and a mobile unit never occupy the same command grid.
         // Rally, selection, scrolling and panel commands remain shared.
         if((a>=ReturnToWork && unitOnly(b)) || (b>=ReturnToWork && unitOnly(a)))return false;
@@ -54,7 +70,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {
