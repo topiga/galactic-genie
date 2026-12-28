@@ -245,6 +245,24 @@ class ProgressTest(unittest.TestCase):
             self.assertIn('full result', row['detail'])
             self.assertEqual(row['revision'], 'full')
 
+    def test_recent_trials_precede_older_summary_without_replacing_it(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            out = refresh(root).parent
+            (root/'trial.txt').write_text('Evidence')
+            (out/'observations').mkdir(exist_ok=True)
+            for i, name in enumerate(['Roster', 'Archers', 'Scouts']):
+                item = dict(check='roster', passed=int(i != 0), total=1,
+                            detail=name + ' result', evidence='trial.txt',
+                            recorded_at=f'2026-12-04T01:00:0{i}+01:00', revision=name)
+                if i:
+                    item['series'] = name
+                (out/'observations'/(name + '.json')).write_text(json.dumps(item))
+            block = refresh(root).read_text().split('id="check-roster"', 1)[1].split('</li>', 1)[0]
+            self.assertLess(block.index('Scouts result'), block.index('Archers result'))
+            self.assertLess(block.index('Archers result'), block.index('Roster result'))
+            self.assertIn('<em>Differs</em>', block)
+
     def test_parallel_series_retain_independent_results(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)

@@ -326,16 +326,20 @@ def section(subsystem, rows, out):
             link = relative_link(r['file'], out)
             rev = ' · ' + escape(r['revision']) if r['revision'] else ''
             meta = f' <a href="{link}">Evidence</a> · {date_label(r["timestamp"])}{rev}'
-        series = []
+        # Keep the check-level verdict independent of individual trial results.
+        evidence = [(r['timestamp'], f'<small>{escape(r["detail"])}{meta}</small>')]
         for name, result in r['series'].items():
             link = relative_link(result['file'], out)
             rev = ' · ' + escape(result['revision']) if result['revision'] else ''
             remaining = result['total'] - result['tested']
             coverage = f' {remaining:,} untested.' if remaining else ''
-            series.append(f'<small><a href="{link}">{escape(name)}</a> · {result["passed"]:,}/{result["total"]:,}.{coverage} '
-                          f'{trial_bar(result)}{escape(result["detail"])} · {date_label(result["timestamp"])}{rev}</small>')
-        details.append(f'<li id="check-{r["id"]}"><div><b>{escape(r["acceptance"])}</b><small>{escape(r["detail"])}{meta}</small>'
-                       f'{"".join(series)}</div><em>{r["status"]}</em></li>')
+            evidence.append((result['timestamp'],
+                             f'<small><a href="{link}">{escape(name)}</a> · {result["passed"]:,}/{result["total"]:,}.{coverage} '
+                             f'{trial_bar(result)}{escape(result["detail"])} · {date_label(result["timestamp"])}{rev}</small>'))
+        evidence.sort(key=lambda item: item[0], reverse=True)
+        timeline = ''.join(html for _, html in evidence)
+        details.append(f'<li id="check-{r["id"]}"><div><b>{escape(r["acceptance"])}</b>'
+                       f'{timeline}</div><em>{r["status"]}</em></li>')
     label = f'{values[0]} verified · {values[1]} differ · {values[2]} unverified'
     return f'''<details id="{rows[0]['id']}"><summary><span class="name">{escape(subsystem)}</span>
 <span class="plot">{bar(values)}<small>{label}</small></span><strong>{round(100*values[0]/len(rows))}%</strong></summary>
