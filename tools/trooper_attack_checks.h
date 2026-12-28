@@ -392,6 +392,45 @@ static void rangedFiringCycleCheck(swgb::Assets &assets,int civilization,int uni
     check(game.objectGraphicForTesting(shooter)==unit.standingGraphic[0],
           "The ranged unit enters standing reload when the post-release sprite cycle completes");
 }
+static void strikeMechRetreatReloadCheck(swgb::Assets &assets) {
+    swgb::Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=2;
+    scene.civilizations.fill(1);
+    for (int i=0;i<2;++i) {
+        auto &slot=scene.players[i];
+        slot.active=true;
+        slot.human=false;
+        slot.civilization=1;
+        slot.diplomacy[i?1:2]=3;
+    }
+    swgb::Game game(assets);
+    std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const std::string rules="(defrule (true) => (set-difficulty-parameter ability-to-maintain-distance 50) (disable-self))";
+    for (int owner:{1,2}) check(game.loadAiSourceForTesting(owner,"retreat",rules,{},&error),error.c_str());
+    const auto rival=game.spawnObjectForTesting(1,485,2,20.5f,20.5f);
+    const auto mech=game.spawnObjectForTesting(1,485,1,20.5f,17.5f);
+    for (auto id:{rival,mech}) game.setAttackModeForTesting(id,0);
+    check(game.issueGroupAttackForTesting({mech},rival) && game.issueGroupAttackForTesting({rival},mech),
+          "Order two Strike Mechs to exchange fire");
+    game.seedLegacyRandomForTesting(3);
+    for (int i=0;i<13;++i) game.update(.075f,{});
+    const auto moving=game.objectGraphicForTesting(mech);
+    const auto standing=assets.dat().civs.at(1).units.at(485).standingGraphic[0];
+    game.update(.075f,{});
+    check(game.attackTargetForTesting(mech)==rival && game.attackPursuitStateForTesting(mech)==3 &&
+          moving!=standing && game.objectGraphicForTesting(mech)==moving,
+          "Replacing a Strike Mech retreat retains its movement graphic for the planning visit");
+    const auto stop=game.objectPosition(mech);
+    game.update(.075f,{});
+    check(game.attackPursuitStateForTesting(mech)==0 && game.objectPosition(mech)==stop &&
+          game.objectGraphicForTesting(mech)==standing && game.attackTargetForTesting(mech)==rival,
+          "An in-range Strike Mech reloads standing on the next visit without an extra step");
+}
+
 static void mountedReloadPursuitCheck(swgb::Assets &assets) {
     swgb::Scenario scene;
     scene.map.width=scene.map.height=40;

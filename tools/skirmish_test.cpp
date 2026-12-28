@@ -624,6 +624,7 @@ static void playerMatch(swgb::Game &game, swgb::Assets &assets, swgb::SoftRender
     rangedFiringCycleCheck(assets,1,550,2.f);
     rangedFiringCycleCheck(assets,3,495,3.f);
     mountedReloadPursuitCheck(assets);
+    strikeMechRetreatReloadCheck(assets);
     idleFootTimerOrderCheck(assets);
     for (bool human:{false,true}) for (int nearby:{0,3,4}) activeMobileTargetScanCheck(assets,human,nearby);
     computerFiringPursuitCheck(assets);

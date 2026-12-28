@@ -17424,7 +17424,10 @@ bool Game::updateAttackPursuit(Object &source,const Object &target,float range,f
         if (edgeGap<=range) {
             source.path.clear();
             source.pathIndex=0;
-            if ((mounted || (source.state==State::Idle && (explicitFoot || automaticFoot))) &&
+            // A Strike Mech resuming fire from retreat retains its movement
+            // graphic until this child checks range on the next visit.
+            const bool mechRetreat=source.unit->cls==53 && pursuit.movingGraphic>=0;
+            if ((mounted || mechRetreat || (source.state==State::Idle && (explicitFoot || automaticFoot))) &&
                 source.attackRecovery==Object::AttackRecovery::Reloading) {
                 // A restored ranged attack checks its child before re-entering reload or firing.
                 const int movingGraphic=pursuit.movingGraphic;
