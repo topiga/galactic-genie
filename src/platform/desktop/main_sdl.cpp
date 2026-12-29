@@ -205,7 +205,12 @@ public:
         const unsigned gains=gains_.load(std::memory_order_relaxed);
         const int musicGain=int(gains>>8), effectsGain=int(gains&255);
         const bool mute=muted_.load(std::memory_order_relaxed);
-        if(mute || (!musicGain && !effectsGain)) {
+        const auto nextMusic=[&]() {
+            const int music=read<available ? musicRing_[read++%musicRing_.size()] : 0;
+            if(music)++musicNonzero;
+            return (music/8)*musicGain/100;
+        };
+        if(mute || !effectsGain) {
             // Keep music and speech in sync with the match, including across
             // an empty ring buffer. The decoder owns the unpublished samples.
             const auto advance=[&](Voice &v) {
@@ -213,8 +218,15 @@ public:
             };
             for(auto &voice:voices_)advance(voice);
             advance(speech_);
-            std::fill_n(out,samples,0);
-            read_.store(std::min(read+uint64_t(samples),available),std::memory_order_release);
+            if(mute || !musicGain) {
+                std::fill_n(out,samples,0);
+                read=std::min(read+uint64_t(samples),available);
+            } else {
+                // A music-only callback needs no effect buffers or panning.
+                for(int i=0;i<samples;++i)out[i]=static_cast<int16_t>(nextMusic());
+                musicSamples_.fetch_add(musicNonzero,std::memory_order_relaxed);
+            }
+            read_.store(read,std::memory_order_release);
             return;
         }
         // Mix contiguous runs from one clip at a time. SDL serializes play()
@@ -265,10 +277,8 @@ public:
             for(int i=0;i<count;++i) {
                 const int total=units[i]+totals[i]/3;
                 if(total)++effectNonzero;
-                const int music=read<available ? musicRing_[read++%musicRing_.size()] : 0;
-                if(music)++musicNonzero;
                 out[i]=static_cast<int16_t>(std::clamp<int64_t>(
-                    int64_t(total)*effectsGain/100+(music/8)*musicGain/100,-32768,32767));
+                    int64_t(total)*effectsGain/100+nextMusic(),-32768,32767));
             }
             out+=count;
             samples-=count;
@@ -475,6 +485,16 @@ public:
             if(out[0]!=5000 || out[1]!=-5000 || out[2] || out[3])
                 throw std::runtime_error("Stereo resume lost ring or voice position");
         }
+        voices_[0]={clip,0};speech_={clip,0};
+        musicRing_.back()=8000;musicRing_[0]=-8000;
+        read_=musicRing_.size()-1;written_=musicRing_.size()+1;
+        setVolumes(50,0);mix(out,3);
+        if(out[0]!=500 || out[1]!=-500 || out[2] || read_!=written_ ||
+           voices_[0].at!=3 || speech_.at!=3)
+            throw std::runtime_error("Music-only callback lost ring or voice position");
+        setVolumes(100,100);mix(out,2);
+        if(out[0]!=-4000 || out[1])
+            throw std::runtime_error("Effects did not resume at the current sample");
         voices_.assign(2,Voice{}); speech_={};
         read_=0; written_=0; setVolumes(100,100); musicSamples_=0;
         nonzero_ = 0;
