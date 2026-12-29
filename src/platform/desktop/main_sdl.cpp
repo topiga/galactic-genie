@@ -47,13 +47,16 @@ public:
     void drawInterfaceText(const std::string &value,float x,float y,int pixels,uint8_t r,uint8_t g,uint8_t b) override {
         text_.drawColored(value,x,y,r,g,b,pixels,false,textScale_);
     }
+    static bool hudBold(HudFont font) {
+        return font==HudFont::Counter || font==HudFont::Heading;
+    }
     float measureHudText(const std::string &value,int pixels,HudFont font) override {
-        return hudText_.width(value,pixels,font!=HudFont::Value,true);
+        return hudText_.width(value,pixels,hudBold(font),true);
     }
     void drawHudText(const std::string &value,float x,float y,int pixels,HudFont font,
                      uint8_t red,uint8_t green,uint8_t blue) override {
-        hudText_.drawColored(value,x,y,red,green,blue,pixels,font!=HudFont::Value,
-                             textScale_,font==HudFont::Counter,-1,true);
+        hudText_.drawColored(value,x,y,red,green,blue,pixels,hudBold(font),
+                             textScale_,font==HudFont::Counter || font==HudFont::HelpBody,-1,true);
     }
     bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b,bool centered=false) override {
         const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
@@ -1275,7 +1278,7 @@ int run(const std::string &root, bool smoke) {
         if(renderer.pixels()!=unzoomed || renderer.measureInterfaceText("Éclaireur",14)!=measured || measured<=0)
             throw std::runtime_error("Gameplay typography changed with world zoom");
         for(const auto font:{swgb::Renderer::HudFont::Counter,swgb::Renderer::HudFont::Heading,
-                             swgb::Renderer::HudFont::Value}) {
+                             swgb::Renderer::HudFont::Value,swgb::Renderer::HudFont::HelpBody}) {
             const bool number=font==swgb::Renderer::HudFont::Value;
             const int size=number?11:12;
             const std::string sample=number?"2500/2500":"Niveau tech. 1";

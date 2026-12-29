@@ -841,11 +841,11 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 r.draw(mask,{left+x*unit,top+y*unit,dx*unit,dy*unit,u,0,u+dx,dy});
             }
         } else r.fillRect(left,top,layout.x(540)*unit,layout.x(128)*unit,0,0,0,128);
-        hudText(title,layout.x(9)*unit,top,HudFont::Heading);
+        hudText(title,layout.x(9)*unit,top,HudFont::Counter);
         // Measure the localized text in the same proportional face used to draw it.
         int line=0;
         const auto emit=[&](const std::string &value) {
-            if(line<6)hudText(value,layout.x(9)*unit,top+layout.x(18+line*18)*unit,HudFont::Value);
+            if(line<6)hudText(value,layout.x(9)*unit,top+layout.x(18+line*18)*unit,HudFont::HelpBody);
             ++line;
         };
         std::istringstream paragraphs(body);
@@ -855,7 +855,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             std::string current,word;
             while(line<6 && words>>word) {
                 const auto next=current.empty()?word:current+" "+word;
-                if(!current.empty() && hudWidth(next,HudFont::Value)>layout.x(530)*unit) {
+                if(!current.empty() && hudWidth(next,HudFont::HelpBody)>layout.x(530)*unit) {
                     emit(current);
                     current=word;
                 } else current=next;
