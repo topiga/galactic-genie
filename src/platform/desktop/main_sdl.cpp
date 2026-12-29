@@ -884,6 +884,15 @@ void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int w
         SDL_BlitScaled(source.get(),nullptr,&surface,nullptr)!=0) throw std::runtime_error(SDL_GetError());
 }
 
+bool handleStatisticsKey(swgb::Game &game,const SDL_Keysym &key,const desktop::Hotkeys &bindings) {
+    if(key.sym!=SDLK_F4 || (key.mod & (KMOD_SHIFT|KMOD_GUI|KMOD_CTRL|KMOD_MODE|KMOD_ALT)))return false;
+    // Older profiles may already use F4 for a producer, grid or scroll action.
+    const auto code=desktop::hotkeyCode(key);
+    if(std::find(bindings.keys.begin(),bindings.keys.end(),code)!=bindings.keys.end())return false;
+    game.toggleMapStatistics();
+    return true;
+}
+
 // Use the same HUD hit regions as the mouse so tribute availability,
 // paused inspection and replay all follow the ordinary click path.
 bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int height,bool advanced=false) {
@@ -2220,6 +2229,45 @@ int run(const std::string &root, bool smoke) {
             game.updatePaused(0,marker);
             require(!game.hudTargeting() && priorCamera==game.cameraForTesting());
             clickMap(Map::Combat);
+            clickMap(Map::Statistics);
+            require(game.mapStatisticsVisible());
+            for(int mode:{Map::Combat,Map::Economic,Map::Normal}) {
+                clickMap(mode);
+                game.render(renderer,size.width,size.height);
+                if(size.width==800 && mode!=Map::Normal) {
+                    // The Windows counters end at x=792 and y=418. Check
+                    // ink extents independently of the installed language.
+                    int lastX=-1,lastY=-1;
+                    const auto &pixels=renderer.pixels();
+                    for(int y=400;y<430;++y)for(int x=779;x<800;++x) {
+                        const int pos=4*(y*size.width+x);
+                        if(pixels[pos]==223 && pixels[pos+1]==223 && pixels[pos+2]==223) {
+                            lastX=std::max(lastX,x);
+                            lastY=y;
+                        }
+                    }
+                    require(lastX>=790 && lastX<=793 && lastY==418);
+                }
+                require(renderer.savePng(name+"-statistics-"+std::to_string(mode)+".png"));
+            }
+            clickMap(Map::Combat);
+            clickMap(Map::Advanced);
+            require(!game.advancedMapEnabled() && game.mapStatisticsVisible() && game.mapFilter()==Map::Combat);
+            desktop::Hotkeys bindings;
+            SDL_Keysym statsKey{};
+            statsKey.sym=SDLK_F4; statsKey.mod=KMOD_LALT;
+            require(!handleStatisticsKey(game,statsKey,bindings));
+            statsKey.mod=KMOD_NONE;
+            bindings.keys[desktop::Hotkeys::TrainScout]=desktop::hotkeyCode(statsKey);
+            require(!handleStatisticsKey(game,statsKey,bindings) && game.mapStatisticsVisible());
+            bindings.keys=desktop::Hotkeys::defaults;
+            require(handleStatisticsKey(game,statsKey,bindings) && !game.mapStatisticsVisible());
+            require(handleStatisticsKey(game,statsKey,bindings) && game.mapStatisticsVisible());
+            clickMap(Map::Advanced);
+            clickMap(Map::Statistics);
+            require(!game.mapStatisticsVisible());
+            clickMap(Map::Normal);
+            clickMap(Map::Terrain);
             clickMap(Map::Advanced);
             require(!game.advancedMapEnabled() && game.mapTerrainVisible() && game.mapFilter()==Map::Normal);
             require(panelKey(SDLK_t,KMOD_LALT) && game.takeHudChatRequest());
@@ -2542,7 +2590,8 @@ int run(const std::string &root, bool smoke) {
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0 &&
-                   collectPanelKey(input,resolved,menu.width(),menu.height(),game.advancedMapEnabled()))break; // Keep later pointer events for the panel.
+                   (handleStatisticsKey(game,resolved,menu.hotkeys()) ||
+                    collectPanelKey(input,resolved,menu.width(),menu.height(),game.advancedMapEnabled())))break; // Keep later pointer events for the panel.
                 if(!held && game.matchResult()<0) {
                     if(!paused && collectContextKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
                     const bool page=key==SDLK_n || key==SDLK_v;

@@ -29,16 +29,16 @@ struct ClassicHudLayout {
     }
     // GAME.SIN boxes include long decorative leads. Use the round ends
     // for hit testing, so the transparent part never intercepts the map.
-    enum MapButton { Advanced, Normal, Combat, Economic, Terrain, Flare, ButtonCount };
+    enum MapButton { Advanced, Normal, Combat, Economic, Terrain, Flare, Statistics, ButtonCount };
     struct MapControl { int frame, label, x, y, inset, diameter; int clipLeft=0, clipWidth=240; };
     MapControl mapControl(int index) const {
         static constexpr MapControl controls[3][ButtonCount]={
             {{14,4128,516,39,136,25},{8,40050,631,133,22,25},{4,40051,672,113,21,25,1,45},
-             {10,40053,679,133,0,25},{18,40049,495,133,0,25,0,46},{2,4140,454,40,0,42}},
+             {10,40053,679,133,0,25},{18,40049,495,133,0,25,0,46},{2,4140,454,40,0,42},{6,4116,682,59,12,25}},
             {{14,4128,698,42,149,29},{8,40050,816,153,29,30},{4,40051,869,131,22,30},
-             {10,40053,874,154,0,30},{18,40049,661,154,0,30,1,51},{2,4140,621,42,0,47}},
+             {10,40053,874,154,0,30},{18,40049,661,154,0,30,1,51},{2,4140,621,42,0,47},{6,4116,877,62,16,30}},
             {{14,4128,865,68,206,30},{8,40050,1036,194,34,30},{4,40051,1087,172,31,30},
-             {10,40053,1100,193,0,30},{18,40049,833,193,0,30},{2,4140,783,69,0,47}}
+             {10,40053,1100,193,0,30},{18,40049,833,193,0,30},{2,4140,783,69,0,47},{6,4116,1100,89,18,30}}
         };
         return controls[minimapSheet-50788][index];
     }

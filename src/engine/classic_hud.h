@@ -441,10 +441,9 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
             if(mapButton==ClassicHudLayout::Advanced) {
                 mapFlare_.targeting=false;
                 advancedMap_=!advancedMap_;
-                if(!advancedMap_) {
-                    mapFilter_=ClassicHudLayout::Normal;
-                    mapTerrain_=true;
-                }
+                // Windows retains the chosen view, including its F4 rows.
+            } else if(mapButton==ClassicHudLayout::Statistics) {
+                toggleMapStatistics();
             } else if(mapButton==ClassicHudLayout::Flare) {
                 const bool begin=!mapFlare_.targeting;
                 cancelHudTarget();
@@ -600,6 +599,88 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         if(r.measureHudText("",pixels,font)<0) drawBitmapText(r,{value},x,y,pixel,red,green,blue);
         else r.drawHudText(value,x,y,pixels,font,red,green,blue);
     };
+    if(mapStatistics_) {
+        // At 800x600 the last line occupies y=410..418 above the panel at 430.
+        float y=(layout.top-23*layout.scale)*unit;
+        const auto row=[&](const std::string &value,uint8_t red=223,uint8_t green=223,uint8_t blue=223) {
+            if(value.empty() || y<0)return;
+            const auto font=HudFont::Counter;
+            const float x=(width-6*layout.scale)*unit-hudWidth(value,font);
+            hudText(value,x,y,font,red,green,blue);
+            y-=20*layout.scale*unit;
+        };
+        if(mapFilter_==ClassicHudLayout::Normal) {
+            // The score accumulator is not yet available. Never show a
+            // placeholder zero as a measured score.
+            for(int id=1; id<=8 && size_t(id)<=players_.size() && uint32_t(id)<=worldPlayerCount_; ++id) {
+                const auto &slot=players_[id-1];
+                if(!slot.active || resignedPlayers_[id])continue;
+                auto name=playerDisplayName(id);
+                if(name.empty())name=slot.human?commandText(assets_,9646,"Player"):commandText(assets_,9683,"Computer");
+                const auto c=assets_.palette()[uint8_t(playerColorBase(id)+5)];
+                row(name+": --/--",c.r,c.g,c.b);
+            }
+        } else {
+            // 20500..20528 are localized format strings in the installed DLL.
+            std::array<int,29> counts{};
+            bool port=false;
+            // Sleeping units still count, even when absent from the awake list.
+            for(const auto &o:objects_) {
+                if(o.player!=localPlayer_ || !o.active || !o.unit || o.underConstruction || o.resourceDeathState || o.hitPoints<=0)continue;
+                const int cls=o.unit->cls;
+                if(mapFilter_==ClassicHudLayout::Combat) {
+                    switch(cls) {
+                    case 9: case 10: ++counts[15]; break;
+                    case 11: case 13: case 15: case 16: case 17: case 39: case 40: ++counts[16]; break;
+                    case 32: case 33: case 34: case 35: case 36: ++counts[17]; break;
+                    case 43: case 48: case 59: case 62: case 64: ++counts[19]; break;
+                    case 47: case 53: ++counts[20]; break;
+                    case 49: case 52: case 55: case 56: case 63: ++counts[21]; break;
+                    case 50: case 51: ++counts[22]; break;
+                    case 45: ++counts[23]; break;
+                    case 54: ++counts[24]; break;
+                    case 58: ++counts[25]; break;
+                    case 57: ++counts[26]; break;
+                    case 44: ++counts[28]; break;
+                    }
+                    continue;
+                }
+                if(o.unit->id==84 || o.unit->id==530)port=true;
+                if(cls==14 && idleSelectionCandidate(o,false))++counts[3];
+                if(cls!=58)continue;
+                int job=8;
+                if(o.repairTargetId)job=10;
+                else if(o.constructionTargetId)job=11;
+                else if(idleSelectionCandidate(o,false))job=12;
+                else if(const auto *target=o.gatherTargetId?findObject(o.gatherTargetId):nullptr) {
+                    const int kind=target->unit?target->unit->cls:-1;
+                    if(kind==7)job=9;
+                    else if(kind==1)job=14;
+                    else if(kind==4 || kind==60)job=7;
+                    else if(target->resourceType==1)job=6;
+                    else if(target->resourceType==2)job=5;
+                    else if(target->resourceType==3)job=27;
+                }
+                ++counts[job];
+            }
+            const auto formatted=[&](int label,int first,int second=0) {
+                auto value=assets_.localizedString(20500+label);
+                for(int number:{first,second}) {
+                    const auto pos=value.find("%d");
+                    if(pos==std::string::npos)break;
+                    value.replace(pos,2,std::to_string(number));
+                }
+                row(value);
+            };
+            if(port) {
+                constexpr int types[]={1,0,2};
+                for(int i=0;i<3;++i)
+                    formatted(i,commodityPrice(localPlayer_,types[i],true),commodityPrice(localPlayer_,types[i],false));
+                row(assets_.localizedString(20504));
+            }
+            for(size_t i=0;i<counts.size();++i)if(counts[i])formatted(int(i),counts[i]);
+        }
+    }
     const std::string &ageLabel=assets_.localizedString(4200+aiTechLevel(localPlayer_));
     const float halfAge=std::floor(hudWidth(ageLabel,HudFont::Counter)/(2*unit))*unit;
     hudText(ageLabel,layout.x(layout.ageX)*unit-halfAge,layout.y(layout.ageY)*unit,HudFont::Counter);
@@ -763,7 +844,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const int mapButton=layout.mapControlAt(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale,advancedMap_);
         if(mapButton>=0) {
             const auto c=layout.mapControl(mapButton);
-            const int label=mapButton==ClassicHudLayout::Advanced && advancedMap_?4129:c.label;
+            const int label=mapButton==ClassicHudLayout::Advanced && advancedMap_?4129:
+                            mapButton==ClassicHudLayout::Statistics && mapStatistics_?4117:c.label;
             const int help=mapButton==ClassicHudLayout::Terrain?41114:label+(label<10000?800:1000);
             showHelp(assets_.localizedString(label),popupHelp_?originalHelpText(help,nullptr,nullptr):std::string{});
         } else if(layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale))

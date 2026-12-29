@@ -200,6 +200,8 @@ public:
     bool collectHudShortcuts(const HudShortcut *choices,size_t count,InputState &input);
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
+    bool mapStatisticsVisible() const { return mapStatistics_; }
+    void toggleMapStatistics() { mapStatistics_=!mapStatistics_; }
     bool advancedMapEnabled() const { return advancedMap_; }
     bool mapTerrainVisible() const { return mapTerrain_; }
     int mapFilter() const { return mapFilter_; }
@@ -2849,7 +2851,7 @@ private:
         float x=0,y=0;
         double start=-100;
     } mapFlare_;
-    bool advancedMap_=false, mapTerrain_=true;
+    bool mapStatistics_=false, advancedMap_=false, mapTerrain_=true;
     int mapFilter_=1; // ClassicHudLayout::Normal
     CursorMode cursorMode_ = CursorMode::Normal;
     FormationType selectedFormation_ = FormationType::Line;
