@@ -208,8 +208,12 @@ class Menu {
             const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold))/2:0);
 #ifdef __APPLE__
             const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
-            if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)
-                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,false,-1,true);
+            if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements) {
+                // Achievements uses a one-pixel lower-left shadow for
+                // white titles, names and help, but plain colored values.
+                const bool shadow=screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
+                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
+            }
             else if(options)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,true,-1,true);
             else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);

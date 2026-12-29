@@ -87,30 +87,38 @@ std::vector<Button> resultButtons() const {
 }
 
 void renderResultsTable() {
-    campaignText(original(9937),{24,50,118,20},12,true);
-    campaignText(original(9945),{711,50,70,20},12,true,true);
-    for(int col=0;col<(resultPage_?6:5);++col)
-        campaignText(original(9886+10*resultPage_+col),{146+95*col,resultPage_?42:47,92,32},11,true,true);
+    campaignText(original(9937),{30,50,112,20},12,true);
+    campaignText(original(9945),{711,50,77,20},12,true,true);
+    // The Windows table has unequal column widths. Title and value
+    // use the same centers even when a heading wraps onto two lines.
+    constexpr int centers[]={192,286,380,474,568,663};
+    for(int col=0;col<(resultPage_?6:5);++col) {
+        const auto &heading=original(9886+10*resultPage_+col);
+        const int font=lineWidth(singleLineOriginal(9886+10*resultPage_+col),12,true)>92 &&
+                       heading.find('\n')==std::string::npos?11:12;
+        campaignText(heading,{centers[col]-46,resultPage_?41:47,93,32},font,true,true);
+    }
     int y=82,index=0;
     for(const auto &row:results_) {
         // Two-player skirmish slots use the original blue and red bands.
         image(resultArt_[6+index],2,y);
-        const std::array<uint8_t,3> ink{uint8_t(index?128:0),0,uint8_t(index?0:128)};
+        using Ink=std::array<uint8_t,3>;
+        const Ink ink=index?Ink{105,17,16}:Ink{41,53,70};
         // Each side in the desktop 1v1 has its own short team bar.
         renderer_.fillRect(730,y+14,4,6,173,38,0,255);
         renderer_.fillRect(734,y+16,29,2,173,38,0,255);
         renderer_.fillRect(763,y+14,4,6,173,38,0,255);
         if(row.won)image(resultArt_[19],9,y-5);
         ++index;
-        campaignText(row.name,{24,y+9,114,18},12,true);
+        campaignText(row.name,{25,y+9,114,18},12,true);
         for(int col=0;col<6;++col) {
             const auto &label=row.cells[resultPage_][col];
             const int rank=row.ranks[resultPage_][col];
             const bool award=rank>0 && std::none_of(results_.begin(),results_.end(),[&](const auto &other) {
                 return &other!=&row && other.ranks[resultPage_][col]>=rank;
             });
-            if(award)image(resultArt_[20],174+95*col-lineWidth(label,12,true)/2,y+8);
-            campaignText(label,{146+95*col,y+9,92,18},12,true,true,ink);
+            if(award)image(resultArt_[20],centers[col]-18-lineWidth(label,12,true)/2,y+8);
+            campaignText(label,{centers[col]-46,y+8,93,18},12,true,true,ink);
         }
         y+=52;
     }
@@ -197,9 +205,9 @@ void renderTimeline() {
 
 void renderAchievements() {
     image(resultArt_[0],0,0);
-    campaignText(original(9936),{290,2,258,34},27,true,true);
-    if(resultPage_<5)campaignText(original(9871+resultPage_),{108,10,174,22},16,true,true);
-    campaignText(resultTime_,{665,15,90,18},13,true,true);
+    campaignText(original(9936),{290,2,260,34},28,true,true);
+    if(resultPage_<5)campaignText(original(9871+resultPage_),{108,11,175,22},16,true,true);
+    campaignText(resultTime_,{669,16,90,18},12,true,true);
     if(resultPage_==5)renderTimeline();
     else renderResultsTable();
     if(hovered_>=3 && hovered_<9) {
@@ -228,8 +236,8 @@ void renderAchievements() {
         using Color=std::array<uint8_t,3>;
         const Color ink=!b.enabled?Color{130,130,130}:
                         (hovered_>=0?hovered_:focus_)==i?Color{114,183,244}:Color{255,255,255};
-        const int font=i<2?14:12;
+        const int font=i<2?15:12;
         const bool multiline=lineWidth(b.label,font,i>=2)>r.w-6;
-        campaignText(b.label,{r.x+3,r.y+(r.h-font)/2-(multiline?9:0),r.w-6,32},font,i>=2,true,ink);
+        campaignText(b.label,{r.x+3+(i>=3),r.y+(r.h-font)/2-(i==2?0:i<2?2:3)-(multiline?8:0),r.w-6,32},font,i>=2,true,ink);
     }
 }
