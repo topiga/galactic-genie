@@ -571,7 +571,7 @@ class Menu {
             for(int left:{36,164,293,421})shade({left,80,120,30});
             shade({37,183,502,160});
             shade({25,380,102,30});
-            shade({125,378,392,94});
+            shade({125,378,412,94});
             for(int left:{68,308})shade({left,470,200,30});
         }
         if(sheetId==50225) for(const auto &rect:optionActions({0,0})) shade(rect);
@@ -622,6 +622,34 @@ class Menu {
 #include "achievements.h"
     std::vector<swgb::Game::DiplomacyRow> diplomacy_;
     LocalChat chat_;
+    int chatDrag_=-1;
+    static constexpr int chatRange=LocalChat::last-LocalChat::visible;
+    // The 90-pixel track has two-pixel borders and three 16-pixel controls.
+    static constexpr int chatTravel=90-4-3*16;
+    int chatThumb() const { return 398+(chat_.first-1)*chatTravel/chatRange; }
+    bool dragTaunts(const SDL_Event &event) {
+        const auto box=chatBox();
+        if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+            chatDrag_=pressed_=-1;
+        if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
+            const int x=event.button.x-box.x,y=event.button.y-box.y;
+            if(x<516 || x>=536 || y<398 || y>=452)return false;
+            pressed_=hovered_=-1;
+            if(y<chatThumb())chat_.scroll(1-LocalChat::visible);
+            else if(y>=chatThumb()+16)chat_.scroll(LocalChat::visible-1);
+            else chatDrag_=y-chatThumb();
+            return true;
+        }
+        const bool released=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT;
+        if(chatDrag_<0 || (!released && event.type!=SDL_MOUSEMOTION))return false;
+        const int y=(released?event.button.y:event.motion.y)-box.y-chatDrag_-398;
+        // A click without movement must preserve the exact message index
+        // when two lines share a thumb pixel.
+        if(y!=chatThumb()-398)
+            chat_.first=1+(std::clamp(y,0,chatTravel)*chatRange+chatTravel/2)/chatTravel;
+        if(released)chatDrag_=-1;
+        return true;
+    }
     static constexpr int ChatSend=-100,ChatUp=-101,ChatDown=-102,ChatRow=-110;
     SDL_Rect chatBox() const { return {width()/2-297,height()/2-274+(height()<548?12:0),566,520}; }
     std::string chatLabel(int id) const { return strings_.get(7109+id); }
@@ -631,8 +659,8 @@ class Menu {
         std::vector<Button> buttons={
             {{x+68,y+470,200,30},original(9952),ChatSend},
             {{x+308,y+470,200,30},original(9249),Resume},
-            {{x+516,y+380,20,20},original(9839),ChatUp},
-            {{x+516,y+450,20,20},original(9840),ChatDown}};
+            {{x+516,y+380,20,18},original(9839),ChatUp},
+            {{x+516,y+452,20,18},original(9840),ChatDown}};
         for(int i=0;i<LocalChat::visible;++i)
             buttons.push_back({{x+128,y+381+21*i,387,21},"",ChatRow-i});
         return buttons;
@@ -664,6 +692,16 @@ class Menu {
     int chatHistoryLines() const {
         const int bottom=122+int(diplomacy_.size())*chatRowPitch();
         return std::max(1,(340-bottom)/20);
+    }
+    void chatFrame(SDL_Rect r) {
+        for(int edge=0;edge<2;++edge) {
+            const auto &c=pauseBevel_[edge];
+            renderer_.fillRect(r.x,r.y,r.w,1,c.r,c.g,c.b,255);
+            renderer_.fillRect(r.x,r.y+r.h-1,r.w,1,c.r,c.g,c.b,255);
+            renderer_.fillRect(r.x,r.y,1,r.h,c.r,c.g,c.b,255);
+            renderer_.fillRect(r.x+r.w-1,r.y,1,r.h,c.r,c.g,c.b,255);
+            ++r.x;++r.y;r.w-=2;r.h-=2;
+        }
     }
     void renderChat() {
         const auto box=chatBox();
@@ -705,15 +743,7 @@ class Menu {
         }
         // The message log uses two nested outlines, not the button bevel.
         const int logTop=125+int(diplomacy_.size())*pitch;
-        for(int edge=0;edge<2;++edge) {
-            const auto &c=pauseBevel_[edge];
-            const int left=x+38+edge,top=y+logTop+edge;
-            const int w=500-2*edge,h=341-logTop-2*edge;
-            renderer_.fillRect(left,top,w,1,c.r,c.g,c.b,255);
-            renderer_.fillRect(left,top+h-1,w,1,c.r,c.g,c.b,255);
-            renderer_.fillRect(left,top,1,h,c.r,c.g,c.b,255);
-            renderer_.fillRect(left+w-1,top,1,h,c.r,c.g,c.b,255);
-        }
+        chatFrame({x+38,y+logTop,500,341-logTop});
         const int end=int(chat_.history.size())-chat_.historyOffset;
         const int lines=std::min(end,chatHistoryLines());
         for(int i=0;i<lines;++i)
@@ -723,11 +753,20 @@ class Menu {
         cell(chat_.draft+"|",132,352,397,true);
         bevel({x+28,y+380,98,30},pauseBevel_,true);
         campaignText(original(9951),{x+28,y+387,98,20},12,false,true);
+        chatFrame({x+127,y+380,389,90});
+        chatFrame({x+516,y+380,20,90});
+        const auto tile=[&](int top,int frame) {
+            chatFrame({x+518,y+top,16,16});
+            renderer_.draw(sliderSprites_[frame],{float(x+520),float(y+top+2),12,12,13,13,25,25});
+        };
+        tile(382,0);
+        tile(452,1);
+        tile(chatThumb(),2);
         for(int i=0;i<LocalChat::visible;++i) {
             const int id=chat_.first+i;
-            SDL_Rect r{x+128,y+381+21*i,387,21};
-            bevel(r,pauseBevel_,chat_.selected==id || hovered_==4+i);
-            cell(std::to_string(id)+") "+chatLabel(id),134,382+21*i,374);
+            if(chat_.selected==id || hovered_==4+i || (!chat_.selected && hovered_<4 && !i))
+                chatFrame({x+129,y+382+21*i,385,23});
+            cell(std::to_string(id)+") "+chatLabel(id),140,384+21*i,369);
         }
     }
     SDL_Rect diplomacyBox() const { return {width()/2-370,height()/2-232,754,470}; }
@@ -1609,7 +1648,7 @@ public:
     void showChat(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
         chat_.clearDraft();
-        chat_.historyOffset=0;
+        chat_.historyOffset=0;chatDrag_=-1;
         set(Screen::Chat);
     }
     const LocalChat &chat() const { return chat_; }
@@ -2009,6 +2048,7 @@ public:
             if(keyScrollEvent(event))return Action::None;
         }
         if(screen_==Screen::Chat) {
+            if(dragTaunts(event))return Action::None;
             if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
             if(event.type==SDL_MOUSEWHEEL) { pressed_=-1;chat_.scroll(-std::clamp(event.wheel.y,-4,4));return Action::None; }
             if(event.type==SDL_KEYDOWN) {
@@ -2244,7 +2284,7 @@ public:
                 if(b.command==TreeSelector) continue; // Drawn in the faction pane.
                 if(treeList_) renderer_.fillRect(r.x,r.y,r.w,r.h,8,30,42,255);
             }
-            if(screen_==Screen::Chat && b.command<=ChatRow) continue;
+            if(screen_==Screen::Chat && b.command<=ChatUp) continue;
             const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
             const bool pushed=int(i)==pressed_ && hovered_==pressed_;
             const bool speedRow=b.command>=SpeedChoice && b.command<SpeedChoice+3;
@@ -2294,9 +2334,7 @@ public:
             if(pauseButton) {
                 const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
                 const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==(screen_==Screen::Chat?hovered_:focus_)?highlight:std::array<uint8_t,3>{255,255,255};
-                if(screen_==Screen::Chat && r.w<30)
-                    campaignText(b.label,r,12,true,true,color);
-                else if(screen_==Screen::Technology)
+                if(screen_==Screen::Technology)
                     campaignText(b.label,{r.x,r.y+2,r.w,16},12,true,true,color);
                 else if(optionsButton && b.command==Mute)
                     campaignText(b.label,{r.x,r.y+7,r.w,18},13,true,true,color);
