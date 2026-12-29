@@ -2645,7 +2645,27 @@ int run(const std::string &root, bool smoke) {
             require(enemy && demo->damageObjectForTesting(worker,1,enemy));
             require(demo->damageObjectForTesting(worker,1,enemy) && warnings==1);
             demo->render(renderer,800,600);
-            require(renderer.savePng("attack-notice-smoke.png"));
+            auto warningPixels=[&](uint8_t gb) {
+                int count=0;
+                const auto &pixels=renderer.pixels();
+                for(int y=160;y<180;++y) for(int x=4;x<480;++x) {
+                    const auto i=4*(800*y+x);
+                    if(pixels[i]==255 && pixels[i+1]==gb && pixels[i+2]==gb) ++count;
+                }
+                return count;
+            };
+            require(warningPixels(100)>100 && renderer.savePng("attack-notice-smoke.png"));
+            {
+                auto wild=std::make_unique<swgb::Game>(assets);
+                require(wild->initSkirmish(0x5A17,&error));
+                wild->setClassicHud(true);
+                const auto victim=wild->spawnObjectForTesting(1,83,1,17,16);
+                const auto beast=wild->spawnObjectForTesting(0,126,0,18,16);
+                require(victim && beast && wild->damageObjectForTesting(victim,1,beast));
+                wild->render(renderer,800,600);
+                require(warningPixels(255)>100 && warningPixels(100)==0);
+                require(renderer.savePng("wildlife-notice-smoke.png"));
+            }
             demo->setInterfaceSoundPlayer({});
             const auto monument=demo->spawnFoundationForTesting(1,276,1,24,24,{worker});
             require(monument && demo->completeFoundationForTesting(monument));
