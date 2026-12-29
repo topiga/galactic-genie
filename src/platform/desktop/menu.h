@@ -163,7 +163,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if(screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
+        if(screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -215,7 +215,7 @@ class Menu {
                 const bool shadow=shadowed && screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
             }
-            else if(options || screen_==Screen::Keys)
+            else if(options || screen_==Screen::Keys || screen_==Screen::Chat)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true);
             else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
@@ -450,7 +450,7 @@ class Menu {
     NativeText pauseButtonText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
-    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
+    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *chatArt_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
@@ -566,6 +566,13 @@ class Menu {
                     }
         }
         if(sheetId==50222) for(const auto &button:pauseButtons({0,0})) shade(button.rect);
+        if(sheetId==50224) {
+            for(int left:{36,164,293,421})shade({left,80,120,30});
+            shade({37,183,502,160});
+            shade({25,380,102,30});
+            shade({125,378,392,94});
+            for(int left:{68,308})shade({left,470,200,30});
+        }
         if(sheetId==50225) for(const auto &rect:optionActions({0,0})) shade(rect);
         std::vector<uint8_t> rgba(size_t(img.width) * img.height * 4);
         swgb::colorize(img, palette, {}, rgba.data(), img.width);
@@ -637,7 +644,9 @@ class Menu {
     void renderChat() {
         const auto box=chatBox();
         const int x=box.x,y=box.y;
-        drawDialogPanel(box);
+        // The source canvas includes transparent padding on the right and
+        // bottom. Its visible frame starts at the chat controls' origin.
+        image(chatArt_,x,y);
         const auto cell=[&](std::string value,int left,int top,int width,bool tail=false) {
             std::replace(value.begin(),value.end(),'\n',' ');
             while(!value.empty() && lineWidth(value,12,true)>width) {
@@ -653,9 +662,9 @@ class Menu {
             }
             campaignText(value,{x+left,y+top,width,19},12,true);
         };
-        campaignText(original(9832),{x,y+20,box.w,36},27,true,true);
+        campaignText(original(9832),{x,y+21,540,36},28,true,true);
         for(int i=0;i<4;++i) {
-            SDL_Rect r{x+36+128*i,y+80,120,30};
+            SDL_Rect r{x+36+128*i+i/2,y+80,120,30};
             bevel(r,pauseBevel_,false);
             campaignText(original(i==3?9950:9833+i),{r.x,r.y+7,r.w,18},12,false,true,{147,142,138});
         }
@@ -670,6 +679,17 @@ class Menu {
             cell(strings_.get(4200+row.level),272,top+3,104);
             cell(row.civilization,382,top+3,145);
         }
+        // The message log uses two nested outlines, not the button bevel.
+        const int logTop=129+int(diplomacy_.size())*pitch;
+        for(int edge=0;edge<2;++edge) {
+            const auto &c=pauseBevel_[edge];
+            const int left=x+38+edge,top=y+logTop+edge;
+            const int w=500-2*edge,h=341-logTop-2*edge;
+            renderer_.fillRect(left,top,w,1,c.r,c.g,c.b,255);
+            renderer_.fillRect(left,top+h-1,w,1,c.r,c.g,c.b,255);
+            renderer_.fillRect(left,top,1,h,c.r,c.g,c.b,255);
+            renderer_.fillRect(left+w-1,top,1,h,c.r,c.g,c.b,255);
+        }
         const int end=int(chat_.history.size())-chat_.historyOffset;
         const int lines=std::min(end,chatHistoryLines());
         for(int i=0;i<lines;++i)
@@ -677,7 +697,8 @@ class Menu {
         renderer_.fillRect(x+127,y+350,409,23,0,0,0,255);
         campaignText(original(9687),{x+28,y+352,99,23},15,true,true);
         cell(chat_.draft+"|",132,352,397,true);
-        campaignText(original(9951),{x+28,y+380,98,30},12,false,true);
+        bevel({x+28,y+380,98,30},pauseBevel_,true);
+        campaignText(original(9951),{x+28,y+387,98,20},12,false,true);
         for(int i=0;i<LocalChat::visible;++i) {
             const int id=chat_.first+i;
             SDL_Rect r{x+128,y+381+21*i,387,21};
@@ -1319,6 +1340,7 @@ public:
         }
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
+        chatArt_=originalArt(50224,50500);
         keyArt_=originalArt(50103,50532);
         swgb::Palette keyPalette;
         if(!resources.read(50532,bytes) || !keyPalette.parse(bytes,&error))
@@ -1372,7 +1394,7 @@ public:
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
-        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, logo_, launcher_, font_, button_, focused_, setup_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, logo_, launcher_, font_, button_, focused_, setup_, chatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }
@@ -2237,7 +2259,7 @@ public:
 #ifdef __APPLE__
             if(pauseButton) {
                 const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
-                const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?highlight:std::array<uint8_t,3>{255,255,255};
+                const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==(screen_==Screen::Chat?hovered_:focus_)?highlight:std::array<uint8_t,3>{255,255,255};
                 if(screen_==Screen::Chat && r.w<30)
                     campaignText(b.label,r,12,true,true,color);
                 else if(screen_==Screen::Technology)
