@@ -78,6 +78,7 @@ struct LocalSearchWindow {
     LocalPathRect bounds;
     int mapSize;
     bool clipped=false;
+    bool finalPass=false;
 };
 
 enum class LocalGoalExit { Complete, ReachedRange, Trimmed, ReturnedToStart };

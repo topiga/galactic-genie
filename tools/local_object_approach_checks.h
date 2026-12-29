@@ -190,6 +190,27 @@ static void localObjectApproachChecks() {
               "A moving worker covering the herd child leaves it a partial route through the near exit");
     }
     {
+        const LocalPathPoint start{48.5f,8.5f},goal{49.5f,13.5f};
+        const LocalPathRect depot{45,11,49,15};
+        std::vector<LocalPathRect> crowd{actor(49.265984f,11.336756f,.2f),actor(49.643055f,13.363431f,.2f)};
+        const auto search=[&](LocalSearchWindow &window) {
+            return localObjectApproachPath(start,goal,window.bounds,.2f,crowd,depot,0,{{46,11,49,15}},
+                                           LocalApproachStart::Any,{},&window);
+        };
+        LocalSearchWindow window{{46.2f,6.2f,51.8f,15.8f},120};
+        window.finalPass=true;
+        auto route=search(window);
+        check(!window.clipped && route.partial && route.path.size()==4 &&
+              std::hypot(route.path.back()[0]-49.653072f,route.path.back()[1]-13.869552f)<.00003f,
+              "The collector can approach an occupied waypoint from the far side");
+        crowd.push_back(actor(49.443336f,14.370163f,.2f));
+        route=search(window);
+        check(window.clipped && route.partial && route.path.size()==2 &&
+              std::hypot(route.path[0][0]-49.665985f,route.path[0][1]-10.936756f)<.00003f &&
+              std::hypot(route.path[1][0]-50.043056f,route.path[1][1]-13.763431f)<.00003f,
+              "With no room to widen the search the collector retains the nearest visited corner");
+    }
+    {
         const LocalPathPoint start{47.2f,18.8f},goal{47.5f,15.5f};
         const LocalPathRect depot{45,11,49,15};
         const std::vector<LocalPathRect> crowd{{47.27f,15.15f,47.67f,15.55f},{47.24f,15.62f,47.64f,16.02f}};

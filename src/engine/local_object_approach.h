@@ -199,12 +199,15 @@ inline LocalPocketSearch localObjectApproachPath(LocalPathPoint start, LocalPath
             ? &exteriorTarget : nullptr;
         // A blocked regional waypoint still belongs to the tracked object's movement child.
         const bool blockedObjectWaypoint=buriedApproach && !pointTarget;
+        // A wider retry discards the narrow route. On the final pass 4abbef
+        // keeps the nearest visited node if the next vertex is outside the window.
+        const bool retainPartial=independentPoint || (blockedObjectWaypoint && window && window->finalPass);
         auto route=localExteriorSearch(start,goal,moverRadius,bounds,polygons,{},blockedObjectWaypoint ? &target : reachableTarget,
-                                       independentPoint ? &start : nullptr,goalExits,
+                                       retainPartial ? &start : nullptr,goalExits,
                                        blockedObjectWaypoint || independentPoint ? window : nullptr,goalInsideObject,&goalExit,
                                        returningToStump && openGoal && goalInsideObject && !coversGoal(targetBounds));
         if (window && window->clipped) {
-            if (independentPoint && !route.empty()) return {std::move(route),false,true};
+            if (retainPartial && !route.empty()) return {std::move(route),false,true};
             return {};
         }
         if (goalExit==LocalGoalExit::ReturnedToStart) return {{},false,false,true};
