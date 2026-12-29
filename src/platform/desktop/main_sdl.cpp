@@ -333,6 +333,24 @@ public:
         voices_[0]={clip,0,soundGains(2000,-2000)}; mix(out,4);
         if(out[0]!=10 || out[1]!=-100) throw std::runtime_error("DirectSound cumulative pan/volume check failed");
         voices_.assign(2,Voice{});
+        // Stable channel ratios in battle meter captures range from
+        // -1.2 to +7.2 dB. Exercise that range on the unit bus, including
+        // the vectorized path and its scalar tail. Pan is in hundredths of dB.
+        auto stereo=std::make_shared<swgb::AudioClip>();
+        stereo->samples.assign(10,16000);
+        for(int pan:{-120,-60,-30,50,100,320,720})for(int level:{100,50}) {
+            setVolumes(0,level);
+            voices_[0]={stereo,0,soundGains(pan,0),unitSoundKey(1,1)};
+            std::array<int16_t,10> block{};
+            mix(block.data(),int(block.size()));
+            for(size_t i=0;i<block.size();i+=2) {
+                const int left=block[i],right=block[i+1];
+                if(std::max(left,right)!=16000*level/100 || std::min(left,right)<=0 ||
+                   std::abs(2000*std::log10(double(right)/left)-pan)>0.5)
+                    throw std::runtime_error("Battle effect stereo balance changed");
+            }
+        }
+        setVolumes(100,100);
         // Exercise both stereo phases, signed halfway cases and a short tail.
         auto panned=std::make_shared<swgb::AudioClip>();
         panned->samples={-32768,32767,1,-1,3,-3,5,-5,7,-7,9,-9,11,-11,13,-13,15,-15,17,-17};
