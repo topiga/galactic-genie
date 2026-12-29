@@ -2459,14 +2459,31 @@ int run(const std::string &root, bool smoke) {
             require(menu.playing() && game.matchTime()==initialTime);
         }
         menu.showAchievements(game);
-        for(int tab=0;tab<5;++tab) {
+        require(!game.matchHistory().samples.empty());
+        for(int tab=0;tab<6;++tab) {
             choose(128+108*tab,562);
             require(menu.screen()==desktop::Screen::Achievements);
             menu.render(false);
             require(renderer.savePng(("results-"+std::to_string(tab)+"-smoke.png").c_str()));
         }
+        {
+            auto demo=std::make_unique<swgb::Game>(assets);
+            require(demo->initSkirmish(0x5A17,&error));
+            const auto &h=demo->matchHistory();
+            const int workers=h.workerHigh[0];
+            for(int i=0;i<45;++i)demo->update(1.f/30,{});
+            require(demo->spawnObjectForTesting(1,83,1,17,16)!=0);
+            require(demo->researchTechnologyForTesting(1,1));
+            for(int i=0;i<60;++i)demo->update(1.f/30,{});
+            demo->resignSkirmish();
+            require(h.levels[0][0]==2 && h.workerHigh[0]==workers+1 &&
+                    h.samples.back().population[0]>h.samples.front().population[0]);
+            menu.showAchievements(*demo);
+        }
         choose(672,562);
         require(menu.screen()==desktop::Screen::Achievements);
+        menu.render(false);
+        require(renderer.savePng("timeline-change-smoke.png"));
         choose(709,512);
         require(menu.screen()==desktop::Screen::Main);
         menu.showAchievements(game);
@@ -2474,7 +2491,7 @@ int run(const std::string &root, bool smoke) {
         require(menu.screen()==desktop::Screen::Main);
         menu.showAchievements(game);
         require(choose(568,510)==desktop::Action::Start && menu.playing());
-        std::fprintf(stderr,"RESULTS PASS: five results pages, main menu, close and replay dispatch\n");
+        std::fprintf(stderr,"RESULTS PASS: six results pages, main menu, close and replay dispatch\n");
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));

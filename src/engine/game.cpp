@@ -584,6 +584,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     lastSelectionUnitId_ = -1;
     nextSpawnId_ = 1;
     victoryState_ = -1;
+    matchHistory_={};
     skirmish_ = false; skirmishConquest_=false; matchTime_ = 0; skirmishAiTime_ = 0; skirmishCenters_ = {};
     aiTriggerEvents_.reset();
     aiScenarioSignals_.reset();
@@ -910,6 +911,8 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
         aiPlayers_[2]=std::move(state);
     }
     skirmish_ = true;
+    matchHistory_={};
+    sampleMatchHistory(true);
     queueInstruction(skirmishObjective(conquest,[&](int id) -> const std::string & {
         return assets_.localizedString(id);
     }),12);
@@ -949,6 +952,7 @@ bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplore
 
 void Game::finishMatch(int result) {
     if (victoryState_ >= 0) return;
+    if(skirmish_)sampleMatchHistory(true);
     victoryState_ = result;
     // The desktop decides where confirmation leads (epilogue, missions or main menu).
     currentInstruction_ = result == 1 ? commandText(assets_,9004,"Victory!")
@@ -1092,7 +1096,34 @@ void Game::updateScenarioDefeats() {
     scenarioArmies_ |= alive;
 }
 
+// Observe the settled world before the next simulation step. Store one
+// population sample per game second, with a final sample on early exits.
+// Sampling reads no UI clock or random state, including during save replay.
+void Game::sampleMatchHistory(bool force) {
+    auto &h=matchHistory_;
+    const int second=int(matchTime_);
+    if(!force && !h.samples.empty() && int(h.samples.back().time)==second)return;
+    PopulationSample sample{matchTime_,{}};
+    std::array<int,2> workers{};
+    std::array<float,2> population{};
+    for(const auto &o:objects_) {
+        if(!o.active || !o.unit || o.player<1 || o.player>2)continue;
+        population[o.player-1]+=populationUse(*o.unit);
+        if(isWorker(o))++workers[o.player-1];
+    }
+    for(int i=0;i<2;++i) {
+        sample.population[i]=int(population[i]);
+        h.workerHigh[i]=std::max(h.workerHigh[i],workers[i]);
+        const int level=aiTechLevel(i+1);
+        for(int j=0;j<3;++j)
+            if(h.levels[i][j]<0 && level>=j+2)h.levels[i][j]=second;
+    }
+    if(!h.samples.empty() && h.samples.back().time==matchTime_)h.samples.back()=sample;
+    else h.samples.push_back(sample);
+}
+
 void Game::updateSkirmish(float dt) {
+    sampleMatchHistory(false);
     bool alive[3]{};
     if(skirmishConquest_) {
         for(const auto &object:objects_)
@@ -1418,6 +1449,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     lastSelectionUnitId_ = -1;
     nextSpawnId_ = scenario.nextUnitId;
     victoryState_ = -1;
+    matchHistory_={};
     skirmish_ = false; skirmishConquest_=false; matchTime_ = 0; skirmishAiTime_ = 0; skirmishCenters_ = {};
     aiTriggerEvents_.reset();
     aiScenarioSignals_.reset();

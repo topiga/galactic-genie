@@ -2,20 +2,21 @@
 // Included inside Menu. Keep a snapshot so the match can be suspended.
 struct ResultLine {
     std::string name;
-    swgb::Rgba color;
     std::array<std::array<std::string,6>,5> cells;
 };
 std::vector<ResultLine> results_;
-std::array<swgb::Texture*,5> resultArt_{};
-int resultPage_=0;
+swgb::Game::MatchHistory history_;
+std::array<swgb::Texture*,23> resultArt_{};
+int resultPage_=0,resultColumn_=-1;
 std::string resultTime_;
 
 void captureResults(const swgb::Game &game) {
+    history_=game.matchHistory();
     results_.clear();
     for(const auto &row:game.matchScores()) {
         const auto &p=row.points;
         const auto counter=[&](int n){return std::to_string(int(game.resource(row.id,n)));};
-        ResultLine line{row.name,row.color,{}};
+        ResultLine line{row.name,{}};
         line.cells[0]={std::to_string(p.military()),std::to_string(p.economy()),
                        std::to_string(p.technology()),std::to_string(p.society()),std::to_string(p.total()),""};
         // A dash marks an unavailable historical counter. Zero is a measured value.
@@ -24,13 +25,23 @@ void captureResults(const swgb::Game &game) {
                        counter(175)+"/"+counter(171)};
         line.cells[3]={"--","--","--",std::to_string(p.exploredPercent)+"%",counter(21),"--"};
         line.cells[4]={"--","--","--",counter(100),"--","--"};
+        if(row.id>=1 && row.id<=2 && !history_.samples.empty()) {
+            for(int i=0;i<3;++i) {
+                const int sec=history_.levels[row.id-1][i];
+                if(sec<0)continue;
+                char stamp[24];
+                std::snprintf(stamp,sizeof(stamp),"%d:%02d",sec/60,sec%60);
+                line.cells[3][i]=stamp;
+            }
+            line.cells[4][4]=std::to_string(history_.workerHigh[row.id-1]);
+        }
         results_.push_back(std::move(line));
     }
     const int t=int(game.matchTime());
     char clock[32];
     std::snprintf(clock,sizeof(clock),"%02d:%02d:%02d",t/3600,t/60%60,t%60);
     resultTime_=clock;
-    resultPage_=0;
+    resultPage_=0;resultColumn_=-1;
 }
 
 std::vector<Button> resultButtons() const {
@@ -38,32 +49,103 @@ std::vector<Button> resultButtons() const {
                                  {{512,497,130,37},original(9946),Play},
                                  {{776,4,20,20},"X",Back}};
     for(int i=0;i<6;++i)
-        buttons.push_back({{82+108*i,541,99,48},original(9871+i),-200-i,i<5});
+        buttons.push_back({{82+108*i,541,99,48},original(9871+i),-200-i,i<5 || !history_.samples.empty()});
     return buttons;
+}
+
+void renderResultsTable() {
+    campaignText(original(9937),{24,50,118,20},12,true);
+    campaignText(original(9945),{711,50,70,20},12,true,true);
+    for(int col=0;col<(resultPage_?6:5);++col)
+        campaignText(original(9886+10*resultPage_+col),{146+95*col,resultPage_?42:47,92,32},11,true,true);
+    int y=82,index=0;
+    for(const auto &row:results_) {
+        // Two-player skirmish slots use the original blue and red bands.
+        image(resultArt_[6+index],2,y);
+        const std::array<uint8_t,3> ink{uint8_t(index?128:0),0,uint8_t(index?0:128)};
+        ++index;
+        campaignText(row.name,{24,y+9,114,18},12,true);
+        for(int col=0;col<6;++col)
+            campaignText(row.cells[resultPage_][col],{146+95*col,y+9,92,18},12,true,true,ink);
+        y+=52;
+    }
+}
+
+void renderTimeline() {
+    auto *tile=resultArt_[5];
+    for(int y=36;y<485;y+=tile->height)for(int x=31;x<779;x+=tile->width) {
+        const float w=float(std::min(tile->width,779-x)),h=float(std::min(tile->height,485-y));
+        renderer_.draw(tile,{float(x),float(y),w,h,0,0,w,h});
+    }
+    campaignText(original(11364),{40,42,560,16},12,false);
+    campaignText(original(11351),{38,417,152,16},12,false);
+    campaignText(original(11350),{38,432,152,16},12,false);
+    renderer_.fillRect(65,61,695,353,255,255,255,255);
+    const auto &samples=history_.samples;
+    if(samples.empty())return;
+    const float end=samples.back().time;
+    constexpr int width=690,height=348;
+    size_t cursor=0;
+    int firstSplit=0,lastLabel=143;
+    for(int x=0;x<width;++x) {
+        const float t=end*x/(width-1);
+        while(cursor+1<samples.size() && samples[cursor+1].time<=t)++cursor;
+        const auto &pop=samples[cursor].population;
+        const int total=pop[0]+pop[1];
+        const int split=total>0?height*pop[0]/total:0;
+        if(!x)firstSplit=split;
+        if(split)renderer_.fillRect(70+x,61,1,split,126,154,202,255);
+        if(total && split<height)renderer_.fillRect(70+x,61+split,1,height-split,244,78,46,255);
+        if(x==width-1 || (x>=lastLabel+50 && width-1-x>=50 && end>0 &&
+           int(t/180)>int((end*(x-1)/(width-1))/180))) {
+            const int minutes=int(t)/60;
+            char stamp[24];
+            std::snprintf(stamp,sizeof(stamp),"%d:%02d",minutes/60,minutes%60);
+            campaignText(std::to_string(total),{47+x,417,44,16},12,false,true);
+            campaignText(stamp,{47+x,432,44,16},12,false,true);
+            lastLabel=x;
+        }
+    }
+    for(int i=0;i<2 && i<int(results_.size());++i) {
+        const int center=i?(height+firstSplit)/2:firstSplit/2;
+        campaignText(results_[i].name,{71,55+std::clamp(center,12,height-12),155,17},12,false,false,{0,0,0});
+        for(int j=0;j<3;++j) {
+            const int sec=history_.levels[i][j];
+            if(sec<=0 || end<=0)continue;
+            const int x=70+int((width-1)*sec/end);
+            const int y=i?251:153;
+            renderer_.fillRect(x,i?y:61,1,i?409-y:y-61,92,28,0,255);
+            image(resultArt_[14+j],x-5,y-7);
+        }
+    }
+    for(int i=0;i<3;++i) {
+        const int x=50+108*i;
+        image(resultArt_[14+i],x,462);
+        campaignText(original(11360+i),{x+16,454,90,14},11,false);
+        campaignText(original(11363),{x+16,467,90,14},11,false);
+    }
 }
 
 void renderAchievements() {
     image(resultArt_[0],0,0);
     campaignText(original(9936),{290,2,258,34},27,true,true);
-    campaignText(original(9871+resultPage_),{108,10,174,22},16,true,true);
+    if(resultPage_<5)campaignText(original(9871+resultPage_),{108,10,174,22},16,true,true);
     campaignText(resultTime_,{665,15,90,18},13,true,true);
-    campaignText(original(9937),{24,50,118,20},12,true);
-    campaignText(original(9945),{711,50,70,20},12,true,true);
-    for(int col=0;col<(resultPage_?6:5);++col)
-        campaignText(original(9886+10*resultPage_+col),{146+95*col,resultPage_?42:47,92,32},11,true,true);
-    int y=82;
-    for(const auto &row:results_) {
-        // The F4 tint is meant for a dark background. Use the darker
-        // player shade on the blue results table and keep grey readable.
-        const auto c=row.color;
-        const int low=std::min({c.r,c.g,c.b}),high=std::max({c.r,c.g,c.b});
-        const auto shade=[&](int v){return uint8_t(high-low<32?64:128*(v-low)/(high-low));};
-        const std::array<uint8_t,3> ink{shade(c.r),shade(c.g),shade(c.b)};
-        renderer_.fillRect(16,y,124,33,ink[0],ink[1],ink[2],255);
-        campaignText(row.name,{24,y+9,114,18},12,true);
-        for(int col=0;col<6;++col)
-            campaignText(row.cells[resultPage_][col],{146+95*col,y+9,92,18},12,true,true,ink);
-        y+=52;
+    if(resultPage_==5)renderTimeline();
+    else renderResultsTable();
+    if(hovered_>=3 && hovered_<9) {
+        auto hint=strings_.get(42220+hovered_-3);
+        for(size_t pos;(pos=hint.find("<b>"))!=std::string::npos;)hint.erase(pos,3);
+        const auto split=hint.find('\n');
+        campaignText(hint.substr(0,split),{69,487,435,16},12,true);
+        if(split!=std::string::npos)
+            campaignText(hint.substr(split+1),{69,505,435,30},12,false);
+    } else if(hovered_==0 || hovered_==1) {
+        campaignText(strings_.get(hovered_==0?42229:42226),{69,495,435,32},12,true);
+    } else if(resultColumn_>=0 && resultPage_<5 && resultColumn_<(resultPage_?6:5)) {
+        auto hint=strings_.get(42300+10*resultPage_+resultColumn_);
+        if(resultPage_==2 && resultColumn_==5)hint+=" / "+strings_.get(42326);
+        campaignText(hint,{42,486,462,50},11,false);
     }
     const auto buttons=resultButtons();
     for(int i=0;i<int(buttons.size());++i) {

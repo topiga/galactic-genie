@@ -1199,6 +1199,14 @@ public:
                 throw std::runtime_error("Missing results controls");
             for(int i=0;i<2;++i)resultArt_[(id==50765?1:3)+i]=sprite(sheet,resultPalette,i);
         }
+        resultArt_[5]=originalArt(50763,50531);
+        for(int id:{50762,50766}) {
+            swgb::Slp sheet;
+            if(!resources.read(id,bytes) || !sheet.parse(std::move(bytes),&error))
+                throw std::runtime_error("Missing statistics graphics");
+            for(int i=0;i<(id==50762?8:9);++i)
+                resultArt_[(id==50762?6:14)+i]=sprite(sheet,resultPalette,i);
+        }
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
         keyArt_=originalArt(50103,50532);
@@ -1578,7 +1586,10 @@ public:
         if(screen_==Screen::Achievements) {
             if(command==Play){play();return Action::Start;}
             if(command==Back)main();
-            else if(command<=-200 && command>=-204)resultPage_=-200-command;
+            else if(command<=-200 && command>=-205) {
+                resultPage_=-200-command;
+                resultColumn_=-1;
+            }
             return Action::None;
         }
         if(screen_==Screen::Keys) {
@@ -1848,6 +1859,10 @@ public:
             for(int i=0;i<setupChoiceStart;++i) controls[i].enabled=false;
         }
         if (event.type == SDL_MOUSEMOTION) {
+            if(screen_==Screen::Achievements) {
+                const int x=event.motion.x,y=event.motion.y;
+                resultColumn_=x>=146 && x<706 && y>=42 && y<480?(x-146)/95:-1;
+            }
             hovered_=-1;
             SDL_Point p{event.motion.x,event.motion.y};
             for (size_t i=0;i<controls.size();++i) if(controls[i].enabled && SDL_PointInRect(&p,&controls[i].rect)) hovered_=focus_=int(i);

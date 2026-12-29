@@ -214,6 +214,17 @@ public:
     bool handlesEscape() const {
         return tribute_.open || actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
     }
+    struct PopulationSample {
+        float time;
+        std::array<int,2> population;
+    };
+    struct MatchHistory {
+        std::vector<PopulationSample> samples;
+        std::array<int,2> workerHigh{};
+        // Zero means the game began at this level. Negative means unreached.
+        std::array<std::array<int,3>,2> levels{{{{-1,-1,-1}},{{-1,-1,-1}}}};
+    };
+    const MatchHistory &matchHistory() const { return matchHistory_; }
     struct ScoreRow {
         int id;
         std::string name;
@@ -2797,6 +2808,8 @@ private:
     void executeTrainingCommand(uint32_t buildingId,int owner,int unitId,bool computer=false);
 
     bool skirmish_ = false, skirmishConquest_ = false;
+    MatchHistory matchHistory_;
+    void sampleMatchHistory(bool force);
     float matchTime_ = 0, skirmishAiTime_ = 0;
     std::array<uint32_t, 3> skirmishCenters_{};
     static bool sustainsArmy(const Object &object);

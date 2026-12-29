@@ -1573,7 +1573,17 @@ int main(int argc, char **argv) {
             check(game.matchResult()==outcome,"Victory/defeat/simultaneous loss result");
         }
         check(game.initSkirmish(0x5A17,&error),error.c_str());
+        const auto &history=game.matchHistory();
+        check(history.samples.size()==1 && history.samples.front().time==0 &&
+              history.samples.front().population[0]==int(game.populationUsedForTesting(1)) &&
+              history.samples.front().population[1]==int(game.populationUsedForTesting(2)) &&
+              history.workerHigh[0]>0 && history.levels[0][0]<0,"New match resets results history");
+        for(int i=0;i<40;++i)game.update(1.f/30,{});
+        check(history.samples.size()==2 && int(history.samples.back().time)==1,"Sample by game second");
         game.resignSkirmish();check(game.matchResult()==0,"Resign ends match");
+        check(history.samples.size()==3 && history.samples.back().time==game.matchTime(),"Record final partial second");
+        game.update(1.f/30,{});
+        check(history.samples.size()==3,"End screen freezes history");
         if(assets.hasElevationMaps()) {
             using swgb::TerrainDetail;
             const auto slp=assets.dat().terrainBlock.terrains.at(0).slp;
