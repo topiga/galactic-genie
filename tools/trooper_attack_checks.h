@@ -1404,12 +1404,22 @@ static void trooperTargetTrackingChecks(swgb::Assets &assets) {
               "A stationary scout remains the pursuit target after leaving sight");
         check(game.moveObjectForTesting(scout,28.2f,20.2f) && !game.targetVisibleForTesting(1,scout),
               "The scout changes position in fog");
+        auto seed=game.worldCheckpointForTesting().value();
+        swgb::genieRandomDraw(seed); // Initial standing frame.
+        const auto phase=swgb::genieRandomDraw(seed);
         game.update(.075f,{});
         const auto stopped=game.objectPosition(pursuer);
         check(std::abs((stopped[0]-fogPosition[0])-(fogPosition[0]-beforeFog[0]))<.0001f &&
               std::abs((stopped[1]-fogPosition[1])-(fogPosition[1]-beforeFog[1]))<.0001f &&
               !game.attackTargetForTesting(pursuer) && !game.objectTaskReferencesForTesting(scout),
               "The trooper completes its old step and releases the moving scout after losing sight");
+        const auto *standing=assets.dat().graphic(assets.dat().civs[1].units[307].standingGraphic[0]);
+        check(standing && standing->frameDuration>0.f,"The pursuing trooper has an animated standing graphic");
+        const float cycle=standing->frameCount*standing->frameDuration+standing->replayDelay;
+        const int frame=std::min(int(standing->frameCount)-1,
+            int(double(phase)*cycle*(1.f/32767.f)/standing->frameDuration));
+        check(game.objectAnimationForTesting(pursuer)[0]==frame*standing->frameDuration,
+              "Losing sight during automatic pursuit initializes the standing animation");
         game.update(.3f,{});
         check(game.objectPosition(pursuer)==stopped,
               "The automatic pursuit stops without a coordinate move");

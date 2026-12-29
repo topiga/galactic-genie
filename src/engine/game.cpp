@@ -17881,10 +17881,16 @@ void Game::updateAttack(Object &source, float dt, std::optional<bool> scheduledS
         }
         const float x=source.attackLastSeenX,y=source.attackLastSeenY;
         const bool returnToPost=source.attackAutomatic && source.attackMode==AttackMode::Defensive;
+        const int movingGraphic=automaticPursuit && usesAutomaticFootTrooperPursuit(*source.unit,*target->unit)
+            ? source.attackPursuit.movingGraphic : -1;
         finishAttack(source,returnToPost);
         if (automaticPursuit) {
             // 401af3 ends an automatic attack with no parent order to continue.
             source.moveGoalActive=false;
+            if (movingGraphic>=0 && source.state==State::Idle) {
+                const int standing=objectGraphic(source,*source.unit);
+                if (standing!=movingGraphic) resetObjectGraphicAnimation(source,standing);
+            }
             return;
         }
         if (source.patrolActive && source.player > 0 && genieGenericTroopController(source.unit->cls)) {
