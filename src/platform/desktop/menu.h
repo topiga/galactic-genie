@@ -199,9 +199,10 @@ class Menu {
         }
     }
     void campaignText(const std::string &value,SDL_Rect box,int pixels,bool bold,bool center=false,
-                      std::array<uint8_t,3> color={255,255,255}) {
+                      std::array<uint8_t,3> color={255,255,255},int advance=0) {
         const bool options=screen_==Screen::Options && overlay();
         if(options && pixels==13)pixels=12;
+        if(!advance)advance=options && pixels==12?18:pixels+(screen_==Screen::Story?3:5);
         int y=box.y;
         wrapText(value,box.w,pixels,bold,[&](const std::string &line) {
             if(y+pixels>box.y+box.h) return;
@@ -220,7 +221,7 @@ class Menu {
 #else
             text(line,float(x),float(y));
 #endif
-            y+=pixels+(screen_==Screen::Story?3:options && pixels==12?6:5);
+            y+=advance;
         });
     }
     std::vector<Button> objectiveButtons() const {
@@ -1892,7 +1893,9 @@ public:
         if (event.type == SDL_MOUSEMOTION) {
             if(screen_==Screen::Achievements) {
                 const int x=event.motion.x,y=event.motion.y;
-                resultColumn_=x>=146 && x<706 && y>=42 && y<480?(x-146)/95:-1;
+                // Windows uses 94-pixel cells with a shared boundary.
+                // The first cell owns the extra pixel at the left edge.
+                resultColumn_=x>=145 && x<710 && y>=47 && y<467?(std::max(x,146)-146)/94:-1;
             }
             hovered_=-1;
             SDL_Point p{event.motion.x,event.motion.y};

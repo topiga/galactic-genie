@@ -236,7 +236,9 @@ void renderAchievements() {
     } else if(resultColumn_>=0 && resultPage_<5 && resultColumn_<(resultPage_?6:5)) {
         auto hint=strings_.get(42300+10*resultPage_+resultColumn_);
         if(resultPage_==2 && resultColumn_==5)hint+=" / "+strings_.get(42326);
-        campaignText(hint,{42,486,462,50},11,false);
+        // The column help starts one pixel to the right of tab descriptions,
+        // with room for three bold lines above the navigation strip.
+        campaignText(hint,{70,487,435,51},12,true,false,{255,255,255},18);
     }
     const auto buttons=resultButtons();
     for(int i=0;i<int(buttons.size());++i) {

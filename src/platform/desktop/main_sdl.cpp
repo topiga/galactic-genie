@@ -2545,6 +2545,29 @@ int run(const std::string &root, bool smoke) {
         }
         menu.showAchievements(game);
         require(!game.matchHistory().samples.empty());
+        // Compare rendered column hints on both sides of the measured
+        // Windows hit boundaries. The score page has no sixth column.
+        const auto resultHint=[&](int x,int y) {
+            SDL_Event motion{};
+            motion.type=SDL_MOUSEMOTION;motion.motion.x=x;motion.motion.y=y;
+            menu.event(motion,false);
+            menu.render(false);
+            std::vector<uint8_t> region;
+            const auto &pixels=renderer.pixels();
+            for(int row=486;row<539;++row) {
+                const auto start=pixels.begin()+(row*menu.width()+42)*4;
+                region.insert(region.end(),start,start+463*4);
+            }
+            return region;
+        };
+        const auto blank=resultHint(144,100);
+        for(int col=0;col<5;++col) {
+            const int start=col?146+94*col:145;
+            const auto help=resultHint(start,47);
+            require(help!=blank && help==resultHint(239+94*col,466));
+            require(help!=resultHint(start-1,100));
+        }
+        require(blank==resultHint(616,100) && blank==resultHint(400,46) && blank==resultHint(400,467));
         for(int tab=0;tab<6;++tab) {
             choose(128+108*tab,562);
             require(menu.screen()==desktop::Screen::Achievements);
