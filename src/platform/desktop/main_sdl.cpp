@@ -1651,6 +1651,18 @@ int run(const std::string &root, bool smoke) {
         auto require = [](bool ok,int line=__builtin_LINE()) {
             if(!ok)throw std::runtime_error("Menu navigation self-check failed at line "+std::to_string(line));
         };
+        {
+            const auto measure=[](const std::string &text) {
+                int pixels=0;
+                for(unsigned char c:text)if((c&0xc0)!=0x80)pixels+=c=='W'?3:1;
+                return pixels;
+            };
+            using Lines=std::vector<std::string>;
+            require(swgb::scenarioInstructionLines("WéWéWé",measure,4)==Lines{"Wé","Wé","Wé"});
+            require(swgb::scenarioInstructionLines("ab cdWWé",measure,4)==Lines{"ab","cd","W","Wé"});
+            require(swgb::scenarioInstructionLines("A  B C\r\n\nD",measure,4)==Lines{"A  B","C","","D"});
+            require(swgb::scenarioInstructionLines("WW",measure,1)==Lines{"W","W"});
+        }
         const auto choose=[&](int x,int y) {
             SDL_Event e{};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;
             e.button.x=x;e.button.y=y;menu.event(e,false);

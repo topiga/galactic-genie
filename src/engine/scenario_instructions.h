@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <deque>
@@ -25,10 +26,33 @@ std::vector<std::string> scenarioInstructionLines(const std::string &text,Width 
             if(word==std::string::npos) break;
             const size_t end=paragraph.find(' ',word);
             const auto part=paragraph.substr(start,end-start);
-            if(!line.empty() && width(line+part)>maxWidth) {
+            const bool wrap=!line.empty() && width(line+part)>maxWidth;
+            const bool fresh=line.empty() || wrap;
+            if(wrap) {
                 lines.push_back(std::move(line));
                 line=paragraph.substr(word,end-word);
             } else line+=part;
+            // An unbroken message can exceed the panel even on a fresh line.
+            // Measure whole UTF-8 prefixes, keeping at least one code point
+            // when a single glyph is wider than the available space.
+            if(fresh && width(line)>maxWidth) {
+                std::vector<size_t> edges;
+                for(size_t i=1;i<line.size();++i)
+                    if((line[i]&0xc0)!=0x80) edges.push_back(i);
+                edges.push_back(line.size());
+                size_t from=0;
+                for(auto first=edges.begin();first!=edges.end();) {
+                    const auto next=std::partition_point(first+1,edges.end(),[&](size_t pos) {
+                        return width(line.substr(from,pos-from))<=maxWidth;
+                    });
+                    if(next==edges.end())break;
+                    const size_t to=*(next-1);
+                    lines.push_back(line.substr(from,to-from));
+                    from=to;
+                    first=next;
+                }
+                line.erase(0,from);
+            }
             if(end==std::string::npos) break;
             start=end;
         }
