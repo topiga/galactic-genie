@@ -23,7 +23,7 @@
 
 namespace desktop {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load, Achievements };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
@@ -163,7 +163,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if((screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits)return pauseButtonText_.width(line,pixels,bold,true);
+        if((screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -208,7 +208,7 @@ class Menu {
             const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold))/2:0);
 #ifdef __APPLE__
             const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
-            if(screen_==Screen::About || screen_==Screen::Credits)
+            if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,false,-1,true);
             else if(options)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,true,-1,true);
@@ -562,6 +562,7 @@ class Menu {
     }
 #endif
 #include "technology_browser.h"
+#include "achievements.h"
     std::vector<swgb::Game::DiplomacyRow> diplomacy_;
     LocalChat chat_;
     static constexpr int ChatSend=-100,ChatUp=-101,ChatDown=-102,ChatRow=-110;
@@ -1188,6 +1189,16 @@ public:
         rightLogo_=originalArt(53203,50500);
         loadCredits(root);
         pauseFocus_=focusColor(50015); optionsFocus_=focusColor(50018);
+        resultArt_[0]=originalArt(50149,50531);
+        swgb::Palette resultPalette;
+        if(!resources.read(50531,bytes) || !resultPalette.parse(bytes,&error))
+            throw std::runtime_error("Missing results palette");
+        for(int id:{50765,50768}) {
+            swgb::Slp sheet;
+            if(!resources.read(id,bytes) || !sheet.parse(std::move(bytes),&error))
+                throw std::runtime_error("Missing results controls");
+            for(int i=0;i<2;++i)resultArt_[(id==50765?1:3)+i]=sprite(sheet,resultPalette,i);
+        }
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
         keyArt_=originalArt(50103,50532);
@@ -1239,6 +1250,7 @@ public:
 #endif
     }
     ~Menu() {
+        for(auto *t:resultArt_)if(t)renderer_.destroyTexture(t);
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
@@ -1407,6 +1419,10 @@ public:
         completed_[campaignIndex()]=mission_;
         return true;
     }
+    void showAchievements(const swgb::Game &game) {
+        captureResults(game);
+        set(Screen::Achievements);
+    }
     void finishGame(bool won=false) {
         if(!campaignSelected()) {main();return;}
         if(won && beginStory(true)) return;
@@ -1440,6 +1456,7 @@ public:
     std::vector<Button> pageButtons(bool muted) const {
         switch (screen_) {
         case Screen::Launcher: return {{{120,175,260,50},original(9472),Play},{{120,240,260,50},original(9205),Help},{{120,305,260,50},original(9506),Options},{{120,370,260,50},original(9509),Quit}};
+        case Screen::Achievements: return resultButtons();
         case Screen::Main: return mainButtons();
         case Screen::Campaigns: case Screen::Missions: case Screen::Difficulty: return campaignButtons();
         case Screen::SinglePlayer: return {{{441,208,324,40},original(9226),Setup},
@@ -1558,6 +1575,12 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Achievements) {
+            if(command==Play){play();return Action::Start;}
+            if(command==Back)main();
+            else if(command<=-200 && command>=-204)resultPage_=-200-command;
+            return Action::None;
+        }
         if(screen_==Screen::Keys) {
             keyConflict_=invalidKey_=false;
             if(command==CloseKeys || command==Back)set(Screen::Options);
@@ -1879,6 +1902,7 @@ public:
     }
     void render(bool muted) {
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
+        if(screen_==Screen::Achievements){renderAchievements();renderer_.endFrame();return;}
         if(screen_==Screen::Credits) {renderCredits();renderer_.endFrame();return;}
         if(screen_==Screen::Keys) {renderKeys();renderer_.endFrame();return;}
         if(screen_==Screen::Story) {

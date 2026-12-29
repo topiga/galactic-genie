@@ -2458,6 +2458,23 @@ int run(const std::string &root, bool smoke) {
             choose(size.width/2,size.height/2+90);
             require(menu.playing() && game.matchTime()==initialTime);
         }
+        menu.showAchievements(game);
+        for(int tab=0;tab<5;++tab) {
+            choose(128+108*tab,562);
+            require(menu.screen()==desktop::Screen::Achievements);
+            menu.render(false);
+            require(renderer.savePng(("results-"+std::to_string(tab)+"-smoke.png").c_str()));
+        }
+        choose(672,562);
+        require(menu.screen()==desktop::Screen::Achievements);
+        choose(709,512);
+        require(menu.screen()==desktop::Screen::Main);
+        menu.showAchievements(game);
+        choose(785,12);
+        require(menu.screen()==desktop::Screen::Main);
+        menu.showAchievements(game);
+        require(choose(568,510)==desktop::Action::Start && menu.playing());
+        std::fprintf(stderr,"RESULTS PASS: five results pages, main menu, close and replay dispatch\n");
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
@@ -2618,7 +2635,9 @@ int run(const std::string &root, bool smoke) {
                 }
                 if (desktop::isEnterKey(key) && game.matchResult() >= 0) {
                     audio.stopNarration(Audio::instructionKey);
-                    menu.finishGame(game.matchResult()==1); active->suspend(); paused = false; input = {}; continue;
+                    if(menu.campaignSelected())menu.finishGame(game.matchResult()==1);
+                    else menu.showAchievements(game);
+                    active->suspend(); paused = false; input = {}; continue;
                 }
             }
             if (event.type == SDL_MOUSEWHEEL) input.zoomStep = event.wheel.y > 0 ? 1 : event.wheel.y < 0 ? -1 : 0;
