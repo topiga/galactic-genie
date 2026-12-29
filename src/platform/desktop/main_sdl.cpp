@@ -817,10 +817,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     heldKeys[SDL_GetScancodeFromKey(SDLK_k)]=1;
     require(desktop::scrollHeld(settings.hotkeys,Keys::Right,heldKeys.data()));
     require(!desktop::scrollHeld(settings.hotkeys,Keys::Left,heldKeys.data()));
-    require(settings.hotkeys.assign(Keys::Stop,Keys::ctrl+'s'));
+    require(settings.hotkeys.assign(Keys::Stop,Keys::ctrl+'x'));
     require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
-    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'s')).sym==SDLK_s);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'x')).sym==SDLK_s);
     // Profiles before v17 may own either chord in a contextual grid.
     Keys legacyGrid;
     legacyGrid.keys[Keys::TrainScout]=Keys::function+4;
@@ -853,11 +853,25 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     previousClock.migrateOldBindings(Keys::countForVersion(18));
     require(previousClock.valid() && !previousClock.keys[Keys::FindCenter]);
     require(desktop::matchKey(previousClock,desktop::hotkeySymbol('h')).sym==SDLK_UNKNOWN);
-    require(panelProfile.hotkeys.assign(Keys::FindCenter,Keys::ctrl+'j'));
+    require(panelProfile.hotkeys.assign(Keys::FindCenter,Keys::ctrl+'u'));
     require(panelProfile.hotkeys.profileVersion()==19);
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
-    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'j')).sym==SDLK_h);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'u')).sym==SDLK_h);
+    Keys oldBuilding;
+    oldBuilding.keys[Keys::Stop]=Keys::ctrl+'s';
+    oldBuilding.migrateOldBindings(Keys::countForVersion(19));
+    require(oldBuilding.valid() && !oldBuilding.keys[Keys::FindSpaceport]);
+    require(desktop::matchKey(oldBuilding,desktop::hotkeySymbol(Keys::ctrl+'s')).sym==SDLK_s);
+    require(desktop::extraButtonCode(SDL_BUTTON_X1)==Keys::extra1 &&
+            desktop::extraButtonCode(SDL_BUTTON_X2)==Keys::extra2 && desktop::extraButtonCode(SDL_BUTTON_LEFT)<0);
+    require(panelProfile.hotkeys.assign(Keys::CenterAlternate,Keys::extra2) &&
+            !panelProfile.hotkeys.keys[Keys::WorkerAlternate] && !panelProfile.hotkeys.assign(Keys::Stop,Keys::extra1));
+    require(panelProfile.hotkeys.assign(Keys::WorkerAlternate,Keys::ctrl+'i'));
+    require(panelProfile.hotkeys.profileVersion()==20 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'i')).sym==SDLK_PERIOD);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -974,10 +988,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"20 future profile";}
+    {std::ofstream file(path);file<<"21 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="20 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="21 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1041,8 +1055,9 @@ void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int w
 
 int buildingJump(const SDL_Keysym &key) {
     using Keys=desktop::Hotkeys;
-    constexpr int ids[]={16350,16352,16309,16319,16301,16317,16367};
-    static_assert(std::size(ids)==Keys::Count-Keys::FindAirbase);
+    constexpr int ids[]={16350,16352,16309,16319,16301,16317,16367,
+                         16357,16361,16353,16351,16305,16344,16349,16346,16364,16340};
+    static_assert(std::size(ids)==Keys::CenterAlternate-Keys::FindAirbase);
     const int code=desktop::hotkeyCode(key);
     for(size_t i=0;i<std::size(ids);++i)
         if(code==Keys::defaults[Keys::FindAirbase+i])return ids[i];
@@ -1533,7 +1548,9 @@ int run(const std::string &root, bool smoke) {
             SDL_Event event{}; event.type = SDL_KEYDOWN; event.key.keysym.sym = code;
             return menu.event(event, audio.muted());
         };
-        auto require = [](bool ok) { if (!ok) throw std::runtime_error("Menu navigation self-check failed"); };
+        auto require = [](bool ok,int line=__builtin_LINE()) {
+            if(!ok)throw std::runtime_error("Menu navigation self-check failed at line "+std::to_string(line));
+        };
         const auto choose=[&](int x,int y) {
             SDL_Event e{};e.type=SDL_MOUSEBUTTONDOWN;e.button.button=SDL_BUTTON_LEFT;
             e.button.x=x;e.button.y=y;menu.event(e,false);
@@ -2232,10 +2249,16 @@ int run(const std::string &root, bool smoke) {
             choose(451,107);
             menu.render(false);
             require(yellowRow(392,741));
+            const auto firstBinding=[&] { return menu.buttons(false).at(12).command; };
+            choose(145,127);
+            const int top=firstBinding(),overlap=menu.buttons(false).at(12+13).command;
+            choose(736,270);
+            require(firstBinding()==overlap);
+            choose(736,120);
+            require(firstBinding()==top);
             choose(145,169);
             menu.render(false);
             require(renderer.savePng(name+"-economic-keys.png"));
-            const auto firstBinding=[&] { return menu.buttons(false).at(12).command; };
             const int initial=firstBinding();
             choose(736,390);
             require(firstBinding()!=initial);
@@ -2750,7 +2773,7 @@ int run(const std::string &root, bool smoke) {
             const auto second=replay->spawnObjectForTesting(1,109,1,25,25);
             require(second && replay->selectNextBuilding(home) && replay->objectSelected(second));
             require(replay->selectNextBuilding(home) && replay->objectSelected(center));
-            for(int slot=desktop::Hotkeys::FindAirbase;slot<desktop::Hotkeys::Count;++slot) {
+            for(int slot=desktop::Hotkeys::FindAirbase;slot<desktop::Hotkeys::CenterAlternate;++slot) {
                 const auto code=desktop::Hotkeys::defaults[slot];
                 const auto id=buildingJump(desktop::hotkeySymbol(code));
                 if(id==home)continue;
@@ -2759,6 +2782,9 @@ int run(const std::string &root, bool smoke) {
                     return u.exists && (!u.civilization || u.civilization==1) && u.type==swgb::dat::UT_Building && u.hotKeyId==id && u.hitPoints>0;
                 });
                 require(id && unit!=units.end());
+                // Select any existing starter (Power Core or Troop Center)
+                // before testing that the next jump reaches the new building.
+                replay->selectNextBuilding(id);
                 const auto building=replay->spawnObjectForTesting(1,int(unit-units.begin()),1,30,30);
                 require(building && replay->selectNextBuilding(id) && replay->objectSelected(building));
             }
@@ -2971,6 +2997,18 @@ int run(const std::string &root, bool smoke) {
             }
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 paused = true; active->suspend(); held = false; moved = false;
+            }
+            if(event.type==SDL_MOUSEBUTTONDOWN && !held && game.matchResult()<0) {
+                const int code=desktop::extraButtonCode(event.button.button);
+                const auto &bindings=menu.hotkeys().keys;
+                if(code>0 && code==bindings[desktop::Hotkeys::CenterAlternate]) {
+                    journal.selectBuilding(game,16319);
+                    break;
+                }
+                if(code>0 && code==bindings[desktop::Hotkeys::WorkerAlternate]) {
+                    input.nextIdleWorker=true;
+                    break;
+                }
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                 const auto resolved=desktop::matchKey(menu.hotkeys(),event.key.keysym);

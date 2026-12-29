@@ -18,7 +18,11 @@ inline int hotkeyCode(SDL_Keysym key) {
     return base | ((key.mod & KMOD_CTRL)?Hotkeys::ctrl:0) |
            ((key.mod & KMOD_ALT)?Hotkeys::alt:0) | ((key.mod & KMOD_SHIFT)?Hotkeys::shift:0);
 }
+inline int extraButtonCode(Uint8 button) {
+    return button==SDL_BUTTON_X1?Hotkeys::extra1:button==SDL_BUTTON_X2?Hotkeys::extra2:-1;
+}
 inline SDL_Keysym hotkeySymbol(int code) {
+    if(code>=Hotkeys::extra1)return {};
     SDL_Keysym key{};
     const int base=code%Hotkeys::ctrl;
     if(base>=Hotkeys::arrow && base<Hotkeys::arrow+4)key.sym=directions[base-Hotkeys::arrow];
@@ -36,7 +40,10 @@ inline SDL_Keysym matchKey(const Hotkeys &map,SDL_Keysym pressed) {
     if(code<0)return pressed;
     for(int i=0;i<Hotkeys::Count;++i) {
         if(i>=Hotkeys::ReturnToWork && i<Hotkeys::Statistics)continue;
-        if(map.keys[i]==code)return hotkeySymbol(Hotkeys::defaults[i]);
+        if(map.keys[i]!=code)continue;
+        const int action=i==Hotkeys::CenterAlternate?Hotkeys::FindCenter:
+                         i==Hotkeys::WorkerAlternate?Hotkeys::Worker:i;
+        return hotkeySymbol(Hotkeys::defaults[action]);
     }
     // Suppress a cleared or reassigned panel shortcut. A producer
     // using the old chord still receives the raw event separately.
