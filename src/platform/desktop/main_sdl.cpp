@@ -811,6 +811,16 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     panelProfile.hotkeys=panelKeys;
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelKeys.keys);
+    Keys previous=panelKeys;
+    previous.keys[Keys::TrainScout]=Keys::function+11;
+    previous.migrateOldBindings(Keys::countForVersion(17));
+    require(previous.valid() && !previous.keys[Keys::GameClock]);
+    require(desktop::matchKey(previous,desktop::hotkeySymbol(Keys::function+11)).sym==SDLK_UNKNOWN);
+    require(panelProfile.hotkeys.assign(Keys::GameClock,Keys::alt+'k'));
+    require(panelProfile.hotkeys.profileVersion()==18);
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'k')).sym==SDLK_F11);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -927,10 +937,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"18 future profile";}
+    {std::ofstream file(path);file<<"19 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="18 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="19 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1440,6 +1450,7 @@ int run(const std::string &root, bool smoke) {
     const auto startMatch=[&]() {
         active->menu.resetChat();
         active->menu.setMatchSpeed(1);
+        active->menu.resetClock();
         auto &game=active->game;
         auto &menu=active->menu;
         auto &journal=active->journal;
@@ -2202,7 +2213,7 @@ int run(const std::string &root, bool smoke) {
             menu.render(false);
             require(renderer.savePng(name+"-center-keys.png"));
             choose(145,127);
-            choose(451,169);
+            choose(451,190);
             choose(530,420);
             key(SDLK_k);
             require(menu.preferences().hotkeys.keys==desktop::Hotkeys::defaults);
@@ -2227,7 +2238,7 @@ int run(const std::string &root, bool smoke) {
                 choose(size.width/2,size.height/2+17);
                 choose(size.width/2+187,size.height/2+53);
                 choose(145,127);
-                choose(451,169);
+                choose(451,190);
                 choose(530,420);
                 key(SDLK_k);
                 choose(200,383);
@@ -2423,6 +2434,17 @@ int run(const std::string &root, bool smoke) {
             clickMap(Map::Advanced);
             require(!game.advancedMapEnabled() && game.mapStatisticsVisible() && game.mapFilter()==Map::Combat);
             desktop::Hotkeys bindings;
+            const auto clockKey=desktop::hotkeySymbol(desktop::Hotkeys::function+11);
+            require(!menu.handleClockKey(desktop::hotkeySymbol(desktop::Hotkeys::alt+desktop::Hotkeys::function+11)));
+            game.render(renderer,size.width,size.height);
+            const auto hiddenClock=renderer.pixels();
+            require(menu.handleClockKey(clockKey));
+            menu.drawGameClock(game);
+            require(renderer.pixels()!=hiddenClock && renderer.savePng(name+"-clock.png"));
+            require(menu.handleClockKey(clockKey));
+            game.render(renderer,size.width,size.height);
+            menu.drawGameClock(game);
+            require(renderer.pixels()==hiddenClock);
             SDL_Keysym statsKey{};
             statsKey.sym=SDLK_F4; statsKey.mod=KMOD_LALT;
             require(!handleStatisticsKey(game,desktop::matchKey(bindings,statsKey)));
@@ -2879,7 +2901,7 @@ int run(const std::string &root, bool smoke) {
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0 &&
-                   (handleStatisticsKey(game,resolved) ||
+                   (menu.handleClockKey(resolved) || handleStatisticsKey(game,resolved) ||
                     collectPanelKey(input,resolved,menu.width(),menu.height(),game.advancedMapEnabled())))break; // Keep later pointer events for the panel.
                 if(!held && game.matchResult()<0) {
                     if(!paused && collectContextKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
@@ -3001,7 +3023,10 @@ int run(const std::string &root, bool smoke) {
             std::fprintf(stderr, "input: select=%d command=%d actions=%d box=%d paused=%d selected=%zu pointer=%.0f,%.0f polled=%d,%d\n",
                          input.selectPressed, input.commandPressed, input.cycleAttackMode, input.boxSelectCommit,
                          paused, game.selectedObjectCount(),input.pointerX,input.pointerY,x,y);
-        if (menu.playing() || menu.overlay()) game.render(renderer,menu.width(),menu.height());
+        if (menu.playing() || menu.overlay()) {
+            game.render(renderer,menu.width(),menu.height());
+            menu.drawGameClock(game);
+        }
         if (menu.playing() && paused) {
             renderer.beginOverlay();
             menu.drawPauseCaption(menu.width(),menu.height());

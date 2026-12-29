@@ -462,6 +462,7 @@ class Menu {
     swgb::Texture *selectedRadio_=nullptr;
     int matchSize_=0,pendingSize_=0;
     int speed_=1,pendingSpeed_=1;
+    bool clockVisible_=false;
     bool audioTaunts_=true,pendingTaunts_=true;
     bool oneClickGarrison_=false,pendingGarrison_=false;
     bool friendOrEnemyColors_=false,pendingColors_=false;
@@ -876,7 +877,7 @@ class Menu {
         Hotkeys::AttackGround,Hotkeys::Convert,Hotkeys::DefensePage,Hotkeys::DeleteUnit,Hotkeys::Deploy,
         Hotkeys::Build,Hotkeys::Garrison,
         Hotkeys::Heal,Hotkeys::MilitaryPage,Hotkeys::Repair,Hotkeys::Rally,Hotkeys::Stop,Hotkeys::Pack,Hotkeys::Unload,
-        Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::Statistics,Hotkeys::Technology,Hotkeys::Flare,
+        Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::GameClock,Hotkeys::Statistics,Hotkeys::Technology,Hotkeys::Flare,
         Hotkeys::Military,Hotkeys::Worker,Hotkeys::Center,
         Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
         Hotkeys::PlaceNursery,Hotkeys::PlaceAqua,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
@@ -895,7 +896,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,22,26,41,48,55,60,66,70,74,78,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,23,27,42,49,56,61,67,71,75,79,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -905,7 +906,7 @@ class Menu {
                                       19217,19283,19238,19200,19236,19209,19218,19288,19064,19213,19208,19237,19063,
                                       19207,19066,19205,19065,19206,19067,19062,19204,19264,19210,19203,19233,19201,19211,
                                       19044,19280,19059,19279,19320,19045,19036,19014,19034,19035,
-                                      19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289};
+                                      19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(!code)return "-";
@@ -1467,6 +1468,23 @@ public:
 #else
         campaignText(cancel,{button.x,button.y+6,button.w,24},dialogPixels_,dialogBold_,true,c);
 #endif
+    }
+    bool handleClockKey(const SDL_Keysym &key) {
+        if(hotkeyCode(key)!=Hotkeys::function+11)return false;
+        clockVisible_=!clockVisible_;
+        return true;
+    }
+    void resetClock() { clockVisible_=false; }
+    void drawGameClock(const swgb::Game &game) {
+        if(!clockVisible_)return;
+        const int seconds=game.elapsedGameSeconds();
+        char time[32];
+        std::snprintf(time,sizeof(time),"%02d:%02d:%02d",seconds/3600,seconds/60%60,seconds%60);
+        const auto label=std::string(time)+" ("+original(9432+speed_)+") ("+
+            original(11216+std::clamp(game.matchDifficulty(),0,4))+")";
+        // Draw before beginOverlay resets the world transform. The
+        // instruction renderer compensates for zoom in its glyphs.
+        renderer_.drawScenarioInstruction(label,4.f/game.zoom(),4.f/game.zoom(),255,255,255);
     }
     void drawPauseCaption(int w,int h) {
         const auto &label=original(9001);

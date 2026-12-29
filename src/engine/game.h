@@ -270,6 +270,8 @@ public:
     bool takeHudMenuRequest() { const bool requested=classicHudMenuRequested_; classicHudMenuRequested_=false; return requested; }
     bool skirmishActive() const { return skirmish_; }
     int matchResult() const { return victoryState_; }
+    int elapsedGameSeconds() const { return int(gameTime_); }
+    int matchDifficulty() const { return difficulty_; }
     float matchTime() const { return matchTime_; }
     // All cues on a visit sample the same checkpoint without advancing the simulation.
     uint32_t unitSoundChoice() const { return worldRandomCheckpoint_.value_or(0); }

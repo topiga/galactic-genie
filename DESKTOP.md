@@ -55,6 +55,7 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | F3 | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
 | F8 | Mute/unmute effects and music (some Mac keyboards require Fn) |
 | + beside the minimap | Show or hide advanced map controls |
+| F11 | Show or hide elapsed simulation time, speed and difficulty. |
 | F4 or the bar chart in the advanced minimap | Toggle statistics. Combat groups units by class. Economic groups workers by task and lists Spaceport prices. Normal shows personal and team scores. Asset valuation and the refresh cadence can still differ from Windows. Collapsing the controls keeps the view. |
 | Alt-F with advanced controls visible | Mark the battlefield or minimap locally for 13.6 seconds. Escape cancels. No network or AI notification yet. |
 | Alt-N, Alt-C, Alt-R, Alt-M with advanced map controls visible | Normal, combat, economic and terrain display |
@@ -70,7 +71,7 @@ Hold **Alt** (Option on Mac) while right-clicking a friendly building to garriso
 
 In **F10 → Options**, enable **Friend or Enemy Colors** to show your units in blue, allies in yellow, neutral players in gray and enemies in red. The display follows your diplomacy and leaves scenario assignments intact. This option writes a version 8 profile when enabled. Turn it off before returning to an older build.
 
-Open **F10 → Options → Hotkeys** to change the 81 supported bindings for unit commands, construction, production, game panels, selection and scrolling. Select a group and command, click Change, then press the key. Delete or Backspace clears a binding. Reset restores one default. Reset All asks for Enter to confirm or Escape to cancel. Choose Back to Options and OK to save. Game Commands includes Display Statistics (F4) and Flare (Alt-F). Custom bindings use profile versions 11–17. Changing either of these two shortcuts requires version 17. Earlier custom bindings take priority over new defaults. Match replays use the recorded actions regardless of later key changes.
+Open **F10 → Options → Hotkeys** to change the 82 supported bindings for unit commands, construction, production, game panels, selection and scrolling. Select a group and command, click Change, then press the key. Delete or Backspace clears a binding. Reset restores one default. Reset All asks for Enter to confirm or Escape to cancel. Choose Back to Options and OK to save. Game Commands includes Display Game Time (F11), Display Statistics (F4) and Flare (Alt-F). Custom bindings use profile versions 11–18. Rebinding the game clock requires version 18. Earlier custom bindings take priority over new defaults. Match replays use the recorded actions regardless of later key changes.
 
 Command shortcuts use the visible HUD buttons. Shipyards, Airbases, Troop Centers, Mech Factories and Heavy Weapons Factories have independent training keys. For example, A trains a fighter at an Airbase and a trooper at a Troop Center when available. While paused you can browse building categories. Production, orders and unit deletion require active play.
 
