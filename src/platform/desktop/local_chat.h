@@ -17,6 +17,14 @@ public:
     struct Line { std::string text; int voice=0; };
     std::vector<Line> history;
     std::string draft;
+    // Number of newer messages below the visible history. Taunt selection
+    // and the draft are independent of this position.
+    int historyOffset=0;
+    void pageHistory(bool older,int lines) {
+        const int page=std::max(1,lines);
+        const int limit=std::max(0,int(history.size())-page);
+        historyOffset=std::clamp(historyOffset+(older?page:-page),0,limit);
+    }
     int first=1;
     int selected=0;
 
@@ -63,6 +71,7 @@ public:
         if(text.empty()) {text=draft;voice=0;}
         if(history.size()==64) history.erase(history.begin());
         history.push_back({std::move(text),voice});
+        historyOffset=0;
         clearDraft();
         return true;
     }

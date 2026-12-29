@@ -629,6 +629,11 @@ class Menu {
             buttons.push_back({{x+128,y+381+21*i,387,21},"",ChatRow-i});
         return buttons;
     }
+    int chatRowPitch() const { return diplomacy_.size()>6?23:28; }
+    int chatHistoryLines() const {
+        const int bottom=126+int(diplomacy_.size())*chatRowPitch();
+        return std::max(1,(340-bottom)/20);
+    }
     void renderChat() {
         const auto box=chatBox();
         const int x=box.x,y=box.y;
@@ -655,8 +660,7 @@ class Menu {
             campaignText(original(i==3?9950:9833+i),{r.x,r.y+7,r.w,18},12,false,true,{147,142,138});
         }
         // Leave room for the last message even in an eight-player game.
-        const int pitch=diplomacy_.size()>6?23:28;
-        const int bottom=126+int(diplomacy_.size())*pitch;
+        const int pitch=chatRowPitch();
         for(size_t i=0;i<diplomacy_.size();++i) {
             const auto &row=diplomacy_[i];
             const int top=123+int(i)*pitch;
@@ -666,9 +670,10 @@ class Menu {
             cell(strings_.get(4200+row.level),272,top+3,104);
             cell(row.civilization,382,top+3,145);
         }
-        const int lines=std::max(0,(340-bottom)/20);
-        for(int i=0;i<lines && i<int(chat_.history.size());++i)
-            cell(chat_.history[chat_.history.size()-1-i].text,42,320-i*20,487);
+        const int end=int(chat_.history.size())-chat_.historyOffset;
+        const int lines=std::min(end,chatHistoryLines());
+        for(int i=0;i<lines;++i)
+            cell(chat_.history[end-1-i].text,42,320-i*20,487);
         renderer_.fillRect(x+127,y+350,409,23,0,0,0,255);
         campaignText(original(9687),{x+28,y+352,99,23},15,true,true);
         cell(chat_.draft+"|",132,352,397,true);
@@ -1545,6 +1550,7 @@ public:
     void showChat(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
         chat_.clearDraft();
+        chat_.historyOffset=0;
         set(Screen::Chat);
     }
     const LocalChat &chat() const { return chat_; }
@@ -1948,6 +1954,8 @@ public:
                 const auto key=event.key.keysym.sym;
                 if(key==SDLK_ESCAPE) play();
                 else if(key==SDLK_BACKSPACE) chat_.erase();
+                else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN)
+                    chat_.pageHistory(key==SDLK_PAGEUP,chatHistoryLines());
                 else if(key==SDLK_UP || key==SDLK_DOWN) chat_.scroll(key==SDLK_UP?-1:1);
                 else if(isEnterKey(key) && !event.key.repeat) return activate(ChatSend);
                 return Action::None;

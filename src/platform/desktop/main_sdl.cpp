@@ -2648,6 +2648,31 @@ int run(const std::string &root, bool smoke) {
             menu.event(inputText,false);
             require(key(SDLK_KP_ENTER)==desktop::Action::LocalMessage && menu.chat().history.back().voice==62);
             require(menu.chatVoice()==(mode?62:0));
+            if(mode==0) {
+                for(int line=0;line<66;++line) {
+                    const auto text="line "+std::to_string(line);
+                    SDL_strlcpy(inputText.text.text,text.c_str(),sizeof(inputText.text.text));
+                    menu.event(inputText,false);
+                    require(key(SDLK_RETURN)==desktop::Action::LocalMessage);
+                }
+                require(menu.chat().history.size()==64 && menu.chat().history.front().text=="line 2");
+                choose(chatX+175,chatY+391);
+                const auto draft=menu.chat().draft;
+                const int selected=menu.chat().selected;
+                key(SDLK_PAGEUP);
+                const int page=menu.chat().historyOffset;
+                require(page>0 && menu.chat().selected==selected && menu.chat().draft==draft);
+                for(int i=0;i<64;++i)require(key(SDLK_PAGEUP)==desktop::Action::None);
+                require(menu.chat().historyOffset==64-page);
+                game.render(renderer,size.width,size.height);
+                renderer.beginOverlay();menu.render(false);
+                require(renderer.savePng(name+"-chat-oldest.png"));
+                for(int i=0;i<64;++i)key(SDLK_PAGEDOWN);
+                require(!menu.chat().historyOffset && menu.chat().draft==draft);
+                key(SDLK_PAGEUP);
+                require(key(SDLK_RETURN)==desktop::Action::LocalMessage && !menu.chat().historyOffset);
+                menu.resetChat();
+            }
             if(mode==1) choose(chatX+360,chatY+485);
             else key(SDLK_ESCAPE);
             require(menu.playing());
