@@ -458,7 +458,7 @@ class Menu {
     int sliderDrag_=-1, sliderGrip_=0;
     // The F10 scrollbar has 100 positions while the saved mixer has 101
     // levels. A run of arrow clicks from silence starts at stop 99.
-    std::array<bool,2> fromSilent_{};
+    bool musicFromSilent_=false;
     swgb::Texture *selectedRadio_=nullptr;
     int matchSize_=0,pendingSize_=0;
     int speed_=1,pendingSpeed_=1;
@@ -763,7 +763,7 @@ class Menu {
         if(channel==scrollChannel) return 18+position*48/99;
         if(overlay()) {
             if(position==100)return 66;
-            return 18+std::max(0,position-int(fromSilent_[channel]))*48/100;
+            return 18+std::max(0,position-int(channel==0 && musicFromSilent_))*48/100;
         }
         return 18+(position*48+50)/100;
     }
@@ -802,7 +802,7 @@ class Menu {
             } else {
                 int &volume=sliderDrag_?effects_:music_;
                 const int next=100-(offset*100+24)/48;
-                fromSilent_[sliderDrag_]=false;
+                if(!sliderDrag_)musicFromSilent_=false;
                 if(volume!=next) {volume=next;action=Action::Volume;}
             }
         }
@@ -1739,7 +1739,7 @@ public:
                 pendingSize_=matchSize_;pendingSpeed_=speed_;pendingTaunts_=audioTaunts_;
                 pendingGarrison_=oneClickGarrison_;pendingColors_=friendOrEnemyColors_;pendingTwoButton_=twoButtonMouse_;pendingDetail_=terrainDetail_;pendingKeys_=hotkeys_;
                 savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
-                fromSilent_={};
+                musicFromSilent_=false;
             }
             set(Screen::Options);
             if(overlay()) {
@@ -1780,8 +1780,15 @@ public:
         case MusicDown: case MusicUp: case EffectsDown: case EffectsUp: {
             const bool effects=command==EffectsDown || command==EffectsUp;
             int &volume=effects?effects_:music_;
-            if(volume==0 || volume==100)fromSilent_[effects]=volume==0;
-            volume=std::clamp(volume+((command==MusicUp || command==EffectsUp)?10:-10),0,100);
+            if(!effects && (volume==0 || volume==100))musicFromSilent_=volume==0;
+            const int delta=(command==MusicUp || command==EffectsUp)?10:-10;
+            if(effects && overlay()) {
+                // Windows F10 uses stops 1..100, so five clicks up from
+                // Off yield 51%, while five down from High yield 50%.
+                // Retain genuine silence at the desktop Off endpoint.
+                const int stop=std::clamp(std::max(volume,1)+delta,1,100);
+                volume=stop==1?0:stop;
+            } else volume=std::clamp(volume+delta,0,100);
             return Action::Volume;
         }
         case SaveMatch: return Action::SaveMatch;

@@ -1902,6 +1902,7 @@ int run(const std::string &root, bool smoke) {
             renderPause();
             checkThumb(352,fromHigh[i]);
             checkThumb(452,fromLow[i]);
+            require(menu.effectsVolume()==std::min(100,1+10*i));
         }
         require(choose(360,147)==desktop::Action::Volume && menu.musicVolume()==10);
         require(choose(460,227)==desktop::Action::Volume && menu.effectsVolume()==90);
