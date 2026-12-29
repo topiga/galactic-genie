@@ -883,6 +883,7 @@ class Menu {
         Hotkeys::FindTemple,Hotkeys::FindMech,Hotkeys::Military,Hotkeys::Worker,Hotkeys::WorkerAlternate,
         Hotkeys::FindPower,Hotkeys::FindNova,Hotkeys::FindOre,Hotkeys::FindResearch,Hotkeys::Center,
         Hotkeys::FindShipyard,Hotkeys::FindSpaceport,Hotkeys::FindTroops,Hotkeys::FindWar,
+        Hotkeys::MapCombat,Hotkeys::MapEconomic,Hotkeys::MapNormal,Hotkeys::PlayerColors,Hotkeys::MapTerrain,
         Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
         Hotkeys::PlaceNursery,Hotkeys::PlaceAqua,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
         Hotkeys::PlaceFood,Hotkeys::PlaceMonument,Hotkeys::MoreBuildings,Hotkeys::PlaceNova,Hotkeys::PlaceOre,
@@ -900,7 +901,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,42,46,61,68,75,80,86,90,94,98,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,47,51,66,73,80,85,91,95,99,103,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -912,7 +913,8 @@ class Menu {
                                       19044,19280,19059,19279,19320,19045,19036,19014,19034,19035,
                                       19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
                                       19265,19281,19292,19026,19276,19290,19272,
-                                      19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023};
+                                      19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
+                                      19293,19294,19295,19328,19331};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(code==Hotkeys::extra1 || code==Hotkeys::extra2)
@@ -1476,6 +1478,12 @@ public:
 #else
         campaignText(cancel,{button.x,button.y+6,button.w,24},dialogPixels_,dialogBold_,true,c);
 #endif
+    }
+    bool handleColorKey(swgb::Game &game,const SDL_Keysym &key) {
+        if(hotkeyCode(key)!=Hotkeys::defaults[Hotkeys::PlayerColors])return false;
+        friendOrEnemyColors_=!friendOrEnemyColors_;
+        game.setFriendOrEnemyColors(friendOrEnemyColors_);
+        return true;
     }
     bool handleClockKey(const SDL_Keysym &key) {
         if(hotkeyCode(key)!=Hotkeys::function+11)return false;

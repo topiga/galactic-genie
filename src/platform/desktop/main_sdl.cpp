@@ -872,6 +872,16 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'i')).sym==SDLK_PERIOD);
+    Keys oldMap;
+    oldMap.keys[Keys::TrainScout]=Keys::alt+'c';
+    oldMap.migrateOldBindings(Keys::countForVersion(20));
+    require(oldMap.valid() && !oldMap.keys[Keys::MapCombat]);
+    require(desktop::matchKey(oldMap,desktop::hotkeySymbol(Keys::alt+'c')).sym==SDLK_UNKNOWN);
+    require(panelProfile.hotkeys.assign(Keys::MapTerrain,Keys::ctrl+'l'));
+    require(panelProfile.hotkeys.profileVersion()==21 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::hotkeyCode(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'l')))==Keys::alt+'m');
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -988,10 +998,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"21 future profile";}
+    {std::ofstream file(path);file<<"22 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="21 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="22 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1185,7 +1195,7 @@ void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
     input.cycleAttackMode |= key == SDLK_TAB || key == SDLK_b;
     input.actionTabLeft |= key == SDLK_q;
     input.actionTabRight |= key == SDLK_e;
-    input.toggleDebug |= key == SDLK_m;
+    input.toggleDebug |= key == SDLK_m && !(sym.mod & (KMOD_ALT|KMOD_CTRL|KMOD_GUI|KMOD_MODE));
     input.menuUp |= key == SDLK_UP; input.menuDown |= key == SDLK_DOWN;
     input.menuLeft |= key == SDLK_LEFT; input.menuRight |= key == SDLK_RIGHT;
     input.menuActivate |= desktop::isEnterKey(key);
@@ -2417,6 +2427,19 @@ int run(const std::string &root, bool smoke) {
                 require(game.mapFilter()==filter);
                 game.render(renderer,size.width,size.height);
             }
+            desktop::Hotkeys mapKeys;
+            using MapKeys=desktop::Hotkeys;
+            const bool colors=menu.preferences().friendOrEnemyColors;
+            require(mapKeys.assign(MapKeys::PlayerColors,MapKeys::ctrl+'l'));
+            require(!menu.handleColorKey(game,desktop::matchKey(mapKeys,desktop::hotkeySymbol(MapKeys::alt+'g'))));
+            const auto mappedColors=desktop::matchKey(mapKeys,desktop::hotkeySymbol(MapKeys::ctrl+'l'));
+            require(menu.handleColorKey(game,mappedColors) && menu.preferences().friendOrEnemyColors!=colors);
+            require(menu.handleColorKey(game,mappedColors) && menu.preferences().friendOrEnemyColors==colors);
+            swgb::InputState hiddenMap;
+            collectMatchKey(hiddenMap,desktop::hotkeySymbol(MapKeys::alt+'m'));
+            require(!hiddenMap.toggleDebug);
+            collectMatchKey(hiddenMap,desktop::hotkeySymbol('m'));
+            require(hiddenMap.toggleDebug);
             require(panelKey(SDLK_c,KMOD_LALT) && game.mapFilter()==Map::Combat);
             require(panelKey(SDLK_r,KMOD_RALT) && game.mapFilter()==Map::Economic);
             require(panelKey(SDLK_n,KMOD_LALT) && game.mapFilter()==Map::Normal);
@@ -3025,7 +3048,7 @@ int run(const std::string &root, bool smoke) {
                     }
                 }
                 if(!held && game.matchResult()<0 &&
-                   (menu.handleClockKey(resolved) || handleStatisticsKey(game,resolved) ||
+                   (menu.handleClockKey(resolved) || menu.handleColorKey(game,resolved) || handleStatisticsKey(game,resolved) ||
                     collectPanelKey(input,resolved,menu.width(),menu.height(),game.advancedMapEnabled())))break; // Keep later pointer events for the panel.
                 if(!held && game.matchResult()<0) {
                     if(!paused && collectContextKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
