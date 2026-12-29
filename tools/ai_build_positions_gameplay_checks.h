@@ -528,6 +528,20 @@
         check(game.objectGraphicForTesting(herd[7])==1 && game.objectPosition(herd[7])==arrival,
               "The animal confirms its depot arrival on the next clear path check");
     }
+    // In the original Arid opening the scout claims one Bantha directly.
+    // The other is inside that animal's sight but outside the scout's capture square.
+    {
+        check(game.initAridSkirmish(13047,&error,false,75,true,1,1,6351),error.c_str());
+        int direct=-1,neighbor=-1;
+        for (const auto id : game.activeObjectIdsForTesting()) {
+            if (game.objectUnitId(id)!=833) continue;
+            const auto position=game.physicalPositionForTesting(id);
+            if (position==std::array<float,2>{77.5f,99.5f}) direct=game.objectPlayer(id);
+            if (position==std::array<float,2>{76.5f,97.5f}) neighbor=game.objectPlayer(id);
+        }
+        check(direct==2,"The scout directly captures nearby livestock during map setup");
+        check(neighbor==0,"Livestock cannot chain captures before player sight masks are active");
+    }
     // Original 565410 permits square-corner captures and retains an occupied herd.
     {
         auto captureScenario=scenario;

@@ -2138,6 +2138,7 @@ bool Game::initRmsSession(const RmsScript &script, const std::unordered_set<std:
     // checkpoint (4d6708), before the world starts its two prepass draws.
     genieRandomDraw(legacyRandomState_);
     // shortcut: Primary-object/manager callbacks use native implementations until populated startup traces match.
+    rmsPrepassActive_=true;
     genieRmsPrepasses(legacyRandomState_,worldPlayerCount_,[&](uint32_t owner,uint32_t pass) {
         const auto before=legacyRandomState_;
         updatePlayerObjects(0,int(owner));
@@ -2150,6 +2151,7 @@ bool Game::initRmsSession(const RmsScript &script, const std::unordered_set<std:
         }
         if(prepassObserver_) prepassObserver_(pass,owner,before,objects,legacyRandomState_);
     });
+    rmsPrepassActive_=false;
     for(uint32_t owner=1;owner<=worldPlayerCount_;++owner)
         if(!startEmptyOwner(int(owner),err))return false;
     focusRmsStart();
@@ -3237,6 +3239,10 @@ void Game::captureLivestockHerd(Object &first, int player) {
                 kInterfaceCaptureAnimalSound);
     };
     capture(first, true);
+    // 5657f0 checks visibility (615430) for each neighboring tile. During
+    // RMS prepasses the recipient's sight mask is still zero, even when
+    // the directly captured animal has already revealed those tiles.
+    if (rmsPrepassActive_) return;
     struct Scan { std::array<int, 2> origin; size_t next; };
     std::vector<Scan> scans{{tile(first), 0}};
     while (!scans.empty()) {

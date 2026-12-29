@@ -2643,6 +2643,7 @@ private:
     std::vector<uint8_t> tileElevation_;
     std::vector<uint8_t> tileSlope_;
     bool rmsTileElevation_=false;
+    bool rmsPrepassActive_=false;
     std::vector<Object> objects_;
     std::array<GenieUpdateList,17> ownerUpdateLists_, ownerSleepLists_, ownerAuxiliaryLists_;
     std::unordered_map<uint32_t, size_t> objectIndices_;
