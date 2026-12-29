@@ -794,6 +794,23 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,settings,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==settings.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'s')).sym==SDLK_s);
+    // Profiles before v17 may own either chord in a contextual grid.
+    Keys legacyGrid;
+    legacyGrid.keys[Keys::TrainScout]=Keys::function+4;
+    legacyGrid.keys[Keys::PlaceAqua]=Keys::alt+'f';
+    legacyGrid.migrateOldBindings(Keys::countForVersion(16));
+    require(legacyGrid.valid() && !legacyGrid.keys[Keys::Statistics] && !legacyGrid.keys[Keys::Flare]);
+    require(desktop::matchKey(legacyGrid,desktop::hotkeySymbol(Keys::function+4)).sym==SDLK_UNKNOWN);
+    require(desktop::matchKey(legacyGrid,desktop::hotkeySymbol(Keys::alt+'f')).sym==SDLK_UNKNOWN);
+    Keys panelKeys;
+    require(panelKeys.assign(Keys::Statistics,Keys::ctrl+'k') && panelKeys.assign(Keys::Flare,Keys::alt+'j'));
+    require(panelKeys.profileVersion()==17 && panelKeys.valid());
+    require(desktop::matchKey(panelKeys,desktop::hotkeySymbol(Keys::ctrl+'k')).sym==SDLK_F4);
+    require(desktop::hotkeyCode(desktop::matchKey(panelKeys,desktop::hotkeySymbol(Keys::alt+'j')))==Keys::alt+'f');
+    auto panelProfile=settings;
+    panelProfile.hotkeys=panelKeys;
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelKeys.keys);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -910,10 +927,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"17 future profile";}
+    {std::ofstream file(path);file<<"18 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="17 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="18 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -975,11 +992,8 @@ void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int w
         SDL_BlitScaled(source.get(),nullptr,&surface,nullptr)!=0) throw std::runtime_error(SDL_GetError());
 }
 
-bool handleStatisticsKey(swgb::Game &game,const SDL_Keysym &key,const desktop::Hotkeys &bindings) {
+bool handleStatisticsKey(swgb::Game &game,const SDL_Keysym &key) {
     if(key.sym!=SDLK_F4 || (key.mod & (KMOD_SHIFT|KMOD_GUI|KMOD_CTRL|KMOD_MODE|KMOD_ALT)))return false;
-    // Older profiles may already use F4 for a producer, grid or scroll action.
-    const auto code=desktop::hotkeyCode(key);
-    if(std::find(bindings.keys.begin(),bindings.keys.end(),code)!=bindings.keys.end())return false;
     game.toggleMapStatistics();
     return true;
 }
@@ -1047,12 +1061,12 @@ bool collectContextKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotk
         Command::TrainScout,Command::TrainStrikeMech,Command::TrainAntiAir,Command::TrainArtillery,
         Command::TrainPummel,Command::PlaceAqua,Command::MoreBuildings
     };
-    static_assert(std::size(commands)==Keys::Count-Keys::ReturnToWork);
+    static_assert(std::size(commands)==Keys::Statistics-Keys::ReturnToWork);
     const int code=desktop::hotkeyCode(pressed);
     if(code<=0)return false;
     Command choices[std::size(commands)];
     size_t count=0;
-    for(int i=Keys::ReturnToWork;i<Keys::Count;++i)
+    for(int i=Keys::ReturnToWork;i<Keys::Statistics;++i)
         if(map.keys[i]==code)choices[count++]=commands[i-Keys::ReturnToWork];
     if(!count)return false;
     in.screenW=width;
@@ -2188,7 +2202,7 @@ int run(const std::string &root, bool smoke) {
             menu.render(false);
             require(renderer.savePng(name+"-center-keys.png"));
             choose(145,127);
-            choose(451,148);
+            choose(451,169);
             choose(530,420);
             key(SDLK_k);
             require(menu.preferences().hotkeys.keys==desktop::Hotkeys::defaults);
@@ -2213,7 +2227,7 @@ int run(const std::string &root, bool smoke) {
                 choose(size.width/2,size.height/2+17);
                 choose(size.width/2+187,size.height/2+53);
                 choose(145,127);
-                choose(451,148);
+                choose(451,169);
                 choose(530,420);
                 key(SDLK_k);
                 choose(200,383);
@@ -2411,13 +2425,13 @@ int run(const std::string &root, bool smoke) {
             desktop::Hotkeys bindings;
             SDL_Keysym statsKey{};
             statsKey.sym=SDLK_F4; statsKey.mod=KMOD_LALT;
-            require(!handleStatisticsKey(game,statsKey,bindings));
+            require(!handleStatisticsKey(game,desktop::matchKey(bindings,statsKey)));
             statsKey.mod=KMOD_NONE;
-            bindings.keys[desktop::Hotkeys::TrainScout]=desktop::hotkeyCode(statsKey);
-            require(!handleStatisticsKey(game,statsKey,bindings) && game.mapStatisticsVisible());
+            require(bindings.assign(desktop::Hotkeys::TrainScout,desktop::hotkeyCode(statsKey)));
+            require(!handleStatisticsKey(game,desktop::matchKey(bindings,statsKey)) && game.mapStatisticsVisible());
             bindings.keys=desktop::Hotkeys::defaults;
-            require(handleStatisticsKey(game,statsKey,bindings) && !game.mapStatisticsVisible());
-            require(handleStatisticsKey(game,statsKey,bindings) && game.mapStatisticsVisible());
+            require(handleStatisticsKey(game,desktop::matchKey(bindings,statsKey)) && !game.mapStatisticsVisible());
+            require(handleStatisticsKey(game,desktop::matchKey(bindings,statsKey)) && game.mapStatisticsVisible());
             clickMap(Map::Advanced);
             clickMap(Map::Statistics);
             require(!game.mapStatisticsVisible());
@@ -2865,7 +2879,7 @@ int run(const std::string &root, bool smoke) {
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0 &&
-                   (handleStatisticsKey(game,resolved,menu.hotkeys()) ||
+                   (handleStatisticsKey(game,resolved) ||
                     collectPanelKey(input,resolved,menu.width(),menu.height(),game.advancedMapEnabled())))break; // Keep later pointer events for the panel.
                 if(!held && game.matchResult()<0) {
                     if(!paused && collectContextKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;

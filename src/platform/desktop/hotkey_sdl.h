@@ -34,8 +34,14 @@ inline SDL_Keysym hotkeySymbol(int code) {
 inline SDL_Keysym matchKey(const Hotkeys &map,SDL_Keysym pressed) {
     const int code=hotkeyCode(pressed);
     if(code<0)return pressed;
-    for(int i=0;i<Hotkeys::ReturnToWork;++i)
+    for(int i=0;i<Hotkeys::Count;++i) {
+        if(i>=Hotkeys::ReturnToWork && i<Hotkeys::Statistics)continue;
         if(map.keys[i]==code)return hotkeySymbol(Hotkeys::defaults[i]);
+    }
+    // Suppress a cleared or reassigned panel shortcut. A producer
+    // using the old chord still receives the raw event separately.
+    for(int i=Hotkeys::Statistics;i<Hotkeys::Count;++i)
+        if(code==Hotkeys::defaults[i])return {};
     for(int i=0;i<Hotkeys::ReturnToWork;++i) {
         const int original=Hotkeys::defaults[i];
         if(code==original)return {};

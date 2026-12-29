@@ -23,27 +23,27 @@ struct Hotkeys {
                 TrainBomber,TrainFighter,TrainAirTrooper,TrainGrenadier,
                 TrainMounted,TrainTrooper,TrainAssaultMech,TrainMechDestroyer,
                 TrainScout,TrainStrikeMech,TrainAntiAir,TrainArtillery,
-                TrainPummel, PlaceAqua, MoreBuildings, Count };
+                TrainPummel, PlaceAqua, MoreBuildings, Statistics, Flare, Count };
     static constexpr int function=256, arrow=300, ctrl=512, alt=1024, shift=2048;
     static constexpr std::array<int,Count> defaults{
         'b','y',alt+'t',alt+'d',function+2,',','.',' ',arrow,arrow+1,arrow+2,arrow+3,
         't','c','u','g','r','i','s','p','l','n',127,'v',
         'w','s','d','b','a',
         'r','s','v','e','w','t','f','d','a','q','c','z','x','x','v','z','s','a','w','q','e','d','a','q','z','w','s',
-        'd','f','s','a','w','q','d','v','s','a','s','f','d','a','f','d','a','s','d','s','a','g','b'
+        'd','f','s','a','w','q','d','v','s','a','s','f','d','a','f','d','a','s','d','s','a','g','b',function+4,alt+'f'
     };
     std::array<int,Count> keys=defaults;
 
     static constexpr int countForVersion(int version) {
         return version==11 ? AttackGround : version==12 ? DefensePage : version==13 ? PlaceNursery :
-               version==14 ? TrainAirDestroyer : version==15 ? PlaceAqua : Count;
+               version==14 ? TrainAirDestroyer : version==15 ? PlaceAqua : version==16 ? Statistics : Count;
     }
     static constexpr bool unitOnly(int slot) {
         return slot==Build || slot==Heal || (slot>=AttackGround && slot<ReturnToWork && slot!=Rally);
     }
     static constexpr bool scroll(int slot) { return slot>=Down && slot<=Up; }
     static bool allowed(int slot,int code) {
-        if(slot>=PlaceNursery && (code=='q' || code=='e'))return true;
+        if(slot>=PlaceNursery && slot<Statistics && (code=='q' || code=='e'))return true;
         if(code==127)return slot==DeleteUnit; // SDL Delete
         if(code==0)return true; // explicitly cleared
         if(code<0 || code>=2*shift)return false;
@@ -60,7 +60,7 @@ struct Hotkeys {
     static constexpr int page(int slot) {
         if(slot==PlaceAqua || slot==MoreBuildings)return 3;
         if(unitOnly(slot))return 1;
-        if(slot<ReturnToWork)return 0;
+        if(slot<ReturnToWork || slot>=Statistics)return 0;
         if(slot<PlaceNursery)return 2;
         if(slot<PlaceAirbase)return 3;
         if(slot<PlaceAntiAir)return 4;
@@ -88,7 +88,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {
