@@ -967,6 +967,38 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     }
     {
         swgb::Scenario field;
+        field.map.width=field.map.height=120;
+        field.map.tiles.resize(120*120);
+        field.nextUnitId=1;
+        field.playerSlotCount=2;
+        field.civilizations.fill(1);
+        swgb::Game herd(assets);
+        check(herd.initScenario(field,&error) && herd.loadAiSourceForTesting(2,"herd","",{},&error),
+              "Set up a collector returning to a moving herd");
+        const auto place=[&](int owner,int master,float x,float y) {
+            return herd.spawnObjectForTesting(owner?1:0,master,owner,y,120.f-x);
+        };
+        place(2,109,47,13);
+        const auto animal=place(0,833,52.5f,1.5f);
+        place(2,550,54.5f,1.5f);
+        for (int tick=0;tick<40;++tick) herd.update(.075f,{});
+        check(herd.objectPlayer(animal)==2 && herd.damageObjectForTesting(animal,100),
+              "Slaughter the animal while it is walking home");
+        for (int tick=0;tick<24;++tick) herd.update(.075f,{});
+        check(herd.physicalPositionForTesting(animal)[0]!=120.f-herd.objectPosition(animal)[1],
+              "Projecting the carcass onto the rotated map loses precision");
+        const auto worker=place(2,83,58.5f,7.5f);
+        check(herd.queueAiGatherForTesting(worker,animal),"Send a collector across a region boundary");
+        const std::array<float,2> turn{55.5f,4.5f};
+        for (int tick=0;tick<80 && herd.physicalPositionForTesting(worker)!=turn;++tick) herd.update(.075f,{});
+        check(herd.physicalPositionForTesting(worker)==turn,
+              "The collector reaches the final regional turn");
+        for (int tick=0;tick<3;++tick) herd.update(.075f,{});
+        check(herd.physicalPositionForTesting(worker)==std::array<float,2>{55.332611084f,4.433804989f},
+              "The clipped approach steers toward the physical carcass position");
+    }
+    {
+        swgb::Scenario field;
         field.map.width=field.map.height=40;
         field.map.tiles.resize(40*40);
         field.nextUnitId=1;

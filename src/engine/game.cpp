@@ -4966,7 +4966,10 @@ bool Game::installCarcassRegionLeg(Object &worker,const Object &carcass,
             local.back()=next;
             worker.path=std::move(local);
         } else worker.path={next};
-        worker.pathSteering={{next,{mapSize_-goal[1],goal[0]},true}};
+        // A final leg still faces the physical carcass. Projecting it through the
+        // rotated map can change the heading even when the clipped endpoint agrees.
+        const auto destination=goal==target ? originalObjectPosition(carcass) : Point{mapSize_-goal[1],goal[0]};
+        worker.pathSteering={{next,destination,true}};
     } else {
         worker.retainedRegionGoals=goals;
         if (!local.empty()) {
