@@ -12,6 +12,9 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
 #include <cstdio>
 #include <map>
 #include <memory>
@@ -235,7 +238,24 @@ public:
                 if(v.gain[0]==1.f && v.gain[1]==1.f) {
                     for(int i=0;i<length;++i)bus[i]+=pcm[i];
                 } else {
-                    for(int i=0;i<length;++i)
+                    int i=0;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+                    // Four interleaved stereo frames. A partial callback can
+                    // leave this clip on the right channel. FCVTAS rounds
+                    // halfway cases away from zero, just like std::lround.
+                    const float first=v.gain[v.at%2], second=v.gain[1-v.at%2];
+                    const float32x4_t gains={first,second,first,second};
+                    const auto add=[&](int *dst,int16x4_t values) {
+                        auto scaled=vmulq_f32(vcvtq_f32_s32(vmovl_s16(values)),gains);
+                        vst1q_s32(dst,vaddq_s32(vld1q_s32(dst),vcvtaq_s32_f32(scaled)));
+                    };
+                    for(;i+8<=length;i+=8) {
+                        const auto values=vld1q_s16(pcm+i);
+                        add(bus.data()+i,vget_low_s16(values));
+                        add(bus.data()+i+4,vget_high_s16(values));
+                    }
+#endif
+                    for(;i<length;++i)
                         bus[i]+=int(std::lround(pcm[i]*v.gain[(v.at+i)%2]));
                 }
                 v.at+=length;
@@ -303,6 +323,20 @@ public:
         voices_[0]={clip,0,soundGains(2000,-2000)}; mix(out,4);
         if(out[0]!=10 || out[1]!=-100) throw std::runtime_error("DirectSound cumulative pan/volume check failed");
         voices_.assign(2,Voice{});
+        // Exercise both stereo phases, signed halfway cases and a short tail.
+        auto panned=std::make_shared<swgb::AudioClip>();
+        panned->samples={-32768,32767,1,-1,3,-3,5,-5,7,-7,9,-9,11,-11,13,-13,15,-15,17,-17};
+        for(size_t offset:{0u,1u}) {
+            const std::array<float,2> gain{.5f,.25f};
+            voices_[0]={panned,offset,gain,unitSoundKey(1,1)};
+            std::array<int16_t,21> actual{};
+            mix(actual.data(),int(actual.size()));
+            for(size_t i=0;i<actual.size();++i) {
+                const auto j=i+offset;
+                const auto expected=j<panned->samples.size()?std::lround(panned->samples[j]*gain[j%2]):0;
+                if(actual[i]!=expected)throw std::runtime_error("Panned effect rounding or phase changed");
+            }
+        }
         setVolumes(0,50); voices_[0]={clip,0}; mix(out,4);
         if(out[0]!=500 || out[2]!=1000) throw std::runtime_error("Effects volume check failed");
         voices_.assign(2,Voice{}); setVolumes(100,100);
