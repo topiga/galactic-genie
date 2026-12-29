@@ -26,6 +26,7 @@ static void check(bool value, const char *message) {
 #include "air_transport_interception_checks.h"
 #include "conversion_gameplay_checks.h"
 #include "tribute_gameplay_checks.h"
+#include "classic_score_checks.h"
 #include "technology_browser_checks.h"
 #include "holocron_gameplay_checks.h"
 #include "monument_victory_checks.h"
@@ -742,6 +743,7 @@ static void unitSoundChoiceChecks(swgb::Assets &assets) {
     nestedTransportChecks(assets);
     transportExitChecks(assets);
     conversionGameplayChecks(assets,renderer);
+    classicScoreChecks();
     tributeGameplayChecks(assets);
     technologyBrowserChecks(assets);
     conversionThreatChecks(assets);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "classic_hud_layout.h"
+#include "classic_score.h"
 #include "ai_player_facts.h"
 #include "ai_unit_line.h"
 #include "ai_counter_identity.h"
@@ -16392,6 +16393,8 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         if (mobile && object.player>0) {
             const int owner=damageOwner>=0 ? damageOwner : attacker ? attacker->player : -1;
             addResource(owner,20,1.f);
+            if(previousHealth>0 && owner>0 && owner!=object.player)
+                addResource(owner,170,classicPaidCost(unitCosts(object)));
         }
         // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
         if (object.unit->type==dat::UT_Building) {
