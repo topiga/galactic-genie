@@ -260,6 +260,21 @@ public:
     unsigned mixedSamples() const { return nonzero_.load(); }
     void checkMixer() {
         SDL_PauseAudioDevice(device_, 1);
+        // Two stereo frames at 44.1 kHz. A changed archive may reuse an id.
+        std::vector<uint8_t> wav={
+            'R','I','F','F',44,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,
+            1,0,2,0,68,172,0,0,16,177,2,0,4,0,16,0,'d','a','t','a',8,0,0,0,
+            1,0,2,0,3,0,4,0};
+        const auto first=decodeEffect(1,wav);
+        if(!first || first!=decodeEffect(1,wav))
+            throw std::runtime_error("Repeated effect was decoded twice");
+        wav[44]=5;
+        const auto changed=decodeEffect(1,wav);
+        if(!changed || first->samples==changed->samples)
+            throw std::runtime_error("Effect cache reused a changed source");
+        for(size_t i=0;i<decoded_.size();++i)decodeEffect(int(i+2),wav);
+        if(changed==decodeEffect(1,wav) || first->samples.front()!=1)
+            throw std::runtime_error("Effect eviction invalidated a playing clip");
         auto clip = std::make_shared<swgb::AudioClip>();
         clip->samples = {3000, -3000, 6000, -6000};
         voices_[0] = {clip, 0}; voices_[1] = {clip, 0};
@@ -533,6 +548,34 @@ public:
         terrainDurations_[key]=duration;
         return duration;
     }
+private:
+    // Repeated battle cues often span several presentation frames. Cache
+    // decoded samples only, never playback position, priority or spatial gain.
+    // Compare the source too, since another installation can reuse a DRS id.
+    struct DecodedEffect {
+        int resource=0;
+        std::vector<uint8_t> source;
+        std::shared_ptr<swgb::AudioClip> clip;
+    };
+    std::array<DecodedEffect,16> decoded_{};
+    size_t nextDecoded_=0;
+    std::shared_ptr<swgb::AudioClip> decodeEffect(int resource,std::vector<uint8_t> bytes) {
+        for(const auto &entry:decoded_)
+            if(entry.clip && entry.resource==resource && entry.source==bytes)return entry.clip;
+        auto clip=std::make_shared<swgb::AudioClip>();
+        std::string error;
+        if(!swgb::decodeWav(bytes,*clip,&error)) {
+            std::fprintf(stderr,"audio: %s\n",error.c_str());
+            return {};
+        }
+        // Keep at most 4 MiB of sample and source data in the cache.
+        if(bytes.capacity()+clip->samples.capacity()*sizeof(int16_t)<=256*1024) {
+            decoded_[nextDecoded_]={resource,std::move(bytes),clip};
+            nextDecoded_=(nextDecoded_+1)%decoded_.size();
+        }
+        return clip;
+    }
+public:
     void unitEffect(swgb::Assets &assets,int id,int civ,uint32_t choice,int pan,int volume,SoundReplay replay) {
         if(!device_)return;
         std::vector<uint8_t> bytes;
@@ -543,10 +586,8 @@ public:
             queueUnit(pending_[i].voice.clip,pan,volume,key,replay);
             return;
         }
-        auto clip=std::make_shared<swgb::AudioClip>();
-        std::string error;
-        if(swgb::decodeWav(bytes,*clip,&error))queueUnit(clip,pan,volume,key,replay);
-        else std::fprintf(stderr,"audio: %s\n",error.c_str());
+        if(auto clip=decodeEffect(resource,std::move(bytes)))
+            queueUnit(clip,pan,volume,key,replay);
     }
     void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int64_t soundKey=0,
                 SoundReplay replay=SoundReplay::Restart) {
