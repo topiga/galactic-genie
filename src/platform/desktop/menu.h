@@ -220,7 +220,7 @@ class Menu {
 #else
             text(line,float(x),float(y));
 #endif
-            y+=pixels+(screen_==Screen::Story?3:5);
+            y+=pixels+(screen_==Screen::Story?3:options && pixels==12?6:5);
         });
     }
     std::vector<Button> objectiveButtons() const {
@@ -519,19 +519,23 @@ class Menu {
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
-    swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame, bool pausePanel=false) {
+    static std::array<SDL_Rect,3> optionActions(SDL_Point o) {
+        return {{{o.x+449,o.y+280,160,30},{o.x+159,o.y+382,170,30},{o.x+349,o.y+382,170,30}}};
+    }
+    swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame, int sheetId=0) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
         // F10 shades only the blue button interiors. Keep the original
         // scanlines and the panel between buttons intact.
-        if(pausePanel) for(const auto &button:pauseButtons({0,0})) {
-            const auto &r=button.rect;
+        const auto shade=[&](SDL_Rect r) {
             for(int y=r.y+3;y<std::min(img.height,r.y+r.h-3);++y)
                 for(int x=r.x+3;x<std::min(img.width,r.x+r.w-3);++x) {
                     const size_t i=size_t(y)*img.width+x;
                     if(img.kind[i]==swgb::PX_COLOR && img.index[i]==199)img.index[i]=97;
                 }
-        }
+        };
+        if(sheetId==50222) for(const auto &button:pauseButtons({0,0})) shade(button.rect);
+        if(sheetId==50225) for(const auto &rect:optionActions({0,0})) shade(rect);
         std::vector<uint8_t> rgba(size_t(img.width) * img.height * 4);
         swgb::colorize(img, palette, {}, rgba.data(), img.width);
         return renderer_.createTexture(img.width, img.height, rgba.data());
@@ -804,9 +808,10 @@ class Menu {
         const int caption=overlay()?(scroll?9456:channel?9438:9435):(scroll?9518:channel?9514:9515);
         const int maxLabel=overlay()?(scroll?9457:9436):(scroll?9519:9516);
         const auto white=std::array<uint8_t,3>{255,255,255};
-        campaignText(original(caption),{r.x-1,r.y-(overlay()?37:40),scroll?108:80,36},13,true);
-        campaignText(original(maxLabel),{r.x+24,r.y+3,54,18},13,true,false,focus_==2*channel+1?optionsFocus_:white);
-        campaignText(original(maxLabel+1),{r.x+24,r.y+83,54,18},13,true,false,focus_==2*channel?optionsFocus_:white);
+        campaignText(original(caption),{r.x-(overlay()?0:1),r.y-(overlay()?38:40),scroll?108:80,36},13,true);
+        const int x=r.x+(overlay()?25:24), y=r.y+(overlay()?1:3);
+        campaignText(original(maxLabel),{x,y,54,18},13,true,false,focus_==2*channel+1?optionsFocus_:white);
+        campaignText(original(maxLabel+1),{x,y+80,54,18},13,true,false,focus_==2*channel?optionsFocus_:white);
         if(!scroll && (!overlay() || sliderDrag_==channel)) campaignText(std::to_string(100-sliderPosition(channel))+"%",{r.x+24,r.y+43,54,18},13,true);
         renderer_.fillRect(r.x,r.y,20,100,0,74,125,255);
         renderer_.fillRect(r.x+1,r.y+1,18,98,0,0,0,255);
@@ -1161,7 +1166,7 @@ public:
             if(!resources.read(paletteId,bytes) || !p.parse(bytes,&error) ||
                !resources.read(slpId,bytes) || !sheet.parse(bytes,&error))
                 throw std::runtime_error("Interface resource missing: " + std::to_string(slpId) + " " + error);
-            return sprite(sheet,p,0,slpId==50222);
+            return sprite(sheet,p,0,slpId);
         };
         auto focusColor=[&](int id) -> std::array<uint8_t,3> {
             if(!resources.read(id,bytes)) throw std::runtime_error("Missing interface design: "+std::to_string(id));
@@ -1536,9 +1541,10 @@ public:
                 if(!up) r.y+=80;
                 return r;
             };
-            const SDL_Rect mute=overlay()?SDL_Rect{o.x+449,o.y+280,160,30}:SDL_Rect{455,355,300,38};
-            const SDL_Rect ok=overlay()?SDL_Rect{o.x+159,o.y+382,170,30}:SDL_Rect{455,405,145,38};
-            const SDL_Rect cancel=overlay()?SDL_Rect{o.x+349,o.y+382,170,30}:SDL_Rect{610,405,145,38};
+            const auto actions=optionActions(o);
+            const SDL_Rect mute=overlay()?actions[0]:SDL_Rect{455,355,300,38};
+            const SDL_Rect ok=overlay()?actions[1]:SDL_Rect{455,405,145,38};
+            const SDL_Rect cancel=overlay()?actions[2]:SDL_Rect{610,405,145,38};
             std::vector<Button> choices={{arrow(0,false),"-",MusicDown},{arrow(0,true),"+",MusicUp},
                     {arrow(1,false),"-",EffectsDown},{arrow(1,true),"+",EffectsUp},
                     {arrow(2,false),"-",SlowerScroll},{arrow(2,true),"+",FasterScroll},
@@ -1548,10 +1554,10 @@ public:
                     choices.push_back({{o.x+59,o.y+107+35*row,146,30},original(9432+row),SpeedChoice+row});
                 for(int row=0;row<3;++row)
                     choices.push_back({{o.x+509,o.y+107+35*row,146,30},original(9530+row),DetailChoice+row});
-                choices.push_back({{o.x+209,o.y+220,300,28},singleLineOriginal(9526),AudioTaunts});
-                choices.push_back({{o.x+209,o.y+255,235,28},singleLineOriginal(9453),OneClickGarrison});
-                choices.push_back({{o.x+209,o.y+290,225,28},singleLineOriginal(9528),TwoButtonMouse});
-                choices.push_back({{o.x+209,o.y+325,300,28},singleLineOriginal(9534),FriendOrEnemyColors});
+                choices.push_back({{o.x+209,o.y+220,300,28},original(9526),AudioTaunts});
+                choices.push_back({{o.x+209,o.y+255,235,28},original(9453),OneClickGarrison});
+                choices.push_back({{o.x+209,o.y+290,225,28},original(9528),TwoButtonMouse});
+                choices.push_back({{o.x+209,o.y+325,300,28},original(9534),FriendOrEnemyColors});
                 // Keep the three original rows in place and the compact desktop size last.
                 for(int row=0;row<int(matchSizes.size());++row) {
                     const int mode=(row+1)%int(matchSizes.size());
@@ -1727,7 +1733,13 @@ public:
                 savedMusic_=music_;savedEffects_=effects_;savedScrollDelay_=scrollDelay_;
                 fromSilent_={};
             }
-            set(Screen::Options); break;
+            set(Screen::Options);
+            if(overlay()) {
+                const auto controls=pageButtons(false);
+                for(size_t i=0;i<controls.size();++i)
+                    if(controls[i].command==ApplyOptions) focus_=int(i);
+            }
+            break;
         case NextResolution: pendingSize_=(pendingSize_+1)%int(matchSizes.size());break;
         case ApplyOptions:
             oneClickGarrison_=pendingGarrison_;audioTaunts_=pendingTaunts_;
@@ -1957,7 +1969,7 @@ public:
                 const auto o=optionsOrigin();
                 image(optionsArt_,o.x,o.y);
                 campaignText(singleLineOriginal(9439),{o.x+64,o.y+78,140,20},13,true);
-                campaignText(original(9533),{o.x+509,o.y+67,140,38},13,true);
+                campaignText(original(9533),{o.x+509,o.y+69,140,38},13,true);
                 campaignText(singleLineOriginal(9440),{o.x+64,o.y+218,140,20},13,true);
                 campaignText(original(9431),{o.x,o.y+24,678,36},28,true,true);
             } else if(screen_==Screen::Pause) {
@@ -2064,7 +2076,10 @@ public:
                                {float(r.x+3),float(r.y+3),side,side,u,v,u+side,v+side});
                 const auto color=int(i)==focus_?optionsFocus_:std::array<uint8_t,3>{255,255,255};
                 const int labelOffset=toggle?35:40;
-                campaignText(b.label,{r.x+labelOffset,r.y+6,r.w-labelOffset,20},13,true,false,color);
+                // Keep explicit breaks in the localized mouse interface label.
+                const bool split=toggle && b.label.find('\n')!=std::string::npos;
+                const int top=r.y+(toggle?7:6)-(split?9:0);
+                campaignText(b.label,{r.x+labelOffset,top,r.w-labelOffset,split?36:20},13,true,false,color);
                 continue;
             }
             if(screen_==Screen::Launcher && button_) {

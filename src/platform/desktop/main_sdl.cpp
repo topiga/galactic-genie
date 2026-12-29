@@ -1888,7 +1888,12 @@ int run(const std::string &root, bool smoke) {
         require(menu.playing() && menu.musicVolume()==90);
         menu.pause();
         key(SDLK_UP); key(SDLK_UP); key(SDLK_RETURN);
-        key(SDLK_RETURN);
+        // The F10 options panel opens on OK. Enter alone must not lower music.
+        require(key(SDLK_RETURN)==desktop::Action::SaveSettings);
+        require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==90);
+        key(SDLK_UP); key(SDLK_UP); key(SDLK_RETURN);
+        choose(360,227); // Music down
+        require(menu.musicVolume()==80);
         for(int i=0;i<5;++i) key(SDLK_TAB);
         key(SDLK_RETURN);
         require(menu.scrollDelay()==74);
