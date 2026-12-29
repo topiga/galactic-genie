@@ -2212,6 +2212,24 @@ int run(const std::string &root, bool smoke) {
             game.render(renderer,size.width,size.height);
             const auto mapHelp=renderer.pixels();
             require(renderer.savePng(name+"-map-help.png"));
+            // Side controls must have their own rollover without a selected unit.
+            game.clearSelectionForTesting();
+            auto overMenu=overMap;
+            overMenu.pointerX=side.x(side.sideX+25);
+            const SDL_Rect helpBody{10,int(side.y(-110)),260,25};
+            for(float y:{side.menuY,side.objectivesY,side.chatY,side.diplomacyY,side.treeY}) {
+                overMenu.pointerY=side.y(y+9);
+                game.updatePaused(0,overMenu);
+                game.render(renderer,size.width,size.height);
+                require(regionChanged(helpBody,mapHelp));
+                if(y==side.menuY)require(renderer.savePng(name+"-menu-help.png"));
+                const auto detail=renderer.pixels();
+                auto away=overMenu;
+                away.cursorVisible=false;
+                game.updatePaused(0,away);
+                game.render(renderer,size.width,size.height);
+                require(regionChanged(helpBody,detail));
+            }
             swgb::InputState helpClick;
             helpClick.screenW=size.width;helpClick.screenH=size.height;
             helpClick.pointerTap=true;

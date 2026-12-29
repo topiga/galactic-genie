@@ -864,6 +864,19 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         }
     };
     if(hudPointerVisible_ && !tribute_.open && !cheatMenuOpen_) {
+        // The sidebar remains interactive even with no selected subject.
+        if(cursorX_>=layout.x(layout.sideX) && cursorX_<layout.x(layout.sideX+50)) {
+            const auto sideHelp=[&](float y,int label,int help,const char *fallback) {
+                if(cursorY_<layout.y(y) || cursorY_>=layout.y(y+19))return;
+                showHelp(commandText(assets_,label,fallback),
+                         popupHelp_?originalHelpText(help,nullptr,nullptr):std::string{});
+            };
+            sideHelp(layout.menuY,19299,4915,"Menu");
+            sideHelp(layout.objectivesY,19300,4945,"Objectives");
+            sideHelp(layout.chatY,19301,4913,"Chat");
+            sideHelp(layout.diplomacyY,19298,4914,"Diplomacy");
+            sideHelp(layout.treeY,19282,41101,"Technology tree");
+        }
         const int mapButton=layout.mapControlAt(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale,advancedMap_);
         if(mapButton>=0) {
             const auto c=layout.mapControl(mapButton);
@@ -1032,14 +1045,6 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     originX=originY=0;
     if(!hudPointerVisible_ || tribute_.open || cheatMenuOpen_) return;
     const int hover=layout.slot(cursorX_,cursorY_);
-    if (cursorX_>=layout.x(layout.sideX) && cursorX_<layout.x(layout.sideX+50)) {
-        const auto over=[&](float y){return cursorY_>=layout.y(y) && cursorY_<layout.y(y+19);};
-        if(over(layout.menuY)) hoverLabel=commandText(assets_,19299,"Menu");
-        else if(over(layout.objectivesY)) hoverLabel=commandText(assets_,19300,"Objectives");
-        else if(over(layout.chatY)) hoverLabel=commandText(assets_,19301,"Chat");
-        else if(over(layout.diplomacyY)) hoverLabel=commandText(assets_,19298,"Diplomacy");
-        else if(over(layout.treeY)) hoverLabel=commandText(assets_,19282,"Technology tree");
-    }
     if(hover>=0 && buttons[size_t(hover)].kind!=HudButton::Empty) hoverLabel=buttons[size_t(hover)].label;
     if(selected.size()==1) {
         const auto members=classicGarrisonMembers();
