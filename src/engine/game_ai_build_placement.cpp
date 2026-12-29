@@ -243,9 +243,12 @@ int Game::chooseAiOriginalBuildPosition(int player,const dat::Unit &unit,float &
         std::max(0,originX-extent),std::max(0,originY-extent),
         std::min(mapSize_-1,originX+extent),std::min(mapSize_-1,originY+extent),
         originX,originY,width,[&](int gx,int gy){return grid.at(gx,gy);},
-        [&]{
+        [&](int ox,int oy){
             const auto draw=genieRandomDraw(legacyRandomState_);
-            if(buildObserver_)traceAiBuild("tie",player,search.sequence,unit.id);
+            if(buildObserver_) {
+                const float offset=width%2?.5f:0.f;
+                traceAiBuild("tie",player,search.sequence,unit.id,0,float(ox)+offset,float(oy)+offset);
+            }
             return draw;
         },
         [&](int ox,int oy) {

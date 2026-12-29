@@ -202,8 +202,7 @@ void Game::traceAiBuild(const char *event,int player,int sequence,int prototype,
     const bool active=search.grid && search.sequence==sequence;
     const int nextX=search.stage==AiBuildSearch::Stage::Terrain?search.terrainColumn:search.scan.nextX;
     buildObserver_({event,player,sequence,prototype,state.tacticalPhase,
-                    active?int(search.stage):-1,active?nextX:-1,legacyRandomState_,worker,
-                    worker?float(mapSize_)-y:0.f,worker?x:0.f});
+                    active?int(search.stage):-1,active?nextX:-1,legacyRandomState_,worker,x,y});
 }
 
 void Game::updateAiBuildRequests(int player,bool timed,uint32_t start,uint32_t budget) {
@@ -245,10 +244,10 @@ void Game::updateAiBuildRequests(int player,bool timed,uint32_t start,uint32_t b
     if(std::find(reserved.begin(),reserved.end(),int32_t(worker))==reserved.end())reserved.push_back(int32_t(worker));
     // Command102 payload is captured by value; no object pointers survive enqueue.
     localCommands_.enqueue([this,player,prototype,sequence,worker,x,y] {
-        traceAiBuild("execute",player,sequence,prototype,worker,x,y);
+        traceAiBuild("execute",player,sequence,prototype,worker,float(mapSize_)-y,x);
         executeAiBuildCommand(player,prototype,sequence,worker,x,y);
     });
-    traceAiBuild("queued",player,sequence,prototype,worker,x,y);
+    traceAiBuild("queued",player,sequence,prototype,worker,float(mapSize_)-y,x);
 }
 
 void Game::failAiBuildRequest(int player,int sequence,int code,float x,float y) {

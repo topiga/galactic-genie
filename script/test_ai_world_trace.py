@@ -110,6 +110,7 @@ def check_build_trace(binary, data):
     queued = {}
     executed = set()
     ties = 0
+    tie_sites = {}
     for line in traced.stderr.decode().splitlines():
         if not line.startswith('build '):
             continue
@@ -122,11 +123,23 @@ def check_build_trace(binary, data):
                 if (pause['stage'], pause['next_x']) != (row['stage'], row['next_x']):
                     raise ValueError(f'Search lost its cursor at {row}')
                 resumed.add(key)
+            else:
+                tie_sites.pop(key, None)
         elif event in ('prepare', 'tie'):
             if draw(int(visits[key]['rng'])) != int(row['rng']):
                 raise ValueError(f'Unexpected placement RNG at {row}')
             if event == 'tie':
                 ties += 1
+                site = float(row['x']), float(row['y'])
+                if min(site) <= 0 or int(row['worker']) != 0:
+                    raise ValueError(f'Expected a candidate site before worker selection at {row}')
+                if key[2] in ('50', '70'):
+                    offset = 0.5 if key[2] == '50' else 0.0
+                    if any(coord % 1 != offset for coord in site):
+                        raise ValueError(f'Incorrect footprint center at {row}')
+                if key in tie_sites and site <= tie_sites[key]:
+                    raise ValueError(f'Out-of-order tie candidate at {row}')
+                tie_sites[key] = site
         elif event == 'queued':
             if int(row['worker']) <= 0:
                 raise ValueError(f'Missing builder at {row}')

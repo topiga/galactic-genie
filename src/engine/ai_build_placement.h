@@ -76,7 +76,7 @@ AiBuildPlacementResult aiScanBuildingPlacement(int category,int mapWidth,int map
                     return dx*dx+dy*dy;
                 };
                 const auto difference=distance(x,y)-distance(best.x,best.y);
-                replace=difference>-2 && difference<2 ? random()%2!=0 : difference<0;
+                replace=difference>-2 && difference<2 ? random(x,y)%2!=0 : difference<0;
             }
             // The original consumes tie RNG before blacklist/placement rejection.
             if(replace && !blacklisted(x,y) && valid(float(x)+0.5f,float(y)+0.5f))
@@ -92,7 +92,7 @@ AiBuildPlacementResult aiScanBuildingPlacement(int category,int mapWidth,int map
     Grid grid,Random random,Blacklisted blacklisted,Validator valid,PlannedNearby plannedNearby) {
     AiBuildScan scan;
     return aiScanBuildingPlacement(category,mapWidth,mapHeight,minX,minY,maxX,maxY,originX,originY,
-        footprint,grid,random,blacklisted,valid,plannedNearby,scan,[]{return false;});
+        footprint,grid,[&](int,int){return random();},blacklisted,valid,plannedNearby,scan,[]{return false;});
 }
 template<class Grid, class Random, class Blacklisted, class Validator>
 AiBuildPlacementResult aiScanPrefabPlacement(int mapWidth,int mapHeight,
