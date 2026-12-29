@@ -2623,6 +2623,10 @@ int run(const std::string &root, bool smoke) {
             for(int x:{85,193,301,409,518,625})require(resultPixel(x,550,173,25,0));
             require(resultPixel(777,4,173,25,0) && resultPixel(779,8,39,42,48) &&
                     resultPixel(780,8,9,14,8) && resultPixel(646,502,128,0,0));
+            if(tab==5) {
+                require(resultPixel(30,35,173,25,0) && resultPixel(779,36,8,14,13));
+                require(resultPixel(68,60,255,255,255) && resultPixel(564,468,244,78,46));
+            }
             require(renderer.savePng(("results-"+std::to_string(tab)+"-smoke.png").c_str()));
         }
         {

@@ -199,7 +199,7 @@ class Menu {
         }
     }
     void campaignText(const std::string &value,SDL_Rect box,int pixels,bool bold,bool center=false,
-                      std::array<uint8_t,3> color={255,255,255},int advance=0) {
+                      std::array<uint8_t,3> color={255,255,255},int advance=0,bool shadowed=true) {
         const bool options=screen_==Screen::Options && overlay();
         if(options && pixels==13)pixels=12;
         if(!advance)advance=options && pixels==12?18:pixels+(screen_==Screen::Story?3:5);
@@ -212,7 +212,7 @@ class Menu {
             if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements) {
                 // Achievements uses a one-pixel lower-left shadow for
                 // white titles, names and help, but plain colored values.
-                const bool shadow=screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
+                const bool shadow=shadowed && screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
             }
             else if(options)

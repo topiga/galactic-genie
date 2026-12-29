@@ -144,48 +144,92 @@ void renderResultsTable() {
 
 void renderTimeline() {
     auto *tile=resultArt_[5];
-    for(int y=36;y<485;y+=tile->height)for(int x=31;x<779;x+=tile->width) {
-        const float w=float(std::min(tile->width,779-x)),h=float(std::min(tile->height,485-y));
+    for(int y=35;y<486;y+=tile->height)for(int x=30;x<780;x+=tile->width) {
+        const float w=float(std::min(tile->width,780-x)),h=float(std::min(tile->height,486-y));
         renderer_.draw(tile,{float(x),float(y),w,h,0,0,w,h});
     }
-    campaignText(original(11364),{40,42,560,16},12,false);
-    campaignText(original(11351),{38,417,152,16},12,false);
-    campaignText(original(11350),{38,432,152,16},12,false);
-    renderer_.fillRect(65,61,695,353,255,255,255,255);
+    for(int edge=0;edge<2;++edge) {
+        const auto light=resultBevel_[edge],dark=resultBevel_[5-edge];
+        const int w=750-2*edge,h=451-2*edge;
+        renderer_.fillRect(30+edge,35+edge,w,1,dark.r,dark.g,dark.b,255);
+        renderer_.fillRect(779-edge,35+edge,1,h,dark.r,dark.g,dark.b,255);
+        renderer_.fillRect(30+edge,35+edge,1,h,light.r,light.g,light.b,255);
+        renderer_.fillRect(30+edge,485-edge,w-1,1,light.r,light.g,light.b,255);
+    }
+    const auto caption=[&](const std::string &text,int x,int y,int width) {
+        campaignText(text,{x,y,width,16},12,false,false,{255,255,255},0,false);
+    };
+    caption(original(11364),40,41,560);
+    caption(original(11351),38,417,152);
+    caption(original(11350),38,432,152);
+    renderer_.fillRect(40,60,30,2,255,255,255,255);
+    renderer_.fillRect(69,60,691,350,0,0,0,255);
+    renderer_.fillRect(65,61,694,353,255,255,255,255);
     const auto &samples=history_.samples;
     if(samples.empty())return;
     const float end=samples.back().time;
-    constexpr int width=690,height=348;
-    size_t cursor=0;
-    int firstSplit=0,lastLabel=143;
-    for(int x=0;x<width;++x) {
-        const float t=end*x/(width-1);
-        while(cursor+1<samples.size() && samples[cursor+1].time<=t)++cursor;
-        const auto &pop=samples[cursor].population;
-        const int total=pop[0]+pop[1];
-        const int split=total>0?height*pop[0]/total:0;
-        if(!x)firstSplit=split;
-        if(split)renderer_.fillRect(70+x,61,1,split,125,155,205,255);
-        if(total && split<height)renderer_.fillRect(70+x,61+split,1,height-split,244,78,46,255);
-        // Military units are a subset of each player's total population.
-        // Cap at the player band for units that use no housing.
-        if(total>0) {
-            const auto &army=samples[cursor].army;
-            const int blue=std::min(split,height*army[0]/total);
-            const int red=std::min(height-split,height*army[1]/total);
-            if(blue)renderer_.fillRect(70+x,61+split-blue,1,blue,0,0,128,255);
-            if(red)renderer_.fillRect(70+x,409-red,1,red,173,25,0,255);
-        }
-        if(x==width-1 || (x>=lastLabel+50 && width-1-x>=50 && end>0 &&
-           int(t/180)>int((end*(x-1)/(width-1))/180))) {
-            const int minutes=int(t)/60;
-            char stamp[24];
-            std::snprintf(stamp,sizeof(stamp),"%d:%02d",minutes/60,minutes%60);
-            campaignText(std::to_string(total),{47+x,417,44,16},12,false,true);
-            campaignText(stamp,{47+x,432,44,16},12,false,true);
-            lastLabel=x;
+    constexpr int width=689,height=348;
+    // The results graph covers whole half-minute intervals. An advance
+    // between ticks first appears at the following recorded sample.
+    const auto columnAt=[](int tick,int count){return int(int64_t(width)*tick/count);};
+    // Two recorded timelines at 41:03 and 39:46, respectively.
+    static_assert(columnAt(27,83)==224 && columnAt(66,83)==547);
+    static_assert(columnAt(29,80)==249 && columnAt(62,80)==533);
+    const int intervals=std::max(1,int(std::ceil(end/30)));
+    const auto tickX=[&](int tick){return columnAt(tick,intervals);};
+    const auto eventX=[&](float seconds) {
+        if(end<=30)return int((width-1)*std::clamp(seconds/std::max(end,0.001f),0.f,1.f));
+        const int tick=std::clamp(int(std::ceil(seconds/30)),0,intervals);
+        return std::min(width-1,tickX(tick));
+    };
+    std::array<int,width> splits{};
+    const auto sampleAt=[&](float t) -> const swgb::Game::PopulationSample & {
+        const auto it=std::upper_bound(samples.begin(),samples.end(),t,
+            [](float time,const auto &sample){return time<sample.time;});
+        return it==samples.begin()?samples.front():*std::prev(it);
+    };
+    struct Bands { int split,blue,red; bool populated; };
+    const auto bandsAt=[&](float t) {
+        const auto &sample=sampleAt(t);
+        const int total=sample.population[0]+sample.population[1];
+        if(!total)return Bands{0,0,0,false};
+        const int split=height*sample.population[0]/total;
+        return Bands{split,std::min(split,height*sample.army[0]/total),
+                     std::min(height-split,height*sample.army[1]/total),true};
+    };
+    // Windows connects integer band heights between consecutive samples.
+    // Keep sub-interval matches readable using their recorded seconds.
+    for(int tick=0;tick<intervals;++tick) {
+        const int left=tickX(tick),right=tickX(tick+1);
+        if(left==right)continue;
+        const auto from=bandsAt(30.f*tick),to=bandsAt(30.f*(tick+1));
+        for(int x=left;x<right;++x) {
+            const auto lerp=[&](int a,int b){return ((right-x)*a+(x-left)*b)/(right-left);};
+            const auto band=end<=30?bandsAt(end*x/(width-1)):
+                Bands{lerp(from.split,to.split),lerp(from.blue,to.blue),lerp(from.red,to.red),from.populated || to.populated};
+            if(!band.populated)continue;
+            splits[x]=band.split;
+            if(band.split)renderer_.fillRect(70+x,61,1,band.split,125,155,205,255);
+            if(band.split<height)renderer_.fillRect(70+x,61+band.split,1,height-band.split,244,78,46,255);
+            if(band.blue)renderer_.fillRect(70+x,61+band.split-band.blue,1,band.blue,0,0,128,255);
+            if(band.red)renderer_.fillRect(70+x,409-band.red,1,band.red,173,25,0,255);
         }
     }
+    const int firstSplit=splits.front();
+    int previous=-1;
+    const auto drawLabel=[&](int x,int minutes,const auto &pop) {
+        char stamp[24];
+        std::snprintf(stamp,sizeof(stamp),"%d:%02d",minutes/60,minutes%60);
+        caption(std::to_string(pop[0]+pop[1]),63+x,417,44);
+        caption(stamp,63+x,432,44);
+    };
+    for(int tick=6;tick<intervals;tick+=6) {
+        const int x=tickX(tick);
+        if(x<146 || x-previous<44 || x>width-14)continue;
+        drawLabel(x,tick/2,sampleAt(30.f*tick).population);
+        previous=x;
+    }
+    if(previous<0)drawLabel(width-20,int(end)/60,samples.back().population);
     for(int i=0;i<2 && i<int(results_.size());++i) {
         const int center=i?(height+firstSplit)/2:firstSplit/2;
         const int labelY=47+std::clamp(center,18,height-18);
@@ -194,30 +238,31 @@ void renderTimeline() {
         for(int j=0;j<3;++j) {
             const int sec=history_.levels[i][j];
             if(sec<=0 || end<=0)continue;
-            const int x=70+int((width-1)*sec/end);
-            const int y=i?251:153;
-            renderer_.fillRect(x,i?y:61,1,i?409-y:y-61,92,28,0,255);
-            image(resultArt_[14+j],x-5,y-7);
+            const int column=eventX(sec);
+            const int top=61+(i?splits[column]:0);
+            const int bottom=61+(i?height:splits[column]);
+            renderer_.fillRect(70+column,top,1,bottom-top,0,0,0,255);
+            image(resultArt_[14+j],67+column,(top+bottom)/2-5);
         }
     }
     for(const auto &event:history_.events) {
         if(end<=0)break;
-        const int x=70+int((width-1)*std::clamp(event.time/end,0.f,1.f));
+        const int x=70+eventX(event.time);
         const int y=event.owner==1?105:340;
         renderer_.fillRect(x,event.owner==1?61:y,1,event.owner==1?y-61:409-y,92,28,0,255);
         image(resultArt_[event.destroyed?22:21],x-8,y-8);
     }
-    for(int i=0;i<2;++i) {
-        const int x=365+i*138;
-        image(resultArt_[21+i],x,461);
-        campaignText(original(11352),{x+20,454,115,14},11,false);
-        campaignText(original(11355+i),{x+20,467,115,14},11,false);
-    }
-    for(int i=0;i<3;++i) {
-        const int x=50+108*i;
-        image(resultArt_[14+i],x,462);
-        campaignText(original(11360+i),{x+16,454,90,14},11,false);
-        campaignText(original(11363),{x+16,467,90,14},11,false);
+    struct LegendEntry { int frame,x,y,title,description; };
+    constexpr LegendEntry legend[]={
+        {14,50,462,11360,11363},{15,153,462,11361,11363},{16,256,462,11362,11363},
+        {21,356,461,11352,11355},{22,459,461,11352,11356},{17,563,460,11353,11357}
+    };
+    int label=66;
+    for(const auto &item:legend) {
+        image(resultArt_[item.frame],item.x,item.y);
+        caption(original(item.title),label,454,85);
+        caption(original(item.description),label,466,85);
+        label+=103;
     }
 }
 
