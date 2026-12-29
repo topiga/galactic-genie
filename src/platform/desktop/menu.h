@@ -878,6 +878,8 @@ class Menu {
         Hotkeys::Build,Hotkeys::Garrison,
         Hotkeys::Heal,Hotkeys::MilitaryPage,Hotkeys::Repair,Hotkeys::Rally,Hotkeys::Stop,Hotkeys::Pack,Hotkeys::Unload,
         Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::GameClock,Hotkeys::Statistics,Hotkeys::Technology,Hotkeys::Flare,
+        Hotkeys::FindAirbase,Hotkeys::FindNursery,Hotkeys::FindCarbon,Hotkeys::FindCenter,
+        Hotkeys::FindFood,Hotkeys::FindFortress,Hotkeys::FindHeavy,
         Hotkeys::Military,Hotkeys::Worker,Hotkeys::Center,
         Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
         Hotkeys::PlaceNursery,Hotkeys::PlaceAqua,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
@@ -896,7 +898,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,23,27,42,49,56,61,67,71,75,79,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,30,34,49,56,63,68,74,78,82,86,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -906,7 +908,8 @@ class Menu {
                                       19217,19283,19238,19200,19236,19209,19218,19288,19064,19213,19208,19237,19063,
                                       19207,19066,19205,19065,19206,19067,19062,19204,19264,19210,19203,19233,19201,19211,
                                       19044,19280,19059,19279,19320,19045,19036,19014,19034,19035,
-                                      19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010};
+                                      19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
+                                      19265,19281,19292,19026,19276,19290,19272};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(!code)return "-";

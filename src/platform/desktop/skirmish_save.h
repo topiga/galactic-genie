@@ -103,11 +103,20 @@ class SkirmishSave {
     }
 public:
     Preferences setup;
+    static constexpr Word buildingSelection=18;
     bool arid=false;
     CampaignPosition mission;
     int speedIndex() const { return speedIndex_; }
     // Options 45aa6a assigns 1, 1.5 and 2 to the three speed rows.
     float worldSpeed() const { return 1.f+0.5f*speedIndex_; }
+    // Record the resolved DAT shortcut, independent of user bindings.
+    bool selectBuilding(swgb::Game &game,int hotKeyId) {
+        if(!game.selectNextBuilding(hotKeyId))return false;
+        if(!words.empty() && !failed) {
+            put(buildingSelection);put(Word(hotKeyId));run=0;
+        }
+        return true;
+    }
     void setSpeed(int index) {
         if(index<0 || index>2 || speedIndex_==index)return;
         speedIndex_=index;
@@ -294,6 +303,11 @@ public:
             }
             Word kind=get();
             if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
+            if(kind==buildingSelection) {
+                const auto id=get();
+                if(id<16300 || id>=16400 || !game.selectNextBuilding(int(id))) {failed=true;break;}
+                continue;
+            }
             if(kind==speedChange) {
                 const Word index=get();
                 if(index>2) {failed=true;break;}

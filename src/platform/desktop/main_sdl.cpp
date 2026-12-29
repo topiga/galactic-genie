@@ -821,6 +821,16 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'k')).sym==SDLK_F11);
+    Keys previousClock=loaded.hotkeys;
+    previousClock.keys[Keys::TrainScout]='h';
+    previousClock.migrateOldBindings(Keys::countForVersion(18));
+    require(previousClock.valid() && !previousClock.keys[Keys::FindCenter]);
+    require(desktop::matchKey(previousClock,desktop::hotkeySymbol('h')).sym==SDLK_UNKNOWN);
+    require(panelProfile.hotkeys.assign(Keys::FindCenter,Keys::ctrl+'j'));
+    require(panelProfile.hotkeys.profileVersion()==19);
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'j')).sym==SDLK_h);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -937,10 +947,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"19 future profile";}
+    {std::ofstream file(path);file<<"20 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="19 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="20 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1000,6 +1010,16 @@ void presentPixels(SDL_Surface &surface,const std::vector<uint8_t> &pixels,int w
                                            SDL_PIXELFORMAT_RGBA32),SDL_FreeSurface);
     if (!source || SDL_SetSurfaceBlendMode(source.get(),SDL_BLENDMODE_NONE)!=0 ||
         SDL_BlitScaled(source.get(),nullptr,&surface,nullptr)!=0) throw std::runtime_error(SDL_GetError());
+}
+
+int buildingJump(const SDL_Keysym &key) {
+    using Keys=desktop::Hotkeys;
+    constexpr int ids[]={16350,16352,16309,16319,16301,16317,16367};
+    static_assert(std::size(ids)==Keys::Count-Keys::FindAirbase);
+    const int code=desktop::hotkeyCode(key);
+    for(size_t i=0;i<std::size(ids);++i)
+        if(code==Keys::defaults[Keys::FindAirbase+i])return ids[i];
+    return 0;
 }
 
 bool handleStatisticsKey(swgb::Game &game,const SDL_Keysym &key) {
@@ -2683,6 +2703,39 @@ int run(const std::string &root, bool smoke) {
         {
             auto demo=std::make_unique<swgb::Game>(assets);
             require(demo->initSkirmish(0x5A17,&error));
+            const auto center=demo->commandCenterId(1);
+            desktop::SkirmishSave jumps;
+            desktop::Preferences jumpSetup;
+            jumpSetup.explored=true;jumpSetup.population=200;jumpSetup.conquest=false;
+            jumps.start(jumpSetup,false);
+            const auto home=buildingJump(desktop::hotkeySymbol('h'));
+            require(center && home==16319 && jumps.selectBuilding(*demo,home) && demo->objectSelected(center));
+            require(!jumps.selectBuilding(*demo,buildingJump(desktop::hotkeySymbol(desktop::Hotkeys::ctrl+'c'))) &&
+                    demo->objectSelected(center));
+            const auto save=std::filesystem::temp_directory_path()/
+                ("gg-building-jump-"+std::to_string(SDL_GetPerformanceCounter()));
+            require(jumps.write(save,*demo));
+            desktop::SkirmishSave reader;
+            auto replay=std::make_unique<swgb::Game>(assets);
+            const bool restored=reader.load(save,*replay,error);
+            std::filesystem::remove(save);
+            require(restored && replay->objectSelected(center));
+            const auto second=replay->spawnObjectForTesting(1,109,1,25,25);
+            require(second && replay->selectNextBuilding(home) && replay->objectSelected(second));
+            require(replay->selectNextBuilding(home) && replay->objectSelected(center));
+            for(int slot=desktop::Hotkeys::FindAirbase;slot<desktop::Hotkeys::Count;++slot) {
+                const auto code=desktop::Hotkeys::defaults[slot];
+                const auto id=buildingJump(desktop::hotkeySymbol(code));
+                if(id==home)continue;
+                const auto &units=assets.dat().civs[1].units;
+                const auto unit=std::find_if(units.begin(),units.end(),[&](const auto &u) {
+                    return u.exists && (!u.civilization || u.civilization==1) && u.type==swgb::dat::UT_Building && u.hotKeyId==id && u.hitPoints>0;
+                });
+                require(id && unit!=units.end());
+                const auto building=replay->spawnObjectForTesting(1,int(unit-units.begin()),1,30,30);
+                require(building && replay->selectNextBuilding(id) && replay->objectSelected(building));
+            }
+            demo->clearSelectionForTesting();
             const auto &h=demo->matchHistory();
             const int workers=h.workerHigh[0];
             for(int i=0;i<45;++i)demo->update(1.f/30,{});
@@ -2899,6 +2952,12 @@ int run(const std::string &root, bool smoke) {
                     lastManualPause=SDL_GetTicks();
                     paused=!paused;
                     if(paused) active->suspend();
+                }
+                if(!held && game.matchResult()<0) {
+                    if(const int id=buildingJump(resolved)) {
+                        journal.selectBuilding(game,id);
+                        break;
+                    }
                 }
                 if(!held && game.matchResult()<0 &&
                    (menu.handleClockKey(resolved) || handleStatisticsKey(game,resolved) ||

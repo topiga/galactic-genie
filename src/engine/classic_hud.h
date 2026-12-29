@@ -327,6 +327,32 @@ bool Game::idleSelectionCandidate(const Object &o,bool military) {
            !o.holocronTargetId && !o.garrisonTargetId && !o.attackTargetId && !o.attackGroundActive;
 }
 
+bool Game::selectNextBuilding(int hotKeyId) {
+    if(cheatMenuOpen_ || actionMenuOpen_ || tribute_.open)return false;
+    // Use the prototype shortcut shared by a building's civilization
+    // variants. Leave the current selection intact on a failed lookup.
+    Object *first=nullptr;
+    Object *next=nullptr;
+    const auto selected=selectionOrder_.empty()?0:selectionOrder_.front();
+    bool after=false;
+    for(auto &o:objects_) {
+        if(o.player!=localPlayer_ || !o.unit || o.unit->type!=dat::UT_Building ||
+           o.unit->hotKeyId!=hotKeyId || o.hitPoints<=0 || o.underConstruction || !isInspectable(o))continue;
+        if(!first)first=&o;
+        if(after){next=&o;break;}
+        after=o.spawnId==selected;
+    }
+    if(!first)return false;
+    auto &subject=*(next?next:first);
+    cancelHudTarget();
+    clearSelection();
+    selectObject(subject);
+    lookAt(subject.x,subject.y);
+    if(playUnitSound_ && subject.unit->selectionSound>=0)
+        playUnitSound_(subject.unit->selectionSound,civilizationForPlayer(localPlayer_));
+    return true;
+}
+
 void Game::selectNextIdle(bool military) {
     auto &cycle=idleCycles_[military?1:0];
     const auto &list=ownerUpdateLists_[size_t(localPlayer_)];
