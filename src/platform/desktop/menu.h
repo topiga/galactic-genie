@@ -883,7 +883,8 @@ class Menu {
         Hotkeys::FindTemple,Hotkeys::FindMech,Hotkeys::Military,Hotkeys::Worker,Hotkeys::WorkerAlternate,
         Hotkeys::FindPower,Hotkeys::FindNova,Hotkeys::FindOre,Hotkeys::FindResearch,Hotkeys::Center,
         Hotkeys::FindShipyard,Hotkeys::FindSpaceport,Hotkeys::FindTroops,Hotkeys::FindWar,
-        Hotkeys::MapCombat,Hotkeys::MapEconomic,Hotkeys::MapNormal,Hotkeys::PlayerColors,Hotkeys::MapTerrain,
+        Hotkeys::MapCombat,Hotkeys::MapEconomic,Hotkeys::MapNormal,
+        Hotkeys::PauseGame,Hotkeys::SlowDown,Hotkeys::SpeedUp,Hotkeys::PlayerColors,Hotkeys::MapTerrain,
         Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
         Hotkeys::PlaceNursery,Hotkeys::PlaceAqua,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
         Hotkeys::PlaceFood,Hotkeys::PlaceMonument,Hotkeys::MoreBuildings,Hotkeys::PlaceNova,Hotkeys::PlaceOre,
@@ -901,7 +902,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,47,51,66,73,80,85,91,95,99,103,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,50,54,69,76,83,88,94,98,102,106,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -914,7 +915,7 @@ class Menu {
                                       19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
                                       19265,19281,19292,19026,19276,19290,19272,
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
-                                      19293,19294,19295,19328,19331};
+                                      19293,19294,19295,19328,19331,19323,19005,19004};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(code==Hotkeys::extra1 || code==Hotkeys::extra2)
@@ -926,6 +927,8 @@ class Menu {
         if(key.mod & KMOD_CTRL)name+=panel?"CTRL-":"Ctrl+";
         if(key.mod & KMOD_ALT)name+=panel?"ALT-":"Alt+";
         if(key.mod & KMOD_SHIFT)name+=panel?"SHIFT-":"Shift+";
+        if(key.sym==SDLK_KP_MINUS)return singleLineOriginal(19542);
+        if(key.sym==SDLK_KP_PLUS)return singleLineOriginal(19540);
         if(key.sym==SDLK_DELETE)return singleLineOriginal(19524);
         if(key.sym==SDLK_SPACE)return name+singleLineOriginal(19510);
         if(code>=Hotkeys::arrow && code<Hotkeys::arrow+4) {
@@ -1099,7 +1102,7 @@ class Menu {
         row(keyName(hotkeys_.keys[Hotkeys::Worker]),label(19023,"Next idle worker"));
         row(keyName(hotkeys_.keys[Hotkeys::Military]),label(19068,"Next idle military unit"));
         row("Ctrl + 0-9 / 0-9",french?"Créer / rappeler un groupe":"Store / recall a group");
-        row("F3",label(19323,"Pause"));
+        row(keyName(hotkeys_.keys[Hotkeys::PauseGame]),label(19323,"Pause"));
         row("F8",french?"Couper ou rétablir le son":"Mute or restore sound");
         row(french?"F10 / Échap":"F10 / Esc",label(10020,"Game menu"));
         row("Cmd + Q",label(9509,"Quit"));
@@ -1396,7 +1399,8 @@ public:
         }
         // Menu overlays suspend play independently of the F3 pause flag.
         if(overlay()) return title+" | "+original(9001)+(muted?" | "+soundLabel(true):"");
-        title+=paused?" | "+original(9001)+" (F3)":" | "+keyName(hotkeys_.keys[Hotkeys::Build])+": "+singleLineOriginal(9956)+" | F3: "+original(19323);
+        const auto pauseKey=keyName(hotkeys_.keys[Hotkeys::PauseGame]);
+        title+=paused?" | "+original(9001)+" ("+pauseKey+")":" | "+keyName(hotkeys_.keys[Hotkeys::Build])+": "+singleLineOriginal(9956)+" | "+pauseKey+": "+original(19323);
         return title+" | "+soundLabel(muted);
     }
     std::string savedMissionTitle(const CampaignPosition &saved) const {
@@ -1478,6 +1482,12 @@ public:
 #else
         campaignText(cancel,{button.x,button.y+6,button.w,24},dialogPixels_,dialogBold_,true,c);
 #endif
+    }
+    bool handleSpeedKey(const SDL_Keysym &key) {
+        const int code=hotkeyCode(key);
+        if(code!=Hotkeys::keypadMinus && code!=Hotkeys::keypadPlus)return false;
+        setMatchSpeed(std::clamp(speed_+(code==Hotkeys::keypadPlus?1:-1),0,2));
+        return true;
     }
     bool handleColorKey(swgb::Game &game,const SDL_Keysym &key) {
         if(hotkeyCode(key)!=Hotkeys::defaults[Hotkeys::PlayerColors])return false;

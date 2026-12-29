@@ -916,6 +916,15 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::hotkeyCode(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'l')))==Keys::alt+'m');
+    require(panelProfile.hotkeys.assign(Keys::PauseGame,Keys::alt+'p'));
+    require(panelProfile.hotkeys.assign(Keys::SpeedUp,Keys::ctrl+'k'));
+    require(panelProfile.hotkeys.profileVersion()==22 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::function+3)).sym==SDLK_UNKNOWN);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'p')).sym==SDLK_F3);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::keypadPlus)).sym==SDLK_UNKNOWN);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'k')).sym==SDLK_KP_PLUS);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1032,10 +1041,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"22 future profile";}
+    {std::ofstream file(path);file<<"23 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="22 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="23 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -2821,12 +2830,26 @@ int run(const std::string &root, bool smoke) {
                     demo->objectSelected(center));
             const auto save=std::filesystem::temp_directory_path()/
                 ("gg-building-jump-"+std::to_string(SDL_GetPerformanceCounter()));
+            const int initialSpeed=menu.matchSpeed();
+            menu.setMatchSpeed(jumps.speedIndex());
+            const auto speedKey=[&](int code,int expected) {
+                require(menu.handleSpeedKey(desktop::hotkeySymbol(code)));
+                jumps.setSpeed(menu.matchSpeed());
+                require(menu.matchSpeed()==expected && jumps.speedIndex()==expected);
+            };
+            require(!menu.handleSpeedKey(desktop::hotkeySymbol(desktop::Hotkeys::ctrl+desktop::Hotkeys::keypadMinus)));
+            speedKey(desktop::Hotkeys::keypadMinus,0);
+            speedKey(desktop::Hotkeys::keypadMinus,0);
+            speedKey(desktop::Hotkeys::keypadPlus,1);
+            speedKey(desktop::Hotkeys::keypadPlus,2);
+            speedKey(desktop::Hotkeys::keypadPlus,2);
+            menu.setMatchSpeed(initialSpeed);
             require(jumps.write(save,*demo));
             desktop::SkirmishSave reader;
             auto replay=std::make_unique<swgb::Game>(assets);
             const bool restored=reader.load(save,*replay,error);
             std::filesystem::remove(save);
-            require(restored && replay->objectSelected(center));
+            require(restored && reader.speedIndex()==2 && replay->objectSelected(center));
             const auto second=replay->spawnObjectForTesting(1,109,1,25,25);
             require(second && replay->selectNextBuilding(home) && replay->objectSelected(second));
             require(replay->selectNextBuilding(home) && replay->objectSelected(center));
@@ -3070,7 +3093,11 @@ int run(const std::string &root, bool smoke) {
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
                 const auto resolved=desktop::matchKey(menu.hotkeys(),event.key.keysym);
                 const auto key=resolved.sym;
-                if (key==SDLK_F3 && SDL_GetTicks()-lastManualPause>=1000u) {
+                if(!held && game.matchResult()<0 && menu.handleSpeedKey(resolved)) {
+                    journal.setSpeed(menu.matchSpeed());
+                    break;
+                }
+                if (desktop::hotkeyCode(resolved)==desktop::Hotkeys::function+3 && SDL_GetTicks()-lastManualPause>=1000u) {
                     lastManualPause=SDL_GetTicks();
                     paused=!paused;
                     if(paused) active->suspend();
