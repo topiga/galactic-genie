@@ -2,7 +2,7 @@
 #pragma once
 #include "../src/engine/classic_score.h"
 
-static void classicScoreChecks() {
+static void classicScoreChecks(swgb::Assets &assets) {
     using namespace swgb;
     // Windows score entries from an idle human and an expanding opponent.
     // These are ledger inputs, which can lag behind the current inventory.
@@ -24,5 +24,25 @@ static void classicScoreChecks() {
     check(combatStatRow(47)==20 && combatStatRow(45)==25 && combatStatRow(14)==25 &&
           combatStatRow(39)==18 && combatStatRow(63)==19 && combatStatRow(18)==0,
           "Scouts, economic units, naval and air classes use original combat buckets");
+    Scenario scene;
+    scene.map.width=scene.map.height=40;
+    scene.map.tiles.resize(1600);
+    scene.nextUnitId=1;
+    scene.playerSlotCount=scene.enabledPlayerCount=2;
+    for(int p=0;p<2;++p) {
+        scene.players[p].active=true;
+        scene.players[p].civilization=scene.civilizations[p]=1;
+        scene.players[p].diplomacy.fill(3);
+        scene.players[p].diplomacy[p+1]=0;
+    }
+    Game game(assets);std::string error;
+    check(game.initScenario(scene,&error),error.c_str());
+    const auto center=game.spawnObjectForTesting(1,109,1,12,12);
+    const auto attacker=game.spawnObjectForTesting(1,307,2,24,24);
+    check(center && attacker && game.damageObjectForTesting(center,100000,attacker),"Score building impact");
+    game.damageObjectForTesting(center,100000,attacker);
+    const auto result=game.matchScores();
+    check(result.size()==2 && result[1].points.military()==75 && game.resource(2,43)==1 &&
+          game.resource(1,155)==1,"The Command Center contributes 375 once before removal");
     std::puts("PASS: classic score ledger, allied averages and combat statistics classes");
 }

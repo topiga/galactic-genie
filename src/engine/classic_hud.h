@@ -610,38 +610,11 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             y-=20*layout.scale*unit;
         };
         if(mapFilter_==ClassicHudLayout::Normal) {
-            std::array<ClassicScore,9> scores{};
-            // Count personal exploration only. The initially revealed map
-            // and the local spectator overlay must not give free points.
-            std::array<int,9> explored{};
-            for(uint16_t bits:observedTiles_) {
-                for(int id=1;bits && id<=8;++id,bits>>=1)
-                    explored[id]+=bits&1;
-            }
-            // Native resource 98 currently records startup costs only.
-            // Recompute current assets, including paid recruit orders.
-            for(const auto &o:objects_) {
-                if(!o.active || !o.unit || o.player<1 || o.player>8 || o.hitPoints<=0 ||
-                   (o.unit->type!=dat::UT_Creatable && o.unit->type!=dat::UT_Building))continue;
-                auto &score=scores[o.player];
-                score.assets+=classicPaidCost(unitCosts(o));
-                for(const auto &item:o.productionQueue)
-                    if(item.unit)score.assets+=classicPaidCost(unitCosts(o.player,*item.unit));
-            }
+            const auto entries=matchScores();
             std::array<ClassicRank,8> ranks{};
             size_t count=0;
-            for(int id=1; id<=8 && size_t(id)<=players_.size() && uint32_t(id)<=worldPlayerCount_; ++id) {
-                if(!players_[id-1].active || resignedPlayers_[id])continue;
-                auto &score=scores[id];
-                for(int i=0;i<4;++i)score.stock[i]=int(resource(id,i));
-                if(!observedTiles_.empty())score.exploredPercent=int(100ULL*explored[id]/observedTiles_.size());
-                score.research=int(resource(id,99));
-                score.defeated=int(resource(id,170));
-                score.other=int(resource(id,184));
-                score.tributePaid=int(resource(id,175));
-                score.tributeReceived=int(resource(id,171));
-                ranks[count++]={id,score.total(),score.total()};
-            }
+            for(const auto &entry:entries)if(!entry.resigned)
+                ranks[count++]={entry.id,entry.points.total(),entry.points.total()};
             rankClassicScores(ranks,count,[&](int id,int peer) {
                 const auto &self=players_[id-1],&ally=players_[peer-1];
                 return self.alliedVictory && ally.alliedVictory &&
@@ -649,11 +622,10 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             });
             for(size_t i=0;i<count;++i) {
                 const auto &rank=ranks[i];
-                const int id=rank.id;
-                auto name=playerDisplayName(id);
-                if(name.empty())name=players_[id-1].human?commandText(assets_,9646,"Player"):commandText(assets_,9683,"Computer");
-                const auto c=assets_.palette()[uint8_t(playerColorBase(id)+5)];
-                row(name+": "+std::to_string(rank.score)+"/"+std::to_string(rank.teamScore),c.r,c.g,c.b);
+                const auto &entry=*std::find_if(entries.begin(),entries.end(),
+                    [&](const ScoreRow &item){return item.id==rank.id;});
+                const auto c=entry.color;
+                row(entry.name+": "+std::to_string(rank.score)+"/"+std::to_string(rank.teamScore),c.r,c.g,c.b);
             }
         } else {
             // 20500..20528 are localized format strings in the installed DLL.
@@ -1085,4 +1057,41 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         }
     }
     showHelp(hoverLabel,detail);
+}
+
+std::vector<Game::ScoreRow> Game::matchScores() const {
+    std::array<ClassicScore,9> scores{};
+    // Count personal exploration only. The initially revealed map
+    // and the local spectator overlay must not give free points.
+    std::array<int,9> explored{};
+    for(uint16_t bits:observedTiles_) {
+        for(int id=1;bits && id<=8;++id,bits>>=1)
+            explored[id]+=bits&1;
+    }
+    // Native resource 98 currently records startup costs only.
+    // Recompute current assets, including paid recruit orders.
+    for(const auto &o:objects_) {
+        if(!o.active || !o.unit || o.player<1 || o.player>8 || o.hitPoints<=0 ||
+           (o.unit->type!=dat::UT_Creatable && o.unit->type!=dat::UT_Building))continue;
+        auto &score=scores[o.player];
+        score.assets+=classicPaidCost(unitCosts(o));
+        for(const auto &item:o.productionQueue)
+            if(item.unit)score.assets+=classicPaidCost(unitCosts(o.player,*item.unit));
+    }
+    std::vector<ScoreRow> result;
+    for(int id=1; id<=8 && size_t(id)<=players_.size() && uint32_t(id)<=worldPlayerCount_; ++id) {
+        if(!players_[id-1].active)continue;
+        auto &score=scores[id];
+        for(int i=0;i<4;++i)score.stock[i]=int(resource(id,i));
+        if(!observedTiles_.empty())score.exploredPercent=int(100ULL*explored[id]/observedTiles_.size());
+        score.research=int(resource(id,99));
+        score.defeated=int(resource(id,170));
+        score.other=int(resource(id,184));
+        score.tributePaid=int(resource(id,175));
+        score.tributeReceived=int(resource(id,171));
+        auto name=playerDisplayName(id);
+        if(name.empty())name=players_[id-1].human?commandText(assets_,9646,"Player"):commandText(assets_,9683,"Computer");
+        result.push_back({id,name,assets_.palette()[uint8_t(playerColorBase(id)+5)],score,resignedPlayers_[id]});
+    }
+    return result;
 }

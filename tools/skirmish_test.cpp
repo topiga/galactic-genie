@@ -743,7 +743,7 @@ static void unitSoundChoiceChecks(swgb::Assets &assets) {
     nestedTransportChecks(assets);
     transportExitChecks(assets);
     conversionGameplayChecks(assets,renderer);
-    classicScoreChecks();
+    classicScoreChecks(assets);
     tributeGameplayChecks(assets);
     technologyBrowserChecks(assets);
     conversionThreatChecks(assets);

@@ -2,6 +2,7 @@
 // Genie-style simulation using the original SWGB data and presentation.
 #pragma once
 #include <utility>
+#include "classic_score.h"
 #include "../core/camera_scroll.h"
 #include "../core/genie_tactical_movement.h"
 #include "ai_military_scheduler.h"
@@ -213,6 +214,14 @@ public:
     bool handlesEscape() const {
         return tribute_.open || actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
     }
+    struct ScoreRow {
+        int id;
+        std::string name;
+        Rgba color;
+        ClassicScore points;
+        bool resigned;
+    };
+    std::vector<ScoreRow> matchScores() const;
     struct DiplomacyRow {
         std::string name,civilization;
         int level;

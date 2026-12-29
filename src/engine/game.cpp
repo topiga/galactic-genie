@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "classic_hud_layout.h"
-#include "classic_score.h"
 #include "ai_player_facts.h"
 #include "ai_unit_line.h"
 #include "ai_counter_identity.h"
@@ -10379,6 +10378,8 @@ bool Game::siteAcceptsType(const Object &worker, const Object &building, int typ
 
 void Game::creditCarriedLoad(Object &worker) {
     addResource(worker.player,worker.carriedResourceType,worker.carriedAmount);
+    if(worker.carriedResourceType>=0 && worker.carriedResourceType<4)
+        addResource(worker.player,166+worker.carriedResourceType,worker.carriedAmount);
     // Original40585d credits raw cargo;405869 truncates only the AI delivery notification.
     if(worker.player>0 && size_t(worker.player)<aiPlayers_.size() &&
        std::isfinite(worker.carriedAmount) && double(worker.carriedAmount)<=INT32_MAX)
@@ -10400,6 +10401,7 @@ bool Game::depositAt(Object &worker, const Object &building) {
     for (int type = 0; type < 4; type++)
         if (worker.stash[(size_t)type] > 0.001f && siteAcceptsType(worker, building, type)) {
             addResource(worker.player,type,worker.stash[(size_t)type]);
+            addResource(worker.player,166+type,worker.stash[(size_t)type]);
             worker.stash[(size_t)type] = 0.0f;
             deposited = true;
         }
@@ -16389,12 +16391,16 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     }
     if (attacker) queueActorAttackerEvent(object,attackerId,false);
     if (object.hitPoints <= 0) {
-        // 55B4EC credits a lethal hit on an owned creatable to the damage owner.
-        if (mobile && object.player>0) {
+        // Credit once at impact, even for buildings awaiting owner cleanup.
+        // 5569a1 treats cannon forms 34/36 as units for the kill counters.
+        if (previousHealth>0 && object.player>0 && (mobile || object.unit->type==dat::UT_Building)) {
             const int owner=damageOwner>=0 ? damageOwner : attacker ? attacker->player : -1;
-            addResource(owner,20,1.f);
-            if(previousHealth>0 && owner>0 && owner!=object.player)
+            const bool soldier=mobile || object.unit->cls==34 || object.unit->cls==36;
+            if(owner>0 && owner!=object.player) {
+                addResource(owner,soldier?20:43,1.f);
                 addResource(owner,170,classicPaidCost(unitCosts(object)));
+            } else if(mobile) addResource(owner,20,1.f);
+            addResource(object.player,soldier?154:155,1.f);
         }
         // Impact preserves the current building state. Its owner update enters state 3 after any evacuation.
         if (object.unit->type==dat::UT_Building) {

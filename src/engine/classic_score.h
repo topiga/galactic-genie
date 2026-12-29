@@ -12,8 +12,12 @@ struct ClassicScore {
     int exploredPercent=0, assets=0, research=0, defeated=0, other=0;
     int tributePaid=0, tributeReceived=0;
 
-    int total() const {
-        int points=10*exploredPercent + assets/5 + research/5 + defeated/5 + other/5;
+    int military() const { return defeated/5; }
+    int technology() const { return research/5+10*exploredPercent; }
+    int society() const { return other/5; }
+    int total() const { return military()+economy()+technology()+society(); }
+    int economy() const {
+        int points=assets/5;
         for(int amount:stock)points+=amount/10;
         return points+std::max(0,(tributePaid-tributeReceived)/10);
     }
