@@ -12,6 +12,8 @@ inline int hotkeyCode(SDL_Keysym key) {
     if(base>=SDLK_F1 && base<=SDLK_F12)base=Hotkeys::function+1+base-SDLK_F1;
     else if(base==SDLK_KP_MINUS)base=Hotkeys::keypadMinus;
     else if(base==SDLK_KP_PLUS)base=Hotkeys::keypadPlus;
+    else if(base==SDLK_PAGEUP)base=Hotkeys::pageUp;
+    else if(base==SDLK_PAGEDOWN)base=Hotkeys::pageDown;
     else if(base>=128) {
         base=-1;
         for(int i=0;i<4;++i)if(key.sym==directions[i])base=Hotkeys::arrow+i;
@@ -30,6 +32,8 @@ inline SDL_Keysym hotkeySymbol(int code) {
     if(base>=Hotkeys::arrow && base<Hotkeys::arrow+4)key.sym=directions[base-Hotkeys::arrow];
     else if(base==Hotkeys::keypadMinus)key.sym=SDLK_KP_MINUS;
     else if(base==Hotkeys::keypadPlus)key.sym=SDLK_KP_PLUS;
+    else if(base==Hotkeys::pageUp)key.sym=SDLK_PAGEUP;
+    else if(base==Hotkeys::pageDown)key.sym=SDLK_PAGEDOWN;
     else if(base>Hotkeys::function)key.sym=SDLK_F1+base-Hotkeys::function-1;
     else key.sym=base;
     key.mod=((code & Hotkeys::ctrl)?KMOD_CTRL:0) | ((code & Hotkeys::alt)?KMOD_ALT:0) |

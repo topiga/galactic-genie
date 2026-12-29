@@ -622,6 +622,8 @@ class Menu {
 #include "achievements.h"
     std::vector<swgb::Game::DiplomacyRow> diplomacy_;
     LocalChat chat_;
+    int reviewedLine_=-1;
+    Uint32 reviewedAt_=0;
     int chatDrag_=-1;
     static constexpr int chatRange=LocalChat::last-LocalChat::visible;
     // The 90-pixel track has two-pixel borders and three 16-pixel controls.
@@ -1005,7 +1007,8 @@ class Menu {
         Hotkeys::FindPower,Hotkeys::FindNova,Hotkeys::FindOre,Hotkeys::FindResearch,Hotkeys::Center,
         Hotkeys::FindShipyard,Hotkeys::FindSpaceport,Hotkeys::FindTroops,Hotkeys::FindWar,
         Hotkeys::MapCombat,Hotkeys::MapEconomic,Hotkeys::MapNormal,
-        Hotkeys::Objectives,Hotkeys::PauseGame,Hotkeys::SaveGame,Hotkeys::SendChat,
+        Hotkeys::Objectives,Hotkeys::PauseGame,Hotkeys::ReviewOlder,Hotkeys::ReviewNewer,
+        Hotkeys::SaveGame,Hotkeys::SendChat,
         Hotkeys::SlowDown,Hotkeys::SpeedUp,Hotkeys::PlayerColors,Hotkeys::MapTerrain,
         Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
         Hotkeys::PlaceNursery,Hotkeys::PlaceAqua,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
@@ -1024,7 +1027,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,53,57,72,79,86,91,97,101,105,109,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,55,59,74,81,88,93,99,103,107,111,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -1037,7 +1040,7 @@ class Menu {
                                       19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
                                       19265,19281,19292,19026,19276,19290,19272,
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
-                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001};
+                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(code==Hotkeys::extra1 || code==Hotkeys::extra2)
@@ -1052,6 +1055,11 @@ class Menu {
         if(key.sym==SDLK_KP_MINUS)return singleLineOriginal(19542);
         if(key.sym==SDLK_KP_PLUS)return singleLineOriginal(19540);
         if(key.sym==SDLK_RETURN)return singleLineOriginal(19503);
+        if(key.sym==SDLK_PAGEUP || key.sym==SDLK_PAGEDOWN) {
+            auto label=singleLineOriginal(key.sym==SDLK_PAGEUP?19511:19512);
+            if(label=="PG PREC" || label=="PG SUIV")label[2]='.';
+            return label;
+        }
         if(key.sym==SDLK_DELETE)return singleLineOriginal(19524);
         if(key.sym==SDLK_SPACE)return name+singleLineOriginal(19510);
         if(code>=Hotkeys::arrow && code<Hotkeys::arrow+4) {
@@ -1666,11 +1674,30 @@ public:
     int chatVoice() const {
         return audioTaunts_ && !chat_.history.empty()?chat_.history.back().voice:0;
     }
-    void resetChat() { chat_=LocalChat{}; }
+    void resetChat() { chat_=LocalChat{};reviewedLine_=-1; }
+    // Match review is read-only. Keep it independent of the dialog's page
+    // and never send a taunt or suspend gameplay while browsing messages.
+    bool reviewChat(const SDL_Keysym &key,Uint32 now) {
+        const int code=hotkeyCode(key);
+        if(code!=Hotkeys::pageUp && code!=Hotkeys::pageDown)return false;
+        if(chat_.history.empty())return true;
+        const int last=int(chat_.history.size())-1;
+        if(reviewedLine_<0 || now-reviewedAt_>=5000)reviewedLine_=last;
+        else reviewedLine_=std::clamp(reviewedLine_+(code==Hotkeys::pageUp?-1:1),0,last);
+        reviewedAt_=now;
+        return true;
+    }
+    const LocalChat::Line *reviewedChat(Uint32 now) const {
+        return reviewedLine_>=0 && now-reviewedAt_<5000 ? &chat_.history[reviewedLine_] : nullptr;
+    }
+    void drawChatReview(const swgb::Game &game,Uint32 now) {
+        if(const auto *line=reviewedChat(now))
+            renderer_.drawScenarioInstruction(line->text,4.f/game.zoom(),30.f/game.zoom(),255,255,255);
+    }
     void showChat(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
         chat_.clearDraft();
-        chat_.historyOffset=0;chatDrag_=-1;
+        chat_.historyOffset=0;chatDrag_=-1;reviewedLine_=-1;
         set(Screen::Chat);
     }
     const LocalChat &chat() const { return chat_; }
