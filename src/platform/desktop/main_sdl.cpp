@@ -2507,6 +2507,15 @@ int run(const std::string &root, bool smoke) {
             for(int i=0;i<45;++i)demo->update(1.f/30,{});
             const auto worker=demo->spawnObjectForTesting(1,83,1,17,16);
             require(worker!=0);
+            const auto enemy=demo->spawnObjectForTesting(1,307,2,20,16);
+            int warnings=0;
+            demo->setClassicHud(true);
+            demo->setInterfaceSoundPlayer([&](int id){if(id==50315)++warnings;});
+            require(enemy && demo->damageObjectForTesting(worker,1,enemy));
+            require(demo->damageObjectForTesting(worker,1,enemy) && warnings==1);
+            demo->render(renderer,800,600);
+            require(renderer.savePng("attack-notice-smoke.png"));
+            demo->setInterfaceSoundPlayer({});
             const auto monument=demo->spawnFoundationForTesting(1,276,1,24,24,{worker});
             require(monument && demo->completeFoundationForTesting(monument));
             require(demo->researchTechnologyForTesting(1,1));

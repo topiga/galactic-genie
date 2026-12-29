@@ -526,6 +526,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     currentInstructionPlayer_ = -1;
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
+    attackWarning_.clear();
     cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
     commandMarkerTime_ = 0;
@@ -1437,6 +1438,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     currentInstructionPlayer_ = -1;
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
+    attackWarning_.clear();
     cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
     commandMarkerTime_ = 0;
@@ -16422,6 +16424,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
             statusMessage_.replace(pos,2,name);
         }
         statusTime_ = 3.0f;
+        attackWarning_=statusMessage_;
         attackAlertCooldown_ = 10.0f;
     }
     const float previousDamage =
@@ -30618,7 +30621,14 @@ void Game::render(Renderer &r, int screenW, int screenH) {
         r.fillRect(x + w - line, y, line, h, 80, 210, 255, 230);
     }
 
-    if (!statusMessage_.empty()) {
+    // The original 800x600 attack alert begins at (5,164) in the
+    // instruction font. Keep the standard panel if another status has
+    // replaced it or if the renderer lacks outlined text.
+    const bool warningDrawn=classicHud_ && !cheatMenuOpen_ && !statusMessage_.empty() &&
+        statusMessage_==attackWarning_ &&
+        r.drawScenarioInstruction(statusMessage_,4.f/zoom_,
+            scenarioInstructions_.overlayTop(160.f,51.f)/zoom_,255,100,100);
+    if (!statusMessage_.empty() && !warningDrawn) {
         const float invZoom = 1.0f / zoom_;
         const float size = 1.05f * invZoom;
         const float width = textWidth(r, statusMessage_, size) + 24.0f * invZoom;
