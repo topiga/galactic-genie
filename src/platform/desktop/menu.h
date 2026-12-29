@@ -528,13 +528,19 @@ class Menu {
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
         // F10 shades only the blue button interiors. Keep the original
         // scanlines and the panel between buttons intact.
-        const auto shade=[&](SDL_Rect r) {
+        const auto shade=[&](SDL_Rect r,int source=199,int target=97) {
             for(int y=r.y+3;y<std::min(img.height,r.y+r.h-3);++y)
                 for(int x=r.x+3;x<std::min(img.width,r.x+r.w-3);++x) {
                     const size_t i=size_t(y)*img.width+x;
-                    if(img.kind[i]==swgb::PX_COLOR && img.index[i]==199)img.index[i]=97;
+                    if(img.kind[i]==swgb::PX_COLOR && img.index[i]==source)img.index[i]=uint8_t(target);
                 }
         };
+        // Achievements shades the two exposed bevel bands under the X
+        // using palette 50531. The center retains the panel artwork.
+        if(sheetId==50149) {
+            shade(resultClose,10,144);
+            shade(resultClose,152,94);
+        }
         if(sheetId==50222) for(const auto &button:pauseButtons({0,0})) shade(button.rect);
         if(sheetId==50225) for(const auto &rect:optionActions({0,0})) shade(rect);
         std::vector<uint8_t> rgba(size_t(img.width) * img.height * 4);
@@ -1222,6 +1228,7 @@ public:
         swgb::Palette resultPalette;
         if(!resources.read(50531,bytes) || !resultPalette.parse(bytes,&error))
             throw std::runtime_error("Missing results palette");
+        loadBevel(50061,resultPalette,resultBevel_);
         for(int id:{50765,50768}) {
             swgb::Slp sheet;
             if(!resources.read(id,bytes) || !sheet.parse(std::move(bytes),&error))

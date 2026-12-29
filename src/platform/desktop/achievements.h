@@ -10,6 +10,7 @@ struct ResultLine {
 std::vector<ResultLine> results_;
 swgb::Game::MatchHistory history_;
 std::array<swgb::Texture*,23> resultArt_{};
+std::array<swgb::Rgba,6> resultBevel_{};
 int resultPage_=0,resultColumn_=-1;
 std::string resultTime_;
 
@@ -82,12 +83,15 @@ void captureResults(const swgb::Game &game) {
     resultPage_=0;resultColumn_=-1;
 }
 
+static constexpr SDL_Rect resultClose{776,4,20,20};
 std::vector<Button> resultButtons() const {
-    std::vector<Button> buttons={{{645,497,130,37},original(9882),Back},
+    std::vector<Button> buttons={{{644,497,130,37},original(9882),Back},
                                  {{512,497,130,37},original(9946),Play},
-                                 {{776,4,20,20},"X",Back}};
+                                 {resultClose,"X",Back}};
+    // The Society frame sits one pixel to the right of the regular grid.
+    constexpr int tabs[]={83,191,299,407,516,623};
     for(int i=0;i<6;++i)
-        buttons.push_back({{82+108*i,541,99,48},original(9871+i),-200-i,i<5 || !history_.samples.empty()});
+        buttons.push_back({{tabs[i],541,99,48},original(9871+i),-200-i,i<5 || !history_.samples.empty()});
     return buttons;
 }
 
@@ -120,7 +124,7 @@ void renderResultsTable() {
         renderer_.fillRect(730,y+14,4,6,173,38,0,255);
         renderer_.fillRect(734,y+16,29,2,173,38,0,255);
         renderer_.fillRect(763,y+14,4,6,173,38,0,255);
-        if(row.won)image(resultArt_[19],9,y-5);
+        if(row.won)image(resultArt_[19],9,y-6);
         ++index;
         campaignText(row.name,{25,y+9,114,18},12,true);
         for(int col=0;col<6;++col) {
@@ -228,15 +232,15 @@ void renderAchievements() {
         auto hint=strings_.get(42220+hovered_-3);
         for(size_t pos;(pos=hint.find("<b>"))!=std::string::npos;)hint.erase(pos,3);
         const auto split=hint.find('\n');
-        campaignText(hint.substr(0,split),{69,487,435,16},12,true);
+        campaignText(hint.substr(0,split),{70,487,435,16},12,true);
         if(split!=std::string::npos)
-            campaignText(hint.substr(split+1),{69,505,435,30},12,false);
+            campaignText(hint.substr(split+1),{70,505,435,32},12,true,false,{255,255,255},18);
     } else if(hovered_==0 || hovered_==1) {
         campaignText(strings_.get(hovered_==0?42229:42226),{69,495,435,32},12,true);
     } else if(resultColumn_>=0 && resultPage_<5 && resultColumn_<(resultPage_?6:5)) {
         auto hint=strings_.get(42300+10*resultPage_+resultColumn_);
         if(resultPage_==2 && resultColumn_==5)hint+=" / "+strings_.get(42326);
-        // The column help starts one pixel to the right of tab descriptions,
+        // The column help shares the tab description origin,
         // with room for three bold lines above the navigation strip.
         campaignText(hint,{70,487,435,51},12,true,false,{255,255,255},18);
     }
@@ -246,15 +250,31 @@ void renderAchievements() {
         const auto r=b.rect;
         const bool down=pressed_==i && hovered_==i;
         if(i==2) {
-            renderer_.fillRect(r.x,r.y,r.w,r.h,0,0,0,255);
-            bevel(r,pauseBevel_,down);
+            bevel(r,resultBevel_,down);
         } else image(resultArt_[i<2?(down?4:3):(down || i-3==resultPage_?1:2)],r.x,r.y);
         using Color=std::array<uint8_t,3>;
         const Color ink=!b.enabled?Color{130,130,130}:
                         hovered_==i?Color{192,220,192}:
                         (i==0 || (focus_==i && hovered_<0))?Color{125,155,205}:Color{255,255,255};
-        const int font=i<2?15:12;
-        const bool multiline=lineWidth(b.label,font,i>=2)>r.w-6;
-        campaignText(b.label,{r.x+3+(i>=3),r.y+(r.h-font)/2-(i==2?0:i<2?2:3)-(multiline?8:0),r.w-6,32},font,i>=2,true,ink);
+        if(i==2) {
+            campaignText(b.label,{r.x+1,r.y+2,r.w,16},12,false,true,ink);
+        } else if(i<2) {
+            campaignText(b.label,{r.x+3+(i==0),r.y+9,r.w-6,32},15,false,true,ink);
+        } else {
+            auto split=b.label.find('\n');
+            if(split==std::string::npos && lineWidth(b.label,12,true)>r.w-16) {
+                for(auto pos=b.label.find(' ');pos!=std::string::npos;pos=b.label.find(' ',pos+1)) {
+                    if(lineWidth(b.label.substr(0,pos),12,true)>r.w-6)break;
+                    split=pos;
+                }
+            }
+            const int x=r.x+3-(i==7);
+            if(split!=std::string::npos) {
+                campaignText(b.label.substr(0,split),{x,r.y+6,90,17},12,true,true,ink);
+                campaignText(b.label.substr(split+1),{x,r.y+24,93,17},12,true,true,ink);
+            } else {
+                campaignText(b.label,{x,r.y+15,r.w-6,18},12,true,true,ink);
+            }
+        }
     }
 }

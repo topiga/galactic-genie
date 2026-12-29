@@ -2613,6 +2613,16 @@ int run(const std::string &root, bool smoke) {
             choose(128+108*tab,562);
             require(menu.screen()==desktop::Screen::Achievements);
             menu.render(false);
+            const auto resultPixel=[&](int x,int y,int red,int green,int blue) {
+                const auto offset=4*(y*menu.width()+x);
+                const auto &pixels=renderer.pixels();
+                return pixels[offset]==red && pixels[offset+1]==green && pixels[offset+2]==blue;
+            };
+            // Both selected and raised tabs preserve the red edge. The close
+            // control uses the results palette, including the shaded inset.
+            for(int x:{85,193,301,409,518,625})require(resultPixel(x,550,173,25,0));
+            require(resultPixel(777,4,173,25,0) && resultPixel(779,8,39,42,48) &&
+                    resultPixel(780,8,9,14,8) && resultPixel(646,502,128,0,0));
             require(renderer.savePng(("results-"+std::to_string(tab)+"-smoke.png").c_str()));
         }
         {
