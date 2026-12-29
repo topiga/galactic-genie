@@ -18418,6 +18418,7 @@ bool Game::detourAround(Object &object, float goalX, float goalY) {
     struct Obstacle { float x, y, separation; };
     std::vector<Obstacle> obstacles;
     const float radius = collisionRadius(object);
+    bool insideBlocker=false;
     const bool air = isAirUnit(object);
     // Include the larger search window only after a sustained movement stall.
     // Extra margin keeps this broad-phase test conservative at float edges.
@@ -18427,11 +18428,14 @@ bool Game::detourAround(Object &object, float goalX, float goalY) {
         const Object &other = objects_[(size_t)index];
         if (&other == &object || !other.active || other.hidden || isAirUnit(other) != air) continue;
         if (other.spawnId != object.blockerId && other.state == State::Walk && other.pathIndex < other.path.size()) continue;
-        const float separation = radius + collisionRadius(other) + 0.05f;
+        const float otherRadius=collisionRadius(other);
+        const float separation = radius + otherRadius + 0.05f;
         if (std::abs(other.x-object.x)>reach+separation || std::abs(other.y-object.y)>reach+separation) continue;
+        const float dx=object.x-other.x,dy=object.y-other.y;
+        if (dx*dx+dy*dy<otherRadius*otherRadius) insideBlocker=true;
         obstacles.push_back({other.x,other.y,separation});
     }
-    const auto attempt = [&](float kStep,int kHalf,bool sweptOnly) {
+    const auto attempt = [&](float kStep,int kHalf,bool sweptOnly,bool escape=false) {
     const int kSize = kHalf * 2 + 1;
     const float originX = object.x - kHalf * kStep;
     const float originY = object.y - kHalf * kStep;
@@ -18506,17 +18510,17 @@ bool Game::detourAround(Object &object, float goalX, float goalY) {
         queue.pop();
         if (n.f > cost[n.i] + h(n.i) + 1e-3f) continue;
         const float hh = h(n.i);
-        if (hh < bestH) {
+        if (open[n.i] && hh < bestH) {
             bestH = hh;
             best = n.i;
         }
-        if (hh < 0.5f) break;
+        if (open[n.i] && hh < 0.5f) break;
         const int cx = n.i % kSize, cy = n.i / kSize;
         for (const auto &d : dirs) {
             const int nx = cx + d[0], ny = cy + d[1];
             if (nx < 0 || ny < 0 || nx >= kSize || ny >= kSize) continue;
             const int ni = ny * kSize + nx;
-            if (!open[ni]) continue;
+            if (!open[ni] && !escape) continue;
             if (!sweptOnly && d[0] && d[1] &&
                 (!open[cy * kSize + nx] || !open[ny * kSize + cx]))
                 continue;
@@ -18524,6 +18528,7 @@ bool Game::detourAround(Object &object, float goalX, float goalY) {
             if (nc >= cost[ni]) continue;
             float ax, ay, bx, by;
             cellPos(cx, cy, ax, ay);cellPos(nx, ny, bx, by);
+            if (!open[ni] && !staticPassableAt(object,bx,by)) continue;
             if (!clearDetourSegment(ax, ay, bx, by)) continue;
             cost[ni] = nc;
             parent[ni] = n.i;
@@ -18582,8 +18587,12 @@ bool Game::detourAround(Object &object, float goalX, float goalY) {
     // Otherwise closed orthogonal samples may hide a clear diagonal between
     // circular footprints. Every fallback edge still passes the same exact
     // swept static/mobile checks; no collision clearance is relaxed.
-    return attempt(.25f,16,true) || attempt(.125f,32,true) || attempt(.0625f,64,true) ||
-           (widen && attempt(.25f,32,true));
+    if (attempt(.25f,16,true) || attempt(.125f,32,true) || attempt(.0625f,64,true) ||
+        (widen && attempt(.25f,32,true))) return true;
+    // When the mover's center is inside another unit, even the first
+    // separating step may still be occupied. The sweep enforces outward
+    // motion until clear. Only a clear cell can finish the detour.
+    return insideBlocker && attempt(.125f,32,true,true);
 }
 
 // A closed gate only stops units it would not open for: enemies, or
@@ -24404,8 +24413,9 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 const bool crossingPassenger = o.moveGoalActive &&
                     other->navalPickupApproach == Object::NavalPickupApproach::Moving &&
                     other->moveStallTime >= 3.f;
+                // A farmer yielding at a field corner can keep another farmer queued indefinitely.
                 const bool stalledPair = (formationPeers || boardingCrossing || crossingPassenger ||
-                    (o.constructionTargetId && other->movingToFieldPosition())) &&
+                    ((o.constructionTargetId || o.movingToFieldPosition()) && other->movingToFieldPosition())) &&
                     other->blockerId == o.spawnId && other->moveStallTime >= 1.5f;
                 // A carrier in its three-second delivery retry delay is still in Walk
                 // but cannot advance. Let followers use normal detour recovery.

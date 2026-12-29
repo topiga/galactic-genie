@@ -5,6 +5,16 @@
 
 static void localExteriorPathChecks() {
     {
+        const std::vector<swgb::LocalPathRect> trees{{11,11,12,12},{12,12,13,13},{12,11,13,12}};
+        for (const float y:{10.999f,11.f,11.001f}) {
+            const auto path=swgb::localExteriorPath({13.5f,14.5f},{10.f,y},.25f,trees);
+            std::vector<swgb::LocalPathPoint> expected{{11.75f,13.25f}};
+            if (y<=11.f) expected.push_back({10.75f,12.25f});
+            expected.push_back({10.f,y});
+            check(path==expected,"Smoothing retains the corner when a shortcut just touches a tree");
+        }
+    }
+    {
         const swgb::GenieGroundMotion::Point entry{12.3350544f,120.f-66.6500015f};
         const swgb::GenieSteeringWaypoint localEnd{entry,{66.6500015f,12.3350544f},true};
         const swgb::GenieSteeringWaypoint longerLeg{entry,{67.5f,11.5f},true};

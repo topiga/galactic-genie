@@ -308,6 +308,31 @@ static void attackDetourProgressChecks(swgb::Assets &assets) {
     const auto &workerType=assets.dat().civs[1].units[83];
     const float radius=std::max(.1f,std::max(workerType.collisionSize[0],workerType.collisionSize[1]));
     const float separation=2*radius+.05f;
+    for (float offset : {-.1f,.1f}) {
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scenario,&error),error.c_str());
+        // A worker changing jobs can start inside a stationary co-worker's footprint.
+        const float bx=20.f+offset, gx=20.f+offset*50.f;
+        const auto mover=game.spawnObjectForTesting(1,83,1,20,20);
+        const auto peer=game.spawnObjectForTesting(1,83,1,bx,20);
+        check(mover && peer,"Place overlapping workers");
+        game.update(0,{});
+        check(game.issuePointMoveForTesting(mover,gx,20),"Send the worker beyond the occupied tile");
+        const auto route=game.localDetourForTesting(mover,gx,20);
+        check(!route.empty(),"An overlapping worker can leave before turning toward its goal");
+        float ax=20,ay=20;
+        for (const auto &point:route) {
+            const float dx=point[0]-ax,dy=point[1]-ay;
+            const float dot=(ax-bx)*dx+(ay-20)*dy;
+            const float length=dx*dx+dy*dy;
+            const float t=length?std::clamp(-dot/length,0.f,1.f):0.f;
+            const float clearance=std::hypot(ax-bx,ay-20);
+            check(clearance<separation ? dot>=0.f : std::hypot(ax+t*dx-bx,ay+t*dy-20)+.0001f>=separation,
+                  "Each segment separates from the peer or maintains full clearance");
+            ax=point[0];ay=point[1];
+        }
+        check(std::hypot(ax-bx,ay-20)>=separation,"The detour finishes outside the overlap");
+    }
     for(const auto direction:std::array<std::array<float,2>,3>{{{1,0},{0,1},{-1,0}}}) {
         swgb::Game game(assets);std::string error;
         check(game.initScenario(scenario,&error),error.c_str());

@@ -60,6 +60,29 @@ static void foodProducerChecks(swgb::Assets &assets) {
 }
 
 static void fieldWorkChecks(swgb::Assets &assets) {
+    {
+        swgb::Scenario scene;
+        scene.map.width=scene.map.height=40;scene.map.tiles.resize(1600);
+        scene.nextUnitId=1;scene.playerSlotCount=1;
+        scene.players[0].active=scene.players[0].human=true;
+        scene.players[0].civilization=scene.civilizations[0]=1;
+        swgb::Game game(assets);std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,50,1,16.5f,16.5f);
+        const auto second=game.spawnObjectForTesting(1,50,1,19.5f,16.5f);
+        const auto a=game.spawnObjectForTesting(1,83,1,17.5f,16.5f);
+        const auto b=game.spawnObjectForTesting(1,83,1,15.5f,18.5f);
+        game.update(.075f,{});
+        game.seedLegacyRandomForTesting(3);
+        check(game.issueGatherForTesting(a,first) && game.issueGatherForTesting(b,second),
+              "Send two farmers across each other's paths on adjacent fields");
+        for (int i=0;i<300 && (game.objectCarriedAmount(a)==0 || game.objectCarriedAmount(b)==0);++i)
+            game.update(.075f,{});
+        check(game.objectCarriedAmount(a)>0 && game.objectCarriedAmount(b)>0 &&
+              game.aiGatherTargetForTesting(a)==first && game.aiGatherTargetForTesting(b)==second,
+              "Both farmers start gathering after a reciprocal obstruction");
+    }
+
     swgb::GenieFieldWork work;
     const float farmSize[3]={1.5f,1.5f,0.f}, trapSize[3]={.5f,.5f,0.f};
     uint32_t random=1;

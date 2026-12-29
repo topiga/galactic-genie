@@ -64,9 +64,10 @@ inline Contact firstContact(const Point &from, const Point &to, const std::vecto
     return nearest;
 }
 
-inline bool clearSegment(const Point &a, const Point &b, const std::vector<Rect> &rects, float pad) {
+inline bool clearSegment(const Point &a, const Point &b, const std::vector<Rect> &rects, float pad,
+                         bool tangencyClear=true) {
     return std::all_of(rects.begin(), rects.end(), [&](const Rect &r) {
-        return localRectSegmentClear(a, b, r, pad);
+        return localRectSegmentClear(a, b, r, pad, tangencyClear);
     });
 }
 } // namespace swgb::local_exterior
@@ -134,7 +135,8 @@ inline std::vector<LocalPathPoint> localExteriorSearch(LocalPathPoint start, Loc
         for (int i = index; i >= 0; i = nodes[i].parent) reverse.push_back(nodes[i].pos);
         // 4ac650 edits the parent chain in place, beginning at the goal.
         for (size_t i = 0; i+2 < reverse.size();) {
-            if (clearSegment(reverse[i], reverse[i+2], bounds, moverRadius*.5f))
+            // A shortcut touching an inflated corner must keep the intermediate node.
+            if (clearSegment(reverse[i], reverse[i+2], bounds, moverRadius*.5f, false))
                 reverse.erase(reverse.begin()+i+1);
             else ++i;
         }
