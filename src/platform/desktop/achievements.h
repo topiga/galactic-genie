@@ -3,6 +3,7 @@
 struct ResultLine {
     std::string name;
     std::array<std::array<std::string,6>,5> cells;
+    std::string civilization;
     bool won=false;
     std::array<std::array<int,6>,5> ranks{};
 };
@@ -15,10 +16,13 @@ std::string resultTime_;
 void captureResults(const swgb::Game &game) {
     history_=game.matchHistory();
     results_.clear();
+    const auto factions=game.diplomacyRows();
     for(const auto &row:game.matchScores()) {
         const auto &p=row.points;
         const auto counter=[&](int n){return std::to_string(int(game.resource(row.id,n)));};
-        ResultLine line{row.name,{}};
+        ResultLine line{row.name,{},{}};
+        for(const auto &slot:factions)
+            if(slot.self==(row.id==1))line.civilization=slot.civilization;
         line.cells[0]={std::to_string(p.military()),std::to_string(p.economy()),
                        std::to_string(p.technology()),std::to_string(p.society()),std::to_string(p.total()),""};
         // A dash marks an unavailable historical counter. Zero is a measured value.
@@ -92,6 +96,10 @@ void renderResultsTable() {
         // Two-player skirmish slots use the original blue and red bands.
         image(resultArt_[6+index],2,y);
         const std::array<uint8_t,3> ink{uint8_t(index?128:0),0,uint8_t(index?0:128)};
+        // Each side in the desktop 1v1 has its own short team bar.
+        renderer_.fillRect(730,y+14,4,6,173,38,0,255);
+        renderer_.fillRect(734,y+16,29,2,173,38,0,255);
+        renderer_.fillRect(763,y+14,4,6,173,38,0,255);
         if(row.won)image(resultArt_[19],9,y-5);
         ++index;
         campaignText(row.name,{24,y+9,114,18},12,true);
@@ -131,7 +139,7 @@ void renderTimeline() {
         const int total=pop[0]+pop[1];
         const int split=total>0?height*pop[0]/total:0;
         if(!x)firstSplit=split;
-        if(split)renderer_.fillRect(70+x,61,1,split,126,154,202,255);
+        if(split)renderer_.fillRect(70+x,61,1,split,125,155,205,255);
         if(total && split<height)renderer_.fillRect(70+x,61+split,1,height-split,244,78,46,255);
         // Military units are a subset of each player's total population.
         // Cap at the player band for units that use no housing.
@@ -140,7 +148,7 @@ void renderTimeline() {
             const int blue=std::min(split,height*army[0]/total);
             const int red=std::min(height-split,height*army[1]/total);
             if(blue)renderer_.fillRect(70+x,61+split-blue,1,blue,0,0,128,255);
-            if(red)renderer_.fillRect(70+x,409-red,1,red,160,29,0,255);
+            if(red)renderer_.fillRect(70+x,409-red,1,red,173,25,0,255);
         }
         if(x==width-1 || (x>=lastLabel+50 && width-1-x>=50 && end>0 &&
            int(t/180)>int((end*(x-1)/(width-1))/180))) {
@@ -154,7 +162,9 @@ void renderTimeline() {
     }
     for(int i=0;i<2 && i<int(results_.size());++i) {
         const int center=i?(height+firstSplit)/2:firstSplit/2;
-        campaignText(results_[i].name,{71,55+std::clamp(center,12,height-12),155,17},12,false,false,{0,0,0});
+        const int labelY=47+std::clamp(center,18,height-18);
+        campaignText(results_[i].name,{71,labelY,155,16},12,false,false,{0,0,0});
+        campaignText(results_[i].civilization,{71,labelY+16,155,16},12,false,false,{0,0,0});
         for(int j=0;j<3;++j) {
             const int sec=history_.levels[i][j];
             if(sec<=0 || end<=0)continue;
