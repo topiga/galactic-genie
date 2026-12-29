@@ -709,18 +709,12 @@ class Menu {
         // The source canvas includes transparent padding on the right and
         // bottom. Its visible frame starts at the chat controls' origin.
         image(chatArt_,x,y);
-        const auto cell=[&](std::string value,int left,int top,int width,bool tail=false) {
+        const auto cell=[&](std::string value,int left,int top,int width) {
             std::replace(value.begin(),value.end(),'\n',' ');
             while(!value.empty() && lineWidth(value,12,true)>width) {
-                if(tail) {
-                    size_t i=1;
-                    while(i<value.size() && (value[i]&0xc0)==0x80) ++i;
-                    value.erase(0,i);
-                } else {
-                    size_t i=value.size()-1;
-                    while(i && (value[i]&0xc0)==0x80) --i;
-                    value.resize(i);
-                }
+                size_t i=value.size()-1;
+                while(i && (value[i]&0xc0)==0x80) --i;
+                value.resize(i);
             }
             campaignText(value,{x+left,y+top,width,19},12,true);
         };
@@ -748,9 +742,36 @@ class Menu {
         const int lines=std::min(end,chatHistoryLines());
         for(int i=0;i<lines;++i)
             cell(chat_.history[end-1-i].text,42,320-i*20,487);
-        renderer_.fillRect(x+127,y+350,409,23,0,0,0,255);
+        renderer_.fillRect(x+127,y+350,410,23,0,0,0,255);
+        chatFrame({x+127,y+350,410,23});
         campaignText(original(9687),{x+28,y+352,99,23},15,true,true);
-        cell(chat_.draft+"|",132,352,397,true);
+        // Scroll the edit field by whole characters and draw the caret
+        // independently so it occupies no space in the message.
+        size_t start=0,stop=chat_.draft.size();
+        const auto measure=[&](size_t end) {
+            return lineWidth(chat_.draft.substr(start,end-start),12,true);
+        };
+        if(measure(stop)>399) {
+            // Width measurements rasterize text. Search character boundaries
+            // instead of caching every possible prefix of a long draft.
+            std::vector<size_t> offsets{0};
+            while(offsets.back()<stop) offsets.push_back(chat_.adjacent(offsets.back(),true));
+            const auto caret=std::lower_bound(offsets.begin(),offsets.end(),chat_.cursor);
+            start=*std::partition_point(offsets.begin(),caret,[&](size_t i) {
+                return lineWidth(chat_.draft.substr(i,chat_.cursor-i),12,true)>399;
+            });
+            const auto end=std::partition_point(caret+1,offsets.end(),[&](size_t i) {
+                return measure(i)<=399;
+            });
+            stop=*(end-1);
+        }
+        const auto field=chat_.draft.substr(start,stop-start);
+#ifdef __APPLE__
+        if(!field.empty())pauseButtonText_.drawColored(field,x+132,y+352,255,255,255,12,true,1,false,-1,true);
+#else
+        text(field,float(x+132),float(y+352));
+#endif
+        renderer_.fillRect(x+132+measure(chat_.cursor),y+352,1,15,255,255,255,255);
         bevel({x+28,y+380,98,30},pauseBevel_,true);
         campaignText(original(9951),{x+28,y+387,98,20},12,false,true);
         chatFrame({x+127,y+380,389,90});
@@ -2054,7 +2075,11 @@ public:
             if(event.type==SDL_KEYDOWN) {
                 const auto key=event.key.keysym.sym;
                 if(key==SDLK_ESCAPE) play();
-                else if(key==SDLK_BACKSPACE) chat_.erase();
+                else if(key==SDLK_BACKSPACE || key==SDLK_DELETE) chat_.erase(key==SDLK_DELETE);
+                else if(key==SDLK_HOME) chat_.cursor=0;
+                else if(key==SDLK_END) chat_.cursor=chat_.draft.size();
+                else if(key==SDLK_LEFT || key==SDLK_RIGHT)
+                    chat_.cursor=chat_.adjacent(chat_.cursor,key==SDLK_RIGHT);
                 else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN)
                     chat_.pageHistory(key==SDLK_PAGEUP,chatHistoryLines());
                 else if(key==SDLK_UP || key==SDLK_DOWN) chat_.scroll(key==SDLK_UP?-1:1);

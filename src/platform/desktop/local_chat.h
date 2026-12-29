@@ -17,6 +17,17 @@ public:
     struct Line { std::string text; int voice=0; };
     std::vector<Line> history;
     std::string draft;
+    size_t cursor=0; // UTF-8 byte offset, always between code points.
+    size_t adjacent(size_t pos,bool right) const {
+        if(right) {
+            if(pos<draft.size()) ++pos;
+            while(pos<draft.size() && (draft[pos]&0xc0)==0x80) ++pos;
+        } else {
+            if(pos) --pos;
+            while(pos && (draft[pos]&0xc0)==0x80) --pos;
+        }
+        return pos;
+    }
     // Number of newer messages below the visible history. Taunt selection
     // and the draft are independent of this position.
     int historyOffset=0;
@@ -40,10 +51,10 @@ public:
     void scroll(int rows) { first=std::clamp(first+rows,1,last-visible+1); }
     void choose(int id,const std::string &text) {
         if(id<1 || id>last || text.empty()) return;
-        draft=text;
+        draft=text;cursor=draft.size();
         selected=id;
     }
-    void clearDraft() { draft.clear();selected=0; }
+    void clearDraft() { draft.clear();cursor=0;selected=0; }
     void type(std::string_view input) {
         // SDL_TEXTINPUT supplies whole UTF-8 code points. Never truncate a sequence.
         for(size_t i=0;i<input.size();) {
@@ -51,17 +62,19 @@ public:
             while(end<input.size() && (input[end]&0xc0)==0x80) ++end;
             if(draft.size()+end-i>240) break;
             if(static_cast<unsigned char>(input[i])>=32) {
-                draft.append(input.substr(i,end-i));
+                draft.insert(cursor,input.substr(i,end-i));
+                cursor+=end-i;
                 selected=0;
             }
             i=end;
         }
     }
-    void erase() {
-        if(draft.empty()) return;
-        size_t pos=draft.size()-1;
-        while(pos && (draft[pos]&0xc0)==0x80) --pos;
-        draft.resize(pos);
+    void erase(bool forward=false) {
+        const auto other=adjacent(cursor,forward);
+        if(other==cursor) return;
+        const auto start=std::min(cursor,other);
+        draft.erase(start,std::max(cursor,other)-start);
+        cursor=start;
         selected=0;
     }
     template<class Lookup> bool send(Lookup label) {
