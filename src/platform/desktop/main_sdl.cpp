@@ -2048,6 +2048,14 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(name+".png"));
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-pause.png"));
+            // Check the button, its black scanline and the unshaded gap.
+            const auto panelPixel=[&](int x,int y,int red,int green,int blue) {
+                const auto offset=4*((size.height/2-163+y)*size.width+size.width/2-140+x);
+                const auto &pixels=renderer.pixels();
+                return pixels[offset]==red && pixels[offset+1]==green && pixels[offset+2]==blue;
+            };
+            require(panelPixel(48,69,0,37,41) && panelPixel(48,71,0,0,0) &&
+                    panelPixel(48,59,2,33,53));
             const auto openAbout=[&] {
                 choose(size.width/2+8,size.height/2+50);
                 require(menu.screen()==desktop::Screen::About && menu.overlay());

@@ -519,9 +519,19 @@ class Menu {
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
-    swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame) {
+    swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame, bool pausePanel=false) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
+        // F10 shades only the blue button interiors. Keep the original
+        // scanlines and the panel between buttons intact.
+        if(pausePanel) for(const auto &button:pauseButtons({0,0})) {
+            const auto &r=button.rect;
+            for(int y=r.y+3;y<std::min(img.height,r.y+r.h-3);++y)
+                for(int x=r.x+3;x<std::min(img.width,r.x+r.w-3);++x) {
+                    const size_t i=size_t(y)*img.width+x;
+                    if(img.kind[i]==swgb::PX_COLOR && img.index[i]==199)img.index[i]=97;
+                }
+        }
         std::vector<uint8_t> rgba(size_t(img.width) * img.height * 4);
         swgb::colorize(img, palette, {}, rgba.data(), img.width);
         return renderer_.createTexture(img.width, img.height, rgba.data());
@@ -707,6 +717,15 @@ class Menu {
 #endif
             y+=step;
         }
+    }
+    std::vector<Button> pauseButtons(SDL_Point origin) const {
+        // The single-player panel has seven rows with wider gaps
+        // after Quit Current Game and before Cancel.
+        const auto row=[&](int y,int label,int command,bool enabled=true) {
+            return Button{{origin.x+38,origin.y+y,220,30},original(label),command,enabled};
+        };
+        return {row(26,9273,Resign),row(66,9272,SaveMatch),row(99,9276,LoadMatch),
+                row(132,9279,Restart),row(165,9506,Options),row(198,9508,OpenAbout),row(238,9275,Resume)};
     }
     SDL_Point pauseOrigin() const {
         // At 800x600 the original draws sheet 50222 at (260,137). Its
@@ -1142,7 +1161,7 @@ public:
             if(!resources.read(paletteId,bytes) || !p.parse(bytes,&error) ||
                !resources.read(slpId,bytes) || !sheet.parse(bytes,&error))
                 throw std::runtime_error("Interface resource missing: " + std::to_string(slpId) + " " + error);
-            return sprite(sheet,p,0);
+            return sprite(sheet,p,0,slpId==50222);
         };
         auto focusColor=[&](int id) -> std::array<uint8_t,3> {
             if(!resources.read(id,bytes)) throw std::runtime_error("Missing interface design: "+std::to_string(id));
@@ -1569,16 +1588,7 @@ public:
             return {{{o.x+90,o.y+480,170,30},original(9248),OpenCredits,!creditsLines_.empty()},
                     {{o.x+320,o.y+480,170,30},original(9249),Resume}};
         }
-        case Screen::Pause: {
-            // The single-player panel has seven rows with wider gaps
-            // after Quit Current Game and before Cancel.
-            const auto origin=pauseOrigin();
-            const auto row=[&](int y,int label,int command,bool enabled=true) {
-                return Button{{origin.x+38,origin.y+y,220,30},original(label),command,enabled};
-            };
-            return {row(26,9273,Resign),row(66,9272,SaveMatch),row(99,9276,LoadMatch),
-                    row(132,9279,Restart),row(165,9506,Options),row(198,9508,OpenAbout),row(238,9275,Resume)};
-        }
+        case Screen::Pause: return pauseButtons(pauseOrigin());
         case Screen::Restart: case Screen::Resign: case Screen::Load: return confirmationButtons();
         default: return {};
         }
