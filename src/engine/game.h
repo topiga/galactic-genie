@@ -216,11 +216,13 @@ public:
     }
     struct PopulationSample {
         float time;
-        std::array<int,2> population;
+        std::array<int,2> population,army;
     };
     struct MatchHistory {
         std::vector<PopulationSample> samples;
-        std::array<int,2> workerHigh{};
+        std::array<int,2> workerHigh{},armyHigh{},fortresses{},monuments{};
+        struct MonumentEvent { float time; int owner; bool destroyed; };
+        std::vector<MonumentEvent> events;
         // Zero means the game began at this level. Negative means unreached.
         std::array<std::array<int,3>,2> levels{{{{-1,-1,-1}},{{-1,-1,-1}}}};
     };

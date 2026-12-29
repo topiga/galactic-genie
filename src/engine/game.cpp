@@ -1096,6 +1096,18 @@ void Game::updateScenarioDefeats() {
     scenarioArmies_ |= alive;
 }
 
+static bool populationClass(int cls,bool military) {
+    if (!military) return cls==12 || cls==14 || cls==45 || cls==58;
+    switch (cls) {
+    case 11: case 13: case 15: case 16: case 17:
+    case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: case 40:
+    case 43: case 44: case 46: case 47: case 48: case 49: case 50: case 51: case 52:
+    case 53: case 54: case 55: case 56: case 57: case 59: case 61: case 62: case 63: case 64:
+        return true;
+    default: return false;
+    }
+}
+
 // Observe the settled world before the next simulation step. Store one
 // population sample per game second, with a final sample on early exits.
 // Sampling reads no UI clock or random state, including during save replay.
@@ -1103,17 +1115,19 @@ void Game::sampleMatchHistory(bool force) {
     auto &h=matchHistory_;
     const int second=int(matchTime_);
     if(!force && !h.samples.empty() && int(h.samples.back().time)==second)return;
-    PopulationSample sample{matchTime_,{}};
+    PopulationSample sample{matchTime_,{},{}};
     std::array<int,2> workers{};
     std::array<float,2> population{};
     for(const auto &o:objects_) {
         if(!o.active || !o.unit || o.player<1 || o.player>2)continue;
         population[o.player-1]+=populationUse(*o.unit);
         if(isWorker(o))++workers[o.player-1];
+        if(o.unit->type>=70 && populationClass(o.unit->cls,true))++sample.army[o.player-1];
     }
     for(int i=0;i<2;++i) {
         sample.population[i]=int(population[i]);
         h.workerHigh[i]=std::max(h.workerHigh[i],workers[i]);
+        h.armyHigh[i]=std::max(h.armyHigh[i],sample.army[i]);
         const int level=aiTechLevel(i+1);
         for(int j=0;j<3;++j)
             if(h.levels[i][j]<0 && level>=j+2)h.levels[i][j]=second;
@@ -14127,6 +14141,19 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
             }
             callbacks.push_back({finisher->spawnId, building.spawnId, FoundationCompletion::FinishBuilding});
         }
+        // Help entries 42301/42303 assign completed Fortresses and
+        // Monuments to Society, even after destruction. Resolve the
+        // construction stand-in first so each completion is credited once.
+        if(building.player>0 && (building.unit->id==82 || building.unit->id==276)) {
+            addResource(building.player,184,classicPaidCost(unitCosts(building)));
+            if(skirmish_ && building.player<=2) {
+                if(building.unit->id==82)++matchHistory_.fortresses[building.player-1];
+                else {
+                    ++matchHistory_.monuments[building.player-1];
+                    matchHistory_.events.push_back({matchTime_,building.player,false});
+                }
+            }
+        }
         // Building set_state 0 -> 2 (0x554710) plays master+0x1c8, the
         // construction sound, for the local player's buildings only.
         if (building.player == localPlayer_ &&
@@ -16427,6 +16454,8 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         // 5569a1 treats cannon forms 34/36 as units for the kill counters.
         if (previousHealth>0 && object.player>0 && (mobile || object.unit->type==dat::UT_Building)) {
             const int owner=damageOwner>=0 ? damageOwner : attacker ? attacker->player : -1;
+            if(skirmish_ && object.player<=2 && object.unit->id==276 && !object.underConstruction)
+                matchHistory_.events.push_back({matchTime_,object.player,true});
             const bool soldier=mobile || object.unit->cls==34 || object.unit->cls==36;
             if(owner>0 && owner!=object.player) {
                 addResource(owner,soldier?20:43,1.f);
@@ -21907,18 +21936,6 @@ Game::Object *Game::aiProducer(int player,int location) {
 }
 
 // Shared by the population facts and the two HUD idle-unit shortcuts (54b4e0/54b550).
-static bool populationClass(int cls,bool military) {
-    if (!military) return cls==12 || cls==14 || cls==45 || cls==58;
-    switch (cls) {
-    case 11: case 13: case 15: case 16: case 17:
-    case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: case 40:
-    case 43: case 44: case 46: case 47: case 48: case 49: case 50: case 51: case 52:
-    case 53: case 54: case 55: case 56: case 57: case 59: case 61: case 62: case 63: case 64:
-        return true;
-    default: return false;
-    }
-}
-
 int Game::aiPopulationCount(int player,bool military) const {
     int count=0;
     for (const auto &object:objects_) {

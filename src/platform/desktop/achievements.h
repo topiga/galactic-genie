@@ -3,6 +3,8 @@
 struct ResultLine {
     std::string name;
     std::array<std::array<std::string,6>,5> cells;
+    bool won=false;
+    std::array<std::array<int,6>,5> ranks{};
 };
 std::vector<ResultLine> results_;
 swgb::Game::MatchHistory history_;
@@ -33,7 +35,34 @@ void captureResults(const swgb::Game &game) {
                 std::snprintf(stamp,sizeof(stamp),"%d:%02d",sec/60,sec%60);
                 line.cells[3][i]=stamp;
             }
+            line.cells[1][5]=std::to_string(history_.armyHigh[row.id-1]);
+            line.cells[4][0]=std::to_string(history_.monuments[row.id-1]);
+            line.cells[4][1]=std::to_string(history_.fortresses[row.id-1]);
             line.cells[4][4]=std::to_string(history_.workerHigh[row.id-1]);
+        }
+        // The desktop skirmish always uses human slot one. Windows
+        // marks the winner separately from the highest personal score.
+        line.won=game.matchResult()==(row.id==1?1:0);
+        if(game.matchResult()>=0)
+            line.cells[4][5]=line.won?original(4003):"";
+        line.ranks[0][4]=p.total();
+        for(int i=0;i<5;++i) {
+            line.ranks[1][i]=int(game.resource(row.id,std::array<int,5>{20,154,43,155,41}[i]));
+            line.ranks[2][i]=int(game.resource(row.id,i==4?101:166+i));
+        }
+        line.ranks[3][3]=p.exploredPercent;
+        line.ranks[3][4]=int(game.resource(row.id,21));
+        line.ranks[4][3]=int(game.resource(row.id,100));
+        if(row.id<=2 && !history_.samples.empty()) {
+            const int slot=row.id-1;
+            line.ranks[1][5]=history_.armyHigh[slot];
+            line.ranks[4][0]=history_.monuments[slot];
+            line.ranks[4][1]=history_.fortresses[slot];
+            line.ranks[4][4]=history_.workerHigh[slot];
+            for(int j=0;j<3;++j) {
+                const int sec=history_.levels[slot][j];
+                if(sec>0)line.ranks[3][j]=std::numeric_limits<int>::max()-sec;
+            }
         }
         results_.push_back(std::move(line));
     }
@@ -63,10 +92,18 @@ void renderResultsTable() {
         // Two-player skirmish slots use the original blue and red bands.
         image(resultArt_[6+index],2,y);
         const std::array<uint8_t,3> ink{uint8_t(index?128:0),0,uint8_t(index?0:128)};
+        if(row.won)image(resultArt_[19],9,y-5);
         ++index;
         campaignText(row.name,{24,y+9,114,18},12,true);
-        for(int col=0;col<6;++col)
-            campaignText(row.cells[resultPage_][col],{146+95*col,y+9,92,18},12,true,true,ink);
+        for(int col=0;col<6;++col) {
+            const auto &label=row.cells[resultPage_][col];
+            const int rank=row.ranks[resultPage_][col];
+            const bool award=rank>0 && std::none_of(results_.begin(),results_.end(),[&](const auto &other) {
+                return &other!=&row && other.ranks[resultPage_][col]>=rank;
+            });
+            if(award)image(resultArt_[20],174+95*col-lineWidth(label,12,true)/2,y+8);
+            campaignText(label,{146+95*col,y+9,92,18},12,true,true,ink);
+        }
         y+=52;
     }
 }
@@ -96,6 +133,15 @@ void renderTimeline() {
         if(!x)firstSplit=split;
         if(split)renderer_.fillRect(70+x,61,1,split,126,154,202,255);
         if(total && split<height)renderer_.fillRect(70+x,61+split,1,height-split,244,78,46,255);
+        // Military units are a subset of each player's total population.
+        // Cap at the player band for units that use no housing.
+        if(total>0) {
+            const auto &army=samples[cursor].army;
+            const int blue=std::min(split,height*army[0]/total);
+            const int red=std::min(height-split,height*army[1]/total);
+            if(blue)renderer_.fillRect(70+x,61+split-blue,1,blue,0,0,128,255);
+            if(red)renderer_.fillRect(70+x,409-red,1,red,160,29,0,255);
+        }
         if(x==width-1 || (x>=lastLabel+50 && width-1-x>=50 && end>0 &&
            int(t/180)>int((end*(x-1)/(width-1))/180))) {
             const int minutes=int(t)/60;
@@ -117,6 +163,19 @@ void renderTimeline() {
             renderer_.fillRect(x,i?y:61,1,i?409-y:y-61,92,28,0,255);
             image(resultArt_[14+j],x-5,y-7);
         }
+    }
+    for(const auto &event:history_.events) {
+        if(end<=0)break;
+        const int x=70+int((width-1)*std::clamp(event.time/end,0.f,1.f));
+        const int y=event.owner==1?105:340;
+        renderer_.fillRect(x,event.owner==1?61:y,1,event.owner==1?y-61:409-y,92,28,0,255);
+        image(resultArt_[event.destroyed?22:21],x-8,y-8);
+    }
+    for(int i=0;i<2;++i) {
+        const int x=365+i*138;
+        image(resultArt_[21+i],x,461);
+        campaignText(original(11352),{x+20,454,115,14},11,false);
+        campaignText(original(11355+i),{x+20,467,115,14},11,false);
     }
     for(int i=0;i<3;++i) {
         const int x=50+108*i;

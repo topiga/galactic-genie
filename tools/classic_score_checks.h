@@ -44,5 +44,21 @@ static void classicScoreChecks(swgb::Assets &assets) {
     const auto result=game.matchScores();
     check(result.size()==2 && result[1].points.military()==75 && game.resource(2,43)==1 &&
           game.resource(1,155)==1,"The Command Center contributes 375 once before removal");
+    const auto builder=game.spawnObjectForTesting(1,83,2,18,18);
+    const int base=game.matchScores()[1].points.assets;
+    int society=0;
+    for(int id:{1211,276}) {
+        const auto site=game.spawnFoundationForTesting(1,id,2,id==1211?14:28,24,{builder});
+        check(site && game.matchScores()[1].points.assets==base &&
+              game.matchScores()[1].points.society()==society,"Society foundation is not a paid economic unit");
+        check(game.completeFoundationForTesting(site),"Complete society building");
+        game.update(.075f,{});
+        society+=id==1211?110:1800;
+        check(game.matchScores()[1].points.society()==society &&
+              game.matchScores()[1].points.assets==base,"Credit completed society cost once");
+        game.damageObjectForTesting(site,100000,0);
+        game.update(.075f,{});
+        check(game.matchScores()[1].points.society()==society,"Destruction preserves construction score");
+    }
     std::puts("PASS: classic score ledger, allied averages and combat statistics classes");
 }

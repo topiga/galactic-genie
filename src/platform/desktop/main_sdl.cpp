@@ -2472,14 +2472,26 @@ int run(const std::string &root, bool smoke) {
             const auto &h=demo->matchHistory();
             const int workers=h.workerHigh[0];
             for(int i=0;i<45;++i)demo->update(1.f/30,{});
-            require(demo->spawnObjectForTesting(1,83,1,17,16)!=0);
+            const auto worker=demo->spawnObjectForTesting(1,83,1,17,16);
+            require(worker!=0);
+            const auto monument=demo->spawnFoundationForTesting(1,276,1,24,24,{worker});
+            require(monument && demo->completeFoundationForTesting(monument));
             require(demo->researchTechnologyForTesting(1,1));
-            for(int i=0;i<60;++i)demo->update(1.f/30,{});
+            for(int i=0;i<30;++i)demo->update(1.f/30,{});
+            require(h.monuments[0]==1 && h.events.size()==1 && !h.events.front().destroyed);
+            require(demo->damageObjectForTesting(monument,100000));
+            for(int i=0;i<30;++i)demo->update(1.f/30,{});
+            require(h.events.size()==2 && h.events.back().destroyed && h.monuments[0]==1);
             demo->resignSkirmish();
             require(h.levels[0][0]==2 && h.workerHigh[0]==workers+1 &&
                     h.samples.back().population[0]>h.samples.front().population[0]);
             menu.showAchievements(*demo);
         }
+        menu.render(false);
+        require(renderer.savePng("results-awards-smoke.png"));
+        choose(560,562);
+        menu.render(false);
+        require(renderer.savePng("society-change-smoke.png"));
         choose(672,562);
         require(menu.screen()==desktop::Screen::Achievements);
         menu.render(false);

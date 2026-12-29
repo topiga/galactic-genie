@@ -1074,7 +1074,10 @@ std::vector<Game::ScoreRow> Game::matchScores() const {
         if(!o.active || !o.unit || o.player<1 || o.player>8 || o.hitPoints<=0 ||
            (o.unit->type!=dat::UT_Creatable && o.unit->type!=dat::UT_Building))continue;
         auto &score=scores[o.player];
-        score.assets+=classicPaidCost(unitCosts(o));
+        // An annex can repeat its parent's entire cost (Fortress gun 1206).
+        if(o.annexParentId)continue;
+        if(o.unit->id!=82 && o.unit->stackUnitId!=82 && o.unit->id!=276)
+            score.assets+=classicPaidCost(unitCosts(o));
         for(const auto &item:o.productionQueue)
             if(item.unit)score.assets+=classicPaidCost(unitCosts(o.player,*item.unit));
     }
