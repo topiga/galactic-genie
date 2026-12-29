@@ -2386,6 +2386,20 @@ int run(const std::string &root, bool smoke) {
             const auto firstBinding=[&] { return menu.buttons(false).at(12).command; };
             choose(145,127);
             const int top=firstBinding(),overlap=menu.buttons(false).at(12+13).command;
+            key(SDLK_PAGEDOWN);
+            require(firstBinding()==overlap);
+            key(SDLK_END);
+            const int bottom=firstBinding();
+            require(bottom!=overlap && bottom!=top);
+            key(SDLK_HOME);
+            require(firstBinding()==top);
+            // Scroll the selected row out of view, then ask to rebind it.
+            choose(736,270);
+            require(firstBinding()==overlap);
+            choose(486,421);
+            require(firstBinding()==top);
+            key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Keys);
             choose(736,270);
             require(firstBinding()==overlap);
             choose(736,120);

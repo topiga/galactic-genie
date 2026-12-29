@@ -1077,7 +1077,33 @@ class Menu {
         keyOffset_=std::clamp(offset,0,keyOverflow());
         pressed_=hovered_=-1;
     }
+    int keyRowIndex() const {
+        const auto first=keyRows+keyStarts[keyGroup_];
+        return int(std::find(first,keyRows+keyStarts[keyGroup_+1],keySlot_)-first);
+    }
+    void revealKey(int row) {
+        keyDrag_=-1;
+        scrollKeys(std::clamp(keyOffset_,row-keyVisible+1,row));
+        focus_=int(std::size(keyGroups))+row-keyOffset_;
+    }
     bool keyScrollEvent(const SDL_Event &event) {
+        if(event.type==SDL_KEYDOWN) {
+            const auto key=event.key.keysym.sym;
+            const int last=keyStarts[keyGroup_+1]-keyStarts[keyGroup_]-1;
+            int row=keyRowIndex();
+            if(key==SDLK_HOME)row=0;
+            else if(key==SDLK_END)row=last;
+            else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN) {
+                const int step=key==SDLK_PAGEUP ? 1-keyVisible : keyVisible-1;
+                row=std::clamp(row+step,0,last);
+                scrollKeys(keyOffset_+step);
+            } else return false;
+            revealKey(row);
+            keySlot_=keyRows[keyStarts[keyGroup_]+row];
+            keyRowSelected_=true;
+            keyConflict_=invalidKey_=false;
+            return true;
+        }
         if(!keyOverflow())return false;
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)keyDrag_=-1;
         if(event.type==SDL_MOUSEWHEEL) {
@@ -1887,8 +1913,14 @@ public:
             keyConflict_=invalidKey_=false;
             if(command==CloseKeys || command==Back)set(Screen::Options);
             else if(command==ResetKeys)confirmKeys_=true;
-            else if(command==ResetKey)bindKey(Hotkeys::defaults[keySlot_]);
-            else if(command==ChangeKey)binding_=true;
+            else if(command==ResetKey || command==ChangeKey) {
+                // Wheel and thumb scrolling preserve selection. Bring the
+                // actual binding back into view before changing it.
+                revealKey(keyRowIndex());
+                keyRowSelected_=true;
+                if(command==ResetKey)bindKey(Hotkeys::defaults[keySlot_]);
+                else binding_=true;
+            }
             else if(command>=KeySlot){keySlot_=command-KeySlot;keyRowSelected_=true;}
             else if(command>=KeyGroup) {
                 keyRowSelected_=false;keyGroup_=command-KeyGroup;keyOffset_=0;keyDrag_=-1;
