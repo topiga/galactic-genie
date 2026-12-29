@@ -50,7 +50,7 @@ struct Preferences {
 inline bool parsePreferences(std::istream &file,int version,Preferences &out) {
     Preferences parsed;int explored=0,conquest=0;
     if(!(file>>parsed.music>>parsed.effects>>parsed.humanCiv>>parsed.aiCiv>>parsed.population>>explored) ||
-       (version<1 || version>22) || (explored!=0 && explored!=1)) return false;
+       (version<1 || version>23) || (explored!=0 && explored!=1)) return false;
     if(version>=2 && (!(file>>conquest) || (conquest!=0 && conquest!=1))) return false;
     if(version>=3) {
         if(!(file>>parsed.campaignDifficulty)) return false;
@@ -95,7 +95,7 @@ inline PreferencesState loadPreferences(const std::filesystem::path &path,Prefer
     std::ifstream file(path);int version=0;
     if(!file)return PreferencesState::Invalid;
     if(file>>version) {
-        if(version<1 || version>22)return PreferencesState::Invalid;
+        if(version<1 || version>23)return PreferencesState::Invalid;
         if(parsePreferences(file,version,out))return PreferencesState::Loaded;
     } else if(!file.eof() || version!=0)return PreferencesState::Invalid;
     if(file.bad() || !readPreferences(preferencesBackup(path),out))return PreferencesState::Invalid;

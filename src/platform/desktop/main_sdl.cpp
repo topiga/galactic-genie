@@ -925,6 +925,17 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'p')).sym==SDLK_F3);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::keypadPlus)).sym==SDLK_UNKNOWN);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'k')).sym==SDLK_KP_PLUS);
+    Keys earlier;
+    earlier.keys[Keys::TrainScout]=Keys::function+12;
+    earlier.keys[Keys::Heal]=Keys::alt+'o';
+    earlier.migrateOldBindings(Keys::countForVersion(22));
+    require(earlier.valid() && !earlier.keys[Keys::SaveGame] && !earlier.keys[Keys::Objectives]);
+    require(panelProfile.hotkeys.assign(Keys::SaveGame,Keys::ctrl+'u'));
+    require(panelProfile.hotkeys.assign(Keys::Objectives,Keys::alt+'i'));
+    require(panelProfile.hotkeys.profileVersion()==23 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::hotkeyCode(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'i')))==Keys::alt+'o');
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1041,10 +1052,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"23 future profile";}
+    {std::ofstream file(path);file<<"24 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="23 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="24 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1133,6 +1144,7 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
     if(key.mod & KMOD_ALT) {
         if(key.sym==SDLK_t)y=hud.chatY;
         else if(key.sym==SDLK_d)y=hud.diplomacyY;
+        else if(key.sym==SDLK_o)y=hud.objectivesY;
         else if(advanced) {
             using Map=swgb::ClassicHudLayout;
             int button;
@@ -1749,6 +1761,10 @@ int run(const std::string &root, bool smoke) {
             swgb::InputState objectiveClick{};
             objectiveClick.screenW=800;objectiveClick.screenH=600;
             objectiveClick.selectPressed=true;objectiveClick.pointerX=768;objectiveClick.pointerY=502;
+            game.updatePaused(.075f,objectiveClick);
+            require(game.takeHudObjectivesRequest() && !game.takeHudObjectivesRequest());
+            objectiveClick.selectPressed=false;
+            require(collectPanelKey(objectiveClick,desktop::hotkeySymbol(desktop::Hotkeys::alt+'o'),800,600));
             game.updatePaused(.075f,objectiveClick);
             require(game.takeHudObjectivesRequest() && !game.takeHudObjectivesRequest());
             menu.showMissionObjectives(game.missionObjectives());
@@ -2483,6 +2499,14 @@ int run(const std::string &root, bool smoke) {
             require(!hiddenMap.toggleDebug);
             collectMatchKey(hiddenMap,desktop::hotkeySymbol('m'));
             require(hiddenMap.toggleDebug);
+            require(panelKey(SDLK_o,KMOD_LALT) && game.takeHudObjectivesRequest() && !game.takeHudObjectivesRequest());
+            SDL_Event saveKey{};
+            saveKey.type=SDL_KEYDOWN;saveKey.key.keysym.sym=SDLK_F12;
+            require(menu.saveShortcut(saveKey));
+            saveKey.key.repeat=1;
+            require(!menu.saveShortcut(saveKey));
+            saveKey.key.repeat=0;saveKey.key.keysym.mod=KMOD_LCTRL;
+            require(!menu.saveShortcut(saveKey));
             require(panelKey(SDLK_c,KMOD_LALT) && game.mapFilter()==Map::Combat);
             require(panelKey(SDLK_r,KMOD_RALT) && game.mapFilter()==Map::Economic);
             require(panelKey(SDLK_n,KMOD_LALT) && game.mapFilter()==Map::Normal);
@@ -2967,10 +2991,18 @@ int run(const std::string &root, bool smoke) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
             if(requestsQuit(event)) {running=false;break;}
+            // Route the shortcut through the same slot and overwrite prompt
+            // as F10 → Save. Do not feed the initiating key to the pause menu.
+            const bool saveKey=!held && menu.saveShortcut(event) && game.matchResult()<0;
+            if(saveKey) {
+                menu.pause();
+                active->suspend();
+                input={};
+            }
             if (!menu.playing()) {
                 if (event.type == SDL_KEYDOWN && !event.key.repeat && menu.screen()!=desktop::Screen::Keys && event.key.keysym.sym == SDLK_F8) audio.toggleMute();
                 const auto before = menu.screen();
-                const auto action = menu.event(event, audio.muted());
+                const auto action = saveKey ? desktop::Action::SaveMatch : menu.event(event, audio.muted());
                 if(action==desktop::Action::LocalMessage) {
                     const auto id=menu.chatVoice();
                     if(id && !voices[id].empty()) audio.file(voices[id],false);

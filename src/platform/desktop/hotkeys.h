@@ -28,7 +28,7 @@ struct Hotkeys {
                 FindTemple, FindMech, FindPower, FindNova, FindOre, FindResearch, FindShipyard,
                 FindSpaceport, FindTroops, FindWar, CenterAlternate, WorkerAlternate,
                 MapCombat, MapEconomic, MapNormal, PlayerColors, MapTerrain,
-                PauseGame, SlowDown, SpeedUp, Count };
+                PauseGame, SlowDown, SpeedUp, Objectives, SaveGame, Count };
     static constexpr int function=256, arrow=300, keypadMinus=310, keypadPlus=311, ctrl=512, alt=1024, shift=2048;
     static constexpr int extra1=4096, extra2=4097;
     static constexpr std::array<int,Count> defaults{
@@ -39,7 +39,8 @@ struct Hotkeys {
         'd','f','s','a','w','q','d','v','s','a','s','f','d','a','f','d','a','s','d','s','a','g','b',function+4,alt+'f',function+11,
         ctrl+'a',ctrl+'b',ctrl+'c','h',ctrl+'f',ctrl+'d',ctrl+'h',
         ctrl+'j',ctrl+'m',ctrl+'p',ctrl+'n',ctrl+'o',ctrl+'r',ctrl+'y',ctrl+'s',ctrl+'t',ctrl+'w',
-        extra1,extra2,alt+'c',alt+'r',alt+'n',alt+'g',alt+'m',function+3,keypadMinus,keypadPlus
+        extra1,extra2,alt+'c',alt+'r',alt+'n',alt+'g',alt+'m',function+3,keypadMinus,keypadPlus,
+        alt+'o',function+12
     };
     std::array<int,Count> keys=defaults;
 
@@ -47,7 +48,7 @@ struct Hotkeys {
         return version==11 ? AttackGround : version==12 ? DefensePage : version==13 ? PlaceNursery :
                version==14 ? TrainAirDestroyer : version==15 ? PlaceAqua : version==16 ? Statistics : version==17 ? GameClock :
                version==18 ? FindAirbase : version==19 ? FindTemple : version==20 ? MapCombat :
-               version==21 ? PauseGame : Count;
+               version==21 ? PauseGame : version==22 ? Objectives : Count;
     }
     static constexpr bool unitOnly(int slot) {
         return slot==Build || slot==Heal || (slot>=AttackGround && slot<ReturnToWork && slot!=Rally);
@@ -102,7 +103,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=Objectives?23:i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {

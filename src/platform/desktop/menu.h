@@ -884,7 +884,8 @@ class Menu {
         Hotkeys::FindPower,Hotkeys::FindNova,Hotkeys::FindOre,Hotkeys::FindResearch,Hotkeys::Center,
         Hotkeys::FindShipyard,Hotkeys::FindSpaceport,Hotkeys::FindTroops,Hotkeys::FindWar,
         Hotkeys::MapCombat,Hotkeys::MapEconomic,Hotkeys::MapNormal,
-        Hotkeys::PauseGame,Hotkeys::SlowDown,Hotkeys::SpeedUp,Hotkeys::PlayerColors,Hotkeys::MapTerrain,
+        Hotkeys::Objectives,Hotkeys::PauseGame,Hotkeys::SaveGame,
+        Hotkeys::SlowDown,Hotkeys::SpeedUp,Hotkeys::PlayerColors,Hotkeys::MapTerrain,
         Hotkeys::Down,Hotkeys::Left,Hotkeys::Right,Hotkeys::Up,
         Hotkeys::PlaceNursery,Hotkeys::PlaceAqua,Hotkeys::PlaceCarbon,Hotkeys::PlaceCenter,Hotkeys::PlaceFarm,
         Hotkeys::PlaceFood,Hotkeys::PlaceMonument,Hotkeys::MoreBuildings,Hotkeys::PlaceNova,Hotkeys::PlaceOre,
@@ -902,7 +903,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,50,54,69,76,83,88,94,98,102,106,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,52,56,71,78,85,90,96,100,104,108,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -915,7 +916,7 @@ class Menu {
                                       19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
                                       19265,19281,19292,19026,19276,19290,19272,
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
-                                      19293,19294,19295,19328,19331,19323,19005,19004};
+                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(code==Hotkeys::extra1 || code==Hotkeys::extra2)
@@ -1482,6 +1483,10 @@ public:
 #else
         campaignText(cancel,{button.x,button.y+6,button.w,24},dialogPixels_,dialogBold_,true,c);
 #endif
+    }
+    bool saveShortcut(const SDL_Event &event) const {
+        return playing() && event.type==SDL_KEYDOWN && !event.key.repeat &&
+               hotkeyCode(event.key.keysym)==hotkeys_.keys[Hotkeys::SaveGame];
     }
     bool handleSpeedKey(const SDL_Keysym &key) {
         const int code=hotkeyCode(key);
