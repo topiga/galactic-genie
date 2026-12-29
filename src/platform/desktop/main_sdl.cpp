@@ -2204,6 +2204,14 @@ int run(const std::string &root, bool smoke) {
             require(!panelKey(SDLK_F2,KMOD_LALT) && !panelKey(SDLK_t,KMOD_NONE) &&
                     !panelKey(SDLK_d,KMOD_LCTRL|KMOD_LALT));
             require(!game.popupHelpEnabled() && panelKey(SDLK_F1,KMOD_NONE) && game.popupHelpEnabled());
+            swgb::InputState overMap;
+            overMap.screenW=size.width;overMap.screenH=size.height;
+            overMap.pointerX=side.x(side.mapX);overMap.pointerY=side.y(side.mapY);
+            overMap.cursorVisible=true;
+            game.updatePaused(0,overMap);
+            game.render(renderer,size.width,size.height);
+            const auto mapHelp=renderer.pixels();
+            require(renderer.savePng(name+"-map-help.png"));
             swgb::InputState helpClick;
             helpClick.screenW=size.width;helpClick.screenH=size.height;
             helpClick.pointerTap=true;
@@ -2211,6 +2219,9 @@ int run(const std::string &root, bool smoke) {
             helpClick.pointerY=side.y(side.helpY+10);
             game.updatePaused(0,helpClick);
             require(!game.popupHelpEnabled());
+            game.updatePaused(0,overMap);
+            game.render(renderer,size.width,size.height);
+            require(regionChanged({10,int(side.y(-130)),260,50},mapHelp));
             using Map=swgb::ClassicHudLayout;
             const auto clickMap=[&](int button) {
                 const auto c=side.mapControl(button);

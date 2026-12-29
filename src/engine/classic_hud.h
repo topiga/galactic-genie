@@ -830,11 +830,38 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         // GAME.SIN rollover panel starts 4 pixels from the left. The
         // original leaves 130 pixels for help above the compact HUD.
         const float top=layout.y(-130)*unit;
-        r.fillRect(layout.x(4)*unit,top,layout.x(540)*unit,layout.x(128)*unit,0,0,0,128);
-        hudText(title,layout.x(9)*unit,top, HudFont::Heading);
-        const auto lines=wrapText(body,84);
-        for(int i=0;i<std::min(6,int(lines.size()));++i)
-            hudText(lines[i],layout.x(9)*unit,top+layout.x(18+i*18)*unit,HudFont::Value);
+        const float left=layout.x(4)*unit;
+        // The panel alternates opaque black pixels with the live scene.
+        // Repeat the existing even-sized command mask without stretching it.
+        if(auto *mask=assets_.commandStipple()) {
+            const int w=int(layout.x(540)),h=int(layout.x(128));
+            const float u=(int(layout.x(4))+int(layout.y(-130)))&1;
+            for(int y=0;y<h;y+=36)for(int x=0;x<w;x+=36) {
+                const float dx=std::min(w-x,36),dy=std::min(h-y,36);
+                r.draw(mask,{left+x*unit,top+y*unit,dx*unit,dy*unit,u,0,u+dx,dy});
+            }
+        } else r.fillRect(left,top,layout.x(540)*unit,layout.x(128)*unit,0,0,0,128);
+        hudText(title,layout.x(9)*unit,top,HudFont::Heading);
+        // Measure the localized text in the same proportional face used to draw it.
+        int line=0;
+        const auto emit=[&](const std::string &value) {
+            if(line<6)hudText(value,layout.x(9)*unit,top+layout.x(18+line*18)*unit,HudFont::Value);
+            ++line;
+        };
+        std::istringstream paragraphs(body);
+        std::string paragraph;
+        while(line<6 && std::getline(paragraphs,paragraph)) {
+            std::istringstream words(paragraph);
+            std::string current,word;
+            while(line<6 && words>>word) {
+                const auto next=current.empty()?word:current+" "+word;
+                if(!current.empty() && hudWidth(next,HudFont::Value)>layout.x(530)*unit) {
+                    emit(current);
+                    current=word;
+                } else current=next;
+            }
+            emit(current);
+        }
     };
     if(hudPointerVisible_ && !tribute_.open && !cheatMenuOpen_) {
         const int mapButton=layout.mapControlAt(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale,advancedMap_);
@@ -846,6 +873,11 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             showHelp(assets_.localizedString(label),popupHelp_?originalHelpText(help,nullptr,nullptr):std::string{});
         } else if(layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale))
             prompt(assets_.localizedString(popupHelp_?40110:40109));
+        else if(popupHelp_ && !mapFlare_.targeting) {
+            float tx,ty;
+            if(layout.mapPoint(cursorX_,cursorY_,mapSize_,tx,ty))
+                showHelp(assets_.localizedString(42000),originalHelpText(43000,nullptr,nullptr));
+        }
     }
     if(mapFlare_.targeting) {
         const auto message=assets_.localizedString(3097);
