@@ -572,14 +572,56 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
     {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());
-        // The narrow opening across a diagonal gap is visible from the near side.
-        // Walking all the way around the grove exceeds the scout's tile budget.
+        // A diagonal gap leaves the scout outside the grove's obstacle hull.
         const auto scout=field.spawnObjectForTesting(1,550,2,9,50);
         for(int y:{1,4})field.spawnObjectForTesting(0,264,0,y+.5f,48.5f);
         for(int y=6;y<19;++y)for(int x=17;x<29;++x)
             field.spawnObjectForTesting(0,350,0,y+.5f,63.5f-x);
+        check(!field.explorePathAvailableForTesting(scout,18,5),
+              "A clipped detour around the grove cannot reach the scout destination");
+        // Extending the near edge puts both points in the same hull. The local
+        // search can now reach sight range without walking around the grove.
+        for(int y=9;y<=11;++y)for(int x=15;x<=16;++x)
+            field.spawnObjectForTesting(0,350,0,y+.5f,63.5f-x);
+        field.spawnObjectForTesting(0,350,0,11.5f,49.5f);
         check(field.explorePathAvailableForTesting(scout,18,5),
-              "A clear scout destination within sight of the bounded route remains eligible");
+              "A scout can reach sight range through the gap inside a shared hull");
+    }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // A cliff continues beyond the local search window. The tile fallback
+        // runs out of expansions on the near side, two tiles from the goal.
+        const auto scout=field.spawnObjectForTesting(1,550,2,21,41);
+        const auto cliff=[&](int id,float x,float y) {
+            check(field.spawnObjectForTesting(0,id,0,y,64-x),"Place a cliff section");
+        };
+        cliff(268,17,23.5f);
+        cliff(267,18,20.5f);
+        cliff(268,20,20.5f);
+        cliff(265,20.5f,17.5f);
+        cliff(265,20.5f,14.5f);
+        check(!field.explorePathAvailableForTesting(scout,19,18),
+              "A partial tile route near a scout destination does not complete the search");
+    }
+    {
+        swgb::Game field(assets);
+        check(field.initScenario(scenario,&error),error.c_str());
+        // The apparent route around the grove would cross the map edge.
+        const auto scout=field.spawnObjectForTesting(1,550,2,8,63);
+        const auto row=[&](int y,int first,int last) {
+            for(int x=first;x<=last;++x)field.spawnObjectForTesting(0,350,0,y+.5f,63.5f-x);
+        };
+        for(int y=6;y<=8;++y)row(y,2,3);
+        row(9,2,2);
+        row(10,1,2);
+        row(11,0,10);
+        row(12,3,10);
+        row(13,1,10);
+        row(14,0,10);
+        for(int y=15;y<=18;++y)row(y,2,10);
+        check(!field.explorePathAvailableForTesting(scout,1,16),
+              "A scout cannot go outside the map to get within sight of a point");
     }
     {
         swgb::Scenario divided=scenario;

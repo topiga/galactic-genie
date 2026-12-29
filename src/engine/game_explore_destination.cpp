@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "game.h"
+#include "local_object_approach.h"
 #include "../core/genie_explore_spiral.h"
 #include "../core/genie_explore_revisit.h"
 
@@ -32,24 +33,36 @@ bool Game::explorePathAvailable(const Object &object,int x,int y) {
         std::vector<std::array<float,2>> path;
         return findPath(object,float(y),float(mapSize_-x),path,nullptr,tolerance);
     }
-    if (std::hypot(x-ox,y-oy)<=10 && exploreLocalPathAvailable(object,x,y)) return true;
     const double distance=std::hypot(double(x-sx),double(y-sy));
     if (tolerance>1.f && distance<tolerance) return true;
+    const bool local=std::hypot(x-ox,y-oy)<=10;
+    if (local && exploreLocalPathAvailable(object,x,y)) return true;
+    // 4bd1c7 accepts a local route that reaches sight range. A clipped
+    // search still needs the tile fallback, even if its last step is close.
+    if (local && tolerance>1.f && movementPointAdmitted(object,float(x),float(y))) {
+        const auto result=localContactPath(object,{object.x,object.y},{float(y),float(mapSize_-x)},
+            nullptr,tolerance,{},nullptr,nullptr,false,LocalApproachStart::IndependentPoint);
+        if (!result.partial && !result.path.empty()) {
+            // A hull can extend beyond the map. Validate each leg just as
+            // the direct local search does before accepting the destination.
+            std::array<float,2> from{object.x,object.y};
+            bool clear=true;
+            for (const auto &to:result.path) {
+                if (!segmentClear(object,from[0],from[1],to[0],to[1],nullptr,nullptr,SegmentBounds::Local)) {
+                    clear=false;
+                    break;
+                }
+                from=to;
+            }
+            if (clear) return true;
+        }
+    }
     // 4bdb40 gives computer players 25 expansions per tile, stopping once that count is exceeded.
     const int maxExpansions=1+std::min(20000,25*int(distance));
     const auto occupied=occupiedPathTiles(object);
-    const auto &grid=coarsePathGrid(object);
-    const auto blocked=[&](int col,int row){return occupied.count(col*mapSize_+row)!=0;};
-    if(blocked(x,y) || !grid.at(x,y,0).edges)return false;
-    const auto route=tilePointRoute(grid,sx,sy,x,y,blocked,maxExpansions,true);
-    if(route.empty())return false;
-    const auto &end=route.back();
-    if(end[0]==x && end[1]==y)return true;
-    // A bounded search can get within sight before it finds the full detour.
-    // Apply the same strict sight tolerance as at the starting tile.
-    if(tolerance<=1.f || std::hypot(double(x-end[0]),double(y-end[1]))>=tolerance)return false;
-    // The movement order still needs a connected route around the obstacle.
-    return !coarseTargetRoute(grid,sx,sy,float(x),float(y),object.unit->collisionSize[0]).empty();
+    return !tilePointRoute(coarsePathGrid(object),sx,sy,x,y,[&](int col,int row) {
+        return occupied.count(col*mapSize_+row)!=0;
+    },maxExpansions).empty();
 }
 
 void Game::updateAiExplorationInformation(int player) {
