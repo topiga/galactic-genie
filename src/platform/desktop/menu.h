@@ -163,7 +163,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if(screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
+        if(screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -215,7 +215,7 @@ class Menu {
                 const bool shadow=shadowed && screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
             }
-            else if(options || screen_==Screen::Keys || screen_==Screen::Chat)
+            else if(options || screen_==Screen::Keys || screen_==Screen::Chat || screen_==Screen::Diplomacy)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true);
             else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
@@ -450,7 +450,7 @@ class Menu {
     NativeText pauseButtonText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
-    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *chatArt_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
+    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *diplomacyArt_ = nullptr, *chatArt_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
@@ -566,6 +566,7 @@ class Menu {
                     }
         }
         if(sheetId==50222) for(const auto &button:pauseButtons({0,0})) shade(button.rect);
+        if(sheetId==50221)for(int left:{34,266,498})shade({left,418,217,30});
         if(sheetId==50224) {
             for(int left:{36,164,293,421})shade({left,80,120,30});
             shade({37,183,502,160});
@@ -636,9 +637,32 @@ class Menu {
             buttons.push_back({{x+128,y+381+21*i,387,21},"",ChatRow-i});
         return buttons;
     }
-    int chatRowPitch() const { return diplomacy_.size()>6?23:28; }
+    std::array<swgb::Rgba,4> rowColors_{};
+    swgb::Rgba panelColor(swgb::Rgba color) const {
+        // Only the blue and red ramps have a measured panel shade.
+        for(int i:{0,2}) {
+            const auto &base=rowColors_[i];
+            if(color.r==base.r && color.g==base.g && color.b==base.b)return rowColors_[i+1];
+        }
+        return color;
+    }
+    std::string panelLevel(int level) const {
+        auto label=strings_.get(510);
+        const auto token=label.find("%d");
+        if(token==std::string::npos)return std::to_string(level);
+        return label.replace(token,2,std::to_string(level));
+    }
+    void panelRadio(SDL_Rect r,bool selected,bool inset,const std::array<swgb::Rgba,6> &bevelColors) {
+        renderer_.fillRect(r.x,r.y,r.h,r.h,0,0,0,255);
+        bevel({r.x,r.y,r.h,r.h},bevelColors,inset);
+        const float side=r.h-6, origin=(40-side)/2-1;
+        const float u=origin-inset,v=origin+inset;
+        renderer_.draw(selected?selectedRadio_:sliderSprites_[2],
+                       {float(r.x+3),float(r.y+3),side,side,u,v,u+side,v+side});
+    }
+    int chatRowPitch() const { return std::min(30,184/std::max(1,int(diplomacy_.size()))); }
     int chatHistoryLines() const {
-        const int bottom=126+int(diplomacy_.size())*chatRowPitch();
+        const int bottom=122+int(diplomacy_.size())*chatRowPitch();
         return std::max(1,(340-bottom)/20);
     }
     void renderChat() {
@@ -673,14 +697,14 @@ class Menu {
         for(size_t i=0;i<diplomacy_.size();++i) {
             const auto &row=diplomacy_[i];
             const int top=123+int(i)*pitch;
-            const auto c=row.color;
-            renderer_.fillRect(x+38,y+top,494,pitch-4,c.r,c.g,c.b,255);
-            cell(row.name,82,top+3,180);
-            cell(strings_.get(4200+row.level),272,top+3,104);
-            cell(row.civilization,382,top+3,145);
+            const auto c=panelColor(row.color);
+            renderer_.fillRect(x+38,y+top,494,pitch-6,c.r,c.g,c.b,255);
+            cell(row.name,83,top+3,180);
+            cell(panelLevel(row.level),273,top+3,54);
+            cell(row.civilization,333,top+3,175);
         }
         // The message log uses two nested outlines, not the button bevel.
-        const int logTop=129+int(diplomacy_.size())*pitch;
+        const int logTop=125+int(diplomacy_.size())*pitch;
         for(int edge=0;edge<2;++edge) {
             const auto &c=pauseBevel_[edge];
             const int left=x+38+edge,top=y+logTop+edge;
@@ -709,7 +733,7 @@ class Menu {
     SDL_Rect diplomacyBox() const { return {width()/2-370,height()/2-232,754,470}; }
     void renderDiplomacy() {
         const auto box=diplomacyBox();
-        drawDialogPanel(box);
+        image(diplomacyArt_,box.x,box.y);
         const auto cell=[&](std::string value,int x,int y,int w,bool center=false) {
             // Scenario names can contain long unbroken words or line breaks.
             std::replace(value.begin(),value.end(),'\n',' ');
@@ -723,31 +747,42 @@ class Menu {
             }
             campaignText(value,{box.x+x,box.y+y,w,18},12,true,center);
         };
-        campaignText(original(9851),{box.x,box.y+22,box.w,36},27,true,true);
-        cell(original(9862),32,111,102);
-        cell(original(11363),128,93,76,true);
+        campaignText(original(9851),{box.x,box.y+22,764,36},28,true,true);
+        cell(original(9862),34,111,100);
+        // Keep the full localized heading on two lines in the narrow column.
+        const auto tech=singleLineOriginal(11363);
+        const auto split=tech.find_last_of(' ');
+        if(split==std::string::npos)cell(tech,133,93,49,true);
+        else {
+            cell(tech.substr(0,split),133,93,49,true);
+            cell(tech.substr(split+1),133,111,49,true);
+        }
         cell(original(9852),182,111,97);
-        cell(original(9865),278,93,62,true);
-        cell(original(9866),278,111,62,true);
-        cell(original(9864),324,93,211,true);
-        for(int i=0;i<3;++i) cell(original(9853+i),324+i*70,111,70,true);
+        cell(original(9865),282,92,68);
+        cell(original(9866),284,111,66);
+        cell(original(9864),324,92,211,true);
+        for(int i=0;i<3;++i) cell(original(9853+i),324+i*70+(i==1),111,70,true);
         const auto stance=[](uint32_t value){ return value==0?0:value==3?2:1; };
         for(size_t i=0;i<diplomacy_.size();++i) {
             const auto &row=diplomacy_[i];
             const int y=134+int(i)*30;
-            const auto c=row.color;
+            const auto c=panelColor(row.color);
             renderer_.fillRect(box.x+28,box.y+y,494,24,c.r,c.g,c.b,255);
-            cell(row.name,32,y+4,104);
-            cell(std::to_string(row.level),135,y+4,44,true);
-            cell(row.civilization,182,y+4,97);
+            cell(row.name,32,y+3,104);
+            cell(panelLevel(row.level),142,y+3,38);
+            cell(row.civilization,182,y+3,97);
             if(row.self) {
-                if(row.alliedVictory) cell(original(9857),382,386,195);
+                panelRadio({box.x+344,box.y+378,30,30},row.alliedVictory,false,pauseBevel_);
+                cell(original(9857),385,386,195);
             } else {
-                cell(original(9853+stance(row.theirs)),278,y+4,62,true);
-                cell("X",324+70*stance(row.ours),y+4,70,true);
+                cell(original(9853+stance(row.theirs)),284,y+3,60);
+                for(int choice=0;choice<3;++choice) {
+                    const bool selected=choice==stance(row.ours);
+                    panelRadio({box.x+344+70*choice,box.y+y-3,30,30},selected,selected,pauseBevel_);
+                }
             }
         }
-        campaignText(original(9863),{box.x+544,box.y+142,172,90},12,true,true);
+        campaignText(original(9863),{box.x+544,box.y+143,172,90},12,true,true,{255,255,255},18);
     }
     void drawDialogPanel(SDL_Rect box) {
         // Keep the installed scan lines at their native pitch.
@@ -1305,6 +1340,7 @@ public:
         if(!resources.read(50500,bytes) || !dialogPalette.parse(bytes,&error))
             throw std::runtime_error("Missing dialog palette");
         loadBevel(50015,dialogPalette,pauseBevel_);
+        rowColors_={dialogPalette[19],dialogPalette[225],dialogPalette[35],dialogPalette[81]};
         loadBevel(50018,dialogPalette,optionsBevel_);
         swgb::Slp arrows;
         if(!resources.read(50606,bytes) || !arrows.parse(bytes,&error))
@@ -1341,6 +1377,7 @@ public:
         setup_=originalArt(50104,50533);
         pauseArt_=originalArt(50222,50500);
         chatArt_=originalArt(50224,50500);
+        diplomacyArt_=originalArt(50221,50500);
         keyArt_=originalArt(50103,50532);
         swgb::Palette keyPalette;
         if(!resources.read(50532,bytes) || !keyPalette.parse(bytes,&error))
@@ -1394,7 +1431,7 @@ public:
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
-        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, logo_, launcher_, font_, button_, focused_, setup_, chatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, logo_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }
@@ -1726,7 +1763,9 @@ public:
         case Screen::Chat: return chatButtons();
         case Screen::Diplomacy: {
             const auto box=diplomacyBox();
-            return {{{box.x+498,box.y+418,217,30},original(4002),Resume}};
+            return {{{box.x+34,box.y+418,217,30},original(9858),Resume},
+                    {{box.x+266,box.y+418,217,30},original(9859),Resume,false},
+                    {{box.x+498,box.y+418,217,30},original(4002),Resume}};
         }
         case Screen::About: {
             const auto o=aboutOrigin();
@@ -2226,12 +2265,7 @@ public:
                 // A checked toggle keeps its raised border. Only a selected
                 // radio button stays depressed after release.
                 const int inset=(selected && !toggle) || pushed;
-                renderer_.fillRect(r.x,r.y,r.h,r.h,0,0,0,255);
-                bevel({r.x,r.y,r.h,r.h},optionsBevel_,inset);
-                const float side=r.h-6, origin=(40-side)/2-1;
-                const float u=origin-inset,v=origin+inset;
-                renderer_.draw(selected?selectedRadio_:sliderSprites_[2],
-                               {float(r.x+3),float(r.y+3),side,side,u,v,u+side,v+side});
+                panelRadio(r,selected,inset,optionsBevel_);
                 const auto color=int(i)==focus_?optionsFocus_:std::array<uint8_t,3>{255,255,255};
                 const int labelOffset=toggle?35:40;
                 // Keep explicit breaks in the localized mouse interface label.
