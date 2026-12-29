@@ -29,7 +29,7 @@ void captureResults(const swgb::Game &game) {
         line.cells[1]={counter(20),counter(154),counter(43),counter(155),counter(41),"--"};
         line.cells[2]={counter(166),counter(167),counter(168),counter(169),counter(101),
                        counter(175)+"/"+counter(171)};
-        line.cells[3]={"--","--","--",std::to_string(p.exploredPercent)+"%",counter(21),"--"};
+        line.cells[3]={"","","",std::to_string(p.exploredPercent)+"%",counter(21),"--"};
         const int capacity=game.researchCapacity(row.id);
         const int percent=capacity?100*int(game.resource(row.id,21))/capacity:0;
         line.cells[3][5]=std::to_string(percent)+"%";
@@ -51,8 +51,7 @@ void captureResults(const swgb::Game &game) {
         // The desktop skirmish always uses human slot one. Windows
         // marks the winner separately from the highest personal score.
         line.won=game.matchResult()==(row.id==1?1:0);
-        if(game.matchResult()>=0)
-            line.cells[4][5]=line.won?original(4003):"";
+        line.cells[4][5]=(line.won || (game.matchResult()<0 && !row.resigned))?original(4003):"";
         line.ranks[0][4]=p.total();
         for(int i=0;i<5;++i) {
             line.ranks[1][i]=int(game.resource(row.id,std::array<int,5>{20,154,43,155,41}[i]));
@@ -97,12 +96,19 @@ void renderResultsTable() {
     campaignText(original(9945),{711,50,77,20},12,true,true);
     // The Windows table has unequal column widths. Title and value
     // use the same centers even when a heading wraps onto two lines.
-    constexpr int centers[]={192,286,380,474,568,663};
+    constexpr int centers[]={192,286,380,474,568,662};
     for(int col=0;col<(resultPage_?6:5);++col) {
         const auto &heading=original(9886+10*resultPage_+col);
         const int font=lineWidth(singleLineOriginal(9886+10*resultPage_+col),12,true)>92 &&
                        heading.find('\n')==std::string::npos?11:12;
-        campaignText(heading,{centers[col]-46,resultPage_?41:47,93,32},font,true,true);
+        const auto split=heading.find('\n');
+        if(split==std::string::npos) {
+            campaignText(heading,{centers[col]-46,47,93,32},font,true,true);
+        } else {
+            // The first line includes the break in its centering width.
+            campaignText(heading.substr(0,split),{centers[col]-46,47,90,17},font,true,true);
+            campaignText(heading.substr(split+1),{centers[col]-46,65,93,17},font,true,true);
+        }
     }
     int y=82,index=0;
     for(const auto &row:results_) {
@@ -123,7 +129,9 @@ void renderResultsTable() {
             const bool award=rank>0 && std::none_of(results_.begin(),results_.end(),[&](const auto &other) {
                 return &other!=&row && other.ranks[resultPage_][col]>=rank;
             });
-            if(award)image(resultArt_[20],centers[col]-18-lineWidth(label,12,true)/2,y+8);
+            // Windows offsets medals by three pixels per numeric
+            // character, including a percent sign or time separator.
+            if(award)image(resultArt_[20],centers[col]-21-3*int(label.size()),y+8);
             campaignText(label,{centers[col]-46,y+8,93,18},12,true,true,ink);
         }
         y+=52;
@@ -212,7 +220,7 @@ void renderTimeline() {
 void renderAchievements() {
     image(resultArt_[0],0,0);
     campaignText(original(9936),{290,2,260,34},28,true,true);
-    if(resultPage_<5)campaignText(original(9871+resultPage_),{108,11,175,22},16,true,true);
+    if(resultPage_<5)campaignText(original(9938+resultPage_),{108,11,175,22},16,true,true);
     campaignText(resultTime_,{669,16,90,18},12,true,true);
     if(resultPage_==5)renderTimeline();
     else renderResultsTable();
@@ -241,7 +249,8 @@ void renderAchievements() {
         } else image(resultArt_[i<2?(down?4:3):(down || i-3==resultPage_?1:2)],r.x,r.y);
         using Color=std::array<uint8_t,3>;
         const Color ink=!b.enabled?Color{130,130,130}:
-                        (hovered_>=0?hovered_:focus_)==i?Color{114,183,244}:Color{255,255,255};
+                        hovered_==i?Color{192,220,192}:
+                        (i==0 || (focus_==i && hovered_<0))?Color{125,155,205}:Color{255,255,255};
         const int font=i<2?15:12;
         const bool multiline=lineWidth(b.label,font,i>=2)>r.w-6;
         campaignText(b.label,{r.x+3+(i>=3),r.y+(r.h-font)/2-(i==2?0:i<2?2:3)-(multiline?8:0),r.w-6,32},font,i>=2,true,ink);

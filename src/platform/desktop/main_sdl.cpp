@@ -1936,6 +1936,13 @@ int run(const std::string &root, bool smoke) {
             openPrompt();
             require(choose(444,314)==(restart?desktop::Action::Start:desktop::Action::Resign));
             require(menu.playing());
+            if(!restart) {
+                menu.confirmQuit(game);
+                require(menu.screen()==desktop::Screen::Achievements && game.matchResult()<0);
+                menu.render(false);
+                require(renderer.savePng("quit-results-smoke.png"));
+                require(choose(568,510)==desktop::Action::Start && menu.playing());
+            }
         }
         require(menu.playing());
         require(startMatch() && game.aiRuleCountForTesting(2)==0);
@@ -2677,7 +2684,15 @@ int run(const std::string &root, bool smoke) {
                         paused = false; held = false; moved = false;
                     }
                 }
-                if (action == desktop::Action::Resign) game.resignMatch();
+                if (action == desktop::Action::Resign) {
+                    menu.confirmQuit(game);
+                    if(!menu.playing()) {
+                        audio.stopNarration(Audio::instructionKey);
+                        active->suspend();
+                        paused = held = moved = false;
+                        input = {};
+                    }
+                }
                 continue;
             }
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {

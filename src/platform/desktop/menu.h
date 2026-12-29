@@ -1435,6 +1435,11 @@ public:
         captureResults(game);
         set(Screen::Achievements);
     }
+    void confirmQuit(swgb::Game &game) {
+        // Skirmish Quit displays live scores without declaring a winner.
+        if(campaignSelected()) game.resignMatch();
+        else showAchievements(game);
+    }
     void finishGame(bool won=false) {
         if(!campaignSelected()) {main();return;}
         if(won && beginStory(true)) return;
