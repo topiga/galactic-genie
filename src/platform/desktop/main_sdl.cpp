@@ -210,33 +210,39 @@ public:
         }
         // Mix contiguous runs from one clip at a time. SDL serializes play()
         // against the callback, so the active clips and their gains stay fixed.
-        // Each sample can sum at most 257 signed 16-bit contributions.
+        // The Empire worker selection peaks at 0.459 in the Windows session
+        // meter and 0.457 in the decoded clip. DAT voices use unity gain.
+        // Preserve the existing headroom for interface sounds and narration.
+        // Even 257 full-scale voices fit in int before final saturation.
         constexpr int block=2048; // One 1024-frame stereo callback.
         while(samples>0) {
             const int count=std::min(samples,block);
-            std::array<int,block> totals;
+            std::array<int,block> totals,units;
             std::fill_n(totals.begin(),count,0);
+            std::fill_n(units.begin(),count,0);
             const auto accumulate=[&](Voice &v) {
                 if(!v.clip || v.at>=v.clip->samples.size())return;
                 const int length=int(std::min<size_t>(count,v.clip->samples.size()-v.at));
                 const auto *pcm=v.clip->samples.data()+v.at;
+                // unitSoundKey reserves the high word for the DAT entry.
+                auto &bus=v.soundKey>=unitSoundKey(0,0)?units:totals;
                 if(v.gain[0]==1.f && v.gain[1]==1.f) {
-                    for(int i=0;i<length;++i)totals[i]+=pcm[i];
+                    for(int i=0;i<length;++i)bus[i]+=pcm[i];
                 } else {
                     for(int i=0;i<length;++i)
-                        totals[i]+=int(std::lround(pcm[i]*v.gain[(v.at+i)%2]));
+                        bus[i]+=int(std::lround(pcm[i]*v.gain[(v.at+i)%2]));
                 }
                 v.at+=length;
             };
             for(auto &voice:voices_)accumulate(voice);
             accumulate(speech_);
             for(int i=0;i<count;++i) {
-                const int total=totals[i];
+                const int total=units[i]+totals[i]/3;
                 if(total)++effectNonzero;
                 const int music=read<available ? musicRing_[read++%musicRing_.size()] : 0;
                 if(music)++musicNonzero;
                 out[i]=static_cast<int16_t>(std::clamp(
-                    (total/3)*effectsGain/100+(music/8)*musicGain/100,-32768,32767));
+                    total*effectsGain/100+(music/8)*musicGain/100,-32768,32767));
             }
             out+=count;
             samples-=count;
@@ -279,13 +285,13 @@ public:
         if(play(clip,2000,0,shot,0,SoundReplay::KeepPlaying))
             throw std::runtime_error("A repeated animation restarted its buffer");
         mix(out,2);
-        if(out[0]!=200 || out[1]!=-2000)
+        if(out[0]!=600 || out[1]!=-6000)
             throw std::runtime_error("Animation lost its position or new pan");
         if(!play(clip,0,0,shot,0,SoundReplay::KeepPlaying) ||
            !play(clip,0,0,unitSoundKey(7,50332)) || !play(clip,0,0,50331))
             throw std::runtime_error("Sound variants must have independent buffers");
         mix(out,2);
-        if(out[0]!=3000 || out[1]!=-3000) throw std::runtime_error("Sound variant overlap check failed");
+        if(out[0]!=7000 || out[1]!=-7000) throw std::runtime_error("Sound variant overlap check failed");
         // Duplicate requests occupy queue slots even when only one buffer
         // plays. Rejected requests must not spill into the following frame.
         for(auto mode:{SoundReplay::KeepPlaying,SoundReplay::Restart}) {
@@ -296,13 +302,13 @@ public:
             if(out[0] || out[1])throw std::runtime_error("Unit effect started before presentation");
             flushUnitEffects();
             mix(out,2);
-            if(out[0]!=1000 || out[1]!=-1000)throw std::runtime_error("DAT queue exceeded its request limit");
+            if(out[0]!=3000 || out[1]!=-3000)throw std::runtime_error("DAT queue exceeded its request limit");
             queueUnit(clip,2000,0,shot,mode);
             queueUnit(clip,0,0,unitSoundKey(8,50331),mode);
             flushUnitEffects();
             mix(out,2);
             const bool restart=mode==SoundReplay::Restart;
-            if(out[0]!=(restart?1100:1200) || out[1]!=(restart?-2000:-3000))
+            if(out[0]!=(restart?3300:3600) || out[1]!=(restart?-6000:-9000))
                 throw std::runtime_error("Deferred unit restart, pan or next-frame admission failed");
         }
         // A busy battle must leave room for the story and mission speaker.
@@ -312,28 +318,36 @@ public:
         for(int i=0;i<255;++i)
             if(!play(effect,0,0,unitSoundKey(i,1)))throw std::runtime_error("Effect burst truncated");
         mix(out,2);
-        if(out[0]!=2550 || out[1]!=2550 || !play(effect,0,0,unitSoundKey(255,1)))
+        if(out[0]!=7650 || out[1]!=7650 || !play(effect,0,0,unitSoundKey(255,1)))
             throw std::runtime_error("Effect burst blocked the following cue");
         if(!play(clip,0,0,narrationKey))
             throw std::runtime_error("Busy mixer dropped story narration");
         mix(out,2);
-        if(out[0]!=3560 || out[1]!=1560)
+        if(out[0]!=8680 || out[1]!=6680)
             throw std::runtime_error("Narration must mix with all active effects");
         if(!play(clip,0,0,instructionKey,1) || instructionFrame()!=1)
             throw std::runtime_error("Busy mixer dropped resumed mission speech");
         stopNarration();
         mix(out,2);
-        if(out[0]!=4560 || out[1]!=560 || instructionFrame())
+        if(out[0]!=9680 || out[1]!=5680 || instructionFrame())
             throw std::runtime_error("Mission speech must replace the story and end at the saved offset");
         if(!play(clip,0,0,instructionKey))throw std::runtime_error("Mission speech restart failed");
         stopNarration(instructionKey);
         mix(out,2);
-        if(out[0]!=2560 || out[1]!=2560 || instructionFrame())
+        if(out[0]!=7680 || out[1]!=7680 || instructionFrame())
             throw std::runtime_error("Stopping dialogue must leave effects playing");
         mix(out,4);
         mix(out,2);
-        if(out[0]!=10 || out[1]!=10 || !play(clip) || effect.use_count()!=1)
+        if(out[0]!=30 || out[1]!=30 || !play(clip) || effect.use_count()!=1)
             throw std::runtime_error("Finished effects must retire after the last cue");
+        voices_={};
+        auto loud=std::make_shared<swgb::AudioClip>();
+        loud->samples={27000,-27000,27000,-27000};
+        for(int i=0;i<2;++i)play(loud,0,0,unitSoundKey(i,8));
+        mix(out,2);
+        if(out[0]!=32767 || out[1]!=-32768)throw std::runtime_error("Overlapping unit cues wrapped");
+        setVolumes(0,50);mix(out,2);setVolumes(100,100);
+        if(out[0]!=27000 || out[1]!=-27000)throw std::runtime_error("Effects clipped before the volume slider");
         // A partial callback can leave the next block on the right channel.
         // Mix through the block boundary and the end of both clips.
         voices_={};
