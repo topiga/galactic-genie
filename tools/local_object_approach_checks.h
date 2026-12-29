@@ -35,6 +35,22 @@ static void localObjectApproachChecks() {
         return {x-radius, y-radius, x+radius, y+radius};
     };
     {
+        // A scout approaching a buried goal in a stepped grove can turn
+        // diagonally only if the search keeps the node on its upper edge.
+        std::vector<LocalPathRect> trees;
+        const int left[]{64,62,61,59,60,61};
+        for (int row=0; row<6; ++row)
+            for (int x=left[row]; x<=(row==0 ? 64 : 66); ++x)
+                trees.push_back(actor(x+.5f,106.5f+row,.75f));
+        const auto clear=[&](LocalPathPoint a,LocalPathPoint b) {
+            return local_exterior::clearSegment(a,b,trees,0.f);
+        };
+        const auto path=localObstaclePocketSearch({60.5f,108.5f},{64,109},
+            {58.25f,106.25f,66.75f,111.75f},.25f,trees,clear).path;
+        check(path==std::vector<LocalPathPoint>{{60.75f,107.75f},{61.75f,106.75f},{63.75f,106.75f}},
+              "A node on the local search boundary keeps the diagonal through the grove");
+    }
+    {
         const LocalPathPoint start{49.5f,15.5f},goal{49.5f,13.5f};
         const LocalPathRect depot{45,11,49,15};
         const std::vector<LocalPathRect> crowd{

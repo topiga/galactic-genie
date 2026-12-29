@@ -252,7 +252,8 @@ LocalPocketSearch searchLocalPocket(LocalPathPoint start, LocalPathPoint goal, c
         closed.push_back(index);
         auto node = nodes[index];
         auto p = node.point;
-        if (p[0] <= limits[0] || p[1] <= limits[1] || p[0] >= limits[2] || p[1] >= limits[3]) {
+        // 4ac0e5 tests the radius-adjusted window inclusively on all four sides.
+        if (p[0] < limits[0] || p[1] < limits[1] || p[0] > limits[2] || p[1] > limits[3]) {
             if (!buried) return {};
             break;
         }
