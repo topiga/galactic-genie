@@ -644,7 +644,11 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,14.5f);
         const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
+        auto impactState=game.legacyRandomForTesting();
+        const auto ownerSeed=swgb::genieRandomDraw(impactState);
         check(hunter && prey && game.damageObjectForTesting(prey,1.f,hunter),"A surviving Eopie receives a threat");
+        check(game.legacyRandomForTesting()==ownerSeed,
+              "A nonlethal hit on neutral wild game sends the immediate owner notification before flight");
         check(game.tacticalMovementStateForTesting(prey)==-1,"Damage leaves the escape order to the animal's owner update");
         game.update(.075f,{});
         const auto goal=game.pointMovementDestinationForTesting(prey);
@@ -671,6 +675,27 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "A lethally hit moving animal finishes its admitted step before the death animation");
     }
     {
+        auto encounter=scenario;
+        swgb::ScenarioUnit animal;
+        animal.unitId=1365;animal.player=0;animal.spawnId=1;animal.state=2;
+        animal.x=15.5f;animal.y=16.5f;
+        encounter.units={animal};
+        encounter.nextUnitId=2;
+        check(game.initScenario(encounter,&error),error.c_str());
+        const auto prey=animal.spawnId;
+        const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,14.5f);
+        check(hunter && game.damageObjectForTesting(prey,1.f,hunter),"Start a sustained escape");
+        for (int tick=0;tick<6;++tick) game.update(.075f,{});
+        const auto start=game.idleRandomFieldsForTesting(prey);
+        check(start[1]>0 && game.tacticalMovementStateForTesting(prey)==4,"An escaping Eopie has a running timer");
+        for (int tick=0;tick<18 && game.idleRandomFieldsForTesting(prey)[0]==start[0];++tick)
+            game.update(.075f,{});
+        const auto renewed=game.idleRandomFieldsForTesting(prey);
+        check(game.tacticalMovementStateForTesting(prey)==4 && renewed[0]>=start[0]+start[1] &&
+              renewed[1]>=750 && renewed[1]<1250,
+              "Passive prey renews its secondary timer during flight");
+    }
+    {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,14.5f);
         const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
@@ -685,7 +710,11 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto hunter=game.spawnObjectForTesting(1,216,1,16.5f,17.5f);
         const auto prey=game.spawnObjectForTesting(0,1365,0,16.5f,16.5f);
+        auto impactState=game.legacyRandomForTesting();
+        const auto ownerSeed=swgb::genieRandomDraw(impactState);
         check(hunter && prey && game.damageObjectForTesting(prey,5.f,hunter),"A hunter kills an Eopie");
+        check(game.legacyRandomForTesting()==ownerSeed,
+              "A lethal hit on passive wild game sends the same immediate owner notification");
         const float food=game.objectResourceAmount(prey);
         check(food>0 && game.resourceDeathStateForTesting(prey)==2,"The Eopie retains its food and identity at impact");
         game.update(.075f,{});

@@ -16455,7 +16455,7 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
     attacksLanded_++;
     // 4448f1 skips immediate owner message 530 for same-owner damage.
     if (!attacker || attacker->player != object.player) {
-        if (attacker && !object.player && object.unit->cls == 1 && object.hitPoints > 0.f)
+        if (attacker && !object.player && (object.unit->cls == 4 || (object.unit->cls == 1 && object.hitPoints > 0.f)))
             legacyRandomState_ = genieRandomDraw(legacyRandomState_); // Gaia's 5d2fda owner wrapper.
         notifyAiAttackMemory(object, attacker);
     }
@@ -25540,7 +25540,7 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 // The standing building attack also runs the secondary clock at 4217cc.
                 const bool standingVolley = o.attackTargetId && usesStandingVolleySprite(*o.unit);
                 const bool secondary = player ? (idle || herdApproach || o.exploration || standingVolley) && !isWorker(o) :
-                    (idle || (wildlife && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
+                    (idle || (isHuntPrey(*o.unit) && o.tacticalMovement.present) || (predator && o.attackChildReference)) &&
                     o.unit->cls != 28 && o.unit->speed > 0 &&
                     (livestock || wildlife || predator || !o.idleAcquisition.threshold);
                 const bool rangedActor=player>0 && usesRangedTroopControllerClock(*o.unit);
