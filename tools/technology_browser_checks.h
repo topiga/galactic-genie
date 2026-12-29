@@ -8,6 +8,12 @@
         std::string error;
         check(game.initSkirmish(10,&error,true,civ,3),error.c_str());
         const auto rng=game.legacyRandomForTesting();
+        // Windows Empire has 85 research entries and 21 applicable upgrades.
+        // Remaining expected totals are from the installed civilization tables.
+        constexpr int capacities[]={0,106,105,100,102,107,100,107,99};
+        check(game.researchCapacity(1)==capacities[civ] && game.researchCapacity(2)==capacities[3] &&
+              game.researchCapacity(0)==0 && game.researchCapacity(99)==0,
+              "Results use each civilization's research and upgrade denominator");
         const auto trees=game.matchTechnologyTrees();
         check(trees.size()==(civ==3?1u:2u),"Match list should contain each civilization once");
         const auto &view=trees.front();

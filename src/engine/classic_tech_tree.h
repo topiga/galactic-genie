@@ -115,3 +115,21 @@ Game::TreeView Game::technologyTreeView(int previewCivilization) const {
     }
     return view;
 }
+
+// The results panel counts research rows and unit upgrades separately.
+// 5c5c70 skips initial unit enablement and counts tree states 2, 4 and 5.
+// Compute this on the results screen only, never on every F4 redraw.
+int Game::researchCapacity(int player) const {
+    if(player<=0 || size_t(player)>players_.size() || size_t(player)>=disabledTechs_.size())return 0;
+    const auto &data=assets_.dat();
+    const int civ=civilizationForPlayer(player);
+    const auto eligible=[&](int id,int state) {
+        if(id<0 || size_t(id)>=data.techs.size() || (state!=2 && state!=4 && state!=5))return false;
+        const int faction=data.techs[id].civ;
+        return (faction==-1 || faction==civ) && !disabledTechs_[player].count(id);
+    };
+    int total=0;
+    for(const auto &row:data.techTree.research)total+=eligible(row.id,row.status);
+    for(const auto &row:data.techTree.units)total+=eligible(row.upgradeTech,row.status);
+    return total;
+}

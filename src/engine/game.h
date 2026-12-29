@@ -235,6 +235,7 @@ public:
         bool resigned;
     };
     std::vector<ScoreRow> matchScores() const;
+    int researchCapacity(int player) const;
     struct DiplomacyRow {
         std::string name,civilization;
         int level;

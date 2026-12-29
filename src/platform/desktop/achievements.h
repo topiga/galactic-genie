@@ -30,7 +30,11 @@ void captureResults(const swgb::Game &game) {
         line.cells[2]={counter(166),counter(167),counter(168),counter(169),counter(101),
                        counter(175)+"/"+counter(171)};
         line.cells[3]={"--","--","--",std::to_string(p.exploredPercent)+"%",counter(21),"--"};
-        line.cells[4]={"--","--","--",counter(100),"--","--"};
+        const int capacity=game.researchCapacity(row.id);
+        const int percent=capacity?100*int(game.resource(row.id,21))/capacity:0;
+        line.cells[3][5]=std::to_string(percent)+"%";
+        // The original Society page reads the current temple stock (7).
+        line.cells[4]={"--","--",counter(7),counter(100),"--","--"};
         if(row.id>=1 && row.id<=2 && !history_.samples.empty()) {
             for(int i=0;i<3;++i) {
                 const int sec=history_.levels[row.id-1][i];
@@ -56,6 +60,8 @@ void captureResults(const swgb::Game &game) {
         }
         line.ranks[3][3]=p.exploredPercent;
         line.ranks[3][4]=int(game.resource(row.id,21));
+        // Only the absolute research count receives a medal.
+        line.ranks[4][2]=int(game.resource(row.id,7));
         line.ranks[4][3]=int(game.resource(row.id,100));
         if(row.id<=2 && !history_.samples.empty()) {
             const int slot=row.id-1;
