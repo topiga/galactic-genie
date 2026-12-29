@@ -55,6 +55,27 @@ class NativeText {
         FT_Face face=found->second;
         return face && !FT_Set_Pixel_Sizes(face,0,pixels) ? face : nullptr;
     }
+
+    // Keep Core Text's shaping and device advances. Render the hinted
+    // monochrome outline at its integer baseline when the local face allows it.
+    static bool drawMonoGlyph(FT_Face face,CGGlyph glyph,CGPoint position,
+                              std::vector<uint8_t> &rgba,int width,int height) {
+        if(FT_Load_Glyph(face,glyph,FT_LOAD_TARGET_MONO | FT_LOAD_RENDER | FT_LOAD_MONOCHROME))
+            return false;
+        const auto &bitmap=face->glyph->bitmap;
+        if(!bitmap.width || !bitmap.rows)return true;
+        if(bitmap.pixel_mode!=FT_PIXEL_MODE_MONO || !bitmap.buffer)return false;
+        const int left=int(position.x)+face->glyph->bitmap_left;
+        const int top=height-int(position.y)-face->glyph->bitmap_top;
+        for(int y=std::max(0,-top);y<std::min(int(bitmap.rows),height-top);++y) {
+            const auto *row=bitmap.buffer+y*bitmap.pitch;
+            for(int x=std::max(0,-left);x<std::min(int(bitmap.width),width-left);++x) {
+                if(row[x/8] & (0x80>>(x%8)))
+                    std::fill_n(rgba.data()+4*(size_t(top+y)*width+size_t(left+x)),4,255);
+            }
+        }
+        return true;
+    }
 #endif
     static unsigned word(const uint8_t *p) {return (unsigned(p[0])<<8)|p[1];}
     static int deviceLineHeight(CTFontRef font,int pixels,int fallback) {
@@ -180,8 +201,17 @@ public:
             if(monochrome) CGContextSetShouldAntialias(context,false);
             CGContextSetRGBFillColor(context,1,1,1,1);
             if(integerAdvances_) {
-                for(const auto &run:runs)
+                for(const auto &run:runs) {
+#ifdef SWGB_FREETYPE
+                    if(auto face=monochrome?hintedFace(run.font,pixels):nullptr) {
+                        for(size_t j=0;j<run.glyphs.size();++j)
+                            if(!drawMonoGlyph(face,run.glyphs[j],run.positions[j],rgba,width,height))
+                                CTFontDrawGlyphs(run.font,&run.glyphs[j],&run.positions[j],1,context);
+                        continue;
+                    }
+#endif
                     CTFontDrawGlyphs(run.font,run.glyphs.data(),run.positions.data(),run.glyphs.size(),context);
+                }
             } else {
                 CGContextSetTextPosition(context,2,2+descent);
                 CTLineDraw(line,context);
