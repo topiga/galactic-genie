@@ -2146,6 +2146,20 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Keys && menu.width()==800 && menu.height()==600);
             menu.render(false);
             require(renderer.savePng(name+"-keys.png"));
+            // Entering Hotkeys selects a group. Its first command has
+            // an outline, but only a chosen command should turn yellow.
+            const auto yellowRow=[&](int left,int right) {
+                const auto &pixels=renderer.pixels();
+                for(int y=99;y<117;++y) for(int x=left;x<right;++x) {
+                    const auto i=4*(y*800+x);
+                    if(pixels[i]==255 && pixels[i+1]==255 && pixels[i+2]==0)return true;
+                }
+                return false;
+            };
+            require(yellowRow(101,329) && !yellowRow(392,741));
+            choose(451,107);
+            menu.render(false);
+            require(yellowRow(392,741));
             choose(145,169);
             menu.render(false);
             require(renderer.savePng(name+"-economic-keys.png"));

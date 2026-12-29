@@ -163,7 +163,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if((screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
+        if(screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -215,8 +215,8 @@ class Menu {
                 const bool shadow=shadowed && screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
             }
-            else if(options)
-                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,true,-1,true);
+            else if(options || screen_==Screen::Keys)
+                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true);
             else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
             text(line,float(x),float(y));
@@ -541,6 +541,29 @@ class Menu {
             shade(resultClose,10,144);
             shade(resultClose,152,94);
         }
+        if(sheetId==50103) {
+            // Hotkeys shades the panel artwork once, in indexed color.
+            // Quantize half intensity to the installed sheet palette.
+            std::array<uint8_t,256> dim{};
+            for(int i=0;i<256;++i) {
+                const auto color=palette[i];
+                int best=3*256*256;
+                for(int j=0;j<256;++j) {
+                    const auto candidate=palette[j];
+                    const int dr=(color.r+1)/2-candidate.r;
+                    const int dg=(color.g+1)/2-candidate.g;
+                    const int db=(color.b+1)/2-candidate.b;
+                    const int distance=dr*dr+dg*dg+db*db;
+                    if(distance<best){best=distance;dim[i]=uint8_t(j);}
+                }
+            }
+            for(const auto &r:keyPanels)
+                for(int y=r.y;y<std::min(img.height,r.y+r.h);++y)
+                    for(int x=r.x;x<std::min(img.width,r.x+r.w);++x) {
+                        const size_t i=size_t(y)*img.width+x;
+                        if(img.kind[i]==swgb::PX_COLOR) img.index[i]=dim[img.index[i]];
+                    }
+        }
         if(sheetId==50222) for(const auto &button:pauseButtons({0,0})) shade(button.rect);
         if(sheetId==50225) for(const auto &rect:optionActions({0,0})) shade(rect);
         std::vector<uint8_t> rgba(size_t(img.width) * img.height * 4);
@@ -841,6 +864,10 @@ class Menu {
     }
     std::array<swgb::Rgba,6> keyBevel_{};
     Hotkeys hotkeys_,pendingKeys_;
+    // A group change outlines its first command without highlighting
+    // it until the command list receives a selection.
+    bool keyRowSelected_=false;
+    bool keyIntro_=false;
     int keyGroup_=0,keySlot_=0,keyOffset_=0,keyDrag_=-1;
     bool binding_=false,confirmKeys_=false,keyConflict_=false,invalidKey_=false;
     static constexpr int OpenKeys=94,ChangeKey=95,ResetKey=96,ResetKeys=97,CloseKeys=98,
@@ -883,9 +910,10 @@ class Menu {
         if(!code)return "-";
         const auto key=hotkeySymbol(code);
         std::string name;
-        if(key.mod & KMOD_CTRL)name+="Ctrl+";
-        if(key.mod & KMOD_ALT)name+="Alt+";
-        if(key.mod & KMOD_SHIFT)name+="Shift+";
+        const bool panel=screen_==Screen::Keys;
+        if(key.mod & KMOD_CTRL)name+=panel?"CTRL-":"Ctrl+";
+        if(key.mod & KMOD_ALT)name+=panel?"ALT-":"Alt+";
+        if(key.mod & KMOD_SHIFT)name+=panel?"SHIFT-":"Shift+";
         if(key.sym==SDLK_DELETE)return singleLineOriginal(19524);
         if(key.sym==SDLK_SPACE)return name+singleLineOriginal(19510);
         if(code>=Hotkeys::arrow && code<Hotkeys::arrow+4) {
@@ -930,6 +958,10 @@ class Menu {
         }
         return false;
     }
+    static constexpr SDL_Rect keyPanels[]={
+        {95,95,260,265},{386,95,360,305},{95,368,260,37},
+        {386,404,360,37},{386,442,360,37},{127,541,193,37},{779,4,17,17}
+    };
     std::vector<Button> keyButtons() const {
         std::vector<Button> result;
         for(int i=0;i<int(std::size(keyGroups));++i)
@@ -937,11 +969,11 @@ class Menu {
         const int start=keyStarts[keyGroup_]+keyOffset_;
         for(int i=start;i<std::min(start+keyVisible,keyStarts[keyGroup_+1]);++i)
             result.push_back({{389,97+(i-start)*21,keyOverflow()?338:354,21},singleLineOriginal(keyLabels[keyRows[i]]),KeySlot+keyRows[i]});
-        result.push_back({{96,369,258,35},singleLineOriginal(19716),ResetKeys});
-        result.push_back({{387,405,358,36},singleLineOriginal(9303),ChangeKey});
-        result.push_back({{387,443,358,36},singleLineOriginal(19715),ResetKey});
-        result.push_back({{122,537,202,45},singleLineOriginal(19718),CloseKeys});
-        result.push_back({{774,1,25,24},"X",CloseKeys});
+        result.push_back({keyPanels[2],singleLineOriginal(19716),ResetKeys});
+        result.push_back({keyPanels[3],singleLineOriginal(9303),ChangeKey});
+        result.push_back({keyPanels[4],singleLineOriginal(19715),ResetKey});
+        result.push_back({keyPanels[5],singleLineOriginal(19718),CloseKeys});
+        result.push_back({keyPanels[6],"X",CloseKeys});
         return result;
     }
     void bindKey(int code) {
@@ -955,24 +987,40 @@ class Menu {
     }
     void renderKeys() {
         image(keyArt_,0,0);
-        campaignText(original(9300),{242,8,325,35},27,true,true);
-        campaignText(original(9301),{100,73,257,22},17,true);
-        campaignText(original(9300),{391,73,350,22},17,true);
+        campaignText(original(9300),{238,7,325,35},28,true,true,{255,255,255},0,false);
+        campaignText(original(9301),{100,72,257,22},19,false,false,{255,255,255},0,false);
+        campaignText(original(9300),{391,72,350,22},19,false,false,{255,255,255},0,false);
         auto panel=[&](SDL_Rect r,bool active) {
-            renderer_.fillRect(r.x,r.y,r.w,r.h,0,0,0,active?195:110);
+            if(active)renderer_.fillRect(r.x,r.y,r.w,r.h,0,0,0,100);
             bevel(r,keyBevel_,active);
         };
-        panel({95,95,260,265},false);
-        panel({386,95,360,305},false);
-        if(keyOverflow()) {
-            auto tile=[&](int y,int frame) {
-                panel({728,y,16,16},false);
-                image(keyScrollSprites_[frame],730,y+2);
+        auto frame=[&](SDL_Rect r,bool inset) {
+            for(int edge=0;edge<2;++edge) {
+                const auto &top=keyBevel_[inset?5-edge:edge];
+                const auto &bottom=keyBevel_[inset?edge:5-edge];
+                renderer_.fillRect(r.x,r.y,r.w,1,top.r,top.g,top.b,255);
+                renderer_.fillRect(r.x+r.w-1,r.y,1,r.h,top.r,top.g,top.b,255);
+                renderer_.fillRect(r.x,r.y,1,r.h,bottom.r,bottom.g,bottom.b,255);
+                renderer_.fillRect(r.x,r.y+r.h-1,r.w,1,bottom.r,bottom.g,bottom.b,255);
+                ++r.x;++r.y;r.w-=2;r.h-=2;
+            }
+        };
+        auto list=[&](SDL_Rect r,bool scroll,int thumb) {
+            if(scroll)r.w-=20;
+            frame(r,true);
+            if(!scroll)return;
+            const int x=r.x+r.w;
+            frame({x,r.y,20,r.h},true);
+            auto tile=[&](int y,int sprite) {
+                frame({x+2,y,16,16},false);
+                image(keyScrollSprites_[sprite],x+4,y+2);
             };
-            tile(97,0);
-            tile(382,1);
-            tile(keyThumb(),2);
-        }
+            tile(r.y+2,0);
+            tile(r.y+r.h-18,1);
+            tile(thumb,2);
+        };
+        list(keyPanels[0],true,113);
+        list(keyPanels[1],keyOverflow()>0,keyThumb());
         const auto controls=keyButtons();
         int help=31206;
         for(size_t i=0;i<controls.size();++i) {
@@ -980,25 +1028,30 @@ class Menu {
             const auto r=b.rect;
             const int c=b.command;
             const bool focus=int(i)==focus_;
-            const bool selected=c==KeyGroup+keyGroup_ || c==KeySlot+keySlot_;
+            const bool selected=c==KeyGroup+keyGroup_ || ((keyRowSelected_ || binding_) && c==KeySlot+keySlot_);
             const bool active=focus && pressed_==int(i);
             const std::array<uint8_t,3> color=selected || focus ? std::array<uint8_t,3>{255,255,0} :
-                                                               std::array<uint8_t,3>{195,220,193};
+                                                               std::array<uint8_t,3>{192,220,192};
             if(c>=KeyGroup) {
-                if(selected)panel(r,true);
+                if(c==KeyGroup+keyGroup_ || c==KeySlot+keySlot_) {
+                    const bool group=c<KeySlot;
+                    frame({r.x-1,r.y,group?236:(keyOverflow()?336:356),r.h+2},false);
+                }
                 int width=r.w-8;
                 if(c>=KeySlot) {
                     const auto name=binding_ && selected?"...":keyName(pendingKeys_.keys[c-KeySlot]);
                     const int length=lineWidth(name,12,false);
                     width-=length+6;
-                    campaignText(name,{r.x+r.w-3-length,r.y+3,length+1,17},12,false,false,color);
+                    campaignText(name,{r.x+r.w-(keyOverflow()?5:1)-length,r.y+2,length+1,17},12,false,false,color);
                 }
-                campaignText(b.label,{r.x+4,r.y+3,width,17},12,false,false,color);
+                campaignText(b.label,{r.x+4,r.y+2,width,17},12,false,false,color);
             } else {
                 panel(r,active);
-                campaignText(b.label,{r.x,r.y+(r.h-18)/2,r.w,21},17,true,true,color);
+                if(c==CloseKeys && r.w<20)
+                    campaignText(b.label,{r.x,r.y,r.w,16},12,false,true,color);
+                else campaignText(b.label,{r.x,r.y+(r.h-22)/2,r.w+(c==CloseKeys?0:1),22},19,false,true,color);
             }
-            if(focus)help=c==ResetKeys?31203:c==ChangeKey?31201:c==ResetKey?31200:
+            if(focus && !keyIntro_)help=c==ResetKeys?31203:c==ChangeKey?31201:c==ResetKey?31200:
                           c==CloseKeys?31207:c>=KeySlot?31206:31205;
         }
         const bool french=strings_.get(9205)=="Aide";
@@ -1008,7 +1061,7 @@ class Menu {
             binding_?(french?"Appuyez sur une touche. Suppr pour effacer. Échap pour annuler.":
                              "Press a key. Delete clears the binding. Esc cancels."):
             keyConflict_?singleLineOriginal(19733):singleLineOriginal(help);
-        campaignText(hint,{396,515,370,78},13,true,false,{195,220,193});
+        campaignText(hint,{397,515,370,78},12,true,false,{192,220,192},18);
     }
     void renderHelp() {
         // The French installation has English and Japanese resource tags.
@@ -1631,17 +1684,17 @@ public:
             else if(command==ResetKeys)confirmKeys_=true;
             else if(command==ResetKey)bindKey(Hotkeys::defaults[keySlot_]);
             else if(command==ChangeKey)binding_=true;
-            else if(command>=KeySlot)keySlot_=command-KeySlot;
+            else if(command>=KeySlot){keySlot_=command-KeySlot;keyRowSelected_=true;}
             else if(command>=KeyGroup) {
-                keyGroup_=command-KeyGroup;keyOffset_=0;keyDrag_=-1;
+                keyRowSelected_=false;keyGroup_=command-KeyGroup;keyOffset_=0;keyDrag_=-1;
                 keySlot_=keyRows[keyStarts[keyGroup_]];
                 pressed_=hovered_=-1;
             }
             return Action::None;
         }
         if(command==OpenKeys) {
-            keyGroup_=keyOffset_=0;keyDrag_=-1;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
-            set(Screen::Keys);return Action::None;
+            keyRowSelected_=false;keyGroup_=keyOffset_=0;keyDrag_=-1;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
+            keyIntro_=true;set(Screen::Keys);return Action::None;
         }
         if(screen_==Screen::Options && command==TwoButtonMouse) {
             pendingTwoButton_=!pendingTwoButton_;
@@ -1829,7 +1882,11 @@ public:
             }
             return Action::None;
         }
-        if(screen_==Screen::Keys && keyScrollEvent(event))return Action::None;
+        if(screen_==Screen::Keys) {
+            if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN ||
+               event.type==SDL_KEYDOWN || event.type==SDL_MOUSEWHEEL)keyIntro_=false;
+            if(keyScrollEvent(event))return Action::None;
+        }
         if(screen_==Screen::Chat) {
             if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
             if(event.type==SDL_MOUSEWHEEL) { pressed_=-1;chat_.scroll(-std::clamp(event.wheel.y,-4,4));return Action::None; }
