@@ -275,6 +275,22 @@ public:
         for(size_t i=0;i<decoded_.size();++i)decodeEffect(int(i+2),wav);
         if(changed==decodeEffect(1,wav) || first->samples.front()!=1)
             throw std::runtime_error("Effect eviction invalidated a playing clip");
+        // Exercise the shared byte limit with interface cues larger
+        // than a sixteenth of the cache, using tiny synthetic PCM.
+        for(int id=0;id<12;++id) {
+            auto padded=wav;
+            padded.reserve(400*1024);
+            effect(std::move(padded),0,0,50357);
+            if(!voices_[0].clip || voices_[0].clip!=decodeEffect(50357,wav))
+                throw std::runtime_error("Interface effect was not reused");
+            ++wav[44];
+        }
+        size_t retained=0;
+        for(const auto &entry:decoded_)if(entry.clip)
+            retained+=entry.source.capacity()+entry.clip->samples.capacity()*sizeof(int16_t);
+        if(retained>4*1024*1024 || retained<400*1024)
+            throw std::runtime_error("Effect cache exceeded its budget or dropped large cues");
+        voices_.assign(2,Voice{});
         auto clip = std::make_shared<swgb::AudioClip>();
         clip->samples = {3000, -3000, 6000, -6000};
         voices_[0] = {clip, 0}; voices_[1] = {clip, 0};
@@ -569,9 +585,21 @@ private:
             return {};
         }
         // Keep at most 4 MiB of sample and source data in the cache.
-        if(bytes.capacity()+clip->samples.capacity()*sizeof(int16_t)<=256*1024) {
+        // The alarm and recall cues exceed 256 KiB apiece. Let larger
+        // entries borrow unused capacity without evicting active voices.
+        constexpr size_t budget=4*1024*1024;
+        const size_t cost=bytes.capacity()+clip->samples.capacity()*sizeof(int16_t);
+        if(cost<=budget) {
             decoded_[nextDecoded_]={resource,std::move(bytes),clip};
             nextDecoded_=(nextDecoded_+1)%decoded_.size();
+            size_t remaining=budget;
+            for(size_t age=1;age<=decoded_.size();++age) {
+                auto &entry=decoded_[(nextDecoded_+decoded_.size()-age)%decoded_.size()];
+                if(!entry.clip)continue;
+                const size_t used=entry.source.capacity()+entry.clip->samples.capacity()*sizeof(int16_t);
+                if(used>remaining)entry={};
+                else remaining-=used;
+            }
         }
         return clip;
     }
@@ -589,12 +617,11 @@ public:
         if(auto clip=decodeEffect(resource,std::move(bytes)))
             queueUnit(clip,pan,volume,key,replay);
     }
-    void effect(const std::vector<uint8_t> &bytes, int pan=0, int volume=0, int64_t soundKey=0,
+    void effect(std::vector<uint8_t> bytes, int pan=0, int volume=0, int resource=0,
                 SoundReplay replay=SoundReplay::Restart) {
-        if (!device_) return;
-        auto clip = std::make_shared<swgb::AudioClip>(); std::string error;
-        if (swgb::decodeWav(bytes, *clip, &error)) play(clip,pan,volume,soundKey,0,replay);
-        else std::fprintf(stderr, "audio: %s\n", error.c_str());
+        if(!device_)return;
+        if(auto clip=decodeEffect(resource,std::move(bytes)))
+            play(clip,pan,volume,resource,0,replay);
     }
 };
 
@@ -632,11 +659,11 @@ struct DesktopSession {
         });
         game.setInterfaceSoundPlayer([this,&assets](int id) {
             if(restoring)return;
-            std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(bytes,0,0,id);
+            std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(std::move(bytes),0,0,id);
         });
         game.setSpatialInterfaceSoundPlayer([this,&assets](int id,int pan,int volume) {
             if(restoring)return;
-            std::vector<uint8_t> bytes; if(assets.readSoundResource(id,bytes)) audio.effect(bytes,pan,volume,id);
+            std::vector<uint8_t> bytes; if(assets.readSoundResource(id,bytes)) audio.effect(std::move(bytes),pan,volume,id);
         });
         game.setWorldSoundPlayer([this,&assets](int id,int civ,int pan,int volume,swgb::Game::SoundReplay replay) {
             if(!restoring) audio.unitEffect(assets,id,civ,game.unitSoundChoice(),pan,volume,replay);
@@ -1428,7 +1455,7 @@ int run(const std::string &root, bool smoke) {
     if (smoke) {
         std::vector<uint8_t> wave;
         if (!assets.readSoundResource(50331, wave)) throw std::runtime_error("Smoke click WAV missing");
-        audio.effect(wave,0,0,50331);
+        audio.effect(std::move(wave),0,0,50331);
     }
     const auto playDialogue=[&](const std::string &name) {
         return audio.file(desktop::campaignVoicePath(root,name),false,Audio::narrationKey);
@@ -2851,7 +2878,7 @@ int run(const std::string &root, bool smoke) {
                 // filling the effects mixer with a burst of button clicks.
                 if (menu.screen() != before || (action != desktop::Action::None && event.type!=SDL_MOUSEMOTION)) {
                     std::vector<uint8_t> wave;
-                    if (assets.readSoundResource(50331, wave)) audio.effect(wave,0,0,50331);
+                    if (assets.readSoundResource(50331, wave)) audio.effect(std::move(wave),0,0,50331);
                 }
                 if (action == desktop::Action::ReadObjectives) journal.readObjectives(game);
                 if (action == desktop::Action::Quit) {running=false;break;}
