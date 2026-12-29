@@ -2177,6 +2177,7 @@ int run(const std::string &root, bool smoke) {
             game.updatePaused(0,marker);
             require(!game.hudTargeting() && priorCamera==game.cameraForTesting());
             marker.pointerTap=false;
+            const double placedAt=flareClock;
             flareClock+=.40;
             game.updatePaused(0,marker);
             game.render(renderer,size.width,size.height);
@@ -2193,6 +2194,17 @@ int run(const std::string &root, bool smoke) {
                 game.render(renderer,size.width,size.height);
                 for(int d=-6;d<=6;++d)for(int edge:{-6,6})
                     require(colorAt(d,edge,255,247,37) && colorAt(edge,d,255,247,37));
+                // Sample two bright phases straddling expiry so the dark
+                // portion of a blink cannot hide a lingering marker.
+                for(double age:{13.2,13.8}) {
+                    flareClock=placedAt+age;
+                    game.updatePaused(0,marker);
+                    game.render(renderer,size.width,size.height);
+                    bool cross=true;
+                    for(int d=-4;d<=4;++d)
+                        cross&=colorAt(d,d,255,255,255) && colorAt(d,-d,255,255,255);
+                    require(cross==(age<13.6));
+                }
             }
             game.setScenarioInstructionClock([session=active.get()]{return session->journal.instructionTime();});
             clickMap(Map::Flare);

@@ -55,7 +55,7 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | F3 | Pause/resume; while paused, camera/minimap and selection work but orders and queue changes are blocked. Losing window focus pauses automatically |
 | F8 | Mute/unmute effects and music (some Mac keyboards require Fn) |
 | + beside the minimap | Show or hide advanced map controls |
-| Alt-F with advanced controls visible | Mark the battlefield or minimap locally. Escape cancels. No network or AI notification yet. |
+| Alt-F with advanced controls visible | Mark the battlefield or minimap locally for 13.6 seconds. Escape cancels. No network or AI notification yet. |
 | Alt-N, Alt-C, Alt-R, Alt-M with advanced map controls visible | Normal, combat, economic and terrain display |
 | F1 or the question mark above the minimap | Toggle extended help on supported HUD commands and statistics |
 | F10 | Game menu with Save, Load, Options, Quit, Restart, About and Cancel |

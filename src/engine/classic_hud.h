@@ -665,9 +665,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     }
     const double now=scenarioInstructions_.now();
     const double flareAge=now-mapFlare_.start;
-    // The 12-second reference capture bounds the cadence but not the
-    // expiration. Use a finite local lifetime until the end is measured.
-    if(flareAge>=0 && flareAge<20) {
+    // Two 40 ms Windows traces cut the last flash short at 13.60 s.
+    if(flareAge>=0 && flareAge<13.6) {
         const auto p=layout.project(mapFlare_.x,mapFlare_.y,mapSize_);
         const float x=std::round(p[0]/layout.scale),y=std::round((p[1]-layout.top)/layout.scale);
         // Windows samples at 40 ms show a 9x9 X and a short 13x13 ring.
