@@ -445,6 +445,29 @@ static void explorationGameplayChecks(swgb::Assets &assets) {
         }
         check(bypass && arrived,"Scout takes the original local waypoint around a mid-leg animal");
     }
+    for (bool animal : {false,true}) {
+        swgb::Game bend(assets);
+        check(bend.initScenario(scenario,&error),error.c_str());
+        // A stationary animal beside the trees changes the hull of the short leg.
+        const auto place=[&](int owner,int master,float x,float y) {
+            return bend.spawnObjectForTesting(owner,master,owner,y,64.f-x);
+        };
+        place(0,217,11.5f,11.5f);
+        place(0,217,12.5f,11.5f);
+        place(0,217,12.5f,12.5f);
+        if (animal) place(0,1365,13.5f,13.5f);
+        const auto scout=place(1,550,13.5f,14.5f);
+        check(bend.issueExploreForTesting(scout,11.f,54.f,true),"Explore around a stand of trees");
+        bool first=false,second=false;
+        for (int tick=0;tick<40 && bend.explorationChildStatusForTesting(scout)==0;++tick) {
+            bend.update(.075f,{});
+            const auto p=bend.physicalPositionForTesting(scout);
+            first|=p==std::array<float,2>{11.75f,13.25f};
+            second|=p==std::array<float,2>{10.75f,12.25f};
+        }
+        check(first!=animal && second && bend.physicalPositionForTesting(scout)==std::array<float,2>{10.f,11.f},
+              "A nearby animal changes the first turn and preserves the second");
+    }
     {
         swgb::Game field(assets);
         check(field.initScenario(scenario,&error),error.c_str());
