@@ -956,6 +956,13 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::hotkeyCode(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'i')))==Keys::alt+'o');
+    require(loaded.hotkeys.keys[Keys::SendChat]==SDLK_RETURN);
+    require(panelProfile.hotkeys.assign(Keys::SendChat,Keys::ctrl+'j'));
+    require(panelProfile.hotkeys.profileVersion()==24 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(SDLK_RETURN)).sym==SDLK_UNKNOWN);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'j')).sym==SDLK_RETURN);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1072,10 +1079,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"24 future profile";}
+    {std::ofstream file(path);file<<"25 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="24 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="25 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1187,7 +1194,8 @@ bool collectPanelKey(swgb::InputState &in,const SDL_Keysym &key,int width,int he
         in.pointerX=hud.x(hud.helpX+hud.helpSize/2);
         in.pointerY=hud.y(hud.helpY+hud.helpSize/2);
         return true;
-    } else if(key.sym==SDLK_F2)y=hud.treeY;
+    } else if(key.sym==SDLK_RETURN)y=hud.chatY;
+    else if(key.sym==SDLK_F2)y=hud.treeY;
     else return false;
     in.selectPressed=true;
     in.pointerX=hud.x(hud.sideX+25);
@@ -2642,6 +2650,8 @@ int run(const std::string &root, bool smoke) {
             clickMap(Map::Advanced);
             require(!game.advancedMapEnabled() && game.mapTerrainVisible() && game.mapFilter()==Map::Normal);
             require(panelKey(SDLK_t,KMOD_LALT) && game.takeHudChatRequest());
+            require(!panelKey(SDLK_RETURN,KMOD_LCTRL));
+            require(panelKey(SDLK_RETURN,KMOD_NONE) && game.takeHudChatRequest());
             require(panelKey(SDLK_d,KMOD_RALT) && game.takeHudDiplomacyRequest());
             require(panelKey(SDLK_F2,KMOD_NONE) && game.takeHudTreeRequest());
             inspect.pointerY=side.y(side.chatY+9);
@@ -3231,7 +3241,7 @@ int run(const std::string &root, bool smoke) {
                 if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
                     menu.pause(); active->suspend(); held = false; moved = false; input = {}; continue;
                 }
-                if (desktop::isEnterKey(key) && game.matchResult() >= 0) {
+                if (desktop::isEnterKey(event.key.keysym.sym) && game.matchResult() >= 0) {
                     audio.stopNarration(Audio::instructionKey);
                     if(menu.campaignSelected())menu.finishGame(game.matchResult()==1);
                     else menu.showAchievements(game);

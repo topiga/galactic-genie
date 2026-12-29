@@ -28,7 +28,7 @@ struct Hotkeys {
                 FindTemple, FindMech, FindPower, FindNova, FindOre, FindResearch, FindShipyard,
                 FindSpaceport, FindTroops, FindWar, CenterAlternate, WorkerAlternate,
                 MapCombat, MapEconomic, MapNormal, PlayerColors, MapTerrain,
-                PauseGame, SlowDown, SpeedUp, Objectives, SaveGame, Count };
+                PauseGame, SlowDown, SpeedUp, Objectives, SaveGame, SendChat, Count };
     static constexpr int function=256, arrow=300, keypadMinus=310, keypadPlus=311, ctrl=512, alt=1024, shift=2048;
     static constexpr int extra1=4096, extra2=4097;
     static constexpr std::array<int,Count> defaults{
@@ -40,7 +40,7 @@ struct Hotkeys {
         ctrl+'a',ctrl+'b',ctrl+'c','h',ctrl+'f',ctrl+'d',ctrl+'h',
         ctrl+'j',ctrl+'m',ctrl+'p',ctrl+'n',ctrl+'o',ctrl+'r',ctrl+'y',ctrl+'s',ctrl+'t',ctrl+'w',
         extra1,extra2,alt+'c',alt+'r',alt+'n',alt+'g',alt+'m',function+3,keypadMinus,keypadPlus,
-        alt+'o',function+12
+        alt+'o',function+12,'\r'
     };
     std::array<int,Count> keys=defaults;
 
@@ -48,7 +48,7 @@ struct Hotkeys {
         return version==11 ? AttackGround : version==12 ? DefensePage : version==13 ? PlaceNursery :
                version==14 ? TrainAirDestroyer : version==15 ? PlaceAqua : version==16 ? Statistics : version==17 ? GameClock :
                version==18 ? FindAirbase : version==19 ? FindTemple : version==20 ? MapCombat :
-               version==21 ? PauseGame : version==22 ? Objectives : Count;
+               version==21 ? PauseGame : version==22 ? Objectives : version==23 ? SendChat : Count;
     }
     static constexpr bool unitOnly(int slot) {
         return slot==Build || slot==Heal || (slot>=AttackGround && slot<ReturnToWork && slot!=Rally);
@@ -59,6 +59,7 @@ struct Hotkeys {
         if(code==extra1 || code==extra2)return slot==CenterAlternate || slot==WorkerAlternate;
         if(code==ctrl+'m' || code==alt+'m')return !scroll(slot);
         if(code==keypadMinus || code==keypadPlus || code==function+3)return !scroll(slot);
+        if(code=='\r')return slot==SendChat;
         if(code==127)return slot==DeleteUnit; // SDL Delete
         if(code==0)return true; // explicitly cleared
         if(code<0 || code>=2*shift)return false;
@@ -103,7 +104,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=Objectives?23:i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=SendChat?24:i>=Objectives?23:i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {
