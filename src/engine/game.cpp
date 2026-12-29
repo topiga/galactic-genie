@@ -24164,6 +24164,10 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
             }
             const bool finalGatherLeg=gatherGoal && o.pathGoalClearance==0.f &&
                 o.pathIndex+1==o.path.size() && waypoint==LocalPathPoint{gatherGoal->x,gatherGoal->y};
+            // A local route around another cutter can end beside the stump.
+            // Keep each physical step in the original axes through that last tangent.
+            const bool stumpTangent=gatherGoal && gatherGoal->felled && o.resourcePreparationState==kGatherReturnApproach &&
+                o.pathGoalClearance==0.f && o.pathIndex+1==o.path.size() && !finalGatherLeg && !snapExplorePoint && dist>step;
             const bool rangedGatherLeg=gatherTravel && o.resourcePreparationState==kGatherReturnApproach &&
                 o.pathGoalClearance>0.f && o.pathIndex+1==o.path.size() && !snapExplorePoint;
             const auto *foundation=o.constructionTargetId ? findObject(o.constructionTargetId) : nullptr;
@@ -24195,7 +24199,8 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                     if (navalApproach || std::hypot(destination[0]-pos[0],destination[1]-pos[1])>step)
                         turnLimited=groundStep->turnTowardDestination(dt*o.unit->maxMovingYawPerSecond);
                 } else advanceGround();
-            } else if (finalPursuitLeg || finalGatherLeg || rangedGatherPath || finalBuilderLeg || clippedCarcassLeg || walkingWorkLeg) {
+            } else if (finalPursuitLeg || finalGatherLeg || stumpTangent || rangedGatherPath || finalBuilderLeg ||
+                       clippedCarcassLeg || walkingWorkLeg) {
                 if (!groundMotion || mapSize_-groundMotion->position[0]!=o.y || groundMotion->position[1]!=o.x) {
                     groundMotion.emplace();
                     groundMotion->position={mapSize_-o.y,o.x};

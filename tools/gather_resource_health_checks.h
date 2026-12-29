@@ -966,6 +966,36 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
               "When the direct step hits a peer, the returning cutter gathers from the tangent");
     }
     {
+        auto clearing=scenario;
+        clearing.map.width=clearing.map.height=120;
+        clearing.map.tiles.resize(120*120);
+        check(game.initScenario(clearing,&error),error.c_str());
+        const auto place=[&](int owner,int master,float x,float y) {
+            return game.spawnObjectForTesting(owner,master,owner,y,120.f-x);
+        };
+        const auto stump=place(0,350,53.5f,17.5f),helper=place(1,83,53.5f,16.75f);
+        check(game.issueGatherForTesting(helper,stump),"Fell the tree for a collector approaching from the side");
+        for (int tick=0;tick<800 && !game.objectFelled(stump);++tick) game.update(.075f,{});
+        check(game.objectFelled(stump) && game.stopUnitForTesting(helper) &&
+              game.moveObjectForTesting(helper,17.5f,120.f-52.800804f),"Place another worker beside the stump");
+        const auto cutter=place(1,83,50.5f,17.5f);
+        check(game.setWorkerCargoForTesting(cutter,1,3.3f) && game.issueGatherForTesting(cutter,stump),
+              "Send a returning cutter toward the occupied tree");
+        game.update(.075f,{});
+        check(game.moveObjectForTesting(cutter,17.5f,67.5f) &&
+              game.restoreMovementRouteForTesting(cutter,17.5f,66.5f,
+                  {{17.1f,67.5f},{17.1f,120.f-53.200806f}},stump,0.f),
+              "Restore the local approach alongside the other worker");
+        for (int tick=0;tick<12;++tick) game.update(.075f,{});
+        check(game.physicalPositionForTesting(cutter)==std::array<float,2>{52.800006866f,17.100000381f},
+              "The cutter reaches the stump on its fifth step along the tangent");
+        game.update(.075f,{});
+        check(game.physicalPositionForTesting(cutter)==std::array<float,2>{52.800006866f,17.100000381f},
+              "The cutter stops without a sixth step through the stump");
+        for (int tick=0;tick<2;++tick) game.update(.075f,{});
+        check(game.objectCarriedAmount(cutter)>3.3f,"The cutter resumes gathering from the tangent");
+    }
+    {
         swgb::Scenario field;
         field.map.width=field.map.height=120;
         field.map.tiles.resize(120*120);
