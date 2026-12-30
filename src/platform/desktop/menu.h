@@ -22,6 +22,11 @@
 #include "../../core/scenario.h"
 
 namespace desktop {
+// Positive means wheel up. Clamp before reversing so even INT_MIN is safe.
+inline int wheelSteps(const SDL_MouseWheelEvent &wheel,int limit=1) {
+    const int steps=std::clamp(int(wheel.y),-limit,limit);
+    return wheel.direction==SDL_MOUSEWHEEL_FLIPPED ? -steps : steps;
+}
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
 enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load, Achievements };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
@@ -1146,8 +1151,7 @@ class Menu {
         if(!keyOverflow())return false;
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)keyDrag_=-1;
         if(event.type==SDL_MOUSEWHEEL) {
-            const int direction=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?1:-1;
-            scrollKeys(keyOffset_+direction*std::clamp(event.wheel.y,-4,4));
+            if(const int steps=wheelSteps(event.wheel,4))scrollKeys(keyOffset_-steps);
             return true;
         }
         if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT &&
@@ -2181,7 +2185,13 @@ public:
                 }
             }
             if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
-            if(event.type==SDL_MOUSEWHEEL) { pressed_=-1;chat_.scroll(-std::clamp(event.wheel.y,-4,4));return Action::None; }
+            if(event.type==SDL_MOUSEWHEEL) {
+                if(const int steps=wheelSteps(event.wheel,4)) {
+                    pressed_=-1;
+                    chat_.scroll(-steps);
+                }
+                return Action::None;
+            }
             if(event.type==SDL_KEYDOWN) {
                 const auto key=event.key.keysym.sym;
                 if(key==SDLK_ESCAPE) play();
@@ -2236,8 +2246,7 @@ public:
             const int page=objectives?objectivePageSize():errorPageSize;
             const int last=objectives?lastObjectivePage():std::max(0,int(errorLines_.size())-page);
             if(event.type==SDL_MOUSEWHEEL) {
-                const int direction=event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?1:-1;
-                offset=std::clamp(offset+direction*3*std::clamp(event.wheel.y,-1,1),0,last);
+                offset=std::clamp(offset-3*wheelSteps(event.wheel),0,last);
                 return Action::None;
             }
             if(event.type==SDL_KEYDOWN) {

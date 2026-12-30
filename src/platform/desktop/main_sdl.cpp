@@ -2777,6 +2777,15 @@ int run(const std::string &root, bool smoke) {
             menu.showChat(game);
             require(menu.overlay() && menu.width()==size.width && menu.height()==size.height);
             const int chatX=size.width/2-297,chatY=size.height/2-274+(size.height<548?12:0);
+            SDL_Event scrollChat{};
+            scrollChat.type=SDL_MOUSEWHEEL;
+            scrollChat.wheel.y=7;
+            scrollChat.wheel.direction=SDL_MOUSEWHEEL_FLIPPED;
+            menu.event(scrollChat,false);
+            require(menu.chat().first==5 && desktop::wheelSteps(scrollChat.wheel)==-1);
+            scrollChat.wheel.direction=SDL_MOUSEWHEEL_NORMAL;
+            menu.event(scrollChat,false);
+            require(menu.chat().first==1 && desktop::wheelSteps(scrollChat.wheel)==1);
             choose(chatX+526,chatY+461);
             require(menu.chat().first==2);
             choose(chatX+526,chatY+405);
@@ -3517,7 +3526,8 @@ int run(const std::string &root, bool smoke) {
                     active->suspend(); paused = false; input = {}; continue;
                 }
             }
-            if (event.type == SDL_MOUSEWHEEL) input.zoomStep = event.wheel.y > 0 ? 1 : event.wheel.y < 0 ? -1 : 0;
+            if (event.type == SDL_MOUSEWHEEL && event.wheel.y)
+                input.zoomStep=desktop::wheelSteps(event.wheel);
             if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT) {
                 held = true; input.pointerPressed=true; moved = false; startX = event.button.x; startY = event.button.y;
                 input.pointerX=event.button.x; input.pointerY=event.button.y;
