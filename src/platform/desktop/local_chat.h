@@ -40,6 +40,31 @@ public:
     int first=1;
     int selected=0;
 
+    // Browse sent lines without submitting them or losing an unfinished edit.
+    size_t recalled=0;
+    Line savedDraft;
+    size_t savedCursor=0;
+    void recall() {
+        if(history.empty())return;
+        if(!recalled) {
+            savedDraft={draft,selected};
+            savedCursor=cursor;
+        }
+        if(recalled==history.size()) {
+            draft=std::move(savedDraft.text);
+            selected=savedDraft.voice;
+            cursor=savedCursor;
+            recalled=0;
+        } else {
+            const auto &line=history[history.size()-1-recalled];
+            ++recalled;
+            draft=line.text;
+            selected=line.voice;
+            cursor=draft.size();
+        }
+        firstVisible=0;
+    }
+
     static int number(std::string_view input) {
         if(input.empty() || input.size()>2) return 0;
         int n=0;
@@ -52,10 +77,10 @@ public:
     void scroll(int rows) { first=std::clamp(first+rows,1,last-visible+1); }
     void choose(int id,const std::string &text) {
         if(id<1 || id>last || text.empty()) return;
-        draft=text;cursor=draft.size();firstVisible=0;
+        recalled=0;draft=text;cursor=draft.size();firstVisible=0;
         selected=id;
     }
-    void clearDraft() { draft.clear();cursor=firstVisible=0;selected=0; }
+    void clearDraft() { recalled=0;draft.clear();cursor=firstVisible=0;selected=0; }
     void type(std::string_view input) {
         // SDL_TEXTINPUT supplies whole UTF-8 code points. Never truncate a sequence.
         for(size_t i=0;i<input.size();) {
@@ -63,6 +88,7 @@ public:
             while(end<input.size() && (input[end]&0xc0)==0x80) ++end;
             if(draft.size()+end-i>240) break;
             if(static_cast<unsigned char>(input[i])>=32) {
+                recalled=0;
                 firstVisible=std::min(firstVisible,cursor);
                 draft.insert(cursor,input.substr(i,end-i));
                 cursor+=end-i;
@@ -75,6 +101,7 @@ public:
         const auto other=adjacent(cursor,forward);
         if(other==cursor) return;
         const auto start=std::min(cursor,other);
+        recalled=0;
         firstVisible=std::min(firstVisible,start);
         draft.erase(start,std::max(cursor,other)-start);
         cursor=start;

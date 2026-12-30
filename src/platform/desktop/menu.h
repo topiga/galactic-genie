@@ -652,7 +652,7 @@ class Menu {
         if(released)chatDrag_=-1;
         return true;
     }
-    static constexpr int ChatSend=-100,ChatUp=-101,ChatDown=-102,ChatRow=-110;
+    static constexpr int ChatSend=-100,ChatUp=-101,ChatDown=-102,ChatRecall=-103,ChatRow=-110;
     SDL_Rect chatBox() const { return {width()/2-297,height()/2-274+(height()<548?12:0),566,520}; }
     std::string chatLabel(int id) const { return strings_.get(7109+id); }
     std::vector<Button> chatButtons() const {
@@ -665,6 +665,7 @@ class Menu {
             {{x+516,y+452,20,18},original(9840),ChatDown}};
         for(int i=0;i<LocalChat::visible;++i)
             buttons.push_back({{x+128,y+381+21*i,387,21},"",ChatRow-i});
+        buttons.push_back({{x+514,y+350,23,23},original(9839),ChatRecall});
         return buttons;
     }
     std::array<swgb::Rgba,4> rowColors_{};
@@ -695,8 +696,8 @@ class Menu {
         const int bottom=122+int(diplomacy_.size())*chatRowPitch();
         return std::max(1,(340-bottom)/20);
     }
-    void chatFrame(SDL_Rect r) {
-        for(int edge=0;edge<2;++edge) {
+    void chatFrame(SDL_Rect r,int edges=2) {
+        for(int edge=0;edge<edges;++edge) {
             const auto &c=pauseBevel_[edge];
             renderer_.fillRect(r.x,r.y,r.w,1,c.r,c.g,c.b,255);
             renderer_.fillRect(r.x,r.y+r.h-1,r.w,1,c.r,c.g,c.b,255);
@@ -705,6 +706,7 @@ class Menu {
             ++r.x;++r.y;r.w-=2;r.h-=2;
         }
     }
+    static constexpr int chatTextWidth=376;
     int chatWidth(size_t start,size_t end) {
         return lineWidth(chat_.draft.substr(start,end-start),12,true);
     }
@@ -715,19 +717,19 @@ class Menu {
         const auto measure=[&](size_t end) {
             return chatWidth(start,end);
         };
-        if(measure(stop)>399) {
+        if(measure(stop)>chatTextWidth) {
             // Width measurements rasterize text. Search character boundaries
             // instead of caching every possible prefix of a long draft.
             std::vector<size_t> offsets{0};
             while(offsets.back()<stop) offsets.push_back(chat_.adjacent(offsets.back(),true));
             const auto caret=std::lower_bound(offsets.begin(),offsets.end(),chat_.cursor);
             start=*std::partition_point(offsets.begin(),caret,[&](size_t i) {
-                return chatWidth(i,chat_.cursor)>399;
+                return chatWidth(i,chat_.cursor)>chatTextWidth;
             });
             // A click inside the visible text must not slide it under the pointer.
             start=std::max(start,std::min(chat_.firstVisible,chat_.cursor));
             const auto end=std::partition_point(caret+1,offsets.end(),[&](size_t i) {
-                return measure(i)<=399;
+                return measure(i)<=chatTextWidth;
             });
             stop=*(end-1);
         }
@@ -786,8 +788,12 @@ class Menu {
         const int lines=std::min(end,chatHistoryLines());
         for(int i=0;i<lines;++i)
             cell(chat_.history[end-1-i].text,42,320-i*20,487);
-        renderer_.fillRect(x+127,y+350,410,23,0,0,0,255);
-        chatFrame({x+127,y+350,410,23});
+        renderer_.fillRect(x+127,y+350,387,23,0,0,0,255);
+        chatFrame({x+127,y+350,387,23});
+        chatFrame({x+514,y+350,23,23},3);
+        for(int row=3;row<20;++row) if(row%5!=2)
+            renderer_.fillRect(x+517,y+350+row,17,1,0,37,41,255);
+        campaignText(original(9839),{x+514,y+353,23,17},12,false,true);
         campaignText(original(9687),{x+28,y+352,99,23},15,true,true);
         const auto [start,stop]=chatFieldRange();
         const auto field=chat_.draft.substr(start,stop-start);
@@ -1995,6 +2001,7 @@ public:
             return Action::None;
         }
         if(screen_==Screen::Chat && command!=Resume) {
+            if(command==ChatRecall)chat_.recall();
             if(command==ChatSend && chat_.send([&](int id){return chatLabel(id);})) return Action::LocalMessage;
             if(command==ChatUp || command==ChatDown) chat_.scroll(command==ChatUp?-1:1);
             if(command<=ChatRow) {
@@ -2167,7 +2174,7 @@ public:
             if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
                 const auto box=chatBox();
                 const int x=event.button.x-box.x,y=event.button.y-box.y;
-                if(x>=127 && x<537 && y>=350 && y<373) {
+                if(x>=127 && x<514 && y>=350 && y<373) {
                     pressed_=-1;
                     placeChatCursor(x-132);
                     return Action::None;

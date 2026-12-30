@@ -2791,7 +2791,7 @@ int run(const std::string &root, bool smoke) {
             require(menu.chat().draft=="Test àé" && menu.chat().cursor==7);
             choose(chatX+128,chatY+360);
             require(menu.chat().cursor==0);
-            choose(chatX+534,chatY+360);
+            choose(chatX+512,chatY+360);
             require(menu.chat().cursor==9);
             key(SDLK_LEFT);
             require(menu.chat().cursor==7);
@@ -2809,6 +2809,26 @@ int run(const std::string &root, bool smoke) {
             menu.event(inputText,false);
             require(key(SDLK_KP_ENTER)==desktop::Action::LocalMessage && menu.chat().history.back().voice==62);
             require(menu.chatVoice()==(mode?62:0));
+            SDL_strlcpy(inputText.text.text,"àé",sizeof(inputText.text.text));
+            menu.event(inputText,false);
+            key(SDLK_LEFT);
+            const auto sentCount=menu.chat().history.size();
+            require(sentCount>=3);
+            const auto recall=[&]() { require(choose(chatX+525,chatY+361)==desktop::Action::None); };
+            recall();
+            require(menu.chat().selected==62 && menu.chat().draft==menu.chat().history.back().text);
+            recall();
+            require(!menu.chat().selected && menu.chat().draft=="Test ");
+            recall();
+            require(menu.chat().selected==1);
+            for(size_t i=3;i<sentCount;++i) {
+                recall();
+                require(menu.chat().draft==menu.chat().history[sentCount-i-1].text);
+            }
+            recall();
+            require(menu.chat().draft=="àé" && menu.chat().cursor==2 && menu.chat().history.size()==sentCount);
+            key(SDLK_BACKSPACE);
+            key(SDLK_DELETE);
             if(mode==0) {
                 for(int line=0;line<66;++line) {
                     const auto text="line "+std::to_string(line);
