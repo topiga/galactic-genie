@@ -1504,6 +1504,9 @@ public:
         swgb::Slp arrows;
         if(!resources.read(50606,bytes) || !arrows.parse(bytes,&error))
             throw std::runtime_error("Missing options controls: "+error);
+        swgb::Slp treeArrows;
+        if(resources.read(53004,bytes) && treeArrows.parse(bytes,&error) && treeArrows.frameCount()>=2)
+            treeArrows_={sprite(treeArrows,dialogPalette,1),sprite(treeArrows,dialogPalette,0)};
         selectedRadio_=sprite(arrows,dialogPalette,2);
         sliderSprites_={sprite(arrows,dialogPalette,8),sprite(arrows,dialogPalette,10),sprite(arrows,dialogPalette,0)};
         // The F10 design (50015) names popup design 50007.
@@ -1588,6 +1591,7 @@ public:
     ~Menu() {
         for(auto *t:resultArt_)if(t)renderer_.destroyTexture(t);
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
+        for(auto *t:treeArrows_) if(t) renderer_.destroyTexture(t);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
         for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, logo_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
@@ -2525,7 +2529,15 @@ public:
             if(screen_==Screen::Launcher && button_) {
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
             } else if(mainModeButton || pauseButton) {
-                bevel(r,mainModeButton?mainBevel_:confirming()?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
+                const bool tree=screen_==Screen::Technology;
+                bevel(r,mainModeButton?mainBevel_:(confirming() || tree)?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
+                if(tree && (b.command==PreviousTree || b.command==NextTree)) {
+                    // Clip the installed 9x17 arrow to the inside of the bevel.
+                    if(auto *arrow=treeArrows_[b.command==NextTree]) {
+                        renderer_.draw(arrow,{float(r.x+21),float(r.y+3),9,14,0,float(1-pushed),9,float(15-pushed)});
+                        continue;
+                    }
+                }
             } else if(screen_!=Screen::Main && !(r.x<400 && (screen_==Screen::SinglePlayer || (screen_==Screen::Options && !overlay())))) {
                 renderer_.fillRect(r.x,r.y,r.w,r.h,48,111,145,255);
                 renderer_.fillRect(r.x+1,r.y+1,r.w-2,r.h-2,0,0,0,255);
@@ -2542,7 +2554,10 @@ public:
             if(pauseButton) {
                 const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
                 const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==(screen_==Screen::Chat?hovered_:focus_)?highlight:std::array<uint8_t,3>{255,255,255};
-                if(screen_==Screen::Technology)
+                if(screen_==Screen::Technology && b.command==Resume) {
+                    const int x=r.x+(r.w-lineWidth(b.label,11,true))/2+int(pushed);
+                    pauseButtonText_.drawColored(b.label,x,r.y+3-int(pushed),color[0],color[1],color[2],11,true,1,true,-1,true);
+                } else if(screen_==Screen::Technology)
                     campaignText(b.label,{r.x,r.y+2,r.w,16},12,true,true,color);
                 else if(optionsButton && b.command==Mute)
                     campaignText(b.label,{r.x,r.y+7,r.w,18},13,true,true,color);

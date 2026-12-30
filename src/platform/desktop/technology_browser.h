@@ -9,6 +9,7 @@ std::vector<TreePage> treePages_;
 size_t treePage_=0;
 SDL_Point treePointer_{-1,-1};
 swgb::Assets *treeAssets_=nullptr;
+std::array<swgb::Texture*,2> treeArrows_{};
 int treeMode() const { return height()==1024?1:height()==768?0:2; }
 int treePanelWidth() const { return treeMode()==1?452:treeMode()==0?352:340; }
 int treeLeft() const { return treePanelWidth()+172; }
@@ -172,6 +173,4 @@ void renderTree() {
                      {legendX+32,legendY+y(22*i)+4,panel-legendX-42,18},12,false);
     unavailable(markX+5,markY+10,25);
     campaignText(original(20119),{markX+42,markY+17,panel-markX-60,26},12,false);
-    campaignText(std::to_string(treePage_+1)+" / "+std::to_string(treePages_.size()),
-                 {treeLeft(),18,82,24},13,true,true);
 }

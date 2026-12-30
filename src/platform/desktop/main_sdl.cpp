@@ -3022,6 +3022,18 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_UP);key(SDLK_RETURN);
             renderer.beginOverlay();menu.render(false);
             require(firstPage==renderer.pixels());
+            // The navigation sprites must preserve the keyboard page order.
+            const int treeLeft=(size.height==1024?452:size.height==768?352:340)+172;
+            choose(treeLeft+93,size.height-12);
+            renderer.beginOverlay();menu.render(false);
+            require(firstPage!=renderer.pixels());
+            choose(treeLeft+33,size.height-12);
+            SDL_Event closeHover{};
+            closeHover.type=SDL_MOUSEMOTION;
+            closeHover.motion.x=size.width-70;closeHover.motion.y=size.height-12;
+            menu.event(closeHover,false);
+            renderer.beginOverlay();menu.render(false);
+            require(firstPage==renderer.pixels());
             if(mode==1) choose(size.width-70,size.height-20);
             else key(SDLK_ESCAPE);
             require(menu.playing());
