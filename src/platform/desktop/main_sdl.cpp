@@ -1503,7 +1503,23 @@ struct RestoreControls {
     }
 };
 
+// F8 and F10 are reserved outside the editable bindings. Use the same
+// modifier rules in menus and matches, including when Caps Lock is on.
+bool fixedFunctionKey(const SDL_Keysym &key,int number) {
+    return desktop::hotkeyCode(key)==desktop::Hotkeys::function+number;
+}
+
 void checkMatchKeys() {
+    for(auto mod:{KMOD_NONE,KMOD_CTRL,KMOD_ALT,KMOD_GUI,KMOD_MODE,KMOD_SHIFT,KMOD_CAPS,KMOD_NUM}) {
+        for(int number:{8,10}) {
+            auto key=desktop::hotkeySymbol(desktop::Hotkeys::function+number);
+            key.mod=mod;
+            const bool plain=mod==KMOD_NONE || mod==KMOD_CAPS || mod==KMOD_NUM;
+            if(fixedFunctionKey(key,number)!=plain ||
+               fixedFunctionKey(desktop::matchKey({},key),number)!=plain)
+                throw std::runtime_error("Modified mute or pause menu shortcut");
+        }
+    }
     {
         swgb::InputState camera;
         std::array<Uint8,SDL_NUM_SCANCODES> held{};
@@ -3389,7 +3405,8 @@ int run(const std::string &root, bool smoke) {
                 input={};
             }
             if (!menu.playing()) {
-                if (event.type == SDL_KEYDOWN && !event.key.repeat && menu.screen()!=desktop::Screen::Keys && event.key.keysym.sym == SDLK_F8) audio.toggleMute();
+                if (event.type == SDL_KEYDOWN && !event.key.repeat && menu.screen()!=desktop::Screen::Keys &&
+                    fixedFunctionKey(event.key.keysym,8)) audio.toggleMute();
                 const auto before = menu.screen();
                 const auto action = saveKey ? desktop::Action::SaveMatch : menu.event(event, audio.muted());
                 if(action==desktop::Action::LocalMessage) {
@@ -3567,8 +3584,8 @@ int run(const std::string &root, bool smoke) {
                     if((page || !paused) && collectCommandKey(game,input,resolved,menu.width(),menu.height()))break;
                 }
                 collectMatchKey(input,resolved);
-                if (key == SDLK_F8) audio.toggleMute();
-                if (key == SDLK_F10 || (key == SDLK_ESCAPE && !game.handlesEscape())) {
+                if (fixedFunctionKey(resolved,8)) audio.toggleMute();
+                if (fixedFunctionKey(resolved,10) || (key == SDLK_ESCAPE && !game.handlesEscape())) {
                     menu.pause(); active->suspend(); held = false; moved = false; input = {}; continue;
                 }
                 if (desktop::isEnterKey(event.key.keysym.sym) && game.matchResult() >= 0) {
