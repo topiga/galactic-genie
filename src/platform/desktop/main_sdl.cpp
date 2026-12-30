@@ -3126,6 +3126,14 @@ int run(const std::string &root, bool smoke) {
             game.render(renderer,size.width,size.height);
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-diplomacy.png"));
+            // The question mark and help dismissal must not close Diplomacy.
+            choose(size.width/2+329,size.height/2+161);
+            choose(size.width/2-11,size.height/2+161);
+            game.render(renderer,size.width,size.height);
+            renderer.beginOverlay();menu.render(false);
+            require(renderer.savePng(name+"-diplomacy-help.png"));
+            key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Diplomacy);
             if(mode==1) choose(size.width/2+236,size.height/2+201);
             else key(SDLK_ESCAPE);
             require(menu.playing());

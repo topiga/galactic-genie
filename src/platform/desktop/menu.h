@@ -917,6 +917,29 @@ class Menu {
         }
     }
     SDL_Rect diplomacyBox() const { return {width()/2-370,height()/2-232,754,470}; }
+    static constexpr int DiplomacyHelp=-140;
+    bool pickingHelp_=false;
+    int diplomacyHelp_=0;
+    SDL_Rect stanceButton(int row,int choice) const {
+        const auto box=diplomacyBox();
+        return {box.x+344+70*choice,box.y+131+row*30,30,30};
+    }
+    SDL_Rect victoryButton() const {
+        const auto box=diplomacyBox();
+        return {box.x+344,box.y+378,30,30};
+    }
+    int diplomacyTopic(SDL_Point p) const {
+        const auto contains=[&](SDL_Rect r){return SDL_PointInRect(&p,&r);};
+        for(size_t row=0;row<diplomacy_.size();++row) {
+            if(diplomacy_[row].self)continue;
+            for(int choice=0;choice<3;++choice)
+                if(contains(stanceButton(int(row),choice)))return 30350+choice;
+        }
+        const auto box=diplomacyBox();
+        if(contains(victoryButton()) || contains({box.x+385,box.y+386,195,18}))return 30358;
+        if(contains({box.x+266,box.y+418,217,30}))return 30357;
+        return 0;
+    }
     void renderDiplomacy() {
         const auto box=diplomacyBox();
         image(diplomacyArt_,box.x,box.y);
@@ -948,17 +971,29 @@ class Menu {
             cell(panelLevel(row.level),142,y+3,38);
             cell(row.civilization,182,y+3,97);
             if(row.self) {
-                panelRadio({box.x+344,box.y+378,30,30},row.alliedVictory,false,pauseBevel_);
-                cell(original(9857),385,386,195);
+                panelRadio(victoryButton(),row.alliedVictory,false,pauseBevel_);
+                cell(original(9857),385,387,195);
             } else {
                 cell(original(9853+stance(row.theirs)),284,y+3,60);
                 for(int choice=0;choice<3;++choice) {
                     const bool selected=choice==stance(row.ours);
-                    panelRadio({box.x+344+70*choice,box.y+y-3,30,30},selected,selected,pauseBevel_);
+                    panelRadio(stanceButton(int(i),choice),selected,selected,pauseBevel_);
                 }
             }
         }
-        campaignText(original(9863),{box.x+544,box.y+143,172,90},12,true,true,{255,255,255},18);
+        // A soft break counts its separating space in the centered line.
+        std::vector<std::string> lines;
+        wrapText(original(9863),174,12,true,[&](const std::string &line){lines.push_back(line);});
+        for(size_t i=0;i<lines.size() && i<5;++i) {
+            const int width=lineWidth(i+1<lines.size()?lines[i]+" ":lines[i],12,true);
+            campaignText(lines[i],{box.x+544+(174-width)/2,box.y+143+18*int(i),174,18},12,true);
+        }
+        if(diplomacyHelp_) {
+            SDL_Rect panel{box.x+50,box.y+225,648,132};
+            renderer_.fillRect(panel.x,panel.y,panel.w,panel.h,0,20,34,255);
+            bevel(panel,pauseBevel_,false);
+            campaignText(original(diplomacyHelp_),{panel.x+12,panel.y+10,panel.w-24,panel.h-20},12,true,false,{255,255,255},18);
+        }
     }
     void drawDialogPanel(SDL_Rect box) {
         // Keep the installed scan lines at their native pitch.
@@ -972,10 +1007,9 @@ class Menu {
         bevel(box,confirmationBevel_,false);
     }
     swgb::Rgba dialogShade_{};
-    void shadeDialogButton(SDL_Rect button) {
+    void shadeDialogButton(SDL_Rect button,int top) {
         // The tiled sheet spans both buttons. Keep its black scanlines
         // aligned to the panel while shading only the interior.
-        const int top=confirmationBox().y;
         for(int y=button.y+3;y<button.y+button.h-3;++y)
             if((y-top)%5)renderer_.fillRect(button.x+3,y,button.w-6,1,dialogShade_.r,dialogShade_.g,dialogShade_.b,255);
     }
@@ -1456,6 +1490,7 @@ class Menu {
     void set(Screen s) {
         if(s==Screen::Campaigns || s==Screen::Missions) refreshProgress();
         sliderDrag_=-1;
+        pickingHelp_=false;diplomacyHelp_=0;
         difficultyList_=false;setupOpen_=0;screen_=s;pressed_=hovered_=-1;
         // The F10 panel starts on Cancel, including after leaving Options.
         focus_=s==Screen::Pause ? int(pageButtons(false).size())-1 : 0;
@@ -1828,7 +1863,7 @@ public:
         const auto &c=confirmationFocus_;
         if(fill)renderer_.fillRect(bar.x+3,bar.y+3,fill,bar.h-6,c[0],c[1],c[2],255);
         const auto button=restoreCancelButton();
-        shadeDialogButton(button);
+        shadeDialogButton(button,confirmationBox().y);
         bevel(button,confirmationBevel_,pushed);
 #ifdef __APPLE__
         drawPanelLabel(cancel,button,pushed,true,c);
@@ -2073,7 +2108,8 @@ public:
             const auto box=diplomacyBox();
             return {{{box.x+34,box.y+418,217,30},original(9858),Resume},
                     {{box.x+266,box.y+418,217,30},original(9859),Resume,false},
-                    {{box.x+498,box.y+418,217,30},original(4002),Resume}};
+                    {{box.x+498,box.y+418,217,30},original(4002),Resume},
+                    {{box.x+684,box.y+378,30,30},original(4009),DiplomacyHelp}};
         }
         case Screen::About: {
             const auto o=aboutOrigin();
@@ -2094,6 +2130,10 @@ public:
         return controls;
     }
     Action activate(int command) {
+        if(screen_==Screen::Diplomacy && command==DiplomacyHelp) {
+            pickingHelp_=true;
+            return Action::None;
+        }
         if(screen_==Screen::Achievements) {
             if(command==Play){play();return Action::Start;}
             if(command==Back)main();
@@ -2316,6 +2356,22 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        // Context help owns the next click, including over a disabled control.
+        if(screen_==Screen::Diplomacy && (pickingHelp_ || diplomacyHelp_)) {
+            if(event.type==SDL_MOUSEBUTTONDOWN) {
+                diplomacyHelp_=pickingHelp_ && event.button.button==SDL_BUTTON_LEFT
+                    ? diplomacyTopic({event.button.x,event.button.y}) : 0;
+                pickingHelp_=false;
+                pressed_=-1;
+                return Action::None;
+            }
+            if(event.type==SDL_KEYDOWN || (event.type==SDL_WINDOWEVENT &&
+               event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)) {
+                pickingHelp_=false;diplomacyHelp_=0;
+                pressed_=-1;
+                return Action::None;
+            }
+        }
         if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_LEAVE ||
                                          event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)) {
             // Clear pointer-only help without moving the keyboard focus.
@@ -2609,7 +2665,8 @@ public:
             }
             if(screen_==Screen::Chat && b.command<=ChatUp) continue;
             const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
-            const bool pushed=int(i)==pressed_ && hovered_==pressed_;
+            const bool pushed=(int(i)==pressed_ && hovered_==pressed_) ||
+                (screen_==Screen::Diplomacy && b.command==DiplomacyHelp && pickingHelp_);
             const bool speedRow=b.command>=SpeedChoice && b.command<SpeedChoice+3;
             const bool detailRow=b.command>=DetailChoice && b.command<DetailChoice+3;
             const bool sizeRow=b.command>=ResolutionChoice && b.command<ResolutionChoice+int(matchSizes.size());
@@ -2641,7 +2698,9 @@ public:
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
             } else if(mainModeButton || pauseButton) {
                 const bool tree=screen_==Screen::Technology;
-                if(confirming())shadeDialogButton(r);
+                if(confirming())shadeDialogButton(r,confirmationBox().y);
+                if(screen_==Screen::Diplomacy && b.command==DiplomacyHelp)
+                    shadeDialogButton(r,r.y+3);
                 bevel(r,mainModeButton?mainBevel_:(confirming() || tree)?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
                 if(tree && (b.command==PreviousTree || b.command==NextTree)) {
                     // Clip the installed 9x17 arrow to the inside of the bevel.
@@ -2667,7 +2726,9 @@ public:
                 // F10 confirmations inherit the parent focus color, even
                 // though their bevel and background use the popup design.
                 const auto &highlight=optionsButton?optionsFocus_:pauseFocus_;
-                const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==(screen_==Screen::Chat?hovered_:focus_)?highlight:std::array<uint8_t,3>{255,255,255};
+                // Clear Tributes retains the normal label even with no Spaceport.
+                const bool normalLabel=b.enabled || screen_==Screen::Diplomacy;
+                const auto color=!normalLabel?std::array<uint8_t,3>{147,142,138}:int(i)==(screen_==Screen::Chat?hovered_:focus_)?highlight:std::array<uint8_t,3>{255,255,255};
                 if(screen_==Screen::Technology && b.command==Resume) {
                     const int x=r.x+(r.w-lineWidth(b.label,11,true))/2+int(pushed);
                     pauseButtonText_.drawColored(b.label,x,r.y+3-int(pushed),color[0],color[1],color[2],11,true,1,true,-1,true);
@@ -2675,7 +2736,7 @@ public:
                     campaignText(b.label,{r.x,r.y+2,r.w,16},12,true,true,color);
                 else if(optionsButton && b.command==Mute)
                     campaignText(b.label,{r.x,r.y+7,r.w,18},13,true,true,color);
-                else drawPanelLabel(b.label,r,pushed,b.enabled,color);
+                else drawPanelLabel(b.label,r,pushed,normalLabel,color);
                 continue;
             }
 #endif
