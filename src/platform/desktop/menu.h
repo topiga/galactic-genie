@@ -1430,10 +1430,6 @@ class Menu {
         const bool released=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT;
         const bool wheel=event.type==SDL_MOUSEWHEEL;
         if(!wheel && !down && !released && event.type!=SDL_MOUSEMOTION)return false;
-        int wheelX=0;
-#if SDL_VERSION_ATLEAST(2,26,0)
-        if(wheel)wheelX=event.wheel.mouseX;
-#endif
         if(down)keyDrag_=groupDrag_=-1;
         for(int column=0;column<2;++column) {
             const auto &panel=keyPanels[column];
@@ -1445,8 +1441,16 @@ class Menu {
             const int top=panel.y+18, travel=panel.h-52;
             const int thumb=groups?groupThumb():keyThumb();
             if(wheel) {
-                if(groups!=(wheelX>=keyPanels[0].x && wheelX<keyPanels[0].x+keyPanels[0].w))continue;
-                offset-=wheelSteps(event.wheel,4);
+#if SDL_VERSION_ATLEAST(2,26,0)
+                const SDL_Point point{event.wheel.mouseX,event.wheel.mouseY};
+                if(!SDL_PointInRect(&point,&panel))continue;
+#else
+                // Earlier SDL releases omit the pointer position.
+                if(groups)continue;
+#endif
+                const int steps=wheelSteps(event.wheel,4);
+                if(!steps)return false;
+                offset-=steps;
             } else if(down) {
                 const SDL_Point point{event.button.x,event.button.y};
                 const SDL_Rect track{panel.x+panel.w-18,panel.y+2,16,panel.h-4};

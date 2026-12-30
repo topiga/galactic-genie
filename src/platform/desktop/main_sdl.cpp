@@ -2974,6 +2974,27 @@ int run(const std::string &root, bool smoke) {
             menu.render(false);
             require(renderer.savePng(name+"-economic-bottom.png"));
             SDL_Event wheel{};wheel.type=SDL_MOUSEWHEEL;wheel.wheel.y=1;
+#if SDL_VERSION_ATLEAST(2,26,0)
+            const auto groupLabel=menu.buttons(false).front().label;
+            const int scrolled=firstBinding();
+            wheel.wheel.y=-1;
+            wheel.wheel.mouseX=145;wheel.wheel.mouseY=385; // Reset All Keys
+            menu.event(wheel,false);
+            require(menu.buttons(false).front().label==groupLabel);
+            wheel.wheel.mouseY=120;
+            menu.event(wheel,false);
+            require(menu.buttons(false).front().label!=groupLabel);
+            wheel.wheel.y=1;
+            menu.event(wheel,false);
+            require(menu.buttons(false).front().label==groupLabel);
+            wheel.wheel.mouseX=370; // gap between lists
+            menu.event(wheel,false);
+            require(firstBinding()==scrolled);
+            wheel.wheel.mouseX=450;wheel.wheel.mouseY=421; // Change Key
+            menu.event(wheel,false);
+            require(firstBinding()==scrolled);
+            wheel.wheel.mouseY=120;
+#endif
             menu.event(wheel,false);
             require(firstBinding()==initial);
             SDL_Event drag{};drag.type=SDL_MOUSEBUTTONDOWN;drag.button.button=SDL_BUTTON_LEFT;
