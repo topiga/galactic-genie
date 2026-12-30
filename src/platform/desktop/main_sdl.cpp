@@ -456,6 +456,18 @@ public:
         voices_.assign(2,Voice{});
         auto effect=std::make_shared<swgb::AudioClip>();
         effect->samples.resize(12,30);
+        // A callback finishes the queued shot. The first new cue takes
+        // its old slot, so the shot must start in a different one.
+        play(effect,0,0,shot,5);
+        const auto other=unitSoundKey(91,1);
+        queueUnit(effect,0,0,other,SoundReplay::Restart);
+        queueUnit(effect,0,0,shot,SoundReplay::KeepPlaying);
+        mix(out,2);
+        flushUnitEffects();
+        mix(out,2);
+        if(voices_[0].soundKey!=other || voices_[1].soundKey!=shot || out[0]!=60 || out[1]!=60)
+            throw std::runtime_error("A queued shot overwrote the new occupant of its slot");
+        voices_.assign(2,Voice{});
         for(int i=0;i<255;++i)
             if(!play(effect,0,0,unitSoundKey(i,1)))throw std::runtime_error("Effect burst truncated");
         mix(out,2);
@@ -675,7 +687,7 @@ public:
 private:
     // The DAT dispatcher (544400) queues modes 1 and 2, including repeats.
     // 545250 counts requests, independently of the number of active voices.
-    struct Request { Voice voice; SoundReplay replay; };
+    struct Request { Voice voice; SoundReplay replay; size_t slot; };
     std::array<Request,255> pending_{};
     size_t pendingCount_=0,requestCount_=0;
 
@@ -704,12 +716,15 @@ private:
             voices_.push_back(next);
             return true;
         }
-        if(replay==SoundReplay::KeepPlaying && soundKey && chosen->soundKey==soundKey &&
-           chosen->clip && chosen->at<chosen->clip->samples.size()) {
-            chosen->gain=next.gain;
+        return replaceVoice(*chosen,next,replay);
+    }
+    static bool replaceVoice(Voice &chosen,const Voice &next,SoundReplay replay) {
+        if(replay==SoundReplay::KeepPlaying && next.soundKey && chosen.soundKey==next.soundKey &&
+           chosen.clip && chosen.at<chosen.clip->samples.size()) {
+            chosen.gain=next.gain;
             return false;
         }
-        *chosen=next;
+        chosen=next;
         return true;
     }
     void queueUnit(std::shared_ptr<swgb::AudioClip> clip,int pan,int volume,int64_t key,SoundReplay replay) {
@@ -717,8 +732,14 @@ private:
         const auto gain=soundGains(pan,volume);
         // Pan and volume belong to the shared buffer and are set before
         // admission. Even a rejected retrigger can reposition a playing cue.
+        size_t slot=effectCapacity;
         SDL_LockAudioDevice(device_);
-        for(auto &voice:voices_)if(voice.soundKey==key)voice.gain=gain;
+        for(size_t i=0;i<voices_.size();++i) {
+            if(voices_[i].soundKey!=key)continue;
+            voices_[i].gain=gain;
+            slot=i;
+            break;
+        }
         SDL_UnlockAudioDevice(device_);
         // The callback cannot advance between starts in a single flush.
         // Count every request, but start each shared buffer only once, in
@@ -729,10 +750,11 @@ private:
             auto &request=pending_[i];
             if(request.voice.soundKey!=key)continue;
             request.voice.gain=gain;
+            request.slot=slot;
             if(admitted && replay==SoundReplay::Restart)request.replay=replay;
             return;
         }
-        if(admitted)pending_[pendingCount_++]={{std::move(clip),0,gain,key},replay};
+        if(admitted)pending_[pendingCount_++]={{std::move(clip),0,gain,key},replay,slot};
     }
     void discardPendingUnits() {
         while(pendingCount_)pending_[--pendingCount_].voice.clip.reset();
@@ -757,7 +779,17 @@ public:
     void flushUnitEffects() {
         if(!pendingCount_)return;
         SDL_LockAudioDevice(device_);
-        for(size_t i=0;i<pendingCount_;++i)startLocked(pending_[i].voice,pending_[i].replay);
+        // The first full scan retires all finished voices. The callback
+        // cannot advance again until this batch is complete.
+        startLocked(pending_[0].voice,pending_[0].replay);
+        for(size_t i=1;i<pendingCount_;++i) {
+            const auto &request=pending_[i];
+            // Revalidate the pan lookup. A clip can finish and its slot can
+            // be reused between queueing and presentation.
+            if(request.slot<voices_.size() && voices_[request.slot].soundKey==request.voice.soundKey)
+                replaceVoice(voices_[request.slot],request.voice,request.replay);
+            else startLocked(request.voice,request.replay);
+        }
         SDL_UnlockAudioDevice(device_);
         discardPendingUnits();
     }
