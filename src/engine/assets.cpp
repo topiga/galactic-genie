@@ -393,7 +393,7 @@ bool Assets::readSound(int soundId, int civilization, uint32_t choice,
 }
 
 const std::vector<uint8_t> *Assets::soundBytes(int soundId, int civilization, uint32_t choice,
-                                               int *resourceId, std::string *fileName) {
+                                               int *resourceId, std::string *fileName, int *itemIndex) {
     const auto *sound = findSound(dat_, soundId);
     if (!sound || sound->items.empty()) return nullptr;
 
@@ -416,6 +416,7 @@ const std::vector<uint8_t> *Assets::soundBytes(int soundId, int civilization, ui
         }
         if (resourceId) *resourceId = selected.resourceId;
         if (fileName) *fileName = selected.fileName;
+        if (itemIndex) *itemIndex = int(&selected - sound->items.data());
         return &cached->second;
     }
     return nullptr;

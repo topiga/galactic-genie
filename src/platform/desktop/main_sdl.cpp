@@ -85,9 +85,10 @@ public:
 #endif
 class Audio {
     using SoundReplay=swgb::Game::SoundReplay;
-    // A DAT entry owns its buffer. Keep distinct variants and interface resources separate.
-    static int64_t unitSoundKey(int id,int resource) {
-        return (int64_t(id)+1)*0x100000000LL+uint32_t(resource);
+    // Each DAT item has its own playback cursor, even when two civilizations
+    // use the same WAV. Only decoded samples are shared by resource ID.
+    static int64_t unitSoundKey(int id,int itemIndex) {
+        return (int64_t(id)+1)*0x100000000LL+uint32_t(itemIndex);
     }
     struct Voice {
         std::shared_ptr<swgb::AudioClip> clip; size_t at = 0;
@@ -565,6 +566,23 @@ public:
             throw std::runtime_error("Effects did not resume at the current sample");
         voices_.assign(2,Voice{}); speech_={};
         read_=0; written_=0; setVolumes(100,100); musicSamples_=0;
+        // The stock sound 568 has separate civilization entries for WAV 5251.
+        // Repeating the first entry must not re-pan or restart the other.
+        int firstResource=0,secondResource=0;
+        if(assets.soundBytes(568,1,0,&firstResource) && firstResource==5251 &&
+           assets.soundBytes(568,4,0,&secondResource) && secondResource==5251) {
+            unitEffect(assets,568,1,0,-600,0,SoundReplay::KeepPlaying);
+            unitEffect(assets,568,4,0,600,0,SoundReplay::KeepPlaying);
+            flushUnitEffects();
+            mix(out,2);
+            unitEffect(assets,568,1,0,-300,0,SoundReplay::Restart);
+            flushUnitEffects();
+            if(voices_[0].at!=0 || voices_[1].at!=2 || !voices_[0].clip ||
+               voices_[0].clip!=voices_[1].clip || voices_[0].gain!=soundGains(-300,0) ||
+               voices_[1].gain!=soundGains(600,0))
+                throw std::runtime_error("Shared WAV lost independent DAT playback");
+            voices_.assign(2,Voice{});
+        }
         // The worker death sound comes from the graphic. Exercise the
         // actual event, civilization lookup and queued mixer together.
         auto fixture=std::make_unique<swgb::Game>(assets);
@@ -784,10 +802,10 @@ private:
 public:
     void unitEffect(swgb::Assets &assets,int id,int civ,uint32_t choice,int pan,int volume,SoundReplay replay) {
         if(!device_)return;
-        int resource=0;
-        const auto *bytes=assets.soundBytes(id,civ,choice,&resource);
+        int resource=0,itemIndex=0;
+        const auto *bytes=assets.soundBytes(id,civ,choice,&resource,nullptr,&itemIndex);
         if(!bytes)return;
-        const auto key=unitSoundKey(id,resource);
+        const auto key=unitSoundKey(id,itemIndex);
         for(size_t i=0;i<pendingCount_;++i)if(pending_[i].voice.soundKey==key) {
             queueUnit(pending_[i].voice.clip,pan,volume,key,replay);
             return;

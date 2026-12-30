@@ -77,7 +77,8 @@ public:
     // Borrowed WAV data for immediate playback. A later sound lookup can
     // evict this entry. Use readSound when the caller needs its own copy.
     const std::vector<uint8_t> *soundBytes(int soundId, int civilization, uint32_t choice,
-                                           int *resourceId, std::string *fileName = nullptr);
+                                           int *resourceId, std::string *fileName = nullptr,
+                                           int *itemIndex = nullptr);
     bool readSound(int soundId, int civilization, uint32_t choice,
                    std::vector<uint8_t> &data, int *resourceId = nullptr,
                    std::string *fileName = nullptr);
