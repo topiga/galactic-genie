@@ -1715,14 +1715,37 @@ struct SaveDialogs {
         const auto &text=assets.localizedString(id);
         return text.empty()?fallback:text.c_str();
     }
+    // Match the visible Help label, as in the launcher. Some French
+    // installations advertise English and Japanese resource locales.
+    bool french() const { return assets.localizedString(9205)=="Aide"; }
+    void unavailable(bool missingFolder) const {
+        const char *message;
+        if(missingFolder)
+            message=french()?
+                "Le dossier du profil est inaccessible. Les paramètres, la progression des campagnes et les parties ne pourront pas être enregistrés.":
+                "The profile folder is unavailable. Settings, campaign unlocks and matches cannot be saved.";
+        else
+            message=french()?
+                "Impossible de lire votre profil. Les paramètres et la progression des campagnes ne seront pas enregistrés.":
+                "Your profile could not be read. Settings and campaign unlocks will not be saved.";
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,french()?"Paramètres indisponibles":"Settings unavailable",
+                                 message,window);
+    }
+    void settingsFailure(const std::string &reason) const {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,
+            french()?"Échec de l’enregistrement des paramètres":"Settings were not saved",reason.c_str(),window);
+    }
     bool retryProgress(const std::string &mission,const std::string &reason,bool quitting) const {
         const SDL_MessageBoxButtonData buttons[]={
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,quitting?label(9509,"Quit"):label(4001,"OK")},
             {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,1,label(4005,"Retry")}};
         auto message=mission+"\n"+reason;
-        if(quitting)message+="\n\nQuitting now will lose the unsaved campaign progress.";
+        if(quitting)message+=french()?
+            "\n\nSi vous quittez maintenant, vous perdrez votre progression non enregistrée dans la campagne.":
+            "\n\nQuitting now will lose the unsaved campaign progress.";
         const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window,
-            "Campaign progress was not saved",message.c_str(),2,buttons,nullptr};
+            french()?"Progression de la campagne non enregistrée":"Campaign progress was not saved",
+            message.c_str(),2,buttons,nullptr};
         int answer=0;
         if(SDL_ShowMessageBox(&dialog,&answer)<0) {
             SDL_ShowSimpleMessageBox(dialog.flags,dialog.title,dialog.message,window);
@@ -2060,6 +2083,7 @@ int run(const std::string &root, bool smoke) {
 #endif
     swgb::Assets assets(&renderer); std::string error;
     if (!assets.init(root + "/Data", &error)) throw std::runtime_error(error);
+    const SaveDialogs dialogs{window.get(),assets};
     desktop::Preferences settings;std::filesystem::path settingsPath;
     bool protectProfile=false;
     if(!smoke) {
@@ -2070,13 +2094,10 @@ int run(const std::string &root, bool smoke) {
             if(state==desktop::PreferencesState::Recovered)
                 std::fprintf(stderr,"Recovered settings from backup: %s\n",settingsPath.string().c_str());
             protectProfile=state==desktop::PreferencesState::Invalid;
-            if(protectProfile)
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings unavailable",
-                    "Your profile could not be read. Settings and campaign unlocks will not be saved.",window.get());
+            if(protectProfile) dialogs.unavailable(false);
         } else {
             std::fprintf(stderr,"Settings directory unavailable: %s\n",SDL_GetError());
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings unavailable",
-                "The profile folder is unavailable. Settings, campaign unlocks and matches cannot be saved.",window.get());
+            dialogs.unavailable(true);
         }
     }
     Audio audio(smoke);
@@ -2084,7 +2105,6 @@ int run(const std::string &root, bool smoke) {
     if (smoke) { audio.checkMixer(assets); checkMaskRendering(); checkPreferences(renderer,root); checkMatchKeys(); checkPresentation(); }
     const auto skirmishSlot=settingsPath.parent_path()/"skirmish.ggs";
     const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
-    const SaveDialogs dialogs{window.get(),assets};
     if (smoke) {
         std::vector<uint8_t> wave;
         if (!assets.readSoundResource(50331, wave)) throw std::runtime_error("Smoke click WAV missing");
@@ -2120,7 +2140,7 @@ int run(const std::string &root, bool smoke) {
             }
             std::fprintf(stderr,"%s\n",failure.c_str());
             if(update!=desktop::ProfileUpdate::Progress) {
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Settings were not saved",failure.c_str(),window.get());
+                dialogs.settingsFailure(failure);
                 return;
             }
         } while(pendingVictory && dialogs.retryProgress(*pendingVictory,failure,quitting));
