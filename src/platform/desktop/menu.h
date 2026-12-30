@@ -1361,6 +1361,30 @@ class Menu {
         pendingKeys_.assign(keySlot_,code);
         binding_=false;
     }
+    // A long chord can leave several localized "Find..." commands with
+    // identical prefixes. Preserve the final word when there is room.
+    std::string hotkeyLabel(const std::string &text,int width) {
+        if(lineWidth(text,12,false)<=width)return text;
+        std::string tail="...";
+        for(auto split=text.rfind(' ');split!=std::string::npos && split>0;split=text.rfind(' ',split-1)) {
+            const auto candidate="..."+text.substr(split);
+            if(lineWidth(candidate,12,false)>width/2) {
+                if(tail=="..." && lineWidth(text.substr(0,text.find(' '))+candidate,12,false)<=width)
+                    tail=candidate;
+                break;
+            }
+            tail=candidate;
+        }
+        auto label=panelCell(text,width,false,tail.c_str());
+        if(label.size()>tail.size()) {
+            const auto end=label.size()-tail.size();
+            if(text[end]!=' ') {
+                const auto space=text.rfind(' ',end);
+                if(space!=std::string::npos && space>0)label=text.substr(0,space)+tail;
+            }
+        }
+        return label;
+    }
     void renderKeys() {
         image(keyArt_,0,0);
         // The title control clips descenders at the bottom of its 30px row.
@@ -1400,6 +1424,7 @@ class Menu {
         list(keyPanels[1],keyOverflow()>0,keyThumb());
         const auto controls=keyButtons();
         int help=31206;
+        std::string fullLabel;
         for(size_t i=0;i<controls.size();++i) {
             const auto &b=controls[i];
             const auto r=b.rect;
@@ -1421,7 +1446,9 @@ class Menu {
                     width-=length+6;
                     campaignText(name,{r.x+r.w-(keyOverflow()?5:1)-length,r.y+2,length+1,17},12,false,false,color);
                 }
-                campaignText(b.label,{r.x+4,r.y+2,width,17},12,false,false,color);
+                const auto label=hotkeyLabel(b.label,width);
+                if(focus && label!=b.label)fullLabel=b.label;
+                campaignText(label,{r.x+4,r.y+2,width,17},12,false,false,color);
             } else {
                 panel(r,active);
                 if(c==CloseKeys && r.w<20)
@@ -1436,7 +1463,7 @@ class Menu {
                                            "Unavailable key. Try another key or press Esc."):
             binding_?(french?"Appuyez sur une touche. Suppr pour effacer. Échap pour annuler.":
                              "Press a key. Delete clears the binding. Esc cancels."):
-            keyConflict_?singleLineOriginal(19733):singleLineOriginal(help);
+            keyConflict_?singleLineOriginal(19733):fullLabel.empty()?singleLineOriginal(help):fullLabel;
         campaignText(hint,{397,515,370,78},12,true,false,{192,220,192},18);
     }
     void renderHelp() {
