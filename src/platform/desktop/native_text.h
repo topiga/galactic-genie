@@ -111,12 +111,14 @@ public:
         if(hintLibrary_) FT_Done_FreeType(hintLibrary_);
 #endif
     }
-    void clear() { for(auto &entry:labels_) renderer_.destroyTexture(entry.second.texture); labels_.clear(); }
+    void clear() { for(auto &entry:labels_) if(entry.second.texture) renderer_.destroyTexture(entry.second.texture); labels_.clear(); }
     void family(const std::string &name) { clear(); family_=name; }
-    const Label &label(const std::string &value,int pixels,bool bold,bool monochrome=false) {
+    const Label &label(const std::string &value,int pixels,bool bold,bool monochrome=false,bool measureOnly=false) {
         const std::string key=std::to_string(pixels)+(monochrome?"M:":"")+(bold?"B:":"N:")+value;
-        auto found=labels_.find(key); if(found!=labels_.end()) return found->second;
-        if(labels_.size()>=256) clear();
+        auto found=labels_.find(key);
+        if(found!=labels_.end()) {
+            if(measureOnly || found->second.texture)return found->second;
+        } else if(labels_.size()>=256) clear();
         auto name=CFStringCreateWithCString(nullptr,family_.c_str(),kCFStringEncodingUTF8);
         auto base=CTFontCreateWithName(name,pixels,nullptr);
         auto resolved=CTFontCopyFamilyName(base);
@@ -193,6 +195,16 @@ public:
         }
         const int width=std::max(1,int(std::ceil(advance))+4);
         const int height=std::max(1,int(std::ceil(ascent+descent))+4);
+        const int lineHeight=integerAdvances_ ? deviceLineHeight(font,pixels,height-4) : height-4;
+        const auto release=[&]() {
+            CFRelease(line); CFRelease(attributed); CFRelease(attributes); CFRelease(string); CFRelease(font);
+        };
+        // Wrapping and clipping probe many prefixes that are never displayed.
+        // Keep only their metrics. A later draw promotes the same cache entry.
+        if(measureOnly) {
+            release();
+            return labels_.emplace(key,Label{nullptr,width,height,lineHeight}).first->second;
+        }
         std::vector<uint8_t> rgba(size_t(width)*height*4,0);
         auto space=CGColorSpaceCreateDeviceRGB();
         auto context=CGBitmapContextCreate(rgba.data(),width,height,8,width*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);
@@ -218,16 +230,15 @@ public:
             }
             CGContextRelease(context);
         }
-        const int lineHeight=integerAdvances_ ? deviceLineHeight(font,pixels,height-4) : height-4;
-        CFRelease(line); CFRelease(attributed); CFRelease(attributes); CFRelease(string); CFRelease(font);
+        release();
         if(!context) throw std::runtime_error("Cannot rasterize interface label");
         std::vector<uint8_t> alpha(size_t(width)*height);
         for(int y=0;y<height;++y) for(int x=0;x<width;++x)
             alpha[size_t(y)*width+x]=rgba[(size_t(y)*width+x)*4+3];
-        return labels_.emplace(key,Label{renderer_.createMaskTexture(width,height,alpha.data()),width,height,lineHeight}).first->second;
+        return labels_.insert_or_assign(key,Label{renderer_.createMaskTexture(width,height,alpha.data()),width,height,lineHeight}).first->second;
     }
-    int height(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome).lineHeight; }
-    int width(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome).width-4; }
+    int height(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome,true).lineHeight; }
+    int width(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome,true).width-4; }
     void draw(const std::string &value,float x,float y,bool bright,int pixels=11,bool bold=true,bool focus=false,const std::array<uint8_t,3> &focusColor={102,152,203}) {
         drawColored(value,x,y,focus?focusColor[0]:bright?255:140,
                     focus?focusColor[1]:bright?255:150,focus?focusColor[2]:bright?255:160,pixels,bold);

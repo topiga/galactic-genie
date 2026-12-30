@@ -1939,8 +1939,15 @@ int run(const std::string &root, bool smoke) {
                 throw std::runtime_error("HUD typography lost monochrome or zoom invariance");
         }
         desktop::NativeText text(renderer); text.family("Arial");
+        const std::string caption="Éditeur de cartes";
+        const int measuredWidth=text.width(caption,14,false),measuredHeight=text.height(caption,14,false);
+        if(text.label(caption,14,false,false,true).texture)
+            throw std::runtime_error("Measuring a caption created a texture");
         renderer.beginFrame(200,40,1,0,0,0);
-        text.draw("Éditeur de cartes",0,0,true,14,false);
+        text.draw(caption,0,0,true,14,false);
+        if(!text.label(caption,14,false,false,true).texture ||
+           text.width(caption,14,false)!=measuredWidth || text.height(caption,14,false)!=measuredHeight)
+            throw std::runtime_error("Drawing a measured caption lost its metrics or texture");
         if(text.width("Éditeur de cartes",14,false)<=text.width("Éditeur",14,false) ||
            std::none_of(renderer.pixels().begin(),renderer.pixels().end(),[](uint8_t v){return v>0 && v<255;}))
             throw std::runtime_error("Original-family UTF-8 font self-check failed");
