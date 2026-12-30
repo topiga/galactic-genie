@@ -88,7 +88,7 @@ class Menu {
         const std::string track=prefix+"c"+slot+"s"+std::to_string(mission_)+(ending?"_end":"_beg");
         const auto dir=campaignDirectory_+"/Media";
         try {
-            story_.load(swgb::findFileNoCase(dir,track+".mm"));
+            story_.load(campaignFile(dir,track+".mm"));
             campaignArt_.loadBriefing(dir,prefix+"backgrd"+slot,track,story_);
             storyTailMs_=0;story_.ending=ending;set(Screen::Story);return true;
         } catch(const std::runtime_error &error) {
@@ -151,7 +151,7 @@ class Menu {
                 campaignPaths_={};
                 for(const auto &item:campaignArt_.slots) {
                     const auto name=(episodeII_?"1CAM":"XCAM")+std::to_string(item.index)+(episodeII_?".cp1":".cpx");
-                    campaignPaths_.at(size_t(item.index-1))=swgb::findFileNoCase(campaignDirectory_,name);
+                    campaignPaths_.at(size_t(item.index-1))=campaignFile(campaignDirectory_,name);
                     if(episodeII_ && item.index==1) {
                         auto first=swgb::CpxArchive::open(campaignPaths_[0]);
                         confederacyMissions_=first?int(first->entries().size()):0;
@@ -1934,7 +1934,7 @@ public:
 #endif
         // Read expansion first, matching Assets' resource precedence.
         campaignDirectory_=root+"/Campaign";
-        trainingAvailable_=!swgb::findFileNoCase(campaignDirectory_,"XCAM8.cpx").empty();
+        trainingAvailable_=!campaignFile(campaignDirectory_,"XCAM8.cpx").empty();
         completed_=settings.completedMissions;difficulty_=settings.campaignDifficulty;
         auto &resources=interfaceResources_; std::string error;
         resources.add(swgb::findFileNoCase(root + "/Data", "interfac_x1.drs"));

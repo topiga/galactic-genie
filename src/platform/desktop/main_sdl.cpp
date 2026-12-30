@@ -2307,7 +2307,13 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Missions && menu.difficulty()==3);
             key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::None && menu.screen()==desktop::Screen::Story);
             unsigned spoken=0;
-            auto dialogue=[&](const std::string &name){require(playDialogue(name)>0);++spoken;};
+            auto dialogue=[&](const std::string &name) {
+                auto alternate=name;
+                for(auto &c:alternate)c=char(SDL_tolower(static_cast<unsigned char>(c)));
+                require(!desktop::campaignVoicePath(root,alternate).empty());
+                require(playDialogue(name)>0);
+                ++spoken;
+            };
             require(menu.advanceStory(500,dialogue)==desktop::Action::None && spoken==1);
             menu.advanceStory(12000,dialogue);
             menu.render(false);require(renderer.savePng(episodeII?"confederacy-briefing-smoke.png":"oom9-briefing-smoke.png"));

@@ -5,6 +5,7 @@
 #include <array>
 #include <charconv>
 #include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -22,9 +23,27 @@ struct StoryCue {
     std::array<uint8_t,3> color{};
 };
 
+// Retail media mixes case within filenames (Xcam5.cpx, TU1_WNARN_L51.mp3).
+// Keep the fast archive probes first and scan only on a case-sensitive miss.
+inline std::string campaignFile(const std::string &dir,const std::string &name) {
+    auto path=swgb::findFileNoCase(dir,name);
+    if(!path.empty())return path;
+    std::error_code error;
+    for(std::filesystem::directory_iterator it(dir,error),end; !error && it!=end; it.increment(error)) {
+        const auto candidate=it->path().filename().string();
+        if(SDL_strcasecmp(candidate.c_str(),name.c_str())!=0)continue;
+        std::error_code status;
+        if(!it->is_regular_file(status))continue;
+        // Directory enumeration order varies when several spellings exist.
+        const auto match=it->path().string();
+        if(path.empty() || match<path)path=match;
+    }
+    return path;
+}
+
 inline std::string campaignVoicePath(const std::string &root,const std::string &name) {
-    auto path=swgb::findFileNoCase(root+"/Sound/Campaign",name);
-    return path.empty()?swgb::findFileNoCase(root+"/Sound/Scenario",name):path;
+    auto path=campaignFile(root+"/Sound/Campaign",name);
+    return path.empty()?campaignFile(root+"/Sound/Scenario",name):path;
 }
 
 // Campaign MM files use milliseconds and reference localized text by DLL string ID.

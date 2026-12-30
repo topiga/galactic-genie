@@ -131,7 +131,7 @@ public:
     void loadBriefing(const std::string &dir,const std::string &background,const std::string &track,CampaignStory &story) {
         clear(storyFrames_);
         auto bytes=[&](const std::string &name) {
-            std::ifstream input(swgb::findFileNoCase(dir,name),std::ios::binary|std::ios::ate);
+            std::ifstream input(campaignFile(dir,name),std::ios::binary|std::ios::ate);
             auto count=input.tellg();
             if(count<=0 || count>64*1024*1024) throw std::runtime_error("Missing or invalid campaign artwork "+name);
             std::vector<uint8_t> data(static_cast<size_t>(count));input.seekg(0);
