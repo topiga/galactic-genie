@@ -457,6 +457,18 @@ public:
         if(out[0]!=30 || out[1]!=30 || !play(clip) || effect.use_count()!=1)
             throw std::runtime_error("Finished effects must retire after the last cue");
         voices_.assign(2,Voice{});
+        // Quitting before presentation must also discard deferred shots.
+        play(effect,0,0,50331);
+        play(effect);
+        play(effect,0,0,unitSoundKey(0,1));
+        play(effect,0,0,instructionKey);
+        queueUnit(effect,0,0,unitSoundKey(1,1),SoundReplay::Restart);
+        stopMatchAudio();
+        flushUnitEffects();
+        mix(out,2);
+        if(out[0]!=10 || out[1]!=10 || instructionFrame() || requestCount_ || effect.use_count()!=2)
+            throw std::runtime_error("Match audio leaked across a transition or cut the interface cue");
+        voices_.assign(2,Voice{});
         // A flush limits requests, not the lifetime of earlier buffers.
         // Match three original batches without advancing the first clips.
         int nextId=0;
@@ -597,14 +609,32 @@ private:
         }
         if(admitted)pending_[pendingCount_++]={{std::move(clip),0,gain,key},replay};
     }
+    void discardPendingUnits() {
+        while(pendingCount_)pending_[--pendingCount_].voice.clip.reset();
+        requestCount_=0;
+    }
 public:
+    // Called only when leaving a match or committing its replacement.
+    // The pending queue belongs to the main thread. The callback also
+    // reads active voices, so retire those under the device lock.
+    void stopMatchAudio() {
+        discardPendingUnits();
+        if(!device_)return;
+        SDL_LockAudioDevice(device_);
+        for(auto &voice:voices_) {
+            // Unkeyed files are terrain, taunts and scenario sounds.
+            // Keep interface resources, story narration and streamed music.
+            if(!voice.soundKey || voice.soundKey>=unitSoundKey(0,0))voice={};
+        }
+        if(speech_.soundKey==instructionKey)speech_={};
+        SDL_UnlockAudioDevice(device_);
+    }
     void flushUnitEffects() {
         if(!pendingCount_)return;
         SDL_LockAudioDevice(device_);
         for(size_t i=0;i<pendingCount_;++i)startLocked(pending_[i].voice,pending_[i].replay);
         SDL_UnlockAudioDevice(device_);
-        while(pendingCount_)pending_[--pendingCount_].voice.clip.reset();
-        requestCount_=0;
+        discardPendingUnits();
     }
     float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int64_t soundKey=0, uint32_t firstFrame=0,
                SoundReplay replay=SoundReplay::Restart) {
@@ -807,7 +837,6 @@ struct DesktopSession {
         return true;
     }
     void resumeSpeech() {
-        audio.stopNarration(Audio::instructionKey);
         if(const auto frame=journal.savedInstructionFrame()) {
             const auto name=game.scenarioInstructions().activeSound();
             if(!name.empty())playInstruction(name,*frame);
@@ -1770,6 +1799,7 @@ int run(const std::string &root, bool smoke) {
     bool chatStartedInput=false;
     const auto voices=desktop::tauntFiles(std::filesystem::path(root)/"Taunt");
     const auto startMatch=[&]() {
+        audio.stopMatchAudio();
         active->menu.resetChat();
         active->menu.setMatchSpeed(1);
         active->menu.resetClock();
@@ -3698,7 +3728,7 @@ int run(const std::string &root, bool smoke) {
                 if (action == desktop::Action::Resign) {
                     menu.confirmQuit(game);
                     if(!menu.playing()) {
-                        audio.stopNarration(Audio::instructionKey);
+                        audio.stopMatchAudio();
                         active->suspend();
                         paused = held = moved = false;
                         input = {};
@@ -3782,7 +3812,7 @@ int run(const std::string &root, bool smoke) {
                     menu.pause(); active->suspend(); held = false; moved = false; input = {}; continue;
                 }
                 if (desktop::isEnterKey(event.key.keysym.sym) && game.matchResult() >= 0) {
-                    audio.stopNarration(Audio::instructionKey);
+                    audio.stopMatchAudio();
                     if(menu.campaignSelected())menu.finishGame(game.matchResult()==1);
                     else menu.showAchievements(game);
                     active->suspend(); paused = false; input = {}; continue;
@@ -3813,6 +3843,7 @@ int run(const std::string &root, bool smoke) {
         if(replacement) {
             // Commit only a verified replay. Rebind the frame references
             // on the next iteration and discard inputs from the old match.
+            audio.stopMatchAudio();
             active=std::move(replacement);
             active->resumeSpeech();
             paused=true;held=moved=false;
