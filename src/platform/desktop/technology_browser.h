@@ -68,7 +68,8 @@ void renderTree() {
     // Each stock size supplies a left pane, a tiling background and five
     // level strips (one per active level plus the unlit strip).
     renderer_.fillRect(0,0,width(),height(),0,0,0,255);
-    for(int x=panel+152;x<width();x+=152) art(50341,mode,x,0,152,height());
+    // Background seams are anchored to the viewport under the level strip.
+    for(int x=(panel+152)/152*152;x<width();x+=152) art(50341,mode,x,0,152,height());
     art(50342,mode,0,0,panel,height());
     art(50342,3+5*mode+(treeChoice_?4:std::clamp(treeViews_[treeChoice_].level-1,0,3)),panel,0,152,height());
     // The card overlay is shared across the eight technology sheets.
@@ -105,6 +106,32 @@ void renderTree() {
     const int producerX=std::min(width()-64,treeLeft()+5*67/2);
     const int producerY=height()<600?2:6;
     const auto rowY=[&](int age) {return age?age*(band+1)+6:std::max(68,band-72);};
+    // A branch connects to the first card in each column, even when it
+    // starts in a later age. A new group reusing the column stays separate.
+    // Preview a clipped column at the right edge, but advance by full cards.
+    const size_t columns=std::max(1,(width()-treeLeft()+66)/67);
+    const int mid=(producerY+64+rowY(0))/2;
+    const int root=producerX+32;
+    int first=root,last=root;
+    const auto vertical=[&](int x,int start,int end) {
+        if(end>start)renderer_.fillRect(x,start,2,end-start,255,255,255,255);
+    };
+    for(size_t col=0;col<columns;++col) {
+        for(int age=0;age<4;++age) {
+            const auto &cards=branch.levels[age];
+            if(std::none_of(cards.begin(),cards.end(),[&](const auto &card) {
+                return card.column==page.first+col;
+            }))continue;
+            const int x=treeLeft()+int(col)*67+32;
+            first=std::min(first,x);
+            last=std::max(last,x);
+            vertical(x,mid,rowY(age));
+            break;
+        }
+    }
+    vertical(root,producerY+65,mid);
+    if(rowY(0)>producerY+64)
+        renderer_.fillRect(first,mid,last-first+2,2,255,255,255,255);
     for(int age=0;age<4;++age) {
         // Follow the one-pixel seams between level strips. The ordinal
         // uses the left center pixel when its text width is even.
@@ -112,23 +139,10 @@ void renderTree() {
         campaignText(original(20110+age),{panel-1,baseline-42,153,17},12,true,true);
         campaignText(original(20114),{panel,baseline-25,152,21},12,true,true);
         for(const auto &card:branch.levels[age]) {
-            if(card.column<page.first || card.column>=page.first+treeColumns()) continue;
+            if(card.column<page.first || card.column>=page.first+columns) continue;
             const int x=treeLeft()+int(card.column-page.first)*67,top=rowY(age);
-            if(card.linkedAbove) {
-                const int start=rowY(age-1)+64;
-                renderer_.fillRect(x+31,start,2,top-start,225,237,251,255);
-            }
+            if(age && card.linkedAbove)vertical(x+32,rowY(age-1)+65,top);
             tile(card,x,top,false);
-        }
-    }
-    if(rowY(0)>producerY+64) {
-        const int mid=(producerY+64+rowY(0))/2;
-        for(const auto &card:branch.levels[0]) {
-            if(card.column<page.first || card.column>=page.first+treeColumns()) continue;
-            const int x=treeLeft()+int(card.column-page.first)*67+31,root=producerX+31;
-            renderer_.fillRect(std::min(x,root),mid,std::abs(root-x)+2,2,225,237,251,255);
-            renderer_.fillRect(x,mid,2,rowY(0)-mid,225,237,251,255);
-            renderer_.fillRect(root,producerY+64,2,mid-producerY-64,225,237,251,255);
         }
     }
     tile(building,producerX,producerY,true);
