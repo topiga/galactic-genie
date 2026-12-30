@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <sstream>
+#include <string_view>
 #include <fstream>
 #include "native_text.h"
 #include "preferences.h"
@@ -213,8 +214,23 @@ class Menu {
                     if(word==std::string::npos) break;
                     auto next=paragraph.find_first_of(" \t",word);
                     if(next==std::string::npos) next=paragraph.size();
-                    if(end>start && lineWidth(paragraph.substr(start,next-start),pixels,bold)>width) {
+                    if(end>start && (next-start>512 || lineWidth(paragraph.substr(start,next-start),pixels,bold)>width)) {
                         emit(paragraph.substr(start,end-start));start=word;
+                    }
+                    // A localized objective can have no word separators.
+                    // Measure bounded UTF-8 prefixes and keep the remainder
+                    // for the next line, including its completion marker.
+                    if(start>=end) {
+                        while(start<next) {
+                            const auto remaining=std::string_view(paragraph).substr(start,next-start);
+                            size_t cut=start+panelCell(remaining,width,bold,"",pixels).size();
+                            if(cut==start) {
+                                do { ++cut; } while(cut<next && (paragraph[cut]&0xc0)==0x80);
+                            }
+                            if(cut==next)break;
+                            emit(paragraph.substr(start,cut-start));
+                            start=cut;
+                        }
                     }
                     end=next;
                 }
@@ -293,8 +309,10 @@ class Menu {
         if(event.type!=SDL_MOUSEMOTION && !released) return false;
         const int y=released?event.button.y:event.motion.y;
         const int travel=track.h-thumb.h;
-        const int offset=std::clamp(y-track.y-objectiveDrag_,0,travel);
-        objectiveScroll_=(offset*last+travel/2)/travel;
+        const int offset=y-track.y-objectiveDrag_;
+        // Long briefings can map several lines to the same thumb pixel.
+        if(offset!=thumb.y-track.y)
+            objectiveScroll_=(std::clamp(offset,0,travel)*last+travel/2)/travel;
         if(released) objectiveDrag_=-1;
         return true;
     }
@@ -903,10 +921,10 @@ class Menu {
     }
     // Scenario names and chat messages can contain a single long word.
     // Bound the text before rasterizing it and measure only UTF-8 prefixes.
-    std::string panelCell(const std::string &text,int width,bool bold=true,const char *suffix="...",int pixels=12) {
+    std::string panelCell(std::string_view text,int width,bool bold=true,const char *suffix="...",int pixels=12) {
         size_t end=std::min<size_t>(text.size(),256);
         while(end<text.size() && end && (text[end]&0xc0)==0x80)--end;
-        auto value=text.substr(0,end);
+        std::string value(text.substr(0,end));
         for(auto &c:value)if(c=='\n' || c=='\r' || c=='\t')c=' ';
         if(end==text.size() && lineWidth(value,pixels,bold)<=width)return value;
         std::vector<size_t> offsets{0};
