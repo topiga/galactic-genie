@@ -607,6 +607,38 @@ public:
                 throw std::runtime_error("Shared WAV lost independent DAT playback");
             voices_.assign(2,Voice{});
         }
+        // Exercise four stock cues together at pans observed separately in
+        // battle. Compare the queued output with a scalar mix of the decoded
+        // samples, including the point where each shorter cue ends.
+        struct BattleCue { int id,resource,choice,pan; };
+        constexpr BattleCue cues[]={{613,8149,0,50},{71,8336,0,100},
+                                   {1247,8932,1600,-60},{554,8764,0,320}};
+        const auto installed=[&](BattleCue cue) {
+            int resource=0;
+            return assets.soundBytes(cue.id,1,cue.choice,&resource) && resource==cue.resource;
+        };
+        if(std::all_of(std::begin(cues),std::end(cues),installed)) {
+            std::vector<int> expected;
+            for(const auto &cue:cues) {
+                const auto before=pendingCount_;
+                unitEffect(assets,cue.id,1,cue.choice,cue.pan,0,SoundReplay::Restart);
+                if(pendingCount_!=before+1)throw std::runtime_error("Battle cue missing from queue");
+                const auto &pcm=pending_[before].voice.clip->samples;
+                if(pcm.size()>expected.size())expected.resize(pcm.size());
+                const double quiet=std::pow(10.,-std::abs(cue.pan)/2000.);
+                const size_t quietChannel=cue.pan<0?1:0;
+                for(size_t i=0;i<pcm.size();++i)
+                    expected[i]+=i%2==quietChannel?int(std::lround(quiet*pcm[i])):pcm[i];
+            }
+            flushUnitEffects();
+            std::vector<int16_t> mixed(expected.size()+2);
+            mix(mixed.data(),int(mixed.size()));
+            expected.resize(mixed.size());
+            for(size_t i=0;i<mixed.size();++i)
+                if(std::abs(mixed[i]-std::clamp(expected[i],-32768,32767))>1)
+                    throw std::runtime_error("Overlapping battle cues lost gain, phase or duration");
+            voices_.assign(2,Voice{});
+        }
         // The worker death sound comes from the graphic. Exercise the
         // actual event, civilization lookup and queued mixer together.
         auto fixture=std::make_unique<swgb::Game>(assets);
