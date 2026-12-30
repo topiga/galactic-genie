@@ -2656,8 +2656,20 @@ int run(const std::string &root, bool smoke) {
                 for(int step=0;step<12;++step)menu.advanceCredits(47);
                 menu.render(false);
                 require(firstArt!=renderer.pixels());
-                if(mode==0)key(SDLK_ESCAPE);
-                else if(mode==1)choose(403,275);
+                if(mode==0) {
+                    // The illustration darkens but the credits ink survives
+                    // the midpoint. A full-screen black overlay loses both.
+                    menu.advanceCredits(10500-4000-12*47);
+                    menu.render(false);
+                    const auto &pixels=renderer.pixels();
+                    bool lit=false,dark=false;
+                    for(size_t p=0;p+3<pixels.size() && !(lit && dark);p+=4) {
+                        if(pixels[p] || pixels[p+1] || pixels[p+2])lit=true;
+                        else dark=true;
+                    }
+                    require(lit && dark);
+                    key(SDLK_ESCAPE);
+                } else if(mode==1)choose(403,275);
                 else if(mode==2)key(SDLK_RETURN);
                 else {
                     for(int step=0;step<10000 && !menu.playing();++step)menu.advanceCredits(47);

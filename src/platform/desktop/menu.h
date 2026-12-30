@@ -608,6 +608,9 @@ class Menu {
             for(int left:{68,308})shade({left,470+shift,200,30});
         }
         if(sheetId==50225) for(const auto &rect:optionActions({0,0})) shade(rect);
+        return spriteTexture(img,palette);
+    }
+    swgb::Texture *spriteTexture(const swgb::SlpImage &img,const swgb::Palette &palette) {
         std::vector<uint8_t> rgba(size_t(img.width) * img.height * 4);
         swgb::colorize(img, palette, {}, rgba.data(), img.width);
         return renderer_.createTexture(img.width, img.height, rgba.data());
@@ -1500,7 +1503,8 @@ class Menu {
     swgb::Slp creditsSheet_;
     swgb::Palette creditsPalette_;
     std::vector<std::string> creditsLines_;
-    int creditsFrame_=-1;
+    swgb::SlpImage creditsArt_;
+    int creditsFrame_=-1,creditsShade_=-1;
     // The text control and illustration carousel have independent clocks.
     static constexpr int creditsWidth=492,creditsSpacing=20;
     static constexpr uint64_t creditsHold=10000,creditsFade=500;
@@ -1529,26 +1533,48 @@ class Menu {
             SDL_free(text);
         }
     }
+    static int creditsShade(uint64_t phase) {
+        if(phase<=creditsHold)return 0;
+        // The palette timer stores seconds as a float after subtracting
+        // elapsed time on the return leg. It truncates the squared fraction.
+        const auto elapsed=phase-creditsHold;
+        const double seconds=double(elapsed%creditsFade)*0.001f;
+        const float remaining=float(elapsed<creditsFade?seconds:0.5-seconds);
+        return int(double(remaining)*remaining*400);
+    }
+    swgb::Palette creditsColors(int shade) const {
+        auto palette=creditsPalette_;
+        for(size_t i=0;i<palette.colors.size();++i) {
+            // The original keeps the text ink and white untouched.
+            if(i==76 || i==255)continue;
+            auto &c=palette.colors[i];
+            c.r-=c.r*shade/100;
+            c.g-=c.g*shade/100;
+            c.b-=c.b*shade/100;
+        }
+        return palette;
+    }
     void renderCredits() {
         // Keep only the current illustration decoded. The full sheet is
         // much larger than the other interface textures.
         constexpr auto cycle=creditsHold+2*creditsFade;
         const auto phase=creditsElapsed_%cycle;
         const int frame=int(((creditsElapsed_+creditsFade)/cycle)%creditsSheet_.frameCount());
-        if(frame!=creditsFrame_) {
-            auto *next=sprite(creditsSheet_,creditsPalette_,frame);
+        const int shade=creditsShade(phase);
+        if(frame!=creditsFrame_ || shade!=creditsShade_) {
+            std::string error;
+            if(frame!=creditsFrame_ && !creditsSheet_.decode(frame,creditsArt_,&error))
+                throw std::runtime_error(error);
+            auto *next=spriteTexture(creditsArt_,creditsColors(shade));
             if(creditsImage_)renderer_.destroyTexture(creditsImage_);
-            creditsImage_=next;creditsFrame_=frame;
+            creditsImage_=next;creditsFrame_=frame;creditsShade_=shade;
         }
         image(creditsImage_,0,0);
         for(size_t i=0;i<creditsLines_.size();++i) {
             const int y=creditsLineY(i);
             if(y<131 || y>creditsLastY || creditsLines_[i].empty())continue;
-            campaignText(creditsLines_[i],{300,y,creditsWidth,18},16,false,true,{60,90,132});
-        }
-        if(phase>creditsHold) {
-            const auto darkness=std::min(phase-creditsHold,cycle-phase);
-            renderer_.fillRect(0,0,800,600,0,0,0,uint8_t(255*darkness/creditsFade));
+            const auto &ink=creditsPalette_[76];
+            campaignText(creditsLines_[i],{300,y,creditsWidth,18},16,false,true,{ink.r,ink.g,ink.b});
         }
     }
     SDL_Point aboutOrigin() const {return {width()/2-290,height()/2-261};}

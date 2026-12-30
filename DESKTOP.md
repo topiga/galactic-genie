@@ -256,7 +256,7 @@ Native window verification: clicked disk launcher → main menu → Single Playe
 
 Pause, Options and resignation confirmation render over the match at the selected resolution. Simulation updates stop while these screens are open. Escape backs out of Options to pause, then resumes. Overlay coordinates remain in screen pixels regardless of world zoom.
 
-**F10 → About** shows the installed notices and identifies Galactic Genie. Credits uses the installed expansion artwork and `Data/LIST_x1.CRX`. Click or press Enter or Escape to leave the credits. Closing either screen resumes the match. The text advances two pixels per update after at least 47 ms. Illustrations change independently, with an approximation of the original palette fade.
+**F10 → About** shows the installed notices and identifies Galactic Genie. Credits uses the installed expansion artwork and `Data/LIST_x1.CRX`. Click or press Enter or Escape to leave the credits. Closing either screen resumes the match. The text advances two pixels per update after at least 47 ms. Illustrations change independently. The palette fades over half a second in each direction while the credits text stays visible.
 
 ### Audio and camera controls
 
