@@ -705,6 +705,48 @@ class Menu {
             ++r.x;++r.y;r.w-=2;r.h-=2;
         }
     }
+    int chatWidth(size_t start,size_t end) {
+        return lineWidth(chat_.draft.substr(start,end-start),12,true);
+    }
+    std::pair<size_t,size_t> chatFieldRange() {
+        // Scroll the edit field by whole characters and draw the caret
+        // independently so it occupies no space in the message.
+        size_t start=0,stop=chat_.draft.size();
+        const auto measure=[&](size_t end) {
+            return chatWidth(start,end);
+        };
+        if(measure(stop)>399) {
+            // Width measurements rasterize text. Search character boundaries
+            // instead of caching every possible prefix of a long draft.
+            std::vector<size_t> offsets{0};
+            while(offsets.back()<stop) offsets.push_back(chat_.adjacent(offsets.back(),true));
+            const auto caret=std::lower_bound(offsets.begin(),offsets.end(),chat_.cursor);
+            start=*std::partition_point(offsets.begin(),caret,[&](size_t i) {
+                return chatWidth(i,chat_.cursor)>399;
+            });
+            // A click inside the visible text must not slide it under the pointer.
+            start=std::max(start,std::min(chat_.firstVisible,chat_.cursor));
+            const auto end=std::partition_point(caret+1,offsets.end(),[&](size_t i) {
+                return measure(i)<=399;
+            });
+            stop=*(end-1);
+        }
+        chat_.firstVisible=start;
+        return {start,stop};
+    }
+    void placeChatCursor(int x) {
+        const auto [start,stop]=chatFieldRange();
+        size_t left=start;
+        int previous=0;
+        while(left<stop) {
+            const auto right=chat_.adjacent(left,true);
+            const int next=chatWidth(start,right);
+            if(2*x<previous+next)break;
+            left=right;
+            previous=next;
+        }
+        chat_.cursor=left;
+    }
     void renderChat() {
         const auto box=chatBox();
         const int x=box.x,y=box.y;
@@ -747,33 +789,14 @@ class Menu {
         renderer_.fillRect(x+127,y+350,410,23,0,0,0,255);
         chatFrame({x+127,y+350,410,23});
         campaignText(original(9687),{x+28,y+352,99,23},15,true,true);
-        // Scroll the edit field by whole characters and draw the caret
-        // independently so it occupies no space in the message.
-        size_t start=0,stop=chat_.draft.size();
-        const auto measure=[&](size_t end) {
-            return lineWidth(chat_.draft.substr(start,end-start),12,true);
-        };
-        if(measure(stop)>399) {
-            // Width measurements rasterize text. Search character boundaries
-            // instead of caching every possible prefix of a long draft.
-            std::vector<size_t> offsets{0};
-            while(offsets.back()<stop) offsets.push_back(chat_.adjacent(offsets.back(),true));
-            const auto caret=std::lower_bound(offsets.begin(),offsets.end(),chat_.cursor);
-            start=*std::partition_point(offsets.begin(),caret,[&](size_t i) {
-                return lineWidth(chat_.draft.substr(i,chat_.cursor-i),12,true)>399;
-            });
-            const auto end=std::partition_point(caret+1,offsets.end(),[&](size_t i) {
-                return measure(i)<=399;
-            });
-            stop=*(end-1);
-        }
+        const auto [start,stop]=chatFieldRange();
         const auto field=chat_.draft.substr(start,stop-start);
 #ifdef __APPLE__
         if(!field.empty())pauseButtonText_.drawColored(field,x+132,y+352,255,255,255,12,true,1,false,-1,true);
 #else
         text(field,float(x+132),float(y+352));
 #endif
-        renderer_.fillRect(x+132+measure(chat_.cursor),y+352,1,15,255,255,255,255);
+        renderer_.fillRect(x+132+chatWidth(start,chat_.cursor),y+352,1,15,255,255,255,255);
         bevel({x+28,y+380,98,30},pauseBevel_,true);
         campaignText(original(9951),{x+28,y+387,98,20},12,false,true);
         chatFrame({x+127,y+380,389,90});
@@ -2141,6 +2164,15 @@ public:
         }
         if(screen_==Screen::Chat) {
             if(dragTaunts(event))return Action::None;
+            if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
+                const auto box=chatBox();
+                const int x=event.button.x-box.x,y=event.button.y-box.y;
+                if(x>=127 && x<537 && y>=350 && y<373) {
+                    pressed_=-1;
+                    placeChatCursor(x-132);
+                    return Action::None;
+                }
+            }
             if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
             if(event.type==SDL_MOUSEWHEEL) { pressed_=-1;chat_.scroll(-std::clamp(event.wheel.y,-4,4));return Action::None; }
             if(event.type==SDL_KEYDOWN) {

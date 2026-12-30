@@ -18,6 +18,7 @@ public:
     std::vector<Line> history;
     std::string draft;
     size_t cursor=0; // UTF-8 byte offset, always between code points.
+    size_t firstVisible=0;
     size_t adjacent(size_t pos,bool right) const {
         if(right) {
             if(pos<draft.size()) ++pos;
@@ -51,10 +52,10 @@ public:
     void scroll(int rows) { first=std::clamp(first+rows,1,last-visible+1); }
     void choose(int id,const std::string &text) {
         if(id<1 || id>last || text.empty()) return;
-        draft=text;cursor=draft.size();
+        draft=text;cursor=draft.size();firstVisible=0;
         selected=id;
     }
-    void clearDraft() { draft.clear();cursor=0;selected=0; }
+    void clearDraft() { draft.clear();cursor=firstVisible=0;selected=0; }
     void type(std::string_view input) {
         // SDL_TEXTINPUT supplies whole UTF-8 code points. Never truncate a sequence.
         for(size_t i=0;i<input.size();) {
@@ -62,6 +63,7 @@ public:
             while(end<input.size() && (input[end]&0xc0)==0x80) ++end;
             if(draft.size()+end-i>240) break;
             if(static_cast<unsigned char>(input[i])>=32) {
+                firstVisible=std::min(firstVisible,cursor);
                 draft.insert(cursor,input.substr(i,end-i));
                 cursor+=end-i;
                 selected=0;
@@ -73,6 +75,7 @@ public:
         const auto other=adjacent(cursor,forward);
         if(other==cursor) return;
         const auto start=std::min(cursor,other);
+        firstVisible=std::min(firstVisible,start);
         draft.erase(start,std::max(cursor,other)-start);
         cursor=start;
         selected=0;

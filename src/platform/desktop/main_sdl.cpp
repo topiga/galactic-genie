@@ -2789,6 +2789,12 @@ int run(const std::string &root, bool smoke) {
             SDL_strlcpy(inputText.text.text,"à",sizeof(inputText.text.text));
             menu.event(inputText,false);
             require(menu.chat().draft=="Test àé" && menu.chat().cursor==7);
+            choose(chatX+128,chatY+360);
+            require(menu.chat().cursor==0);
+            choose(chatX+534,chatY+360);
+            require(menu.chat().cursor==9);
+            key(SDLK_LEFT);
+            require(menu.chat().cursor==7);
             key(SDLK_DELETE);
             require(menu.chat().draft=="Test à");
             key(SDLK_HOME);key(SDLK_BACKSPACE);key(SDLK_RIGHT);
