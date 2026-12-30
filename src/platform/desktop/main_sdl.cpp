@@ -3002,14 +3002,25 @@ int run(const std::string &root, bool smoke) {
                 renderer.beginOverlay();menu.render(false);
                 require(firstPage!=renderer.pixels());
                 require(renderer.savePng(name+"-tree-hover.png"));
+                SDL_Event leave{};
+                leave.type=SDL_WINDOWEVENT;
+                leave.window.event=SDL_WINDOWEVENT_LEAVE;
+                menu.event(leave,false);
+                renderer.beginOverlay();menu.render(false);
+                require(firstPage==renderer.pixels());
             }
             key(SDLK_RIGHT);
             renderer.beginOverlay();menu.render(false);
             require(firstPage!=renderer.pixels());
+            const int selectorY=mode==0?83:90;
+            const auto nextPage=renderer.pixels();
+            choose(100,selectorY);
+            key(SDLK_RETURN);
+            renderer.beginOverlay();menu.render(false);
+            require(nextPage==renderer.pixels());
             key(SDLK_LEFT);
             renderer.beginOverlay();menu.render(false);
             require(firstPage==renderer.pixels());
-            const int selectorY=mode==0?83:90;
             choose(100,selectorY);
             key(SDLK_ESCAPE);
             require(menu.screen()==desktop::Screen::Technology);

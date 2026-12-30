@@ -2091,7 +2091,11 @@ public:
         }
         if(screen_==Screen::Technology && treeList_ && command>=TreeChoice &&
            size_t(command-TreeChoice)<treeViews_.size()) {
-            selectTree(command-TreeChoice);
+            // Rebuilding a producer starts at its first column. Keep the
+            // current page when confirming the already selected faction.
+            const size_t choice=command-TreeChoice;
+            if(choice==treeChoice_)closeTreeList();
+            else selectTree(choice);
             return Action::None;
         }
         if(command>CivChoice && command<=CivChoice+8 && (setupOpen_==HumanCiv || setupOpen_==AiCiv)) {
@@ -2208,6 +2212,7 @@ public:
             // Remain suspended if slot selection or reconstruction is cancelled.
             set(Screen::Pause);return Action::LoadMatch;
         case TreeSelector:
+            treePointer_={-1,-1};
             treeList_=true;focus_=int(treeChoice_);pressed_=hovered_=-1;
             break;
         case PreviousTree: turnTreePage(-1); break;
@@ -2221,6 +2226,13 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_LEAVE ||
+                                         event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)) {
+            // Clear pointer-only help without moving the keyboard focus.
+            hovered_=-1;
+            treePointer_={-1,-1};
+            resultColumn_=-1;
+        }
         if(screen_==Screen::Credits) {
             if(event.type==SDL_MOUSEBUTTONUP || (event.type==SDL_KEYDOWN && !event.key.repeat))play();
             return Action::None;
@@ -2308,7 +2320,7 @@ public:
             return Action::None;
         }
         if(screen_==Screen::Technology) {
-            if(event.type==SDL_MOUSEMOTION) treePointer_={event.motion.x,event.motion.y};
+            if(event.type==SDL_MOUSEMOTION && !treeList_) treePointer_={event.motion.x,event.motion.y};
             if(!treeList_ && event.type==SDL_KEYDOWN && (event.key.keysym.sym==SDLK_LEFT || event.key.keysym.sym==SDLK_RIGHT)) {
                 turnTreePage(event.key.keysym.sym==SDLK_LEFT?-1:1);
                 return Action::None;
