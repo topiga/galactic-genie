@@ -2477,7 +2477,9 @@ public:
     Action advanceStory(uint32_t delta,Voice voice,const std::function<bool()> &narrating={}) {
         if(screen_!=Screen::Story) return Action::None;
         const int before=story_.elapsed;
-        story_.elapsed=int(std::min<int64_t>(story_.duration,int64_t(std::max(before,0))+delta));
+        // The first frame's delta includes time spent on the previous screen
+        // and loading the briefing. Start its picture and voice together.
+        story_.elapsed=before<0?0:int(std::min<int64_t>(story_.duration,int64_t(before)+delta));
         for(const auto &cue:story_.cues)
             if(cue.kind==StoryCue::Kind::Sound && cue.begin>before && cue.begin<=story_.elapsed)
                 voice(cue.sound);

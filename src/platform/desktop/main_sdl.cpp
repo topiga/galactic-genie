@@ -2308,7 +2308,7 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_RETURN);require(key(SDLK_RETURN)==desktop::Action::None && menu.screen()==desktop::Screen::Story);
             unsigned spoken=0;
             auto dialogue=[&](const std::string &name){require(playDialogue(name)>0);++spoken;};
-            require(menu.advanceStory(0,dialogue)==desktop::Action::None && spoken==1);
+            require(menu.advanceStory(500,dialogue)==desktop::Action::None && spoken==1);
             menu.advanceStory(12000,dialogue);
             menu.render(false);require(renderer.savePng(episodeII?"confederacy-briefing-smoke.png":"oom9-briefing-smoke.png"));
             require(key(SDLK_ESCAPE)==desktop::Action::Start);audio.stopNarration();
@@ -2389,6 +2389,8 @@ int run(const std::string &root, bool smoke) {
                 require(menu.screen()==desktop::Screen::Story);
                 int voices=0;
                 auto speak=[&](const std::string &){++voices;};
+                require(menu.advanceStory(90000,speak)==desktop::Action::None &&
+                        menu.screen()==desktop::Screen::Story);
                 require(menu.advanceStory(90000,speak,[]{return true;})==desktop::Action::None &&
                         menu.screen()==desktop::Screen::Story);
                 const int spokenAtEnd=voices;
@@ -2397,6 +2399,7 @@ int run(const std::string &root, bool smoke) {
                 require(menu.advanceStory(1,speak,[]{return false;})==desktop::Action::None &&
                         menu.screen()==desktop::Screen::Missions && voices==spokenAtEnd);
                 key(SDLK_RETURN);key(SDLK_RETURN);
+                require(menu.advanceStory(0,[](const std::string &){})==desktop::Action::None);
                 require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::Start && startMatch());
             }
             if(menu.screen()==desktop::Screen::Objectives) key(SDLK_RETURN);
