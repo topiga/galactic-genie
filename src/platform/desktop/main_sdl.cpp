@@ -2356,6 +2356,20 @@ int run(const std::string &root, bool smoke) {
             const auto background=renderer.pixels();
             renderer.beginOverlay();menu.render(false);
             require(!regionChanged({0,0,960,222},background) && !regionChanged({0,322,960,222},background));
+            // The popup shade stops at the bevel and preserves every fifth scanline.
+            const auto popupColor=[&](int x,int y,int red,int green,int blue) {
+                const auto *p=renderer.pixels().data()+4*(y*960+x);
+                return p[0]==red && p[1]==green && p[2]==blue;
+            };
+            for(const auto &answer:answers)
+                for(int y=answer.rect.y+3;y<answer.rect.y+answer.rect.h-3;++y) {
+                    const int x=answer.rect.x+4;
+                    require((y-222)%5?popupColor(x,y,0,37,41):popupColor(x,y,0,0,0));
+                }
+            bool focused=false;
+            for(int y=288;y<312;++y)for(int x=328;x<442;++x)
+                if(popupColor(x,y,110,166,235))focused=true;
+            require(focused);
             require(renderer.savePng(restart?"restart-smoke.png":"quit-smoke.png"));
             require(choose(480,300)==desktop::Action::None && menu.screen()==dialog);
             require(choose(515,285)==desktop::Action::None && menu.playing());

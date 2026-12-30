@@ -188,7 +188,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if(screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
+        if(confirming() || screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -912,19 +912,27 @@ class Menu {
         }
         bevel(box,confirmationBevel_,false);
     }
+    swgb::Rgba dialogShade_{};
+    void shadeDialogButton(SDL_Rect button) {
+        // The tiled sheet spans both buttons. Keep its black scanlines
+        // aligned to the panel while shading only the interior.
+        const int top=confirmationBox().y;
+        for(int y=button.y+3;y<button.y+button.h-3;++y)
+            if((y-top)%5)renderer_.fillRect(button.x+3,y,button.w-6,1,dialogShade_.r,dialogShade_.g,dialogShade_.b,255);
+    }
     void renderConfirmation() {
         drawDialogPanel(confirmationBox());
         const auto box=confirmationBox();
         // F10 uses Quit Current Game (3101), distinct from Resign (3103).
         const auto &prompt=original(screen_==Screen::Load?3100:screen_==Screen::Restart?3102:3101);
         std::vector<std::string> lines;
-        wrapText(prompt,box.w-12,dialogPixels_,dialogBold_,[&](const std::string &line){lines.push_back(line);});
-        const int step=dialogPixels_+5;
-        int y=box.y+3+(box.h-36-step*int(lines.size()))/2;
+        constexpr int pixels=12, step=16;
+        wrapText(prompt,box.w-12,pixels,true,[&](const std::string &line){lines.push_back(line);});
+        int y=box.y+(box.h-32-step*int(lines.size()))/2;
         for(const auto &line:lines) {
-            const int x=box.x+box.w/2-lineWidth(line,dialogPixels_,dialogBold_)/2;
+            const int x=box.x+1+box.w/2-lineWidth(line,pixels,true)/2;
 #ifdef __APPLE__
-            nativeText_.drawColored(line,x,y,255,255,255,dialogPixels_,dialogBold_,1,true,-1,true);
+            pauseButtonText_.drawColored(line,x,y,255,255,255,pixels,true,1,true,-1,true);
 #else
             text(line,x,y);
 #endif
@@ -1521,6 +1529,7 @@ public:
         // The F10 design (50015) names popup design 50007.
         loadBevel(50007,dialogPalette,confirmationBevel_);
         confirmationFocus_=focusColor(50007);
+        dialogShade_=dialogPalette[97];
         confirmationArt_=originalArt(50212,50500);
         leftLogo_=originalArt(53201,50500);
         rightLogo_=originalArt(53203,50500);
@@ -1757,6 +1766,7 @@ public:
         const auto &c=confirmationFocus_;
         if(fill)renderer_.fillRect(bar.x+3,bar.y+3,fill,bar.h-6,c[0],c[1],c[2],255);
         const auto button=restoreCancelButton();
+        shadeDialogButton(button);
         bevel(button,confirmationBevel_,pushed);
 #ifdef __APPLE__
         drawPanelLabel(cancel,button,pushed,true,c);
@@ -2552,6 +2562,7 @@ public:
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
             } else if(mainModeButton || pauseButton) {
                 const bool tree=screen_==Screen::Technology;
+                if(confirming())shadeDialogButton(r);
                 bevel(r,mainModeButton?mainBevel_:(confirming() || tree)?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
                 if(tree && (b.command==PreviousTree || b.command==NextTree)) {
                     // Clip the installed 9x17 arrow to the inside of the bevel.
@@ -2574,7 +2585,9 @@ public:
                 renderer_.fillRect(r.x+r.w-14+row,r.y+12+row,7-2*row,1,102,152,203,255);
 #ifdef __APPLE__
             if(pauseButton) {
-                const auto &highlight=confirming()?confirmationFocus_:optionsButton?optionsFocus_:pauseFocus_;
+                // F10 confirmations inherit the parent focus color, even
+                // though their bevel and background use the popup design.
+                const auto &highlight=optionsButton?optionsFocus_:pauseFocus_;
                 const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==(screen_==Screen::Chat?hovered_:focus_)?highlight:std::array<uint8_t,3>{255,255,255};
                 if(screen_==Screen::Technology && b.command==Resume) {
                     const int x=r.x+(r.w-lineWidth(b.label,11,true))/2+int(pushed);
