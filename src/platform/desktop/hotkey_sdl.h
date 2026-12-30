@@ -54,6 +54,7 @@ inline SDL_Keysym matchKey(const Hotkeys &map,SDL_Keysym pressed) {
         if(map.keys[i]!=code)continue;
         const int action=i==Hotkeys::NotificationAlternate?Hotkeys::Notification:
                          i==Hotkeys::CenterAlternate?Hotkeys::FindCenter:
+                         i==Hotkeys::MilitaryAlternate?Hotkeys::Military:
                          i==Hotkeys::WorkerAlternate?Hotkeys::Worker:i;
         return hotkeySymbol(Hotkeys::defaults[action]);
     }

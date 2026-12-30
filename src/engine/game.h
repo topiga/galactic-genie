@@ -202,6 +202,8 @@ public:
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
     bool mapStatisticsVisible() const { return mapStatistics_; }
+    // Unlike a prototype hotkey, this command cycles all four processing centers.
+    static constexpr int resourceBuildingCommand=19022;
     bool selectNextBuilding(int hotKeyId);
     void toggleMapStatistics() { mapStatistics_=!mapStatistics_; }
     bool advancedMapEnabled() const { return advancedMap_; }

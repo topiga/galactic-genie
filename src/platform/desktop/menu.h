@@ -1003,8 +1003,9 @@ class Menu {
         Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::GameClock,Hotkeys::Statistics,Hotkeys::Technology,Hotkeys::Flare,
         Hotkeys::FindAirbase,Hotkeys::FindNursery,Hotkeys::FindCarbon,Hotkeys::FindCenter,Hotkeys::CenterAlternate,
         Hotkeys::FindFood,Hotkeys::FindFortress,Hotkeys::FindHeavy,
-        Hotkeys::FindTemple,Hotkeys::Notification,Hotkeys::NotificationAlternate,Hotkeys::FindMech,Hotkeys::Military,Hotkeys::Worker,Hotkeys::WorkerAlternate,
-        Hotkeys::FindPower,Hotkeys::FindNova,Hotkeys::FindOre,Hotkeys::PreviousView,Hotkeys::FindResearch,Hotkeys::Center,
+        Hotkeys::FindTemple,Hotkeys::Notification,Hotkeys::NotificationAlternate,Hotkeys::FindMech,
+        Hotkeys::Military,Hotkeys::MilitaryAlternate,Hotkeys::Worker,Hotkeys::WorkerAlternate,
+        Hotkeys::FindPower,Hotkeys::FindResource,Hotkeys::ResourceAlternate,Hotkeys::FindNova,Hotkeys::FindOre,Hotkeys::PreviousView,Hotkeys::FindResearch,Hotkeys::Center,
         Hotkeys::FindShipyard,Hotkeys::FindSpaceport,Hotkeys::FindTroops,Hotkeys::FindTurret,Hotkeys::FindWar,Hotkeys::JumpGather,
         Hotkeys::MapCombat,Hotkeys::MapEconomic,Hotkeys::MapNormal,
         Hotkeys::Objectives,Hotkeys::PauseGame,Hotkeys::ReviewOlder,Hotkeys::ReviewNewer,
@@ -1027,7 +1028,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,60,64,79,86,93,98,104,108,112,116,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,63,67,82,89,96,101,107,111,115,119,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -1040,14 +1041,14 @@ class Menu {
                                       19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
                                       19265,19281,19292,19026,19276,19290,19272,
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
-                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029,19024,19024,19269,19327,19326};
+                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029,19024,19024,19269,19327,19326,19068,19022,19022};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
         if(code==Hotkeys::middle)return singleLineOriginal(19712);
         if(code==Hotkeys::home)return singleLineOriginal(19514);
         if(code==Hotkeys::extra1 || code==Hotkeys::extra2)
             return singleLineOriginal(code==Hotkeys::extra1?19719:19720);
-        if(!code)return "-";
+        if(!code)return screen_==Screen::Keys?"???":"-";
         const auto key=hotkeySymbol(code);
         std::string name;
         const bool panel=screen_==Screen::Keys;
@@ -1067,7 +1068,10 @@ class Menu {
             return label=="RETOUR ARRIÈRE"?"RET.ARR":label;
         }
         if(key.sym==SDLK_DELETE)return singleLineOriginal(19524);
-        if(key.sym==SDLK_SPACE)return name+singleLineOriginal(19510);
+        if(key.sym==SDLK_SPACE) {
+            const auto label=singleLineOriginal(19510);
+            return name+(panel && label=="BARRE ESPACE"?"ESPACE":label);
+        }
         if(code>=Hotkeys::arrow && code<Hotkeys::arrow+4) {
             constexpr int arrows[]={19518,19515,19517,19516};
             return singleLineOriginal(arrows[code-Hotkeys::arrow]);

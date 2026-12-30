@@ -1007,6 +1007,16 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'z')).sym==SDLK_BACKSPACE);
+    require(loaded.hotkeys.resourceShortcut(desktop::hotkeyCode(desktop::hotkeySymbol(SDLK_COLON))));
+    require(!loaded.hotkeys.resourceShortcut(0) && !loaded.hotkeys.resourceShortcut(-1));
+    require(panelProfile.hotkeys.assign(Keys::MilitaryAlternate,Keys::alt+'u'));
+    require(panelProfile.hotkeys.assign(Keys::FindResource,Keys::ctrl+'z'));
+    require(panelProfile.hotkeys.assign(Keys::ResourceAlternate,Keys::extra1));
+    require(panelProfile.hotkeys.profileVersion()==29 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'u')).sym==SDLK_COMMA);
+    require(loaded.hotkeys.resourceShortcut(Keys::ctrl+'z') && loaded.hotkeys.resourceShortcut(Keys::extra1));
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1123,10 +1133,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"29 future profile";}
+    {std::ofstream file(path);file<<"30 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="29 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="30 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -3069,6 +3079,7 @@ int run(const std::string &root, bool smoke) {
             const auto second=replay->spawnObjectForTesting(1,109,1,25,25);
             require(second && replay->selectNextBuilding(home) && replay->objectSelected(second));
             require(replay->selectNextBuilding(home) && replay->objectSelected(center));
+            std::vector<uint32_t> depots;
             for(int slot=desktop::Hotkeys::FindAirbase;slot<desktop::Hotkeys::CenterAlternate;++slot) {
                 const auto code=desktop::Hotkeys::defaults[slot];
                 const auto id=buildingJump(desktop::hotkeySymbol(code));
@@ -3083,7 +3094,12 @@ int run(const std::string &root, bool smoke) {
                 replay->selectNextBuilding(id);
                 const auto building=replay->spawnObjectForTesting(1,int(unit-units.begin()),1,30,30);
                 require(building && replay->selectNextBuilding(id) && replay->objectSelected(building));
+                if(unit->id==68 || unit->id==323 || unit->id==562 || unit->id==584)depots.push_back(building);
             }
+            require(depots.size()==4 && replay->selectObjectForTesting(depots.front()));
+            for(size_t i=1;i<depots.size();++i)
+                require(reader.selectBuilding(*replay,swgb::Game::resourceBuildingCommand) &&
+                        replay->objectSelected(depots[i]));
             const int turretKey=buildingJump(desktop::hotkeySymbol(desktop::Hotkeys::ctrl+'v'));
             require(turretKey==16372);
             std::vector<uint32_t> towers;
@@ -3368,6 +3384,14 @@ int run(const std::string &root, bool smoke) {
                     journal.goToNotification(game);
                     break;
                 }
+                if(menu.hotkeys().resourceShortcut(code)) {
+                    journal.selectBuilding(game,swgb::Game::resourceBuildingCommand);
+                    break;
+                }
+                if(code>0 && code==bindings[desktop::Hotkeys::MilitaryAlternate]) {
+                    input.nextIdleMilitary=true;
+                    break;
+                }
                 if(code>0 && code==bindings[desktop::Hotkeys::CenterAlternate]) {
                     journal.selectBuilding(game,16319);
                     break;
@@ -3378,6 +3402,10 @@ int run(const std::string &root, bool smoke) {
                 }
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+                if(!held && game.matchResult()<0 && menu.hotkeys().resourceShortcut(desktop::hotkeyCode(event.key.keysym))) {
+                    journal.selectBuilding(game,swgb::Game::resourceBuildingCommand);
+                    break;
+                }
                 const auto resolved=desktop::matchKey(menu.hotkeys(),event.key.keysym);
                 const auto key=resolved.sym;
                 if(!held && game.matchResult()<0 && menu.handleSpeedKey(resolved)) {

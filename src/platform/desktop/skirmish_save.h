@@ -332,7 +332,8 @@ public:
             }
             if(kind==buildingSelection) {
                 const auto id=get();
-                if(id<16300 || id>=16400 || !game.selectNextBuilding(int(id))) {failed=true;break;}
+                if(((id<16300 || id>=16400) && id!=swgb::Game::resourceBuildingCommand) ||
+                   !game.selectNextBuilding(int(id))) {failed=true;break;}
                 continue;
             }
             if(kind==speedChange) {
