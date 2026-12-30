@@ -380,6 +380,7 @@ class Menu {
         case SetupTree: return strings_.get(30214);
         case ResetSetup: return strings_.get(30279);
         case HumanCiv: case AiCiv: return strings_.get(30546);
+        case StartingAge: return strings_.get(30257);
         case Resources: return strings_.get(30258);
         case Population: return strings_.get(30271);
         case Location:
@@ -559,10 +560,11 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=12, Resources=63, ResourceChoice=3000, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
+    static constexpr int setupChoiceStart=13, StartingAge=62, AgeChoice=3100, Resources=63, ResourceChoice=3000, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
     // A default action can receive Enter before any help is requested.
     bool setupHelp_=false;
-    int resourceTier_=0;
+    int resourceTier_=0,startingAge_=2,setupParent_=0;
+    std::string ageLabel(int age) const {return original(age?4199+age:4327);}
     std::string resourceLabel(int tier) const {return original(tier?9735+tier:4327);}
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
@@ -1730,7 +1732,8 @@ class Menu {
     }
     void closeSetupChoices() {
         hovered_=pressed_=-1;
-        focus_=setupOpen_==HumanCiv?3:setupOpen_==AiCiv?4:setupOpen_==Population?5:setupOpen_==Victory?6:setupOpen_==Location?7:setupOpen_==Resources?11:2;setupOpen_=0;
+        focus_=setupParent_;
+        setupOpen_=0;
     }
 public:
     Menu(swgb::Renderer &renderer, const std::string &root, const Preferences &settings = {}) : renderer_(renderer)
@@ -2026,6 +2029,7 @@ public:
     int aiCiv() const {return aiCiv_;}
     bool aridMap() const {return aridMap_;}
     int resourceTier() const {return aridMap_?resourceTier_:0;}
+    int startingAge() const {return aridMap_?startingAge_:2;}
     bool campaignSelected() const {return bool(archive_) && mission_>0;}
     std::string windowTitle(bool paused,bool muted) const {
         if(!playing() && !overlay()) return "Galactic Genie — Clone Campaigns";
@@ -2314,7 +2318,8 @@ public:
                 voice(cue.sound);
         return story_.elapsed>=story_.duration?finishStory():Action::None;
     }
-    void resumeSkirmish(const Preferences &p,bool arid,int tier=0) {
+    void resumeSkirmish(const Preferences &p,bool arid,int tier=0,int age=2) {
+        startingAge_=age;
         resourceTier_=tier;
         archive_.reset();campaign_=mission_=0;
         humanCiv_=p.humanCiv;aiCiv_=p.aiCiv;populationLimit_=p.population;
@@ -2357,7 +2362,8 @@ public:
                 {{676,23,100,26},original(9824),ResetSetup},
                 {{779,4,17,17},"X",Back},
                 {{275,498,37,37},original(9799),SetupTree},
-                {{613,229,168,24},resourceLabel(resourceTier_),Resources,aridMap_}};
+                {{613,229,168,24},resourceLabel(resourceTier_),Resources,aridMap_},
+                {{613,316,168,24},ageLabel(startingAge_),StartingAge,aridMap_}};
             if(!setupOpen_)return controls;
             // Keep every choice directly below its opener. Copy the rectangle
             // before appending rows, since the vector may reallocate.
@@ -2366,7 +2372,8 @@ public:
             if(opener==controls.end())return controls;
             auto row=opener->rect;
             row.y+=row.h;
-            row.h=28;
+            // The six starting levels must end above the help panel.
+            row.h=setupOpen_==StartingAge?26:28;
             const auto add=[&](const std::string &name,int command) {
                 controls.push_back({row,name,command});
                 row.y+=row.h;
@@ -2375,6 +2382,9 @@ public:
             case RevealMap: add(original(9755),RevealStandard);add(original(9756),RevealExplored);break;
             case Location: add(original(13562),CustomMap);add(original(10875),AridMap);break;
             case Victory: add(original(4321),Conquest);add(original(13016),CommandCenter);break;
+            case StartingAge:
+                for(int age:{0,2,3,4,5,6})add(ageLabel(age),AgeChoice+age);
+                break;
             case Resources:
                 for(int tier=0;tier<=3;++tier)add(resourceLabel(tier),ResourceChoice+tier);
                 break;
@@ -2575,6 +2585,11 @@ public:
             else selectTree(choice);
             return Action::None;
         }
+        if(setupOpen_==StartingAge && (command==AgeChoice || (command>=AgeChoice+2 && command<=AgeChoice+6))) {
+            startingAge_=command-AgeChoice;
+            closeSetupChoices();
+            return Action::None;
+        }
         if(setupOpen_==Resources && command>=ResourceChoice && command<=ResourceChoice+3) {
             resourceTier_=command-ResourceChoice;
             closeSetupChoices();
@@ -2656,14 +2671,26 @@ public:
             populationLimit_=defaults.population;
             initiallyExplored_=defaults.explored;
             conquest_=defaults.conquest;
-            aridMap_=false;resourceTier_=0;
+            aridMap_=false;resourceTier_=0;startingAge_=2;
             break;
         }
-        case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location: case Resources:
+        case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location: case Resources: case StartingAge:
             if(setupOpen_==command) closeSetupChoices();
             else {
+                setupParent_=focus_;
                 setupOpen_=command;
-                focus_=setupChoiceStart+(command==RevealMap?int(initiallyExplored_):command==HumanCiv?humanCiv_-1:command==AiCiv?aiCiv_-1:command==Victory?int(!conquest_):command==Location?int(aridMap_):command==Resources?resourceTier_:populationLimit_/25-1);
+                int row=0;
+                switch(command) {
+                case HumanCiv: row=humanCiv_-1;break;
+                case AiCiv: row=aiCiv_-1;break;
+                case Population: row=populationLimit_/25-1;break;
+                case Victory: row=!conquest_;break;
+                case Location: row=aridMap_;break;
+                case Resources: row=resourceTier_;break;
+                case StartingAge: row=startingAge_?startingAge_-1:0;break;
+                case RevealMap: row=initiallyExplored_;break;
+                }
+                focus_=setupChoiceStart+row;
             }
             break;
         case Conquest: case CommandCenter:
@@ -3038,7 +3065,7 @@ public:
             const int labels[]={13510,13560,13511,13512,13513,13541,13514,13516,13522,13515,13518};
             const std::string values[]={original(aridMap_?9653:13562),original(aridMap_?13561:10621),"",
                 aridMap_?original(10611):"64 x 64",original(aridMap_ && conquest_?10784:13562),"1",
-                aridMap_?"":"4 x 1200","","",original(4201),""};
+                aridMap_?"":"4 x 1200","","",aridMap_?"":original(4201),""};
             for(int i=0;i<11;++i) {
                 const auto label=original(labels[i]);
 #ifdef __APPLE__
@@ -3091,8 +3118,18 @@ public:
         if(screen_==Screen::Options)
             for(int channel=0;channel<3;++channel) renderSlider(channel);
         const auto controls=buttons(muted);
-        if(screen_==Screen::Setup && setupHelp_ && focus_>=0 && focus_<int(controls.size()))
-            campaignText(setupHint(controls[focus_].command),{395,505,380,78},12,false);
+        if(screen_==Screen::Setup && setupHelp_ && focus_>=0 && focus_<int(controls.size())) {
+            const auto hint=setupHint(controls[focus_].command);
+            constexpr SDL_Rect box{395,505,380,78};
+            int pixels=12,advance=17;
+            for(;pixels>=10;--pixels) {
+                int lines=0;
+                wrapText(hint,box.w,pixels,false,[&](const auto &){++lines;});
+                advance=std::min(17,box.h/std::max(lines,1));
+                if(advance>=pixels+2 || pixels==10)break;
+            }
+            campaignText(hint,box,pixels,false,false,{255,255,255},std::max(advance,pixels+2));
+        }
         for(size_t i=0;i<controls.size();++i) {
             const auto &b=controls[i]; const auto &r=b.rect;
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
@@ -3127,8 +3164,8 @@ public:
 #endif
                 continue;
             }
-            if(screen_==Screen::Setup && b.command==Resources && !aridMap_)continue;
-            if(screen_==Screen::Setup && (b.command==Resources || b.command==Population || b.command==Victory ||
+            if(screen_==Screen::Setup && (b.command==Resources || b.command==StartingAge) && !aridMap_)continue;
+            if(screen_==Screen::Setup && (b.command==StartingAge || b.command==Resources || b.command==Population || b.command==Victory ||
                     b.command==Location || b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv)) {
                 const bool civ=b.command==HumanCiv || b.command==AiCiv;
                 const int arrowX=civ?r.x:r.x+r.w-18;

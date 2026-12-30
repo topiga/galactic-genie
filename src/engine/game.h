@@ -173,7 +173,7 @@ public:
     // Packaged Arid, Tiny120, two Empire players; native computer policy, original opening.
     bool initAridSkirmish(uint32_t seed, std::string *err, bool initiallyExplored = false, int populationLimit = 75, bool conquest = true,
                          int humanCiv = 1, int aiCiv = 1, std::optional<uint32_t> sessionSeed = std::nullopt,
-                         uint32_t resourceTier = 0);
+                         uint32_t resourceTier = 0, uint32_t startingAge = 2);
     bool worldCursorVisible() const { return cursorVisible_; }
     void clearWorldCursor() { cursorVisible_=false; hudHoverId_=0; }
     void setOneButtonHints(bool enabled) { oneButtonHints_=enabled; }

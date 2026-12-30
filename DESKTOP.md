@@ -34,7 +34,9 @@ On Arid, choose **Resources** before starting. The table shows starting amounts 
 | Medium | 500 | 500 | 450 | 300 |
 | High | 1,000 | 1,000 | 850 | 700 |
 
-Restart and native saves retain the selected level. Older builds can only load Standard resource saves. Reset restores the default map and resources. Custom keeps its fixed stocks.
+**Initial Tech Level** offers Standard, Tech Levels 1–4 and Post-Level 4. Standard and Level 1 both start at Level 1. Later starts use each civilization's available research. Post-Level 4 grants additional upgrades while the HUD still shows Level 4.
+
+Restart and native saves retain both choices. Use this build or later to load saves with a starting level other than Level 1. Reset restores the default map, resources and tech level. Custom keeps its fixed stocks and Level 1 start.
 
 Highlight a map, visibility setting or victory condition to preview it in the help panel. Escape closes the list and keeps the previous choice. The setup preview and opening banner use the installed Conquest description. The shorter Command Center mode combines the installed attack, defend and ownership labels.
 

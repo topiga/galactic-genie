@@ -981,7 +981,7 @@ struct DesktopSession {
         if(campaign) {
             menu.prepareMissionObjectives(scene,game.missionObjectives());
             menu.play();
-        } else menu.resumeSkirmish(journal.setup,journal.arid,journal.resourceTier);
+        } else menu.resumeSkirmish(journal.setup,journal.arid,journal.resourceTier,journal.startingAge);
         menu.setMatchSpeed(journal.speedIndex());
         suspend();
         return true;
@@ -2005,7 +2005,7 @@ int run(const std::string &root, bool smoke) {
         auto &journal=active->journal;
         desktop::SkirmishSave::resetView(game);
         journal=desktop::SkirmishSave{};
-        if(!menu.campaignSelected())journal.start(menu.preferences(),menu.aridMap(),menu.resourceTier());
+        if(!menu.campaignSelected())journal.start(menu.preferences(),menu.aridMap(),menu.resourceTier(),menu.startingAge());
         swgb::Scenario mission;
         desktop::CampaignPosition position;
         const bool ready=menu.campaignSelected() && menu.loadMission(mission,error,&position);
@@ -2013,7 +2013,7 @@ int run(const std::string &root, bool smoke) {
         const bool started=menu.campaignSelected()
             ?ready && game.initScenario(mission,&error,menu.difficulty())
             :menu.aridMap()
-            ?game.initAridSkirmish(1,&error,menu.initiallyExplored(),menu.populationLimit(),menu.conquest(),menu.humanCiv(),menu.aiCiv(),std::nullopt,menu.resourceTier())
+            ?game.initAridSkirmish(1,&error,menu.initiallyExplored(),menu.populationLimit(),menu.conquest(),menu.humanCiv(),menu.aiCiv(),std::nullopt,menu.resourceTier(),menu.startingAge())
             :game.initSkirmish(0x5A17,&error,menu.initiallyExplored(),menu.humanCiv(),menu.aiCiv(),menu.populationLimit(),menu.conquest());
         if(!started) {
             std::fprintf(stderr,"Could not start game: %s\n",error.c_str());
@@ -2308,20 +2308,20 @@ int run(const std::string &root, bool smoke) {
         choose(613,287);choose(780,311);require(!menu.initiallyExplored());
         key(SDLK_ESCAPE);openStandard();
         key(SDLK_TAB); key(SDLK_TAB); key(SDLK_RETURN);
-        require(menu.buttons(false).size()==14);
-        menu.event(lostFocus,false); require(menu.buttons(false).size()==12 && !menu.initiallyExplored());
+        require(menu.buttons(false).size()==setupControls.size()+2);
+        menu.event(lostFocus,false); require(menu.buttons(false).size()==setupControls.size() && !menu.initiallyExplored());
         key(SDLK_RETURN);
         click.button.x=500; click.button.y=450; click.type=SDL_MOUSEBUTTONDOWN; menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP; menu.event(click,false);
-        require(menu.buttons(false).size()==12 && !menu.initiallyExplored());
+        require(menu.buttons(false).size()==setupControls.size() && !menu.initiallyExplored());
         key(SDLK_RETURN);
         // An open list owns navigation and consumes the click that dismisses it.
         require(choose(100,570)==desktop::Action::None && menu.screen()==desktop::Screen::Setup);
-        require(menu.buttons(false).size()==12);
+        require(menu.buttons(false).size()==setupControls.size());
         key(SDLK_RETURN);key(SDLK_UP);key(SDLK_RETURN);
-        require(menu.initiallyExplored() && menu.buttons(false).size()==12);
+        require(menu.initiallyExplored() && menu.buttons(false).size()==setupControls.size());
         key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);
-        require(!menu.initiallyExplored() && menu.buttons(false).size()==12);
+        require(!menu.initiallyExplored() && menu.buttons(false).size()==setupControls.size());
         key(SDLK_RETURN);
         menu.render(false); require(renderer.savePng("setup-reveal-smoke.png"));
         key(SDLK_DOWN); key(SDLK_RETURN);
@@ -2336,11 +2336,11 @@ int run(const std::string &root, bool smoke) {
         click.type=SDL_MOUSEBUTTONUP; menu.event(click,false);
         require(!menu.initiallyExplored());
         key(SDLK_TAB); key(SDLK_RETURN); // Human civilization dropdown.
-        require(menu.buttons(false).size()==20);
+        require(menu.buttons(false).size()==setupControls.size()+8);
         menu.render(false); require(renderer.savePng("setup-civilizations-smoke.png"));
         click.button.x=330;click.button.y=175;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);
-        require(menu.humanCiv()==3 && menu.aiCiv()==3 && menu.buttons(false).size()==12);
+        require(menu.humanCiv()==3 && menu.aiCiv()==3 && menu.buttons(false).size()==setupControls.size());
         key(SDLK_RETURN);for(int i=0;i<4;++i) key(SDLK_DOWN);key(SDLK_RETURN);
         require(menu.humanCiv()==7);
         key(SDLK_TAB);key(SDLK_RETURN);for(int i=0;i<5;++i) key(SDLK_DOWN);key(SDLK_RETURN);
@@ -2394,13 +2394,17 @@ int run(const std::string &root, bool smoke) {
         require(menu.resourceTier()==3);
         key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_ESCAPE);
         require(menu.resourceTier()==3);
+        choose(772,327);key(SDLK_DOWN);key(SDLK_RETURN);
+        require(menu.startingAge()==3);
         require(choose(100,570)==desktop::Action::Start && startMatch());
+        require(active->journal.startingAge==3 && game.technologyTreeView().level==2);
         require(active->journal.resourceTier==3 && game.resource(1,0)==1000 && game.resource(2,0)==1000);
         menu.startFailed("Return to setup to exercise the default resource level.");
         key(SDLK_RETURN);
         require(menu.screen()==desktop::Screen::Setup && menu.resourceTier()==3);
+        choose(772,327);key(SDLK_UP);key(SDLK_RETURN);
         choose(772,240);key(SDLK_DOWN);key(SDLK_RETURN);
-        require(menu.resourceTier()==0);
+        require(menu.resourceTier()==0 && menu.startingAge()==2);
         menu.startFailed("The selected map could not be loaded. Your setup choices have been kept.");
         menu.render(false);require(renderer.savePng("setup-error-smoke.png"));
         const auto shortError=renderer.pixels();
