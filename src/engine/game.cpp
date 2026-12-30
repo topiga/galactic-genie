@@ -27294,7 +27294,10 @@ std::vector<Game::StatRow> Game::selectionStats(const Object *panelObject) {
     const int pierce = modifiedArmourAmount(*panelObject, 3, piercePresent);
     const int meleeNow = meleePresent ? melee : unit.displayedMeleeArmour;
     const int pierceNow = piercePresent ? pierce : unit.displayedPierceArmour;
-    if (meleeNow > 0 || pierceNow > 0 || canAttack(*panelObject))
+    // The classic worker panel leaves the armor slot empty at zero,
+    // even though workers have a melee attack. Keep upgraded armor visible.
+    if (meleeNow > 0 || pierceNow > 0 ||
+        (canAttack(*panelObject) && !(classicHud_ && isWorker(*panelObject))))
         statRows.push_back({8, plus(unit.displayedMeleeArmour, meleeNow) + "/" +
                                    plus(unit.displayedPierceArmour, pierceNow), 43025});
     const float baseRange =

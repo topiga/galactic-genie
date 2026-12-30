@@ -2383,8 +2383,7 @@ int run(const std::string &root, bool smoke) {
             hoverStat(249,477);
             require(!regionChanged(helpStrip,attackHelp));
             hoverStat(229,498);
-            require(regionChanged(helpStrip,attackHelp) && regionChanged(helpStrip,workerPanel));
-            require(renderer.savePng("hud-armor-help-smoke.png"));
+            require(!regionChanged(helpStrip,workerPanel)); // No empty worker armor tooltip.
             hoverStat(229,498,false);
             require(!regionChanged(helpStrip,workerPanel));
             hoverStat(229,489);
@@ -2401,11 +2400,19 @@ int run(const std::string &root, bool smoke) {
             require(!game.popupHelpEnabled());
             game.clearSelectionForTesting();
             game.render(renderer,960,544);
-            // Check attack and armor separately, including the values beside their icons.
+            // A worker shows attack but has no zero-armor icon or value.
             for(int y:{470,492}) {
-                require(regionChanged({222,y,18,17},workerPanel));
-                require(regionChanged({246,y,38,17},workerPanel));
+                require(regionChanged({222,y,18,17},workerPanel)==(y==470));
+                require(regionChanged({246,y,38,17},workerPanel)==(y==470));
             }
+            const auto trooper=game.spawnObjectForTesting(menu.humanCiv(),4,1,worker[0]+2,worker[1]);
+            require(trooper && game.selectObjectForTesting(trooper));
+            hoverStat(229,498,false);
+            const auto troopPanel=renderer.pixels();
+            require(regionChanged({222,492,18,17},workerPanel));
+            hoverStat(229,498);
+            require(regionChanged(helpStrip,troopPanel));
+            require(renderer.savePng("hud-armor-help-smoke.png"));
             require(startMatch());
         }
         const auto initialTime=game.matchTime();
