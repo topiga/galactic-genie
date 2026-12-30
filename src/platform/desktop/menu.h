@@ -29,7 +29,7 @@ inline int wheelSteps(const SDL_MouseWheelEvent &wheel,int limit=1) {
 }
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
 enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load, Achievements };
-enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
+enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives, PreviewTree };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; SDL_Point caption{}; };
 
 // Keep producer and construction shortcuts in profile order for dispatch and help.
@@ -377,6 +377,7 @@ class Menu {
             if(command==Play && !strings_.get(30207).empty()) return strings_.get(30207)+"\n"+goal;
             return goal;
         }
+        case SetupTree: return strings_.get(30214);
         case ResetSetup: return strings_.get(30279);
         case HumanCiv: case AiCiv: return strings_.get(30546);
         case Population: return strings_.get(30271);
@@ -493,7 +494,7 @@ class Menu {
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
-    swgb::Texture *setupArrow_=nullptr;
+    swgb::Texture *setupArrow_=nullptr,*setupTreeIcon_=nullptr;
     std::array<swgb::Texture*,3> sliderSprites_{},keyScrollSprites_{};
     int sliderDrag_=-1, sliderGrip_=0;
     // The F10 scrollbar has 100 positions while the saved mixer has 101
@@ -557,7 +558,7 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=10, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
+    static constexpr int setupChoiceStart=11, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -1885,6 +1886,9 @@ public:
         if(resources.read(52064,bytes) && setupControls.parse(std::move(bytes),&error) &&
            setupControls.decode(10,arrow,&error) && arrow.width==39 && arrow.height==39)
             setupArrow_=spriteTexture(arrow,setupPalette);
+        if(setupControls.frameCount()>16 && setupControls.decode(16,arrow,&error) &&
+           arrow.width==39 && arrow.height==39)
+            setupTreeIcon_=spriteTexture(arrow,setupPalette);
         pauseArt_=originalArt(50222,50500);
         chatArt_=originalArt(50224,50500);
         if(resources.read(50226,bytes))largeChatArt_=originalArt(50226,50500);
@@ -1946,6 +1950,7 @@ public:
         for(auto *t:resultArt_)if(t)renderer_.destroyTexture(t);
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         if(setupArrow_)renderer_.destroyTexture(setupArrow_);
+        if(setupTreeIcon_)renderer_.destroyTexture(setupTreeIcon_);
         if(treeMark_) renderer_.destroyTexture(treeMark_);
         for(auto *t:treeArrows_) if(t) renderer_.destroyTexture(t);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
@@ -2086,7 +2091,7 @@ public:
     int scrollDelay() const { return scrollDelay_; }
     int effectsVolume() const { return effects_; }
     bool overlay() const {
-        return screen_ == Screen::About || screen_ == Screen::Chat || screen_ == Screen::Objectives || screen_ == Screen::Technology || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
+        return screen_ == Screen::About || screen_ == Screen::Chat || screen_ == Screen::Objectives || (screen_ == Screen::Technology && !setupTree_) || screen_ == Screen::Diplomacy || screen_ == Screen::Pause || confirming() ||
                (screen_ == Screen::Options && return_ == Screen::Pause);
     }
     int width() const { return screen_ == Screen::Launcher ? 501 : (playing() || overlay()) ? matchSizes[matchSize_].width : 800; }
@@ -2159,11 +2164,29 @@ public:
 #endif
     }
     void showTechnology(const swgb::Game &game,swgb::Assets &assets) {
+        setupTree_=false;
         treeViews_=game.matchTechnologyTrees();
         treeAssets_=&assets;
         treePages_.clear();
         selectTree(0);
         if(!treePages_.empty()) set(Screen::Technology);
+    }
+    void previewTechnology(const swgb::Game &game,swgb::Assets &assets) {
+        if(screen_!=Screen::Setup)return;
+        treeViews_.clear();
+        treePages_.clear();
+        size_t selected=0;
+        for(int civ=1;civ<=8;++civ) {
+            auto view=game.technologyTreeView(civ);
+            if(view.branches.empty())continue;
+            if(civ==humanCiv_)selected=treeViews_.size();
+            treeViews_.push_back(std::move(view));
+        }
+        if(treeViews_.empty())return;
+        treeAssets_=&assets;
+        setupTree_=true;
+        selectTree(selected);
+        if(!treePages_.empty())set(Screen::Technology);
     }
     bool twoButtonMouse() const { return twoButtonMouse_; }
     bool buildingGarrison(SDL_Keymod mods) const { return oneClickGarrison_ || (mods & KMOD_ALT); }
@@ -2325,7 +2348,8 @@ public:
                 {{613,345,168,24},original(conquest_?4321:13016),Victory},
                 {{613,113,168,24},original(aridMap_?10875:13562),Location},
                 {{676,23,100,26},original(9824),ResetSetup},
-                {{779,4,17,17},"X",Back}};
+                {{779,4,17,17},"X",Back},
+                {{275,498,37,37},original(9799),SetupTree}};
             if(!setupOpen_)return controls;
             // Keep every choice directly below its opener. Copy the rectangle
             // before appending rows, since the vector may reallocate.
@@ -2608,6 +2632,7 @@ public:
             oneClickGarrison_=pendingGarrison_;audioTaunts_=pendingTaunts_;
             friendOrEnemyColors_=pendingColors_;twoButtonMouse_=pendingTwoButton_;terrainDetail_=pendingDetail_;hotkeys_=pendingKeys_;
             speed_=pendingSpeed_;matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
+        case SetupTree: return Action::PreviewTree;
         case ResetSetup: {
             // Reset the match rules, leaving the two civilization choices
             // and the rest of the player's preferences alone.
@@ -2671,7 +2696,12 @@ public:
             break;
         case PreviousTree: turnTreePage(-1); break;
         case NextTree: turnTreePage(1); break;
-        case Resume: play(); break;
+        case Resume:
+            if(screen_==Screen::Technology && setupTree_) {
+                setupTree_=false;
+                set(Screen::Setup);
+            } else play();
+            break;
         case Resign: return_ = Screen::Playing; set(Screen::Resign); break;
         case Confirm: play(); return Action::Resign;
         case Restart: return_ = Screen::Playing; set(Screen::Restart); break;
@@ -2865,7 +2895,8 @@ public:
             if(key==SDLK_ESCAPE) {
                 if(screen_==Screen::Technology && treeList_) {closeTreeList();return Action::None;}
                 if(setupOpen_) {closeSetupChoices();return Action::None;}
-                if(screen_==Screen::About || screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy || screen_==Screen::Technology) play();
+                if(screen_==Screen::Technology)return activate(Resume);
+                if(screen_==Screen::About || screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
             } else if((confirming() || confirmingKeys()) && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
@@ -2917,6 +2948,7 @@ public:
         }
         if(screen_==Screen::Objectives) {renderObjectives();renderer_.endFrame();return;}
         if(confirmingKeys())renderConfirmation();
+        else if(screen_==Screen::Technology)renderTree();
         else if(overlay()) {
             if(screen_==Screen::Options) {
                 const auto o=optionsOrigin();
@@ -2931,7 +2963,6 @@ public:
             } else if(screen_==Screen::About) renderAbout();
             else if(screen_==Screen::Chat) renderChat();
             else if(screen_==Screen::Diplomacy) renderDiplomacy(payment,pointer,held);
-            else if(screen_==Screen::Technology) renderTree();
             else if(confirming()) renderConfirmation();
         } else if(screen_==Screen::Launcher) {
             image(launcher_,0,0);
@@ -3053,6 +3084,13 @@ public:
             const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || dialog || optionsButton;
             const bool pushed=(int(i)==pressed_ && hovered_==pressed_) ||
                 (screen_==Screen::Diplomacy && b.command==DiplomacyHelp && pickingHelp_);
+            if(screen_==Screen::Setup && b.command==SetupTree) {
+                bevel(r,setupBevel_,pushed);
+                if(setupTreeIcon_)renderer_.draw(setupTreeIcon_,
+                    {float(r.x+3+pushed),float(r.y+3-pushed),31,31,3,3,34,34});
+                else text("T",r.x+12,r.y+10);
+                continue;
+            }
             if(screen_==Screen::Setup && int(i)>=setupChoiceStart) {
                 const auto c=setupBevel_[0];
                 renderer_.fillRect(r.x,r.y,r.w,r.h,c.r,c.g,c.b,255);

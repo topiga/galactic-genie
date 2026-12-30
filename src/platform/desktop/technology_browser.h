@@ -4,7 +4,7 @@
 struct TreePage { size_t branch,first; };
 std::vector<swgb::Game::TreeView> treeViews_;
 size_t treeChoice_=0;
-bool treeList_=false;
+bool treeList_=false,setupTree_=false;
 std::vector<TreePage> treePages_;
 size_t treePage_=0;
 SDL_Point treePointer_{-1,-1};
@@ -21,7 +21,7 @@ SDL_Rect treeSelector() const {
     return {55,height()<600?73:80,treePanelWidth()-110,25};
 }
 std::string treeLabel(size_t i) const {
-    return treeViews_[i].civilization+(i==0?strings_.get(20126):"");
+    return treeViews_[i].civilization+(!setupTree_ && i==0?strings_.get(20126):"");
 }
 void closeTreeList() {
     treeList_=false;
@@ -105,7 +105,7 @@ void renderTree() {
     // Background seams are anchored to the viewport under the level strip.
     for(int x=(panel+152)/152*152;x<width();x+=152) art(50341,mode,x,0,152,height());
     art(50342,mode,0,0,panel,height());
-    art(50342,3+5*mode+(treeChoice_?4:std::clamp(treeViews_[treeChoice_].level-1,0,3)),panel,0,152,height());
+    art(50342,3+5*mode+((setupTree_ || treeChoice_)?4:std::clamp(treeViews_[treeChoice_].level-1,0,3)),panel,0,152,height());
     // The card overlay is shared across the eight technology sheets.
     const auto unavailable=[&](int x,int top,int size) {
         art(53261,146,x,top,size,size);

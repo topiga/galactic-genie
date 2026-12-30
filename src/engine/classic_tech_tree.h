@@ -20,8 +20,9 @@ Game::TreeView Game::technologyTreeView(int previewCivilization) const {
     TreeView view;
     const auto &data=assets_.dat();
     const int player=localPlayer_;
-    if(player<=0 || size_t(player)>players_.size()) return view;
+    // A public civilization preview is available before a world exists.
     const bool preview=previewCivilization!=0;
+    if(!preview && (player<=0 || size_t(player)>players_.size())) return view;
     const int civ=preview?previewCivilization:civilizationForPlayer(player);
     if(civ<=0 || size_t(civ)>=data.civs.size()) return view;
     const auto &faction=data.civs[civ];
