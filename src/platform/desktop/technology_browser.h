@@ -87,9 +87,9 @@ void renderTree() {
         art(card.sheet,card.icon,x+14,top+3,36,36);
         if(card.disabled) unavailable(x+14,top+3,36);
         int lineY=top+39;
-        wrapText(card.name,61,10,false,[&](const std::string &line){
+        wrapText(card.name,61,9,false,[&](const std::string &line){
             if(lineY>top+51) return;
-            campaignText(line,{x+2,lineY,61,12},10,false);
+            campaignText(line,{x+2,lineY,61,12},9,false);
             lineY+=11;
         });
     };
@@ -97,9 +97,11 @@ void renderTree() {
     const int producerY=height()<600?2:6;
     const auto rowY=[&](int age) {return age?age*(band+1)+6:std::max(68,band-72);};
     for(int age=0;age<4;++age) {
-        const int baseline=(age+1)*band;
-        campaignText(original(20110+age),{panel,baseline-45,152,17},12,true,true);
-        campaignText(original(20114),{panel,baseline-26,152,21},12,true,true);
+        // Follow the one-pixel seams between level strips. The ordinal
+        // uses the left center pixel when its text width is even.
+        const int baseline=(age+1)*band+age;
+        campaignText(original(20110+age),{panel-1,baseline-42,153,17},12,true,true);
+        campaignText(original(20114),{panel,baseline-25,152,21},12,true,true);
         for(const auto &card:branch.levels[age]) {
             if(card.column<page.first || card.column>=page.first+treeColumns()) continue;
             const int x=treeLeft()+int(card.column-page.first)*67,top=rowY(age);
@@ -125,7 +127,7 @@ void renderTree() {
     const int legendX=mode==1?170:mode==0?159:140;
     const int markX=mode==1?123:mode==0?111:100;
     const int markY=y(mode==1?925:mode==0?663:522);
-    campaignText(original(20125),{60,y(56),panel-85,24},12,false);
+    campaignText(original(20125),{60,y(60),panel-85,24},12,false);
     const auto selector=treeSelector();
     renderer_.fillRect(selector.x,selector.y,selector.w,24,0,0,0,255);
     renderer_.fillRect(selector.x+1,selector.y+1,selector.w-21,22,90,221,94,255);
@@ -133,11 +135,11 @@ void renderTree() {
         renderer_.fillRect(selector.x+selector.w-16+i,selector.y+8+i,11-2*i,1,255,86,26,255);
     const auto faction=treeLabel(treeChoice_);
 #ifdef __APPLE__
-    nativeText_.drawColored(faction,61,y(82),0,0,0,12,false,1,false);
+    pauseButtonText_.drawColored(faction,62,y(83),0,0,0,12,false,1,false,-1,true);
 #else
     text(faction,61,y(82));
 #endif
-    const int bodyTop=y(116),bodyHeight=legendY-y(70)-bodyTop;
+    const int bodyTop=y(115),bodyHeight=legendY-y(70)-bodyTop;
     if(detail) {
         campaignText(original(detail==&building?20122:detail->research?20120:20121),
                      {36,bodyTop,panel-72,36},12,true,false,{145,210,243});
@@ -148,27 +150,28 @@ void renderTree() {
     } else {
         auto bonus=strings_.get(20149+treeViews_[treeChoice_].civilizationId);
         for(size_t pos=0;(pos=bonus.find("<b>",pos))!=std::string::npos;) bonus.erase(pos,3);
-        int pixels=12;
+        int pixels=12,advance=18;
         std::vector<std::string> lines;
         for(;pixels>=9;--pixels) {
             lines.clear();
-            wrapText(bonus,panel-72,pixels,false,[&](const auto &line){lines.push_back(line);});
-            if(int(lines.size())*(pixels+3)<=bodyHeight || pixels==9) break;
+            wrapText(bonus,panel-80,pixels,false,[&](const auto &line){lines.push_back(line);});
+            advance=std::min(18,bodyHeight/std::max(1,int(lines.size())));
+            if(advance>=pixels+3 || pixels==9) break;
         }
         int lineY=bodyTop;
         for(const auto &line:lines) {
             if(lineY+pixels>bodyTop+bodyHeight) break;
-            campaignText(line,{36,lineY,panel-72,pixels+2},pixels,false);
-            lineY+=pixels+3;
+            campaignText(line,{35,lineY,panel-80,pixels+2},pixels,false);
+            lineY+=std::max(pixels+2,advance);
         }
     }
-    campaignText(original(20124),{legendX-112,legendY-36,104,35},10,false,true);
-    campaignText(singleLineOriginal(20128),{legendX-24,legendY-18,95,18},10,false,true);
+    campaignText(original(20124),{legendX-112,legendY-36,104,35},12,false,true,{255,255,255},18);
+    campaignText(singleLineOriginal(20128),{legendX-33,legendY-18,95,18},12,false,true);
     for(int i=0;i<3;++i)
         campaignText(original(i==0?20121:i==1?20122:20120),
-                     {legendX+30,legendY+y(23*i)+3,panel-legendX-42,18},11,false);
+                     {legendX+32,legendY+y(22*i)+4,panel-legendX-42,18},12,false);
     unavailable(markX+5,markY+10,25);
-    campaignText(original(20119),{markX+42,markY+14,panel-markX-60,26},10,false);
+    campaignText(original(20119),{markX+42,markY+17,panel-markX-60,26},12,false);
     campaignText(std::to_string(treePage_+1)+" / "+std::to_string(treePages_.size()),
                  {treeLeft(),18,82,24},13,true,true);
 }

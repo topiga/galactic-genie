@@ -188,7 +188,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if(screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements)return pauseButtonText_.width(line,pixels,bold,true);
+        if(screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -234,7 +234,7 @@ class Menu {
             const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold))/2:0);
 #ifdef __APPLE__
             const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
-            if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements) {
+            if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology) {
                 // Achievements uses a one-pixel lower-left shadow for
                 // white titles, names and help, but plain colored values.
                 const bool shadow=shadowed && screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
