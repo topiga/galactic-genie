@@ -1037,11 +1037,23 @@ static void scenarioImportChecks(swgb::Assets &assets) {
               panels.text(2)=="Guide" && plays==1,"Three authored instruction channels can remain visible during speech");
         check(panels.overlayTop(44,42)==209 && panels.overlayTop(104,28)==209,
               "Result and status overlays clear all three visible dialogue panels");
+        struct ReviewRenderer : swgb::SoftRenderer {
+            float y=-1.f;
+            bool drawScenarioInstruction(const std::string &text,float,float top,uint8_t,uint8_t,uint8_t,bool) override {
+                if(text=="Reviewed")y=top;
+                return true;
+            }
+        } review;
+        const std::string recalled="Reviewed";
+        game.render(review,960,544,false,0,&recalled);
+        check(std::abs(review.y*game.zoom()-209.f)<.01f,"Chat review clears three active dialogue panels");
         game.updatePaused(1.999f,{});
         check(panels.text(0)=="Report","Repeated instructions keep the original deadline and color");
         game.updatePaused(.002f,{});
         check(panels.text(0).empty() && panels.text(1)=="Narration" && panels.text(2)=="Guide",
               "Wall-clock expiration continues while paused and playing narration holds its panel");
+        game.render(review,960,544,false,0,&recalled);
+        check(std::abs(review.y*game.zoom()-30.f)<.01f,"Chat review returns to the first free row");
         check(panels.overlayTop(44,42)==44 && panels.overlayTop(44,60)==209,
               "A short result fits above narration after the first panel expires");
         for(int i=0;i<72 && !game.triggerFired(1);++i)game.update(.075f,{});

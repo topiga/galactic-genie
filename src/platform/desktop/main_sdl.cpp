@@ -3784,8 +3784,9 @@ int run(const std::string &root, bool smoke) {
                 for(int i=0;i<70;++i)menu.reviewChat(older,tick);
                 require(menu.reviewedChat(tick)->text=="line 3");
                 require(menu.reviewChat(newer,tick) && menu.reviewedChat(tick)->text=="line 4");
-                game.render(renderer,size.width,size.height);
-                menu.drawChatReview(game,tick+4999);
+                const auto *review=menu.reviewedChat(tick+4999);
+                require(review!=nullptr);
+                game.render(renderer,size.width,size.height,true,0,&review->text);
                 require(renderer.savePng(name+"-chat-review.png"));
                 require(menu.reviewedChat(tick+4999) && !menu.reviewedChat(tick+5000));
                 require(menu.reviewChat(older,tick+5001) && menu.reviewedChat(tick+5001)==&menu.chat().history.back());
@@ -4802,9 +4803,9 @@ int run(const std::string &root, bool smoke) {
                          input.selectPressed, input.commandPressed, input.cycleAttackMode, input.boxSelectCommit,
                          paused, game.selectedObjectCount(),input.pointerX,input.pointerY,x,y);
         if (menu.playing() || menu.overlay()) {
-            game.render(renderer,menu.width(),menu.height(),false,menu.mutedChatPlayers());
+            const auto *review=menu.playing()?menu.reviewedChat(SDL_GetTicks()):nullptr;
+            game.render(renderer,menu.width(),menu.height(),false,menu.mutedChatPlayers(),review?&review->text:nullptr);
             menu.drawGameClock(game);
-            if(menu.playing())menu.drawChatReview(game,SDL_GetTicks());
         }
         if (menu.playing() && paused) {
             renderer.beginOverlay();

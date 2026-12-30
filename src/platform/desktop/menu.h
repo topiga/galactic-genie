@@ -2385,10 +2385,6 @@ public:
     const LocalChat::Line *reviewedChat(Uint32 now) const {
         return reviewedLine_>=0 && now-reviewedAt_<5000 ? &chat_.history[reviewedLine_] : nullptr;
     }
-    void drawChatReview(const swgb::Game &game,Uint32 now) {
-        if(const auto *line=reviewedChat(now))
-            renderer_.drawScenarioInstruction(line->text,4.f/game.zoom(),30.f/game.zoom(),255,255,255);
-    }
     void showChat(const swgb::Game &game) {
         skirmishChat_=game.skirmishActive();
         diplomacy_=game.diplomacyRows();

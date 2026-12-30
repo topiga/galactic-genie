@@ -27403,7 +27403,8 @@ std::vector<Game::StatRow> Game::selectionStats(const Object *panelObject) {
     return statRows;
 }
 
-void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint16_t mutedChatPlayers) {
+void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint16_t mutedChatPlayers,
+                  const std::string *chatReview) {
     refreshVisibility();
     stats_ = FrameStats{};
     g_textScale = zoom_;
@@ -30711,6 +30712,13 @@ void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint1
         }
     }
 
+    // Reserve room for a recalled chat line in screen pixels. Check the
+    // dialogue panels again after moving past a message or alert.
+    float reviewTop=chatReview?scenarioInstructions_.overlayTop(30.f,51.f):30.f;
+    const auto avoidReviewOverlap=[&](float top,float height) {
+        if(chatReview && reviewTop+55.f>top && reviewTop<top+height+4.f)
+            reviewTop=scenarioInstructions_.overlayTop(top+height+4.f,51.f);
+    };
     float statusTop = 104.f;
     // Only player messages in a skirmish can be muted. Campaign dialogue
     // shares this display but must stay visible. Keep queue timing intact.
@@ -30731,6 +30739,7 @@ void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint1
         const float boxX = 16.0f * invZoom;
         const float boxTop = scenarioInstructions_.overlayTop(44.f, boxHeightPixels);
         const float boxY = boxTop * invZoom;
+        avoidReviewOverlap(boxTop,boxHeightPixels);
         statusTop = std::max(statusTop, boxTop + boxHeightPixels + 4.f);
         r.fillRect(boxX, boxY, boxWidthPixels * invZoom, boxHeightPixels * invZoom,
                    5, 8, 16, 220);
@@ -30771,16 +30780,18 @@ void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint1
     // instruction font. Keep the standard panel if another status has
     // replaced it or if the renderer lacks outlined text.
     const uint8_t warningGB=wildlifeWarning_ ? 255 : 100;
-    const bool warningDrawn=classicHud_ && !cheatMenuOpen_ && !statusMessage_.empty() &&
-        statusMessage_==attackWarning_ &&
-        r.drawScenarioInstruction(statusMessage_,4.f/zoom_,
-            scenarioInstructions_.overlayTop(160.f,51.f)/zoom_,255,warningGB,warningGB);
+    const bool warning=classicHud_ && !cheatMenuOpen_ && !statusMessage_.empty() && statusMessage_==attackWarning_;
+    const float warningTop=warning?scenarioInstructions_.overlayTop(160.f,51.f):160.f;
+    const bool warningDrawn=warning &&
+        r.drawScenarioInstruction(statusMessage_,4.f/zoom_,warningTop/zoom_,255,warningGB,warningGB);
+    if(warningDrawn)avoidReviewOverlap(warningTop,51.f);
     if (!statusMessage_.empty() && !warningDrawn) {
         const float invZoom = 1.0f / zoom_;
         const float size = 1.05f * invZoom;
         const float width = textWidth(r, statusMessage_, size) + 24.0f * invZoom;
         const float x = (screenW * invZoom - width) * 0.5f;
         if (!cheatMenuOpen_) statusTop = scenarioInstructions_.overlayTop(statusTop, 28.f);
+        avoidReviewOverlap(statusTop,28.f);
         const float y = statusTop * invZoom;
         r.fillRect(x, y, width,
                    28.0f * invZoom, 38, 12, 12, 235);
@@ -30790,6 +30801,8 @@ void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint1
             size, 255, 220, 180);
     }
 
+    if(chatReview && !cheatMenuOpen_)
+        r.drawScenarioInstruction(*chatReview,4.f/zoom_,reviewTop/zoom_,255,255,255);
     if (drawTribute && tribute_.open && victoryState_<0) renderTribute(r,screenW,screenH);
     if (cursorVisible_) {
         const float invZoom = 1.0f / zoom_;
