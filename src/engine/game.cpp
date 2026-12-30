@@ -528,6 +528,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     attackAlertCooldown_ = 0;
     attackWarning_.clear();
     lastNotification_.reset();
+    previousView_.reset();
     wildlifeWarning_ = false;
     cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
@@ -1442,6 +1443,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     attackAlertCooldown_ = 0;
     attackWarning_.clear();
     lastNotification_.reset();
+    previousView_.reset();
     wildlifeWarning_ = false;
     cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
@@ -21582,9 +21584,33 @@ int Game::playerColorBase(int player) const {
     return colorIndex < pc.size() ? pc[colorIndex].playerColorBase : 16;
 }
 
+float Game::viewOffsetY() const {
+    return classicHud_ ? classicHudHeight(soundViewWidth_,legacyHudReplay_)/(2*zoom_) : 0.f;
+}
+
 void Game::lookAt(float tx, float ty) {
     toScreen(tx,ty,camX_,camY_);
-    if(classicHud_) camY_+=classicHudHeight(soundViewWidth_,legacyHudReplay_)/(2*zoom_);
+    camY_+=viewOffsetY();
+}
+
+// Only explicit player jumps replace the return point. Startup placement,
+// scripted camera moves and continuous scrolling use their own paths.
+void Game::jumpCamera(float x,float y) {
+    const auto oldX=camX_,oldY=camY_;
+    lookAt(x,y);
+    if(camX_!=oldX || camY_!=oldY)
+        previousView_={{oldX,oldY-viewOffsetY()}};
+}
+
+bool Game::goToPreviousView() {
+    if(!previousView_ || cheatMenuOpen_ || actionMenuOpen_ || tribute_.open)return false;
+    // Keep the playable center stable across zoom and HUD size changes.
+    const float offset=viewOffsetY();
+    std::swap(camX_,(*previousView_)[0]);
+    camY_-=offset;
+    std::swap(camY_,(*previousView_)[1]);
+    camY_+=offset;
+    return true;
 }
 
 const Game::Object *Game::visibleGatherPointOwner() const {
@@ -21601,13 +21627,13 @@ const Game::Object *Game::visibleGatherPointOwner() const {
 bool Game::jumpToGatherPoint() {
     const auto *owner=visibleGatherPointOwner();
     if (!owner || cheatMenuOpen_ || actionMenuOpen_ || tribute_.open) return false;
-    lookAt(owner->rallyX,owner->rallyY);
+    jumpCamera(owner->rallyX,owner->rallyY);
     return true;
 }
 
 bool Game::goToLastNotification() {
     if(!lastNotification_)return false;
-    lookAt((*lastNotification_)[0],(*lastNotification_)[1]);
+    jumpCamera((*lastNotification_)[0],(*lastNotification_)[1]);
     return true;
 }
 
@@ -23303,7 +23329,7 @@ void Game::handleSelectionShortcuts(const InputState &in) {
             const Object *primary=findObject(selectionOrder_.front());
             if (primary && primary->active) {
                 // Space truncates both original coordinates before projecting the rotation.
-                lookAt(std::trunc(primary->x),mapSize_-std::trunc(mapSize_-primary->y));
+                jumpCamera(std::trunc(primary->x),mapSize_-std::trunc(mapSize_-primary->y));
             }
         }
     }

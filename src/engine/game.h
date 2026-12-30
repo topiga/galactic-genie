@@ -356,6 +356,7 @@ public:
     bool lookAtObject(uint32_t spawnId);
     bool goToLastNotification();
     bool jumpToGatherPoint();
+    bool goToPreviousView();
     bool selectObjectForTesting(uint32_t spawnId);
     bool selectObjectsForTesting(
         const std::vector<uint32_t> &spawnIds);
@@ -2851,6 +2852,9 @@ private:
     int localPlayer_ = 0;
     bool legacyHudReplay_=false,legacyTributeSlot_=false;
     int soundViewWidth_=960;
+    std::optional<std::array<float,2>> previousView_;
+    float viewOffsetY() const;
+    void jumpCamera(float x,float y);
     float camX_ = 0, camY_ = 0; // world-pixel position of the screen centre
     float zoom_ = 1.0f;
     float cursorX_ = 0, cursorY_ = 0;

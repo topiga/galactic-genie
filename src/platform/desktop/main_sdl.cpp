@@ -1001,6 +1001,12 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'x')).sym==SDLK_j);
+    require(loaded.hotkeys.keys[Keys::PreviousView]==SDLK_BACKSPACE);
+    require(panelProfile.hotkeys.assign(Keys::PreviousView,Keys::alt+'z'));
+    require(panelProfile.hotkeys.profileVersion()==28 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'z')).sym==SDLK_BACKSPACE);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1117,10 +1123,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"28 future profile";}
+    {std::ofstream file(path);file<<"29 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="28 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="29 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -3018,6 +3024,7 @@ int run(const std::string &root, bool smoke) {
             desktop::Preferences jumpSetup;
             jumpSetup.explored=true;jumpSetup.population=200;jumpSetup.conquest=false;
             jumps.start(jumpSetup,false);
+            require(!jumps.returnToView(*demo));
             const auto home=buildingJump(desktop::hotkeySymbol('h'));
             require(center && home==16319 && jumps.selectBuilding(*demo,home) && demo->objectSelected(center));
             require(!jumps.selectBuilding(*demo,buildingJump(desktop::hotkeySymbol(desktop::Hotkeys::ctrl+'c'))) &&
@@ -3051,6 +3058,13 @@ int run(const std::string &root, bool smoke) {
             const auto rallyCamera=replay->cameraForTesting();
             replay->lookAt(5,5);
             require(reader.jumpToGatherPoint(*replay) && replay->cameraForTesting()==rallyCamera &&
+                    replay->objectSelected(center));
+            require(reader.jumpToGatherPoint(*replay)); // Same view must keep the previous jump.
+            require(reader.returnToView(*replay));
+            const auto previous=replay->cameraForTesting();
+            replay->lookAt(5,5);
+            require(previous==replay->cameraForTesting());
+            require(reader.returnToView(*replay) && replay->cameraForTesting()==rallyCamera &&
                     replay->objectSelected(center));
             const auto second=replay->spawnObjectForTesting(1,109,1,25,25);
             require(second && replay->selectNextBuilding(home) && replay->objectSelected(second));
@@ -3376,6 +3390,10 @@ int run(const std::string &root, bool smoke) {
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0) {
+                    if(desktop::hotkeyCode(resolved)==SDLK_BACKSPACE) {
+                        journal.returnToView(game);
+                        break;
+                    }
                     if(desktop::hotkeyCode(resolved)==desktop::Hotkeys::defaults[desktop::Hotkeys::JumpGather]) {
                         journal.jumpToGatherPoint(game);
                         break;

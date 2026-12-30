@@ -351,7 +351,7 @@ bool Game::selectNextBuilding(int hotKeyId) {
     cancelHudTarget();
     clearSelection();
     selectObject(subject);
-    lookAt(subject.x,subject.y);
+    jumpCamera(subject.x,subject.y);
     if(playUnitSound_ && subject.unit->selectionSound>=0)
         playUnitSound_(subject.unit->selectionSound,civilizationForPlayer(localPlayer_));
     return true;
@@ -386,7 +386,7 @@ void Game::selectNextIdle(bool military) {
         placementUnit_=nullptr;placementBuilderId_=0;wallDragActive_=false;
         gatherPointBuildingId_=0;garrisonCursorActive_=repairCursorActive_=false;
         selectObject(*subject);
-        lookAt(subject->x,subject->y);
+        jumpCamera(subject->x,subject->y);
         if(playUnitSound_ && subject->unit->selectionSound>=0)
             playUnitSound_(subject->unit->selectionSound,civilizationForPlayer(subject->player));
         return;
@@ -489,7 +489,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         py>=layout.idleY && py<layout.idleY+layout.idleSize) {
         selectNextIdle(false);
     } else if(layout.mapPoint(in.pointerX,in.pointerY,mapSize_,tx,ty)) {
-        if(clicked) lookAt(tx,ty);
+        if(clicked) jumpCamera(tx,ty);
         if(in.commandPressed && allowOrders) {
             float sx,sy; toScreen(tx,ty,sx,sy);
             commandAtScreen((sx-camX_)*zoom_+in.screenW/2.f,(sy-camY_)*zoom_+in.screenH/2.f,in.screenW,in.screenH);
