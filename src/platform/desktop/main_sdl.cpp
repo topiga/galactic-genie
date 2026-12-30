@@ -2371,6 +2371,11 @@ int run(const std::string &root, bool smoke) {
                 if(popupColor(x,y,110,166,235))focused=true;
             require(focused);
             require(renderer.savePng(restart?"restart-smoke.png":"quit-smoke.png"));
+            const auto runningPrompt=renderer.pixels();
+            restoreBackground();
+            renderer.beginOverlay();menu.render(false,true);
+            require(regionChanged({0,0,960,222},runningPrompt));
+            require(!regionChanged({0,222,960,322},runningPrompt));
             require(choose(480,300)==desktop::Action::None && menu.screen()==dialog);
             require(choose(515,285)==desktop::Action::None && menu.playing());
             openPrompt();
@@ -3892,7 +3897,7 @@ int run(const std::string &root, bool smoke) {
             renderer.beginOverlay();
             menu.drawPauseCaption(menu.width(),menu.height());
         }
-        if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted()); }
+        if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted(),paused); }
         present(menu);
         worldCursor.sync(menu.playing() && input.cursorVisible && game.worldCursorVisible());
         // Presentation drains and clears the DAT queue (429938, 42993f).

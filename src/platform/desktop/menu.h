@@ -1445,6 +1445,8 @@ public:
         objectiveText_.family(original(170));
         fontRole(170,objectivePixels_,objectiveBold_);
         fontRole(113,pausePixels_,pauseBold_);
+        // The stock 20-point role renders at 28 pixels in the paused viewport.
+        if(pausePixels_==27)pausePixels_=28;
         fontRole(119,captionPixels_,captionBold_);
         fontRole(146,buttonPixels_,buttonBold_);
         fontRole(110,dialogPixels_,dialogBold_);
@@ -1812,8 +1814,8 @@ public:
         // The pause panel is centered inside the playable viewport.
         const int centerY=(h-int(swgb::classicHudHeight(w)))/2;
 #ifdef __APPLE__
-        const int x=w/2-objectiveText_.width(label,pausePixels_,pauseBold_)/2;
-        const int y=centerY-(objectiveText_.height(label,pausePixels_,pauseBold_)+1)/2-2;
+        const int x=w/2-objectiveText_.width(label,pausePixels_,pauseBold_,true)/2;
+        const int y=centerY-(objectiveText_.height(label,pausePixels_,pauseBold_,true)+1)/2-2;
         objectiveText_.drawColored(label,x,y,255,255,255,pausePixels_,pauseBold_,1,true,1,true);
 #else
         text(label,(w-int(label.size())*8)/2,centerY-5);
@@ -2427,7 +2429,9 @@ public:
         }
         return Action::None;
     }
-    void render(bool muted) {
+    void render(bool muted,bool manuallyPaused=false) {
+        // A confirmation replaces the F10 sheet, exposing the paused map.
+        if(manuallyPaused && confirming())drawPauseCaption(width(),height());
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
         if(screen_==Screen::Achievements){renderAchievements();renderer_.endFrame();return;}
         if(screen_==Screen::Credits) {renderCredits();renderer_.endFrame();return;}
