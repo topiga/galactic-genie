@@ -2995,6 +2995,18 @@ int run(const std::string &root, bool smoke) {
             grip.type=SDL_MOUSEBUTTONUP;grip.button.y=chatY+380;
             menu.event(grip,false);
             require(menu.chat().first==1 && menu.chat().selected==62);
+            choose(chatX+70,chatY+430);
+            require(menu.chat().commands && menu.chat().selected==62);
+            choose(chatX+175,chatY+391);
+            require(menu.chat().selected==3);
+            grip.type=SDL_MOUSEBUTTONDOWN;grip.button.y=chatY+405;
+            menu.event(grip,false);
+            grip.type=SDL_MOUSEBUTTONUP;grip.button.y=chatY+459;
+            menu.event(grip,false);
+            choose(chatX+175,chatY+454);
+            require(menu.chat().selected==42 && menu.chat().first==10);
+            choose(chatX+70,chatY+395);
+            require(!menu.chat().commands && menu.chat().first==1 && menu.chat().selected==42);
             choose(chatX+175,chatY+391);
             require(menu.chat().selected==1);
             // Custom recipients start empty and must not overwrite the draft.

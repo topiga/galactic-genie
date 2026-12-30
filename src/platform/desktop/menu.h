@@ -596,6 +596,7 @@ class Menu {
             for(int left:{36,164,293,421})shade({left,80,120,30});
             shade({37,183,502,160});
             shade({25,380,102,30});
+            shade({28,415,99,30});
             shade({125,378,412,94});
             for(int left:{68,308})shade({left,470,200,30});
         }
@@ -650,10 +651,9 @@ class Menu {
     int reviewedLine_=-1;
     Uint32 reviewedAt_=0;
     int chatDrag_=-1;
-    static constexpr int chatRange=LocalChat::last-LocalChat::visible;
     // The 90-pixel track has two-pixel borders and three 16-pixel controls.
     static constexpr int chatTravel=90-4-3*16;
-    int chatThumb() const { return 398+(chat_.first-1)*chatTravel/chatRange; }
+    int chatThumb() const { return 398+(chat_.first-1)*chatTravel/chat_.scrollRange(); }
     bool dragTaunts(const SDL_Event &event) {
         const auto box=chatBox();
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
@@ -673,11 +673,16 @@ class Menu {
         // A click without movement must preserve the exact message index
         // when two lines share a thumb pixel.
         if(y!=chatThumb()-398)
-            chat_.first=1+(std::clamp(y,0,chatTravel)*chatRange+chatTravel/2)/chatTravel;
+            chat_.first=1+(std::clamp(y,0,chatTravel)*chat_.scrollRange()+chatTravel/2)/chatTravel;
         if(released)chatDrag_=-1;
         return true;
     }
     static constexpr int ChatSend=-100,ChatUp=-101,ChatDown=-102,ChatRecall=-103,ChatRow=-110;
+    static constexpr int ChatTaunts=-104,ChatCommands=-105;
+    SDL_Rect chatTab(bool commands) const {
+        const auto box=chatBox();
+        return {box.x+28,box.y+(commands?415:380),99,30};
+    }
     static constexpr int ChatAllies=-120,ChatEnemies=-121,ChatEveryone=-122,ChatSelect=-123,ChatPlayer=-130;
     std::array<bool,8> chatRecipients_{};
     void chooseRecipients(int command) {
@@ -713,6 +718,8 @@ class Menu {
             buttons.push_back({chatGroupButton(i),original(i==3?9950:9833+i),ChatAllies-i});
         for(size_t i=0;i<diplomacy_.size();++i)
             if(!diplomacy_[i].self)buttons.push_back({chatRecipientButton(int(i)),"",ChatPlayer-int(i)});
+        buttons.push_back({chatTab(false),original(9951),ChatTaunts});
+        buttons.push_back({chatTab(true),original(9956),ChatCommands});
         return buttons;
     }
     std::array<swgb::Rgba,4> rowColors_{};
@@ -866,8 +873,12 @@ class Menu {
         text(field,float(x+132),float(y+352));
 #endif
         renderer_.fillRect(x+132+chatWidth(start,chat_.cursor),y+352,1,15,255,255,255,255);
-        bevel({x+28,y+380,99,30},pauseBevel_,true);
-        campaignText(original(9951),{x+29,y+386,98,20},12,false,true);
+        for(bool commands:{false,true}) {
+            const auto tab=chatTab(commands);
+            const int down=chat_.commands==commands;
+            bevel(tab,pauseBevel_,down);
+            campaignText(original(commands?9956:9951),{tab.x+down,tab.y+7-down,98,20},12,false,true);
+        }
         chatFrame({x+127,y+380,389,90});
         chatFrame({x+516,y+380,20,90});
         const auto tile=[&](int top,int frame) {
@@ -878,7 +889,7 @@ class Menu {
         tile(452,1);
         tile(chatThumb(),2);
         for(int i=0;i<LocalChat::visible;++i) {
-            const int id=chat_.first+i;
+            const int id=chat_.rowVoice(i);
             if(chat_.selected==id || hovered_==4+i || (!chat_.selected && hovered_<4 && !i))
                 chatFrame({x+129,y+382+21*i,385,23});
             cell(std::to_string(id)+") "+chatLabel(id),140,384+21*i,369);
@@ -1883,6 +1894,7 @@ public:
     void showChat(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
         chooseRecipients(ChatEveryone);
+        chat_.showCommands(false);
         chat_.clearDraft();
         chat_.historyOffset=0;chatDrag_=-1;reviewedLine_=-1;
         set(Screen::Chat);
@@ -2124,6 +2136,10 @@ public:
         }
         if(screen_==Screen::Chat && command!=Resume) {
             if(command==ChatRecall)chat_.recall();
+            if(command==ChatTaunts || command==ChatCommands) {
+                chatDrag_=-1;
+                chat_.showCommands(command==ChatCommands);
+            }
             if(command==ChatSend) {
                 std::vector<std::string> recipients;
                 for(size_t i=0;i<diplomacy_.size();++i)
@@ -2137,7 +2153,7 @@ public:
             }
             if(command==ChatUp || command==ChatDown) chat_.scroll(command==ChatUp?-1:1);
             if(command<=ChatRow && command>ChatRow-LocalChat::visible) {
-                const int id=chat_.first+ChatRow-command;
+                const int id=chat_.rowVoice(ChatRow-command);
                 chat_.choose(id,chatLabel(id));
             }
             return Action::None;

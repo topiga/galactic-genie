@@ -42,7 +42,18 @@ public:
         const int limit=std::max(0,int(history.size())-page);
         historyOffset=std::clamp(historyOffset+(older?page:-page),0,limit);
     }
+    // The Commands tab filters the same numbered recordings. A row
+    // offset in that list is not the voice ID used for playback or recall.
+    static constexpr std::array<int,13> commandIds={3,4,5,6,31,32,33,34,35,36,37,38,42};
+    bool commands=false;
     int first=1;
+    int scrollRange() const { return (commands?int(commandIds.size()):last)-visible; }
+    int rowVoice(int row) const { return commands?commandIds[first-1+row]:first+row; }
+    void showCommands(bool value) {
+        if(commands==value)return;
+        commands=value;
+        first=1;
+    }
     int selected=0;
 
     // Browse sent lines without submitting them or losing an unfinished edit.
@@ -79,7 +90,7 @@ public:
         }
         return n<=last?n:0;
     }
-    void scroll(int rows) { first=std::clamp(first+rows,1,last-visible+1); }
+    void scroll(int rows) { first=std::clamp(first+rows,1,scrollRange()+1); }
     void choose(int id,const std::string &text) {
         if(id<1 || id>last || text.empty()) return;
         recalled=0;draft=text;cursor=draft.size();firstVisible=0;
