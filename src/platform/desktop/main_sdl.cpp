@@ -3326,6 +3326,19 @@ int run(const std::string &root, bool smoke) {
             menu.showChat(game);
             require(menu.overlay() && menu.width()==size.width && menu.height()==size.height);
             const int chatX=size.width/2-297,chatY=size.height/2-274+(size.height<548?12:0);
+            if(game.skirmishActive()) {
+                // Muting a sender must survive closing Chat and stay separate
+                // from the recipient selection and the global audio setting.
+                const int incoming=game.diplomacyRows().at(1).playerId;
+                const auto taunts=menu.preferences().audioTaunts;
+                choose(chatX+523,chatY+165);
+                require(menu.mutedChatPlayers()==(1u<<incoming));
+                key(SDLK_ESCAPE);
+                menu.showChat(game);
+                require(menu.mutedChatPlayers()==(1u<<incoming) && menu.preferences().audioTaunts==taunts);
+                choose(chatX+523,chatY+165);
+                require(!menu.mutedChatPlayers());
+            }
             SDL_Event scrollChat{};
             scrollChat.type=SDL_MOUSEWHEEL;
             scrollChat.wheel.y=7;
@@ -4389,7 +4402,7 @@ int run(const std::string &root, bool smoke) {
                          input.selectPressed, input.commandPressed, input.cycleAttackMode, input.boxSelectCommit,
                          paused, game.selectedObjectCount(),input.pointerX,input.pointerY,x,y);
         if (menu.playing() || menu.overlay()) {
-            game.render(renderer,menu.width(),menu.height(),false);
+            game.render(renderer,menu.width(),menu.height(),false,menu.mutedChatPlayers());
             menu.drawGameClock(game);
             if(menu.playing())menu.drawChatReview(game,SDL_GetTicks());
         }

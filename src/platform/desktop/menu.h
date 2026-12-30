@@ -504,6 +504,7 @@ class Menu {
     // levels. A run of arrow clicks from silence starts at stop 99.
     bool musicFromSilent_=false;
     swgb::Texture *selectedRadio_=nullptr;
+    std::array<swgb::Texture*,2> chatMuteSprites_{};
     int matchSize_=0,pendingSize_=0;
     int speed_=1,pendingSpeed_=1;
     bool clockVisible_=false;
@@ -748,6 +749,18 @@ class Menu {
     static constexpr int ChatAllies=-120,ChatEnemies=-121,ChatEveryone=-122,ChatSelect=-123,ChatPlayer=-130;
     // The diplomacy list compacts on resignation. Keep exclusions by player slot.
     std::array<bool,9> chatExcluded_{};
+    static constexpr int ChatMute=-150;
+    uint16_t chatMuted_=0;
+    bool skirmishChat_=false;
+    bool canMute(size_t i) const {
+        const auto &row=diplomacy_[i];
+        return skirmishChat_ && !row.self && row.playerId>=1 && row.playerId<=8 && chatMuteSprites_[0];
+    }
+    SDL_Rect chatMuteButton(int i) const {
+        auto r=chatRecipientButton(i);
+        r.x+=470;
+        return r;
+    }
     bool chatRecipient(size_t i) const {
         const auto &row=diplomacy_[i];
         return !row.self && !chatExcluded_[row.playerId];
@@ -790,6 +803,8 @@ class Menu {
             buttons.push_back({chatGroupButton(i),original(i==3?9950:9833+i),ChatAllies-i});
         for(size_t i=0;i<diplomacy_.size();++i)
             if(!diplomacy_[i].self)buttons.push_back({chatRecipientButton(int(i)),"",ChatPlayer-int(i)});
+        for(size_t i=0;i<diplomacy_.size();++i)
+            if(canMute(i))buttons.push_back({chatMuteButton(int(i)),"",ChatMute-int(i)});
         buttons.push_back({chatTab(false),original(9951),ChatTaunts});
         buttons.push_back({chatTab(true),original(9956),ChatCommands});
         return buttons;
@@ -919,12 +934,27 @@ class Menu {
         }
         // Leave room for the last message even in an eight-player game.
         const int pitch=chatRowPitch();
+        const int scanline=largeChat()?0:2;
         for(size_t i=0;i<diplomacy_.size();++i) {
             const auto &row=diplomacy_[i];
             const int top=chatRosterTop()+3+int(i)*pitch;
             const auto c=panelColor(row.color);
+            // The speaker has no bevel. Shade its background before the
+            // roster strip, preserving the panel's original scanlines.
+            if(canMute(i)) {
+                const auto r=chatMuteButton(int(i));
+                for(int dy=0;dy<r.h;++dy)
+                    if((r.y-box.y+dy)%5!=scanline)
+                        renderer_.fillRect(r.x,r.y+dy,r.w,1,dialogShade_.r,dialogShade_.g,dialogShade_.b,255);
+            }
             renderer_.fillRect(x+38,box.y+top,494,pitch-6,c.r,c.g,c.b,255);
             if(!row.self)panelRadio(chatRecipientButton(int(i)),chatRecipient(i),false,pauseBevel_);
+            if(canMute(i)) {
+                const auto r=chatMuteButton(int(i));
+                const float side=r.h-6;
+                const bool muted=chatMuted_ & (1u<<row.playerId);
+                renderer_.draw(chatMuteSprites_[muted],{float(r.x+3),float(r.y+3),side,side,0,0,24,24});
+            }
             cell(row.name,83,top+3,180);
             cell(panelLevel(row.level),273,top+3,54);
             cell(row.civilization,333,top+3,175);
@@ -932,7 +962,6 @@ class Menu {
         // The message log uses two nested outlines, not the button bevel.
         const int logTop=chatLogTop(),logEnd=341+chatFooterOffset();
         // Shade only the live history area, leaving roster gaps untouched.
-        const int scanline=largeChat()?0:2;
         for(int row=logTop+2;row<logEnd-2;++row)
             if(row%5!=scanline)renderer_.fillRect(x+40,box.y+row,496,1,dialogShade_.r,dialogShade_.g,dialogShade_.b,255);
         chatFrame({x+38,box.y+logTop,500,logEnd-logTop});
@@ -1859,6 +1888,10 @@ public:
         swgb::Slp treeArrows;
         if(resources.read(53004,bytes) && treeArrows.parse(bytes,&error) && treeArrows.frameCount()>=2)
             treeArrows_={sprite(treeArrows,dialogPalette,1),sprite(treeArrows,dialogPalette,0)};
+        // The Chat dialog uses btn_mute frames 0 and 2 (460648).
+        swgb::Slp mute;
+        if(resources.read(50791,bytes) && mute.parse(bytes,&error) && mute.frameCount()>=3)
+            chatMuteSprites_={sprite(mute,dialogPalette,0),sprite(mute,dialogPalette,2)};
         selectedRadio_=sprite(arrows,dialogPalette,2);
         sliderSprites_={sprite(arrows,dialogPalette,8),sprite(arrows,dialogPalette,10),sprite(arrows,dialogPalette,0)};
         // The F10 design (50015) names popup design 50007.
@@ -1963,6 +1996,7 @@ public:
     }
     ~Menu() {
         for(auto *t:resultArt_)if(t)renderer_.destroyTexture(t);
+        for(auto *t:chatMuteSprites_) if(t) renderer_.destroyTexture(t);
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
         if(setupArrow_)renderer_.destroyTexture(setupArrow_);
         if(setupTreeIcon_)renderer_.destroyTexture(setupTreeIcon_);
@@ -2211,7 +2245,8 @@ public:
     int chatVoice() const {
         return audioTaunts_ && !chat_.history.empty()?chat_.history.back().voice:0;
     }
-    void resetChat() { chat_=LocalChat{};chatExcluded_.fill(false);reviewedLine_=-1; }
+    uint16_t mutedChatPlayers() const { return chatMuted_; }
+    void resetChat() { chatMuted_=0;chat_=LocalChat{};chatExcluded_.fill(false);reviewedLine_=-1; }
     // Match review is read-only. Keep it independent of the dialog's page
     // and never send a taunt or suspend gameplay while browsing messages.
     bool reviewChat(const SDL_Keysym &key,Uint32 now) {
@@ -2232,6 +2267,7 @@ public:
             renderer_.drawScenarioInstruction(line->text,4.f/game.zoom(),30.f/game.zoom(),255,255,255);
     }
     void showChat(const swgb::Game &game) {
+        skirmishChat_=game.skirmishActive();
         diplomacy_=game.diplomacyRows();
         chat_.showCommands(false);
         chat_.clearDraft();
@@ -2590,6 +2626,10 @@ public:
             if(command<=ChatPlayer && size_t(ChatPlayer-command)<diplomacy_.size()) {
                 const size_t i=ChatPlayer-command;
                 if(!diplomacy_[i].self)chatExcluded_[diplomacy_[i].playerId]=chatRecipient(i);
+            }
+            if(command<=ChatMute && size_t(ChatMute-command)<diplomacy_.size()) {
+                const size_t i=ChatMute-command;
+                if(canMute(i))chatMuted_^=uint16_t(1u<<diplomacy_[i].playerId);
             }
             if(command==ChatUp || command==ChatDown) chat_.scroll(command==ChatUp?-1:1);
             if(command<=ChatRow && command>ChatRow-LocalChat::visible) {

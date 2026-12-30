@@ -375,7 +375,7 @@ public:
     void suspendLocalSimulation() {localClock_.suspend();}
     void updatePaused(float uiDt, const InputState &in);
     std::array<float,2> cameraForTesting() const { return {camX_,camY_}; }
-    void render(Renderer &r, int screenW, int screenH, bool drawTribute=true);
+    void render(Renderer &r, int screenW, int screenH, bool drawTribute=true, uint16_t mutedChatPlayers=0);
 
     // Centre the camera on a tile (used by tools and at startup).
     void lookAt(float tx, float ty);

@@ -27398,7 +27398,7 @@ std::vector<Game::StatRow> Game::selectionStats(const Object *panelObject) {
     return statRows;
 }
 
-void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute) {
+void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint16_t mutedChatPlayers) {
     refreshVisibility();
     stats_ = FrameStats{};
     g_textScale = zoom_;
@@ -30707,7 +30707,11 @@ void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute) {
     }
 
     float statusTop = 104.f;
-    if (!currentInstruction_.empty() && !cheatMenuOpen_) {
+    // Only player messages in a skirmish can be muted. Campaign dialogue
+    // shares this display but must stay visible. Keep queue timing intact.
+    const bool mutedChat=skirmish_ && currentInstructionPlayer_>0 && currentInstructionPlayer_<=8 &&
+                         (mutedChatPlayers & (1u<<currentInstructionPlayer_));
+    if (!currentInstruction_.empty() && !cheatMenuOpen_ && !mutedChat) {
         const float boxWidthPixels = std::min(720.0f, screenW - 32.0f);
         const float invZoom = 1.0f / zoom_;
         const float size = 2.0f * invZoom;

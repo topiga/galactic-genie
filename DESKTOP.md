@@ -112,7 +112,7 @@ Open Chat on the right side of the match HUD. Return and keypad Enter share the 
 
 In **F10 → Options**, clear **Allow Audio Taunts** to silence local chat recordings while keeping their text. The setting leaves mission dialogue, music and battle sounds unchanged. Disabling taunts writes a version 6 profile. Re-enable them before switching to an older desktop build.
 
-The panel suspends the single-player simulation. Messages do not reach AI players or other computers. Recipient controls are disabled and chat history is excluded from saves and replays.
+The panel suspends the single-player simulation. Messages do not reach AI players or other computers. The left switches select recipients for local history. In skirmishes the speaker on the right hides or restores incoming messages from that player. It leaves sound settings and mission dialogue alone. Chat history and these switches reset with a new or restored match.
 
 ## Campaigns
 
