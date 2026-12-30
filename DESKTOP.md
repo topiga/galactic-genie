@@ -25,6 +25,8 @@ Choose **Start Game → Single Player → Standard Game**. The map selector curr
 - **Custom**: the 64×64 test layout, any of the eight Clone Campaigns civilizations, five workers/four troopers and 1200 of each resource per side.
 - **Arid** (**Désert** in French) uses packaged RMS resource 54201, Tiny 120, seed 1 and the two selected civilizations. Each side starts with one Command Center, three workers and one scout. Restart regenerates the same seed. Conquest loads the installed `RandomGame.per` personality.
 
+For Arid with Conquest, select one of five computer difficulty levels from Easiest to Hardest. The default is Moderate. Restart and saved games retain your selection. Custom and short matches use their existing fixed settings.
+
 On Arid, choose **Resources** before starting. The table shows starting amounts before civilization bonuses and penalties.
 
 | Setting | Food | Carbon | Ore | Nova |

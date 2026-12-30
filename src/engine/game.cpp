@@ -928,7 +928,7 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
 }
 
 bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplored,int populationLimit,bool conquest,
-                          int humanCiv,int aiCiv,std::optional<uint32_t> sessionSeed,uint32_t resourceTier,uint32_t startingAge) {
+                          int humanCiv,int aiCiv,std::optional<uint32_t> sessionSeed,uint32_t resourceTier,uint32_t startingAge,int difficulty) {
     if(humanCiv<1 || humanCiv>8 || aiCiv<1 || aiCiv>8) {
         if(err)*err="Clone Campaigns civilizations must be between 1 and 8";
         return false;
@@ -956,11 +956,11 @@ bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplore
     // Preserve the single-seed default for callers without a recorded session seed.
     options.sessionSeed=sessionSeed.value_or(seed);
     options.mapId=9; // Original5c9f25 maps desert9 to packaged resource54201.
+    options.difficulty=difficulty;
     options.mapSizeIndex=0;options.populationLimit=uint32_t(populationLimit);
     if(conquest) {options.victory=1;options.aiScripts={"","RandomGame.per"};}
     uint32_t randomState=seed;
     if(!initRmsSession(script,defines,120,randomState,{uint16_t(humanCiv),uint16_t(aiCiv)},options,err))return false;
-    difficulty_=2;
     return activateTwoPlayerMatch(initiallyExplored,populationLimit,conquest,!conquest,err);
 }
 

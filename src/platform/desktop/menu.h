@@ -380,6 +380,7 @@ class Menu {
         case SetupTree: return strings_.get(30214);
         case ResetSetup: return strings_.get(30279);
         case HumanCiv: case AiCiv: return strings_.get(30546);
+        case SetupDifficulty: return strings_.get(30269);
         case StartingAge: return strings_.get(30257);
         case Resources: return strings_.get(30258);
         case Population: return strings_.get(30271);
@@ -560,10 +561,10 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=13, StartingAge=62, AgeChoice=3100, Resources=63, ResourceChoice=3000, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
+    static constexpr int setupChoiceStart=14, SetupDifficulty=3200, SkirmishLevel=3210, StartingAge=62, AgeChoice=3100, Resources=63, ResourceChoice=3000, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
     // A default action can receive Enter before any help is requested.
     bool setupHelp_=false;
-    int resourceTier_=0,startingAge_=2,setupParent_=0;
+    int resourceTier_=0,startingAge_=2,skirmishDifficulty_=2,setupParent_=0;
     std::string ageLabel(int age) const {return original(age?4199+age:4327);}
     std::string resourceLabel(int tier) const {return original(tier?9735+tier:4327);}
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
@@ -2029,6 +2030,7 @@ public:
     int aiCiv() const {return aiCiv_;}
     bool aridMap() const {return aridMap_;}
     int resourceTier() const {return aridMap_?resourceTier_:0;}
+    int skirmishDifficulty() const {return aridMap_ && conquest_?skirmishDifficulty_:2;}
     int startingAge() const {return aridMap_?startingAge_:2;}
     bool campaignSelected() const {return bool(archive_) && mission_>0;}
     std::string windowTitle(bool paused,bool muted) const {
@@ -2318,7 +2320,8 @@ public:
                 voice(cue.sound);
         return story_.elapsed>=story_.duration?finishStory():Action::None;
     }
-    void resumeSkirmish(const Preferences &p,bool arid,int tier=0,int age=2) {
+    void resumeSkirmish(const Preferences &p,bool arid,int tier=0,int age=2,int level=2) {
+        skirmishDifficulty_=level;
         startingAge_=age;
         resourceTier_=tier;
         archive_.reset();campaign_=mission_=0;
@@ -2363,7 +2366,8 @@ public:
                 {{779,4,17,17},"X",Back},
                 {{275,498,37,37},original(9799),SetupTree},
                 {{613,229,168,24},resourceLabel(resourceTier_),Resources,aridMap_},
-                {{613,316,168,24},ageLabel(startingAge_),StartingAge,aridMap_}};
+                {{613,316,168,24},ageLabel(startingAge_),StartingAge,aridMap_},
+                {{613,171,168,24},original(11216+skirmishDifficulty_),SetupDifficulty,aridMap_ && conquest_}};
             if(!setupOpen_)return controls;
             // Keep every choice directly below its opener. Copy the rectangle
             // before appending rows, since the vector may reallocate.
@@ -2382,6 +2386,9 @@ public:
             case RevealMap: add(original(9755),RevealStandard);add(original(9756),RevealExplored);break;
             case Location: add(original(13562),CustomMap);add(original(10875),AridMap);break;
             case Victory: add(original(4321),Conquest);add(original(13016),CommandCenter);break;
+            case SetupDifficulty:
+                for(int i=4;i>=0;--i)add(original(11216+i),SkirmishLevel+i);
+                break;
             case StartingAge:
                 for(int age:{0,2,3,4,5,6})add(ageLabel(age),AgeChoice+age);
                 break;
@@ -2585,6 +2592,11 @@ public:
             else selectTree(choice);
             return Action::None;
         }
+        if(setupOpen_==SetupDifficulty && command>=SkirmishLevel && command<SkirmishLevel+5) {
+            skirmishDifficulty_=command-SkirmishLevel;
+            closeSetupChoices();
+            return Action::None;
+        }
         if(setupOpen_==StartingAge && (command==AgeChoice || (command>=AgeChoice+2 && command<=AgeChoice+6))) {
             startingAge_=command-AgeChoice;
             closeSetupChoices();
@@ -2671,10 +2683,10 @@ public:
             populationLimit_=defaults.population;
             initiallyExplored_=defaults.explored;
             conquest_=defaults.conquest;
-            aridMap_=false;resourceTier_=0;startingAge_=2;
+            aridMap_=false;resourceTier_=0;startingAge_=2;skirmishDifficulty_=2;
             break;
         }
-        case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location: case Resources: case StartingAge:
+        case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location: case Resources: case StartingAge: case SetupDifficulty:
             if(setupOpen_==command) closeSetupChoices();
             else {
                 setupParent_=focus_;
@@ -2687,6 +2699,7 @@ public:
                 case Victory: row=!conquest_;break;
                 case Location: row=aridMap_;break;
                 case Resources: row=resourceTier_;break;
+                case SetupDifficulty: row=4-skirmishDifficulty_;break;
                 case StartingAge: row=startingAge_?startingAge_-1:0;break;
                 case RevealMap: row=initiallyExplored_;break;
                 }
@@ -3064,7 +3077,7 @@ public:
             slot(367,84,true);slot(457,84,false);slot(457,158,false);
             const int labels[]={13510,13560,13511,13512,13513,13541,13514,13516,13522,13515,13518};
             const std::string values[]={original(aridMap_?9653:13562),original(aridMap_?13561:10621),"",
-                aridMap_?original(10611):"64 x 64",original(aridMap_ && conquest_?10784:13562),"1",
+                aridMap_?original(10611):"64 x 64",aridMap_ && conquest_?"":original(13562),"1",
                 aridMap_?"":"4 x 1200","","",aridMap_?"":original(4201),""};
             for(int i=0;i<11;++i) {
                 const auto label=original(labels[i]);
@@ -3164,8 +3177,9 @@ public:
 #endif
                 continue;
             }
+            if(screen_==Screen::Setup && b.command==SetupDifficulty && (!aridMap_ || !conquest_))continue;
             if(screen_==Screen::Setup && (b.command==Resources || b.command==StartingAge) && !aridMap_)continue;
-            if(screen_==Screen::Setup && (b.command==StartingAge || b.command==Resources || b.command==Population || b.command==Victory ||
+            if(screen_==Screen::Setup && (b.command==SetupDifficulty || b.command==StartingAge || b.command==Resources || b.command==Population || b.command==Victory ||
                     b.command==Location || b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv)) {
                 const bool civ=b.command==HumanCiv || b.command==AiCiv;
                 const int arrowX=civ?r.x:r.x+r.w-18;

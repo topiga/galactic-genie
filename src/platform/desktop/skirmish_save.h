@@ -136,12 +136,13 @@ public:
         return true;
     }
     bool arid=false;
-    Word resourceTier=0,startingAge=2;
+    Word resourceTier=0,startingAge=2,difficulty=2;
     // Keep Custom (0) and default Desert (1) byte compatible. Older readers
     // reject any other map word instead of replaying with the wrong stocks.
     // Tagged Desert words store the resource tier in the low two bits.
     // Age codes 0 and 1 retain Level 1 and Standard as separate choices.
-    static constexpr Word aridOptions=0x100;
+    // Moderate keeps the original block of six age codes by four tiers.
+    static constexpr Word aridOptions=0x100, optionsPerDifficulty=6*4;
     CampaignPosition mission;
     int speedIndex() const { return speedIndex_; }
     // Options 45aa6a assigns 1, 1.5 and 2 to the three speed rows.
@@ -176,13 +177,16 @@ public:
         mission=p;
         put(p.episodeII);put(p.campaign);put(p.mission);put(p.difficulty);put(p.checksum);
     }
-    void start(const Preferences &p,bool map,Word tier=0,Word age=2) {
+    void start(const Preferences &p,bool map,Word tier=0,Word age=2,Word level=2) {
         *this=SkirmishSave{};
-        if(tier>3 || age==1 || age>6 || (!map && (tier || age!=2))){failed=true;return;}
-        setup=p;arid=map;resourceTier=tier;startingAge=age;
+        if(tier>3 || age==1 || age>6 || level>4 || (!map && (tier || age!=2))
+           || ((!map || !p.conquest) && level!=2)){failed=true;return;}
+        setup=p;arid=map;resourceTier=tier;startingAge=age;difficulty=level;
         for(int v:{p.humanCiv,p.aiCiv,p.population,int(p.explored),int(p.conquest)})put(v);
         const Word ageCode=age==2?0:age==0?1:age-1;
-        put(tier || ageCode ? aridOptions+4*ageCode+tier : Word(map));
+        const Word levelCode=level==2?0:level<2?level+1:level;
+        const Word options=optionsPerDifficulty*levelCode+4*ageCode+tier;
+        put(options ? aridOptions+options : Word(map));
     }
     void readObjectives(swgb::Game &game) {
         // The objectives overlay runs outside game frames. Preserve its
@@ -324,15 +328,18 @@ public:
             if(words[3]>1 || words[4]>1)return false;
             setup.explored=get();setup.conquest=get();
             const Word map=get();
-            if(map>1 && (map<=aridOptions || map>=aridOptions+6*4))return false;
+            if(map>1 && (map<=aridOptions || map>=aridOptions+5*optionsPerDifficulty))return false;
             arid=map!=0;
             const Word options=map>1?map-aridOptions:0;
             resourceTier=options%4;
-            const Word ageCode=options/4;
+            const Word levelCode=options/optionsPerDifficulty;
+            if(levelCode && !setup.conquest)return false;
+            difficulty=levelCode==0?2:levelCode<=2?levelCode-1:levelCode;
+            const Word ageCode=(options%optionsPerDifficulty)/4;
             startingAge=ageCode==0?2:ageCode==1?0:ageCode+1;
             if(!setup.valid())return false;
             replay=true;
-            ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv,std::nullopt,resourceTier,startingAge)
+            ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv,std::nullopt,resourceTier,startingAge,difficulty)
                 :game.initSkirmish(0x5A17,&error,setup.explored,setup.humanCiv,setup.aiCiv,setup.population,setup.conquest);
         }
         using Clock=std::chrono::steady_clock;
