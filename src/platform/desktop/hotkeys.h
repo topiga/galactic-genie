@@ -30,7 +30,8 @@ struct Hotkeys {
                 MapCombat, MapEconomic, MapNormal, PlayerColors, MapTerrain,
                 PauseGame, SlowDown, SpeedUp, Objectives, SaveGame, SendChat, ReviewOlder, ReviewNewer, Notification, NotificationAlternate, FindTurret, JumpGather, PreviousView,
                 MilitaryAlternate, FindResource, ResourceAlternate,
-                TrainPadawan, TrainMaster, TrainFreighter, Count };
+                TrainPadawan, TrainMaster, TrainFreighter,
+                BoxFormation,LineFormation,StaggeredFormation,FlankFormation,Patrol,Guard,Follow,Aggressive,Defensive,StandGround,Passive, Count };
     static constexpr int function=256, arrow=300, keypadMinus=310, keypadPlus=311, pageUp=312, pageDown=313, home=314, ctrl=512, alt=1024, shift=2048;
     static constexpr int extra1=4096, extra2=4097, middle=4098;
     static constexpr std::array<int,Count> defaults{
@@ -42,7 +43,8 @@ struct Hotkeys {
         ctrl+'a',ctrl+'b',ctrl+'c','h',ctrl+'f',ctrl+'d',ctrl+'h',
         ctrl+'j',ctrl+'m',ctrl+'p',ctrl+'n',ctrl+'o',ctrl+'r',ctrl+'y',ctrl+'s',ctrl+'t',ctrl+'w',
         extra1,extra2,alt+'c',alt+'r',alt+'n',alt+'g',alt+'m',function+3,keypadMinus,keypadPlus,
-        alt+'o',function+12,'\r',pageUp,pageDown,home,middle,ctrl+'v','j','\b',0,':',0,'a','s','a'
+        alt+'o',function+12,'\r',pageUp,pageDown,home,middle,ctrl+'v','j','\b',0,':',0,'a','s','a',
+        'w','q','e','f','z','x','k','a','d','m','o'
     };
     std::array<int,Count> keys=defaults;
 
@@ -54,7 +56,7 @@ struct Hotkeys {
                version==14 ? TrainAirDestroyer : version==15 ? PlaceAqua : version==16 ? Statistics : version==17 ? GameClock :
                version==18 ? FindAirbase : version==19 ? FindTemple : version==20 ? MapCombat :
                version==21 ? PauseGame : version==22 ? Objectives : version==23 ? SendChat : version==24 ? ReviewOlder : version==25 ? Notification : version==26 ? FindTurret : version==27 ? PreviousView : version==28 ? MilitaryAlternate :
-               version==29 ? TrainPadawan : Count;
+               version==29 ? TrainPadawan : version==30 ? BoxFormation : Count;
     }
     // Later production groups are appended to preserve existing profile indices.
     static constexpr bool contextual(int slot) {
@@ -68,6 +70,7 @@ struct Hotkeys {
     }
     static constexpr bool scroll(int slot) { return slot>=Down && slot<=Up; }
     static bool allowed(int slot,int code) {
+        if(slot>=BoxFormation && code=='m')return true;
         if(slot>=PlaceNursery && contextual(slot) && (code=='q' || code=='e'))return true;
         if(code==':')return slot==FindResource || slot==ResourceAlternate;
         if(code==home || code==middle)return slot==Notification || slot==NotificationAlternate;
@@ -93,7 +96,7 @@ struct Hotkeys {
     // Selection, panels, scrolling and rally remain shared across grids.
     static constexpr int page(int slot) {
         if(slot==PlaceAqua || slot==MoreBuildings)return 3;
-        if(unitOnly(slot))return 1;
+        if(unitOnly(slot) || slot>=BoxFormation)return 1;
         if(slot==TrainPadawan || slot==TrainMaster)return 11;
         if(slot==TrainFreighter)return 12;
         if(slot<ReturnToWork || slot>=Statistics)return 0;
@@ -124,7 +127,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=TrainPadawan?30:i>=MilitaryAlternate?29:i>=PreviousView?28:i>=FindTurret?27:i>=Notification?26:i>=ReviewOlder?25:i>=SendChat?24:i>=Objectives?23:i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=BoxFormation?31:i>=TrainPadawan?30:i>=MilitaryAlternate?29:i>=PreviousView?28:i>=FindTurret?27:i>=Notification?26:i>=ReviewOlder?25:i>=SendChat?24:i>=Objectives?23:i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {

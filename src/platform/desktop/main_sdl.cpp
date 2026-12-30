@@ -1113,6 +1113,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(panelProfile.hotkeys.assign(Keys::TrainMaster,'k') && panelProfile.hotkeys.profileVersion()==30);
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(loaded.hotkeys.keys[Keys::StandGround]=='m' && loaded.hotkeys.keys[Keys::Guard]=='x');
+    require(panelProfile.hotkeys.assign(Keys::StandGround,Keys::alt+'k') && panelProfile.hotkeys.profileVersion()==31);
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1229,10 +1233,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"31 future profile";}
+    {std::ofstream file(path);file<<"32 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="31 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="32 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -2687,6 +2691,11 @@ int run(const std::string &root, bool smoke) {
             choose(345,349);
             choose(145,337);
             require(menu.buttons(false).at(12).label==assets.localizedString(19286));
+            choose(345,349);
+            choose(145,337);
+            require(menu.buttons(false).at(12).label==assets.localizedString(19312));
+            menu.render(false);
+            require(renderer.savePng(name+"-military-unit-keys.png"));
             choose(345,160);
             choose(145,232);
             menu.render(false);
@@ -2828,8 +2837,11 @@ int run(const std::string &root, bool smoke) {
             require(menu.hudShortcut(4124).find("(Y)")==std::string::npos &&
                     menu.hudShortcut(4124).find('Y')!=std::string::npos);
             require(menu.hudShortcut(0,desktop::GridCommand::Convert).find('C')!=std::string::npos);
+            // Assigning K to the global technology tree clears Follow.
+            const bool treeUsesK=menu.hotkeys().keys[desktop::Hotkeys::Technology]=='k';
+            require(menu.hotkeys().keys[desktop::Hotkeys::Follow]==(treeUsesK?0:'k'));
             for(auto command:desktop::contextCommands)
-                require(!menu.hudShortcut(0,command).empty());
+                require(menu.hudShortcut(0,command).empty()==(treeUsesK && command==desktop::GridCommand::Follow));
             const auto combat=side.mapControl(Map::Combat);
             auto hoverCombat=overMap;
             hoverCombat.pointerX=side.x(combat.x+combat.inset+combat.diameter/2);
@@ -3585,6 +3597,30 @@ int run(const std::string &root, bool smoke) {
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
+        // A formation needs multiple troops. Q/E and M must reach the visible
+        // grid before the tab controls or debug overlay consume them.
+        {
+            auto fixture=std::make_unique<swgb::Game>(assets);
+            require(fixture->initSkirmish(0x5A17,&error,true,1,1));
+            fixture->setClassicHud(true);fixture->setKeyboardMouseControls(true);
+            const auto first=fixture->spawnObjectForTesting(1,448,1,15,12);
+            const auto second=fixture->spawnObjectForTesting(1,448,1,16,12);
+            const auto check=[&](int code,int slot) {
+                for(const auto size:desktop::matchSizes) {
+                    const swgb::ClassicHudLayout layout(size.width,size.height);
+                    swgb::InputState click;
+                    const auto key=desktop::hotkeySymbol(code);
+                    const bool handled=collectGridOrPanelKey(*fixture,click,{},key,key,size.width,size.height,false);
+                    require(handled==(slot>=0));
+                    if(handled)require(click.selectPressed && layout.slot(click.pointerX,click.pointerY)==slot);
+                }
+            };
+            require(fixture->selectObjectForTesting(first));
+            check('q',-1);
+            require(fixture->selectObjectsForTesting({first,second}));
+            constexpr char commands[]="zxksadmoqwef";
+            for(int i=0;i<12;++i)if(i!=3)check(commands[i],i);
+        }
         // Hover uses the configured button mode even before a click.
         // Pausing hides the order hint without changing selection.
         {

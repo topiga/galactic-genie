@@ -243,6 +243,9 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 // 503055 sets the carried holocron's command in slot zero.
                 b.preferred=commands[i]==UnitCommand::DropHolocron?0:(commands[i]==UnitCommand::Unload || commands[i]==UnitCommand::Convert)?13:commands[i]==UnitCommand::Stop?3:commands[i]==UnitCommand::Guard?1:commands[i]==UnitCommand::Follow?2:0;
                 switch(commands[i]) {
+                case UnitCommand::Patrol: b.shortcut=HudShortcut::Patrol; break;
+                case UnitCommand::Guard: b.shortcut=HudShortcut::Guard; break;
+                case UnitCommand::Follow: b.shortcut=HudShortcut::Follow; break;
                 case UnitCommand::Stop: b.shortcut=HudShortcut::Stop; break;
                 case UnitCommand::Convert: b.shortcut=HudShortcut::Convert; break;
                 case UnitCommand::AttackGround: b.shortcut=HudShortcut::AttackGround; break;
@@ -253,6 +256,8 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             }
             if(!isWorker(*subject) && canAttack(*subject)) for(size_t i=0;i<4;++i) {
                 HudButton b; b.kind=HudButton::Action; b.tab=ActionMenuTab::Stances; b.option=i; b.preferred=4+int(i);
+                constexpr HudShortcut shortcuts[]={HudShortcut::Aggressive,HudShortcut::Defensive,HudShortcut::StandGround,HudShortcut::Passive};
+                b.shortcut=shortcuts[i];
                 b.icon=int(size_t(subject->attackMode)==i?kStanceActiveIcons[i]:kStanceIcons[i]);
                 b.label=assets_.localizedString(kStanceNameStrings[i]); entries.push_back(b);
             }
@@ -270,9 +275,10 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             // 0x502d20: slots 8..11; original help strings establish the formation names.
             const FormationType types[]={FormationType::Line,FormationType::Box,FormationType::Staggered,FormationType::Flank};
             const int normal[]={40,43,63,62},active[]={65,66,68,67};
+            constexpr HudShortcut shortcuts[]={HudShortcut::LineFormation,HudShortcut::BoxFormation,HudShortcut::StaggeredFormation,HudShortcut::FlankFormation};
             const int help[]={41021,41020,41022,41023};
             for(int i=0;i<4;++i) {
-                HudButton b; b.kind=HudButton::Formation; b.helpId=help[i]; b.option=size_t(types[i]); b.preferred=8+i;
+                HudButton b; b.kind=HudButton::Formation; b.shortcut=shortcuts[i]; b.helpId=help[i]; b.option=size_t(types[i]); b.preferred=8+i;
                 b.icon=selectedFormation_==types[i]?active[i]:normal[i]; b.label=assets_.localizedString(help[i]);
                 const auto end=b.label.find("\n"); if(end!=std::string::npos) b.label.resize(end);
                 for(size_t tag=b.label.find("<b>");tag!=std::string::npos;tag=b.label.find("<b>")) b.label.erase(tag,3);
