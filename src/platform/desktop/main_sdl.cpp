@@ -2648,12 +2648,20 @@ int run(const std::string &root, bool smoke) {
                 menu.render(false);
                 require(renderer.savePng(name+"-credits.png"));
                 const auto firstArt=renderer.pixels();
+                key(SDLK_SPACE);
+                require(menu.screen()==desktop::Screen::Credits);
                 menu.advanceCredits(4000);
+                menu.render(false);
+                require(firstArt==renderer.pixels());
+                for(int step=0;step<12;++step)menu.advanceCredits(47);
                 menu.render(false);
                 require(firstArt!=renderer.pixels());
                 if(mode==0)key(SDLK_ESCAPE);
                 else if(mode==1)choose(403,275);
-                else menu.advanceCredits(3600000);
+                else if(mode==2)key(SDLK_RETURN);
+                else {
+                    for(int step=0;step<10000 && !menu.playing();++step)menu.advanceCredits(47);
+                }
             } else key(SDLK_ESCAPE);
             require(menu.playing() && game.matchTime()==initialTime);
             require(menu.width()==size.width && menu.height()==size.height);

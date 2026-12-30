@@ -1501,7 +1501,15 @@ class Menu {
     swgb::Palette creditsPalette_;
     std::vector<std::string> creditsLines_;
     int creditsFrame_=-1;
-    uint64_t creditsElapsed_=0;
+    // The text control and illustration carousel have independent clocks.
+    static constexpr int creditsWidth=492,creditsSpacing=20;
+    static constexpr uint64_t creditsHold=10000,creditsFade=500;
+    uint64_t creditsElapsed_=0,creditsLastStep_=0,creditsLastLine_=0;
+    int creditsDistance_=0;
+    int creditsLineY(size_t index) const {
+        return 441+int(index)*creditsSpacing-creditsDistance_;
+    }
+    static constexpr int creditsLastY=422;
     void loadCredits(const std::string &root) {
         const auto path=swgb::findFileNoCase(root+"/Data","LIST_x1.CRX");
         std::ifstream input(path,std::ios::binary);
@@ -1517,16 +1525,16 @@ class Menu {
             if(line.empty()) {creditsLines_.emplace_back();continue;}
             char *text=SDL_iconv_string("UTF-8","ISO-8859-1",line.c_str(),line.size()+1);
             if(!text)continue;
-            wrapText(text,452,16,false,[&](const std::string &part){creditsLines_.push_back(part);});
+            wrapText(text,creditsWidth,16,false,[&](const std::string &part){creditsLines_.push_back(part);});
             SDL_free(text);
         }
     }
     void renderCredits() {
         // Keep only the current illustration decoded. The full sheet is
         // much larger than the other interface textures.
-        const int distance=int(creditsElapsed_/40);
-        const int travel=320+int(creditsLines_.size())*20;
-        const int frame=int(size_t(distance)*creditsSheet_.frameCount()/travel);
+        constexpr auto cycle=creditsHold+2*creditsFade;
+        const auto phase=creditsElapsed_%cycle;
+        const int frame=int(((creditsElapsed_+creditsFade)/cycle)%creditsSheet_.frameCount());
         if(frame!=creditsFrame_) {
             auto *next=sprite(creditsSheet_,creditsPalette_,frame);
             if(creditsImage_)renderer_.destroyTexture(creditsImage_);
@@ -1534,9 +1542,13 @@ class Menu {
         }
         image(creditsImage_,0,0);
         for(size_t i=0;i<creditsLines_.size();++i) {
-            const int y=440+int(i)*20-distance;
-            if(y<132 || y>424 || creditsLines_[i].empty())continue;
-            campaignText(creditsLines_[i],{320,y,452,18},16,false,true,{64,104,161});
+            const int y=creditsLineY(i);
+            if(y<131 || y>creditsLastY || creditsLines_[i].empty())continue;
+            campaignText(creditsLines_[i],{300,y,creditsWidth,18},16,false,true,{60,90,132});
+        }
+        if(phase>creditsHold) {
+            const auto darkness=std::min(phase-creditsHold,cycle-phase);
+            renderer_.fillRect(0,0,800,600,0,0,0,uint8_t(255*darkness/creditsFade));
         }
     }
     SDL_Point aboutOrigin() const {return {width()/2-290,height()/2-261};}
@@ -2028,7 +2040,15 @@ public:
     void advanceCredits(Uint32 milliseconds) {
         if(screen_!=Screen::Credits)return;
         creditsElapsed_+=milliseconds;
-        if(creditsElapsed_/40>=320+creditsLines_.size()*20)play();
+        // The default credits control advances once per eligible visit.
+        // A slow frame must not skip several names on the next visit.
+        if(creditsElapsed_-creditsLastStep_>=47) {
+            creditsLastStep_=creditsElapsed_;
+            creditsDistance_+=2;
+            if(!creditsLastLine_ && creditsLineY(creditsLines_.size()-1)<=creditsLastY)
+                creditsLastLine_=creditsElapsed_;
+        }
+        if(creditsLastLine_ && creditsElapsed_-creditsLastLine_>12000)play();
     }
     void pause() { if (playing()) set(Screen::Pause); }
     void main() {archive_.reset();campaign_=mission_=0;set(Screen::Main);}
@@ -2387,7 +2407,9 @@ public:
             if(creditsLines_.empty())focus_=1;
             break;
         case OpenCredits:
-            creditsElapsed_=0;set(Screen::Credits);break;
+            if(creditsLines_.empty())break;
+            creditsElapsed_=creditsLastStep_=creditsLastLine_=0;
+            creditsDistance_=0;set(Screen::Credits);break;
         case Help: return_ = screen_; set(Screen::Help); break;
         case Quit: return Action::Quit;
         case Mute: return Action::Mute;
@@ -2453,7 +2475,8 @@ public:
             resultColumn_=-1;
         }
         if(screen_==Screen::Credits) {
-            if(event.type==SDL_MOUSEBUTTONUP || (event.type==SDL_KEYDOWN && !event.key.repeat))play();
+            if(event.type==SDL_MOUSEBUTTONUP || (event.type==SDL_KEYDOWN && !event.key.repeat &&
+               (event.key.keysym.sym==SDLK_ESCAPE || isEnterKey(event.key.keysym.sym))))play();
             return Action::None;
         }
         if(confirmingKeys() && event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
