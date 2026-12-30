@@ -248,6 +248,7 @@ public:
         Rgba color;
         bool self,alliedVictory;
         uint32_t theirs,ours;
+        int playerId=0;
     };
     std::vector<DiplomacyRow> diplomacyRows() const;
     struct TreeCard {

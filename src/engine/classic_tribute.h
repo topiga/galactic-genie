@@ -26,7 +26,7 @@ std::vector<Game::DiplomacyRow> Game::diplomacyRows() const {
         const auto theirs=size_t(localPlayer_)<slot.diplomacy.size()?slot.diplomacy[localPlayer_]:UINT32_MAX;
         rows.push_back({name,title.empty()?factionName(civ):title,aiTechLevel(id),
                         assets_.palette()[uint8_t(playerColorBase(id)+3)],id==localPlayer_,
-                        slot.alliedVictory,theirs,localStanceToward(id)});
+                        slot.alliedVictory,theirs,localStanceToward(id),id});
     }
     return rows;
 }

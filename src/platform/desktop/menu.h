@@ -691,11 +691,18 @@ class Menu {
         return {box.x+28,box.y+chatFooterOffset()+(commands?415:380),99,30};
     }
     static constexpr int ChatAllies=-120,ChatEnemies=-121,ChatEveryone=-122,ChatSelect=-123,ChatPlayer=-130;
-    std::array<bool,8> chatRecipients_{};
+    // The diplomacy list compacts on resignation. Keep exclusions by player slot.
+    std::array<bool,9> chatExcluded_{};
+    bool chatRecipient(size_t i) const {
+        const auto &row=diplomacy_[i];
+        return !row.self && !chatExcluded_[row.playerId];
+    }
     void chooseRecipients(int command) {
+        // Select switches to manual editing without changing any player switches.
+        if(command==ChatSelect)return;
         for(size_t i=0;i<diplomacy_.size();++i) {
             const auto &row=diplomacy_[i];
-            chatRecipients_[i]=!row.self && (command==ChatEveryone ||
+            chatExcluded_[row.playerId]=!(command==ChatEveryone ||
                 (command==ChatAllies && row.ours==0) || (command==ChatEnemies && row.ours==3));
         }
     }
@@ -856,7 +863,7 @@ class Menu {
             const int top=chatRosterTop()+3+int(i)*pitch;
             const auto c=panelColor(row.color);
             renderer_.fillRect(x+38,box.y+top,494,pitch-6,c.r,c.g,c.b,255);
-            if(!row.self)panelRadio(chatRecipientButton(int(i)),chatRecipients_[i],false,pauseBevel_);
+            if(!row.self)panelRadio(chatRecipientButton(int(i)),chatRecipient(i),false,pauseBevel_);
             cell(row.name,83,top+3,180);
             cell(panelLevel(row.level),273,top+3,54);
             cell(row.civilization,333,top+3,175);
@@ -1886,7 +1893,7 @@ public:
     int chatVoice() const {
         return audioTaunts_ && !chat_.history.empty()?chat_.history.back().voice:0;
     }
-    void resetChat() { chat_=LocalChat{};reviewedLine_=-1; }
+    void resetChat() { chat_=LocalChat{};chatExcluded_.fill(false);reviewedLine_=-1; }
     // Match review is read-only. Keep it independent of the dialog's page
     // and never send a taunt or suspend gameplay while browsing messages.
     bool reviewChat(const SDL_Keysym &key,Uint32 now) {
@@ -1908,7 +1915,6 @@ public:
     }
     void showChat(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
-        chooseRecipients(ChatEveryone);
         chat_.showCommands(false);
         chat_.clearDraft();
         chat_.historyOffset=0;chatDrag_=-1;reviewedLine_=-1;
@@ -2158,13 +2164,13 @@ public:
             if(command==ChatSend) {
                 std::vector<std::string> recipients;
                 for(size_t i=0;i<diplomacy_.size();++i)
-                    if(chatRecipients_[i])recipients.push_back(diplomacy_[i].name);
+                    if(chatRecipient(i))recipients.push_back(diplomacy_[i].name);
                 if(chat_.send([&](int id){return chatLabel(id);},std::move(recipients)))return Action::LocalMessage;
             }
             if(command<=ChatAllies && command>=ChatSelect)chooseRecipients(command);
             if(command<=ChatPlayer && size_t(ChatPlayer-command)<diplomacy_.size()) {
                 const size_t i=ChatPlayer-command;
-                if(!diplomacy_[i].self)chatRecipients_[i]=!chatRecipients_[i];
+                if(!diplomacy_[i].self)chatExcluded_[diplomacy_[i].playerId]=chatRecipient(i);
             }
             if(command==ChatUp || command==ChatDown) chat_.scroll(command==ChatUp?-1:1);
             if(command<=ChatRow && command>ChatRow-LocalChat::visible) {
