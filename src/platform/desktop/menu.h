@@ -481,8 +481,14 @@ class Menu {
     NativeText pauseButtonText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
-    swgb::Texture *singleBackground_=nullptr;
-    swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *diplomacyArt_ = nullptr, *chatArt_ = nullptr, *largeChatArt_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
+    struct SidebarArt { int frame,x,y; swgb::Texture *texture=nullptr; };
+    std::array<SidebarArt,9> sidebar_{{
+        {49,2,6},{18,75,91},{22,275,85},{30,12,190},{34,275,190},
+        {10,12,345},{14,194,357},{26,159,518},{46,0,541}
+    }};
+    static constexpr SDL_Rect singlePanelBox{441,92,324,272};
+    swgb::Texture *singlePanel_=nullptr;
+    swgb::Texture *background_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *diplomacyArt_ = nullptr, *chatArt_ = nullptr, *largeChatArt_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
@@ -602,6 +608,21 @@ class Menu {
                 const int inset=row==3?2:3;
                 dimRect({441+inset,92+58*row+inset,324-2*inset,40-2*inset});
             }
+        }
+        if(sheetId==53233) {
+            // Store only the shaded hologram, not a second full background.
+            const auto r=singlePanelBox;
+            if(img.width<r.x+r.w || img.height<r.y+r.h)
+                throw std::runtime_error("Incomplete Single Player background");
+            swgb::SlpImage panel;
+            panel.width=r.w;panel.height=r.h;
+            panel.kind.resize(r.w*r.h);panel.index.resize(r.w*r.h);
+            for(int y=0;y<r.h;++y) {
+                const size_t start=size_t(y+r.y)*img.width+r.x;
+                std::copy_n(img.kind.begin()+start,r.w,panel.kind.begin()+y*r.w);
+                std::copy_n(img.index.begin()+start,r.w,panel.index.begin()+y*r.w);
+            }
+            return spriteTexture(panel,palette);
         }
         if(sheetId==50222) for(const auto &button:pauseButtons({0,0})) shade(button.rect);
         if(sheetId==50221)for(int left:{34,266,498})shade({left,418,217,30});
@@ -1749,15 +1770,15 @@ public:
         if (!resources.read(53237, bytes) || !palette.parse(bytes, &error) ||
             !resources.read(53233, bytes) || !slp.parse(std::move(bytes), &error))
             throw std::runtime_error("Clone Campaigns menu resources missing: " + error);
-        background_ = sprite(slp, palette, 0); logo_ = sprite(slp, palette, 49);
-        singleBackground_=sprite(slp,palette,0,53233);
+        background_ = sprite(slp, palette, 0);
+        singlePanel_=sprite(slp,palette,0,53233);
+        for(auto &art:sidebar_)art.texture=sprite(slp,palette,art.frame);
         trainingHighlight_ = sprite(slp,palette,24);
         trainingPressed_ = sprite(slp,palette,23);
         singleHighlight_ = sprite(slp,palette,36);
         singlePressed_ = sprite(slp,palette,35);
         optionsHighlight_ = sprite(slp,palette,12);
         optionsPressed_ = sprite(slp,palette,11);
-        zone_ = sprite(slp,palette,18);
         auto originalArt = [&](int slpId, int paletteId) {
             swgb::Palette p; swgb::Slp sheet;
             if(!resources.read(paletteId,bytes) || !p.parse(bytes,&error) ||
@@ -1909,7 +1930,9 @@ public:
         for(auto *t:treeArrows_) if(t) renderer_.destroyTexture(t);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
-        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, logo_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, largeChatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, zone_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+        for(auto *t:tributeIcons_) if(t) renderer_.destroyTexture(t);
+        for(const auto &art:sidebar_) if(art.texture) renderer_.destroyTexture(art.texture);
+        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, singlePanel_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, largeChatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }
@@ -2899,7 +2922,9 @@ public:
                 if(i!=8 && i!=7 && i!=10 && i!=2) text(values[i],650,65+i*29);
             }
         } else {
-            image(screen_==Screen::SinglePlayer?singleBackground_:background_,0,0); image(logo_,3,5); image(zone_,75,91);
+            image(background_,0,0);
+            for(const auto &art:sidebar_)image(art.texture,art.x,art.y);
+            if(screen_==Screen::SinglePlayer)image(singlePanel_,singlePanelBox.x,singlePanelBox.y);
             const auto navigation=buttons(muted);
             const Button *focused = focus_ < int(navigation.size()) ? &navigation[focus_] : nullptr;
             int highlighted=screen_==Screen::SinglePlayer?SinglePlayer:screen_==Screen::Options?Options:-1;
