@@ -233,12 +233,22 @@ public:
                     focus?focusColor[1]:bright?255:150,focus?focusColor[2]:bright?255:160,pixels,bold);
     }
     void drawColored(const std::string &value,float x,float y,uint8_t red,uint8_t green,uint8_t blue,
-                     int pixels,bool bold,float scale=1,bool drawShadow=true,float shadowX=1,bool monochrome=false) {
+                     int pixels,bool bold,float scale=1,bool drawShadow=true,float shadowX=1,bool monochrome=false,int clipBottom=-1) {
         const auto &l=label(value,pixels,bold,monochrome);
         swgb::Quad q{x-2/scale,y-2/scale,l.width/scale,l.height/scale,0,0,float(l.width),float(l.height)};
         auto shadow=q; shadow.x+=shadowX/scale; shadow.y+=1/scale;
-        if(drawShadow) renderer_.drawTinted(l.texture,shadow,0,0,0,255);
-        renderer_.drawTinted(l.texture,q,red,green,blue,255);
+        // Crop the quad and texture together. The same cached glyph run may
+        // also be drawn in an unrestricted control elsewhere.
+        auto draw=[&](swgb::Quad quad,uint8_t r,uint8_t g,uint8_t b) {
+            if(clipBottom>=0 && quad.y+quad.h>clipBottom) {
+                if(quad.y>=clipBottom)return;
+                quad.h=clipBottom-quad.y;
+                quad.v1=quad.h*scale;
+            }
+            renderer_.drawTinted(l.texture,quad,r,g,b,255);
+        };
+        if(drawShadow)draw(shadow,0,0,0);
+        draw(q,red,green,blue);
     }
 };
 }

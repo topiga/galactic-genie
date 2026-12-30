@@ -229,7 +229,7 @@ class Menu {
         }
     }
     void campaignText(const std::string &value,SDL_Rect box,int pixels,bool bold,bool center=false,
-                      std::array<uint8_t,3> color={255,255,255},int advance=0,bool shadowed=true) {
+                      std::array<uint8_t,3> color={255,255,255},int advance=0,bool shadowed=true,bool clipToRow=false) {
         const bool options=screen_==Screen::Options && overlay();
         if(options && pixels==13)pixels=12;
         if(!advance)advance=options && pixels==12?18:pixels+(screen_==Screen::Story?3:5);
@@ -246,7 +246,8 @@ class Menu {
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
             }
             else if(options || screen_==Screen::Keys || screen_==Screen::Chat || screen_==Screen::Diplomacy)
-                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true);
+                pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true,
+                                             clipToRow?box.y+box.h:-1);
             else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
 #else
             text(line,float(x),float(y));
@@ -1362,7 +1363,8 @@ class Menu {
     }
     void renderKeys() {
         image(keyArt_,0,0);
-        campaignText(original(9300),{238,7,325,35},28,true,true,{255,255,255},0,false);
+        // The title control clips descenders at the bottom of its 30px row.
+        campaignText(original(9300),{238,7,325,30},28,true,true,{255,255,255},0,false,true);
         campaignText(original(9301),{100,72,257,22},19,false,false,{255,255,255},0,false);
         campaignText(original(9300),{391,72,350,22},19,false,false,{255,255,255},0,false);
         auto panel=[&](SDL_Rect r,bool active) {
