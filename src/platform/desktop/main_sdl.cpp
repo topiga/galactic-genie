@@ -2234,6 +2234,24 @@ int run(const std::string &root, bool smoke) {
         openStandard();
         require(!menu.initiallyExplored());
         menu.render(false); require(renderer.savePng("setup-smoke.png"));
+        // Setup choices share the opener's entire width, including its arrow.
+        const auto setupControls=menu.buttons(false);
+        for(int index=2;index<=7;++index) {
+            const auto r=setupControls[index].rect;
+            choose(r.x+r.w-1,r.y+r.h-1);
+            const auto list=menu.buttons(false);
+            require(list.size()>setupControls.size());
+            int top=r.y+r.h;
+            for(size_t row=setupControls.size();row<list.size();++row) {
+                const auto item=list[row].rect;
+                require(item.x==r.x && item.w==r.w && item.y==top);
+                top+=item.h;
+            }
+            key(SDLK_ESCAPE);
+        }
+        choose(780,310);choose(613,339);require(menu.initiallyExplored());
+        choose(613,287);choose(780,311);require(!menu.initiallyExplored());
+        key(SDLK_ESCAPE);openStandard();
         key(SDLK_TAB); key(SDLK_TAB); key(SDLK_RETURN);
         require(menu.buttons(false).size()==12);
         menu.event(lostFocus,false); require(menu.buttons(false).size()==10 && !menu.initiallyExplored());

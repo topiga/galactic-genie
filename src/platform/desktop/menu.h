@@ -607,6 +607,8 @@ class Menu {
             if(sheetId==50103)for(const auto &r:keyPanels)dimRect(r);
             else if(sheetId==50104) {
                 dimRect({40,553,158,31});dimRect({219,553,158,31});dimRect({679,26,94,20});
+                dimRect({370,87,24,18});
+                for(int top:{87,161})dimRect({460,top,24,18});
                 for(int row=0;row<11;++row)dimRect({615,57+29*row,146,20});
             }
             else for(int row=0;row<5;++row) {
@@ -2315,21 +2317,29 @@ public:
                 {{613,113,168,24},original(aridMap_?10875:13562),Location},
                 {{676,23,100,26},original(9824),ResetSetup},
                 {{779,4,17,17},"X",Back}};
-            if(setupOpen_==RevealMap) {
-                controls.push_back({{650,317,135,28},original(9755),RevealStandard});
-                controls.push_back({{650,345,135,28},original(9756),RevealExplored});
-            } else if(setupOpen_==Location) {
-                controls.push_back({{650,143,135,28},original(13562),CustomMap});
-                controls.push_back({{650,171,135,28},original(10875),AridMap});
-            } else if(setupOpen_==Victory) {
-                controls.push_back({{624,375,166,28},original(4321),Conquest});
-                controls.push_back({{624,403,166,28},original(13016),CommandCenter});
-            } else if(setupOpen_==Population) {
-                for(int count=25;count<=200;count+=25)
-                    controls.push_back({{650,288+(count/25-1)*28,135,28},std::to_string(count),PopulationChoice+count});
-            } else if(setupOpen_==HumanCiv || setupOpen_==AiCiv) {
-                const int top=setupOpen_==HumanCiv?108:180;
-                for(int civ=1;civ<=8;++civ) controls.push_back({{260,top+(civ-1)*28,160,28},original(10230+civ),CivChoice+civ});
+            if(!setupOpen_)return controls;
+            // Keep every choice directly below its opener. Copy the rectangle
+            // before appending rows, since the vector may reallocate.
+            const auto opener=std::find_if(controls.begin(),controls.end(),
+                [&](const Button &b){return b.command==setupOpen_;});
+            if(opener==controls.end())return controls;
+            auto row=opener->rect;
+            row.y+=row.h;
+            row.h=28;
+            const auto add=[&](const std::string &name,int command) {
+                controls.push_back({row,name,command});
+                row.y+=row.h;
+            };
+            switch(setupOpen_) {
+            case RevealMap: add(original(9755),RevealStandard);add(original(9756),RevealExplored);break;
+            case Location: add(original(13562),CustomMap);add(original(10875),AridMap);break;
+            case Victory: add(original(4321),Conquest);add(original(13016),CommandCenter);break;
+            case Population:
+                for(int count=25;count<=200;count+=25)add(std::to_string(count),PopulationChoice+count);
+                break;
+            case HumanCiv: case AiCiv:
+                for(int civ=1;civ<=8;++civ)add(original(10230+civ),CivChoice+civ);
+                break;
             }
             return controls;
         }
@@ -2948,7 +2958,20 @@ public:
             setupText(original(9213),57,86,12,true);
             setupText(original(9688),40,131,19,false);
             setupText(original(9683),57,160,12,true);
-            text("1",440,88);text("2",440,160);
+            // The player column marks the local slot. Neither side has an
+            // assigned team in this two-player setup.
+            const auto slot=[&](int x,int y,bool player) {
+                bevel({x,y,30,24},setupBevel_,false);
+                const std::string value=player?"1":"-";
+#ifdef __APPLE__
+                const int left=x+15-pauseButtonText_.width(value,12,true,true)/2;
+                const int ink=player?0:255;
+                pauseButtonText_.drawColored(value,left,y+4,ink,ink,255,12,true,1,true,-1,true);
+#else
+                text(value,x+12,y+3,true);
+#endif
+            };
+            slot(367,84,true);slot(457,84,false);slot(457,158,false);
             const int labels[]={13510,13560,13511,13512,13513,13541,13514,13516,13522,13515,13518};
             const std::string values[]={original(aridMap_?9653:13562),original(aridMap_?13561:10621),"",
                 aridMap_?original(10611):"64 x 64",original(aridMap_ && conquest_?10784:13562),"1",
@@ -3021,6 +3044,19 @@ public:
             const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || dialog || optionsButton;
             const bool pushed=(int(i)==pressed_ && hovered_==pressed_) ||
                 (screen_==Screen::Diplomacy && b.command==DiplomacyHelp && pickingHelp_);
+            if(screen_==Screen::Setup && int(i)>=setupChoiceStart) {
+                const auto c=setupBevel_[0];
+                renderer_.fillRect(r.x,r.y,r.w,r.h,c.r,c.g,c.b,255);
+                renderer_.fillRect(r.x+1,r.y+1,r.w-2,r.h-2,0,0,0,255);
+#ifdef __APPLE__
+                const auto color=int(i)==focus_?setupFocus_:std::array<uint8_t,3>{255,255,255};
+                pauseButtonText_.drawColored(panelCell(b.label,r.w-12),r.x+6,r.y+5,
+                    color[0],color[1],color[2],12,true,1,false,-1,true);
+#else
+                text(b.label,r.x+6,r.y+5);
+#endif
+                continue;
+            }
             if(screen_==Screen::Setup && (b.command==Population || b.command==Victory ||
                     b.command==Location || b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv)) {
                 const bool civ=b.command==HumanCiv || b.command==AiCiv;
@@ -3105,10 +3141,6 @@ public:
             }
             const bool navigation = r.x<420 && (screen_==Screen::Main || screen_==Screen::SinglePlayer || (screen_==Screen::Options && return_==Screen::Main));
             if(!mainModeButton && !pauseButton && int(i)==focus_ && b.enabled && (!navigation || (b.command!=SinglePlayer && b.command!=Options && b.command!=Training))) renderer_.fillRect(r.x,r.y+r.h-3,r.w,2,102,152,203,255);
-            const bool dropdown=b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv ||
-                                b.command==Population || b.command==Victory || b.command==Location;
-            if(dropdown) for(int row=0;row<4;++row)
-                renderer_.fillRect(r.x+r.w-14+row,r.y+12+row,7-2*row,1,102,152,203,255);
 #ifdef __APPLE__
             if(pauseButton) {
                 // F10 confirmations inherit the parent focus color, even
@@ -3133,10 +3165,8 @@ public:
             const int fontPixels=(navigation || setupChoice)?captionPixels_:(screen_==Screen::Pause || mainModeButton)?dialogPixels_:buttonPixels_;
             const bool fontBold=(navigation || setupChoice)?captionBold_:(screen_==Screen::Pause || mainModeButton)?dialogBold_:buttonBold_;
             if(!navigation) {
-                // Leave the dropdown arrow clear even for long localized names.
                 const int length=lineWidth(b.label,fontPixels,fontBold);
                 textX=r.x+(r.w-length)/2.f;
-                if(dropdown) textX=std::max(float(r.x+5),std::min(textX,float(r.x+r.w-18-length)));
             }
             float textY=r.y+(pauseButton?7:12);
             if(navigation) { textX=b.caption.x; textY=b.caption.y; }
