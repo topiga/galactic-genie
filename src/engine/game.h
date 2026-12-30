@@ -226,6 +226,9 @@ public:
     static constexpr int resourceBuildingCommand=19022;
     bool selectNextBuilding(int hotKeyId);
     void toggleMapStatistics() { mapStatistics_=!mapStatistics_; }
+    // Resolve the desktop gesture before recording the ordinary camera deltas.
+    using MinimapGrab=std::optional<std::array<float,2>>;
+    void prepareMinimapDrag(InputState &input,MinimapGrab &grab) const;
     bool advancedMapEnabled() const { return advancedMap_; }
     bool mapTerrainVisible() const { return mapTerrain_; }
     int mapFilter() const { return mapFilter_; }

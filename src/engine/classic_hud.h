@@ -444,6 +444,39 @@ void Game::cancelHudTarget() {
     statusMessage_.clear(); statusTime_=0;
 }
 
+void Game::prepareMinimapDrag(InputState &in,MinimapGrab &grab) const {
+    if(in.pointerPressed || (!in.boxSelectActive && !in.boxSelectCommit))grab.reset();
+    if(!classicHud_ || !mapSize_ || tribute_.open || cheatMenuOpen_ || actionMenuOpen_ ||
+       hudTargeting() || in.commandPressed || (!in.boxSelectActive && !in.boxSelectCommit))return;
+    const ClassicHudLayout layout(in.screenW,in.screenH,legacyHudReplay_);
+    const float px=in.boxStartX/layout.scale,py=(in.boxStartY-layout.top)/layout.scale;
+    float tx,ty;
+    if(!layout.mapPoint(in.boxStartX,in.boxStartY,mapSize_,tx,ty) ||
+       layout.mapControlAt(px,py,advancedMap_)>=0 || layout.helpHit(px,py) ||
+       (px>=layout.idleX && px<layout.idleX+layout.idleSize &&
+        py>=layout.idleY && py<layout.idleY+layout.idleSize))return;
+    const float centerY=camY_-viewOffsetY();
+    if(!grab) {
+        float x,y;
+        toScreen(tx,ty,x,y);
+        // Keep a grabbed point inside the camera box under the pointer.
+        // Starting elsewhere on the map tracks the pointer by the center.
+        const bool inside=std::abs(x-camX_)*zoom_<=in.screenW*.5f &&
+                          std::abs(y-centerY)*zoom_<=layout.top*.5f;
+        grab=inside?std::array<float,2>{x-camX_,y-centerY}:std::array<float,2>{};
+    }
+    if(layout.mapPoint(in.boxEndX,in.boxEndY,mapSize_,tx,ty)) {
+        float x,y;
+        toScreen(tx,ty,x,y);
+        in.dragX=(camX_-x+(*grab)[0])*zoom_;
+        in.dragY=(centerY-y+(*grab)[1])*zoom_;
+    }
+    if(in.boxSelectCommit)grab.reset();
+    in.boxSelectActive=in.boxSelectCommit=in.cursorVisible=false;
+    in.scrollX=in.scrollY=0;
+    in.zoomStep=0;
+}
+
 void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     // Save focus before consuming HUD input and hiding the world cursor.
     hudPointerVisible_=in.cursorVisible;

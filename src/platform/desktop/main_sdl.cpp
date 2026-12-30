@@ -4054,6 +4054,54 @@ int run(const std::string &root, bool smoke) {
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
+        // A paused minimap drag records camera deltas, not a selection box.
+        {
+            auto demo=std::make_unique<swgb::Game>(assets);
+            demo->setClassicHud(true);
+            desktop::SkirmishSave::resetView(*demo);
+            require(demo->initSkirmish(0x5A17,&error));
+            desktop::SkirmishSave journal;
+            desktop::Preferences setup;
+            setup.explored=true;setup.population=200;setup.conquest=false;
+            journal.start(setup,false);
+            journal.syncHud(*demo,800);
+            const swgb::ClassicHudLayout map(800,600);
+            const auto middle=map.project(32,32,64);
+            swgb::Game::MinimapGrab grab;
+            swgb::InputState click;
+            click.screenW=800;click.screenH=600;
+            click.pointerX=middle[0];click.pointerY=middle[1];click.selectPressed=true;
+            const auto step=[&](swgb::InputState frame) {
+                demo->prepareMinimapDrag(frame,grab);
+                require(!frame.boxSelectActive && !frame.boxSelectCommit);
+                journal.frame(1000,.025f,frame,true);
+                demo->updatePaused(.025f,frame);
+            };
+            step(click);
+            const auto before=demo->cameraForTesting();
+            click.selectPressed=false;
+            click.boxStartX=middle[0]+4;click.boxStartY=middle[1]+2;
+            for(int offset:{10,20}) {
+                click.boxSelectActive=click.pointerHeld=offset==10;
+                click.boxSelectCommit=offset==20;
+                click.boxEndX=click.pointerX=click.boxStartX+offset;
+                click.boxEndY=click.pointerY=click.boxStartY;
+                step(click);
+                const auto after=demo->cameraForTesting();
+                require(std::abs(after[0]-before[0]-offset*48*64/map.rx)<.01f &&
+                        std::abs(after[1]-before[1])<.01f && demo->matchTime()==0);
+            }
+            require(!grab);
+            const auto path=std::filesystem::temp_directory_path()/
+                ("gg-map-drag-"+std::to_string(SDL_GetPerformanceCounter()));
+            require(journal.write(path,*demo));
+            desktop::SkirmishSave reader;
+            auto replay=std::make_unique<swgb::Game>(assets);
+            replay->setClassicHud(true);
+            const bool restored=reader.load(path,*replay,error);
+            std::filesystem::remove(path);
+            require(restored && replay->cameraForTesting()==demo->cameraForTesting());
+        }
         // Selected objects are white on the minimap. Changing selection
         // restores the DAT minimap ink rather than a shade of the sprite.
         {
@@ -4226,6 +4274,7 @@ int run(const std::string &root, bool smoke) {
     std::optional<desktop::Screen> titleScreen;
     bool running = true, paused = false, held = false, moved = false, lastPaused = false, lastMuted = false;
     float startX = 0, startY = 0;
+    swgb::Game::MinimapGrab minimapGrab;
     Uint64 previous = SDL_GetPerformanceCounter();
     Uint32 previousStoryTick=SDL_GetTicks();
     int frames = 0;
@@ -4525,6 +4574,7 @@ int run(const std::string &root, bool smoke) {
             const float interval=smoke && !paused ? 1.f/30 : dt;
             input.screenW=menu.width(); input.screenH=menu.height();
             menu.prepareTribute(game,input);
+            game.prepareMinimapDrag(input,minimapGrab);
             journal.frame(host,interval,input,paused,game.tributeOpen());
             if(paused) game.updatePaused(interval,input);
             else game.updateLocal(host,interval,input,journal.worldSpeed());
