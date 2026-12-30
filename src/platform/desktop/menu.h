@@ -3069,6 +3069,14 @@ public:
             hovered_=-1;
             SDL_Point p{event.motion.x,event.motion.y};
             for (size_t i=0;i<controls.size();++i) if(controls[i].enabled && SDL_PointInRect(&p,&controls[i].rect)) hovered_=focus_=int(i);
+            // The arrows have button hit boxes, but the track and thumb
+            // also own the slider's help text in the main menu.
+            if(screen_==Screen::Options && return_==Screen::Main && hovered_<0) {
+                for(int channel=0;channel<=scrollChannel;++channel) {
+                    const auto track=optionSlider(channel);
+                    if(SDL_PointInRect(&p,&track) && focus_/2!=channel) focus_=2*channel;
+                }
+            }
             if(screen_==Screen::Setup)setupHelp_=hovered_>=0;
         }
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {

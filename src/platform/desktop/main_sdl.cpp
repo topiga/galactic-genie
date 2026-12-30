@@ -2568,6 +2568,12 @@ int run(const std::string &root, bool smoke) {
         require(key(SDLK_ESCAPE)==desktop::Action::Volume);
         require(menu.musicVolume()==100 && menu.effectsVolume()==100 && menu.screen()==desktop::Screen::Main);
         key(SDLK_DOWN); key(SDLK_RETURN);
+        // Hovering a track transfers focus without previewing a new value.
+        SDL_Event trackHover{};
+        trackHover.type=SDL_MOUSEMOTION;
+        trackHover.motion.x=530;trackHover.motion.y=295;
+        require(menu.event(trackHover,false)==desktop::Action::None && menu.effectsVolume()==100);
+        require(key(SDLK_RETURN)==desktop::Action::Volume && menu.effectsVolume()==90 && menu.musicVolume()==100);
         choose(610,255);
         require(menu.scrollDelay()==74 && menu.preferences().scrollDelay==84);
         key(SDLK_ESCAPE);
