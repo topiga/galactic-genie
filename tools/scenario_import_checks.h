@@ -1065,6 +1065,26 @@ static void scenarioImportChecks(swgb::Assets &assets) {
             check(queue.activeSound().empty() && finished==2 && queue.text(0)=="Caption",
                   "Only the next audible instruction owns the playback clock");
         }
+        {
+            swgb::ScenarioInstructions timed;
+            double clock=3.02;
+            int polls=0;
+            timed.clock([&]{return clock;});
+            timed.audio([](const std::string &){return 1.f;},[&]() -> std::optional<bool> {
+                if(++polls==1)return std::nullopt;
+                return false;
+            },{});
+            timed.advance(0);
+            timed.show(1,"Caption",1,{});
+            timed.show(0,"Voice",0,"clip");
+            clock=4.019;timed.advance(0);
+            check(!timed.text(1).empty() && polls==0,"Instruction deadlines never fire a millisecond early");
+            clock=4.02;timed.advance(0);
+            check(timed.text(1).empty() && polls==1 && timed.activeSound()=="clip",
+                  "Exact deadline expires text and waits for a deferred replay poll");
+            clock=4.021;timed.advance(0);
+            check(polls==2 && timed.activeSound().empty(),"Deferred voice poll resumes on the next update");
+        }
         swgb::ScenarioInstructions ending;
         ending.show(0,"Camp defeated",10,{});
         check(ending.overlayTop(44,42)==89,"Victory leaves the last campaign instruction readable");

@@ -170,7 +170,13 @@ public:
         // whether playback was accepted. Poll results decide when it ends.
         return voiceEvent(voiceStart,voiceUnavailable,duration>0) ? (replay?1.f:duration) : 0.f;
     }
-    bool instructionPlaying(bool playing) { return voiceEvent(voiceActive,voiceDone,playing); }
+    std::optional<bool> instructionPlaying(bool playing) {
+        // Older recordings can poll one update late at an exact second.
+        // Leave the deadline pending until that recorded poll arrives.
+        if(replay && (cursor>=words.size() || (words[cursor]!=voiceActive && words[cursor]!=voiceDone)))
+            return std::nullopt;
+        return voiceEvent(voiceActive,voiceDone,playing);
+    }
     void startMission(const CampaignPosition &p) {
         *this=SkirmishSave{};
         if(!p.valid()) {failed=true;return;}

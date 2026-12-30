@@ -461,7 +461,7 @@ public:
     }
     void setScenarioInstructionClock(std::function<double()> read) {scenarioInstructions_.clock(std::move(read));}
     void setScenarioInstructionAudio(std::function<float(const std::string&)> play,
-                                     std::function<bool()> playing,std::function<void()> stop) {
+                                     std::function<std::optional<bool>()> playing,std::function<void()> stop) {
         scenarioInstructions_.audio(std::move(play),std::move(playing),std::move(stop));
     }
     const ScenarioInstructions &scenarioInstructions() const { return scenarioInstructions_; }

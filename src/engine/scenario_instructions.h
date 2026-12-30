@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cmath>
+#include <optional>
 #include <deque>
 #include <functional>
 #include <string>
@@ -79,7 +81,7 @@ class ScenarioInstructions {
     std::string lastSound_;
     std::function<double()> clock_;
     std::function<float(const std::string &)> play_;
-    std::function<bool()> playing_;
+    std::function<std::optional<bool>()> playing_;
     std::function<void()> stop_;
 
     void present(int channel,Line line) {
@@ -120,7 +122,7 @@ class ScenarioInstructions {
 public:
     double now() const { return clock_ ? clock_() : now_; }
     void clock(std::function<double()> read) {clock_=std::move(read);}
-    void audio(std::function<float(const std::string&)> play,std::function<bool()> playing,
+    void audio(std::function<float(const std::string&)> play,std::function<std::optional<bool>()> playing,
                std::function<void()> stop) {
         play_=std::move(play); playing_=std::move(playing); stop_=std::move(stop);
     }
@@ -174,14 +176,21 @@ public:
     }
     void advance(double elapsed) {
         now_=clock_ ? clock_() : now_+elapsed;
+        // Timestamps rounded separately from milliseconds can differ by
+        // one representable step at an exact deadline (3.02 to 4.02).
+        const auto due=[&](double start,int seconds) {
+            return now_>=std::nextafter(start+seconds,start);
+        };
         for(int i=0;i<3;++i) {
             auto &panel=panels_[i];
             if(speaking_==i) {
-                if(now_-lastPoll_>=1.) {
+                if(due(lastPoll_,1)) {
+                    const auto active=playing_ ? playing_() : std::optional<bool>(now_<audioEnd_);
+                    if(!active.has_value())continue;
                     lastPoll_=now_;
-                    if(!(playing_ ? playing_() : now_<audioEnd_)) releaseVoice(i);
+                    if(!*active) releaseVoice(i);
                 }
-            } else if(panel.visible.duration>0 && now_-panel.started>=panel.visible.duration) {
+            } else if(panel.visible.duration>0 && due(panel.started,panel.visible.duration)) {
                 panel.visible={};
             }
         }
