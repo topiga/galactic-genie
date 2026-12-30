@@ -30,7 +30,7 @@ inline int wheelSteps(const SDL_MouseWheelEvent &wheel,int limit=1) {
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
 enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load, Achievements };
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
-struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
+struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; SDL_Point caption{}; };
 
 // Keep producer and construction shortcuts in profile order for dispatch and help.
 using GridCommand=swgb::Game::HudShortcut;
@@ -481,6 +481,7 @@ class Menu {
     NativeText pauseButtonText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
+    swgb::Texture *singleBackground_=nullptr;
     swgb::Texture *background_ = nullptr, *logo_ = nullptr, *launcher_ = nullptr, *font_ = nullptr, *button_ = nullptr, *focused_ = nullptr, *setup_ = nullptr, *diplomacyArt_ = nullptr, *chatArt_ = nullptr, *largeChatArt_ = nullptr, *pauseArt_ = nullptr, *confirmationArt_ = nullptr, *optionsArt_ = nullptr, *keyArt_ = nullptr, *singleHighlight_ = nullptr, *optionsHighlight_ = nullptr, *zone_ = nullptr, *singlePressed_ = nullptr, *optionsPressed_ = nullptr;
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
@@ -573,8 +574,8 @@ class Menu {
             shade(resultClose,10,144);
             shade(resultClose,152,94);
         }
-        if(sheetId==50103) {
-            // Hotkeys shades the panel artwork once, in indexed color.
+        if(sheetId==50103 || sheetId==53233) {
+            // Both sheets shade the panel artwork once, in indexed color.
             // Quantize half intensity to the installed sheet palette.
             std::array<uint8_t,256> dim{};
             for(int i=0;i<256;++i) {
@@ -589,12 +590,18 @@ class Menu {
                     if(distance<best){best=distance;dim[i]=uint8_t(j);}
                 }
             }
-            for(const auto &r:keyPanels)
+            const auto dimRect=[&](SDL_Rect r) {
                 for(int y=r.y;y<std::min(img.height,r.y+r.h);++y)
                     for(int x=r.x;x<std::min(img.width,r.x+r.w);++x) {
                         const size_t i=size_t(y)*img.width+x;
                         if(img.kind[i]==swgb::PX_COLOR) img.index[i]=dim[img.index[i]];
                     }
+            };
+            if(sheetId==50103)for(const auto &r:keyPanels)dimRect(r);
+            else for(int row=0;row<5;++row) {
+                const int inset=row==3?2:3;
+                dimRect({441+inset,92+58*row+inset,324-2*inset,40-2*inset});
+            }
         }
         if(sheetId==50222) for(const auto &button:pauseButtons({0,0})) shade(button.rect);
         if(sheetId==50221)for(int left:{34,266,498})shade({left,418,217,30});
@@ -1743,6 +1750,7 @@ public:
             !resources.read(53233, bytes) || !slp.parse(std::move(bytes), &error))
             throw std::runtime_error("Clone Campaigns menu resources missing: " + error);
         background_ = sprite(slp, palette, 0); logo_ = sprite(slp, palette, 49);
+        singleBackground_=sprite(slp,palette,0,53233);
         trainingHighlight_ = sprite(slp,palette,24);
         trainingPressed_ = sprite(slp,palette,23);
         singleHighlight_ = sprite(slp,palette,36);
@@ -2243,11 +2251,15 @@ public:
     }
     void play() { set(Screen::Playing); }
     std::vector<Button> mainButtons() const {
-        return {{{275,190,136,101},original(9500),SinglePlayer},
-                {{12,345,144,171},original(9506),Options},{{3,540,88,48},original(9509),Quit},
-                {{275,85,137,95},original(9503),Training,trainingAvailable_},{{50,205,160,40},original(9505),Help,false},
-                {{235,397,150,40},original(9501),Help,false},{{235,550,150,40},original(9504),Help,false},
-                {{105,143,100,40},original(9502),Help,false}};
+        // The labels start at fixed artwork coordinates in each language.
+        return {{{275,190,136,101},original(9500),SinglePlayer,true,{328,207}},
+                {{12,345,144,171},original(9506),Options,true,{97,367}},
+                {{3,540,88,48},original(9509),Quit,true,{30,559}},
+                {{275,85,137,95},original(9503),Training,trainingAvailable_,{292,99}},
+                {{50,205,160,40},original(9505),Help,false,{60,211}},
+                {{235,397,150,40},original(9501),Help,false,{262,405}},
+                {{235,550,150,40},original(9504),Help,false,{256,566}},
+                {{105,143,100,40},original(9502),Help,false,{153,156}}};
     }
     std::vector<Button> pageButtons(bool muted) const {
         switch (screen_) {
@@ -2255,11 +2267,12 @@ public:
         case Screen::Achievements: return resultButtons();
         case Screen::Main: return mainButtons();
         case Screen::Campaigns: case Screen::Missions: case Screen::Difficulty: return campaignButtons();
-        case Screen::SinglePlayer: return {{{441,208,324,40},original(9226),Setup},
+        case Screen::SinglePlayer: return {
             {{441,92,324,40},original(9222),ClassicCampaigns},
             {{441,150,324,40},original(9224),EpisodeCampaigns},
+            {{441,208,324,40},original(9226),Setup},
             {{441,266,324,40},original(9229),Help,false},
-            {{441,324,324,40},original(9223),LoadMatch},{{445,420,300,40},original(9306),Back}};
+            {{441,324,324,40},original(9223),LoadMatch},{{779,4,17,17},"X",Back}};
         case Screen::Setup: {
             std::vector<Button> controls={{{35,554,165,35},original(9710),Play},{{205,554,165,35},original(9275),Back},
                 {{650,289,135,28},original(initiallyExplored_?9756:9755),RevealMap},
@@ -2886,7 +2899,7 @@ public:
                 if(i!=8 && i!=7 && i!=10 && i!=2) text(values[i],650,65+i*29);
             }
         } else {
-            image(background_,0,0); image(logo_,3,5); image(zone_,75,91);
+            image(screen_==Screen::SinglePlayer?singleBackground_:background_,0,0); image(logo_,3,5); image(zone_,75,91);
             const auto navigation=buttons(muted);
             const Button *focused = focus_ < int(navigation.size()) ? &navigation[focus_] : nullptr;
             int highlighted=screen_==Screen::SinglePlayer?SinglePlayer:screen_==Screen::Options?Options:-1;
@@ -2894,12 +2907,15 @@ public:
             if(focused && focused->enabled && (screen_==Screen::Main || screen_==Screen::SinglePlayer ||
                                               (screen_==Screen::Options && return_==Screen::Main)))
                 renderMenuHint(focused->command);
-            if(highlighted==SinglePlayer) image(pressed_==focus_ && hovered_==pressed_?singlePressed_:singleHighlight_,275,190);
+            if(highlighted==SinglePlayer) {
+                const bool selected=screen_==Screen::SinglePlayer || (pressed_==focus_ && hovered_==pressed_);
+                image(selected?singlePressed_:singleHighlight_,275,190);
+            }
             if(highlighted==Training) image(pressed_==focus_ && hovered_==pressed_?trainingPressed_:trainingHighlight_,275,85);
             if(highlighted==Options) image(pressed_==focus_ && hovered_==pressed_?optionsPressed_:optionsHighlight_,12,345);
             if(screen_==Screen::SinglePlayer) {
 #ifdef __APPLE__
-                nativeText_.draw(original(9500),600-nativeText_.width(original(9500),dialogPixels_,dialogBold_)/2.f,15,true,dialogPixels_,dialogBold_);
+                drawPanelLabel(original(9500),{414,9,384,30},false,true,{255,255,255});
 #else
                 text(original(9500),445,18);
 #endif
@@ -2963,7 +2979,11 @@ public:
                 if(dialog)shadeDialogButton(r,confirmationBox().y);
                 if(screen_==Screen::Diplomacy && b.command==DiplomacyHelp)
                     shadeDialogButton(r,r.y+3);
-                bevel(r,mainModeButton?mainBevel_:(dialog || tree)?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
+                if(mainModeButton && !b.enabled) {
+                    const auto edge=mainBevel_[0];
+                    for(int offset:{0,r.h-2})renderer_.fillRect(r.x,r.y+offset,r.w,2,edge.r,edge.g,edge.b,255);
+                    for(int offset:{0,r.w-2})renderer_.fillRect(r.x+offset,r.y,2,r.h,edge.r,edge.g,edge.b,255);
+                } else bevel(r,mainModeButton?mainBevel_:(dialog || tree)?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
                 if(tree && (b.command==PreviousTree || b.command==NextTree)) {
                     // Clip the installed 9x17 arrow to the inside of the bevel.
                     if(auto *arrow=treeArrows_[b.command==NextTree]) {
@@ -3013,25 +3033,18 @@ public:
                 if(dropdown) textX=std::max(float(r.x+5),std::min(textX,float(r.x+r.w-18-length)));
             }
             float textY=r.y+(pauseButton?7:12);
-            if(navigation) {
-                // Label anchors on the 800x600 background are independent of sprite centers.
-                int center=0;
-                switch(b.command) {
-                case Training: center=319;textY=100;break;
-                case SinglePlayer: center=354;textY=208;break;
-                case Options: center=118;textY=368;break;
-                case Quit: center=48;textY=560;break;
-                default: break;
-                }
-                if(center) textX=center-lineWidth(b.label,fontPixels,fontBold)/2.f;
-            }
+            if(navigation) { textX=b.caption.x; textY=b.caption.y; }
 #ifdef __APPLE__
             if(!navigation) textY=r.y+(r.h-nativeText_.height(b.label,fontPixels,fontBold))/2.f;
-            if(mainModeButton && pushed) {textX+=1;textY-=1;}
             const auto &focusColor=screen_==Screen::Setup?setupFocus_:overlay()?(screen_==Screen::Options?optionsFocus_:pauseFocus_):mainFocus_;
             if(mainModeButton) {
-                const auto color=!b.enabled?std::array<uint8_t,3>{147,142,138}:int(i)==focus_?focusColor:std::array<uint8_t,3>{255,255,255};
-                nativeText_.drawColored(b.label,textX,textY,color[0],color[1],color[2],fontPixels,fontBold,1,b.enabled,-1);
+                const auto color=!b.enabled?std::array<uint8_t,3>{153,138,138}:int(i)==focus_?focusColor:std::array<uint8_t,3>{255,255,255};
+                if(b.command==Back)
+                    pauseButtonText_.drawColored(b.label,r.x+5+pushed,r.y-pushed,color[0],color[1],color[2],12,false,1,true,-1,true);
+                else drawPanelLabel(b.label,r,pushed,b.enabled,color);
+            } else if(navigation) {
+                // Sidebar captions remain white on unavailable destinations.
+                pauseButtonText_.drawColored(b.label,textX,textY,255,255,255,12,true,1,true,-1,true);
             } else nativeText_.draw(b.label,textX,textY,b.enabled,fontPixels,fontBold,int(i)==focus_ && b.enabled,focusColor);
 #else
             text(b.label,textX,textY,b.enabled);

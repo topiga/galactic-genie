@@ -1358,7 +1358,7 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         SDL_Event e{};e.type=SDL_KEYDOWN;e.key.keysym.sym=k;menu.event(e,false);
     };
     SDL_Event gained{};gained.type=SDL_WINDOWEVENT;gained.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;
-    menu.main();key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_DOWN);key(SDLK_RETURN);
+    menu.main();key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);
     require(menu.screen()==desktop::Screen::Campaigns && !menu.buttons(false).at(1).enabled);
     other.completedMissions[6]=7;
     require(desktop::writePreferences(path,other,error));
@@ -2199,8 +2199,18 @@ int run(const std::string &root, bool smoke) {
         std::fprintf(stderr,"CAMPAIGN PASS: base and Episode II selectors, difficulty, normal mission start, restart, resignation and return\n");
         menu.render(false);
         const size_t buttonInterior=(220*800+460)*4;
-        require(std::equal(menuBackground.begin()+buttonInterior,menuBackground.begin()+buttonInterior+4,
-                           renderer.pixels().begin()+buttonInterior));
+        require(!std::equal(menuBackground.begin()+buttonInterior,menuBackground.begin()+buttonInterior+4,
+                            renderer.pixels().begin()+buttonInterior));
+        // The hologram closes from the small X. The old Back area is inert.
+        choose(540,436);require(menu.screen()==desktop::Screen::SinglePlayer);
+        choose(787,12);require(menu.screen()==desktop::Screen::Main);
+        key(SDLK_RETURN);key(SDLK_RETURN);require(menu.screen()==desktop::Screen::Campaigns);
+        key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::Main);
+        key(SDLK_RETURN);require(menu.screen()==desktop::Screen::SinglePlayer);
+        const auto openStandard=[&]() {
+            key(SDLK_DOWN);key(SDLK_DOWN);key(SDLK_RETURN);
+            require(menu.screen()==desktop::Screen::Setup);
+        };
         SDL_Event buttonPress{};buttonPress.type=SDL_MOUSEBUTTONDOWN;buttonPress.button.button=SDL_BUTTON_LEFT;
         buttonPress.button.x=600;buttonPress.button.y=228;
         menu.event(buttonPress,false);menu.render(false);require(renderer.savePng("single-player-pressed-smoke.png"));
@@ -2221,7 +2231,7 @@ int run(const std::string &root, bool smoke) {
         click.type=SDL_MOUSEBUTTONDOWN; menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP; menu.event(click,false); key(SDLK_ESCAPE); require(menu.screen()==desktop::Screen::Main);
         key(SDLK_RETURN); require(menu.screen()==desktop::Screen::SinglePlayer);
-        key(SDLK_RETURN); require(menu.screen() == desktop::Screen::Setup);
+        openStandard();
         require(!menu.initiallyExplored());
         menu.render(false); require(renderer.savePng("setup-smoke.png"));
         key(SDLK_TAB); key(SDLK_TAB); key(SDLK_RETURN);
@@ -2244,7 +2254,7 @@ int run(const std::string &root, bool smoke) {
         key(SDLK_DOWN); key(SDLK_RETURN);
         require(menu.initiallyExplored() && menu.screen()==desktop::Screen::Setup);
         key(SDLK_ESCAPE); require(menu.screen()==desktop::Screen::SinglePlayer);
-        key(SDLK_RETURN); require(menu.initiallyExplored());
+        openStandard(); require(menu.initiallyExplored());
         click.button.x=700; click.button.y=302; click.type=SDL_MOUSEBUTTONDOWN; menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP; menu.event(click,false);
         key(SDLK_ESCAPE); require(menu.screen()==desktop::Screen::Setup && menu.initiallyExplored());
@@ -2262,7 +2272,7 @@ int run(const std::string &root, bool smoke) {
         require(menu.humanCiv()==7);
         key(SDLK_TAB);key(SDLK_RETURN);for(int i=0;i<5;++i) key(SDLK_DOWN);key(SDLK_RETURN);
         require(menu.aiCiv()==8);
-        key(SDLK_ESCAPE);key(SDLK_RETURN);
+        key(SDLK_ESCAPE);openStandard();
         require(menu.humanCiv()==7 && menu.aiCiv()==8);
         // Restore the original fixture for the existing desktop combat/HUD checks.
         key(SDLK_TAB);key(SDLK_TAB);key(SDLK_TAB);key(SDLK_RETURN);
@@ -2372,7 +2382,7 @@ int run(const std::string &root, bool smoke) {
         click.type=SDL_MOUSEBUTTONUP;
         require(menu.event(click,false)==desktop::Action::Volume);
         require(menu.screen()==desktop::Screen::SinglePlayer && menu.musicVolume()==90);
-        key(SDLK_RETURN); require(key(SDLK_RETURN)==desktop::Action::Start);
+        openStandard(); require(key(SDLK_RETURN)==desktop::Action::Start);
         menu.pause(); require(menu.overlay() && menu.width()==960 && menu.height()==544);
         // The single-player F10 panel has seven rows. Check both edges of
         // Save, the gap below it and the return to play via Cancel.
