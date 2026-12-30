@@ -326,10 +326,26 @@ public:
             ++wav[44];
         }
         size_t retained=0;
-        for(const auto &entry:decoded_)if(entry.clip)
-            retained+=entry.source.capacity()+entry.clip->samples.capacity()*sizeof(int16_t);
+        for(const auto &entry:decoded_)retained+=entry.retainedBytes();
         if(retained>4*1024*1024 || retained<400*1024)
             throw std::runtime_error("Effect cache exceeded its budget or dropped large cues");
+        // Both sources and one decoded clip fit. The playing voice owns
+        // the other clip until it ends, without pinning it in the cache.
+        decoded_={};
+        const auto paddedEffect=[&](int resource) {
+            auto bytes=wav;
+            bytes.reserve(2*1024*1024-4);
+            return decodeEffect(resource,std::move(bytes));
+        };
+        auto active=paddedEffect(500);
+        std::weak_ptr<swgb::AudioClip> lifetime=active;
+        auto recent=paddedEffect(501);
+        if(!active || !recent || active!=decodeEffect(500,wav) || recent!=decodeEffect(501,wav))
+            throw std::runtime_error("An active effect was decoded twice under pressure");
+        active.reset();
+        if(!lifetime.expired() || !decodeEffect(500,wav))
+            throw std::runtime_error("A retired effect was pinned or could not be decoded again");
+        decoded_={};
         voices_.assign(2,Voice{});
         auto clip = std::make_shared<swgb::AudioClip>();
         clip->samples = {3000, -3000, 6000, -6000};
@@ -774,6 +790,10 @@ private:
         int resource=0;
         std::vector<uint8_t> source;
         std::shared_ptr<swgb::AudioClip> clip;
+        std::weak_ptr<swgb::AudioClip> playing;
+        size_t retainedBytes() const {
+            return source.capacity()+(clip ? clip->samples.capacity()*sizeof(int16_t) : 0);
+        }
     };
     // Match the source archive's 32-entry working set. Short effects
     // can share the same 4 MiB budget without evicting each other early.
@@ -782,8 +802,11 @@ private:
     // Borrow DAT samples for lookup. Only a new cache entry needs ownership.
     template<class Bytes>
     std::shared_ptr<swgb::AudioClip> decodeEffect(int resource,Bytes &&bytes) {
-        for(const auto &entry:decoded_)
-            if(entry.clip && entry.resource==resource && entry.source==bytes)return entry.clip;
+        for(const auto &entry:decoded_) {
+            if(entry.resource!=resource || entry.source!=bytes)continue;
+            if(entry.clip)return entry.clip;
+            if(auto playing=entry.playing.lock())return playing;
+        }
         auto clip=std::make_shared<swgb::AudioClip>();
         std::string error;
         if(!swgb::decodeWav(bytes,*clip,&error)) {
@@ -796,15 +819,31 @@ private:
         constexpr size_t budget=4*1024*1024;
         const size_t cost=bytes.capacity()+clip->samples.capacity()*sizeof(int16_t);
         if(cost<=budget) {
-            decoded_[nextDecoded_]={resource,std::forward<Bytes>(bytes),clip};
+            decoded_[nextDecoded_]={resource,std::forward<Bytes>(bytes),clip,{}};
             nextDecoded_=(nextDecoded_+1)%decoded_.size();
-            size_t remaining=budget;
-            for(size_t age=1;age<=decoded_.size();++age) {
-                auto &entry=decoded_[(nextDecoded_+decoded_.size()-age)%decoded_.size()];
+            size_t retained=0;
+            for(auto &entry:decoded_) {
+                if(!entry.source.empty() && !entry.clip && entry.playing.expired())entry={};
+                retained+=entry.retainedBytes();
+            }
+            // Drop ownership of the oldest samples first. A voice can
+            // still supply its decoded clip if the source bytes match.
+            // Count those bytes even while only a weak reference remains.
+            for(size_t i=0;i+1<decoded_.size() && retained>budget;++i) {
+                auto &entry=decoded_[(nextDecoded_+i)%decoded_.size()];
                 if(!entry.clip)continue;
-                const size_t used=entry.source.capacity()+entry.clip->samples.capacity()*sizeof(int16_t);
-                if(used>remaining)entry={};
-                else remaining-=used;
+                retained-=entry.retainedBytes();
+                if(entry.clip.use_count()>1) {
+                    entry.playing=entry.clip;
+                    entry.clip.reset();
+                } else entry={};
+                retained+=entry.retainedBytes();
+            }
+            // Source data alone may exceed the remaining budget.
+            for(size_t i=0;i<decoded_.size() && retained>budget;++i) {
+                auto &entry=decoded_[(nextDecoded_+i)%decoded_.size()];
+                retained-=entry.retainedBytes();
+                entry={};
             }
         }
         return clip;
