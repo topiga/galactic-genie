@@ -3151,7 +3151,13 @@ int run(const std::string &root, bool smoke) {
             menu.event(wheel,false);
             require(menu.buttons(false).front().label==groupLabel);
             wheel.wheel.mouseY=120;
+            SDL_Event groupGrip{};
+            groupGrip.type=SDL_MOUSEBUTTONDOWN;groupGrip.button.button=SDL_BUTTON_LEFT;
+            groupGrip.button.x=344;groupGrip.button.y=120;
+            menu.event(groupGrip,false);
             menu.event(wheel,false);
+            groupGrip.type=SDL_MOUSEBUTTONUP;
+            menu.event(groupGrip,false);
             require(menu.buttons(false).front().label!=groupLabel);
             wheel.wheel.y=1;
             menu.event(wheel,false);

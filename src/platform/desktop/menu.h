@@ -1466,6 +1466,7 @@ class Menu {
     }
     int keyThumb() const { return 113+253*keyOffset_/std::max(1,keyOverflow()); }
     void scrollKeys(int offset) {
+        keyDrag_=-1;
         keyOffset_=std::clamp(offset,0,keyOverflow());
         pressed_=hovered_=-1;
     }
@@ -1474,7 +1475,6 @@ class Menu {
         return int(std::find(first,keyRows+keyStarts[keyGroup_+1],keySlot_)-first);
     }
     void revealKey(int row) {
-        keyDrag_=-1;
         scrollKeys(std::clamp(keyOffset_,row-keyVisible+1,row));
         focus_=groupVisible+row-keyOffset_;
     }
@@ -1522,6 +1522,9 @@ class Menu {
 #endif
                 const int steps=wheelSteps(event.wheel,4);
                 if(!steps)return false;
+                // The new input owns this list. Releasing the old thumb
+                // must not restore the rows under the original pointer.
+                drag=-1;
                 offset-=steps;
             } else if(down) {
                 const SDL_Point point{event.button.x,event.button.y};
@@ -3091,15 +3094,22 @@ public:
             const int page=objectives?objectivePageSize():errorPageSize;
             const int last=objectives?lastObjectivePage():std::max(0,int(errorLines_.size())-page);
             if(event.type==SDL_MOUSEWHEEL) {
-                offset=std::clamp(offset-3*wheelSteps(event.wheel),0,last);
+                const int steps=wheelSteps(event.wheel);
+                if(objectives && steps)objectiveDrag_=-1;
+                offset=std::clamp(offset-3*steps,0,last);
                 return Action::None;
             }
             if(event.type==SDL_KEYDOWN) {
+                const auto scrollTo=[&](int row) {
+                    if(objectives)objectiveDrag_=-1;
+                    offset=std::clamp(row,0,last);
+                    return Action::None;
+                };
                 switch(event.key.keysym.sym) {
-                case SDLK_HOME: offset=0;return Action::None;
-                case SDLK_END: offset=last;return Action::None;
-                case SDLK_PAGEUP: offset=std::max(0,offset-page);return Action::None;
-                case SDLK_PAGEDOWN: offset=std::min(last,offset+page);return Action::None;
+                case SDLK_HOME: return scrollTo(0);
+                case SDLK_END: return scrollTo(last);
+                case SDLK_PAGEUP: return scrollTo(offset-page);
+                case SDLK_PAGEDOWN: return scrollTo(offset+page);
                 }
             }
         }
@@ -3178,6 +3188,7 @@ public:
                 if(screen_==Screen::Keys && !confirmKeys_ && focus_<groupVisible &&
                    ((step<0 && focus_==0 && groupOffset_>0) ||
                     (step>0 && focus_==groupVisible-1 && groupOffset_<groupOverflow))) {
+                    groupDrag_=-1;
                     groupOffset_+=step;
                     hovered_=-1;
                     return Action::None;
