@@ -1317,6 +1317,14 @@ bool collectContextKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotk
     return game.collectHudShortcuts(choices,count,in);
 }
 
+// F1 normally toggles help, but can also be explicitly bound to a grid
+// action. Only a visible, actionable command takes precedence over help.
+bool collectGridOrPanelKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotkeys &keys,
+                           SDL_Keysym raw,SDL_Keysym resolved,int width,int height,bool paused) {
+    if(!paused && collectContextKey(game,in,keys,raw,width,height))return true;
+    return collectPanelKey(in,resolved,width,height,game.advancedMapEnabled());
+}
+
 bool collectCommandKey(swgb::Game &game,swgb::InputState &in,const SDL_Keysym &key,int width,int height) {
     using Command=swgb::Game::HudShortcut;
     if(key.mod & (KMOD_GUI|KMOD_MODE|KMOD_CTRL|KMOD_ALT|KMOD_SHIFT))return false;
@@ -3600,9 +3608,9 @@ int run(const std::string &root, bool smoke) {
                 }
                 if(!held && game.matchResult()<0 &&
                    (menu.reviewChat(resolved,SDL_GetTicks()) || menu.handleClockKey(resolved) || menu.handleColorKey(game,resolved) || handleStatisticsKey(game,resolved) ||
-                    collectPanelKey(input,resolved,menu.width(),menu.height(),game.advancedMapEnabled())))break; // Keep later pointer events for the panel.
+                    collectGridOrPanelKey(game,input,menu.hotkeys(),event.key.keysym,resolved,
+                                          menu.width(),menu.height(),paused)))break;
                 if(!held && game.matchResult()<0) {
-                    if(!paused && collectContextKey(game,input,menu.hotkeys(),event.key.keysym,menu.width(),menu.height()))break;
                     const bool page=key==SDLK_n || key==SDLK_v;
                     if((page || !paused) && collectCommandKey(game,input,resolved,menu.width(),menu.height()))break;
                 }
@@ -3827,6 +3835,19 @@ int run(const std::string &root, bool smoke) {
             swgb::InputState alarm;
             if(!collectContextKey(game,alarm,centerKeys,desktop::hotkeySymbol('b'),960,544))
                 throw std::runtime_error("Command Center B must toggle the alarm");
+            auto functionKeys=centerKeys;
+            using Keys=desktop::Hotkeys;
+            const auto f1=desktop::hotkeySymbol(Keys::function+1);
+            if(!functionKeys.assign(Keys::Alarm,Keys::function+1))
+                throw std::runtime_error("Cannot bind alarm to F1");
+            const auto resolved=desktop::matchKey(functionKeys,f1);
+            swgb::InputState bound,pausedHelp,help;
+            if(!collectGridOrPanelKey(game,bound,functionKeys,f1,resolved,960,544,false) ||
+               bound.pointerX!=alarm.pointerX || bound.pointerY!=alarm.pointerY ||
+               !collectPanelKey(help,f1,960,544) ||
+               !collectGridOrPanelKey(game,pausedHelp,functionKeys,f1,resolved,960,544,true) ||
+               pausedHelp.pointerX!=help.pointerX || pausedHelp.pointerY!=help.pointerY)
+                throw std::runtime_error("F1 did not respect the active command grid and pause state");
             game.update(0,alarm);
             for(int i=0;i<1800 && game.garrisonedCount(game.commandCenterId(1))<7;++i) game.update(1.f/30,{});
             if(game.garrisonedCount(game.commandCenterId(1))<7 || game.classicHudIconForTesting(11)!=64) throw std::runtime_error("Alarm shelter fixture failed");
