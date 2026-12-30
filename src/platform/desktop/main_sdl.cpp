@@ -113,6 +113,7 @@ class Audio {
     // Publish the slider pair in a single update when Options is cancelled.
     std::atomic<unsigned> gains_{(100u<<8)|100u};
     std::atomic<unsigned> nonzero_{0}, musicSamples_{0}, musicLoops_{0};
+    static constexpr unsigned loopTestTailFrames=1024;
     std::array<int16_t, 131072> musicRing_{};
     std::atomic<uint64_t> read_{0}, written_{0};
     std::atomic<bool> stopMusic_{false}, muted_{false};
@@ -170,7 +171,7 @@ public:
         const auto *info = ov_info(&music_, -1);
         if (!info || info->channels != 2 || info->rate != 44100)
             return unavailable("Soundtrack must be 44100 Hz stereo Vorbis");
-        if (testLoop && ov_pcm_seek(&music_, std::max<ogg_int64_t>(0, ov_pcm_total(&music_, -1) - 1024)) != 0)
+        if (testLoop && ov_pcm_seek(&music_, std::max<ogg_int64_t>(0, ov_pcm_total(&music_, -1) - loopTestTailFrames)) != 0)
             throw std::runtime_error("Music seek test failed");
         musicThread_ = std::thread([this] {
             std::array<int16_t, 2048> pcm{};
@@ -198,7 +199,11 @@ public:
             if (!stopMusic_) std::fprintf(stderr, "Soundtrack decoding stopped unexpectedly\n");
         });
     }
-    bool musicVerified() const { return musicSamples_ > 0 && musicLoops_ > 0; }
+    bool musicVerified() const {
+        // The decoder can seek ahead while the callback is still playing
+        // the tail. Require more nonzero samples than that stereo tail holds.
+        return musicLoops_ > 0 && musicSamples_ > 2*loopTestTailFrames;
+    }
     void mix(int16_t *out, int samples) {
         auto read = read_.load(std::memory_order_relaxed);
         const auto available = written_.load(std::memory_order_acquire);
@@ -653,7 +658,10 @@ public:
         if(out[0]!=1000 || out[1]!=-1000)
             throw std::runtime_error("Speech did not interrupt music-only mixing");
         voices_.assign(2,Voice{}); speech_={};
-        read_=0; written_=0; setVolumes(100,100); musicSamples_=0;
+        read_=0; written_=0; setVolumes(100,100);
+        musicLoops_=1; musicSamples_=2*loopTestTailFrames;
+        if(musicVerified())throw std::runtime_error("Pre-loop music alone passed the restart check");
+        musicLoops_=0; musicSamples_=0;
         // The stock sound 568 has separate civilization entries for WAV 5251.
         // Repeating the first entry must not re-pan or restart the other.
         int firstResource=0,secondResource=0;
