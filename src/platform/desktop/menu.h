@@ -1504,6 +1504,12 @@ public:
         swgb::Slp arrows;
         if(!resources.read(50606,bytes) || !arrows.parse(bytes,&error))
             throw std::runtime_error("Missing options controls: "+error);
+        treeSelection_=dialogPalette[238];
+        treeHighlight_=dialogPalette[132];
+        treeShade_=dialogPalette[129];
+        swgb::Slp treeMark;
+        if(resources.read(53211,bytes) && treeMark.parse(bytes,&error) && treeMark.frameCount())
+            treeMark_=sprite(treeMark,dialogPalette,0);
         swgb::Slp treeArrows;
         if(resources.read(53004,bytes) && treeArrows.parse(bytes,&error) && treeArrows.frameCount()>=2)
             treeArrows_={sprite(treeArrows,dialogPalette,1),sprite(treeArrows,dialogPalette,0)};
@@ -1591,6 +1597,7 @@ public:
     ~Menu() {
         for(auto *t:resultArt_)if(t)renderer_.destroyTexture(t);
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
+        if(treeMark_) renderer_.destroyTexture(treeMark_);
         for(auto *t:treeArrows_) if(t) renderer_.destroyTexture(t);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
@@ -1977,7 +1984,7 @@ public:
             if(treeList_) {
                 std::vector<Button> rows;
                 for(size_t i=0;i<treeViews_.size();++i)
-                    rows.push_back({{box.x,box.y+24+24*int(i),box.w,24},treeLabel(i),TreeChoice+int(i)});
+                    rows.push_back({{box.x,box.y+box.h+24*int(i),box.w,24},treeLabel(i),TreeChoice+int(i)});
                 return rows;
             }
             return {{{width()-105,height()-22,100,20},original(20101),Resume},

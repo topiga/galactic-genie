@@ -10,13 +10,15 @@ size_t treePage_=0;
 SDL_Point treePointer_{-1,-1};
 swgb::Assets *treeAssets_=nullptr;
 std::array<swgb::Texture*,2> treeArrows_{};
+swgb::Texture *treeMark_=nullptr;
+swgb::Rgba treeSelection_{},treeHighlight_{},treeShade_{};
 int treeMode() const { return height()==1024?1:height()==768?0:2; }
 int treePanelWidth() const { return treeMode()==1?452:treeMode()==0?352:340; }
 int treeLeft() const { return treePanelWidth()+172; }
 int treeColumns() const { return std::max(1,(width()-treeLeft())/67); }
 
 SDL_Rect treeSelector() const {
-    return {56,height()<600?73:80,treePanelWidth()-112,24};
+    return {55,height()<600?73:80,treePanelWidth()-110,25};
 }
 std::string treeLabel(size_t i) const {
     return treeViews_[i].civilization+(i==0?strings_.get(20126):"");
@@ -69,8 +71,7 @@ void renderTree() {
     for(int x=panel+152;x<width();x+=152) art(50341,mode,x,0,152,height());
     art(50342,mode,0,0,panel,height());
     art(50342,3+5*mode+(treeChoice_?4:std::clamp(treeViews_[treeChoice_].level-1,0,3)),panel,0,152,height());
-    // The disabled overlay is the same transparent frame on all eight
-    // installed technology sheets. The legend uses a smaller copy.
+    // The card overlay is shared across the eight technology sheets.
     const auto unavailable=[&](int x,int top,int size) {
         art(53261,146,x,top,size,size);
     };
@@ -83,8 +84,15 @@ void renderTree() {
         // The six swatches on the installed legend use these palette entries.
         const int index=producer?82:card.research?(card.completed?55:185):(card.completed?20:16);
         const auto color=treeAssets_->palette()[index];
-        renderer_.fillRect(x,top,64,64,over?255:185,over?216:185,over?105:185,255);
+        // Raised tile with a recessed 36-pixel icon well.
+        const auto edge=[&](int left,int y,int size,swgb::Rgba light,swgb::Rgba dark) {
+            renderer_.fillRect(left,y,size,size,dark.r,dark.g,dark.b,255);
+            renderer_.fillRect(left,y,size-1,size-1,light.r,light.g,light.b,255);
+        };
+        edge(x,top,64,over?swgb::Rgba{255,216,105,255}:treeHighlight_,treeShade_);
         renderer_.fillRect(x+1,top+1,62,62,color.r,color.g,color.b,255);
+        edge(x+13,top+2,38,treeShade_,treeHighlight_);
+        renderer_.fillRect(x+14,top+3,36,36,color.r,color.g,color.b,255);
         art(card.sheet,card.icon,x+14,top+3,36,36);
         if(card.disabled) unavailable(x+14,top+3,36);
         int lineY=top+39;
@@ -130,10 +138,18 @@ void renderTree() {
     const int markY=y(mode==1?925:mode==0?663:522);
     campaignText(original(20125),{60,y(60),panel-85,24},12,false);
     const auto selector=treeSelector();
-    renderer_.fillRect(selector.x,selector.y,selector.w,24,0,0,0,255);
-    renderer_.fillRect(selector.x+1,selector.y+1,selector.w-21,22,90,221,94,255);
-    if(treeViews_.size()>1) for(int i=0;i<6;++i)
-        renderer_.fillRect(selector.x+selector.w-16+i,selector.y+8+i,11-2*i,1,255,86,26,255);
+    const auto frame=[&](int x,int w) {
+        const auto border=confirmationBevel_[0];
+        renderer_.fillRect(x,selector.y,w,selector.h,border.r,border.g,border.b,255);
+        renderer_.fillRect(x+1,selector.y+1,w-2,selector.h-2,0,0,0,255);
+    };
+    frame(selector.x,selector.w-19);
+    renderer_.fillRect(selector.x+2,selector.y+2,selector.w-23,selector.h-4,
+                       treeSelection_.r,treeSelection_.g,treeSelection_.b,255);
+    const int arrowX=selector.x+selector.w-18;
+    frame(arrowX,18);
+    if(treeViews_.size()>1)
+        renderer_.draw(sliderSprites_[1],{float(arrowX+4),float(selector.y+7),11,10,14,14,25,24});
     const auto faction=treeLabel(treeChoice_);
 #ifdef __APPLE__
     pauseButtonText_.drawColored(faction,62,y(83),0,0,0,12,false,1,false,-1,true);
@@ -171,6 +187,7 @@ void renderTree() {
     for(int i=0;i<3;++i)
         campaignText(original(i==0?20121:i==1?20122:20120),
                      {legendX+32,legendY+y(22*i)+4,panel-legendX-42,18},12,false);
-    unavailable(markX+5,markY+10,25);
+    if(treeMark_) image(treeMark_,markX+5,markY+11);
+    else unavailable(markX+5,markY+10,25);
     campaignText(original(20119),{markX+42,markY+17,panel-markX-60,26},12,false);
 }
