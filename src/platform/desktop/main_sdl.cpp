@@ -3190,6 +3190,24 @@ int run(const std::string &root, bool smoke) {
             require(game.advancedMapEnabled() && game.mapFilter()==Map::Normal);
             game.render(renderer,size.width,size.height);
             require(renderer.savePng(name+"-map-controls.png"));
+            if(side.scale==1.f) {
+                // In this opening the camera lies inside the minimap.
+                // Find its horizontal edges independently of the projection.
+                const int cx=int(side.x(side.mapX)),cy=int(side.y(side.mapY));
+                int edges=0;
+                for(int y=cy-int(side.ry*2/3);y<cy+int(side.ry*2/3);++y) {
+                    int run=0;
+                    for(int x=cx-int(side.rx/2);x<cx+int(side.rx/2);++x) {
+                        const auto *p=renderer.pixels().data()+4*(y*size.width+x);
+                        run=p[0]==255 && p[1]==255 && p[2]==255?run+1:0;
+                        if(run!=8)continue;
+                        const auto *shadow=p+4*(size.width+1);
+                        require(!shadow[0] && !shadow[1] && !shadow[2]);
+                        ++edges;
+                    }
+                }
+                require(edges==2);
+            }
             require(menu.hudShortcut(40051).find("ALT-C")!=std::string::npos);
             require(menu.hudShortcut(4116)==menu.hudShortcut(4117) &&
                     menu.hudShortcut(4116).find("F4")!=std::string::npos);

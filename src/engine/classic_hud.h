@@ -797,7 +797,17 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         float tx,ty; screenToWorld((i==1 || i==2)?float(width):0,(i>=2)?layout.top:0,width,height,tx,ty);
         corners[size_t(i)]=layout.project(std::clamp(tx,0.f,float(mapSize_)),std::clamp(ty,0.f,float(mapSize_)),mapSize_);
     }
-    for(int i=0;i<4;++i) r.drawLine(corners[i][0]*unit,corners[i][1]*unit,corners[(i+1)%4][0]*unit,corners[(i+1)%4][1]*unit,unit,255,255,255,255);
+    // Draw the complete shadow first so corners of the white camera
+    // outline stay connected, even when clipped against the map edge.
+    const auto cameraOutline=[&](float offset,uint8_t ink) {
+        for(int i=0;i<4;++i) {
+            const auto &a=corners[i],&b=corners[(i+1)%4];
+            r.drawLine((a[0]+offset)*unit,(a[1]+offset)*unit,
+                       (b[0]+offset)*unit,(b[1]+offset)*unit,unit,ink,ink,ink,255);
+        }
+    };
+    cameraOutline(1,0);
+    cameraOutline(0,255);
     const auto &primary=ownerUpdateLists_[size_t(localPlayer_)];
     bool idleWorker=false;
     for (size_t slot=0;slot<primary.size() && !idleWorker;++slot) {
