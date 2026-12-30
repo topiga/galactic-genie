@@ -3042,25 +3042,31 @@ public:
                      " / "+std::to_string(count),115,435);
         } else if(screen_==Screen::Setup) {
             image(setup_,0,0);
-            const auto setupText=[&](const std::string &value,int x,int y,int size,bool bold,
-                                     bool light=false,int center=0) {
+            // Keep translations inside their own column. Preserve the measured
+            // face size where possible and shrink headings before truncating.
+            const auto setupText=[&](const std::string &value,int x,int y,int width,int size,bool bold,
+                                     bool light=false,int center=0,bool right=false) {
+                const int preferred=size;
+                while(size>14 && (value.size()>256 || lineWidth(value,size,bold)>width))--size;
+                const auto label=panelCell(value,width,bold,"...",size);
 #ifdef __APPLE__
-                if(center)x=center-pauseButtonText_.width(value,size,bold,true)/2;
+                if(right)x+=width-lineWidth(label,size,bold);
+                else if(center)x=center-lineWidth(label,size,bold)/2;
                 const int ink=light?255:0;
-                pauseButtonText_.drawColored(value,x,y,ink,ink,ink,size,bold,1,light && size==12,-1,true);
+                pauseButtonText_.drawColored(label,x,y+(preferred-size)/2,ink,ink,ink,size,bold,1,light && size==12,-1,true);
 #else
-                text(value,x,y,light);
+                text(label,x,y,light);
 #endif
             };
-            setupText(original(9226),160,21,28,true,true,270);
-            setupText(original(9682),515,24,19,false,true,592);
-            setupText(original(9680),40,59,19,false);
-            setupText(original(9681),240,57,19,false);
-            setupText(original(9213),365,57,19,false);
-            setupText(original(9647),444,57,19,false);
-            setupText(original(9213),58,87,12,true);
-            setupText(original(9688),40,131,19,false);
-            setupText(original(9683),58,161,12,true);
+            setupText(original(9226),160,21,456,28,true,true,270);
+            setupText(original(9682),515,24,152,19,false,true,592);
+            setupText(original(9680),40,59,190,19,false);
+            setupText(original(9681),240,57,118,19,false);
+            setupText(original(9213),365,57,74,19,false);
+            setupText(original(9647),444,57,54,19,false);
+            setupText(original(9213),58,87,176,12,true);
+            setupText(original(9688),40,131,448,19,false);
+            setupText(original(9683),58,161,176,12,true);
             // The player column marks the local slot. Neither side has an
             // assigned team in this two-player setup.
             const auto slot=[&](int x,int y,bool player) {
@@ -3080,13 +3086,7 @@ public:
                 aridMap_?original(10611):"64 x 64",aridMap_ && conquest_?"":original(13562),"1",
                 aridMap_?"":"4 x 1200","","",aridMap_?"":original(4201),""};
             for(int i=0;i<11;++i) {
-                const auto label=original(labels[i]);
-#ifdef __APPLE__
-                const int labelX=608-pauseButtonText_.width(label,12,true,true);
-#else
-                const int labelX=512;
-#endif
-                setupText(label,labelX,58+i*29,12,true);
+                setupText(original(labels[i]),512,58+i*29,96,12,true,false,0,true);
                 const int y=55+i*29;
                 for(int inset=0;inset<2;++inset) {
                     const auto c=inset?swgb::Rgba{}:setupBevel_[0];
@@ -3096,7 +3096,7 @@ public:
                     renderer_.fillRect(x,y+inset,1,h,c.r,c.g,c.b,255);
                     renderer_.fillRect(x+w-1,y+inset,1,h,c.r,c.g,c.b,255);
                 }
-                if(!values[i].empty())setupText(values[i],620,y+3,12,true,true);
+                if(!values[i].empty())setupText(values[i],620,y+3,138,12,true,true);
             }
         } else {
             image(background_,0,0);
