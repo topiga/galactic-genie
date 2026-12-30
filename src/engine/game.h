@@ -2384,7 +2384,8 @@ private:
     Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target,FormationType formation=FormationType::Line);
     Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
-    CursorMode contextCursorAt(const InputState &in,float x,float y);
+    CursorMode contextCursorAt(const InputState &in,float x,float y,const Object *hovered);
+    void updateWorldHover(const InputState &in,bool paused);
     void commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison=false);
     bool applyAttackMode(Object &unit, AttackMode mode);
     void cycleSelectedAttackMode();
@@ -2890,6 +2891,7 @@ private:
     std::vector<uint32_t> selectionOrder_;
     std::array<std::vector<uint32_t>,10> controlGroups_;
     bool cursorVisible_ = false, hudPointerVisible_ = false, popupHelp_ = false;
+    uint32_t hudHoverId_ = 0;
     struct MapFlare {
         bool targeting=false;
         float x=0,y=0;

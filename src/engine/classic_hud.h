@@ -847,8 +847,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         }
         else text(buttons[i].label,x+2,y+13,9);
     }
-    const auto prompt=[&](const std::string &label) {
-        const float left=layout.x(4)*unit,top=layout.y(-19)*unit;
+    const auto prompt=[&](const std::string &label,float x=4) {
+        const float left=layout.x(x)*unit,top=layout.y(-19)*unit;
         for(int dx=-1;dx<=1;++dx)for(int dy=-1;dy<=1;++dy)
             if(dx || dy)hudText(label,left+dx*unit,top+dy*unit,HudFont::Heading,0,0,0);
         hudText(label,left,top,HudFont::Heading);
@@ -940,6 +940,27 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         hudText(message,x,y,HudFont::Heading,255,247,37);
         if(hudPointerVisible_ && cursorY_<layout.top)prompt(assets_.localizedString(3917));
         return;
+    }
+    // Short world prompts are independent of F1's extended panel help.
+    if(hudHoverId_ && hudPointerVisible_ && cursorY_<layout.top && !hudTargeting()) {
+        const auto *target=findObject(hudHoverId_);
+        if(target && target->player==localPlayer_ && isInspectable(*target)) {
+            int label=0;
+            switch(target->unit->cls) {
+            case 58: label=3800; break; // Worker
+            case 18: label=3801; break; // Building
+            case 43: case 44: case 47: case 49: case 52: case 53: case 55: case 56:
+                label=3803; break; // Military
+            case 11: case 13: case 14: case 15: case 16: case 17: case 39: case 40:
+                label=3804; break; // Ship
+            case 32: case 33: case 35: case 36: label=3805; break; // Siege
+            case 50: case 51: label=3806; break; // Force user
+            case 9: case 10: label=3808; break; // Defensive building
+            case 34: label=3809; break; // Packed cannon
+            case 8: label=3810; break; // Gate
+            }
+            if(label)prompt(assets_.localizedString(label),5);
+        }
     }
     Object *subject=findObject(classicHudSubject_);
     if(!subject || !isInspectable(*subject)) return;

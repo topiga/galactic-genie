@@ -531,6 +531,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     previousView_.reset();
     wildlifeWarning_ = false;
     cursorVisible_ = hudPointerVisible_ = false;
+    hudHoverId_=0;
     boxSelectActive_ = false;
     commandMarkerTime_ = 0;
     attackOrdersIssued_ = attacksLanded_ = unitsKilled_ = 0;
@@ -1446,6 +1447,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     previousView_.reset();
     wildlifeWarning_ = false;
     cursorVisible_ = hudPointerVisible_ = false;
+    hudHoverId_=0;
     boxSelectActive_ = false;
     commandMarkerTime_ = 0;
     attackOrdersIssued_ = attacksLanded_ = unitsKilled_ = 0;
@@ -14241,11 +14243,17 @@ std::vector<Game::Object *> Game::selectedContextActors() {
     return selected;
 }
 
-Game::CursorMode Game::contextCursorAt(const InputState &in,float x,float y) {
-    Object *hovered =
-        objectAtScreen(
-            x, y,
-            in.screenW, in.screenH);
+void Game::updateWorldHover(const InputState &in,bool paused) {
+    const bool context=!paused && hasSelectedUnit();
+    const bool inspect=classicHud_ && !hudTargeting() && !tribute_.open && !cheatMenuOpen_;
+    if(!context && !inspect)return;
+    const auto *hovered=objectAtScreen(cursorX_,cursorY_,in.screenW,in.screenH);
+    if(context)cursorMode_=contextCursorAt(in,cursorX_,cursorY_,hovered);
+    if(inspect && hovered && hovered->player==localPlayer_ && cursorMode_==CursorMode::Normal)
+        hudHoverId_=hovered->spawnId;
+}
+
+Game::CursorMode Game::contextCursorAt(const InputState &in,float x,float y,const Object *hovered) {
     Object *gatherable =
         gatherableAtScreen(
             x, y,
@@ -23320,7 +23328,10 @@ void Game::updatePaused(float uiDt,const InputState &incoming) {
     cursorVisible_=in.cursorVisible; cursorX_=in.pointerX; cursorY_=in.pointerY;
     boxSelectActive_=in.boxSelectActive;
     boxStartX_=in.boxStartX; boxStartY_=in.boxStartY; boxEndX_=in.boxEndX; boxEndY_=in.boxEndY;
+    hudHoverId_=0;
+    cursorMode_=CursorMode::Normal;
     if(!cheatMenuOpen_ && !actionMenuOpen_) {
+        if(cursorVisible_ && !boxSelectActive_)updateWorldHover(in,true);
         if(in.boxSelectCommit) selectBox(in.boxStartX,in.boxStartY,in.boxEndX,in.boxEndY,in.screenW,in.screenH,in.addToSelection);
         else if(in.selectPressed || in.pointerTap) selectAtScreen(in.pointerX,in.pointerY,in.screenW,in.screenH,in.addToSelection);
     }
@@ -26912,7 +26923,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             // cursor was elsewhere last frame. Shift always edits selection.
             const float x=in.pointerX,y=in.pointerY;
             if(in.oneButtonMouse && !in.commandPressed && !in.addToSelection && !selectedContextActors().empty() &&
-               (contextCursorAt(in,x,y)!=CursorMode::Normal ||
+               (contextCursorAt(in,x,y,objectAtScreen(x,y,in.screenW,in.screenH))!=CursorMode::Normal ||
                 (!objectAtScreen(x,y,in.screenW,in.screenH,PickMode::Gather) &&
                  !rememberedBuildingAtScreen(x,y,in.screenW,in.screenH)))) {
                 lastSelectionUnitId_=-1;
@@ -27002,6 +27013,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
         else
             clearSelection();
     }
+    hudHoverId_=0;
     cursorMode_ = CursorMode::Normal;
     if (!consumeWorldInput && cursorVisible_ && gatherPointBuildingId_)
         cursorMode_ = CursorMode::GatherPoint;
@@ -27047,8 +27059,8 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             if(canHeal(*unit,*target)) { cursorMode_=CursorMode::Heal; break; }
     }
     else if (!consumeWorldInput && cursorVisible_ &&
-        !boxSelectActive_ && hasSelectedUnit()) {
-        cursorMode_=contextCursorAt(in,cursorX_,cursorY_);
+        !boxSelectActive_) {
+        updateWorldHover(in,false);
     }
 
     if(!advanceWorld)return;

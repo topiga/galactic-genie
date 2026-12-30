@@ -3419,6 +3419,21 @@ int run(const std::string &root, bool smoke) {
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
+        // Paused inspection works without a selection and clears on focus loss.
+        swgb::InputState hoverWorker;
+        hoverWorker.screenW=960;hoverWorker.screenH=544;
+        hoverWorker.pointerX=workerX;hoverWorker.pointerY=workerY-12;
+        const auto promptPixels=[&]() {
+            game.updatePaused(0,hoverWorker);
+            game.render(renderer,960,544);
+            const auto &pixels=renderer.pixels();
+            return std::vector<uint8_t>(pixels.begin()+316*960*4,pixels.begin()+340*960*4);
+        };
+        const auto blankPrompt=promptPixels();
+        hoverWorker.cursorVisible=true;
+        require(promptPixels()!=blankPrompt);
+        hoverWorker.cursorVisible=false;
+        require(promptPixels()==blankPrompt);
         SDL_Event workerClick{}; workerClick.type=SDL_MOUSEBUTTONDOWN; workerClick.button.button=SDL_BUTTON_LEFT;
         workerClick.button.x=int(workerX);workerClick.button.y=int(workerY)-12;
         require(SDL_PushEvent(&workerClick)==1);
