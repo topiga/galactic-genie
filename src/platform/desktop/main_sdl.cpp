@@ -2220,6 +2220,11 @@ int run(const std::string &root, bool smoke) {
         choose(245,265);require(menu.screen()==desktop::Screen::Help);
         menu.render(false);require(renderer.pixels()==helpFrame);
         choose(595,447);require(menu.screen()==desktop::Screen::Launcher);
+        choose(245,265);choose(787,12);require(menu.screen()==desktop::Screen::Launcher);
+        choose(245,330);choose(450,335);
+        require(menu.musicVolume()==90);
+        require(choose(787,12)==desktop::Action::Volume && menu.screen()==desktop::Screen::Launcher);
+        require(menu.musicVolume()==100);
         key(SDLK_RETURN); require(menu.screen() == desktop::Screen::Main);
         menu.render(false); require(renderer.savePng("menu-smoke.png"));
         const auto menuBackground=renderer.pixels();

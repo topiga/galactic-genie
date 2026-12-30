@@ -2470,6 +2470,8 @@ public:
                 {{235,550,150,40},original(9504),Help,false,{256,566}},
                 {{105,143,100,40},original(9502),Help,false,{153,156}}};
     }
+    static constexpr SDL_Rect panelCloseBox{779,4,17,17};
+    static Button panelClose() { return {panelCloseBox,"X",Back}; }
     std::vector<Button> pageButtons(bool muted) const {
         switch (screen_) {
         case Screen::Launcher: return {{{120,175,260,50},original(9472),Play},{{120,240,260,50},original(9205),Help},{{120,305,260,50},original(9506),Options},{{120,370,260,50},original(9509),Quit}};
@@ -2481,7 +2483,7 @@ public:
             {{441,150,324,40},original(9224),EpisodeCampaigns},
             {{441,208,324,40},original(9226),Setup},
             {{441,266,324,40},original(9229),Help,false},
-            {{441,324,324,40},original(9223),LoadMatch},{{779,4,17,17},"X",Back}};
+            {{441,324,324,40},original(9223),LoadMatch},panelClose()};
         case Screen::Setup: {
             std::vector<Button> controls={{{37,550,164,37},original(9710),Play},{{216,550,164,37},original(4002),Back},
                 {{613,287,168,24},original(initiallyExplored_?9756:9755),RevealMap},
@@ -2491,7 +2493,7 @@ public:
                 {{613,345,168,24},original(conquest_?4321:13016),Victory},
                 {{613,113,168,24},original(aridMap_?10875:13562),Location},
                 {{676,23,100,26},original(9824),ResetSetup},
-                {{779,4,17,17},"X",Back},
+                panelClose(),
                 {{275,498,37,37},original(9799),SetupTree},
                 {{613,229,168,24},resourceLabel(resourceTier_),Resources,aridMap_},
                 {{613,316,168,24},ageLabel(startingAge_),StartingAge,aridMap_},
@@ -2576,11 +2578,12 @@ public:
             } else {
                 const auto title=strings_.get(9440).empty()?"Resolution":singleLineOriginal(9440);
                 choices.push_back({{455,105,300,38},title+"   "+resolutionLabel(pendingSize_),NextResolution});
+                choices.push_back(panelClose());
             }
             return choices;
         }
         case Screen::Objectives: return objectiveButtons();
-        case Screen::Help: return {{{465,425,260,45},original(9306),Back}};
+        case Screen::Help: return {{{465,425,260,45},original(9306),Back},panelClose()};
         case Screen::Technology: {
             const auto box=treeSelector();
             if(treeList_) {
@@ -3285,15 +3288,13 @@ public:
             }
             if(highlighted==Training) image(pressed_==focus_ && hovered_==pressed_?trainingPressed_:trainingHighlight_,275,85);
             if(highlighted==Options) image(pressed_==focus_ && hovered_==pressed_?optionsPressed_:optionsHighlight_,12,345);
-            if(screen_==Screen::SinglePlayer) {
+            if(screen_==Screen::SinglePlayer || screen_==Screen::Options) {
+                const auto title=original(screen_==Screen::Options?9506:9500);
 #ifdef __APPLE__
-                drawPanelLabel(original(9500),{414,9,384,30},false,true,{255,255,255});
+                drawPanelLabel(title,{414,9,384,30},false,true,{255,255,255});
 #else
-                text(original(9500),445,18);
+                text(title,445,18);
 #endif
-
-            } else if(screen_==Screen::Options) {
-                text(original(9506),445,18);
             } else if(screen_==Screen::Help) {
                 renderHelp();
             }
@@ -3315,7 +3316,8 @@ public:
         }
         for(size_t i=0;i<controls.size();++i) {
             const auto &b=controls[i]; const auto &r=b.rect;
-            const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;
+            const bool mainModeButton=(screen_==Screen::SinglePlayer && r.x>=420) ||
+                ((screen_==Screen::Help || screen_==Screen::Options) && b.command==Back && r.x==panelCloseBox.x);
             const bool optionsButton=screen_==Screen::Options && overlay();
             if(screen_==Screen::Options && i<6) continue; // Arrows are part of the sliders.
             if(screen_==Screen::Technology) {
