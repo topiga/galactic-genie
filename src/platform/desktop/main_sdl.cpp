@@ -1117,6 +1117,11 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(panelProfile.hotkeys.assign(Keys::StandGround,Keys::alt+'k') && panelProfile.hotkeys.profileVersion()==31);
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(loaded.hotkeys.keys[Keys::QueueFarm]=='f' && loaded.hotkeys.keys[Keys::TrainAirCruiser]=='f');
+    require(panelProfile.hotkeys.assign(Keys::QueueFarm,'s') && panelProfile.hotkeys.keys[Keys::TrainCannon]=='s' &&
+            panelProfile.hotkeys.profileVersion()==32);
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1233,10 +1238,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"32 future profile";}
+    {std::ofstream file(path);file<<"33 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="32 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="33 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -2696,6 +2701,13 @@ int run(const std::string &root, bool smoke) {
             require(menu.buttons(false).at(12).label==assets.localizedString(19312));
             menu.render(false);
             require(renderer.savePng(name+"-military-unit-keys.png"));
+            for(int firstLabel:{19321,19069,19013,19015}) {
+                choose(345,349);
+                choose(145,337);
+                require(menu.buttons(false).at(12).label==assets.localizedString(firstLabel));
+            }
+            menu.render(false);
+            require(renderer.savePng(name+"-nursery-keys.png"));
             choose(345,160);
             choose(145,232);
             menu.render(false);
@@ -3597,6 +3609,37 @@ int run(const std::string &root, bool smoke) {
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
+        // F means cruiser at a Fortress and prepaid reseeding at a food
+        // processor. The other producer keys likewise depend on the selection.
+        {
+            auto fixture=std::make_unique<swgb::Game>(assets);
+            require(fixture->initSkirmish(0x5A17,&error,true,8,1));
+            fixture->setClassicHud(true);fixture->setKeyboardMouseControls(true);
+            // Supply the stock Confederacy unlocks independently of starting age.
+            for(int tech:{13,121,293,295,584,585,586})require(fixture->researchTechnologyForTesting(1,tech));
+            const auto fortress=fixture->spawnObjectForTesting(8,82,1,10,11);
+            const auto processor=fixture->spawnObjectForTesting(8,68,1,15,11);
+            const auto core=fixture->spawnObjectForTesting(8,12,1,20,11);
+            const auto nursery=fixture->spawnObjectForTesting(8,319,1,25,11);
+            const auto order=[&](uint32_t site,int key,int expected) {
+                require(fixture->selectObjectForTesting(site));
+                for(int resource=0;resource<4;++resource)fixture->setResourceForTesting(1,resource,5000);
+                swgb::InputState click;
+                require(collectContextKey(*fixture,click,{},desktop::hotkeySymbol(key),800,600));
+                fixture->update(0,click);
+                if(expected==50) {
+                    require(fixture->reseedQueueForTesting(1)==1 && !fixture->productionQueueSizeForTesting(site));
+                    return;
+                }
+                require(fixture->productionQueueSizeForTesting(site)==1);
+                require(fixture->aiQueuedUnitCountForTesting(1,expected)==1 && fixture->cancelProductionForTesting(site));
+            };
+            order(fortress,'a',642);order(fortress,'d',1535);order(fortress,'f',620);
+            order(processor,'f',50);order(core,'a',1008);
+            order(nursery,'a',860);order(nursery,'s',921);order(nursery,'d',481);
+            require(fixture->researchTechnologyForTesting(1,291));
+            order(fortress,'s',1532);
+        }
         // A formation needs multiple troops. Q/E and M must reach the visible
         // grid before the tab controls or debug overlay consume them.
         {

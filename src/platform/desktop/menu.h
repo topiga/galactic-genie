@@ -52,7 +52,9 @@ inline constexpr GridCommand contextCommands[]={
     GridCommand::TrainPummel,GridCommand::PlaceAqua,GridCommand::MoreBuildings,
     GridCommand::TrainPadawan,GridCommand::TrainMaster,GridCommand::TrainFreighter,
     GridCommand::BoxFormation,GridCommand::LineFormation,GridCommand::StaggeredFormation,GridCommand::FlankFormation,
-    GridCommand::Patrol,GridCommand::Guard,GridCommand::Follow,GridCommand::Aggressive,GridCommand::Defensive,GridCommand::StandGround,GridCommand::Passive
+    GridCommand::Patrol,GridCommand::Guard,GridCommand::Follow,GridCommand::Aggressive,GridCommand::Defensive,GridCommand::StandGround,GridCommand::Passive,
+    GridCommand::TrainCannon,GridCommand::TrainUnique,GridCommand::TrainBountyHunter,GridCommand::TrainAirCruiser,
+    GridCommand::QueueFarm,GridCommand::TrainPowerDroid,GridCommand::TrainNexu,GridCommand::TrainReek,GridCommand::TrainAcklay
 };
 
 // Desktop navigation uses the original installed art; no game assets are bundled.
@@ -1191,11 +1193,13 @@ class Menu {
         Hotkeys::TrainScout,Hotkeys::TrainStrikeMech,Hotkeys::TrainAntiAir,Hotkeys::TrainArtillery,
         Hotkeys::TrainPummel,Hotkeys::TrainMaster,Hotkeys::TrainPadawan,Hotkeys::TrainFreighter,
         Hotkeys::Patrol,Hotkeys::Guard,Hotkeys::Follow,Hotkeys::Aggressive,Hotkeys::Defensive,Hotkeys::StandGround,Hotkeys::Passive,
-        Hotkeys::BoxFormation,Hotkeys::LineFormation,Hotkeys::StaggeredFormation,Hotkeys::FlankFormation
+        Hotkeys::BoxFormation,Hotkeys::LineFormation,Hotkeys::StaggeredFormation,Hotkeys::FlankFormation,
+        Hotkeys::TrainCannon,Hotkeys::TrainUnique,Hotkeys::TrainBountyHunter,Hotkeys::TrainAirCruiser,
+        Hotkeys::QueueFarm,Hotkeys::TrainPowerDroid,Hotkeys::TrainNexu,Hotkeys::TrainReek,Hotkeys::TrainAcklay
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,63,67,82,89,96,101,107,111,115,119,122,124,125,Hotkeys::Count};
-    static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011,20012,20013,20014};
+    static constexpr int keyStarts[]={0,14,63,67,82,89,96,101,107,111,115,119,122,124,125,136,140,141,142,Hotkeys::Count};
+    static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011,20012,20013,20014,20015,20005,20018,20019};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static constexpr int groupVisible=12;
     static constexpr int groupOverflow=int(std::size(keyGroups))-groupVisible;
@@ -1211,7 +1215,8 @@ class Menu {
                                       19265,19281,19292,19026,19276,19290,19272,
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
                                       19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029,19024,19024,19269,19327,19326,19068,19022,19022,19051,19048,19286,
-                                      19303,19304,19305,19306,19312,19313,19314,19315,19316,19317,19318};
+                                      19303,19304,19305,19306,19312,19313,19314,19315,19316,19317,19318,
+                                      19321,19322,19330,19003,19069,19013,19015,19016,19017};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code,bool panel=false) const {
         if(code==Hotkeys::middle)return singleLineOriginal(19712);

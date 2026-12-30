@@ -7619,7 +7619,8 @@ std::vector<const dat::Unit *> Game::productionOptions(
             unit->hideInEditor ||
             unit->heroMode || unit->buttonId == 0 ||
             unit->type < dat::UT_Creatable ||
-            unit->type == dat::UT_Building)
+            // Packed cannons train at the Fortress despite their building record.
+            (unit->type == dat::UT_Building && !isMobilePrototype(*unit)))
             continue;
         if (!buildingMatchesLocation(
                 building, unit->trainLocationId))

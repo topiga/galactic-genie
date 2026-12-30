@@ -200,7 +200,9 @@ public:
                              TrainPummel, PlaceAqua, MoreBuildings,
                              TrainPadawan, TrainMaster, TrainFreighter,
                              BoxFormation,LineFormation,StaggeredFormation,FlankFormation,Patrol,Guard,Follow,
-                             Aggressive,Defensive,StandGround,Passive };
+                             Aggressive,Defensive,StandGround,Passive,
+                             TrainCannon,TrainUnique,TrainBountyHunter,TrainAirCruiser,
+                             QueueFarm,TrainPowerDroid,TrainNexu,TrainReek,TrainAcklay };
     bool collectHudShortcut(HudShortcut shortcut,InputState &input) {
         return collectHudShortcuts(&shortcut,1,input);
     }

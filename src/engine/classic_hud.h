@@ -142,12 +142,31 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                     {104,1,50,HudShortcut::TrainPadawan},
                     {104,2,50,HudShortcut::TrainMaster},
                     {84,1,45,HudShortcut::TrainFreighter},
+                    {82,1,48,HudShortcut::TrainUnique},
+                    {82,1,52,HudShortcut::TrainUnique},
+                    {82,1,56,HudShortcut::TrainUnique},
+                    {82,1,57,HudShortcut::TrainUnique},
+                    {82,1,63,HudShortcut::TrainUnique},
+                    {82,1,64,HudShortcut::TrainUnique},
+                    {82,2,34,HudShortcut::TrainCannon},
+                    {82,3,44,HudShortcut::TrainBountyHunter},
+                    {12,1,61,HudShortcut::TrainPowerDroid},
+                    {319,9,56,HudShortcut::TrainNexu},
+                    {319,10,56,HudShortcut::TrainReek},
                 };
                 for(const auto &row:training)
                     if(row.location==u->trainLocationId && row.slot==u->buttonId && row.unitClass==u->cls) {
                         b.shortcut=row.command;
                         break;
                     }
+                // The fourth Fortress slot and last Nursery slot also hold
+                // scenario units of the same class. Check their DAT bindings.
+                if(u->trainLocationId==82 && u->buttonId==4 && u->cls==62 &&
+                   u->hotKeyId>=16911 && u->hotKeyId<=16918)b.shortcut=HudShortcut::TrainAirCruiser;
+                if(u->trainLocationId==319 && u->buttonId==11 && u->hotKeyId==16459)
+                    b.shortcut=HudShortcut::TrainAcklay;
+                // This row offers a prepaid reseed, not the worker's build order.
+                if(isFoodProcessingCenter(*subject) && isLandFarm(*u))b.shortcut=HudShortcut::QueueFarm;
             }
             b.slp=(u->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase)+iconSet-1;
             b.icon=u->iconId; b.preferred=int(u->buttonId)-(u->buttonId>=17 && u->buttonId<=31?17:1); b.label=unitDisplayName(*u);
