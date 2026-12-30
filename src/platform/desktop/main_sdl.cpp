@@ -494,6 +494,19 @@ public:
         if(out[0]!=30 || out[1]!=30 || !play(clip) || effect.use_count()!=1)
             throw std::runtime_error("Finished effects must retire after the last cue");
         voices_.assign(2,Voice{});
+        // New cues must reuse holes in order without disturbing a survivor.
+        for(int i=0;i<5;++i)play(effect,0,0,unitSoundKey(i,2),i%2?0:5);
+        for(int i=5;i<9;++i)queueUnit(effect,0,0,unitSoundKey(i,2),SoundReplay::KeepPlaying);
+        mix(out,2);
+        flushUnitEffects();
+        size_t slot=0;
+        for(int i:{5,1,6,3,7,8}) {
+            if(slot>=voices_.size() || voices_[slot].soundKey!=unitSoundKey(i,2) ||
+               voices_[slot].at!=(i<5?2u:0u))
+                throw std::runtime_error("Battle queue changed free slot order or interrupted a survivor");
+            ++slot;
+        }
+        voices_.assign(2,Voice{});
         // Two full presentation queues overlap on 210 buffers. The first
         // 45 keep playing, even when a late restart changes their balance.
         auto burst=std::make_shared<swgb::AudioClip>();
@@ -782,13 +795,21 @@ public:
         // The first full scan retires all finished voices. The callback
         // cannot advance again until this batch is complete.
         startLocked(pending_[0].voice,pending_[0].replay);
+        size_t freeSlot=0;
         for(size_t i=1;i<pendingCount_;++i) {
             const auto &request=pending_[i];
             // Revalidate the pan lookup. A clip can finish and its slot can
             // be reused between queueing and presentation.
             if(request.slot<voices_.size() && voices_[request.slot].soundKey==request.voice.soundKey)
                 replaceVoice(voices_[request.slot],request.voice,request.replay);
-            else startLocked(request.voice,request.replay);
+            else if(request.slot==effectCapacity) {
+                // A missing DAT key can only start in this flush, which
+                // contains one request per key. Slots only become occupied
+                // while locked, so continue the first-free search in order.
+                while(freeSlot<voices_.size() && voices_[freeSlot].clip)++freeSlot;
+                if(freeSlot<voices_.size())voices_[freeSlot]=request.voice;
+                else if(voices_.size()<effectCapacity)voices_.push_back(request.voice);
+            } else startLocked(request.voice,request.replay);
         }
         SDL_UnlockAudioDevice(device_);
         discardPendingUnits();
