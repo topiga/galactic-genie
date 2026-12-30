@@ -3032,7 +3032,12 @@ public:
                     return Action::None;
                 }
             }
-            if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
+            // A release from before an edit must not send or replace the new draft.
+            if(event.type==SDL_TEXTINPUT) {
+                pressed_=-1;
+                chat_.type(event.text.text);
+                return Action::None;
+            }
             if(event.type==SDL_MOUSEWHEEL) {
                 if(const int steps=wheelSteps(event.wheel,4)) {
 #if SDL_VERSION_ATLEAST(2,26,0)
@@ -3053,7 +3058,10 @@ public:
             if(event.type==SDL_KEYDOWN) {
                 const auto key=event.key.keysym.sym;
                 if(key==SDLK_ESCAPE) play();
-                else if(key==SDLK_BACKSPACE || key==SDLK_DELETE) chat_.erase(key==SDLK_DELETE);
+                else if(key==SDLK_BACKSPACE || key==SDLK_DELETE) {
+                    pressed_=-1;
+                    chat_.erase(key==SDLK_DELETE);
+                }
                 else if(key==SDLK_HOME) chat_.cursor=0;
                 else if(key==SDLK_END) chat_.cursor=chat_.draft.size();
                 else if(key==SDLK_LEFT || key==SDLK_RIGHT)
@@ -3061,7 +3069,10 @@ public:
                 else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN)
                     scrollChatHistory(key==SDLK_PAGEUP?chatHistoryLines():-chatHistoryLines());
                 else if(key==SDLK_UP || key==SDLK_DOWN) scrollTaunts(key==SDLK_UP?-1:1);
-                else if(isEnterKey(key) && !event.key.repeat) return activate(ChatSend);
+                else if(isEnterKey(key) && !event.key.repeat) {
+                    pressed_=-1;
+                    return activate(ChatSend);
+                }
                 return Action::None;
             }
         }

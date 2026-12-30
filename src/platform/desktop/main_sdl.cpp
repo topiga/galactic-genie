@@ -3609,6 +3609,19 @@ int run(const std::string &root, bool smoke) {
                 choose(chatX+523,chatY+165);
                 require(!menu.mutedChatPlayers());
             }
+            // Editing while Send is held invalidates the old click.
+            SDL_Event pendingSend{};
+            pendingSend.type=SDL_MOUSEBUTTONDOWN;
+            pendingSend.button.button=SDL_BUTTON_LEFT;
+            pendingSend.button.x=chatX+151;pendingSend.button.y=chatY+485;
+            menu.event(pendingSend,false);
+            SDL_Event typed{};
+            typed.type=SDL_TEXTINPUT;
+            SDL_strlcpy(typed.text.text,"é",sizeof typed.text.text);
+            menu.event(typed,false);
+            pendingSend.type=SDL_MOUSEBUTTONUP;
+            require(menu.event(pendingSend,false)==desktop::Action::None && menu.chat().draft=="é");
+            key(SDLK_BACKSPACE);
             // Scrolling underneath a pressed row must preserve the draft.
             const auto draftBeforeScroll=menu.chat().draft;
             const int voiceBeforeScroll=menu.chat().selected;
