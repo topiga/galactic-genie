@@ -891,11 +891,12 @@ public:
     }
     static constexpr int narrationKey=-1;
     static constexpr int instructionKey=-2;
-    std::optional<uint32_t> instructionFrame() {
+    std::optional<uint32_t> instructionFrame() {return speechFrame(instructionKey);}
+    std::optional<uint32_t> speechFrame(int key) {
         if (!device_) return std::nullopt;
         SDL_LockAudioDevice(device_);
         std::optional<uint32_t> frame;
-        if(speech_.soundKey==instructionKey && speech_.clip && speech_.at<speech_.clip->samples.size())
+        if(speech_.soundKey==key && speech_.clip && speech_.at<speech_.clip->samples.size())
             frame=uint32_t(speech_.at/swgb::AudioClip::kChannels);
         SDL_UnlockAudioDevice(device_);
         return frame;
@@ -2386,8 +2387,15 @@ int run(const std::string &root, bool smoke) {
             if(episodeII) {
                 menu.finishGame(true);
                 require(menu.screen()==desktop::Screen::Story);
-                require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::None &&
-                        menu.screen()==desktop::Screen::Missions);
+                int voices=0;
+                auto speak=[&](const std::string &){++voices;};
+                require(menu.advanceStory(90000,speak,[]{return true;})==desktop::Action::None &&
+                        menu.screen()==desktop::Screen::Story);
+                const int spokenAtEnd=voices;
+                require(menu.advanceStory(300,speak,[]{return true;})==desktop::Action::None &&
+                        menu.screen()==desktop::Screen::Story && voices==spokenAtEnd);
+                require(menu.advanceStory(1,speak,[]{return false;})==desktop::Action::None &&
+                        menu.screen()==desktop::Screen::Missions && voices==spokenAtEnd);
                 key(SDLK_RETURN);key(SDLK_RETURN);
                 require(menu.advanceStory(90000,[](const std::string &){})==desktop::Action::Start && startMatch());
             }
@@ -4722,7 +4730,8 @@ int run(const std::string &root, bool smoke) {
         if (!running) break;
         const Uint32 storyTick=SDL_GetTicks();
         if(menu.screen()==desktop::Screen::Story) {
-            const auto storyAction=menu.advanceStory(storyTick-previousStoryTick,playDialogue);
+            const auto storyAction=menu.advanceStory(storyTick-previousStoryTick,playDialogue,
+                [&]{return audio.speechFrame(Audio::narrationKey).has_value();});
             if(menu.screen()!=desktop::Screen::Story) audio.stopNarration();
             if(storyAction==desktop::Action::Start && startMatch()) {
                 saveSettings(desktop::ProfileUpdate::Campaign);paused=false;held=false;moved=false;

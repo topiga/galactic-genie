@@ -12,6 +12,7 @@
 #include <sstream>
 #include <string_view>
 #include <fstream>
+#include <functional>
 #include "native_text.h"
 #include "preferences.h"
 #include "hotkey_sdl.h"
@@ -80,6 +81,7 @@ class Menu {
     int objectivePixels_=13, pausePixels_=28;
     bool pauseBold_=true;
     CampaignStory story_;
+    uint32_t storyTailMs_=0;
     bool beginStory(bool ending) {
         const std::string prefix=episodeII_?"1":"x";
         const std::string slot=std::to_string(campaign_);
@@ -88,7 +90,7 @@ class Menu {
         try {
             story_.load(swgb::findFileNoCase(dir,track+".mm"));
             campaignArt_.loadBriefing(dir,prefix+"backgrd"+slot,track,story_);
-            story_.ending=ending;set(Screen::Story);return true;
+            storyTailMs_=0;story_.ending=ending;set(Screen::Story);return true;
         } catch(const std::runtime_error &error) {
             std::fprintf(stderr,"Briefing %s: %s\n",track.c_str(),error.what());
             campaignArt_.closeBriefing();return false;
@@ -2472,14 +2474,20 @@ public:
         returnToMissions(won);
     }
     template<typename Voice>
-    Action advanceStory(uint32_t delta,Voice voice) {
+    Action advanceStory(uint32_t delta,Voice voice,const std::function<bool()> &narrating={}) {
         if(screen_!=Screen::Story) return Action::None;
         const int before=story_.elapsed;
         story_.elapsed=int(std::min<int64_t>(story_.duration,int64_t(std::max(before,0))+delta));
         for(const auto &cue:story_.cues)
             if(cue.kind==StoryCue::Kind::Sound && cue.begin>before && cue.begin<=story_.elapsed)
                 voice(cue.sound);
-        return story_.elapsed>=story_.duration?finishStory():Action::None;
+        if(story_.elapsed<story_.duration) return Action::None;
+        // A translated line can outlast the slideshow. Bound the wait in case
+        // the audio device stops advancing after the last cue starts.
+        constexpr uint32_t maxTailMs=2000;
+        if(before>=story_.duration) storyTailMs_+=std::min(delta,maxTailMs);
+        if(storyTailMs_<maxTailMs && narrating && narrating()) return Action::None;
+        return finishStory();
     }
     void resumeSkirmish(const Preferences &p,bool arid,int tier=0,int age=2,int level=2) {
         skirmishDifficulty_=level;
@@ -3208,8 +3216,9 @@ public:
         }
         if(screen_==Screen::Story) {
             image(campaignArt_.briefingFrame(0),0,0);
+            const int frameTime=std::min(story_.elapsed,story_.duration-1);
             for(const auto &cue:story_.cues) {
-                if(story_.elapsed<cue.begin || story_.elapsed>=cue.begin+cue.duration) continue;
+                if(frameTime<cue.begin || frameTime>=cue.begin+cue.duration) continue;
                 if(cue.kind==StoryCue::Kind::Picture) image(campaignArt_.briefingFrame(size_t(cue.frame)+1),cue.rect.x,cue.rect.y);
                 if(cue.kind==StoryCue::Kind::Text) campaignText(strings_.get(cue.textId),cue.rect,dialogPixels_,dialogBold_,false,cue.color);
             }
