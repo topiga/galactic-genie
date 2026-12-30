@@ -527,6 +527,7 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
     attackWarning_.clear();
+    lastNotification_.reset();
     wildlifeWarning_ = false;
     cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
@@ -1440,6 +1441,7 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
     attackWarning_.clear();
+    lastNotification_.reset();
     wildlifeWarning_ = false;
     cursorVisible_ = hudPointerVisible_ = false;
     boxSelectActive_ = false;
@@ -16437,6 +16439,9 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
             statusMessage_.replace(pos,2,name);
         }
         statusTime_ = 3.0f;
+        // The alert points to the site of the attack even if the victim
+        // has moved or died by the time the player responds.
+        lastNotification_={{object.x,object.y}};
         attackWarning_=statusMessage_;
         wildlifeWarning_=attacker->player==0;
         attackAlertCooldown_ = 10.0f;
@@ -21570,6 +21575,12 @@ void Game::lookAt(float tx, float ty) {
     if(classicHud_) camY_+=classicHudHeight(soundViewWidth_,legacyHudReplay_)/(2*zoom_);
 }
 
+bool Game::goToLastNotification() {
+    if(!lastNotification_)return false;
+    lookAt((*lastNotification_)[0],(*lastNotification_)[1]);
+    return true;
+}
+
 bool Game::lookAtObject(uint32_t spawnId) {
     const Object *object = findObject(spawnId);
     if (!object || !object->active) return false;
@@ -23358,6 +23369,7 @@ void Game::updateBuildingProduction(Object &building, float dt) {
         if (researched && building.player == localPlayer_) {
             if (item.technologyId >= 1 && item.technologyId <= 3)
                 playInterfaceFeedback(kInterfaceTechLevelSound);
+            lastNotification_={{building.x,building.y}};
             statusMessage_ = commandText(assets_, 37157, "-- %s: Research complete --");
             const auto marker = statusMessage_.find("%s");
             if (marker != std::string::npos)

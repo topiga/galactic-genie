@@ -354,6 +354,7 @@ public:
     // Centre the camera on a tile (used by tools and at startup).
     void lookAt(float tx, float ty);
     bool lookAtObject(uint32_t spawnId);
+    bool goToLastNotification();
     bool selectObjectForTesting(uint32_t spawnId);
     bool selectObjectsForTesting(
         const std::vector<uint32_t> &spawnIds);
@@ -2742,6 +2743,7 @@ private:
     float instructionTime_ = 0;
     float attackAlertCooldown_ = 0;
     std::string attackWarning_;
+    std::optional<std::array<float,2>> lastNotification_;
     bool wildlifeWarning_ = false;
     uint32_t nextSpawnId_ = 1;
     std::unordered_map<uint32_t,std::vector<size_t>> garrisonContents_;

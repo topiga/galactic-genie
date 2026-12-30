@@ -988,6 +988,13 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::pageUp)).sym==SDLK_UNKNOWN);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'j')).sym==SDLK_PAGEUP);
+    require(loaded.hotkeys.keys[Keys::Notification]==Keys::home &&
+            loaded.hotkeys.keys[Keys::NotificationAlternate]==desktop::extraButtonCode(SDL_BUTTON_MIDDLE));
+    require(panelProfile.hotkeys.assign(Keys::NotificationAlternate,Keys::alt+'l'));
+    require(panelProfile.hotkeys.profileVersion()==26 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'l')).sym==SDLK_HOME);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1104,10 +1111,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"26 future profile";}
+    {std::ofstream file(path);file<<"27 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="26 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="27 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -3058,6 +3065,7 @@ int run(const std::string &root, bool smoke) {
             int warnings=0;
             demo->setClassicHud(true);
             demo->setInterfaceSoundPlayer([&](int id){if(id==50315)++warnings;});
+            require(!jumps.goToNotification(*demo));
             require(enemy && demo->damageObjectForTesting(worker,1,enemy));
             require(demo->damageObjectForTesting(worker,1,enemy) && warnings==1);
             demo->render(renderer,800,600);
@@ -3071,6 +3079,12 @@ int run(const std::string &root, bool smoke) {
                 return count;
             };
             require(warningPixels(100)>100 && renderer.savePng("attack-notice-smoke.png"));
+            require(demo->selectObjectForTesting(center) && demo->lookAtObject(worker));
+            const auto attackSite=demo->cameraForTesting();
+            demo->lookAt(5,5);
+            require(jumps.goToNotification(*demo) && demo->cameraForTesting()==attackSite);
+            require(demo->objectSelected(center));
+            demo->clearSelectionForTesting();
             {
                 auto wild=std::make_unique<swgb::Game>(assets);
                 require(wild->initSkirmish(0x5A17,&error));
@@ -3081,6 +3095,10 @@ int run(const std::string &root, bool smoke) {
                 wild->render(renderer,800,600);
                 require(warningPixels(255)>100 && warningPixels(100)==0);
                 require(renderer.savePng("wildlife-notice-smoke.png"));
+                require(wild->goToLastNotification());
+                const auto site=wild->cameraForTesting();
+                require(wild->lookAtObject(victim) && wild->cameraForTesting()==site);
+                require(wild->initSkirmish(0x5A17,&error) && !wild->goToLastNotification());
             }
             demo->setInterfaceSoundPlayer({});
             const auto monument=demo->spawnFoundationForTesting(1,276,1,24,24,{worker});
@@ -3269,6 +3287,11 @@ int run(const std::string &root, bool smoke) {
             if(event.type==SDL_MOUSEBUTTONDOWN && !held && game.matchResult()<0) {
                 const int code=desktop::extraButtonCode(event.button.button);
                 const auto &bindings=menu.hotkeys().keys;
+                if(code==desktop::Hotkeys::middle &&
+                   (code==bindings[desktop::Hotkeys::Notification] || code==bindings[desktop::Hotkeys::NotificationAlternate])) {
+                    journal.goToNotification(game);
+                    break;
+                }
                 if(code>0 && code==bindings[desktop::Hotkeys::CenterAlternate]) {
                     journal.selectBuilding(game,16319);
                     break;
@@ -3291,6 +3314,10 @@ int run(const std::string &root, bool smoke) {
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0) {
+                    if(desktop::hotkeyCode(resolved)==desktop::Hotkeys::home) {
+                        journal.goToNotification(game);
+                        break;
+                    }
                     if(const int id=buildingJump(resolved)) {
                         journal.selectBuilding(game,id);
                         break;

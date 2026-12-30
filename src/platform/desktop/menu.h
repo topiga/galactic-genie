@@ -1003,7 +1003,7 @@ class Menu {
         Hotkeys::Chat,Hotkeys::Diplomacy,Hotkeys::GameClock,Hotkeys::Statistics,Hotkeys::Technology,Hotkeys::Flare,
         Hotkeys::FindAirbase,Hotkeys::FindNursery,Hotkeys::FindCarbon,Hotkeys::FindCenter,Hotkeys::CenterAlternate,
         Hotkeys::FindFood,Hotkeys::FindFortress,Hotkeys::FindHeavy,
-        Hotkeys::FindTemple,Hotkeys::FindMech,Hotkeys::Military,Hotkeys::Worker,Hotkeys::WorkerAlternate,
+        Hotkeys::FindTemple,Hotkeys::Notification,Hotkeys::NotificationAlternate,Hotkeys::FindMech,Hotkeys::Military,Hotkeys::Worker,Hotkeys::WorkerAlternate,
         Hotkeys::FindPower,Hotkeys::FindNova,Hotkeys::FindOre,Hotkeys::FindResearch,Hotkeys::Center,
         Hotkeys::FindShipyard,Hotkeys::FindSpaceport,Hotkeys::FindTroops,Hotkeys::FindWar,
         Hotkeys::MapCombat,Hotkeys::MapEconomic,Hotkeys::MapNormal,
@@ -1027,7 +1027,7 @@ class Menu {
         Hotkeys::TrainPummel
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,55,59,74,81,88,93,99,103,107,111,Hotkeys::Count};
+    static constexpr int keyStarts[]={0,14,57,61,76,83,90,95,101,105,109,113,Hotkeys::Count};
     static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
     static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
@@ -1040,9 +1040,11 @@ class Menu {
                                       19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
                                       19265,19281,19292,19026,19276,19290,19272,
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
-                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029};
+                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029,19024,19024};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code) const {
+        if(code==Hotkeys::middle)return singleLineOriginal(19712);
+        if(code==Hotkeys::home)return singleLineOriginal(19514);
         if(code==Hotkeys::extra1 || code==Hotkeys::extra2)
             return singleLineOriginal(code==Hotkeys::extra1?19719:19720);
         if(!code)return "-";
