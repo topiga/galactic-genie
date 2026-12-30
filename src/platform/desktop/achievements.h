@@ -187,14 +187,23 @@ void renderTimeline() {
             [](float time,const auto &sample){return time<sample.time;});
         return it==samples.begin()?samples.front():*std::prev(it);
     };
-    struct Bands { int split,blue,red; bool populated; };
+    // Round the civilian share inside each player's allocated band before
+    // interpolation. The darker army strip fills the remaining pixels.
+    constexpr auto civilianHeight=[](int pixels,int population,int army) {
+        if(pixels<=0 || population<=0)return 0;
+        const int civilians=population-std::clamp(army,0,population);
+        return (pixels*civilians+population/2)/population;
+    };
+    static_assert(civilianHeight(174,4,1)==131 && civilianHeight(194,5,1)==155);
+    static_assert(civilianHeight(139,4,1)==104 && civilianHeight(209,6,1)==174);
+    struct Bands { int split,blueCivil,redCivil; bool populated; };
     const auto bandsAt=[&](float t) {
         const auto &sample=sampleAt(t);
         const int total=sample.population[0]+sample.population[1];
-        if(!total)return Bands{0,0,0,false};
+        if(!total)return Bands{0,0,height,false};
         const int split=height*sample.population[0]/total;
-        return Bands{split,std::min(split,height*sample.army[0]/total),
-                     std::min(height-split,height*sample.army[1]/total),true};
+        return Bands{split,civilianHeight(split,sample.population[0],sample.army[0]),
+                     civilianHeight(height-split,sample.population[1],sample.army[1]),true};
     };
     // Windows connects integer band heights between consecutive samples.
     // Keep sub-interval matches readable using their recorded seconds.
@@ -202,16 +211,23 @@ void renderTimeline() {
         const int left=tickX(tick),right=tickX(tick+1);
         if(left==right)continue;
         const auto from=bandsAt(30.f*tick),to=bandsAt(30.f*(tick+1));
+        // Rounding two complementary shares down can otherwise paint
+        // a phantom army pixel. Empty samples have no military share.
+        const auto redArmy=[](const Bands &b) {return b.populated && b.split+b.redCivil<height;};
+        const bool hasRedArmy=redArmy(from) || redArmy(to);
         for(int x=left;x<right;++x) {
             const auto lerp=[&](int a,int b){return ((right-x)*a+(x-left)*b)/(right-left);};
             const auto band=end<=30?bandsAt(end*x/(width-1)):
-                Bands{lerp(from.split,to.split),lerp(from.blue,to.blue),lerp(from.red,to.red),from.populated || to.populated};
+                Bands{lerp(from.split,to.split),lerp(from.blueCivil,to.blueCivil),
+                      lerp(from.redCivil,to.redCivil),from.populated || to.populated};
             if(!band.populated)continue;
             splits[x]=band.split;
             if(band.split)renderer_.fillRect(70+x,61,1,band.split,125,155,205,255);
             if(band.split<height)renderer_.fillRect(70+x,61+band.split,1,height-band.split,244,78,46,255);
-            if(band.blue)renderer_.fillRect(70+x,61+band.split-band.blue,1,band.blue,0,0,128,255);
-            if(band.red)renderer_.fillRect(70+x,409-band.red,1,band.red,173,25,0,255);
+            const int blue=band.split-band.blueCivil;
+            const int red=end<=30 || hasRedArmy ? height-band.split-band.redCivil : 0;
+            if(blue>0)renderer_.fillRect(70+x,61+band.blueCivil,1,blue,0,0,128,255);
+            if(red>0)renderer_.fillRect(70+x,409-red,1,red,173,25,0,255);
         }
     }
     const int firstSplit=splits.front();
