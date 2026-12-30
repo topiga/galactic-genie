@@ -14,6 +14,13 @@ struct TributeLayout {
 };
 }
 
+std::string Game::playerCivilizationName(int player) const {
+    if(player<1 || size_t(player)>players_.size())return {};
+    const int civ=civilizationForPlayer(player);
+    const auto &title=assets_.localizedString(10230+civ);
+    return title.empty()?factionName(civ):title;
+}
+
 std::vector<Game::DiplomacyRow> Game::diplomacyRows() const {
     std::vector<DiplomacyRow> rows;
     for(int id=1; id<=8 && size_t(id)<=players_.size() && uint32_t(id)<=worldPlayerCount_; ++id) {
@@ -21,10 +28,8 @@ std::vector<Game::DiplomacyRow> Game::diplomacyRows() const {
         if(!slot.active || resignedPlayers_[id]) continue;
         auto name=playerDisplayName(id);
         if(name.empty()) name=slot.human?commandText(assets_,9646,"Player"):commandText(assets_,9683,"Computer");
-        const int civ=civilizationForPlayer(id);
-        const auto &title=assets_.localizedString(10230+civ);
         const auto theirs=size_t(localPlayer_)<slot.diplomacy.size()?slot.diplomacy[localPlayer_]:UINT32_MAX;
-        rows.push_back({name,title.empty()?factionName(civ):title,aiTechLevel(id),
+        rows.push_back({name,playerCivilizationName(id),aiTechLevel(id),
                         assets_.palette()[uint8_t(playerColorBase(id)+3)],id==localPlayer_,
                         slot.alliedVictory,theirs,localStanceToward(id),id});
     }

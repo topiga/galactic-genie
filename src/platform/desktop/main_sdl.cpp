@@ -3732,6 +3732,29 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(("results-"+std::to_string(tab)+"-smoke.png").c_str()));
         }
         {
+            // A concession removes a diplomacy row, but both civilization
+            // labels must remain on the same initial timeline bands.
+            auto match=std::make_unique<swgb::Game>(assets);
+            require(match->initSkirmish(14,&error,false,1,3,75,true));
+            const auto timeline=[&]() {
+                menu.showAchievements(*match);
+                choose(672,562);
+                menu.render(false);
+            };
+            timeline();
+            const auto before=renderer.pixels();
+            require(match->loadAiSourceForTesting(2,"timeline-concession",
+                "(defrule (true) => (resign) (disable-self))",{},&error));
+            match->update(0,{});
+            for(int i=0;i<3;++i)match->update(.1f,{});
+            require(match->matchResult()==1 && match->diplomacyRows().size()==1);
+            timeline();
+            for(int y=61;y<409;++y) {
+                const int start=4*(y*menu.width()+71);
+                require(std::equal(before.begin()+start,before.begin()+start+155*4,renderer.pixels().begin()+start));
+            }
+        }
+        {
             auto demo=std::make_unique<swgb::Game>(assets);
             require(demo->initSkirmish(0x5A17,&error));
             const auto center=demo->commandCenterId(1);

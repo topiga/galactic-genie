@@ -271,6 +271,7 @@ public:
         int playerId=0;
     };
     std::vector<DiplomacyRow> diplomacyRows() const;
+    std::string playerCivilizationName(int player) const;
     struct TreeCard {
         int id,sheet,icon;
         std::string name,cost;

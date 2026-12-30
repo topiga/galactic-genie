@@ -17,13 +17,12 @@ std::string resultTime_;
 void captureResults(const swgb::Game &game) {
     history_=game.matchHistory();
     results_.clear();
-    const auto factions=game.diplomacyRows();
     for(const auto &row:game.matchScores()) {
         const auto &p=row.points;
         const auto counter=[&](int n){return std::to_string(int(game.resource(row.id,n)));};
-        ResultLine line{row.name,{},{}};
-        for(const auto &slot:factions)
-            if(slot.self==(row.id==1))line.civilization=slot.civilization;
+        // The live diplomacy list omits resigned players. Timeline labels
+        // belong to the original score slots, even after a concession.
+        ResultLine line{row.name,{},game.playerCivilizationName(row.id)};
         line.cells[0]={std::to_string(p.military()),std::to_string(p.economy()),
                        std::to_string(p.technology()),std::to_string(p.society()),std::to_string(p.total()),""};
         // A dash marks an unavailable historical counter. Zero is a measured value.
@@ -232,7 +231,7 @@ void renderTimeline() {
     if(previous<0)drawLabel(width-20,int(end)/60,samples.back().population);
     for(int i=0;i<2 && i<int(results_.size());++i) {
         const int center=i?(height+firstSplit)/2:firstSplit/2;
-        const int labelY=47+std::clamp(center,18,height-18);
+        const int labelY=45+std::clamp(center,18,height-18);
         campaignText(panelCell(results_[i].name,155,false),{71,labelY,155,16},12,false,false,{0,0,0});
         campaignText(panelCell(results_[i].civilization,155,false),{71,labelY+16,155,16},12,false,false,{0,0,0});
         for(int j=0;j<3;++j) {
