@@ -220,7 +220,15 @@ public:
             };
             for(auto &voice:voices_)advance(voice);
             advance(speech_);
-            if(mute || !musicGain) {
+        }
+        // Completed voices stay allocated until the next admission on the
+        // main thread. Avoid building effect buses during quiet intervals.
+        const auto playing=[](const Voice &v) {
+            return v.clip && v.at<v.clip->samples.size();
+        };
+        if(mute || !effectsGain ||
+           (!playing(speech_) && std::none_of(voices_.begin(),voices_.end(),playing))) {
+            if(mute || (!effectsGain && !musicGain) || read==available) {
                 std::fill_n(out,samples,0);
                 read=std::min(read+uint64_t(samples),available);
             } else {
@@ -613,6 +621,15 @@ public:
         setVolumes(100,100);mix(out,2);
         if(out[0]!=-4000 || out[1])
             throw std::runtime_error("Effects did not resume at the current sample");
+        // The last effect has expired but its slot still owns the clip.
+        // Drain a wrapped partial music buffer, then resume speech alone.
+        read_=musicRing_.size()-1;written_=musicRing_.size()+1;
+        mix(out,4);
+        if(out[0]!=1000 || out[1]!=-1000 || out[2] || out[3] || read_!=written_)
+            throw std::runtime_error("Quiet interval lost music or replayed an effect");
+        speech_={clip,0};mix(out,2);
+        if(out[0]!=1000 || out[1]!=-1000)
+            throw std::runtime_error("Speech did not interrupt music-only mixing");
         voices_.assign(2,Voice{}); speech_={};
         read_=0; written_=0; setVolumes(100,100); musicSamples_=0;
         // The stock sound 568 has separate civilization entries for WAV 5251.
