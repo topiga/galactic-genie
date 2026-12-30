@@ -231,6 +231,7 @@ public:
         return mapFlare_.targeting || unitCommandCursorActive_ || attackGroundCursorActive_ ||
                garrisonCursorActive_ || repairCursorActive_ || gatherPointBuildingId_ || placementUnit_;
     }
+    bool tributeOpen() const { return tribute_.open; }
     bool handlesEscape() const {
         return tribute_.open || actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
     }

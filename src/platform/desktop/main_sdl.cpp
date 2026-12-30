@@ -1647,7 +1647,40 @@ bool fixedFunctionKey(const SDL_Keysym &key,int number) {
     return desktop::hotkeyCode(key)==desktop::Hotkeys::function+number;
 }
 
+// Tribute owns Enter and Escape independently of the player's chat binding.
+// Do not translate other panel shortcuts into clicks inside the payment grid.
+bool collectTributeKey(swgb::InputState &input,const SDL_Keysym &raw,const SDL_Keysym &resolved) {
+    if(fixedFunctionKey(resolved,3) || fixedFunctionKey(resolved,8) || fixedFunctionKey(resolved,10))
+        return false;
+    if(raw.sym==SDLK_ESCAPE)input.menuBack=true;
+    else if(desktop::hotkeyCode(raw)==SDLK_RETURN && !input.pointerPressed &&
+            !input.selectPressed && !input.commandPressed && !input.boxSelectCommit) {
+        input.menuActivate=true;
+        // A cursor parked over Cancel must not turn a keyboard confirmation
+        // into a mouse cancellation in the journaled input.
+        input.pointerX=input.pointerY=-1;
+    }
+    return true;
+}
+
 void checkMatchKeys() {
+    for(auto key:{SDLK_RETURN,SDLK_KP_ENTER}) {
+        SDL_Keysym raw{};raw.sym=key;
+        desktop::Hotkeys map;
+        if(desktop::matchKey(map,raw).sym!=SDLK_RETURN)
+            throw std::runtime_error("Chat lost Enter");
+        map.assign(desktop::Hotkeys::SendChat,desktop::Hotkeys::ctrl+'j');
+        for(auto mod:{KMOD_NONE,KMOD_NUM,KMOD_CTRL,KMOD_SHIFT,KMOD_ALT}) {
+            raw.mod=mod;
+            swgb::InputState input;
+            input.pointerX=620;input.pointerY=389;
+            const auto resolved=desktop::matchKey(map,raw);
+            const bool plain=mod==KMOD_NONE || mod==KMOD_NUM;
+            if((plain && resolved.sym!=SDLK_UNKNOWN) || !collectTributeKey(input,raw,resolved) ||
+               input.menuActivate!=plain || (plain && input.pointerX>=0))
+                throw std::runtime_error("Tribute and chat Enter routing failed");
+        }
+    }
     for(auto mod:{KMOD_NONE,KMOD_CTRL,KMOD_ALT,KMOD_GUI,KMOD_MODE,KMOD_SHIFT,KMOD_CAPS,KMOD_NUM}) {
         for(int number:{8,10}) {
             auto key=desktop::hotkeySymbol(desktop::Hotkeys::function+number);
@@ -3966,7 +3999,7 @@ int run(const std::string &root, bool smoke) {
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 paused = true; active->suspend(); held = false; moved = false;
             }
-            if(event.type==SDL_MOUSEBUTTONDOWN && !held && game.matchResult()<0) {
+            if(event.type==SDL_MOUSEBUTTONDOWN && !held && game.matchResult()<0 && !game.tributeOpen()) {
                 const int code=desktop::extraButtonCode(event.button.button);
                 const auto &bindings=menu.hotkeys().keys;
                 if(code==desktop::Hotkeys::middle &&
@@ -3992,11 +4025,15 @@ int run(const std::string &root, bool smoke) {
                 }
             }
             if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+                const auto resolved=desktop::matchKey(menu.hotkeys(),event.key.keysym);
+                if(game.tributeOpen() && game.matchResult()<0) {
+                    if(held)continue;
+                    if(collectTributeKey(input,event.key.keysym,resolved))break;
+                }
                 if(!held && game.matchResult()<0 && menu.hotkeys().resourceShortcut(desktop::hotkeyCode(event.key.keysym))) {
                     journal.selectBuilding(game,swgb::Game::resourceBuildingCommand);
                     break;
                 }
-                const auto resolved=desktop::matchKey(menu.hotkeys(),event.key.keysym);
                 const auto key=resolved.sym;
                 if(!held && game.matchResult()<0 && menu.handleSpeedKey(resolved)) {
                     journal.setSpeed(menu.matchSpeed());
@@ -4080,7 +4117,8 @@ int run(const std::string &root, bool smoke) {
         }
         int x, y; SDL_GetMouseState(&x, &y);
         // Button actions use their event position, not a later cursor poll.
-        if(!input.pointerPressed && !input.selectPressed && !input.boxSelectCommit && !input.commandPressed) {
+        if(!input.pointerPressed && !input.selectPressed && !input.boxSelectCommit && !input.commandPressed &&
+           !(game.tributeOpen() && input.menuActivate)) {
             input.pointerX = x; input.pointerY = y;
         }
         if(!input.commandPressed && !input.oneButtonMouse) input.buildingGarrison=menu.buildingGarrison(SDL_GetModState());

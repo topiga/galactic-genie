@@ -22,6 +22,7 @@ inline int hotkeyCode(SDL_Keysym key) {
     if(key.scancode==SDL_SCANCODE_PERIOD && base==SDLK_SEMICOLON)base=SDLK_PERIOD;
     if(key.scancode==SDL_SCANCODE_SLASH && base==SDLK_SLASH)base=SDLK_COLON;
     if(base>=SDLK_F1 && base<=SDLK_F12)base=Hotkeys::function+1+base-SDLK_F1;
+    else if(base==SDLK_KP_ENTER)base=SDLK_RETURN;
     else if(base==SDLK_KP_MINUS)base=Hotkeys::keypadMinus;
     else if(base==SDLK_KP_PLUS)base=Hotkeys::keypadPlus;
     else if(base==SDLK_HOME)base=Hotkeys::home;
