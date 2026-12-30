@@ -1686,8 +1686,13 @@ class Menu {
             campaignCaption(description,{442+width,y,324-width,22},false,{255,255,255},pixels);
             y+=23;
         };
-        row(french?"Clic gauche":"Left click",french?"Sélectionner ou tracer un cadre":"Select or drag a selection box");
-        row(french?"Clic droit":"Right click",french?"Donner un ordre ou annuler la pose":"Give an order or cancel placement");
+        if(twoButtonMouse_) {
+            row(french?"Clic gauche":"Left click",french?"Sélectionner ou tracer un cadre":"Select or drag a selection box");
+            row(french?"Clic droit":"Right click",french?"Donner un ordre ou annuler la pose":"Give an order or cancel placement");
+        } else {
+            row(french?"Clic gauche":"Left click",french?"Sélectionner ou donner un ordre":"Select or give an order");
+            row(french?"Maj + clic":"Shift + click",french?"Modifier la sélection sans donner d’ordre":"Edit selection without giving an order");
+        }
         row(helpKey(hotkeys_.keys[Hotkeys::Build])+" / "+label(19501,"Tab"),label(40062,"Buildings"));
         row("Q / E",french?"Catégorie précédente / suivante":"Previous / next building category");
         row(helpKey(hotkeys_.keys[Hotkeys::Left])+" / "+helpKey(hotkeys_.keys[Hotkeys::Right]),french?"Défilement horizontal":"Pan horizontally");
