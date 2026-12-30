@@ -14261,10 +14261,14 @@ Game::ContextCursor Game::contextCursorAt(const InputState &in,float x,float y) 
             x, y,
             in.screenW, in.screenH);
     const Object *cursorWorker = nullptr;
-    bool canGather = false, dropOff = false;
+    bool canGather = false, dropOff = false, repairTrap = false;
     for (const Object *actor : selectedObjectsInOrder(true)) {
         if (isBuilder(*actor) && !cursorWorker) cursorWorker=actor;
-        if (gatherable && canGatherFrom(*actor,*gatherable,true)) canGather=true;
+        // Match the first accepted resource order in executeContextCommand.
+        if (gatherable && !canGather && !repairTrap) {
+            repairTrap=gatherable->unit->id==199 && isWorkboat(*actor) && isRepairableBy(*actor,*gatherable);
+            canGather=!repairTrap && canGatherFrom(*actor,*gatherable,true);
+        }
         if (!hovered || !hasCarry(*actor) || hovered->player!=actor->player ||
             hovered->unit->type!=dat::UT_Building || hovered->underConstruction) continue;
         for (int type=0;type<4;++type)
@@ -14295,9 +14299,14 @@ Game::ContextCursor Game::contextCursorAt(const InputState &in,float x,float y) 
     if(convertible)return {CursorMode::Convert,hovered};
     if(healable)return {CursorMode::Heal,hovered};
     if(garrisonable)return {CursorMode::Garrison,hovered};
-    if(canGather || dropOff)return {CursorMode::ContextWork,canGather?gatherable:hovered};
-    if(cursorWorker && hovered && (hovered->underConstruction || isRepairableBy(*cursorWorker,*hovered)))
-        return {CursorMode::ContextWork,hovered};
+    if(repairTrap)return {CursorMode::ContextRepair,gatherable};
+    if(canGather)return {CursorMode::ContextGather,gatherable};
+    if(dropOff)return {CursorMode::ContextDeposit,hovered};
+    if(cursorWorker && hovered) {
+        if(hovered->underConstruction && hovered->player==cursorWorker->player)
+            return {CursorMode::ContextBuild,hovered};
+        if(isRepairableBy(*cursorWorker,*hovered))return {CursorMode::ContextRepair,hovered};
+    }
     // An overlapping friendly sprite can win the inspection hit while the
     // order still targets an enemy. Keep the hint tied to the attack pick.
     if(auto *enemy=enemyAtScreen(x,y,in.screenW,in.screenH))return {CursorMode::Attack,enemy};
@@ -30770,7 +30779,9 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             frameIndex = kCursorAttackGround;
         if (cursorMode_ == CursorMode::Garrison)
             frameIndex = kCursorGarrison;
-        if (cursorMode_ == CursorMode::ContextWork)
+        if (cursorMode_ == CursorMode::ContextWork || cursorMode_ == CursorMode::ContextGather ||
+            cursorMode_ == CursorMode::ContextDeposit || cursorMode_ == CursorMode::ContextBuild ||
+            cursorMode_ == CursorMode::ContextRepair)
             frameIndex = kCursorContextWork;
         if (cursorMode_ == CursorMode::RepairCommand)
             frameIndex = kCursorRepairCommand;

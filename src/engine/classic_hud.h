@@ -958,6 +958,20 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             else if(cursorMode_==CursorMode::Heal)label=action;
             else if(cursorMode_==CursorMode::Convert)label=action+(building?52:51);
             else if(cursorMode_==CursorMode::Garrison && isTransport(*target))label=action+6;
+            else if(cursorMode_==CursorMode::ContextDeposit)label=action+23;
+            else if(cursorMode_==CursorMode::ContextBuild)label=action+(target->unit->id==199?24:55);
+            else if(cursorMode_==CursorMode::ContextRepair)label=action+(cls==6?13:building?5:33);
+            else if(cursorMode_==CursorMode::ContextGather)switch(target->resourceType) {
+            case 0:
+                if(cls==7)label=action+(isLandFarm(*target->unit)?27:28);
+                else if(cls>=23 && cls<=25)label=action+7;
+                else if(isHuntPrey(*target->unit) && isLiveAnimal(*target))label=action+10;
+                else label=action+9;
+                break;
+            case 1: label=action+8; break;
+            case 2: label=action+11; break;
+            case 3: label=action+12; break;
+            }
             else if(cursorMode_==CursorMode::Normal && target->player==localPlayer_)switch(cls) {
             case 58: label=3800; break; // Worker
             case 18: label=3801; break; // Building
@@ -970,7 +984,14 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             case 8: label=3810; break; // Gate
             default: if(ship)label=3804; break;
             }
-            if(label)prompt(assets_.localizedString(label),5);
+            if(label) {
+                const auto &message=assets_.localizedString(label);
+                const auto split=message.find(". ");
+                if(split!=std::string::npos && hudWidth(message,HudFont::Heading)>(width-10)*unit) {
+                    outlined(message.substr(0,split+1),layout.x(5)*unit,layout.y(-35)*unit);
+                    prompt(message.substr(split+2),5);
+                } else prompt(message,5);
+            }
         }
     }
     Object *subject=findObject(classicHudSubject_);

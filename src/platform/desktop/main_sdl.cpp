@@ -3475,10 +3475,18 @@ int run(const std::string &root, bool smoke) {
                 else fixture->update(0,hover);
                 fixture->render(renderer,800,600);
                 const auto &pixels=renderer.pixels();
-                return std::vector<uint8_t>(pixels.begin()+410*800*4,pixels.begin()+430*800*4);
+                return std::vector<uint8_t>(pixels.begin()+392*800*4,pixels.begin()+430*800*4);
             };
-            const auto blank=hint(true,false),right=hint(false,false),left=hint(false,true);
-            require(blank!=right && blank!=left && right!=left && hint(true,true)==blank);
+            const auto checkHint=[&] {
+                const auto blank=hint(true,false),right=hint(false,false),left=hint(false,true);
+                require(blank!=right && blank!=left && right!=left && hint(true,true)==blank);
+            };
+            checkHint();
+            const auto tree=fixture->spawnObjectForTesting(0,348,0,22,24);
+            require(fixture->observedForTesting(1,22,24));
+            require(fixture->lookAtObject(tree) && fixture->objectScreenPosition(tree,800,600,hover.pointerX,hover.pointerY));
+            hover.pointerY-=12;
+            checkHint();
         }
         // Paused inspection works without a selection and clears on focus loss.
         swgb::InputState hoverWorker;
