@@ -2376,11 +2376,9 @@ public:
             if(opener==controls.end())return controls;
             auto row=opener->rect;
             row.y+=row.h;
-            // The six starting levels must end above the help panel.
-            row.h=setupOpen_==StartingAge?26:28;
+            const auto first=controls.size();
             const auto add=[&](const std::string &name,int command) {
                 controls.push_back({row,name,command});
-                row.y+=row.h;
             };
             switch(setupOpen_) {
             case RevealMap: add(original(9755),RevealStandard);add(original(9756),RevealExplored);break;
@@ -2401,6 +2399,17 @@ public:
             case HumanCiv: case AiCiv:
                 for(int civ=1;civ<=8;++civ)add(original(10230+civ),CivChoice+civ);
                 break;
+            }
+            // Keep the entire list above the help panel frame. Drawing and
+            // hit testing share the same rectangles, including the last row.
+            constexpr int panelBottom=490;
+            const int count=int(controls.size()-first);
+            if(count>0) {
+                row.h=std::min(28,(panelBottom-row.y)/count);
+                for(size_t i=first;i<controls.size();++i) {
+                    controls[i].rect=row;
+                    row.y+=row.h;
+                }
             }
             return controls;
         }

@@ -2323,7 +2323,7 @@ int run(const std::string &root, bool smoke) {
         require(menu.screen()==desktop::Screen::Setup && menu.humanCiv()==1 && menu.aiCiv()==3);
         // Setup choices share the opener's entire width, including its arrow.
         const auto setupControls=menu.buttons(false);
-        for(int index=2;index<=7;++index) {
+        const auto checkSetupList=[&](int index) {
             const auto r=setupControls[index].rect;
             choose(r.x+r.w-1,r.y+r.h-1);
             const auto list=menu.buttons(false);
@@ -2331,11 +2331,13 @@ int run(const std::string &root, bool smoke) {
             int top=r.y+r.h;
             for(size_t row=setupControls.size();row<list.size();++row) {
                 const auto item=list[row].rect;
-                require(item.x==r.x && item.w==r.w && item.y==top);
+                require(item.x==r.x && item.w==r.w && item.y==top && item.h>=24);
                 top+=item.h;
             }
+            require(top<=490);
             key(SDLK_ESCAPE);
-        }
+        };
+        for(int index=2;index<=7;++index)checkSetupList(index);
         choose(780,310);choose(613,339);require(menu.initiallyExplored());
         choose(613,287);choose(780,311);require(!menu.initiallyExplored());
         key(SDLK_ESCAPE);openStandard();
@@ -2422,6 +2424,7 @@ int run(const std::string &root, bool smoke) {
         click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);key(SDLK_DOWN);key(SDLK_RETURN);
         require(menu.aiCiv()==4);
         menu.render(false);require(renderer.savePng("setup-arid-smoke.png"));
+        for(int index=11;index<int(setupControls.size());++index)checkSetupList(index);
         choose(772,240);key(SDLK_UP);key(SDLK_RETURN);
         require(menu.resourceTier()==3);
         key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_ESCAPE);
