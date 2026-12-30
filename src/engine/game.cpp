@@ -928,7 +928,7 @@ bool Game::activateTwoPlayerMatch(bool initiallyExplored,int populationLimit,boo
 }
 
 bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplored,int populationLimit,bool conquest,
-                          int humanCiv,int aiCiv,std::optional<uint32_t> sessionSeed) {
+                          int humanCiv,int aiCiv,std::optional<uint32_t> sessionSeed,uint32_t resourceTier) {
     if(humanCiv<1 || humanCiv>8 || aiCiv<1 || aiCiv>8) {
         if(err)*err="Clone Campaigns civilizations must be between 1 and 8";
         return false;
@@ -942,9 +942,15 @@ bool Game::initAridSkirmish(uint32_t seed,std::string *err,bool initiallyExplore
         return assets_.readRmsResource(id,bytes,err);
     };
     if(!script.load(54201,resolver,{},err))return false;
+    static constexpr const char *resources[]={"DEFAULT_RESOURCES","LOW_RESOURCES","MEDIUM_RESOURCES","HIGH_RESOURCES"};
+    if(resourceTier>3) {
+        if(err)*err="Invalid starting resource level";
+        return false;
+    }
     const std::unordered_set<std::string> defines{
-        "TINY_MAP","FIXED_POSITIONS","DEFAULT_RESOURCES","RANDOM_MAP","2_PLAYERS"};
+        "TINY_MAP","FIXED_POSITIONS",resources[resourceTier],"RANDOM_MAP","2_PLAYERS"};
     RmsSessionOptions options;
+    options.resourceTier=resourceTier;
     // Preserve the single-seed default for callers without a recorded session seed.
     options.sessionSeed=sessionSeed.value_or(seed);
     options.mapId=9; // Original5c9f25 maps desert9 to packaged resource54201.

@@ -23,7 +23,18 @@ SWGB_GAME_DIR=/path/to/Game ./script/build_and_run.sh
 Choose **Start Game → Single Player → Standard Game**. The map selector currently offers:
 
 - **Custom**: the 64×64 test layout, any of the eight Clone Campaigns civilizations, five workers/four troopers and 1200 of each resource per side.
-- **Arid** (**Désert** with the installed French strings): packaged original RMS resource54201, Tiny120, seed1, your two selected Clone Campaigns civilizations, one Command Center/three workers/one scout and normal 200food/200carbon/250ore/100nova starting stockpiles. Restart regenerates the same seed. Conquest loads the installed original `RandomGame.per` personality. Complete native AI victories against an idle player are verified for seeds1–4; the menu currently uses seed1.
+- **Arid** (**Désert** in French) uses packaged RMS resource 54201, Tiny 120, seed 1 and the two selected civilizations. Each side starts with one Command Center, three workers and one scout. Restart regenerates the same seed. Conquest loads the installed `RandomGame.per` personality.
+
+On Arid, choose **Resources** before starting. The table shows starting amounts before civilization bonuses and penalties.
+
+| Setting | Food | Carbon | Ore | Nova |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 200 | 200 | 250 | 100 |
+| Low | 200 | 200 | 250 | 100 |
+| Medium | 500 | 500 | 450 | 300 |
+| High | 1,000 | 1,000 | 850 | 700 |
+
+Restart and native saves retain the selected level. Older builds can only load Standard resource saves. Reset restores the default map and resources. Custom keeps its fixed stocks.
 
 Highlight a map, visibility setting or victory condition to preview it in the help panel. Escape closes the list and keeps the previous choice. The setup preview and opening banner use the installed Conquest description. The shorter Command Center mode combines the installed attack, defend and ownership labels.
 

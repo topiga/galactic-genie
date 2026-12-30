@@ -136,6 +136,10 @@ public:
         return true;
     }
     bool arid=false;
+    Word resourceTier=0;
+    // Keep Custom (0) and default Desert (1) byte compatible. Older readers
+    // reject any other map word instead of replaying with the wrong stocks.
+    static constexpr Word aridResources=0x100;
     CampaignPosition mission;
     int speedIndex() const { return speedIndex_; }
     // Options 45aa6a assigns 1, 1.5 and 2 to the three speed rows.
@@ -170,10 +174,12 @@ public:
         mission=p;
         put(p.episodeII);put(p.campaign);put(p.mission);put(p.difficulty);put(p.checksum);
     }
-    void start(const Preferences &p,bool map) {
+    void start(const Preferences &p,bool map,Word tier=0) {
         *this=SkirmishSave{};
-        setup=p;arid=map;
-        for(int v:{p.humanCiv,p.aiCiv,p.population,int(p.explored),int(p.conquest),int(map)})put(v);
+        if(tier>3 || (tier && !map)){failed=true;return;}
+        setup=p;arid=map;resourceTier=tier;
+        for(int v:{p.humanCiv,p.aiCiv,p.population,int(p.explored),int(p.conquest)})put(v);
+        put(tier?aridResources+tier:Word(map));
     }
     void readObjectives(swgb::Game &game) {
         // The objectives overlay runs outside game frames. Preserve its
@@ -312,11 +318,15 @@ public:
             ok=initMission(mission);
         } else {
             setup.humanCiv=get();setup.aiCiv=get();setup.population=get();
-            if(words[3]>1 || words[4]>1 || words[5]>1)return false;
-            setup.explored=get();setup.conquest=get();arid=get();
+            if(words[3]>1 || words[4]>1)return false;
+            setup.explored=get();setup.conquest=get();
+            const Word map=get();
+            if(map>1 && (map<=aridResources || map>aridResources+3))return false;
+            arid=map!=0;
+            resourceTier=map>1?map-aridResources:0;
             if(!setup.valid())return false;
             replay=true;
-            ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv)
+            ok=arid?game.initAridSkirmish(1,&error,setup.explored,setup.population,setup.conquest,setup.humanCiv,setup.aiCiv,std::nullopt,resourceTier)
                 :game.initSkirmish(0x5A17,&error,setup.explored,setup.humanCiv,setup.aiCiv,setup.population,setup.conquest);
         }
         using Clock=std::chrono::steady_clock;

@@ -380,6 +380,7 @@ class Menu {
         case SetupTree: return strings_.get(30214);
         case ResetSetup: return strings_.get(30279);
         case HumanCiv: case AiCiv: return strings_.get(30546);
+        case Resources: return strings_.get(30258);
         case Population: return strings_.get(30271);
         case Location:
             if(command==AridMap || (command==Location && aridMap_)) return strings_.get(30110);
@@ -558,9 +559,11 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=11, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
+    static constexpr int setupChoiceStart=12, Resources=63, ResourceChoice=3000, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
     // A default action can receive Enter before any help is requested.
     bool setupHelp_=false;
+    int resourceTier_=0;
+    std::string resourceLabel(int tier) const {return original(tier?9735+tier:4327);}
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -1727,7 +1730,7 @@ class Menu {
     }
     void closeSetupChoices() {
         hovered_=pressed_=-1;
-        focus_=setupOpen_==HumanCiv?3:setupOpen_==AiCiv?4:setupOpen_==Population?5:setupOpen_==Victory?6:setupOpen_==Location?7:2;setupOpen_=0;
+        focus_=setupOpen_==HumanCiv?3:setupOpen_==AiCiv?4:setupOpen_==Population?5:setupOpen_==Victory?6:setupOpen_==Location?7:setupOpen_==Resources?11:2;setupOpen_=0;
     }
 public:
     Menu(swgb::Renderer &renderer, const std::string &root, const Preferences &settings = {}) : renderer_(renderer)
@@ -2022,6 +2025,7 @@ public:
     int humanCiv() const {return humanCiv_;}
     int aiCiv() const {return aiCiv_;}
     bool aridMap() const {return aridMap_;}
+    int resourceTier() const {return aridMap_?resourceTier_:0;}
     bool campaignSelected() const {return bool(archive_) && mission_>0;}
     std::string windowTitle(bool paused,bool muted) const {
         if(!playing() && !overlay()) return "Galactic Genie — Clone Campaigns";
@@ -2310,7 +2314,8 @@ public:
                 voice(cue.sound);
         return story_.elapsed>=story_.duration?finishStory():Action::None;
     }
-    void resumeSkirmish(const Preferences &p,bool arid) {
+    void resumeSkirmish(const Preferences &p,bool arid,int tier=0) {
+        resourceTier_=tier;
         archive_.reset();campaign_=mission_=0;
         humanCiv_=p.humanCiv;aiCiv_=p.aiCiv;populationLimit_=p.population;
         initiallyExplored_=p.explored;conquest_=p.conquest;aridMap_=arid;
@@ -2351,7 +2356,8 @@ public:
                 {{613,113,168,24},original(aridMap_?10875:13562),Location},
                 {{676,23,100,26},original(9824),ResetSetup},
                 {{779,4,17,17},"X",Back},
-                {{275,498,37,37},original(9799),SetupTree}};
+                {{275,498,37,37},original(9799),SetupTree},
+                {{613,229,168,24},resourceLabel(resourceTier_),Resources,aridMap_}};
             if(!setupOpen_)return controls;
             // Keep every choice directly below its opener. Copy the rectangle
             // before appending rows, since the vector may reallocate.
@@ -2369,6 +2375,9 @@ public:
             case RevealMap: add(original(9755),RevealStandard);add(original(9756),RevealExplored);break;
             case Location: add(original(13562),CustomMap);add(original(10875),AridMap);break;
             case Victory: add(original(4321),Conquest);add(original(13016),CommandCenter);break;
+            case Resources:
+                for(int tier=0;tier<=3;++tier)add(resourceLabel(tier),ResourceChoice+tier);
+                break;
             case Population:
                 for(int count=25;count<=200;count+=25)add(std::to_string(count),PopulationChoice+count);
                 break;
@@ -2566,6 +2575,11 @@ public:
             else selectTree(choice);
             return Action::None;
         }
+        if(setupOpen_==Resources && command>=ResourceChoice && command<=ResourceChoice+3) {
+            resourceTier_=command-ResourceChoice;
+            closeSetupChoices();
+            return Action::None;
+        }
         if(command>CivChoice && command<=CivChoice+8 && (setupOpen_==HumanCiv || setupOpen_==AiCiv)) {
             (setupOpen_==HumanCiv?humanCiv_:aiCiv_)=command-CivChoice;closeSetupChoices();return Action::None;
         }
@@ -2642,14 +2656,14 @@ public:
             populationLimit_=defaults.population;
             initiallyExplored_=defaults.explored;
             conquest_=defaults.conquest;
-            aridMap_=false;
+            aridMap_=false;resourceTier_=0;
             break;
         }
-        case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location:
+        case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location: case Resources:
             if(setupOpen_==command) closeSetupChoices();
             else {
                 setupOpen_=command;
-                focus_=setupChoiceStart+(command==RevealMap?int(initiallyExplored_):command==HumanCiv?humanCiv_-1:command==AiCiv?aiCiv_-1:command==Victory?int(!conquest_):command==Location?int(aridMap_):populationLimit_/25-1);
+                focus_=setupChoiceStart+(command==RevealMap?int(initiallyExplored_):command==HumanCiv?humanCiv_-1:command==AiCiv?aiCiv_-1:command==Victory?int(!conquest_):command==Location?int(aridMap_):command==Resources?resourceTier_:populationLimit_/25-1);
             }
             break;
         case Conquest: case CommandCenter:
@@ -3024,7 +3038,7 @@ public:
             const int labels[]={13510,13560,13511,13512,13513,13541,13514,13516,13522,13515,13518};
             const std::string values[]={original(aridMap_?9653:13562),original(aridMap_?13561:10621),"",
                 aridMap_?original(10611):"64 x 64",original(aridMap_ && conquest_?10784:13562),"1",
-                aridMap_?original(9742):"4 x 1200","","",original(4201),""};
+                aridMap_?"":"4 x 1200","","",original(4201),""};
             for(int i=0;i<11;++i) {
                 const auto label=original(labels[i]);
 #ifdef __APPLE__
@@ -3113,7 +3127,8 @@ public:
 #endif
                 continue;
             }
-            if(screen_==Screen::Setup && (b.command==Population || b.command==Victory ||
+            if(screen_==Screen::Setup && b.command==Resources && !aridMap_)continue;
+            if(screen_==Screen::Setup && (b.command==Resources || b.command==Population || b.command==Victory ||
                     b.command==Location || b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv)) {
                 const bool civ=b.command==HumanCiv || b.command==AiCiv;
                 const int arrowX=civ?r.x:r.x+r.w-18;
