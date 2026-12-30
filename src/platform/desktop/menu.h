@@ -493,6 +493,7 @@ class Menu {
     swgb::Texture *trainingHighlight_=nullptr, *trainingPressed_=nullptr;
     Screen screen_ = Screen::Launcher, return_ = Screen::Launcher;
     int focus_ = 0, pressed_ = -1, hovered_ = -1, music_ = 100, effects_ = 100;
+    swgb::Texture *setupArrow_=nullptr;
     std::array<swgb::Texture*,3> sliderSprites_{},keyScrollSprites_{};
     int sliderDrag_=-1, sliderGrip_=0;
     // The F10 scrollbar has 100 positions while the saved mixer has 101
@@ -609,7 +610,7 @@ class Menu {
                 dimRect({40,553,158,31});dimRect({219,553,158,31});dimRect({679,26,94,20});
                 dimRect({370,87,24,18});
                 for(int top:{87,161})dimRect({460,top,24,18});
-                for(int row=0;row<11;++row)dimRect({615,57+29*row,146,20});
+                for(int row=0;row<11;++row)dimRect({615,57+29*row,145,20});
             }
             else for(int row=0;row<5;++row) {
                 const int inset=row==3?2:3;
@@ -1877,6 +1878,13 @@ public:
         if(!resources.read(50533,bytes) || !setupPalette.parse(bytes,&error))
             throw std::runtime_error("Missing Standard Game palette");
         loadBevel(50053,setupPalette,setupBevel_);
+        // The Standard Game design names btnmain. Its drop-down arrow
+        // uses the setup palette, separate from the Options sliders.
+        swgb::Slp setupControls;
+        swgb::SlpImage arrow;
+        if(resources.read(52064,bytes) && setupControls.parse(std::move(bytes),&error) &&
+           setupControls.decode(10,arrow,&error) && arrow.width==39 && arrow.height==39)
+            setupArrow_=spriteTexture(arrow,setupPalette);
         pauseArt_=originalArt(50222,50500);
         chatArt_=originalArt(50224,50500);
         if(resources.read(50226,bytes))largeChatArt_=originalArt(50226,50500);
@@ -1937,6 +1945,7 @@ public:
     ~Menu() {
         for(auto *t:resultArt_)if(t)renderer_.destroyTexture(t);
         if(selectedRadio_) renderer_.destroyTexture(selectedRadio_);
+        if(setupArrow_)renderer_.destroyTexture(setupArrow_);
         if(treeMark_) renderer_.destroyTexture(treeMark_);
         for(auto *t:treeArrows_) if(t) renderer_.destroyTexture(t);
         for(auto *t:keyScrollSprites_) if(t) renderer_.destroyTexture(t);
@@ -2955,9 +2964,9 @@ public:
             setupText(original(9681),240,57,19,false);
             setupText(original(9213),365,57,19,false);
             setupText(original(9647),444,57,19,false);
-            setupText(original(9213),57,86,12,true);
+            setupText(original(9213),58,87,12,true);
             setupText(original(9688),40,131,19,false);
-            setupText(original(9683),57,160,12,true);
+            setupText(original(9683),58,161,12,true);
             // The player column marks the local slot. Neither side has an
             // assigned team in this two-player setup.
             const auto slot=[&](int x,int y,bool player) {
@@ -2987,7 +2996,7 @@ public:
                 const int y=55+i*29;
                 for(int inset=0;inset<2;++inset) {
                     const auto c=inset?swgb::Rgba{}:setupBevel_[0];
-                    const int x=613+inset,w=150-2*inset,h=24-2*inset;
+                    const int x=613+inset,w=149-2*inset,h=24-2*inset;
                     renderer_.fillRect(x,y+inset,w,1,c.r,c.g,c.b,255);
                     renderer_.fillRect(x,y+inset+h-1,w,1,c.r,c.g,c.b,255);
                     renderer_.fillRect(x,y+inset,1,h,c.r,c.g,c.b,255);
@@ -3064,7 +3073,10 @@ public:
                 const auto c=setupBevel_[0];
                 renderer_.fillRect(arrowX,r.y,18,24,c.r,c.g,c.b,255);
                 renderer_.fillRect(arrowX+1,r.y+1,16,22,0,0,0,255);
-                renderer_.draw(sliderSprites_[1],{float(arrowX+2),float(r.y+5),14,13,12,12,26,25});
+                if(setupArrow_)
+                    renderer_.draw(setupArrow_,{float(arrowX+3),float(r.y+6),12,12,13,13,25,25});
+                else
+                    renderer_.draw(sliderSprites_[1],{float(arrowX+2),float(r.y+5),14,13,12,12,26,25});
                 const int x=r.x+(civ?26:7);
 #ifdef __APPLE__
                 const auto color=int(i)==focus_?setupFocus_:(civ?std::array<uint8_t,3>{0,0,0}:std::array<uint8_t,3>{255,255,255});
