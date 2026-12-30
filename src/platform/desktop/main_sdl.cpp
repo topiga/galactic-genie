@@ -129,6 +129,7 @@ class Audio {
         static_cast<Audio *>(ctx)->mix(reinterpret_cast<int16_t *>(stream), bytes / 2);
     }
 public:
+    static constexpr int menuClick=50331;
     explicit Audio(bool required) {
         // Allocate before opening SDL. The callback never resizes the
         // vector and iterates only admitted slots, not the entire pool.
@@ -559,9 +560,9 @@ public:
             throw std::runtime_error("Overlapping battle queues left the wrong cues playing");
         voices_.assign(2,Voice{});
         // Quitting before presentation must also discard deferred shots.
-        play(effect,0,0,50331);
-        play(effect,0,0,50357);
-        play(effect,0,0,50358);
+        play(effect,0,0,menuClick);
+        for(int id:{50300,50301,50303,50315,50325,50329,50354,50355,50357,50358,50362,50363,50364})
+            play(effect,0,0,id);
         play(effect);
         play(effect,0,0,unitSoundKey(0,1));
         play(effect,0,0,instructionKey);
@@ -572,6 +573,14 @@ public:
         if(out[0]!=10 || out[1]!=10 || instructionFrame() || requestCount_ || effect.use_count()!=2)
             throw std::runtime_error("Match audio leaked across a transition or cut the interface cue");
         voices_.assign(2,Voice{});
+        play(clip,0,0,narrationKey);
+        play(effect,0,0,50315);
+        musicRing_[0]=8000;musicRing_[1]=-8000;read_=0;written_=2;
+        stopMatchAudio();
+        mix(out,2);
+        if(out[0]!=2000 || out[1]!=-2000 || speechFrame(narrationKey)!=1)
+            throw std::runtime_error("Leaving a match interrupted story narration or music");
+        stopNarration();read_=0;written_=0;
         // A flush limits requests, not the lifetime of earlier buffers.
         // Match three original batches without advancing the first clips.
         int nextId=0;
@@ -848,9 +857,9 @@ public:
         if(!device_)return;
         SDL_LockAudioDevice(device_);
         for(auto &voice:voices_) {
-            // Unkeyed files are terrain, taunts and scenario sounds.
-            // Keep menu feedback, story narration and streamed music.
-            if(!voice.soundKey || worldEffect(voice.soundKey))voice={};
+            // Only the menu click survives here. Match alerts can use
+            // interface gain too. Narration and music have separate slots.
+            if(voice.soundKey!=menuClick)voice={};
         }
         if(speech_.soundKey==instructionKey)speech_={};
         SDL_UnlockAudioDevice(device_);
@@ -2127,8 +2136,8 @@ int run(const std::string &root, bool smoke) {
     const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
     if (smoke) {
         std::vector<uint8_t> wave;
-        if (!assets.readSoundResource(50331, wave)) throw std::runtime_error("Smoke click WAV missing");
-        audio.effect(std::move(wave),0,0,50331);
+        if (!assets.readSoundResource(Audio::menuClick, wave)) throw std::runtime_error("Smoke click WAV missing");
+        audio.effect(std::move(wave),0,0,Audio::menuClick);
     }
     const auto playDialogue=[&](const std::string &name) {
         return audio.file(desktop::campaignVoicePath(root,name),false,Audio::narrationKey);
@@ -4519,7 +4528,7 @@ int run(const std::string &root, bool smoke) {
                 // filling the effects mixer with a burst of button clicks.
                 if (menu.screen() != before || (action != desktop::Action::None && event.type!=SDL_MOUSEMOTION)) {
                     std::vector<uint8_t> wave;
-                    if (assets.readSoundResource(50331, wave)) audio.effect(std::move(wave),0,0,50331);
+                    if (assets.readSoundResource(Audio::menuClick, wave)) audio.effect(std::move(wave),0,0,Audio::menuClick);
                 }
                 if (action == desktop::Action::ReadObjectives) journal.readObjectives(game);
                 if (action == desktop::Action::Quit) {running=false;break;}
