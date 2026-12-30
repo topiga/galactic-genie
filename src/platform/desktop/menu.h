@@ -1003,7 +1003,10 @@ class Menu {
                 scrollDelay_=swgb::CameraScroll::fastest+(offset*99+47)/48;
             } else {
                 int &volume=sliderDrag_?effects_:music_;
-                const int next=100-(offset*100+24)/48;
+                // F10 draws the thumb with floor division. Round the
+                // inverse up so the grabbed pixel follows the pointer.
+                // The main menu rounds to nearest in both directions.
+                const int next=100-(offset*100+(overlay()?47:24))/48;
                 if(!sliderDrag_)musicFromSilent_=false;
                 if(volume!=next) {volume=next;action=Action::Volume;}
             }

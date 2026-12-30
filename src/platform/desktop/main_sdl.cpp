@@ -2251,6 +2251,22 @@ int run(const std::string &root, bool smoke) {
             checkThumb(452,fromLow[i]);
             require(menu.effectsVolume()==std::min(100,1+10*i));
         }
+        // From Off and High, drag each thumb one pixel inward and
+        // back. The two rounded values must land on the requested row.
+        for(int x:{360,460}) {
+            const int start=x==360?66:18;
+            const int step=x==360?-1:1;
+            grip.type=SDL_MOUSEBUTTONDOWN;grip.button.x=x;grip.button.y=137+start+5;
+            require(menu.event(grip,false)==desktop::Action::None);
+            drag.motion.x=x;drag.motion.y=grip.button.y+step;
+            require(menu.event(drag,false)==desktop::Action::Volume);
+            renderPause();
+            checkThumb(x-8,start+step);
+            grip.type=SDL_MOUSEBUTTONUP;
+            require(menu.event(grip,false)==desktop::Action::Volume);
+            renderPause();
+            checkThumb(x-8,start);
+        }
         require(choose(360,147)==desktop::Action::Volume && menu.musicVolume()==10);
         require(choose(460,227)==desktop::Action::Volume && menu.effectsVolume()==90);
         grip.type=SDL_MOUSEBUTTONDOWN;grip.button.x=460;grip.button.y=187;
