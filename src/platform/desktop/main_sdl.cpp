@@ -754,7 +754,9 @@ struct DesktopSession {
         game.setAmbientSoundPlayer([this](const std::string &name) {
             return audio.terrain(root+"/Sound/Terrain",name,restoring);
         });
-        game.setHudShortcutLabel([this](int label){return menu.hudShortcut(label);});
+        game.setHudShortcutLabel([this](int label,swgb::Game::HudShortcut command){
+            return menu.hudShortcut(label,command);
+        });
         game.setInterfaceSoundPlayer([this,&assets](int id) {
             if(restoring)return;
             std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(std::move(bytes),0,0,id);
@@ -1301,23 +1303,7 @@ bool collectContextKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotk
                        SDL_Keysym pressed,int width,int height) {
     using Command=swgb::Game::HudShortcut;
     using Keys=desktop::Hotkeys;
-    constexpr Command commands[]={
-        Command::ReturnToWork,Command::TrainMedic,Command::TrainProbot,
-        Command::Alarm,Command::TrainWorker,
-        Command::PlaceNursery,Command::PlaceCarbon,Command::PlaceCenter,Command::PlaceFarm,
-        Command::PlaceFood,Command::PlaceMonument,Command::PlaceNova,Command::PlaceOre,
-        Command::PlacePower,Command::PlacePrefab,Command::PlaceResearch,Command::PlaceSpaceport,
-        Command::PlaceWarCenter,Command::PlaceAirbase,Command::PlaceFortress,Command::PlaceHeavy,
-        Command::PlaceTemple,Command::PlaceMech,Command::PlaceShipyard,Command::PlaceTroops,
-        Command::PlaceAntiAir,Command::PlaceGate,Command::PlaceLightWall,Command::PlaceSentry,
-        Command::PlaceShield,Command::PlaceTurret,Command::PlaceWall,
-        Command::TrainAirDestroyer,Command::TrainCruiser,Command::TrainDestroyer,Command::TrainFrigate,
-        Command::TrainTransport,Command::TrainTrawler,Command::TrainAirTransport,Command::TrainAWing,
-        Command::TrainBomber,Command::TrainFighter,Command::TrainAirTrooper,Command::TrainGrenadier,
-        Command::TrainMounted,Command::TrainTrooper,Command::TrainAssaultMech,Command::TrainMechDestroyer,
-        Command::TrainScout,Command::TrainStrikeMech,Command::TrainAntiAir,Command::TrainArtillery,
-        Command::TrainPummel,Command::PlaceAqua,Command::MoreBuildings
-    };
+    const auto &commands=desktop::contextCommands;
     static_assert(std::size(commands)==Keys::Statistics-Keys::ReturnToWork);
     const int code=desktop::hotkeyCode(pressed);
     if(code<=0)return false;
@@ -2654,6 +2640,11 @@ int run(const std::string &root, bool smoke) {
             require(menu.hudShortcut(4116)==menu.hudShortcut(4117) &&
                     menu.hudShortcut(4116).find("F4")!=std::string::npos);
             require(menu.hudShortcut(19299).empty());
+            require(menu.hudShortcut(4124).find("(Y)")==std::string::npos &&
+                    menu.hudShortcut(4124).find('Y')!=std::string::npos);
+            require(menu.hudShortcut(0,desktop::GridCommand::Convert).find('C')!=std::string::npos);
+            for(auto command:desktop::contextCommands)
+                require(!menu.hudShortcut(0,command).empty());
             const auto combat=side.mapControl(Map::Combat);
             auto hoverCombat=overMap;
             hoverCombat.pointerX=side.x(combat.x+combat.inset+combat.diameter/2);

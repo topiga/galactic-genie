@@ -437,7 +437,7 @@ public:
         scenarioInstructions_.audio(std::move(play),std::move(playing),std::move(stop));
     }
     const ScenarioInstructions &scenarioInstructions() const { return scenarioInstructions_; }
-    void setHudShortcutLabel(std::function<std::string(int)> label) {
+    void setHudShortcutLabel(std::function<std::string(int,HudShortcut)> label) {
         hudShortcutLabel_=std::move(label);
     }
     // Plays an interface sound by sounds-DRS resource id.
@@ -3012,7 +3012,7 @@ private:
     size_t attackModeChanges_ = 0;
     std::function<void(const std::string &)> log_;
     std::function<float(const std::string &)> playSound_;
-    std::function<std::string(int)> hudShortcutLabel_;
+    std::function<std::string(int,HudShortcut)> hudShortcutLabel_;
     std::function<void(int)> playInterfaceSound_;
     std::function<void(int,int,int)> playSpatialInterfaceSound_;
     std::function<void(int,int,int,int,SoundReplay)> playSpatialUnitSound_;

@@ -32,6 +32,26 @@ enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficult
 enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; };
 
+// Keep producer and construction shortcuts in profile order for dispatch and help.
+using GridCommand=swgb::Game::HudShortcut;
+inline constexpr GridCommand contextCommands[]={
+    GridCommand::ReturnToWork,GridCommand::TrainMedic,GridCommand::TrainProbot,
+    GridCommand::Alarm,GridCommand::TrainWorker,
+    GridCommand::PlaceNursery,GridCommand::PlaceCarbon,GridCommand::PlaceCenter,GridCommand::PlaceFarm,
+    GridCommand::PlaceFood,GridCommand::PlaceMonument,GridCommand::PlaceNova,GridCommand::PlaceOre,
+    GridCommand::PlacePower,GridCommand::PlacePrefab,GridCommand::PlaceResearch,GridCommand::PlaceSpaceport,
+    GridCommand::PlaceWarCenter,GridCommand::PlaceAirbase,GridCommand::PlaceFortress,GridCommand::PlaceHeavy,
+    GridCommand::PlaceTemple,GridCommand::PlaceMech,GridCommand::PlaceShipyard,GridCommand::PlaceTroops,
+    GridCommand::PlaceAntiAir,GridCommand::PlaceGate,GridCommand::PlaceLightWall,GridCommand::PlaceSentry,
+    GridCommand::PlaceShield,GridCommand::PlaceTurret,GridCommand::PlaceWall,
+    GridCommand::TrainAirDestroyer,GridCommand::TrainCruiser,GridCommand::TrainDestroyer,GridCommand::TrainFrigate,
+    GridCommand::TrainTransport,GridCommand::TrainTrawler,GridCommand::TrainAirTransport,GridCommand::TrainAWing,
+    GridCommand::TrainBomber,GridCommand::TrainFighter,GridCommand::TrainAirTrooper,GridCommand::TrainGrenadier,
+    GridCommand::TrainMounted,GridCommand::TrainTrooper,GridCommand::TrainAssaultMech,GridCommand::TrainMechDestroyer,
+    GridCommand::TrainScout,GridCommand::TrainStrikeMech,GridCommand::TrainAntiAir,GridCommand::TrainArtillery,
+    GridCommand::TrainPummel,GridCommand::PlaceAqua,GridCommand::MoreBuildings
+};
+
 // Desktop navigation uses the original installed art; no game assets are bundled.
 class Menu {
     swgb::Renderer &renderer_;
@@ -1576,9 +1596,30 @@ public:
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
     const Hotkeys &hotkeys() const { return hotkeys_; }
-    std::string hudShortcut(int label) const {
-        Hotkeys::Slot slot;
-        switch(label) {
+    std::string hudShortcut(int label,GridCommand command=GridCommand::None) const {
+        int slot;
+        if(command!=GridCommand::None) {
+            switch(command) {
+            case GridCommand::AttackGround: slot=Hotkeys::AttackGround; break;
+            case GridCommand::Convert: slot=Hotkeys::Convert; break;
+            case GridCommand::Deploy: slot=Hotkeys::Deploy; break;
+            case GridCommand::Garrison: slot=Hotkeys::Garrison; break;
+            case GridCommand::Repair: slot=Hotkeys::Repair; break;
+            case GridCommand::Rally: slot=Hotkeys::Rally; break;
+            case GridCommand::Stop: slot=Hotkeys::Stop; break;
+            case GridCommand::Pack: slot=Hotkeys::Pack; break;
+            case GridCommand::Unload: slot=Hotkeys::Unload; break;
+            case GridCommand::DefensePage: slot=Hotkeys::DefensePage; break;
+            case GridCommand::MilitaryPage: slot=Hotkeys::MilitaryPage; break;
+            case GridCommand::DeleteUnit: slot=Hotkeys::DeleteUnit; break;
+            default:
+                const auto found=std::find(std::begin(contextCommands),std::end(contextCommands),command);
+                if(found==std::end(contextCommands))return {};
+                slot=Hotkeys::ReturnToWork+int(found-std::begin(contextCommands));
+            }
+        } else switch(label) {
+        case 4124: slot=Hotkeys::Heal; break;
+        case 19214: slot=Hotkeys::Build; break;
         case 19300: slot=Hotkeys::Objectives; break;
         case 19301: slot=Hotkeys::Chat; break;
         case 19298: slot=Hotkeys::Diplomacy; break;

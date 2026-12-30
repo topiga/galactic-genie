@@ -895,7 +895,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             if(!popupHelp_)return std::string{};
             auto text=originalHelpText(help,nullptr,nullptr);
             if(hudShortcutLabel_) {
-                const auto shortcut=hudShortcutLabel_(label);
+                const auto shortcut=hudShortcutLabel_(label,HudShortcut::None);
                 if(!shortcut.empty())text+=(text.empty()?"":"\n")+shortcut;
             }
             return text;
@@ -1095,37 +1095,47 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 hoverLabel+="  — "+commandText(assets_,19278,"Click to eject");
         }
     }
-    if(hover>=0 && buttons[size_t(hover)].kind==HudButton::Action &&
-       buttons[size_t(hover)].tab==ActionMenuTab::Commands && subject->unit->type!=dat::UT_Building) {
-        const auto commands=unitCommands(*subject);
-        const auto option=buttons[size_t(hover)].option;
-        if(option<commands.size() && (commands[option]==UnitCommand::Heal || commands[option]==UnitCommand::Convert)) {
-            const auto command=commands[option];
-            std::string help=unitCommandHelp(command);
-            for(const char *tag:{"<b>","</b>","<B>","<i>","<I>"})
-                for(size_t at=help.find(tag);at!=std::string::npos;at=help.find(tag)) help.erase(at,std::char_traits<char>::length(tag));
-            r.fillRect(layout.x(4)*unit,layout.y(-130)*unit,540*layout.scale*unit,114*layout.scale*unit,0,0,0,170);
-            text(unitCommandTitle(command),5,-128);
-            float y=-108;
-            for(const auto &line:wrapText(help+(command==UnitCommand::Heal?" (Y)":""),75)) {text(line,5,y); y+=14;}
-            return;
-        }
-    }
-    if(popupHelp_ && hover>=0 && buttons[size_t(hover)].kind==HudButton::Action) {
+    if(popupHelp_ && hover>=0 && buttons[size_t(hover)].kind!=HudButton::Empty) {
         const auto &button=buttons[size_t(hover)];
-        if(button.tab==ActionMenuTab::Research) {
+        int label=0;
+        if(button.kind==HudButton::Tab && classicHudRoot_) {
+            if(button.tab==ActionMenuTab::Economy)label=19214;
+            const int help=button.tab==ActionMenuTab::Economy?41061:
+                           button.tab==ActionMenuTab::Military?41062:41063;
+            detail=originalHelpText(help,nullptr,nullptr);
+        } else if(button.kind==HudButton::Garrison) {
+            detail=originalHelpText(41068,nullptr,nullptr);
+        } else if(button.kind==HudButton::Action && button.tab==ActionMenuTab::Commands) {
+            if(subject->unit->type==dat::UT_Building) {
+                const auto commands=buildingCommands(*subject);
+                if(button.option<commands.size())detail=buildingCommandHelp(*subject,commands[button.option]);
+            } else {
+                const auto commands=unitCommands(*subject);
+                if(button.option<commands.size()) {
+                    const auto command=commands[button.option];
+                    if(command==UnitCommand::Heal)label=4124;
+                    detail=unitCommandHelp(command);
+                }
+            }
+        } else if(button.kind==HudButton::Action && button.tab==ActionMenuTab::Research) {
             const auto options=researchOptions(*subject);
             if(button.option<options.size()) {
                 const auto &tech=assets_.dat().techs[size_t(options[button.option])];
                 detail=originalHelpText(tech.languageDllDescription+20000,nullptr,&tech);
             }
-        } else if(button.tab!=ActionMenuTab::Commands) {
+        } else if(button.kind==HudButton::Action && (button.tab==ActionMenuTab::Units ||
+                  button.tab==ActionMenuTab::Economy || button.tab==ActionMenuTab::Military ||
+                  button.tab==ActionMenuTab::Defense)) {
             const auto options=button.tab==ActionMenuTab::Units ? productionOptions(*subject) :
                 buildingOptions(*subject,button.tab);
             if(button.option<options.size()) {
                 const auto *option=options[button.option];
                 detail=originalHelpText(option->languageDllCreation+20000,option,nullptr);
             }
+        }
+        if(hudShortcutLabel_) {
+            const auto shortcut=hudShortcutLabel_(label,button.shortcut);
+            if(!shortcut.empty())detail+=(detail.empty()?"":"\n")+shortcut;
         }
     }
     showHelp(hoverLabel,detail);
