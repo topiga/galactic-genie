@@ -3099,12 +3099,48 @@ int run(const std::string &root, bool smoke) {
                 const auto site=wild->cameraForTesting();
                 require(wild->lookAtObject(victim) && wild->cameraForTesting()==site);
                 require(wild->initSkirmish(0x5A17,&error) && !wild->goToLastNotification());
+                const auto producer=wild->commandCenterId(1),foe=wild->commandCenterId(2);
+                require(producer && foe && wild->queueUnitForTesting(foe,83));
+                const auto finish=[&](uint32_t id) {
+                    for(int i=0;i<60 && wild->productionQueueSizeForTesting(id);++i)wild->update(1.f/30,{});
+                    require(!wild->productionQueueSizeForTesting(id));
+                };
+                finish(foe);
+                require(!wild->goToLastNotification());
+                const auto checkNotice=[&](int label,uint32_t site,const char *shot) {
+                    auto pattern=assets.localizedString(label);
+                    const auto marker=pattern.find("%s");
+                    const auto &actual=wild->statusMessageForTesting();
+                    if(marker!=std::string::npos) {
+                        const auto suffix=pattern.substr(marker+2);
+                        require(actual.size()>pattern.size()-2 && actual.find(pattern.substr(0,marker))==0 &&
+                                actual.compare(actual.size()-suffix.size(),suffix.size(),suffix)==0);
+                    }
+                    require(wild->lookAtObject(site));
+                    const auto target=wild->cameraForTesting();
+                    wild->lookAt(5,5);
+                    require(wild->goToLastNotification() && wild->cameraForTesting()==target);
+                    wild->render(renderer,800,600);
+                    require(renderer.savePng(shot));
+                };
+                require(wild->queueUnitForTesting(producer,83));
+                finish(producer);
+                checkNotice(37159,producer,"training-notice-smoke.png");
+                require(wild->queueTechnologyForTesting(producer,1));
+                finish(producer);
+                checkNotice(37157,producer,"research-notice-smoke.png");
+                const auto builder=wild->spawnObjectForTesting(1,83,1,17,16);
+                const auto prefab=wild->spawnFoundationForTesting(1,70,1,24,24,{builder});
+                require(prefab && wild->completeFoundationForTesting(prefab));
+                for(int i=0;i<10;++i)wild->update(1.f/30,{});
+                checkNotice(37158,prefab,"construction-notice-smoke.png");
             }
             demo->setInterfaceSoundPlayer({});
             const auto monument=demo->spawnFoundationForTesting(1,276,1,24,24,{worker});
             require(monument && demo->completeFoundationForTesting(monument));
             require(demo->researchTechnologyForTesting(1,1));
             for(int i=0;i<30;++i)demo->update(1.f/30,{});
+            require(demo->goToLastNotification() && demo->cameraForTesting()==attackSite);
             require(h.monuments[0]==1 && h.events.size()==1 && !h.events.front().destroyed);
             require(demo->damageObjectForTesting(monument,100000));
             for(int i=0;i<30;++i)demo->update(1.f/30,{});

@@ -13914,6 +13914,16 @@ bool Game::placeBuildingWorld(float worldX, float worldY) {
     return true;
 }
 
+void Game::announceCompletion(const Object &site, int label, const char *fallback, const std::string &name) {
+    // Don't erase an active attack warning or redirect its camera shortcut.
+    if (!attackWarning_.empty() && statusMessage_==attackWarning_ && statusTime_>0.f) return;
+    statusMessage_=commandText(assets_,label,fallback);
+    const auto marker=statusMessage_.find("%s");
+    if (marker!=std::string::npos) statusMessage_.replace(marker,2,name);
+    statusTime_=3.f;
+    lastNotification_={{site.x,site.y}};
+}
+
 void Game::finishFoundationAppearance(Object &building) {
     // 554710 installs the finished sprite, then restores a saved CRT draw after the terrain effect.
     const auto variant = building.initialFrame;
@@ -14171,6 +14181,8 @@ Game::FoundationCompletions Game::updateConstruction(float dt,int player) {
                 }
             }
         }
+        if (building.player==localPlayer_)
+            announceCompletion(building,37158,"-- %s: Construction complete --",objectDisplayName(building));
         // Building set_state 0 -> 2 (0x554710) plays master+0x1c8, the
         // construction sound, for the local player's buildings only.
         if (building.player == localPlayer_ &&
@@ -23369,12 +23381,7 @@ void Game::updateBuildingProduction(Object &building, float dt) {
         if (researched && building.player == localPlayer_) {
             if (item.technologyId >= 1 && item.technologyId <= 3)
                 playInterfaceFeedback(kInterfaceTechLevelSound);
-            lastNotification_={{building.x,building.y}};
-            statusMessage_ = commandText(assets_, 37157, "-- %s: Research complete --");
-            const auto marker = statusMessage_.find("%s");
-            if (marker != std::string::npos)
-                statusMessage_.replace(marker, 2, technologyDisplayName(item.technologyId));
-            statusTime_ = 3.0f;
+            announceCompletion(building,37157,"-- %s: Research complete --",technologyDisplayName(item.technologyId));
         }
         return;
     }
@@ -23434,7 +23441,11 @@ void Game::updateBuildingProduction(Object &building, float dt) {
         created->idleAcquisition.initializeBase(legacyRandomState_);
     classifyObject(objects_.size() - 1);
     rebuildMobileOccupancy();
-    if (Object *producer = findObject(buildingId)) sendToGatherPoint(*producer,*created);
+    if (Object *producer = findObject(buildingId)) {
+        if (producer->player==localPlayer_)
+            announceCompletion(*producer,37159,"-- %s: Creation complete --",objectDisplayName(*created));
+        sendToGatherPoint(*producer,*created);
+    }
 }
 
 Game::FoundationCompletions Game::updateConstructionAndDecay(float dt,int player) {

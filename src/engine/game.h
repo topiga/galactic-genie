@@ -2362,6 +2362,7 @@ private:
     bool clearFoundationSite(Object &building,Object &builder);
     std::optional<std::array<float,2>> foundationExit(const Object &occupant,const Object &building) const;
     void finishFoundationAppearance(Object &building);
+    void announceCompletion(const Object &site, int label, const char *fallback, const std::string &name);
     void searchInterruptedHunt(Object &worker);
     void finishComputerBuilderTask(Object &worker);
     FoundationCompletions updateConstruction(float dt,int player);
