@@ -193,7 +193,7 @@ class Menu {
     }
     int lineWidth(const std::string &line,int pixels,bool bold) {
 #ifdef __APPLE__
-        if(confirming() || screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
+        if(confirming() || screen_==Screen::Setup || screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
         int width=0;
@@ -245,7 +245,7 @@ class Menu {
                 const bool shadow=shadowed && screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
             }
-            else if(options || screen_==Screen::Keys || screen_==Screen::Chat || screen_==Screen::Diplomacy)
+            else if(options || screen_==Screen::Setup || screen_==Screen::Keys || screen_==Screen::Chat || screen_==Screen::Diplomacy)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true,
                                              clipToRow?box.y+box.h:-1);
             else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
@@ -559,6 +559,8 @@ class Menu {
         if(!line.empty()) errorLines_.push_back(line);
     }
     static constexpr int setupChoiceStart=11, SetupTree=64, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
+    // A default action can receive Enter before any help is requested.
+    bool setupHelp_=false;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -1714,7 +1716,7 @@ class Menu {
         if(s==Screen::Campaigns || s==Screen::Missions) refreshProgress();
         sliderDrag_=-1;
         pickingHelp_=false;diplomacyHelp_=0;
-        difficultyList_=false;setupOpen_=0;screen_=s;pressed_=hovered_=-1;
+        difficultyList_=false;setupOpen_=0;setupHelp_=false;screen_=s;pressed_=hovered_=-1;
         // The F10 panel starts on Cancel, including after leaving Options.
         focus_=s==Screen::Pause ? int(pageButtons(false).size())-1 : 0;
     }
@@ -2729,6 +2731,7 @@ public:
         if(event.type==SDL_WINDOWEVENT && (event.window.event==SDL_WINDOWEVENT_LEAVE ||
                                          event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)) {
             // Clear pointer-only help without moving the keyboard focus.
+            setupHelp_=false;
             hovered_=-1;
             treePointer_={-1,-1};
             resultColumn_=-1;
@@ -2866,6 +2869,7 @@ public:
             hovered_=-1;
             SDL_Point p{event.motion.x,event.motion.y};
             for (size_t i=0;i<controls.size();++i) if(controls[i].enabled && SDL_PointInRect(&p,&controls[i].rect)) hovered_=focus_=int(i);
+            if(screen_==Screen::Setup)setupHelp_=hovered_>=0;
         }
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) {
             pressed_=-1;
@@ -2881,6 +2885,7 @@ public:
             }
             if(screen_==Screen::Technology && treeList_ && pressed_<0) closeTreeList();
             if(difficultyList_ && pressed_<0) closeDifficultyChoices();
+            if(screen_==Screen::Setup)setupHelp_=pressed_>=0;
             if(setupOpen_ && pressed_<0) closeSetupChoices();
         }
         if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
@@ -2902,6 +2907,7 @@ public:
             } else if((confirming() || confirmingKeys()) && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
                 focus_=1-focus_;
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
+                if(screen_==Screen::Setup)setupHelp_=true;
                 int step=key==SDLK_UP || (key==SDLK_TAB && (event.key.keysym.mod & KMOD_SHIFT))?-1:1;
                 if(screen_==Screen::Keys && !confirmKeys_ && focus_<groupVisible &&
                    ((step<0 && focus_==0 && groupOffset_>0) ||
@@ -2919,7 +2925,10 @@ public:
                     }
                 }
                 do { focus_=(focus_+step+int(controls.size()))%int(controls.size()); } while(!controls[focus_].enabled);
-            } else if((isEnterKey(key) || key==SDLK_SPACE) && controls[focus_].enabled) return activate(controls[focus_].command);
+            } else if((isEnterKey(key) || key==SDLK_SPACE) && controls[focus_].enabled) {
+                if(screen_==Screen::Setup)setupHelp_=true;
+                return activate(controls[focus_].command);
+            }
         }
         return Action::None;
     }
@@ -3068,8 +3077,8 @@ public:
         if(screen_==Screen::Options)
             for(int channel=0;channel<3;++channel) renderSlider(channel);
         const auto controls=buttons(muted);
-        if(screen_==Screen::Setup && focus_>=0 && focus_<int(controls.size()))
-            campaignText(setupHint(controls[focus_].command),{395,505,380,78},captionPixels_,captionBold_);
+        if(screen_==Screen::Setup && setupHelp_ && focus_>=0 && focus_<int(controls.size()))
+            campaignText(setupHint(controls[focus_].command),{395,505,380,78},12,false);
         for(size_t i=0;i<controls.size();++i) {
             const auto &b=controls[i]; const auto &r=b.rect;
             const bool mainModeButton=screen_==Screen::SinglePlayer && r.x>=420;

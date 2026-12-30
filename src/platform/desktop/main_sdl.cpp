@@ -2266,6 +2266,21 @@ int run(const std::string &root, bool smoke) {
         openStandard();
         require(!menu.initiallyExplored());
         menu.render(false); require(renderer.savePng("setup-smoke.png"));
+        {
+            constexpr SDL_Rect hint{395,505,380,78};
+            const auto empty=renderer.pixels();
+            SDL_Event motion{};motion.type=SDL_MOUSEMOTION;
+            motion.motion.x=293;motion.motion.y=516;
+            menu.event(motion,false);menu.render(false);
+            require(regionChanged(hint,empty));
+            motion.motion.x=390;motion.motion.y=360;
+            menu.event(motion,false);menu.render(false);
+            require(!regionChanged(hint,empty));
+            key(SDLK_TAB);menu.render(false);
+            require(regionChanged(hint,empty));
+            menu.event(lostFocus,false);menu.render(false);
+            require(!regionChanged(hint,empty));
+        }
         require(choose(293,516)==desktop::Action::PreviewTree);
         menu.previewTechnology(game,assets);
         require(menu.screen()==desktop::Screen::Technology && !menu.overlay());
