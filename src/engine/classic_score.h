@@ -55,21 +55,25 @@ void rankClassicScores(std::array<ClassicRank,8> &ranks,std::size_t count,Allies
     std::stable_sort(ranks.begin(),ranks.begin()+count);
 }
 
-// Economic view uses the source class before the normalized resource.
-// Fish, crops and livestock all deliver food but have different job labels.
-inline int gatherStatRow(int cls,int resource) {
-    switch(cls) {
-    case 7: return 9;
-    case 1: return 14;
-    case 4: case 60: return 7;
-    case 23: case 25: return 13;
-    default: break;
-    }
-    switch(resource) {
-    case 1: return 6;
-    case 2: return 5;
-    case 3: return 27;
-    default: return 8;
+// F4 counts the current worker prototype, which can outlive its source
+// during delivery. An unassigned worker walking to a point has no job row.
+inline int economicStatRow(int cls,int role,bool idle) {
+    if(cls==12 || cls==45)return 23;
+    if(cls==14)return idle?3:0;
+    if(cls!=58)return 0;
+    if(idle)return 12;
+    switch(role) {
+    case 56:  case 57:  return 13; // fisher
+    case 118: case 212: return 11; // builder
+    case 120: case 354: return 8;  // forager
+    case 122: case 216: return 7;  // hunter
+    case 123: case 218: return 6;  // carbon
+    case 124: case 220: return 5;  // ore
+    case 156: case 222: return 10; // repairer
+    case 214: case 259: return 9;  // farmer
+    case 579: case 581: return 27; // nova
+    case 590: case 592: return 14; // herder
+    default: return 0;
     }
 }
 

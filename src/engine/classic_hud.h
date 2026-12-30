@@ -705,18 +705,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                     continue;
                 }
                 if(o.unit->id==84 || o.unit->id==530)port=true;
-                if(cls==45)++counts[23];
-                if(cls==14 && idleSelectionCandidate(o,false))++counts[3];
-                if(cls!=58)continue;
-                int job=8;
-                if(o.repairTargetId)job=10;
-                else if(o.constructionTargetId)job=11;
-                else if(idleSelectionCandidate(o,false))job=12;
-                else if(const auto *target=o.gatherTargetId?findObject(o.gatherTargetId):nullptr) {
-                    const int kind=target->unit?target->unit->cls:-1;
-                    job=gatherStatRow(kind,target->resourceType);
-                }
-                ++counts[job];
+                const auto *role=o.jobUnit?o.jobUnit:o.unit;
+                const bool idle=(cls==14 || cls==58) && idleSelectionCandidate(o,false);
+                if(int label=economicStatRow(cls,role->id,idle))++counts[label];
             }
             const auto formatted=[&](int label,int first,int second=0) {
                 auto value=assets_.localizedString(20500+label);
@@ -731,7 +722,6 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 constexpr int types[]={1,0,2};
                 for(int i=0;i<3;++i)
                     formatted(i,commodityPrice(localPlayer_,types[i],true),commodityPrice(localPlayer_,types[i],false));
-                row(assets_.localizedString(20504));
             }
             for(int i:{3,5,27,6,7,8,9,10,11,12,13,14,23,15,16,17,18,19,20,21,28,22,24,25,26})
                 if(counts[i])formatted(i,counts[i]);
