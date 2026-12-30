@@ -626,12 +626,13 @@ class Menu {
 #endif
     }
     bool confirming() const { return screen_==Screen::Restart || screen_==Screen::Resign || screen_==Screen::Load; }
+    bool confirmingKeys() const { return screen_==Screen::Keys && confirmKeys_; }
     SDL_Rect confirmationBox() const { return {width()/2-225,height()/2-50,450,100}; }
     std::vector<Button> confirmationButtons() const {
         const auto box=confirmationBox();
         constexpr int w=120,h=30;
         const int gap=(box.w-2*w)/3,y=box.y+box.h-h-7;
-        const int yes=screen_==Screen::Load?ConfirmLoad:screen_==Screen::Restart?ConfirmRestart:Confirm;
+        const int yes=confirmingKeys()?ResetKeys:screen_==Screen::Load?ConfirmLoad:screen_==Screen::Restart?ConfirmRestart:Confirm;
         return {{{box.x+gap,y,w,h},original(4003),yes},
                 {{box.x+2*gap+w,y,w,h},original(4004),Back}};
     }
@@ -1017,7 +1018,7 @@ class Menu {
         drawDialogPanel(confirmationBox());
         const auto box=confirmationBox();
         // F10 uses Quit Current Game (3101), distinct from Resign (3103).
-        const auto &prompt=original(screen_==Screen::Load?3100:screen_==Screen::Restart?3102:3101);
+        const auto &prompt=original(confirmingKeys()?19734:screen_==Screen::Load?3100:screen_==Screen::Restart?3102:3101);
         std::vector<std::string> lines;
         constexpr int pixels=12, step=16;
         wrapText(prompt,box.w-12,pixels,true,[&](const std::string &line){lines.push_back(line);});
@@ -1152,6 +1153,7 @@ class Menu {
     bool keyRowSelected_=false;
     bool keyIntro_=false;
     int keyGroup_=0,keySlot_=0,keyOffset_=0,keyDrag_=-1;
+    int keyReturnFocus_=0;
     bool binding_=false,confirmKeys_=false,keyConflict_=false,invalidKey_=false;
     static constexpr int OpenKeys=94,ChangeKey=95,ResetKey=96,ResetKeys=97,CloseKeys=98,
                          KeyGroup=300,KeySlot=400;
@@ -1367,7 +1369,7 @@ class Menu {
             const auto &b=controls[i];
             const auto r=b.rect;
             const int c=b.command;
-            const bool focus=int(i)==focus_;
+            const bool focus=!confirmKeys_ && int(i)==focus_;
             const bool selected=c==KeyGroup+keyGroup_ || ((keyRowSelected_ || binding_) && c==KeySlot+keySlot_);
             const bool active=focus && pressed_==int(i);
             const std::array<uint8_t,3> color=selected || focus ? std::array<uint8_t,3>{255,255,0} :
@@ -1395,8 +1397,7 @@ class Menu {
                           c==CloseKeys?31207:c>=KeySlot?31206:31205;
         }
         const bool french=strings_.get(9205)=="Aide";
-        const auto hint=confirmKeys_?singleLineOriginal(19734)+"  [Enter / Esc]":
-            binding_ && invalidKey_?(french?"Touche indisponible. Essayez une autre touche ou Échap.":
+        const auto hint=binding_ && invalidKey_?(french?"Touche indisponible. Essayez une autre touche ou Échap.":
                                            "Unavailable key. Try another key or press Esc."):
             binding_?(french?"Appuyez sur une touche. Suppr pour effacer. Échap pour annuler.":
                              "Press a key. Delete clears the binding. Esc cancels."):
@@ -2051,7 +2052,7 @@ public:
             return controls;
         }
         case Screen::SetupError: return {{{315,430,170,35},original(4001),Back}};
-        case Screen::Keys: return keyButtons();
+        case Screen::Keys: return confirmKeys_?confirmationButtons():keyButtons();
         case Screen::Options: {
             const auto o=optionsOrigin();
             auto arrow=[&](int channel,bool up) {
@@ -2145,8 +2146,18 @@ public:
         }
         if(screen_==Screen::Keys) {
             keyConflict_=invalidKey_=false;
-            if(command==CloseKeys || command==Back)set(Screen::Options);
-            else if(command==ResetKeys)confirmKeys_=true;
+            if(confirmKeys_) {
+                if(command==ResetKeys)pendingKeys_={};
+                confirmKeys_=false;
+                focus_=keyReturnFocus_;
+                hovered_=pressed_=-1;
+            } else if(command==CloseKeys || command==Back)set(Screen::Options);
+            else if(command==ResetKeys) {
+                keyReturnFocus_=focus_;
+                confirmKeys_=true;
+                keyDrag_=hovered_=pressed_=-1;
+                focus_=0;
+            }
             else if(command==ResetKey || command==ChangeKey) {
                 // Wheel and thumb scrolling preserve selection. Bring the
                 // actual binding back into view before changing it.
@@ -2383,25 +2394,25 @@ public:
             if(event.type==SDL_MOUSEBUTTONUP || (event.type==SDL_KEYDOWN && !event.key.repeat))play();
             return Action::None;
         }
-        if(screen_==Screen::Keys && (binding_ || confirmKeys_)) {
+        if(confirmingKeys() && event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+            return activate(Back);
+        if(screen_==Screen::Keys && binding_) {
             if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
-                binding_=confirmKeys_=false;
+                binding_=false;
             if(binding_ && event.type==SDL_MOUSEBUTTONDOWN) {
                 const int code=extraButtonCode(event.button.button);
                 if(code>0)bindKey(code);
             }
             if(event.type==SDL_KEYDOWN && !event.key.repeat) {
                 const auto key=event.key.keysym.sym;
-                if(key==SDLK_ESCAPE)binding_=confirmKeys_=false;
-                else if(confirmKeys_) {
-                    if(isEnterKey(key)) {pendingKeys_={};confirmKeys_=false;}
-                } else if(key<SDLK_LCTRL || key>SDLK_RGUI)
+                if(key==SDLK_ESCAPE)binding_=false;
+                else if(key<SDLK_LCTRL || key>SDLK_RGUI)
                     bindKey(key==SDLK_DELETE || (key==SDLK_BACKSPACE && keySlot_!=Hotkeys::PreviousView)
                             ? 0 : hotkeyCode(event.key.keysym));
             }
             return Action::None;
         }
-        if(screen_==Screen::Keys) {
+        if(screen_==Screen::Keys && !confirmKeys_) {
             if(event.type==SDL_MOUSEMOTION || event.type==SDL_MOUSEBUTTONDOWN ||
                event.type==SDL_KEYDOWN || event.type==SDL_MOUSEWHEEL)keyIntro_=false;
             if(keyScrollEvent(event))return Action::None;
@@ -2543,11 +2554,11 @@ public:
                 if(screen_==Screen::About || screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy || screen_==Screen::Technology) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
-            } else if(confirming() && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
+            } else if((confirming() || confirmingKeys()) && (key==SDLK_LEFT || key==SDLK_RIGHT)) {
                 focus_=1-focus_;
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
                 int step=key==SDLK_UP || (key==SDLK_TAB && (event.key.keysym.mod & KMOD_SHIFT))?-1:1;
-                if(screen_==Screen::Keys && keyOverflow()) {
+                if(screen_==Screen::Keys && !confirmKeys_ && keyOverflow()) {
                     const int row=focus_-int(std::size(keyGroups));
                     if((step<0 && row==0 && keyOffset_>0) ||
                        (step>0 && row==keyVisible-1 && keyOffset_<keyOverflow())) {
@@ -2566,7 +2577,10 @@ public:
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
         if(screen_==Screen::Achievements){renderAchievements();renderer_.endFrame();return;}
         if(screen_==Screen::Credits) {renderCredits();renderer_.endFrame();return;}
-        if(screen_==Screen::Keys) {renderKeys();renderer_.endFrame();return;}
+        if(screen_==Screen::Keys) {
+            renderKeys();
+            if(!confirmKeys_) {renderer_.endFrame();return;}
+        }
         if(screen_==Screen::Story) {
             image(campaignArt_.briefingFrame(0),0,0);
             for(const auto &cue:story_.cues) {
@@ -2580,7 +2594,8 @@ public:
             renderCampaign();renderer_.endFrame();return;
         }
         if(screen_==Screen::Objectives) {renderObjectives();renderer_.endFrame();return;}
-        if(overlay()) {
+        if(confirmingKeys())renderConfirmation();
+        else if(overlay()) {
             if(screen_==Screen::Options) {
                 const auto o=optionsOrigin();
                 image(optionsArt_,o.x,o.y);
@@ -2664,7 +2679,8 @@ public:
                 if(treeList_) renderer_.fillRect(r.x,r.y,r.w,r.h,8,30,42,255);
             }
             if(screen_==Screen::Chat && b.command<=ChatUp) continue;
-            const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || confirming() || optionsButton;
+            const bool dialog=confirming() || confirmingKeys();
+            const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || dialog || optionsButton;
             const bool pushed=(int(i)==pressed_ && hovered_==pressed_) ||
                 (screen_==Screen::Diplomacy && b.command==DiplomacyHelp && pickingHelp_);
             const bool speedRow=b.command>=SpeedChoice && b.command<SpeedChoice+3;
@@ -2698,10 +2714,10 @@ public:
                 image(int(i)==focus_ && focused_?focused_:button_,r.x-40,r.y-9);
             } else if(mainModeButton || pauseButton) {
                 const bool tree=screen_==Screen::Technology;
-                if(confirming())shadeDialogButton(r,confirmationBox().y);
+                if(dialog)shadeDialogButton(r,confirmationBox().y);
                 if(screen_==Screen::Diplomacy && b.command==DiplomacyHelp)
                     shadeDialogButton(r,r.y+3);
-                bevel(r,mainModeButton?mainBevel_:(confirming() || tree)?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
+                bevel(r,mainModeButton?mainBevel_:(dialog || tree)?confirmationBevel_:optionsButton?optionsBevel_:pauseBevel_,pushed);
                 if(tree && (b.command==PreviousTree || b.command==NextTree)) {
                     // Clip the installed 9x17 arrow to the inside of the bevel.
                     if(auto *arrow=treeArrows_[b.command==NextTree]) {

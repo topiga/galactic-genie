@@ -2616,6 +2616,17 @@ int run(const std::string &root, bool smoke) {
                 return false;
             };
             require(yellowRow(101,329) && !yellowRow(392,741));
+            choose(210,385); // Reset All Keys opens a modal, even at larger match sizes.
+            require(menu.buttons(false).size()==2 && menu.width()==800 && menu.height()==600);
+            menu.render(false);
+            require(renderer.savePng(name+"-keys-reset.png"));
+            choose(209,557); // The underlying Back button must stay blocked.
+            require(menu.screen()==desktop::Screen::Keys && menu.buttons(false).size()==2);
+            choose(495,328);
+            require(menu.screen()==desktop::Screen::Keys && menu.buttons(false).size()>2);
+            choose(210,385);
+            choose(304,328);
+            require(menu.screen()==desktop::Screen::Keys && menu.buttons(false).size()>2);
             choose(451,107);
             menu.render(false);
             require(yellowRow(392,741));
