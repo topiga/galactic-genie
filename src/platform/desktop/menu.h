@@ -794,7 +794,7 @@ class Menu {
         for(int row=3;row<20;++row) if(row%5!=2)
             renderer_.fillRect(x+517,y+350+row,17,1,0,37,41,255);
         campaignText(original(9839),{x+514,y+353,23,17},12,false,true);
-        campaignText(original(9687),{x+28,y+352,99,23},15,true,true);
+        campaignText(original(9687),{x+28,y+349,99,23},16,true,true);
         const auto [start,stop]=chatFieldRange();
         const auto field=chat_.draft.substr(start,stop-start);
 #ifdef __APPLE__
@@ -803,8 +803,8 @@ class Menu {
         text(field,float(x+132),float(y+352));
 #endif
         renderer_.fillRect(x+132+chatWidth(start,chat_.cursor),y+352,1,15,255,255,255,255);
-        bevel({x+28,y+380,98,30},pauseBevel_,true);
-        campaignText(original(9951),{x+28,y+387,98,20},12,false,true);
+        bevel({x+28,y+380,99,30},pauseBevel_,true);
+        campaignText(original(9951),{x+29,y+386,98,20},12,false,true);
         chatFrame({x+127,y+380,389,90});
         chatFrame({x+516,y+380,20,90});
         const auto tile=[&](int top,int frame) {
