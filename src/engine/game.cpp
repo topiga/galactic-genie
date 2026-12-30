@@ -131,7 +131,7 @@ constexpr uint8_t kSequenceStopAtEnd = 0x8;
 constexpr int kCursorSlp = 51000;
 // mcursors.shp frames, verified against captures from the original game:
 // 0 normal/move, 3 contextual repair/build/farm/resource, 4 attack ground,
-// 7 explicit build/repair command, 8 attack, 9 guard, 11 follow,
+// 7 explicit build/repair command, 8 attack, 9 guard, 10 flare, 11 follow,
 // 13 garrison, and 18 patrol/gather point.
 constexpr size_t kCursorNormal = 0;
 constexpr size_t kCursorCommand = 1;
@@ -141,6 +141,7 @@ constexpr size_t kCursorContextWork = 3;
 constexpr size_t kCursorHeal = 5;
 constexpr size_t kCursorRepairCommand = 7;
 constexpr size_t kCursorGuard = 9;
+constexpr size_t kCursorFlare = 10;
 constexpr size_t kCursorFollow = 11;
 constexpr size_t kCursorAttackGround = 4;
 constexpr size_t kCursorPlacement = 7;
@@ -30777,6 +30778,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             frameIndex = kCursorGuard;
         if (cursorMode_ == CursorMode::Follow)
             frameIndex = kCursorFollow;
+        if (classicHud_ && mapFlare_.targeting) frameIndex = kCursorFlare;
         if (cursors && frameIndex < cursors->frames.size()) {
             const SpriteFrame &frame = cursors->frames[frameIndex];
             const float width = frame.w * invZoom, height = frame.h * invZoom;

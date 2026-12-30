@@ -847,11 +847,14 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         }
         else text(buttons[i].label,x+2,y+13,9);
     }
+    const auto outlined=[&](const std::string &label,float left,float top,bool yellow=false) {
+        // Four diagonal passes leave the small openings in the original glyphs.
+        for(int dx:{-1,1})for(int dy:{-1,1})
+            hudText(label,left+dx*unit,top+dy*unit,HudFont::Heading,0,0,0);
+        hudText(label,left,top,HudFont::Heading,255,255,yellow?0:255);
+    };
     const auto prompt=[&](const std::string &label,float x=4) {
-        const float left=layout.x(x)*unit,top=layout.y(-19)*unit;
-        for(int dx=-1;dx<=1;++dx)for(int dy=-1;dy<=1;++dy)
-            if(dx || dy)hudText(label,left+dx*unit,top+dy*unit,HudFont::Heading,0,0,0);
-        hudText(label,left,top,HudFont::Heading);
+        outlined(label,layout.x(x)*unit,layout.y(-19)*unit);
     };
 
     const auto showHelp=[&](const std::string &title,const std::string &body) {
@@ -935,10 +938,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     if(mapFlare_.targeting) {
         const auto message=assets_.localizedString(3097);
         const float x=(width*unit-hudWidth(message,HudFont::Heading))/2;
-        const float y=(layout.top-54*layout.scale)*unit;
-        hudText(message,x+unit,y+unit,HudFont::Heading,0,0,0);
-        hudText(message,x,y,HudFont::Heading,255,247,37);
-        if(hudPointerVisible_ && cursorY_<layout.top)prompt(assets_.localizedString(3917));
+        outlined(message,x,layout.y(-61)*unit,true);
+        if(hudPointerVisible_ && cursorY_<layout.top)
+            prompt(assets_.localizedString(oneButtonHints_?3717:3917),5);
         return;
     }
     // Short world prompts are independent of F1's extended panel help.

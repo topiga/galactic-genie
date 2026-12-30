@@ -2766,6 +2766,25 @@ int run(const std::string &root, bool smoke) {
             game.setScenarioInstructionClock([&flareClock]{return flareClock;});
             require(panelKey(SDLK_f,KMOD_LALT) && game.hudTargeting());
             swgb::InputState marker=helpClick;
+            if(size.width==800) {
+                auto aim=marker;
+                aim.pointerTap=false;aim.cursorVisible=true;
+                aim.pointerX=420;aim.pointerY=236;
+                game.updatePaused(0,aim);
+                game.render(renderer,size.width,size.height);
+                require(game.hudTargeting() && renderer.savePng(name+"-flare-target.png"));
+                const auto countColor=[&](SDL_Rect box,int red,int green,int blue) {
+                    int count=0;
+                    const auto &pixels=renderer.pixels();
+                    for(int y=box.y;y<box.y+box.h;++y)for(int x=box.x;x<box.x+box.w;++x) {
+                        const int pos=4*(y*size.width+x);
+                        if(pixels[pos]==red && pixels[pos+1]==green && pixels[pos+2]==blue)++count;
+                    }
+                    return count;
+                };
+                require(countColor({420,236,30,26},255,199,0)>=110);
+                require(countColor({0,372,800,11},255,255,0)>100);
+            }
             marker.pointerX=side.x(side.mapX+30);
             marker.pointerY=side.y(side.mapY+15);
             game.updatePaused(0,marker);
