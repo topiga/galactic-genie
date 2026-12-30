@@ -1355,11 +1355,15 @@ void pollCameraInput(swgb::InputState &input,const desktop::Hotkeys &bindings,
 // SDL may deliver several key-downs before the next simulation update.
 void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
     const auto key=sym.sym;
-    input.centerSelection |= key==SDLK_SPACE;
-    if(key>=SDLK_0 && key<=SDLK_9 && !(sym.mod & (KMOD_GUI|KMOD_ALT|KMOD_SHIFT))) {
+    if(sym.mod & (KMOD_GUI|KMOD_MODE|KMOD_ALT))return;
+    if(key>=SDLK_0 && key<=SDLK_9 && !(sym.mod & KMOD_SHIFT)) {
         input.controlGroup=int(key-SDLK_0);
         input.storeControlGroup=(sym.mod & KMOD_CTRL)!=0;
     }
+    // Bound chords have already been translated. Never fall through from
+    // an unhandled building shortcut (e.g. Ctrl+B) to the plain command.
+    if(sym.mod & KMOD_CTRL)return;
+    input.centerSelection |= key==SDLK_SPACE;
     input.healPressed |= key == SDLK_y;
     input.nextIdleWorker |= key == SDLK_PERIOD;
     input.nextIdleMilitary |= key == SDLK_COMMA;
@@ -1367,7 +1371,7 @@ void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
     input.cycleAttackMode |= key == SDLK_TAB || key == SDLK_b;
     input.actionTabLeft |= key == SDLK_q;
     input.actionTabRight |= key == SDLK_e;
-    input.toggleDebug |= key == SDLK_m && !(sym.mod & (KMOD_ALT|KMOD_CTRL|KMOD_GUI|KMOD_MODE));
+    input.toggleDebug |= key == SDLK_m;
     input.menuUp |= key == SDLK_UP; input.menuDown |= key == SDLK_DOWN;
     input.menuLeft |= key == SDLK_LEFT; input.menuRight |= key == SDLK_RIGHT;
     input.menuActivate |= desktop::isEnterKey(key);
@@ -1561,6 +1565,26 @@ void checkMatchKeys() {
     }
     if (!input.menuDown || !input.menuActivate)
         throw std::runtime_error("Same-frame menu navigation lost a key");
+
+    desktop::Hotkeys bindings;
+    for(auto mod:{KMOD_GUI,KMOD_MODE,KMOD_ALT,KMOD_CTRL}) {
+        input={};
+        for(auto key:{SDLK_SPACE,SDLK_b,SDLK_PERIOD,SDLK_RETURN,SDLK_2}) {
+            SDL_Keysym pressed{};
+            pressed.sym=key;
+            pressed.mod=mod;
+            collectMatchKey(input,desktop::matchKey(bindings,pressed));
+        }
+        if(input.centerSelection || input.cycleAttackMode || input.nextIdleWorker ||
+           input.menuActivate || input.controlGroup!=(mod==KMOD_CTRL?2:-1) ||
+           input.storeControlGroup!=(mod==KMOD_CTRL))
+            throw std::runtime_error("Modified key leaked into a match command");
+    }
+    const int chord=desktop::Hotkeys::ctrl+'k';
+    bindings.keys[desktop::Hotkeys::Heal]=chord;
+    input={};
+    collectMatchKey(input,desktop::matchKey(bindings,desktop::hotkeySymbol(chord)));
+    if(!input.healPressed)throw std::runtime_error("Modified Heal binding lost");
 }
 
 void checkPresentation() {
