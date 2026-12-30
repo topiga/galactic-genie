@@ -3068,8 +3068,12 @@ public:
         if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT) {
             const int pressed=pressed_; pressed_=-1;
             SDL_Point p{event.button.x,event.button.y};
-            if(pressed>=0 && pressed<int(controls.size()) && controls[pressed].enabled && SDL_PointInRect(&p,&controls[pressed].rect))
+            if(pressed>=0 && pressed<int(controls.size()) && controls[pressed].enabled && SDL_PointInRect(&p,&controls[pressed].rect)) {
+                // A release can arrive without a final motion event. Commit
+                // focus before the action replaces rows or saves its opener.
+                focus_=hovered_=pressed;
                 return activate(controls[pressed].command);
+            }
         }
         if(event.type == SDL_KEYDOWN && !event.key.repeat) {
             pressed_=-1;
@@ -3108,7 +3112,8 @@ public:
                     hovered_=focus_;
                     resultColumn_=-1;
                 }
-            } else if((isEnterKey(key) || key==SDLK_SPACE) && controls[focus_].enabled) {
+            } else if((isEnterKey(key) || key==SDLK_SPACE) && focus_>=0 &&
+                      focus_<int(controls.size()) && controls[focus_].enabled) {
                 if(screen_==Screen::Setup)setupHelp_=true;
                 return activate(controls[focus_].command);
             }

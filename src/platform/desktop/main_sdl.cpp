@@ -3011,6 +3011,21 @@ int run(const std::string &root, bool smoke) {
             menu.render(false);
             require(yellowRow(392,741));
             const auto firstBinding=[&] { return menu.buttons(false).at(12).command; };
+            // Release back on a shorter group after passing over the last
+            // command. Tab must advance from the group, not the vanished row.
+            SDL_Event groupClick{};
+            groupClick.type=SDL_MOUSEBUTTONDOWN;
+            groupClick.button.button=SDL_BUTTON_LEFT;
+            groupClick.button.x=145;groupClick.button.y=149;
+            menu.event(groupClick,false);
+            SDL_Event passRow{};
+            passRow.type=SDL_MOUSEMOTION;passRow.motion.x=451;passRow.motion.y=380;
+            menu.event(passRow,false);
+            groupClick.type=SDL_MOUSEBUTTONUP;
+            menu.event(groupClick,false);
+            const int shortGroup=firstBinding();
+            key(SDLK_TAB);key(SDLK_RETURN);
+            require(firstBinding()!=shortGroup);
             choose(145,127);
             const int top=firstBinding(),overlap=menu.buttons(false).at(12+13).command;
             key(SDLK_PAGEDOWN);
