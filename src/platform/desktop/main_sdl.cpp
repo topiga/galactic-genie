@@ -1969,6 +1969,12 @@ int run(const std::string &root, bool smoke) {
         if(!text.label(caption,14,false,false,true).texture ||
            text.width(caption,14,false)!=measuredWidth || text.height(caption,14,false)!=measuredHeight)
             throw std::runtime_error("Drawing a measured caption lost its metrics or texture");
+        // Paging through a long list must keep captions in frequent use.
+        for(int i=0;i<300;++i) {
+            text.width(std::to_string(i),14,false);
+            if(i%20==0 && !text.label(caption,14,false,false,true).texture)
+                throw std::runtime_error("Text cache evicted an active caption");
+        }
         if(text.width("Éditeur de cartes",14,false)<=text.width("Éditeur",14,false) ||
            std::none_of(renderer.pixels().begin(),renderer.pixels().end(),[](uint8_t v){return v>0 && v<255;}))
             throw std::runtime_error("Original-family UTF-8 font self-check failed");

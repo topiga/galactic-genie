@@ -19,7 +19,8 @@
 namespace desktop {
 // Cache complete UTF-8 labels so CoreText keeps kerning and accented glyphs.
 class NativeText {
-    struct Label { swgb::Texture *texture; int width, height, lineHeight; };
+    struct Label { swgb::Texture *texture; int width, height, lineHeight; uint64_t lastUse; };
+    uint64_t clock_=0;
     swgb::Renderer &renderer_;
     std::map<std::string,Label> labels_;
     std::string family_;
@@ -116,9 +117,18 @@ public:
     const Label &label(const std::string &value,int pixels,bool bold,bool monochrome=false,bool measureOnly=false) {
         const std::string key=std::to_string(pixels)+(monochrome?"M:":"")+(bold?"B:":"N:")+value;
         auto found=labels_.find(key);
+        ++clock_;
         if(found!=labels_.end()) {
+            found->second.lastUse=clock_;
             if(measureOnly || found->second.texture)return found->second;
-        } else if(labels_.size()>=256) clear();
+        } else if(labels_.size()>=256) {
+            // Page changes should not evict captions shared with the next page.
+            const auto oldest=std::min_element(labels_.begin(),labels_.end(),[](const auto &a,const auto &b) {
+                return a.second.lastUse<b.second.lastUse;
+            });
+            if(oldest->second.texture)renderer_.destroyTexture(oldest->second.texture);
+            labels_.erase(oldest);
+        }
         auto name=CFStringCreateWithCString(nullptr,family_.c_str(),kCFStringEncodingUTF8);
         auto base=CTFontCreateWithName(name,pixels,nullptr);
         auto resolved=CTFontCopyFamilyName(base);
@@ -203,7 +213,7 @@ public:
         // Keep only their metrics. A later draw promotes the same cache entry.
         if(measureOnly) {
             release();
-            return labels_.emplace(key,Label{nullptr,width,height,lineHeight}).first->second;
+            return labels_.emplace(key,Label{nullptr,width,height,lineHeight,clock_}).first->second;
         }
         std::vector<uint8_t> rgba(size_t(width)*height*4,0);
         auto space=CGColorSpaceCreateDeviceRGB();
@@ -235,7 +245,7 @@ public:
         std::vector<uint8_t> alpha(size_t(width)*height);
         for(int y=0;y<height;++y) for(int x=0;x<width;++x)
             alpha[size_t(y)*width+x]=rgba[(size_t(y)*width+x)*4+3];
-        return labels_.insert_or_assign(key,Label{renderer_.createMaskTexture(width,height,alpha.data()),width,height,lineHeight}).first->second;
+        return labels_.insert_or_assign(key,Label{renderer_.createMaskTexture(width,height,alpha.data()),width,height,lineHeight,clock_}).first->second;
     }
     int height(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome,true).lineHeight; }
     int width(const std::string &value,int pixels=11,bool bold=true,bool monochrome=false) { return label(value,pixels,bold,monochrome,true).width-4; }
