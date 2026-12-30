@@ -639,7 +639,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const int civ=civilizationForPlayer(localPlayer_);
     const int iconSet=std::max(1,int(assets_.dat().civs[size_t(civ)].iconSet));
     const auto *skin=assets_.interfaceSheet(layout.skinBase+std::clamp(iconSet,1,8));
-    if(skin && !skin->frames.empty()) {
+    const bool hasSkin=skin && !skin->frames.empty();
+    if(hasSkin) {
         const auto &f=skin->frames.front();
         // The expansion's 1024-wide sheets have 131 leading transparent rows.
         const float h=classicHudHeight(width);
@@ -739,7 +740,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     inventory(4,std::to_string(int(populationUsed(localPlayer_)))+"/"+std::to_string(int(populationCapacity(localPlayer_))));
     // Terrain and objects use the same isometric transform as minimap input.
     const auto &terrains=assets_.dat().terrainBlock.terrains;
-    for(int y=int(layout.mapY-layout.ry);y<layout.mapY+layout.ry;++y) {
+    // The HUD sheet already supplies the black interior and its thin rim.
+    // Repainting darkness over the projected diamond clips the artwork.
+    if(mapTerrain_ || !hasSkin)for(int y=int(layout.mapY-layout.ry);y<layout.mapY+layout.ry;++y) {
         const float halfWidth=(layout.rx+5)*(1-std::abs((y+.5f-layout.mapY)/layout.ry));
         if(!mapTerrain_) {
             rect(layout.mapX-halfWidth,y,2*halfWidth,1,0,0,0);
@@ -752,6 +755,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             if(terrain<0 || size_t(terrain)>=terrains.size()) continue;
             const auto c=assets_.palette()[terrains[size_t(terrain)].colors[0]];
             const int visibility=tileVisibility(int(tx),int(ty));
+            if(!visibility && hasSkin)continue;
             const float light=visibility==2?1.f:visibility==1?144.f/255:0;
             rect(x,y,std::min(2.f,layout.mapX+halfWidth-x),1,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light));
         }

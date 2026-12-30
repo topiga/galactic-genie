@@ -3246,6 +3246,21 @@ int run(const std::string &root, bool smoke) {
             require(!game.mapTerrainVisible());
             game.render(renderer,size.width,size.height);
             require(renderer.savePng(name+"-map-black.png"));
+            if(side.scale==1.f) {
+                // All three stock sheets have a blue diamond about six
+                // horizontal radii long. Allow controls to cover a few pixels.
+                int rim=0;
+                for(int dy=-int(side.ry);dy<=side.ry;++dy) {
+                    const int y=int(side.y(side.mapY))+dy;
+                    const int half=int(side.rx*(1-std::abs(dy)/side.ry));
+                    for(int sign:{-1,1})for(int dx=-4;dx<=4;++dx) {
+                        const int x=int(side.x(side.mapX))+sign*half+dx;
+                        const auto *p=renderer.pixels().data()+4*(y*size.width+x);
+                        if(p[0]==74 && p[1]==121 && p[2]==208)++rim;
+                    }
+                }
+                require(rim>5*side.rx);
+            }
             const auto priorCamera=game.cameraForTesting();
             double flareClock=active->journal.instructionTime();
             game.setScenarioInstructionClock([&flareClock]{return flareClock;});
