@@ -849,11 +849,17 @@ class Menu {
             std::vector<size_t> offsets{0};
             while(offsets.back()<stop) offsets.push_back(chat_.adjacent(offsets.back(),true));
             const auto caret=std::lower_bound(offsets.begin(),offsets.end(),chat_.cursor);
-            start=*std::partition_point(offsets.begin(),caret,[&](size_t i) {
+            const auto first=std::partition_point(offsets.begin(),caret,[&](size_t i) {
                 return chatWidth(i,chat_.cursor)>chatTextWidth;
             });
-            // A click inside the visible text must not slide it under the pointer.
-            start=std::max(start,std::min(chat_.firstVisible,chat_.cursor));
+            // Keep clicks stable, but after deletion pull earlier characters
+            // into view when the entire remaining suffix has room for them.
+            start=std::max(*first,std::min(chat_.firstVisible,chat_.cursor));
+            if(start>*first && chatWidth(chat_.adjacent(start,false),stop)<=chatTextWidth) {
+                start=*std::partition_point(first,caret,[&](size_t i) {
+                    return chatWidth(i,stop)>chatTextWidth;
+                });
+            }
             const auto end=std::partition_point(caret+1,offsets.end(),[&](size_t i) {
                 return measure(i)<=chatTextWidth;
             });

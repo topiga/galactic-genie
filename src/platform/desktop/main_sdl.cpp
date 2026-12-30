@@ -3438,6 +3438,15 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_BACKSPACE);
             key(SDLK_DELETE);
             if(mode==0) {
+                // A long draft must not look empty after holding Backspace.
+                SDL_strlcpy(inputText.text.text,"WWWWWWWWWWWWWWWWWWWW",sizeof(inputText.text.text));
+                for(int i=0;i<12;++i)menu.event(inputText,false);
+                renderer.beginOverlay();menu.render(false);
+                require(menu.chat().firstVisible>0 && menu.chat().cursor==240);
+                for(int i=0;i<100;++i)key(SDLK_BACKSPACE);
+                renderer.beginOverlay();menu.render(false);
+                require(menu.chat().cursor==140 && menu.chat().firstVisible<menu.chat().cursor);
+                for(int i=0;i<140;++i)key(SDLK_BACKSPACE);
                 for(int line=0;line<66;++line) {
                     const auto text="line "+std::to_string(line);
                     SDL_strlcpy(inputText.text.text,text.c_str(),sizeof(inputText.text.text));
