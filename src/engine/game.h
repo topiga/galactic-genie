@@ -172,6 +172,7 @@ public:
     // Packaged Arid, Tiny120, two Empire players; native computer policy, original opening.
     bool initAridSkirmish(uint32_t seed, std::string *err, bool initiallyExplored = false, int populationLimit = 75, bool conquest = true,
                          int humanCiv = 1, int aiCiv = 1, std::optional<uint32_t> sessionSeed = std::nullopt);
+    void setOneButtonHints(bool enabled) { oneButtonHints_=enabled; }
     void setKeyboardMouseControls(bool enabled) { keyboardMouseControls_ = enabled; }
     void setLegacyHudReplay(bool legacy,bool oldTributeSlot=false) {
         legacyHudReplay_=legacy;
@@ -2384,7 +2385,8 @@ private:
     Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target,FormationType formation=FormationType::Line);
     Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
-    CursorMode contextCursorAt(const InputState &in,float x,float y,const Object *hovered);
+    struct ContextCursor { CursorMode mode; const Object *target; };
+    ContextCursor contextCursorAt(const InputState &in,float x,float y);
     void updateWorldHover(const InputState &in,bool paused);
     void commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison=false);
     bool applyAttackMode(Object &unit, AttackMode mode);
@@ -2891,6 +2893,7 @@ private:
     std::vector<uint32_t> selectionOrder_;
     std::array<std::vector<uint32_t>,10> controlGroups_;
     bool cursorVisible_ = false, hudPointerVisible_ = false, popupHelp_ = false;
+    bool oneButtonHints_=false;
     uint32_t hudHoverId_ = 0;
     struct MapFlare {
         bool targeting=false;

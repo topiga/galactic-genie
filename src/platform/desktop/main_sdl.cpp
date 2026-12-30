@@ -741,6 +741,7 @@ struct DesktopSession {
         game.setClassicHud(true);
         game.setTerrainDetail(swgb::TerrainDetail(settings.terrainDetail));
         game.setFriendOrEnemyColors(settings.friendOrEnemyColors);
+        game.setOneButtonHints(!settings.twoButtonMouse);
         game.setLogger([](const std::string &message) { std::fprintf(stderr, "%s\n", message.c_str()); });
         game.setSoundPlayer([this](const std::string &name) {
             if(restoring)return 0.f;
@@ -3419,6 +3420,30 @@ int run(const std::string &root, bool smoke) {
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
+        // Hover uses the configured button mode even before a click.
+        // Pausing hides the order hint without changing selection.
+        {
+            auto fixture=std::make_unique<swgb::Game>(assets);
+            require(fixture->initSkirmish(0x5A17,&error,true,1,1));
+            fixture->setClassicHud(true);fixture->setKeyboardMouseControls(true);
+            const auto actor=fixture->spawnObjectForTesting(1,83,1,24,24);
+            const auto target=fixture->spawnObjectForTesting(1,109,2,26,24);
+            require(fixture->selectObjectForTesting(actor) && fixture->lookAtObject(target));
+            swgb::InputState hover;
+            hover.screenW=800;hover.screenH=600;hover.cursorVisible=true;
+            require(fixture->objectScreenPosition(target,800,600,hover.pointerX,hover.pointerY));
+            hover.pointerY-=12;
+            const auto hint=[&](bool paused,bool single) {
+                fixture->setOneButtonHints(single);
+                if(paused)fixture->updatePaused(0,hover);
+                else fixture->update(0,hover);
+                fixture->render(renderer,800,600);
+                const auto &pixels=renderer.pixels();
+                return std::vector<uint8_t>(pixels.begin()+410*800*4,pixels.begin()+430*800*4);
+            };
+            const auto blank=hint(true,false),right=hint(false,false),left=hint(false,true);
+            require(blank!=right && blank!=left && right!=left && hint(true,true)==blank);
+        }
         // Paused inspection works without a selection and clears on focus loss.
         swgb::InputState hoverWorker;
         hoverWorker.screenW=960;hoverWorker.screenH=544;
@@ -3501,6 +3526,7 @@ int run(const std::string &root, bool smoke) {
                     if(menu.screen()==desktop::Screen::Pause) journal.setSpeed(menu.matchSpeed());
                     game.setTerrainDetail(swgb::TerrainDetail(menu.preferences().terrainDetail));
                     game.setFriendOrEnemyColors(menu.preferences().friendOrEnemyColors);
+                    game.setOneButtonHints(!menu.twoButtonMouse());
                     saveSettings(desktop::ProfileUpdate::Options);
                 }
                 if (action == desktop::Action::SaveMatch) {

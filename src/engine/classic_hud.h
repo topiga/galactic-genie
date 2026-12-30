@@ -944,20 +944,29 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     // Short world prompts are independent of F1's extended panel help.
     if(hudHoverId_ && hudPointerVisible_ && cursorY_<layout.top && !hudTargeting()) {
         const auto *target=findObject(hudHoverId_);
-        if(target && target->player==localPlayer_ && isInspectable(*target)) {
+        if(target && isInspectable(*target) && renderObjectVisible(*target)) {
+            const int cls=target->unit->cls;
+            const bool ship=cls==11 || (cls>=13 && cls<=17) || cls==39 || cls==40;
+            const bool building=target->unit->type==dat::UT_Building && cls!=34 && cls!=36;
+            // The DLL pairs single-click 37xx with right-click 39xx.
+            const int action=oneButtonHints_?3700:3900;
             int label=0;
-            switch(target->unit->cls) {
+            if(cursorMode_==CursorMode::Attack)
+                label=action+(cls==6?3:ship?4:building?2:1);
+            else if(cursorMode_==CursorMode::Heal)label=action;
+            else if(cursorMode_==CursorMode::Convert)label=action+(building?52:51);
+            else if(cursorMode_==CursorMode::Garrison && isTransport(*target))label=action+6;
+            else if(cursorMode_==CursorMode::Normal && target->player==localPlayer_)switch(cls) {
             case 58: label=3800; break; // Worker
             case 18: label=3801; break; // Building
             case 43: case 44: case 47: case 49: case 52: case 53: case 55: case 56:
                 label=3803; break; // Military
-            case 11: case 13: case 14: case 15: case 16: case 17: case 39: case 40:
-                label=3804; break; // Ship
             case 32: case 33: case 35: case 36: label=3805; break; // Siege
             case 50: case 51: label=3806; break; // Force user
             case 9: case 10: label=3808; break; // Defensive building
             case 34: label=3809; break; // Packed cannon
             case 8: label=3810; break; // Gate
+            default: if(ship)label=3804; break;
             }
             if(label)prompt(assets_.localizedString(label),5);
         }

@@ -14247,13 +14247,14 @@ void Game::updateWorldHover(const InputState &in,bool paused) {
     const bool context=!paused && hasSelectedUnit();
     const bool inspect=classicHud_ && !hudTargeting() && !tribute_.open && !cheatMenuOpen_;
     if(!context && !inspect)return;
-    const auto *hovered=objectAtScreen(cursorX_,cursorY_,in.screenW,in.screenH);
-    if(context)cursorMode_=contextCursorAt(in,cursorX_,cursorY_,hovered);
-    if(inspect && hovered && hovered->player==localPlayer_ && cursorMode_==CursorMode::Normal)
-        hudHoverId_=hovered->spawnId;
+    const auto hit=context ? contextCursorAt(in,cursorX_,cursorY_) :
+        ContextCursor{CursorMode::Normal,objectAtScreen(cursorX_,cursorY_,in.screenW,in.screenH)};
+    cursorMode_=hit.mode;
+    if(inspect && hit.target)hudHoverId_=hit.target->spawnId;
 }
 
-Game::CursorMode Game::contextCursorAt(const InputState &in,float x,float y,const Object *hovered) {
+Game::ContextCursor Game::contextCursorAt(const InputState &in,float x,float y) {
+    const auto *hovered=objectAtScreen(x,y,in.screenW,in.screenH);
     Object *gatherable =
         gatherableAtScreen(
             x, y,
@@ -14289,25 +14290,17 @@ Game::CursorMode Game::contextCursorAt(const InputState &in,float x,float y,cons
     bool tradeOrder=false;
     if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
         if (tradeTask(*unit,*hovered)) {tradeOrder=true;break;}
-    return
-        holocronOrder || tradeOrder ? CursorMode::ContextWork :
-        convertible ? CursorMode::Convert :
-        healable ? CursorMode::Heal :
-        garrisonable ? CursorMode::Garrison
-        : canGather || dropOff
-            ? CursorMode::ContextWork
-            : cursorWorker && hovered &&
-                      (hovered->underConstruction ||
-                       (cursorWorker &&
-                        isRepairableBy(
-                            *cursorWorker,
-                            *hovered)))
-                  ? CursorMode::ContextWork
-            : enemyAtScreen(
-                  x, y,
-                  in.screenW, in.screenH)
-                  ? CursorMode::Attack
-                  : CursorMode::Normal;
+    if(holocronOrder || tradeOrder)return {CursorMode::ContextWork,hovered};
+    if(convertible)return {CursorMode::Convert,hovered};
+    if(healable)return {CursorMode::Heal,hovered};
+    if(garrisonable)return {CursorMode::Garrison,hovered};
+    if(canGather || dropOff)return {CursorMode::ContextWork,canGather?gatherable:hovered};
+    if(cursorWorker && hovered && (hovered->underConstruction || isRepairableBy(*cursorWorker,*hovered)))
+        return {CursorMode::ContextWork,hovered};
+    // An overlapping friendly sprite can win the inspection hit while the
+    // order still targets an enemy. Keep the hint tied to the attack pick.
+    if(auto *enemy=enemyAtScreen(x,y,in.screenW,in.screenH))return {CursorMode::Attack,enemy};
+    return {CursorMode::Normal,hovered};
 }
 
 void Game::commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison) {
@@ -26923,7 +26916,7 @@ void Game::updateFrame(float dt,float uiDt,const InputState &incoming,bool advan
             // cursor was elsewhere last frame. Shift always edits selection.
             const float x=in.pointerX,y=in.pointerY;
             if(in.oneButtonMouse && !in.commandPressed && !in.addToSelection && !selectedContextActors().empty() &&
-               (contextCursorAt(in,x,y,objectAtScreen(x,y,in.screenW,in.screenH))!=CursorMode::Normal ||
+               (contextCursorAt(in,x,y).mode!=CursorMode::Normal ||
                 (!objectAtScreen(x,y,in.screenW,in.screenH,PickMode::Gather) &&
                  !rememberedBuildingAtScreen(x,y,in.screenW,in.screenH)))) {
                 lastSelectionUnitId_=-1;
