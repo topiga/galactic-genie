@@ -97,4 +97,6 @@ orders briefly display the original game's red target marker at the commanded lo
 
 ## License
 
-GPL-3.0-or-later. *Star Wars: Galactic Battlegrounds* and its data files belong to their respective owners. This project requires a legally owned copy of the game.
+Galactic Genie is an independent engine developed by its contributors and licensed under [GPL-3.0-or-later](LICENSE).
+
+Star Wars is a trademark of Lucasfilm Ltd. LLC. Galactic Genie is neither affiliated with nor endorsed by Lucasfilm or Disney. *Star Wars: Galactic Battlegrounds* and its assets belong to their respective owners. The engine license does not cover those assets. This project requires a legally owned copy of the game.

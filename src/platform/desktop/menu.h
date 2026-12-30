@@ -1503,6 +1503,9 @@ class Menu {
     swgb::Slp creditsSheet_;
     swgb::Palette creditsPalette_;
     std::vector<std::string> creditsLines_;
+    size_t noticeLines_=0;
+    // The first illustration reaches the center of the text area.
+    static constexpr int noticeX=436,noticeWidth=350,noticePixels=12;
     swgb::SlpImage creditsArt_;
     int creditsFrame_=-1,creditsShade_=-1;
     // The text control and illustration carousel have independent clocks.
@@ -1514,6 +1517,22 @@ class Menu {
         return 441+int(index)*creditsSpacing-creditsDistance_;
     }
     static constexpr int creditsLastY=422;
+    bool frenchNotices() const { return strings_.get(9205)=="Aide"; }
+    const char *engineNotice() const {
+        return frenchNotices()?
+            "Moteur libre de la communauté Galactic Genie.\n"
+            "Code du moteur sous licence GPL v3 ou ultérieure.\n"
+            "Star Wars est une marque de Lucasfilm Ltd. LLC.\n"
+            "Galactic Genie n’est affilié ni à Lucasfilm ni à Disney.\n"
+            "Aucune de ces sociétés ne cautionne ce projet.\n"
+            "Le jeu et ses contenus restent la propriété de leurs ayants droit.":
+            "Independent engine by the Galactic Genie contributors.\n"
+            "Engine code is licensed under GPL v3 or later.\n"
+            "Star Wars is a trademark of Lucasfilm Ltd. LLC.\n"
+            "Galactic Genie is unaffiliated with Lucasfilm and Disney.\n"
+            "Neither company endorses this project.\n"
+            "The game and its assets belong to their respective owners.";
+    }
     void loadCredits(const std::string &root) {
         const auto path=swgb::findFileNoCase(root+"/Data","LIST_x1.CRX");
         std::ifstream input(path,std::ios::binary);
@@ -1524,14 +1543,23 @@ class Menu {
            !interfaceResources_.read(50188,bytes) || !creditsSheet_.parse(std::move(bytes),&error) ||
            !creditsSheet_.frameCount())return;
         std::string line;
-        while(std::getline(input,line)) {
+        if(!std::getline(input,line))return;
+        creditsLines_.push_back("Galactic Genie");
+        creditsLines_.emplace_back();
+        wrapText(engineNotice(),noticeWidth,noticePixels,false,[&](const std::string &part){creditsLines_.push_back(part);});
+        creditsLines_.emplace_back();
+        creditsLines_.emplace_back();
+        creditsLines_.push_back(frenchNotices()?"Générique du jeu original":"Original game credits");
+        creditsLines_.emplace_back();
+        noticeLines_=creditsLines_.size();
+        do {
             if(!line.empty() && line.back()=='\r')line.pop_back();
             if(line.empty()) {creditsLines_.emplace_back();continue;}
             char *text=SDL_iconv_string("UTF-8","ISO-8859-1",line.c_str(),line.size()+1);
             if(!text)continue;
             wrapText(text,creditsWidth,16,false,[&](const std::string &part){creditsLines_.push_back(part);});
             SDL_free(text);
-        }
+        } while(std::getline(input,line));
     }
     static int creditsShade(uint64_t phase) {
         if(phase<=creditsHold)return 0;
@@ -1574,7 +1602,9 @@ class Menu {
             const int y=creditsLineY(i);
             if(y<131 || y>creditsLastY || creditsLines_[i].empty())continue;
             const auto &ink=creditsPalette_[76];
-            campaignText(creditsLines_[i],{300,y,creditsWidth,18},16,false,true,{ink.r,ink.g,ink.b});
+            const bool notice=i<noticeLines_;
+            campaignText(creditsLines_[i],{notice?noticeX:300,y,notice?noticeWidth:creditsWidth,18},
+                         notice?noticePixels:16,false,true,{ink.r,ink.g,ink.b});
         }
     }
     SDL_Point aboutOrigin() const {return {width()/2-290,height()/2-261};}
@@ -1585,8 +1615,12 @@ class Menu {
         image(leftLogo_,o.x+15,o.y+14);
         image(rightLogo_,o.x+438,o.y+14);
         campaignText(original(9241),{o.x+142,o.y+25,296,40},15,false,true);
-        campaignText("Galactic Genie",{o.x+142,o.y+65,296,20},15,false,true);
-        campaignText(original(9247),{o.x+25,o.y+135,530,320},15,false);
+        const std::array<uint8_t,3> heading={110,166,235};
+        campaignText("Galactic Genie",{o.x+142,o.y+70,296,20},16,true,true,heading);
+        campaignText(engineNotice(),{o.x+20,o.y+115,540,100},14,false,true,{255,255,255},16);
+        campaignText(frenchNotices()?"Mentions du jeu original":"Original game notices",
+                     {o.x+25,o.y+220,530,20},14,true,false,heading);
+        campaignText(original(9247),{o.x+25,o.y+244,530,210},13,false,false,{255,255,255},17);
     }
     void set(Screen s) {
         if(s==Screen::Campaigns || s==Screen::Missions) refreshProgress();
