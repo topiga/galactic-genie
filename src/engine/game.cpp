@@ -11927,11 +11927,14 @@ bool Game::canGarrison(const Object &unit,
            garrisonTask(unit, building);
 }
 
-bool Game::canContextGarrison(const Object &unit, const Object &container) const {
+bool Game::usesContextGarrison(const Object &unit, const Object &container) const {
     // At 5f7a7b the ordinary target selector uses the shelter mask only for
     // livestock entering the first Animal Nursery. Transports use their task class.
-    return canGarrison(unit,container) &&
-           (isTransport(container) || (unit.unit->cls==1 && container.unit->id==319));
+    return isTransport(container) || (unit.unit->cls==1 && container.unit->id==319);
+}
+
+bool Game::canContextGarrison(const Object &unit, const Object &container) const {
+    return canGarrison(unit,container) && usesContextGarrison(unit,container);
 }
 
 const std::vector<size_t> &Game::garrisonSlots(uint32_t containerId) const {
@@ -14251,6 +14254,7 @@ void Game::updateWorldHover(const InputState &in,bool paused) {
     const auto hit=context ? contextCursorAt(in,cursorX_,cursorY_) :
         ContextCursor{CursorMode::Normal,objectAtScreen(cursorX_,cursorY_,in.screenW,in.screenH)};
     cursorMode_=hit.mode;
+    hudAltGarrison_=hit.altGarrison;
     if(inspect && hit.target)hudHoverId_=hit.target->spawnId;
 }
 
@@ -14275,14 +14279,16 @@ Game::ContextCursor Game::contextCursorAt(const InputState &in,float x,float y) 
             if (((actor->carriedResourceType==type && actor->carriedAmount>.001f) || actor->stash[type]>.001f) &&
                 siteAcceptsType(*actor,*hovered,type)) dropOff=true;
     }
-    bool garrisonable = false;
+    bool garrisonable=false, altGarrison=false;
     if (hovered)
-        for (const Object &object : objects_)
-            if (object.selected && isSelectable(object) &&
-                (in.buildingGarrison ? canGarrison(object,*hovered) : canContextGarrison(object,*hovered))) {
-                garrisonable = true;
+        for (const Object &object : objects_) {
+            if (!object.selected || !isSelectable(object) || !canGarrison(object,*hovered)) continue;
+            if (in.buildingGarrison || usesContextGarrison(object,*hovered)) {
+                garrisonable=true;
                 break;
             }
+            altGarrison=true;
+        }
     bool convertible=false;
     if (hovered) for (const Object *unit:selectedObjectsInOrder(true))
         if (!canAttackTarget(*unit,*hovered,true) && canConvert(*unit,*hovered,true)) {convertible=true;break;}
@@ -14310,7 +14316,8 @@ Game::ContextCursor Game::contextCursorAt(const InputState &in,float x,float y) 
     // An overlapping friendly sprite can win the inspection hit while the
     // order still targets an enemy. Keep the hint tied to the attack pick.
     if(auto *enemy=enemyAtScreen(x,y,in.screenW,in.screenH))return {CursorMode::Attack,enemy};
-    return {CursorMode::Normal,hovered};
+    // Advertising Alt must not turn a one-button selection into an order.
+    return {CursorMode::Normal,hovered,altGarrison};
 }
 
 void Game::commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison) {

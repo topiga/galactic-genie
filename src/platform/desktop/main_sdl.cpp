@@ -3493,6 +3493,21 @@ int run(const std::string &root, bool smoke) {
             require(hint(false,true)==inspection);
             hover.cursorVisible=false;
             require(hint(true,false)!=inspection);
+
+            // Without Alt, the shelter hint must leave a plain click as selection.
+            const auto shelter=fixture->spawnObjectForTesting(1,109,1,24,27);
+            require(fixture->selectObjectForTesting(actor) && fixture->lookAtObject(shelter));
+            require(fixture->objectScreenPosition(shelter,800,600,hover.pointerX,hover.pointerY));
+            hover.pointerY-=12;
+            hover.cursorVisible=true;
+            const auto ordinary=hint(false,true);
+            require(hint(true,true)!=ordinary);
+            hover.buildingGarrison=true;
+            require(hint(false,true)!=ordinary);
+            hover.buildingGarrison=false;
+            hover.oneButtonMouse=hover.selectPressed=true;
+            fixture->update(0,hover);
+            require(fixture->objectSelected(shelter) && !fixture->objectSelected(actor));
         }
         // Paused inspection works without a selection and clears on focus loss.
         swgb::InputState hoverWorker;

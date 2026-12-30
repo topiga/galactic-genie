@@ -957,7 +957,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 label=action+(cls==6?3:ship?4:building?2:1);
             else if(cursorMode_==CursorMode::Heal)label=action;
             else if(cursorMode_==CursorMode::Convert)label=action+(building?52:51);
-            else if(cursorMode_==CursorMode::Garrison && isTransport(*target))label=action+6;
+            else if(cursorMode_==CursorMode::Garrison)
+                label=action+(isTransport(*target)?6:target->unit->id==319?25:34);
+            else if(cursorMode_==CursorMode::Normal && hudAltGarrison_)label=action+14;
             else if(cursorMode_==CursorMode::ContextWork && cls==28)label=action+22;
             else if(cursorMode_==CursorMode::ContextWork && target->unit->id==104)label=action+32;
             else if(cursorMode_==CursorMode::ContextDeposit)label=action+23;

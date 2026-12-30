@@ -2309,6 +2309,7 @@ private:
     bool findBuildingExit(
         const Object &building, const dat::Unit &unit,
         float &x, float &y, std::optional<std::array<float,2>> destination=std::nullopt) const;
+    bool usesContextGarrison(const Object &unit, const Object &container) const;
     bool canContextGarrison(const Object &unit, const Object &container) const;
     uint8_t garrisonCategory(const Object &unit) const;
     const std::vector<size_t> &garrisonSlots(uint32_t containerId) const;
@@ -2391,7 +2392,11 @@ private:
     Object *issueGroupAttack(const std::vector<Object *> &selected,Object &target,FormationType formation=FormationType::Line);
     Object *issueAttackPacket(const std::vector<Object *> &selected,Object &target);
     void executeContextCommand(const ContextCommand &command);
-    struct ContextCursor { CursorMode mode; const Object *target; };
+    struct ContextCursor {
+        CursorMode mode;
+        const Object *target;
+        bool altGarrison=false;
+    };
     ContextCursor contextCursorAt(const InputState &in,float x,float y);
     void updateWorldHover(const InputState &in,bool paused);
     void commandAtScreen(float screenX, float screenY, int screenW, int screenH, bool buildingGarrison=false);
@@ -2901,6 +2906,7 @@ private:
     bool cursorVisible_ = false, hudPointerVisible_ = false, popupHelp_ = false;
     bool oneButtonHints_=false;
     uint32_t hudHoverId_ = 0;
+    bool hudAltGarrison_ = false;
     struct MapFlare {
         bool targeting=false;
         float x=0,y=0;
