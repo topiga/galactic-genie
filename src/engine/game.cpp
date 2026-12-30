@@ -21587,6 +21587,24 @@ void Game::lookAt(float tx, float ty) {
     if(classicHud_) camY_+=classicHudHeight(soundViewWidth_,legacyHudReplay_)/(2*zoom_);
 }
 
+const Game::Object *Game::visibleGatherPointOwner() const {
+    const Object *owner=nullptr;
+    for (const Object &object : objects_) {
+        if (!object.active || !object.selected) continue;
+        if (owner || object.player!=localPlayer_ || !object.rallyActive ||
+            object.rallyTargetId==object.spawnId) return nullptr;
+        owner=&object;
+    }
+    return owner;
+}
+
+bool Game::jumpToGatherPoint() {
+    const auto *owner=visibleGatherPointOwner();
+    if (!owner || cheatMenuOpen_ || actionMenuOpen_ || tribute_.open) return false;
+    lookAt(owner->rallyX,owner->rallyY);
+    return true;
+}
+
 bool Game::goToLastNotification() {
     if(!lastNotification_)return false;
     lookAt((*lastNotification_)[0],(*lastNotification_)[1]);
@@ -27981,16 +27999,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
     // (ENGINE-WAYPOINT graphic 5071, the animated rally flag; 1509 is the
     // garrison banner).
     {
-        const Object *flagOwner = nullptr;
-        size_t selectedCount = 0;
-        for (const Object &object : objects_)
-            if (object.active && object.selected) {
-                selectedCount++;
-                flagOwner = &object;
-            }
-        if (selectedCount == 1 && flagOwner->rallyActive &&
-            flagOwner->player == localPlayer_ &&
-            flagOwner->rallyTargetId != flagOwner->spawnId) {
+        if (const auto *flagOwner=visibleGatherPointOwner()) {
             float sx = 0, sy = 0;
             toScreen(flagOwner->rallyX, flagOwner->rallyY, sx, sy);
             sy -= elevationAt(flagOwner->rallyX, flagOwner->rallyY) *

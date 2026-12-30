@@ -995,6 +995,12 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'l')).sym==SDLK_HOME);
+    require(loaded.hotkeys.keys[Keys::FindTurret]==(Keys::ctrl+'v') && loaded.hotkeys.keys[Keys::JumpGather]=='j');
+    require(panelProfile.hotkeys.assign(Keys::JumpGather,Keys::alt+'x'));
+    require(panelProfile.hotkeys.profileVersion()==27 && panelProfile.hotkeys.valid());
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'x')).sym==SDLK_j);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1111,10 +1117,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"27 future profile";}
+    {std::ofstream file(path);file<<"28 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="27 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="28 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1182,6 +1188,7 @@ int buildingJump(const SDL_Keysym &key) {
                          16357,16361,16353,16351,16305,16344,16349,16346,16364,16340};
     static_assert(std::size(ids)==Keys::CenterAlternate-Keys::FindAirbase);
     const int code=desktop::hotkeyCode(key);
+    if(code==Keys::defaults[Keys::FindTurret])return 16372;
     for(size_t i=0;i<std::size(ids);++i)
         if(code==Keys::defaults[Keys::FindAirbase+i])return ids[i];
     return 0;
@@ -3037,6 +3044,14 @@ int run(const std::string &root, bool smoke) {
             const bool restored=reader.load(save,*replay,error);
             std::filesystem::remove(save);
             require(restored && reader.speedIndex()==2 && replay->objectSelected(center));
+            require(!reader.jumpToGatherPoint(*replay));
+            require(replay->setGatherPointForTesting(center,12,16,center) && !reader.jumpToGatherPoint(*replay));
+            require(replay->setGatherPointForTesting(center,12,16));
+            replay->lookAt(12,16);
+            const auto rallyCamera=replay->cameraForTesting();
+            replay->lookAt(5,5);
+            require(reader.jumpToGatherPoint(*replay) && replay->cameraForTesting()==rallyCamera &&
+                    replay->objectSelected(center));
             const auto second=replay->spawnObjectForTesting(1,109,1,25,25);
             require(second && replay->selectNextBuilding(home) && replay->objectSelected(second));
             require(replay->selectNextBuilding(home) && replay->objectSelected(center));
@@ -3055,6 +3070,17 @@ int run(const std::string &root, bool smoke) {
                 const auto building=replay->spawnObjectForTesting(1,int(unit-units.begin()),1,30,30);
                 require(building && replay->selectNextBuilding(id) && replay->objectSelected(building));
             }
+            const int turretKey=buildingJump(desktop::hotkeySymbol(desktop::Hotkeys::ctrl+'v'));
+            require(turretKey==16372);
+            std::vector<uint32_t> towers;
+            for(int id:{79,234,235}) {
+                const auto tower=replay->spawnObjectForTesting(1,id,1,22+int(towers.size())*3,20);
+                require(tower!=0);
+                towers.push_back(tower);
+            }
+            for(auto tower:towers)
+                require(replay->selectNextBuilding(turretKey) && replay->objectSelected(tower));
+            require(replay->selectNextBuilding(turretKey) && replay->objectSelected(towers.front()));
             demo->clearSelectionForTesting();
             const auto &h=demo->matchHistory();
             const int workers=h.workerHigh[0];
@@ -3350,6 +3376,10 @@ int run(const std::string &root, bool smoke) {
                     if(paused) active->suspend();
                 }
                 if(!held && game.matchResult()<0) {
+                    if(desktop::hotkeyCode(resolved)==desktop::Hotkeys::defaults[desktop::Hotkeys::JumpGather]) {
+                        journal.jumpToGatherPoint(game);
+                        break;
+                    }
                     if(desktop::hotkeyCode(resolved)==desktop::Hotkeys::home) {
                         journal.goToNotification(game);
                         break;

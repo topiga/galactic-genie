@@ -337,7 +337,11 @@ bool Game::selectNextBuilding(int hotKeyId) {
     bool after=false;
     for(auto &o:objects_) {
         if(o.player!=localPlayer_ || !o.unit || o.unit->type!=dat::UT_Building ||
-           o.unit->hotKeyId!=hotKeyId || o.hitPoints<=0 || o.underConstruction || !isInspectable(o))continue;
+           o.hitPoints<=0 || o.underConstruction)continue;
+        // The three turret tiers share the placement and navigation commands.
+        const int key=o.unit->hotKeyId;
+        if(key!=hotKeyId && !(hotKeyId==16372 && (key==16373 || key==16374)))continue;
+        if(!isInspectable(o))continue;
         if(!first)first=&o;
         if(after){next=&o;break;}
         after=o.spawnId==selected;

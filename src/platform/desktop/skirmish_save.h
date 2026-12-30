@@ -103,7 +103,12 @@ class SkirmishSave {
     }
 public:
     Preferences setup;
-    static constexpr Word buildingSelection=18, notificationJump=19;
+    static constexpr Word buildingSelection=18, notificationJump=19, gatherJump=20;
+    bool jumpToGatherPoint(swgb::Game &game) {
+        if(!game.jumpToGatherPoint())return false;
+        if(!words.empty() && !failed) {put(gatherJump);run=0;}
+        return true;
+    }
     bool goToNotification(swgb::Game &game) {
         if(!game.goToLastNotification())return false;
         if(!words.empty() && !failed) {put(notificationJump);run=0;}
@@ -308,6 +313,10 @@ public:
             }
             Word kind=get();
             if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
+            if(kind==gatherJump) {
+                if(!game.jumpToGatherPoint()) {failed=true;break;}
+                continue;
+            }
             if(kind==notificationJump) {
                 if(!game.goToLastNotification()) {failed=true;break;}
                 continue;

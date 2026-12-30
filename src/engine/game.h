@@ -355,6 +355,7 @@ public:
     void lookAt(float tx, float ty);
     bool lookAtObject(uint32_t spawnId);
     bool goToLastNotification();
+    bool jumpToGatherPoint();
     bool selectObjectForTesting(uint32_t spawnId);
     bool selectObjectsForTesting(
         const std::vector<uint32_t> &spawnIds);
@@ -2925,6 +2926,7 @@ private:
     // that picked the item cannot also place it.
     bool placementJustBegun_ = false;
     const std::vector<Object *> *placementIgnore_ = nullptr; // walls a gate replaces
+    const Object *visibleGatherPointOwner() const;
     uint32_t gatherPointBuildingId_ = 0; // "click an area to set gather point" mode
     bool gatherPointJustBegun_ = false;
 public:
