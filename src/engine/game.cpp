@@ -16118,6 +16118,13 @@ void Game::updateFoodProduction(Object &building,float dt) {
                 return;
             }
         }
+        // Only report a lost field after the automatic reseed opportunity.
+        if (building.player==localPlayer_ && building.unit->cls==7) {
+            if (isLandFarm(*building.unit))
+                announceCompletion(building,37162,"-- Farm exhausted --",{});
+            else
+                announceCompletion(building,37163,"-- Aqua Harvester exhausted --",{});
+        }
         killObject(building,false);
         return;
     }

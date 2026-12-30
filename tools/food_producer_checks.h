@@ -55,6 +55,23 @@ static void foodProducerChecks(swgb::Assets &assets) {
               "Exhausted production marks its own building for death on the owner turn");
         game.update(.075f,{});
         check(!game.objectActive(trap),"The following owner update removes the exhausted harvester");
+        const auto checkAlert=[&](int label,const char *fallback,float x,float y) {
+            const auto text=assets.localizedString(label);
+            game.lookAt(x,y);
+            const auto expected=game.cameraForTesting();
+            game.lookAt(30,30);
+            check(game.statusMessageForTesting()==(text.empty()?fallback:text) &&
+                  game.goToLastNotification() && game.cameraForTesting()==expected,
+                  "Exhaustion names the lost producer and remembers its site after removal");
+        };
+        checkAlert(37163,"-- Aqua Harvester exhausted --",18.5f,18.5f);
+        game.setFoodReserveForTesting(farm,0);
+        game.setObjectResourceForTesting(farm,0);
+        game.update(.075f,{});
+        checkAlert(37163,"-- Aqua Harvester exhausted --",18.5f,18.5f);
+        game.update(.075f,{});
+        check(!game.objectActive(farm),"An exhausted farm without a reseed order is removed");
+        checkAlert(37162,"-- Farm exhausted --",6.5f,6.5f);
     }
     std::puts("PASS: farm and seafood reserves feed the original on-hand stock across eight civilizations");
 }
