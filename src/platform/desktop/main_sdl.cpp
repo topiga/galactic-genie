@@ -90,6 +90,11 @@ class Audio {
     static int64_t unitSoundKey(int id,int itemIndex) {
         return (int64_t(id)+1)*0x100000000LL+uint32_t(itemIndex);
     }
+    static bool worldEffect(int64_t key) {
+        // Alarm and recall are addressed by interface resource ID, but
+        // their Windows envelopes follow the full-level DAT effects.
+        return key>=unitSoundKey(0,0) || key==50357 || key==50358;
+    }
     struct Voice {
         std::shared_ptr<swgb::AudioClip> clip; size_t at = 0;
         std::array<float,2> gain{1,1};
@@ -260,8 +265,7 @@ public:
                 if(!v.clip || v.at>=v.clip->samples.size())return;
                 const int length=int(std::min<size_t>(count,v.clip->samples.size()-v.at));
                 const auto *pcm=v.clip->samples.data()+v.at;
-                // unitSoundKey reserves the high word for the DAT entry.
-                auto &bus=v.soundKey>=unitSoundKey(0,0)?units:totals;
+                auto &bus=worldEffect(v.soundKey)?units:totals;
                 if(v.gain[0]==1.f && v.gain[1]==1.f) {
                     for(int i=0;i<length;++i)bus[i]+=pcm[i];
                 } else {
@@ -367,6 +371,14 @@ public:
         voices_.assign(2,Voice{});
         if (out[0] != 2000 || out[1] != -2000 || out[2] != 4000 || out[3] != -4000 || out[4] || out[5])
             throw std::runtime_error("Mixer overlap/end check failed");
+        for(int bell:{50357,50358}) {
+            voices_[0]={clip,0,soundGains(-2000,0),bell};
+            voices_[1]={clip,0,soundGains(0,0),50331};
+            mix(out,4);
+            if(out[0]!=4000 || out[1]!=-1300 || out[2]!=8000 || out[3]!=-2600)
+                throw std::runtime_error("Town bell lost its spatial gain or changed menu feedback");
+        }
+        voices_.assign(2,Voice{});
         voices_[0]={clip,0,soundGains(-2000,0)}; mix(out,4);
         if(out[0]!=1000 || out[1]!=-100) throw std::runtime_error("DirectSound left-pan check failed");
         voices_[0]={clip,0,soundGains(2000,-2000)}; mix(out,4);
@@ -407,9 +419,14 @@ public:
         setVolumes(0,50); voices_[0]={clip,0}; mix(out,4);
         if(out[0]!=500 || out[2]!=1000) throw std::runtime_error("Effects volume check failed");
         voices_.assign(2,Voice{}); setVolumes(100,100);
-        play(clip,0,0,50357); mix(out,2); play(clip,0,0,50357); mix(out,2);
-        if(out[0]!=1000 || out[1]!=-1000 || std::count_if(voices_.begin(),voices_.end(),[](const Voice &v) {return v.clip!=nullptr;})!=1)
-            throw std::runtime_error("Original sound-buffer restart check failed");
+        for(int id:{50331,50357,50358}) {
+            voices_.assign(2,Voice{});
+            play(clip,0,0,id); mix(out,2); play(clip,0,0,id); mix(out,2);
+            const int expected=id==50331?1000:3000;
+            if(out[0]!=expected || out[1]!=-expected ||
+               std::count_if(voices_.begin(),voices_.end(),[](const Voice &v) {return v.clip!=nullptr;})!=1)
+                throw std::runtime_error("Original sound-buffer restart check failed");
+        }
         voices_.assign(2,Voice{});
         if(!play(clip,0,0,instructionKey,1) || instructionFrame()!=1)
             throw std::runtime_error("Instruction seek failed");
@@ -543,6 +560,8 @@ public:
         voices_.assign(2,Voice{});
         // Quitting before presentation must also discard deferred shots.
         play(effect,0,0,50331);
+        play(effect,0,0,50357);
+        play(effect,0,0,50358);
         play(effect);
         play(effect,0,0,unitSoundKey(0,1));
         play(effect,0,0,instructionKey);
@@ -830,8 +849,8 @@ public:
         SDL_LockAudioDevice(device_);
         for(auto &voice:voices_) {
             // Unkeyed files are terrain, taunts and scenario sounds.
-            // Keep interface resources, story narration and streamed music.
-            if(!voice.soundKey || voice.soundKey>=unitSoundKey(0,0))voice={};
+            // Keep menu feedback, story narration and streamed music.
+            if(!voice.soundKey || worldEffect(voice.soundKey))voice={};
         }
         if(speech_.soundKey==instructionKey)speech_={};
         SDL_UnlockAudioDevice(device_);
