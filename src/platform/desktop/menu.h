@@ -882,6 +882,31 @@ class Menu {
     int chatHistoryLines() const {
         return std::max(1,(chatLogRect().h-4)/20);
     }
+    static constexpr int chatLogWidth=487;
+    std::vector<std::string> chatRows_;
+    // Reflow only when the history changes. A long word may span several
+    // display rows, but recall, recipient names and voice IDs stay together.
+    void layoutChatHistory() {
+        chatRows_.clear();
+        for(const auto &message:chat_.history) {
+            std::string_view rest=message.text;
+            do {
+                auto row=panelCell(rest,chatLogWidth,true,"");
+                if(row.empty() && !rest.empty())break;
+                if(row.size()<rest.size() && rest[row.size()]!=' ') {
+                    const auto space=row.rfind(' ');
+                    if(space!=std::string::npos && space>0)row.resize(space);
+                }
+                rest.remove_prefix(row.size());
+                while(!rest.empty() && rest.front()==' ')rest.remove_prefix(1);
+                chatRows_.push_back(std::move(row));
+            } while(!rest.empty());
+        }
+    }
+    void scrollChatHistory(int rows) {
+        const int limit=std::max(0,int(chatRows_.size())-chatHistoryLines());
+        chat_.historyOffset=std::clamp(chat_.historyOffset+rows,0,limit);
+    }
     void chatFrame(SDL_Rect r,int edges=2) {
         for(int edge=0;edge<edges;++edge) {
             const auto &c=pauseBevel_[edge];
@@ -1010,10 +1035,10 @@ class Menu {
         for(int row=logTop+2;row<logEnd-2;++row)
             if(row%5!=scanline)renderer_.fillRect(x+40,box.y+row,496,1,dialogShade_.r,dialogShade_.g,dialogShade_.b,255);
         chatFrame(chatLogRect());
-        const int end=int(chat_.history.size())-chat_.historyOffset;
+        const int end=int(chatRows_.size())-chat_.historyOffset;
         const int lines=std::min(end,chatHistoryLines());
         for(int i=0;i<lines;++i)
-            cell(chat_.history[end-1-i].text,42,logEnd-21-i*20,487);
+            campaignText(chatRows_[end-1-i],{x+42,box.y+logEnd-21-i*20,chatLogWidth,19},12,true);
         renderer_.fillRect(x+127,y+350,387,23,0,0,0,255);
         chatFrame({x+127,y+350,387,23});
         chatFrame({x+514,y+350,23,23},3);
@@ -2332,7 +2357,7 @@ public:
         return audioTaunts_ && !chat_.history.empty()?chat_.history.back().voice:0;
     }
     uint16_t mutedChatPlayers() const { return chatMuted_; }
-    void resetChat() { chatMuted_=0;chat_=LocalChat{};chatExcluded_.fill(false);reviewedLine_=-1; }
+    void resetChat() { chatMuted_=0;chat_=LocalChat{};chatRows_.clear();chatExcluded_.fill(false);reviewedLine_=-1; }
     // Match review is read-only. Keep it independent of the dialog's page
     // and never send a taunt or suspend gameplay while browsing messages.
     bool reviewChat(const SDL_Keysym &key,Uint32 now) {
@@ -2359,6 +2384,7 @@ public:
         chat_.clearDraft();
         chat_.historyOffset=0;chatDrag_=-1;reviewedLine_=-1;
         set(Screen::Chat);
+        layoutChatHistory();
     }
     const LocalChat &chat() const { return chat_; }
     // The engine owns staged gifts and records clicks, including paused
@@ -2709,7 +2735,10 @@ public:
                 std::vector<std::string> recipients;
                 for(size_t i=0;i<diplomacy_.size();++i)
                     if(chatRecipient(i))recipients.push_back(diplomacy_[i].name);
-                if(chat_.send([&](int id){return chatLabel(id);},std::move(recipients)))return Action::LocalMessage;
+                if(chat_.send([&](int id){return chatLabel(id);},std::move(recipients))) {
+                    layoutChatHistory();
+                    return Action::LocalMessage;
+                }
             }
             if(command<=ChatAllies && command>=ChatSelect)chooseRecipients(command);
             if(command<=ChatPlayer && size_t(ChatPlayer-command)<diplomacy_.size()) {
@@ -2980,7 +3009,7 @@ public:
                     const SDL_Point point{event.wheel.mouseX,event.wheel.mouseY};
                     const auto log=chatLogRect();
                     if(SDL_PointInRect(&point,&log)) {
-                        chat_.scrollHistory(steps,chatHistoryLines());
+                        scrollChatHistory(steps);
                         return Action::None;
                     }
                     const auto box=chatBox();
@@ -3000,7 +3029,7 @@ public:
                 else if(key==SDLK_LEFT || key==SDLK_RIGHT)
                     chat_.cursor=chat_.adjacent(chat_.cursor,key==SDLK_RIGHT);
                 else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN)
-                    chat_.pageHistory(key==SDLK_PAGEUP,chatHistoryLines());
+                    scrollChatHistory(key==SDLK_PAGEUP?chatHistoryLines():-chatHistoryLines());
                 else if(key==SDLK_UP || key==SDLK_DOWN) scrollTaunts(key==SDLK_UP?-1:1);
                 else if(isEnterKey(key) && !event.key.repeat) return activate(ChatSend);
                 return Action::None;

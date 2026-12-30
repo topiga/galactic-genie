@@ -3697,6 +3697,15 @@ int run(const std::string &root, bool smoke) {
                 renderer.beginOverlay();menu.render(false);
                 require(menu.chat().cursor==140 && menu.chat().firstVisible<menu.chat().cursor);
                 for(int i=0;i<140;++i)key(SDLK_BACKSPACE);
+                // A long unbroken message scrolls over multiple display
+                // rows without splitting the message used for recall.
+                for(int i=0;i<64;++i)key(SDLK_PAGEUP);
+                const int oldOffset=menu.chat().historyOffset;
+                for(int i=0;i<12;++i)menu.event(inputText,false);
+                require(key(SDLK_RETURN)==desktop::Action::LocalMessage);
+                require(menu.chat().history.back().text==std::string(240,'W'));
+                for(int i=0;i<64;++i)key(SDLK_PAGEUP);
+                require(menu.chat().historyOffset>oldOffset+1);
                 for(int line=0;line<66;++line) {
                     const auto text="line "+std::to_string(line);
                     SDL_strlcpy(inputText.text.text,text.c_str(),sizeof(inputText.text.text));

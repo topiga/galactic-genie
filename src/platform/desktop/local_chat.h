@@ -34,17 +34,8 @@ public:
         }
         return pos;
     }
-    // Number of newer messages below the visible history. Taunt selection
-    // and the draft are independent of this position.
+    // Display rows below the visible log. Recall still uses whole messages.
     int historyOffset=0;
-    void scrollHistory(int rows,int lines) {
-        const int limit=std::max(0,int(history.size())-std::max(1,lines));
-        historyOffset=std::clamp(historyOffset+rows,0,limit);
-    }
-    void pageHistory(bool older,int lines) {
-        const int page=std::max(1,lines);
-        scrollHistory(older?page:-page,page);
-    }
     // The Commands tab filters the same numbered recordings. A row
     // offset in that list is not the voice ID used for playback or recall.
     static constexpr std::array<int,13> commandIds={3,4,5,6,31,32,33,34,35,36,37,38,42};
