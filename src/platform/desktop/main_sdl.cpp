@@ -784,6 +784,7 @@ struct DesktopSession {
     void suspend() {
         journal.suspend();
         game.suspendLocalSimulation();
+        game.clearWorldCursor();
     }
     bool restore(std::ifstream slot,bool campaign,std::string &error,
                  const std::function<bool(int)> &progress) {
@@ -1349,6 +1350,22 @@ bool collectCommandKey(swgb::Game &game,swgb::InputState &in,const SDL_Keysym &k
     in.screenH=height;
     return game.collectHudShortcut(command,in);
 }
+
+// The engine paints the installed pointer only over the battlefield.
+// Restore SDL's pointer for HUD controls, dialogs and loss of focus.
+class WorldCursor {
+    bool hidden_=false;
+public:
+    WorldCursor()=default;
+    WorldCursor(const WorldCursor &)=delete;
+    WorldCursor &operator=(const WorldCursor &)=delete;
+    ~WorldCursor() { sync(false); }
+    void sync(bool drawn) {
+        if(drawn==hidden_)return;
+        if(drawn && SDL_ShowCursor(SDL_QUERY)!=SDL_ENABLE)return;
+        if(SDL_ShowCursor(drawn?SDL_DISABLE:SDL_ENABLE)>=0)hidden_=drawn;
+    }
+};
 
 // A background window can still have mouse focus. Paused matches allow
 // inspection, so suppress continuous scrolling only when input focus is lost.
@@ -3475,7 +3492,19 @@ int run(const std::string &root, bool smoke) {
         };
         const auto blankPrompt=promptPixels();
         hoverWorker.cursorVisible=true;
-        require(promptPixels()!=blankPrompt);
+        require(promptPixels()!=blankPrompt && game.worldCursorVisible());
+        const int cursorState=SDL_ShowCursor(SDL_QUERY);
+        {
+            WorldCursor pointer;
+            pointer.sync(game.worldCursorVisible());
+            require(SDL_ShowCursor(SDL_QUERY)==SDL_DISABLE);
+            active->suspend();
+            require(!game.worldCursorVisible());
+            pointer.sync(game.worldCursorVisible());
+            require(SDL_ShowCursor(SDL_QUERY)==cursorState);
+            pointer.sync(true);
+        }
+        require(SDL_ShowCursor(SDL_QUERY)==cursorState);
         hoverWorker.cursorVisible=false;
         require(promptPixels()==blankPrompt);
         SDL_Event workerClick{}; workerClick.type=SDL_MOUSEBUTTONDOWN; workerClick.button.button=SDL_BUTTON_LEFT;
@@ -3487,6 +3516,7 @@ int run(const std::string &root, bool smoke) {
     std::fprintf(stderr, "Ready: %zu objects. Left click/select, drag/box, right click/command, arrows/pan, wheel/zoom, Tab/actions, Q/E/pages, F3/pause, Space/center selection, Escape/menu back, Cmd-Q/quit.\n", active->game.activeObjectCount());
     audio.startMusic(root,smoke);
     Uint32 lastManualPause=SDL_GetTicks()-1000u;
+    WorldCursor worldCursor;
     std::optional<desktop::Screen> titleScreen;
     bool running = true, paused = false, held = false, moved = false, lastPaused = false, lastMuted = false;
     float startX = 0, startY = 0;
@@ -3518,6 +3548,7 @@ int run(const std::string &root, bool smoke) {
                 input={};
             }
             if (!menu.playing()) {
+                worldCursor.sync(false);
                 if (event.type == SDL_KEYDOWN && !event.key.repeat && menu.screen()!=desktop::Screen::Keys &&
                     fixedFunctionKey(event.key.keysym,8)) audio.toggleMute();
                 const auto before = menu.screen();
@@ -3820,6 +3851,7 @@ int run(const std::string &root, bool smoke) {
         }
         if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted()); }
         present(menu);
+        worldCursor.sync(menu.playing() && input.cursorVisible && game.worldCursorVisible());
         // Presentation drains and clears the DAT queue (429938, 42993f).
         audio.flushUnitEffects();
         if(smoke && frames==0) {
