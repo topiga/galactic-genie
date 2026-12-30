@@ -1674,8 +1674,12 @@ class Menu {
             keyConflict_?singleLineOriginal(19733):fullLabel.empty()?singleLineOriginal(help):fullLabel;
         campaignText(hint,{397,515,370,78},12,true,false,{192,220,192},18);
     }
-    std::string helpKey(int code) const {
-        const auto key=keyName(code);
+    int idleBinding(int slot) const {
+        if(hotkeys_.keys[slot])return hotkeys_.keys[slot];
+        return hotkeys_.keys[slot==Hotkeys::Worker?Hotkeys::WorkerAlternate:Hotkeys::MilitaryAlternate];
+    }
+    std::string helpKey(int code,bool panel=false) const {
+        const auto key=keyName(code,panel);
         // Punctuation alone is easy to miss against the launcher scanlines.
         // Name the actual layout symbol, keeping the binding itself intact.
         const bool french=strings_.get(9205)=="Aide";
@@ -1723,8 +1727,8 @@ class Menu {
         row(helpKey(hotkeys_.keys[Hotkeys::Left])+" / "+helpKey(hotkeys_.keys[Hotkeys::Right]),french?"Défilement horizontal":"Pan horizontally");
         row(french?"Molette":"Mouse wheel","Zoom");
         row(helpKey(hotkeys_.keys[Hotkeys::Center]),label(19025,"Center selection"));
-        row(helpKey(hotkeys_.keys[Hotkeys::Worker]),label(19023,"Next idle worker"));
-        row(helpKey(hotkeys_.keys[Hotkeys::Military]),label(19068,"Next idle military unit"));
+        row(helpKey(idleBinding(Hotkeys::Worker)),label(19023,"Next idle worker"));
+        row(helpKey(idleBinding(Hotkeys::Military)),label(19068,"Next idle military unit"));
         row("Ctrl + 0-9 / 0-9",french?"Créer / rappeler un groupe":"Store / recall a group");
         row(helpKey(hotkeys_.keys[Hotkeys::PauseGame]),label(19323,"Pause"));
         row("F8",french?"Couper ou rétablir le son":"Mute or restore sound");
@@ -2145,6 +2149,8 @@ public:
                 slot=Hotkeys::contextSlot(int(found-std::begin(contextCommands)));
             }
         } else switch(label) {
+        case 19023: slot=Hotkeys::Worker; break;
+        case 19068: slot=Hotkeys::Military; break;
         case 4124: slot=Hotkeys::Heal; break;
         case 19214: slot=Hotkeys::Build; break;
         case 19300: slot=Hotkeys::Objectives; break;
@@ -2159,12 +2165,13 @@ public:
         case 4116: case 4117: slot=Hotkeys::Statistics; break;
         default: return {}; // F10 is already part of the installed menu help.
         }
-        const int code=hotkeys_.keys[slot];
+        const bool idle=slot==Hotkeys::Worker || slot==Hotkeys::Military;
+        const int code=idle?idleBinding(slot):hotkeys_.keys[slot];
         if(!code)return {};
         auto text=strings_.get(19732);
         const auto marker=text.find("%s");
         if(marker==std::string::npos)return {};
-        return text.replace(marker,2,keyName(code,true));
+        return text.replace(marker,2,idle?helpKey(code,true):keyName(code,true));
     }
     Preferences preferences() const {
         // A pending victory can be retried on quit before a profile exists.

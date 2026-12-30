@@ -453,8 +453,7 @@ void Game::prepareMinimapDrag(InputState &in,MinimapGrab &grab) const {
     float tx,ty;
     if(!layout.mapPoint(in.boxStartX,in.boxStartY,mapSize_,tx,ty) ||
        layout.mapControlAt(px,py,advancedMap_)>=0 || layout.helpHit(px,py) ||
-       (px>=layout.idleX && px<layout.idleX+layout.idleSize &&
-        py>=layout.idleY && py<layout.idleY+layout.idleSize))return;
+       layout.idleHit(px,py))return;
     const float centerY=camY_-viewOffsetY();
     if(!grab) {
         float x,y;
@@ -553,8 +552,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
     } else if(clicked && layout.helpHit(px,py)) {
         popupHelp_=!popupHelp_;
         playInterfaceFeedback(kInterfaceButtonSound);
-    } else if (clicked && px>=layout.idleX && px<layout.idleX+layout.idleSize &&
-        py>=layout.idleY && py<layout.idleY+layout.idleSize) {
+    } else if (clicked && layout.idleHit(px,py)) {
         selectNextIdle(false);
     } else if(layout.mapPoint(in.pointerX,in.pointerY,mapSize_,tx,ty)) {
         if(clicked) jumpCamera(tx,ty);
@@ -1004,7 +1002,21 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             showHelp(assets_.localizedString(label),panelHelp(label,help));
         } else if(layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale))
             prompt(assets_.localizedString(popupHelp_?40110:40109));
-        else if(popupHelp_ && !mapFlare_.targeting) {
+        else if(layout.idleHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale)) {
+            // The installed long description embeds a fixed military key.
+            // Pair the localized action names with the player's live bindings.
+            std::string detail;
+            if(popupHelp_) {
+                detail=assets_.localizedString(19023);
+                if(hudShortcutLabel_) {
+                    const auto worker=hudShortcutLabel_(19023,HudShortcut::None);
+                    const auto military=hudShortcutLabel_(19068,HudShortcut::None);
+                    if(!worker.empty())detail+=" "+worker;
+                    if(!military.empty())detail+="\n"+assets_.localizedString(19068)+" "+military;
+                }
+            }
+            showHelp(assets_.localizedString(40108),detail);
+        } else if(popupHelp_ && !mapFlare_.targeting) {
             float tx,ty;
             if(layout.mapPoint(cursorX_,cursorY_,mapSize_,tx,ty))
                 showHelp(assets_.localizedString(42000),originalHelpText(43000,nullptr,nullptr));

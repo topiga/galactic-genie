@@ -32,6 +32,9 @@ struct ClassicHudLayout {
     // Popup Help frames include a transparent tail. Only the round
     // control at the top is interactive, leaving the map below usable.
     float helpX=680,helpY=38,helpSize=25;
+    bool idleHit(float px,float py) const {
+        return px>=idleX && px<idleX+idleSize && py>=idleY && py<idleY+idleSize;
+    }
     bool helpHit(float px,float py) const {
         const float radius=helpSize/2;
         const float dx=px-helpX-radius,dy=py-helpY-radius;

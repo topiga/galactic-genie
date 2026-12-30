@@ -3285,6 +3285,14 @@ int run(const std::string &root, bool smoke) {
             auto overMenu=overMap;
             overMenu.pointerX=side.x(side.sideX+25);
             const SDL_Rect helpBody{10,int(side.y(-110)),260,25};
+            auto overIdle=overMap;
+            overIdle.pointerX=side.x(side.idleX+side.idleSize/2);
+            overIdle.pointerY=side.y(side.idleY+side.idleSize/2);
+            game.updatePaused(0,overIdle);
+            game.render(renderer,size.width,size.height);
+            require(regionChanged(helpBody,mapHelp) && !menu.hudShortcut(19023).empty() &&
+                    !menu.hudShortcut(19068).empty());
+            require(renderer.savePng(name+"-idle-help.png"));
             for(float y:{side.menuY,side.objectivesY,side.chatY,side.diplomacyY,side.treeY}) {
                 overMenu.pointerY=side.y(y+9);
                 game.updatePaused(0,overMenu);
