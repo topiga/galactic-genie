@@ -754,6 +754,7 @@ struct DesktopSession {
         game.setAmbientSoundPlayer([this](const std::string &name) {
             return audio.terrain(root+"/Sound/Terrain",name,restoring);
         });
+        game.setHudShortcutLabel([this](int label){return menu.hudShortcut(label);});
         game.setInterfaceSoundPlayer([this,&assets](int id) {
             if(restoring)return;
             std::vector<uint8_t> bytes; if (assets.readSoundResource(id, bytes)) audio.effect(std::move(bytes),0,0,id);
@@ -2649,6 +2650,19 @@ int run(const std::string &root, bool smoke) {
             require(game.advancedMapEnabled() && game.mapFilter()==Map::Normal);
             game.render(renderer,size.width,size.height);
             require(renderer.savePng(name+"-map-controls.png"));
+            require(menu.hudShortcut(40051).find("ALT-C")!=std::string::npos);
+            require(menu.hudShortcut(4116)==menu.hudShortcut(4117) &&
+                    menu.hudShortcut(4116).find("F4")!=std::string::npos);
+            require(menu.hudShortcut(19299).empty());
+            const auto combat=side.mapControl(Map::Combat);
+            auto hoverCombat=overMap;
+            hoverCombat.pointerX=side.x(combat.x+combat.inset+combat.diameter/2);
+            hoverCombat.pointerY=side.y(combat.y+combat.diameter/2);
+            require(panelKey(SDLK_F1,KMOD_NONE) && game.popupHelpEnabled());
+            game.updatePaused(0,hoverCombat);
+            game.render(renderer,size.width,size.height);
+            require(renderer.savePng(name+"-combat-help.png"));
+            require(panelKey(SDLK_F1,KMOD_NONE) && !game.popupHelpEnabled());
             for(int filter:{Map::Combat,Map::Economic,Map::Normal}) {
                 clickMap(filter);
                 require(game.mapFilter()==filter);

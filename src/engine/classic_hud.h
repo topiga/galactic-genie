@@ -891,12 +891,20 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         }
     };
     if(hudPointerVisible_ && !tribute_.open && !cheatMenuOpen_) {
+        const auto panelHelp=[&](int label,int help) {
+            if(!popupHelp_)return std::string{};
+            auto text=originalHelpText(help,nullptr,nullptr);
+            if(hudShortcutLabel_) {
+                const auto shortcut=hudShortcutLabel_(label);
+                if(!shortcut.empty())text+=(text.empty()?"":"\n")+shortcut;
+            }
+            return text;
+        };
         // The sidebar remains interactive even with no selected subject.
         if(cursorX_>=layout.x(layout.sideX) && cursorX_<layout.x(layout.sideX+50)) {
             const auto sideHelp=[&](float y,int label,int help,const char *fallback) {
                 if(cursorY_<layout.y(y) || cursorY_>=layout.y(y+19))return;
-                showHelp(commandText(assets_,label,fallback),
-                         popupHelp_?originalHelpText(help,nullptr,nullptr):std::string{});
+                showHelp(commandText(assets_,label,fallback),panelHelp(label,help));
             };
             sideHelp(layout.menuY,19299,4915,"Menu");
             sideHelp(layout.objectivesY,19300,4945,"Objectives");
@@ -910,7 +918,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             const int label=mapButton==ClassicHudLayout::Advanced && advancedMap_?4129:
                             mapButton==ClassicHudLayout::Statistics && mapStatistics_?4117:c.label;
             const int help=mapButton==ClassicHudLayout::Terrain?41114:label+(label<10000?800:1000);
-            showHelp(assets_.localizedString(label),popupHelp_?originalHelpText(help,nullptr,nullptr):std::string{});
+            showHelp(assets_.localizedString(label),panelHelp(label,help));
         } else if(layout.helpHit(cursorX_/layout.scale,(cursorY_-layout.top)/layout.scale))
             prompt(assets_.localizedString(popupHelp_?40110:40109));
         else if(popupHelp_ && !mapFlare_.targeting) {

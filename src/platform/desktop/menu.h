@@ -1078,7 +1078,7 @@ class Menu {
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
                                       19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029,19024,19024,19269,19327,19326,19068,19022,19022};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
-    std::string keyName(int code) const {
+    std::string keyName(int code,bool panel=false) const {
         if(code==Hotkeys::middle)return singleLineOriginal(19712);
         if(code==Hotkeys::home)return singleLineOriginal(19514);
         if(code==Hotkeys::extra1 || code==Hotkeys::extra2)
@@ -1086,7 +1086,7 @@ class Menu {
         if(!code)return screen_==Screen::Keys?"???":"-";
         const auto key=hotkeySymbol(code);
         std::string name;
-        const bool panel=screen_==Screen::Keys;
+        panel=panel || screen_==Screen::Keys;
         if(key.mod & KMOD_CTRL)name+=panel?"CTRL-":"Ctrl+";
         if(key.mod & KMOD_ALT)name+=panel?"ALT-":"Alt+";
         if(key.mod & KMOD_SHIFT)name+=panel?"SHIFT-":"Shift+";
@@ -1576,6 +1576,28 @@ public:
     Screen screen() const { return screen_; }
     bool playing() const { return screen_ == Screen::Playing; }
     const Hotkeys &hotkeys() const { return hotkeys_; }
+    std::string hudShortcut(int label) const {
+        Hotkeys::Slot slot;
+        switch(label) {
+        case 19300: slot=Hotkeys::Objectives; break;
+        case 19301: slot=Hotkeys::Chat; break;
+        case 19298: slot=Hotkeys::Diplomacy; break;
+        case 19282: slot=Hotkeys::Technology; break;
+        case 40050: slot=Hotkeys::MapNormal; break;
+        case 40051: slot=Hotkeys::MapCombat; break;
+        case 40053: slot=Hotkeys::MapEconomic; break;
+        case 40049: slot=Hotkeys::MapTerrain; break;
+        case 4140: slot=Hotkeys::Flare; break;
+        case 4116: case 4117: slot=Hotkeys::Statistics; break;
+        default: return {}; // F10 is already part of the installed menu help.
+        }
+        const int code=hotkeys_.keys[slot];
+        if(!code)return {};
+        auto text=strings_.get(19732);
+        const auto marker=text.find("%s");
+        if(marker==std::string::npos)return {};
+        return text.replace(marker,2,keyName(code,true));
+    }
     Preferences preferences() const {
         // A pending victory can be retried on quit before a profile exists.
         // Never publish previews when creating that first profile.
