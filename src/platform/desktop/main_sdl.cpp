@@ -1008,6 +1008,17 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'z')).sym==SDLK_BACKSPACE);
     require(loaded.hotkeys.resourceShortcut(desktop::hotkeyCode(desktop::hotkeySymbol(SDLK_COLON))));
+    SDL_Keysym punctuation{};
+    punctuation.scancode=SDL_SCANCODE_PERIOD;
+    punctuation.sym=SDLK_SEMICOLON;
+    require(desktop::matchKey(Keys{},punctuation).sym==SDLK_PERIOD);
+    punctuation.scancode=SDL_SCANCODE_SEMICOLON;
+    require(desktop::hotkeyCode(punctuation)==SDLK_SEMICOLON);
+    punctuation.scancode=SDL_SCANCODE_SLASH;
+    punctuation.sym=SDLK_SLASH;
+    require(Keys{}.resourceShortcut(desktop::hotkeyCode(punctuation)));
+    punctuation.mod=KMOD_SHIFT;
+    require(!Keys{}.resourceShortcut(desktop::hotkeyCode(punctuation)));
     require(!loaded.hotkeys.resourceShortcut(0) && !loaded.hotkeys.resourceShortcut(-1));
     require(panelProfile.hotkeys.assign(Keys::MilitaryAlternate,Keys::alt+'u'));
     require(panelProfile.hotkeys.assign(Keys::FindResource,Keys::ctrl+'z'));

@@ -1076,7 +1076,7 @@ class Menu {
             constexpr int arrows[]={19518,19515,19517,19516};
             return singleLineOriginal(arrows[code-Hotkeys::arrow]);
         }
-        return name+SDL_GetKeyName(key.sym);
+        return name+SDL_GetKeyName(layoutSymbol(key.sym));
     }
     static constexpr int keyVisible=14;
     int keyOverflow() const {

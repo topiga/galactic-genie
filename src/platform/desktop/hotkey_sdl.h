@@ -6,9 +6,21 @@
 namespace desktop {
 inline constexpr SDL_Keycode directions[]={SDLK_DOWN,SDLK_LEFT,SDLK_RIGHT,SDLK_UP};
 
+// Profiles store period and colon. The two keys just after comma produce
+// ; and : on French PC keyboards, but . and / on US keyboards.
+inline SDL_Keycode layoutSymbol(SDL_Keycode symbol) {
+    if(symbol==SDLK_PERIOD && SDL_GetKeyFromScancode(SDL_SCANCODE_PERIOD)==SDLK_SEMICOLON)
+        return SDLK_SEMICOLON;
+    if(symbol==SDLK_COLON && SDL_GetKeyFromScancode(SDL_SCANCODE_SLASH)==SDLK_SLASH)
+        return SDLK_SLASH;
+    return symbol;
+}
+
 inline int hotkeyCode(SDL_Keysym key) {
     if(key.mod & (KMOD_GUI|KMOD_MODE))return -1;
     int base=key.sym;
+    if(key.scancode==SDL_SCANCODE_PERIOD && base==SDLK_SEMICOLON)base=SDLK_PERIOD;
+    if(key.scancode==SDL_SCANCODE_SLASH && base==SDLK_SLASH)base=SDLK_COLON;
     if(base>=SDLK_F1 && base<=SDLK_F12)base=Hotkeys::function+1+base-SDLK_F1;
     else if(base==SDLK_KP_MINUS)base=Hotkeys::keypadMinus;
     else if(base==SDLK_KP_PLUS)base=Hotkeys::keypadPlus;
@@ -71,7 +83,7 @@ inline SDL_Keysym matchKey(const Hotkeys &map,SDL_Keysym pressed) {
     return pressed;
 }
 inline bool scrollHeld(const Hotkeys &map,int slot,const Uint8 *keys) {
-    const auto scan=SDL_GetScancodeFromKey(hotkeySymbol(map.keys[slot]).sym);
+    const auto scan=SDL_GetScancodeFromKey(layoutSymbol(hotkeySymbol(map.keys[slot]).sym));
     return scan!=SDL_SCANCODE_UNKNOWN && keys[scan];
 }
 } // namespace desktop
