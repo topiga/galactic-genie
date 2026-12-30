@@ -681,12 +681,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 else if(idleSelectionCandidate(o,false))job=12;
                 else if(const auto *target=o.gatherTargetId?findObject(o.gatherTargetId):nullptr) {
                     const int kind=target->unit?target->unit->cls:-1;
-                    if(kind==7)job=9;
-                    else if(kind==1)job=14;
-                    else if(kind==4 || kind==60)job=7;
-                    else if(target->resourceType==1)job=6;
-                    else if(target->resourceType==2)job=5;
-                    else if(target->resourceType==3)job=27;
+                    job=gatherStatRow(kind,target->resourceType);
                 }
                 ++counts[job];
             }

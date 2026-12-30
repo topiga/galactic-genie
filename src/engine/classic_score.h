@@ -55,6 +55,24 @@ void rankClassicScores(std::array<ClassicRank,8> &ranks,std::size_t count,Allies
     std::stable_sort(ranks.begin(),ranks.begin()+count);
 }
 
+// Economic view uses the source class before the normalized resource.
+// Fish, crops and livestock all deliver food but have different job labels.
+inline int gatherStatRow(int cls,int resource) {
+    switch(cls) {
+    case 7: return 9;
+    case 1: return 14;
+    case 4: case 60: return 7;
+    case 23: case 25: return 13;
+    default: break;
+    }
+    switch(resource) {
+    case 1: return 6;
+    case 2: return 5;
+    case 3: return 27;
+    default: return 8;
+    }
+}
+
 // Combat view groups object classes by localized statistics row.
 // Indices correspond to the installed language table, starting at 20500.
 inline int combatStatRow(int cls) {

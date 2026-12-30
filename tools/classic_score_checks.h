@@ -21,6 +21,12 @@ static void classicScoreChecks(swgb::Assets &assets) {
     check(ranks[0].id==2 && ranks[1].id==1 && ranks[2].id==3 &&
           ranks[0].teamScore==1090 && ranks[1].teamScore==1090 && ranks[2].teamScore==1040,
           "Mutual teams use an integer average then break ties by personal score");
+    check(gatherStatRow(assets.dat().civs.at(0).units.at(69).cls,0)==13 &&
+          gatherStatRow(assets.dat().civs.at(0).units.at(450).cls,0)==13 &&
+          gatherStatRow(27,0)==8 && gatherStatRow(7,0)==9 && gatherStatRow(1,0)==14 &&
+          gatherStatRow(4,0)==7 && gatherStatRow(60,0)==7 &&
+          gatherStatRow(31,1)==6 && gatherStatRow(30,2)==5 && gatherStatRow(29,3)==27,
+          "Economic statistics distinguish fishing from other food jobs and raw materials");
     check(combatStatRow(47)==20 && combatStatRow(45)==25 && combatStatRow(14)==25 &&
           combatStatRow(39)==18 && combatStatRow(63)==19 && combatStatRow(18)==0,
           "Scouts, economic units, naval and air classes use original combat buckets");
