@@ -1108,6 +1108,11 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     require(desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::alt+'u')).sym==SDLK_COMMA);
     require(loaded.hotkeys.resourceShortcut(Keys::ctrl+'z') && loaded.hotkeys.resourceShortcut(Keys::extra1));
+    require(loaded.hotkeys.keys[Keys::TrainPadawan]=='a' && loaded.hotkeys.keys[Keys::TrainMaster]=='s' &&
+            loaded.hotkeys.keys[Keys::TrainFreighter]=='a');
+    require(panelProfile.hotkeys.assign(Keys::TrainMaster,'k') && panelProfile.hotkeys.profileVersion()==30);
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1224,10 +1229,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"30 future profile";}
+    {std::ofstream file(path);file<<"31 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="30 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="31 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1356,13 +1361,13 @@ bool collectContextKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotk
     using Command=swgb::Game::HudShortcut;
     using Keys=desktop::Hotkeys;
     const auto &commands=desktop::contextCommands;
-    static_assert(std::size(commands)==Keys::Statistics-Keys::ReturnToWork);
+    static_assert(std::size(commands)==Keys::Statistics-Keys::ReturnToWork+Keys::Count-Keys::TrainPadawan);
     const int code=desktop::hotkeyCode(pressed);
     if(code<=0)return false;
     Command choices[std::size(commands)];
     size_t count=0;
-    for(int i=Keys::ReturnToWork;i<Keys::Statistics;++i)
-        if(map.keys[i]==code)choices[count++]=commands[i-Keys::ReturnToWork];
+    for(size_t i=0;i<std::size(commands);++i)
+        if(map.keys[Keys::contextSlot(int(i))]==code)choices[count++]=commands[i];
     if(!count)return false;
     in.screenW=width;
     in.screenH=height;
@@ -2674,6 +2679,15 @@ int run(const std::string &root, bool smoke) {
             choose(145,337);
             menu.render(false);
             require(renderer.savePng(name+"-heavy-keys.png"));
+            choose(345,349);
+            choose(145,337);
+            require(menu.buttons(false).at(12).label==assets.localizedString(19048));
+            menu.render(false);
+            require(renderer.savePng(name+"-temple-keys.png"));
+            choose(345,349);
+            choose(145,337);
+            require(menu.buttons(false).at(12).label==assets.localizedString(19286));
+            choose(345,160);
             choose(145,232);
             menu.render(false);
             require(renderer.savePng(name+"-center-keys.png"));

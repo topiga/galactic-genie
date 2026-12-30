@@ -139,6 +139,9 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                     {49,3,33,HudShortcut::TrainAntiAir},
                     {49,2,32,HudShortcut::TrainArtillery},
                     {49,1,35,HudShortcut::TrainPummel},
+                    {104,1,50,HudShortcut::TrainPadawan},
+                    {104,2,50,HudShortcut::TrainMaster},
+                    {84,1,45,HudShortcut::TrainFreighter},
                 };
                 for(const auto &row:training)
                     if(row.location==u->trainLocationId && row.slot==u->buttonId && row.unitClass==u->cls) {

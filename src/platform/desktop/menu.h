@@ -49,7 +49,8 @@ inline constexpr GridCommand contextCommands[]={
     GridCommand::TrainBomber,GridCommand::TrainFighter,GridCommand::TrainAirTrooper,GridCommand::TrainGrenadier,
     GridCommand::TrainMounted,GridCommand::TrainTrooper,GridCommand::TrainAssaultMech,GridCommand::TrainMechDestroyer,
     GridCommand::TrainScout,GridCommand::TrainStrikeMech,GridCommand::TrainAntiAir,GridCommand::TrainArtillery,
-    GridCommand::TrainPummel,GridCommand::PlaceAqua,GridCommand::MoreBuildings
+    GridCommand::TrainPummel,GridCommand::PlaceAqua,GridCommand::MoreBuildings,
+    GridCommand::TrainPadawan,GridCommand::TrainMaster,GridCommand::TrainFreighter
 };
 
 // Desktop navigation uses the original installed art; no game assets are bundled.
@@ -1186,13 +1187,16 @@ class Menu {
         Hotkeys::TrainBomber,Hotkeys::TrainFighter,Hotkeys::TrainAirTrooper,Hotkeys::TrainGrenadier,
         Hotkeys::TrainMounted,Hotkeys::TrainTrooper,Hotkeys::TrainAssaultMech,Hotkeys::TrainMechDestroyer,
         Hotkeys::TrainScout,Hotkeys::TrainStrikeMech,Hotkeys::TrainAntiAir,Hotkeys::TrainArtillery,
-        Hotkeys::TrainPummel
+        Hotkeys::TrainPummel,Hotkeys::TrainMaster,Hotkeys::TrainPadawan,Hotkeys::TrainFreighter
     };
     static_assert(std::size(keyRows)==Hotkeys::Count);
-    static constexpr int keyStarts[]={0,14,63,67,82,89,96,101,107,111,115,119,Hotkeys::Count};
-    static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011};
+    static constexpr int keyStarts[]={0,14,63,67,82,89,96,101,107,111,115,119,122,124,Hotkeys::Count};
+    static constexpr int keyGroups[]={20000,20001,20002,20003,20016,20017,20004,20007,20008,20009,20010,20011,20012,20013};
     static_assert(std::size(keyGroups)+1==std::size(keyStarts));
-    static_assert(std::size(keyGroups)<=12); // Visible rows in the left panel.
+    static constexpr int groupVisible=12;
+    static constexpr int groupOverflow=int(std::size(keyGroups))-groupVisible;
+    int groupOffset_=0,groupDrag_=-1;
+    int groupThumb() const { return 113+213*groupOffset_/groupOverflow; }
     static constexpr int keyLabels[]={19214,19221,19301,19298,19282,19068,19023,19025,19009,19006,19007,19008,
                                       19220,19222,19242,19012,19224,19002,19216,19241,19225,19212,19000,19215,
                                       19324,19057,19058,19319,19054,
@@ -1202,7 +1206,7 @@ class Menu {
                                       19041,19038,19040,19043,19032,19030,19060,19031,19049,19047,19056,19202,19243,19268,19289,19010,
                                       19265,19281,19292,19026,19276,19290,19272,
                                       19274,19271,19018,19266,19291,19277,19273,19027,19270,19275,19026,19023,
-                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029,19024,19024,19269,19327,19326,19068,19022,19022};
+                                      19293,19294,19295,19328,19331,19323,19005,19004,19300,19325,19001,19028,19029,19024,19024,19269,19327,19326,19068,19022,19022,19051,19048,19286};
     static_assert(std::size(keyLabels)==Hotkeys::Count);
     std::string keyName(int code,bool panel=false) const {
         if(code==Hotkeys::middle)return singleLineOriginal(19712);
@@ -1255,7 +1259,7 @@ class Menu {
     void revealKey(int row) {
         keyDrag_=-1;
         scrollKeys(std::clamp(keyOffset_,row-keyVisible+1,row));
-        focus_=int(std::size(keyGroups))+row-keyOffset_;
+        focus_=groupVisible+row-keyOffset_;
     }
     bool keyScrollEvent(const SDL_Event &event) {
         if(event.type==SDL_KEYDOWN) {
@@ -1275,27 +1279,44 @@ class Menu {
             keyConflict_=invalidKey_=false;
             return true;
         }
-        if(!keyOverflow())return false;
-        if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)keyDrag_=-1;
-        if(event.type==SDL_MOUSEWHEEL) {
-            if(const int steps=wheelSteps(event.wheel,4))scrollKeys(keyOffset_-steps);
-            return true;
-        }
-        if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT &&
-           event.button.x>=728 && event.button.x<744 && event.button.y>=97 && event.button.y<398) {
-            const int y=event.button.y;
-            pressed_=hovered_=-1;
-            if(y<113)scrollKeys(keyOffset_-1);
-            else if(y>=382)scrollKeys(keyOffset_+1);
-            else if(y>=keyThumb() && y<keyThumb()+16)keyDrag_=y-keyThumb();
-            else scrollKeys(keyOffset_+(y<keyThumb()?1-keyVisible:keyVisible-1));
-            return true;
-        }
+        if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+            keyDrag_=groupDrag_=-1;
+        const bool down=event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT;
         const bool released=event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT;
-        if(keyDrag_>=0 && (event.type==SDL_MOUSEMOTION || released)) {
-            const int y=released?event.button.y:event.motion.y;
-            scrollKeys((std::clamp(y-keyDrag_-113,0,253)*keyOverflow()+126)/253);
-            if(released)keyDrag_=-1;
+        const bool wheel=event.type==SDL_MOUSEWHEEL;
+        if(!wheel && !down && !released && event.type!=SDL_MOUSEMOTION)return false;
+        int wheelX=0;
+#if SDL_VERSION_ATLEAST(2,26,0)
+        if(wheel)wheelX=event.wheel.mouseX;
+#endif
+        if(down)keyDrag_=groupDrag_=-1;
+        for(int column=0;column<2;++column) {
+            const auto &panel=keyPanels[column];
+            const bool groups=column==0;
+            const int overflow=groups?groupOverflow:keyOverflow();
+            if(!overflow)continue;
+            int &drag=groups?groupDrag_:keyDrag_;
+            int &offset=groups?groupOffset_:keyOffset_;
+            const int top=panel.y+18, travel=panel.h-52;
+            const int thumb=groups?groupThumb():keyThumb();
+            if(wheel) {
+                if(groups!=(wheelX>=keyPanels[0].x && wheelX<keyPanels[0].x+keyPanels[0].w))continue;
+                offset-=wheelSteps(event.wheel,4);
+            } else if(down) {
+                const SDL_Point point{event.button.x,event.button.y};
+                const SDL_Rect track{panel.x+panel.w-18,panel.y+2,16,panel.h-4};
+                if(!SDL_PointInRect(&point,&track))continue;
+                if(point.y<top)--offset;
+                else if(point.y>=top+travel+16)++offset;
+                else if(point.y>=thumb && point.y<thumb+16)drag=point.y-thumb;
+                else offset+=(point.y<thumb?-1:1)*((groups?groupVisible:keyVisible)-1);
+            } else if(drag>=0) {
+                const int y=released?event.button.y:event.motion.y;
+                offset=(std::clamp(y-drag-top,0,travel)*overflow+travel/2)/travel;
+                if(released)drag=-1;
+            } else continue;
+            offset=std::clamp(offset,0,overflow);
+            pressed_=hovered_=-1;
             return true;
         }
         return false;
@@ -1306,8 +1327,10 @@ class Menu {
     };
     std::vector<Button> keyButtons() const {
         std::vector<Button> result;
-        for(int i=0;i<int(std::size(keyGroups));++i)
-            result.push_back({{98,97+i*21,234,21},singleLineOriginal(keyGroups[i]),KeyGroup+i});
+        for(int i=0;i<groupVisible;++i) {
+            const int group=groupOffset_+i;
+            result.push_back({{98,97+i*21,234,21},singleLineOriginal(keyGroups[group]),KeyGroup+group});
+        }
         const int start=keyStarts[keyGroup_]+keyOffset_;
         for(int i=start;i<std::min(start+keyVisible,keyStarts[keyGroup_+1]);++i)
             result.push_back({{389,97+(i-start)*21,keyOverflow()?338:354,21},singleLineOriginal(keyLabels[keyRows[i]]),KeySlot+keyRows[i]});
@@ -1361,7 +1384,7 @@ class Menu {
             tile(r.y+r.h-18,1);
             tile(thumb,2);
         };
-        list(keyPanels[0],true,113);
+        list(keyPanels[0],true,groupThumb());
         list(keyPanels[1],keyOverflow()>0,keyThumb());
         const auto controls=keyButtons();
         int help=31206;
@@ -1736,7 +1759,7 @@ public:
             default:
                 const auto found=std::find(std::begin(contextCommands),std::end(contextCommands),command);
                 if(found==std::end(contextCommands))return {};
-                slot=Hotkeys::ReturnToWork+int(found-std::begin(contextCommands));
+                slot=Hotkeys::contextSlot(int(found-std::begin(contextCommands)));
             }
         } else switch(label) {
         case 4124: slot=Hotkeys::Heal; break;
@@ -2155,7 +2178,7 @@ public:
             else if(command==ResetKeys) {
                 keyReturnFocus_=focus_;
                 confirmKeys_=true;
-                keyDrag_=hovered_=pressed_=-1;
+                groupDrag_=keyDrag_=hovered_=pressed_=-1;
                 focus_=0;
             }
             else if(command==ResetKey || command==ChangeKey) {
@@ -2175,7 +2198,7 @@ public:
             return Action::None;
         }
         if(command==OpenKeys) {
-            keyRowSelected_=false;keyGroup_=keyOffset_=0;keyDrag_=-1;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
+            keyRowSelected_=false;keyGroup_=keyOffset_=groupOffset_=0;keyDrag_=groupDrag_=-1;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
             keyIntro_=true;set(Screen::Keys);return Action::None;
         }
         if(screen_==Screen::Options && command==TwoButtonMouse) {
@@ -2558,8 +2581,15 @@ public:
                 focus_=1-focus_;
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
                 int step=key==SDLK_UP || (key==SDLK_TAB && (event.key.keysym.mod & KMOD_SHIFT))?-1:1;
+                if(screen_==Screen::Keys && !confirmKeys_ && focus_<groupVisible &&
+                   ((step<0 && focus_==0 && groupOffset_>0) ||
+                    (step>0 && focus_==groupVisible-1 && groupOffset_<groupOverflow))) {
+                    groupOffset_+=step;
+                    hovered_=-1;
+                    return Action::None;
+                }
                 if(screen_==Screen::Keys && !confirmKeys_ && keyOverflow()) {
-                    const int row=focus_-int(std::size(keyGroups));
+                    const int row=focus_-groupVisible;
                     if((step<0 && row==0 && keyOffset_>0) ||
                        (step>0 && row==keyVisible-1 && keyOffset_<keyOverflow())) {
                         scrollKeys(keyOffset_+step);
