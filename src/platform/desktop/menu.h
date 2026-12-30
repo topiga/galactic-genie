@@ -502,6 +502,7 @@ class Menu {
 #ifdef __APPLE__
     NativeText nativeText_;
     NativeText pauseButtonText_{renderer_,true};
+    NativeText pauseCaptionText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
 #endif
     struct SidebarArt { int frame,x,y; swgb::Texture *texture=nullptr; };
@@ -1806,6 +1807,33 @@ class Menu {
         focus_=setupParent_;
         setupOpen_=0;
     }
+#ifdef __APPLE__
+    void configureFonts() {
+        nativeText_.family(original(102));
+        // The panel, pause caption and objective roles have separate
+        // language resources even when all three select the same face.
+        pauseButtonText_.family(original(110));
+        pauseCaptionText_.family(original(113));
+        objectiveText_.family(original(170));
+        auto fontRole=[&](int id,int &pixels,bool &bold) {
+            if((id==119 || id==146) && original(id)!=original(102))
+                throw std::runtime_error("Unsupported navigation font family for role "+std::to_string(id));
+            const auto &size=original(id+1); size_t consumed=0;
+            const int points=std::stoi(size,&consumed);
+            if(consumed!=size.size() || points<1 || points>72 || (original(id+2)!="N" && original(id+2)!="B"))
+                throw std::runtime_error("Invalid interface font definition: "+std::to_string(id));
+            // shortcut: font-role assignments and 96-DPI sizing need runtime GDI confirmation.
+            pixels=int(std::lround(points*96.0/72.0)); bold=original(id+2)=="B";
+        };
+        fontRole(170,objectivePixels_,objectiveBold_);
+        fontRole(113,pausePixels_,pauseBold_);
+        // The stock 20-point role renders at 28 pixels in the paused viewport.
+        if(pausePixels_==27)pausePixels_=28;
+        fontRole(119,captionPixels_,captionBold_);
+        fontRole(146,buttonPixels_,buttonBold_);
+        fontRole(110,dialogPixels_,dialogBold_);
+    }
+#endif
 public:
     Menu(swgb::Renderer &renderer, const std::string &root, const Preferences &settings = {}) : renderer_(renderer)
 #ifdef __APPLE__
@@ -1827,25 +1855,7 @@ public:
            !strings_.load(root+"/language_x1.dll",&languageError,true))
             throw std::runtime_error(languageError);
 #ifdef __APPLE__
-        nativeText_.family(original(102));
-        pauseButtonText_.family(original(110));
-        auto fontRole=[&](int id,int &pixels,bool &bold) {
-            if(original(id)!=original(102)) throw std::runtime_error("Mixed interface font families are not supported yet");
-            const auto &size=original(id+1); size_t consumed=0;
-            const int points=std::stoi(size,&consumed);
-            if(consumed!=size.size() || points<1 || points>72 || (original(id+2)!="N" && original(id+2)!="B"))
-                throw std::runtime_error("Invalid interface font definition: "+std::to_string(id));
-            // shortcut: font-role assignments and 96-DPI sizing need runtime GDI confirmation.
-            pixels=int(std::lround(points*96.0/72.0)); bold=original(id+2)=="B";
-        };
-        objectiveText_.family(original(170));
-        fontRole(170,objectivePixels_,objectiveBold_);
-        fontRole(113,pausePixels_,pauseBold_);
-        // The stock 20-point role renders at 28 pixels in the paused viewport.
-        if(pausePixels_==27)pausePixels_=28;
-        fontRole(119,captionPixels_,captionBold_);
-        fontRole(146,buttonPixels_,buttonBold_);
-        fontRole(110,dialogPixels_,dialogBold_);
+        configureFonts();
 #endif
         // Read expansion first, matching Assets' resource precedence.
         campaignDirectory_=root+"/Campaign";
@@ -2243,9 +2253,9 @@ public:
         // The pause panel is centered inside the playable viewport.
         const int centerY=(h-int(swgb::classicHudHeight(w)))/2;
 #ifdef __APPLE__
-        const int x=w/2-objectiveText_.width(label,pausePixels_,pauseBold_,true)/2;
-        const int y=centerY-(objectiveText_.height(label,pausePixels_,pauseBold_,true)+1)/2-2;
-        objectiveText_.drawColored(label,x,y,255,255,255,pausePixels_,pauseBold_,1,true,1,true);
+        const int x=w/2-pauseCaptionText_.width(label,pausePixels_,pauseBold_,true)/2;
+        const int y=centerY-(pauseCaptionText_.height(label,pausePixels_,pauseBold_,true)+1)/2-2;
+        pauseCaptionText_.drawColored(label,x,y,255,255,255,pausePixels_,pauseBold_,1,true,1,true);
 #else
         text(label,(w-int(label.size())*8)/2,centerY-5);
 #endif
