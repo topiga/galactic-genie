@@ -754,20 +754,31 @@ class Menu {
         }
         chat_.cursor=left;
     }
+    // Scenario names and chat messages can contain a single long word.
+    // Bound the text before rasterizing it and measure only UTF-8 prefixes.
+    std::string panelCell(const std::string &text,int width,bool bold=true,const char *suffix="...") {
+        size_t end=std::min<size_t>(text.size(),256);
+        while(end<text.size() && end && (text[end]&0xc0)==0x80)--end;
+        auto value=text.substr(0,end);
+        for(auto &c:value)if(c=='\n' || c=='\r' || c=='\t')c=' ';
+        if(end==text.size() && lineWidth(value,12,bold)<=width)return value;
+        std::vector<size_t> offsets{0};
+        for(size_t i=1;i<=end;++i)
+            if(i==end || (value[i]&0xc0)!=0x80)offsets.push_back(i);
+        const auto limit=std::partition_point(offsets.begin(),offsets.end(),[&](size_t n) {
+            return lineWidth(value.substr(0,n)+suffix,12,bold)<=width;
+        });
+        if(limit==offsets.begin())return {};
+        return value.substr(0,*(limit-1))+suffix;
+    }
     void renderChat() {
         const auto box=chatBox();
         const int x=box.x,y=box.y;
         // The source canvas includes transparent padding on the right and
         // bottom. Its visible frame starts at the chat controls' origin.
         image(chatArt_,x,y);
-        const auto cell=[&](std::string value,int left,int top,int width) {
-            std::replace(value.begin(),value.end(),'\n',' ');
-            while(!value.empty() && lineWidth(value,12,true)>width) {
-                size_t i=value.size()-1;
-                while(i && (value[i]&0xc0)==0x80) --i;
-                value.resize(i);
-            }
-            campaignText(value,{x+left,y+top,width,19},12,true);
+        const auto cell=[&](const std::string &value,int left,int top,int width) {
+            campaignText(panelCell(value,width,true,""),{x+left,y+top,width,19},12,true);
         };
         campaignText(original(9832),{x,y+21,540,36},28,true,true);
         for(int i=0;i<4;++i) {
@@ -830,18 +841,8 @@ class Menu {
     void renderDiplomacy() {
         const auto box=diplomacyBox();
         image(diplomacyArt_,box.x,box.y);
-        const auto cell=[&](std::string value,int x,int y,int w,bool center=false) {
-            // Scenario names can contain long unbroken words or line breaks.
-            std::replace(value.begin(),value.end(),'\n',' ');
-            if(value.size()>128 || lineWidth(value,12,true)>w) {
-                do {
-                    size_t end=std::min<size_t>(128,value.size()-1);
-                    while(end && (value[end]&0xc0)==0x80) --end;
-                    value.resize(end);
-                } while(!value.empty() && lineWidth(value+"...",12,true)>w);
-                value+="...";
-            }
-            campaignText(value,{box.x+x,box.y+y,w,18},12,true,center);
+        const auto cell=[&](const std::string &value,int x,int y,int w,bool center=false) {
+            campaignText(panelCell(value,w),{box.x+x,box.y+y,w,18},12,true,center);
         };
         campaignText(original(9851),{box.x,box.y+22,764,36},28,true,true);
         cell(original(9862),34,111,100);

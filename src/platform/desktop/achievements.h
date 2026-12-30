@@ -126,7 +126,7 @@ void renderResultsTable() {
         renderer_.fillRect(763,y+14,4,6,173,38,0,255);
         if(row.won)image(resultArt_[19],9,y-6);
         ++index;
-        campaignText(row.name,{25,y+9,114,18},12,true);
+        campaignText(panelCell(row.name,114),{25,y+9,114,18},12,true);
         for(int col=0;col<6;++col) {
             const auto &label=row.cells[resultPage_][col];
             const int rank=row.ranks[resultPage_][col];
@@ -233,8 +233,8 @@ void renderTimeline() {
     for(int i=0;i<2 && i<int(results_.size());++i) {
         const int center=i?(height+firstSplit)/2:firstSplit/2;
         const int labelY=47+std::clamp(center,18,height-18);
-        campaignText(results_[i].name,{71,labelY,155,16},12,false,false,{0,0,0});
-        campaignText(results_[i].civilization,{71,labelY+16,155,16},12,false,false,{0,0,0});
+        campaignText(panelCell(results_[i].name,155,false),{71,labelY,155,16},12,false,false,{0,0,0});
+        campaignText(panelCell(results_[i].civilization,155,false),{71,labelY+16,155,16},12,false,false,{0,0,0});
         for(int j=0;j<3;++j) {
             const int sec=history_.levels[i][j];
             if(sec<=0 || end<=0)continue;
