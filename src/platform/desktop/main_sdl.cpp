@@ -1354,6 +1354,17 @@ bool collectCommandKey(swgb::Game &game,swgb::InputState &in,const SDL_Keysym &k
     return game.collectHudShortcut(command,in);
 }
 
+// A background window can still have mouse focus. Paused matches allow
+// inspection, so suppress continuous scrolling only when input focus is lost.
+void pollCameraInput(swgb::InputState &input,const desktop::Hotkeys &bindings,
+                     Uint32 flags,const Uint8 *keys) {
+    const bool active=(flags & SDL_WINDOW_INPUT_FOCUS)!=0;
+    input.cursorVisible=active && (flags & SDL_WINDOW_MOUSE_FOCUS);
+    const auto scroll=[&](int slot){return active && desktop::scrollHeld(bindings,slot,keys);};
+    input.scrollX=scroll(desktop::Hotkeys::Right)-scroll(desktop::Hotkeys::Left);
+    input.scrollY=scroll(desktop::Hotkeys::Down)-scroll(desktop::Hotkeys::Up);
+}
+
 // SDL may deliver several key-downs before the next simulation update.
 void collectMatchKey(swgb::InputState &input,const SDL_Keysym &sym) {
     const auto key=sym.sym;
@@ -1502,6 +1513,18 @@ struct RestoreControls {
 };
 
 void checkMatchKeys() {
+    {
+        swgb::InputState camera;
+        std::array<Uint8,SDL_NUM_SCANCODES> held{};
+        held[SDL_SCANCODE_UP]=held[SDL_SCANCODE_RIGHT]=1;
+        for(bool active:{true,false})for(bool hover:{true,false}) {
+            const Uint32 flags=(active?SDL_WINDOW_INPUT_FOCUS:0)|(hover?SDL_WINDOW_MOUSE_FOCUS:0);
+            pollCameraInput(camera,desktop::Hotkeys{},flags,held.data());
+            if(camera.cursorVisible!=(active && hover) || camera.scrollX!=int(active) ||
+               camera.scrollY!=-int(active))
+                throw std::runtime_error("Background window retained camera controls");
+        }
+    }
     RestoreControls controls;
     controls.cancel={10,10,20,20};
     const auto mouse=[&](Uint32 type,int x) {
@@ -3564,15 +3587,11 @@ int run(const std::string &root, bool smoke) {
             input.pointerX = x; input.pointerY = y;
         }
         if(!input.commandPressed && !input.oneButtonMouse) input.buildingGarrison=menu.buildingGarrison(SDL_GetModState());
-        input.cursorVisible = !smoke && (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MOUSE_FOCUS) != 0;
+        pollCameraInput(input,menu.hotkeys(),smoke?0:SDL_GetWindowFlags(window.get()),SDL_GetKeyboardState(nullptr));
         input.pointerHeld=held;
         input.boxSelectActive = held && moved;
         input.boxStartX = startX; input.boxStartY = startY; input.boxEndX = input.boxSelectCommit?input.pointerX:x; input.boxEndY = input.boxSelectCommit?input.pointerY:y;
-        const auto keys = SDL_GetKeyboardState(nullptr);
         input.scrollDelay=menu.scrollDelay();
-        const auto scroll=[&](int slot){return desktop::scrollHeld(menu.hotkeys(),slot,keys);};
-        input.scrollX = scroll(desktop::Hotkeys::Right)-scroll(desktop::Hotkeys::Left);
-        input.scrollY = scroll(desktop::Hotkeys::Down)-scroll(desktop::Hotkeys::Up);
         const auto now = SDL_GetPerformanceCounter();
         const float dt = std::min(0.05, double(now - previous) / SDL_GetPerformanceFrequency()); previous = now;
         if (!running) break;
