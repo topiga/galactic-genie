@@ -3444,6 +3444,20 @@ int run(const std::string &root, bool smoke) {
                 choose(chatX+523,chatY+165);
                 require(!menu.mutedChatPlayers());
             }
+            // Scrolling underneath a pressed row must preserve the draft.
+            const auto draftBeforeScroll=menu.chat().draft;
+            const int voiceBeforeScroll=menu.chat().selected;
+            SDL_Event rowPress{};
+            rowPress.type=SDL_MOUSEBUTTONDOWN;
+            rowPress.button.button=SDL_BUTTON_LEFT;
+            rowPress.button.x=chatX+175;rowPress.button.y=chatY+391;
+            menu.event(rowPress,false);
+            key(SDLK_DOWN);
+            rowPress.type=SDL_MOUSEBUTTONUP;
+            menu.event(rowPress,false);
+            require(menu.chat().first==2 && menu.chat().selected==voiceBeforeScroll &&
+                    menu.chat().draft==draftBeforeScroll);
+            key(SDLK_UP);
             SDL_Event scrollChat{};
             scrollChat.type=SDL_MOUSEWHEEL;
 #if SDL_VERSION_ATLEAST(2,26,0)

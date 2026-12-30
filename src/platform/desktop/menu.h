@@ -735,6 +735,14 @@ class Menu {
     // The 90-pixel track has two-pixel borders and three 16-pixel controls.
     static constexpr int chatTravel=90-4-3*16;
     int chatThumb() const { return 398+(chat_.first-1)*chatTravel/chat_.scrollRange(); }
+    void scrollTaunts(int rows) {
+        if(chatDrag_>=0)return;
+        const int before=chat_.first;
+        chat_.scroll(rows);
+        // A release must never choose a different recording after the list
+        // moves under a held pointer. Keep clicks valid at a clamped end.
+        if(chat_.first!=before)pressed_=hovered_=-1;
+    }
     bool dragTaunts(const SDL_Event &event) {
         const auto box=chatBox();
         if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
@@ -2923,10 +2931,9 @@ public:
                     }
                     const auto box=chatBox();
                     const SDL_Rect voices{box.x+127,box.y+chatFooterOffset()+380,409,90};
-                    if(!SDL_PointInRect(&point,&voices) || chatDrag_>=0)return Action::None;
+                    if(!SDL_PointInRect(&point,&voices))return Action::None;
 #endif
-                    pressed_=-1;
-                    chat_.scroll(-steps);
+                    scrollTaunts(-steps);
                 }
                 return Action::None;
             }
@@ -2940,7 +2947,7 @@ public:
                     chat_.cursor=chat_.adjacent(chat_.cursor,key==SDLK_RIGHT);
                 else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN)
                     chat_.pageHistory(key==SDLK_PAGEUP,chatHistoryLines());
-                else if(key==SDLK_UP || key==SDLK_DOWN) chat_.scroll(key==SDLK_UP?-1:1);
+                else if(key==SDLK_UP || key==SDLK_DOWN) scrollTaunts(key==SDLK_UP?-1:1);
                 else if(isEnterKey(key) && !event.key.repeat) return activate(ChatSend);
                 return Action::None;
             }
