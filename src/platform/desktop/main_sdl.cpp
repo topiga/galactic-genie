@@ -307,8 +307,16 @@ public:
         for(size_t i=0;i<decoded_.size();++i)decodeEffect(int(i+2),wav);
         if(changed==decodeEffect(1,wav) || first->samples.front()!=1)
             throw std::runtime_error("Effect eviction invalidated a playing clip");
-        // Exercise the shared byte limit with interface cues larger
-        // than a sixteenth of the cache, using tiny synthetic PCM.
+        // A rotating set of short effects should hit the byte cache even
+        // when there are more than sixteen distinct cues in a battle.
+        std::array<std::shared_ptr<swgb::AudioClip>,24> shortEffects;
+        for(size_t i=0;i<shortEffects.size();++i)
+            shortEffects[i]=decodeEffect(int(100+i),wav);
+        for(size_t i=0;i<shortEffects.size();++i)
+            if(!shortEffects[i] || shortEffects[i]!=decodeEffect(int(100+i),wav))
+                throw std::runtime_error("Short battle effects did not survive a full rotation");
+        // Exercise the shared byte limit with large interface cues,
+        // using tiny synthetic PCM.
         for(int id=0;id<12;++id) {
             auto padded=wav;
             padded.reserve(400*1024);
@@ -767,7 +775,9 @@ private:
         std::vector<uint8_t> source;
         std::shared_ptr<swgb::AudioClip> clip;
     };
-    std::array<DecodedEffect,16> decoded_{};
+    // Match the source archive's 32-entry working set. Short effects
+    // can share the same 4 MiB budget without evicting each other early.
+    std::array<DecodedEffect,32> decoded_{};
     size_t nextDecoded_=0;
     // Borrow DAT samples for lookup. Only a new cache entry needs ownership.
     template<class Bytes>
