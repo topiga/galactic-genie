@@ -779,8 +779,13 @@ class Menu {
         const int y=(released?event.button.y:event.motion.y)-box.y-chatFooterOffset()-chatDrag_-398;
         // A click without movement must preserve the exact message index
         // when two lines share a thumb pixel.
-        if(y!=chatThumb()-398)
-            chat_.first=1+(std::clamp(y,0,chatTravel)*chat_.scrollRange()+chatTravel/2)/chatTravel;
+        if(y!=chatThumb()-398) {
+            // Invert the floored thumb position when every pixel has a row.
+            // Short lists have gaps between stops, so choose the nearest row.
+            const int range=chat_.scrollRange();
+            const int bias=range>=chatTravel?chatTravel-1:chatTravel/2;
+            chat_.first=1+(std::clamp(y,0,chatTravel)*range+bias)/chatTravel;
+        }
         if(released)chatDrag_=-1;
         return true;
     }

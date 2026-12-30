@@ -3650,6 +3650,11 @@ int run(const std::string &root, bool smoke) {
             grip.type=SDL_MOUSEBUTTONDOWN;grip.button.button=SDL_BUTTON_LEFT;
             grip.button.x=chatX+526;grip.button.y=chatY+405;
             menu.event(grip,false);
+            SDL_Event slide{};
+            slide.type=SDL_MOUSEMOTION;
+            slide.motion.x=chatX+526;slide.motion.y=chatY+407;
+            menu.event(slide,false);
+            require(menu.chat().first==5); // First row whose thumb moves two pixels.
             grip.type=SDL_MOUSEBUTTONUP;grip.button.y=chatY+459;
             menu.event(grip,false);
             require(menu.chat().first==59);
@@ -3666,6 +3671,8 @@ int run(const std::string &root, bool smoke) {
             require(menu.chat().selected==3);
             grip.type=SDL_MOUSEBUTTONDOWN;grip.button.y=chatY+405;
             menu.event(grip,false);
+            menu.event(slide,false);
+            require(menu.chat().first==1); // The next command is over four pixels away.
             grip.type=SDL_MOUSEBUTTONUP;grip.button.y=chatY+459;
             menu.event(grip,false);
             choose(chatX+175,chatY+454);
