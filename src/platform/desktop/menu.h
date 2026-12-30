@@ -192,8 +192,10 @@ class Menu {
         }
         return result;
     }
-    int lineWidth(const std::string &line,int pixels,bool bold) {
+    enum class TextRole { Screen, Caption };
+    int lineWidth(const std::string &line,int pixels,bool bold,TextRole role=TextRole::Screen) {
 #ifdef __APPLE__
+        if(role==TextRole::Caption)return captionText_.width(line,pixels,bold);
         if(confirming() || screen_==Screen::Setup || screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
@@ -203,7 +205,7 @@ class Menu {
 #endif
     }
     template<typename Emit>
-    void wrapText(const std::string &value,int width,int pixels,bool bold,Emit emit) {
+    void wrapText(const std::string &value,int width,int pixels,bool bold,Emit emit,TextRole role=TextRole::Screen) {
         std::istringstream paragraphs(value);std::string paragraph;
         while(std::getline(paragraphs,paragraph)) {
             if(screen_==Screen::Objectives) {
@@ -214,7 +216,7 @@ class Menu {
                     if(word==std::string::npos) break;
                     auto next=paragraph.find_first_of(" \t",word);
                     if(next==std::string::npos) next=paragraph.size();
-                    if(end>start && (next-start>512 || lineWidth(paragraph.substr(start,next-start),pixels,bold)>width)) {
+                    if(end>start && (next-start>512 || lineWidth(paragraph.substr(start,next-start),pixels,bold,role)>width)) {
                         emit(paragraph.substr(start,end-start));start=word;
                     }
                     // A localized objective can have no word separators.
@@ -239,20 +241,21 @@ class Menu {
             std::istringstream words(paragraph);std::string word,line;
             while(words>>word) {
                 const auto next=line.empty()?word:line+" "+word;
-                if(!line.empty() && lineWidth(next,pixels,bold)>width) {emit(line);line=word;} else line=next;
+                if(!line.empty() && lineWidth(next,pixels,bold,role)>width) {emit(line);line=word;} else line=next;
             }
             emit(line);
         }
     }
     void campaignText(const std::string &value,SDL_Rect box,int pixels,bool bold,bool center=false,
-                      std::array<uint8_t,3> color={255,255,255},int advance=0,bool shadowed=true,bool clipToRow=false) {
+                      std::array<uint8_t,3> color={255,255,255},int advance=0,bool shadowed=true,bool clipToRow=false,
+                      TextRole role=TextRole::Screen) {
         const bool options=screen_==Screen::Options && overlay();
         if(options && pixels==13)pixels=12;
         if(!advance)advance=options && pixels==12?18:pixels+(screen_==Screen::Story?3:5);
         int y=box.y;
         wrapText(value,box.w,pixels,bold,[&](const std::string &line) {
             if(y+pixels>box.y+box.h) return;
-            const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold))/2:0);
+            const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold,role))/2:0);
 #ifdef __APPLE__
             const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
             if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology) {
@@ -264,12 +267,20 @@ class Menu {
             else if(options || screen_==Screen::Setup || screen_==Screen::Keys || screen_==Screen::Chat || screen_==Screen::Diplomacy)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true,
                                              clipToRow?box.y+box.h:-1);
-            else (screen_==Screen::Objectives?objectiveText_:nativeText_).drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
+            else {
+                auto &font=role==TextRole::Caption ? captionText_ :
+                           screen_==Screen::Objectives ? objectiveText_ : nativeText_;
+                font.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,!indexed,1,indexed);
+            }
 #else
             text(line,float(x),float(y));
 #endif
             y+=advance;
-        });
+        },role);
+    }
+    void campaignCaption(const std::string &value,SDL_Rect box,bool center=false,
+                         std::array<uint8_t,3> color={255,255,255}) {
+        campaignText(value,box,captionPixels_,captionBold_,center,color,0,true,false,TextRole::Caption);
     }
     std::vector<Button> objectiveButtons() const {
         const int x=(width()-607)/2,y=(height()-523)/2;
@@ -432,7 +443,7 @@ class Menu {
         // Original language files use paired toggle tags around the game title.
         for(auto tag=hint.find("<i>");tag!=std::string::npos;tag=hint.find("<i>",tag))
             hint.erase(tag,3);
-        campaignText(hint,{405,510,367,74},captionPixels_,captionBold_);
+        campaignCaption(hint,{405,510,367,74});
     }
     void renderCampaign() {
         image(campaignArt_.picture(),0,0);
@@ -454,16 +465,16 @@ class Menu {
             const int state=focused && (campaign_ || !campaignLocked(slot.index))?(pressed_>=0 && pressed_==hovered_?3:1):0;
             image(campaignArt_.picture(4*(slot.index-1)+1+state),slot.picture.x,slot.picture.y);
             const int id=campaign_?campaignString(campaign_)+slot.index:campaignString(slot.index);
-            campaignText(original(id),slot.caption,captionPixels_,captionBold_,true);
-            if(!campaign_ && focused) campaignText(strings_.get(id+1000),{51,451,700,128},captionPixels_,captionBold_);
+            campaignCaption(original(id),slot.caption,true);
+            if(!campaign_ && focused) campaignCaption(strings_.get(id+1000),{51,451,700,128});
         }
         if(!campaign_) return;
         campaignText(original(20669),{601,450,141,25},17,false,true);
-        campaignText(original(11216+difficulty_),{613,477,109,20},captionPixels_,captionBold_);
+        campaignCaption(original(11216+difficulty_),{613,477,109,20});
         if(difficultyList_ && screen_==Screen::Missions) {
             for(int i=0;i<3;++i) {
                 renderer_.fillRect(607,501+20*i,128,20,20,16,16,255);
-                campaignText(original(11219-i),{614,503+20*i,119,20},captionPixels_,captionBold_,false,
+                campaignCaption(original(11219-i),{614,503+20*i,119,20},false,
                              highlighted==DifficultyChoice+3-i?campaignArt_.focus:std::array<uint8_t,3>{255,255,255});
             }
         }
@@ -473,10 +484,10 @@ class Menu {
         for(int i=0;i<3;++i) {
             image(campaignArt_.button(difficulty_==3-i?2:0),175,173+70*i);
             bevel({175,173+70*i,39,39},campaignArt_.bevel,false);
-            campaignText(original(20670+i),{223,182+70*i,395,45},captionPixels_,captionBold_,false,
+            campaignCaption(original(20670+i),{223,182+70*i,395,45},false,
                          focus_==i+2?campaignArt_.focus:std::array<uint8_t,3>{255,255,255});
         }
-        campaignText(original(20673),{184,375,438,65},captionPixels_,captionBold_);
+        campaignCaption(original(20673),{184,375,438,65});
         for(size_t i=0;i<2;++i) {
             const auto &b=controls[i];const auto &r=b.rect;
             renderer_.fillRect(r.x,r.y,r.w,r.h,0,0,0,255);
@@ -501,6 +512,8 @@ class Menu {
     }
 #ifdef __APPLE__
     NativeText nativeText_;
+    NativeText captionText_{renderer_};
+    NativeText buttonText_{renderer_};
     NativeText pauseButtonText_{renderer_,true};
     NativeText pauseCaptionText_{renderer_,true};
     NativeText objectiveText_{renderer_,true};
@@ -552,7 +565,7 @@ class Menu {
         // Filenames can be wider than the panel. Split only between UTF-8
         // characters and bound the size of temporary CoreText labels.
         auto fits=[&](const std::string &s) {
-            return s.size()<=512 && lineWidth(s,captionPixels_,captionBold_)<=570;
+            return s.size()<=512 && lineWidth(s,captionPixels_,captionBold_,TextRole::Caption)<=570;
         };
         std::istringstream words(message);
         std::string word,line;
@@ -685,7 +698,7 @@ class Menu {
     }
     void text(const std::string &value, float x, float y, bool bright = true) {
 #ifdef __APPLE__
-        nativeText_.draw(value,x,y,bright,captionPixels_,captionBold_);
+        captionText_.draw(value,x,y,bright,captionPixels_,captionBold_);
 #else
         const auto &face = swgb::font::faces[2];
         for (unsigned char c : value) {
@@ -1646,8 +1659,8 @@ class Menu {
         campaignText(label(9300,"Shortcuts"),{410,15,365,31},dialogPixels_,dialogBold_,true);
         int y=93;
         auto row=[&](const std::string &key,const std::string &description) {
-            campaignText(key,{434,y,105,22},captionPixels_,captionBold_,false,{163,208,255});
-            campaignText(description,{541,y,225,22},captionPixels_,captionBold_);
+            campaignCaption(key,{434,y,105,22},false,{163,208,255});
+            campaignCaption(description,{541,y,225,22});
             y+=23;
         };
         row(french?"Clic gauche":"Left click",french?"Sélectionner ou tracer un cadre":"Select or drag a selection box");
@@ -1810,14 +1823,14 @@ class Menu {
 #ifdef __APPLE__
     void configureFonts() {
         nativeText_.family(original(102));
+        captionText_.family(original(119));
+        buttonText_.family(original(146));
         // The panel, pause caption and objective roles have separate
         // language resources even when all three select the same face.
         pauseButtonText_.family(original(110));
         pauseCaptionText_.family(original(113));
         objectiveText_.family(original(170));
         auto fontRole=[&](int id,int &pixels,bool &bold) {
-            if((id==119 || id==146) && original(id)!=original(102))
-                throw std::runtime_error("Unsupported navigation font family for role "+std::to_string(id));
             const auto &size=original(id+1); size_t consumed=0;
             const int points=std::stoi(size,&consumed);
             if(consumed!=size.size() || points<1 || points>72 || (original(id+2)!="N" && original(id+2)!="B"))
@@ -3395,18 +3408,8 @@ public:
                 continue;
             }
 #endif
-            float textX=r.x+8;
-            const bool setupChoice=screen_==Screen::Setup && b.command!=Play && b.command!=Back;
-            const int fontPixels=(navigation || setupChoice)?captionPixels_:(screen_==Screen::Pause || mainModeButton)?dialogPixels_:buttonPixels_;
-            const bool fontBold=(navigation || setupChoice)?captionBold_:(screen_==Screen::Pause || mainModeButton)?dialogBold_:buttonBold_;
-            if(!navigation) {
-                const int length=lineWidth(b.label,fontPixels,fontBold);
-                textX=r.x+(r.w-length)/2.f;
-            }
-            float textY=r.y+(pauseButton?7:12);
-            if(navigation) { textX=b.caption.x; textY=b.caption.y; }
 #ifdef __APPLE__
-            if(!navigation) textY=r.y+(r.h-nativeText_.height(b.label,fontPixels,fontBold))/2.f;
+            const bool setupChoice=screen_==Screen::Setup && b.command!=Play && b.command!=Back;
             const auto &focusColor=screen_==Screen::Setup?setupFocus_:overlay()?(screen_==Screen::Options?optionsFocus_:pauseFocus_):mainFocus_;
             if(mainModeButton) {
                 const auto color=!b.enabled?std::array<uint8_t,3>{153,138,138}:int(i)==focus_?focusColor:std::array<uint8_t,3>{255,255,255};
@@ -3415,10 +3418,19 @@ public:
                 else drawPanelLabel(b.label,r,pushed,b.enabled,color);
             } else if(navigation) {
                 // Sidebar captions remain white on unavailable destinations.
-                pauseButtonText_.drawColored(b.label,textX,textY,255,255,255,12,true,1,true,-1,true);
-            } else nativeText_.draw(b.label,textX,textY,b.enabled,fontPixels,fontBold,int(i)==focus_ && b.enabled,focusColor);
+                pauseButtonText_.drawColored(b.label,b.caption.x,b.caption.y,255,255,255,12,true,1,true,-1,true);
+            } else {
+                auto &font=setupChoice?captionText_:buttonText_;
+                const int pixels=setupChoice?captionPixels_:buttonPixels_;
+                const bool bold=setupChoice?captionBold_:buttonBold_;
+                const float x=r.x+(r.w-font.width(b.label,pixels,bold))/2.f;
+                const float y=r.y+(r.h-font.height(b.label,pixels,bold))/2.f;
+                font.draw(b.label,x,y,b.enabled,pixels,bold,int(i)==focus_ && b.enabled,focusColor);
+            }
 #else
-            text(b.label,textX,textY,b.enabled);
+            const float x=navigation?b.caption.x:r.x+(r.w-lineWidth(b.label,buttonPixels_,buttonBold_))/2.f;
+            const float y=navigation?b.caption.y:r.y+(pauseButton?7:12);
+            text(b.label,x,y,b.enabled);
 #endif
         }
         renderer_.endFrame();
