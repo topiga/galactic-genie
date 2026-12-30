@@ -1765,13 +1765,13 @@ class Menu {
     const char *engineNotice() const {
         return frenchNotices()?
             "Moteur libre de la communauté Galactic Genie.\n"
-            "Code du moteur sous licence GPL v3 ou ultérieure.\n"
+            "Seul le code du moteur est sous GPL v3 ou ultérieure.\n"
             "Star Wars est une marque de Lucasfilm Ltd. LLC.\n"
             "Galactic Genie n’est affilié ni à Lucasfilm ni à Disney.\n"
             "Aucune de ces sociétés ne cautionne ce projet.\n"
             "Le jeu et ses contenus restent la propriété de leurs ayants droit.":
             "Independent engine by the Galactic Genie contributors.\n"
-            "Engine code is licensed under GPL v3 or later.\n"
+            "GPL v3 or later covers only the engine code.\n"
             "Star Wars is a trademark of Lucasfilm Ltd. LLC.\n"
             "Galactic Genie is unaffiliated with Lucasfilm and Disney.\n"
             "Neither company endorses this project.\n"
