@@ -962,9 +962,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     };
     if(selected.size()==1) {
     const int sheet=subject->unit->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase;
-    rect(180,47,40,40,255,201,121);
-    rect(182,49,36,36,0,0,0);
-    icon(sheet+selectedIcons-1,subject->unit->iconId,182,49,36);
+    // The single-selection frame is hollow. Unit portraits start one
+    // pixel under its top and left edges, exposing the skin opposite.
+    rect(180,47,40,2,255,201,121);
+    rect(180,85,40,2,255,201,121);
+    rect(180,49,2,36,255,201,121);
+    rect(218,49,2,36,255,201,121);
+    const int inset=sheet==kUnitIconSlpBase?1:0;
+    rect(182,49,36-inset,36-inset,0,0,0);
+    croppedIcon(sheet+selectedIcons-1,subject->unit->iconId,182-inset,49-inset,182,49,36,36);
     hudText(objectDisplayName(*subject),layout.x(originX+180)*unit,
                    layout.y(originY+32)*unit,HudFont::Heading,0,255,0);
     const float healthX=layout.skinBase==51100?223:225;
