@@ -59,6 +59,20 @@ static void hudCommandQueueChecks(swgb::Assets &assets) {
     check(game.resource(1,1)==100 && game.resource(1,3)==0,"Buy back a carbon lot at the revised quote");
 
     reset();
+    const auto worker=game.spawnObjectForTesting(1,83,1,18,18);
+    const auto idle=game.spawnObjectForTesting(1,293,1,16,16);
+    check(game.selectObjectForTesting(worker) && game.classicHudIconForTesting(3)<0,
+          "Single idle worker leaves Stop empty");
+    game.groupMoveForTesting({worker},26,22);
+    check(game.classicHudIconForTesting(3)==3,"Worker movement exposes Stop");
+    check(game.selectObjectsForTesting({idle,worker}) && game.classicHudIconForTesting(3)==3,
+          "Idle leader preserves Stop for a moving group member");
+    check(game.selectObjectForTesting(worker),"Reselect moving worker");
+    click(1010,149,23);
+    game.updateLocal(1050,.04f,{});
+    check(!moving(worker) && game.classicHudIconForTesting(3)<0,"Dispatched Stop clears the worker button");
+
+    reset();
     auto position=game.objectPosition(11);
     game.groupMoveForTesting({11,12},position[0]+8,position[1]+4);
     check(moving(11) && moving(12),"HUD stop fixture has two actual movement orders");

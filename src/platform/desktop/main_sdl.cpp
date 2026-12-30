@@ -3756,6 +3756,13 @@ int run(const std::string &root, bool smoke) {
             if(!renderer.savePng("hud-selection-smoke.png")) throw std::runtime_error("Cannot save selection HUD frame");
             if(!game.selectObjectForTesting(6)) throw std::runtime_error("HUD worker fixture missing");
             for(const auto size:desktop::matchSizes) {
+                swgb::InputState idle;
+                if(collectCommandKey(game,idle,desktop::hotkeySymbol(SDLK_s),size.width,size.height))
+                    throw std::runtime_error("Idle worker exposed a hidden Stop shortcut");
+            }
+            const auto workerPosition=game.objectPosition(6);
+            game.groupMoveForTesting({6},workerPosition[0]+8,workerPosition[1]+4);
+            for(const auto size:desktop::matchSizes) {
                 const swgb::ClassicHudLayout layout(size.width,size.height);
                 const auto checkShortcut=[&](SDL_Keycode key,int slot) {
                     swgb::InputState click;

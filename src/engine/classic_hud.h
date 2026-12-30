@@ -155,6 +155,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
     if(!classicHudRoot_) {
         units(classicHudTab_,buildingOptions(*subject,classicHudTab_));
     } else {
+        const auto selected=selectedObjectsInOrder(false);
         if(isWorker(*subject)) {
             for(auto tab:{ActionMenuTab::Economy,ActionMenuTab::Military,ActionMenuTab::Defense}) {
                 const auto options=buildingOptions(*subject,tab);
@@ -231,6 +232,10 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             for(size_t i=0;i<commands.size();++i) {
                 HudButton b; b.kind=HudButton::Action; b.tab=ActionMenuTab::Commands; b.option=i;
                 if(isBuilder(*subject) && commands[i]!=UnitCommand::Stop) continue;
+                // A lone idle worker leaves slot 3 empty. A group can still
+                // have a moving worker behind an idle selection leader.
+                if(commands[i]==UnitCommand::Stop && selected.size()==1 &&
+                   isWorker(*subject) && idleSelectionCandidate(*subject,false)) continue;
                 if(canAttackGround(*subject) && commands[i]!=UnitCommand::Stop && commands[i]!=UnitCommand::AttackGround && commands[i]!=UnitCommand::Unload && commands[i]!=UnitCommand::DropHolocron) continue;
                 // 503055 sets the carried holocron's command in slot zero.
                 b.preferred=commands[i]==UnitCommand::DropHolocron?0:(commands[i]==UnitCommand::Unload || commands[i]==UnitCommand::Convert)?13:commands[i]==UnitCommand::Stop?3:commands[i]==UnitCommand::Guard?1:commands[i]==UnitCommand::Follow?2:0;
@@ -255,7 +260,6 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 HudButton b; b.kind=HudButton::Repair; b.helpId=4927; b.shortcut=HudShortcut::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label=commandText(assets_,4127,"Repair"); entries.push_back(b);
             }
         }
-        const auto selected=selectedObjectsInOrder(false);
         const auto military=std::count_if(selected.begin(),selected.end(),[&](const Object *o) {
             return o->player==localPlayer_ && !isWorker(*o) && o->unit->speed>0 && o->unit->type>=dat::UT_Combatant;
         });
