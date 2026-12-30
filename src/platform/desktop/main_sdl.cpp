@@ -3478,8 +3478,8 @@ int run(const std::string &root, bool smoke) {
                 return std::vector<uint8_t>(pixels.begin()+392*800*4,pixels.begin()+430*800*4);
             };
             const auto checkHint=[&] {
-                const auto blank=hint(true,false),right=hint(false,false),left=hint(false,true);
-                require(blank!=right && blank!=left && right!=left && hint(true,true)==blank);
+                const auto paused=hint(true,false),right=hint(false,false),left=hint(false,true);
+                require(paused!=right && paused!=left && right!=left && hint(true,true)==paused);
             };
             checkHint();
             const auto tree=fixture->spawnObjectForTesting(0,348,0,22,24);
@@ -3487,6 +3487,12 @@ int run(const std::string &root, bool smoke) {
             require(fixture->lookAtObject(tree) && fixture->objectScreenPosition(tree,800,600,hover.pointerX,hover.pointerY));
             hover.pointerY-=12;
             checkHint();
+            // The tree still identifies the required collector without a worker.
+            const auto inspection=hint(true,false);
+            fixture->clearSelectionForTesting();
+            require(hint(false,true)==inspection);
+            hover.cursorVisible=false;
+            require(hint(true,false)!=inspection);
         }
         // Paused inspection works without a selection and clears on focus loss.
         swgb::InputState hoverWorker;

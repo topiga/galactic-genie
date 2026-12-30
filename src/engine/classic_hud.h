@@ -958,6 +958,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             else if(cursorMode_==CursorMode::Heal)label=action;
             else if(cursorMode_==CursorMode::Convert)label=action+(building?52:51);
             else if(cursorMode_==CursorMode::Garrison && isTransport(*target))label=action+6;
+            else if(cursorMode_==CursorMode::ContextWork && cls==28)label=action+22;
+            else if(cursorMode_==CursorMode::ContextWork && target->unit->id==104)label=action+32;
             else if(cursorMode_==CursorMode::ContextDeposit)label=action+23;
             else if(cursorMode_==CursorMode::ContextBuild)label=action+(target->unit->id==199?24:55);
             else if(cursorMode_==CursorMode::ContextRepair)label=action+(cls==6?13:building?5:33);
@@ -971,6 +973,19 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             case 1: label=action+8; break;
             case 2: label=action+11; break;
             case 3: label=action+12; break;
+            }
+            // Inspection names the required collector even with no active order.
+            else if(cursorMode_==CursorMode::Normal && cls==28)label=3820;
+            else if(cursorMode_==CursorMode::Normal &&
+                    (target->player==0 || target->player==localPlayer_) && isGatherable(*target)) {
+                if(cls==7)label=isLandFarm(*target->unit)?3827:3828;
+                else if(cls>=23 && cls<=25)label=3821;
+                else if(isHuntPrey(*target->unit) && isLiveAnimal(*target))label=3826;
+                else if(target->unit->id==59)label=3823;
+                else {
+                    constexpr int sourceLabel[]={3829,3822,3824,3825};
+                    label=sourceLabel[target->resourceType];
+                }
             }
             else if(cursorMode_==CursorMode::Normal && target->player==localPlayer_)switch(cls) {
             case 58: label=3800; break; // Worker
