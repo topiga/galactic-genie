@@ -110,14 +110,14 @@ int main(int argc,char **argv) {
     int total=0, roundTrips=0;
     for(bool episode:{false,true}) {
         menu.main();key(SDLK_RETURN);
-        click(menu.buttons(false).at(episode?2:1));
+        click(menu.buttons(false).at(episode?1:0));
         require(menu.screen()==Screen::Campaigns,"Campaign selector");
         const int count=episode?2:6;
         if(episode) {
             require(!menu.buttons(false).at(1).enabled,"Republic must start locked");
             key(SDLK_DOWN);key(SDLK_RETURN);
             require(menu.screen()==Screen::Main,"Keyboard must skip locked campaign");
-            key(SDLK_RETURN);click(menu.buttons(false).at(2));
+            key(SDLK_RETURN);click(menu.buttons(false).at(1));
         }
         for(int i=0;i<count;++i) {
             auto campaign=menu.buttons(false).at(i);
