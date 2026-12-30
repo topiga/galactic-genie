@@ -99,6 +99,7 @@ struct InputState {
     int scrollDelay = CameraScroll::normal;
     bool buildingGarrison = false;
     bool oneButtonMouse = false;
+    bool diplomacyPanel = false;
 };
 
 struct FrameStats {
@@ -233,6 +234,8 @@ public:
                garrisonCursorActive_ || repairCursorActive_ || gatherPointBuildingId_ || placementUnit_;
     }
     bool tributeOpen() const { return tribute_.open; }
+    float tributeFee() const { return playerAttribute(localPlayer_,46); }
+    float pendingTribute(int player,int type) const { return tribute_.amounts.at(player).at(type); }
     bool handlesEscape() const {
         return tribute_.open || actionMenuOpen_ || classicHudSubmenuOpen() || (classicHud_ && hudTargeting());
     }
@@ -371,7 +374,7 @@ public:
     void suspendLocalSimulation() {localClock_.suspend();}
     void updatePaused(float uiDt, const InputState &in);
     std::array<float,2> cameraForTesting() const { return {camX_,camY_}; }
-    void render(Renderer &r, int screenW, int screenH);
+    void render(Renderer &r, int screenW, int screenH, bool drawTribute=true);
 
     // Centre the camera on a tile (used by tools and at startup).
     void lookAt(float tx, float ty);

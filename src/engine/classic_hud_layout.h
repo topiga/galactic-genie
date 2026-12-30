@@ -5,6 +5,16 @@
 #include <cmath>
 
 namespace swgb {
+// Fixed-size Diplomacy sheet, centered at every desktop resolution.
+struct DiplomacyLayout {
+    int x,y;
+    DiplomacyLayout(int width,int height):x(width/2-370),y(height/2-232) {}
+    static constexpr int columns[]={536,585,632,683};
+    static constexpr int resources[]={1,0,3,2};
+    static constexpr int rowY(int row) { return 131+30*row; }
+    static constexpr int footerX(int index) { return 34+232*index; }
+    static constexpr int footerY=418;
+};
 // GAME.SIN (interface resource 53290). Non-stock widths retain the scaled
 // compact layout, including the 960x544 desktop default.
 inline bool hasLargeHud(int width) { return width==1024 || width==1280; }

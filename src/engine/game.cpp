@@ -27390,7 +27390,7 @@ std::vector<Game::StatRow> Game::selectionStats(const Object *panelObject) {
     return statRows;
 }
 
-void Game::render(Renderer &r, int screenW, int screenH) {
+void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute) {
     refreshVisibility();
     stats_ = FrameStats{};
     g_textScale = zoom_;
@@ -30773,7 +30773,7 @@ void Game::render(Renderer &r, int screenW, int screenH) {
             size, 255, 220, 180);
     }
 
-    if (tribute_.open && victoryState_<0) renderTribute(r,screenW,screenH);
+    if (drawTribute && tribute_.open && victoryState_<0) renderTribute(r,screenW,screenH);
     if (cursorVisible_) {
         const float invZoom = 1.0f / zoom_;
         const float x = cursorX_ * invZoom, y = cursorY_ * invZoom;

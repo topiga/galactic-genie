@@ -4155,6 +4155,7 @@ int run(const std::string &root, bool smoke) {
             const auto host=smoke ? 1000u+uint32_t(frames)*33u : SDL_GetTicks();
             const float interval=smoke && !paused ? 1.f/30 : dt;
             input.screenW=menu.width(); input.screenH=menu.height();
+            menu.prepareTribute(game,input);
             journal.frame(host,interval,input,paused,game.tributeOpen());
             if(paused) game.updatePaused(interval,input);
             else game.updateLocal(host,interval,input,journal.worldSpeed());
@@ -4186,13 +4187,17 @@ int run(const std::string &root, bool smoke) {
                          input.selectPressed, input.commandPressed, input.cycleAttackMode, input.boxSelectCommit,
                          paused, game.selectedObjectCount(),input.pointerX,input.pointerY,x,y);
         if (menu.playing() || menu.overlay()) {
-            game.render(renderer,menu.width(),menu.height());
+            game.render(renderer,menu.width(),menu.height(),false);
             menu.drawGameClock(game);
             if(menu.playing())menu.drawChatReview(game,SDL_GetTicks());
         }
         if (menu.playing() && paused) {
             renderer.beginOverlay();
             menu.drawPauseCaption(menu.width(),menu.height());
+        }
+        if(menu.playing() && game.tributeOpen() && game.matchResult()<0) {
+            renderer.beginOverlay();
+            menu.drawTribute(game,{x,y},held);
         }
         if (!menu.playing()) { renderer.beginOverlay(); menu.render(audio.muted(),paused); }
         present(menu);

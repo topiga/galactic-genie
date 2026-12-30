@@ -120,6 +120,22 @@
     game.update(.075f,{});
     check(game.resource(2,1)==300 && game.resource(3,1)==remainder,
           "Old journals ignore the blank footer and reject incomplete increments");
+    game.setResourceForTesting(1,1,1000);
+    click(765,551);
+    const auto panelClick=[&](int x,int y) {
+        swgb::InputState input;
+        input.screenW=800;input.screenH=600;input.diplomacyPanel=true;
+        input.pointerX=x;input.pointerY=y;input.selectPressed=true;
+        game.update(.075f,input);
+    };
+    panelClick(580,212); // Local balance.
+    panelClick(580,242);
+    panelClick(397,500); // Clear.
+    panelClick(580,272);
+    panelClick(102,500); // Confirm.
+    game.update(.075f,{});
+    check(!game.tributeOpen() && game.resource(2,1)==300 && game.resource(3,1)==remainder+100,
+          "Diplomacy rows include the local balance and preserve recipient IDs");
     const auto verifySlots=[&](int w,int h,int x,int chat,int diplomacy,int tree) {
         width=w;height=h;
         click(x,chat);

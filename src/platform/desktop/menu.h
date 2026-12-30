@@ -926,7 +926,20 @@ class Menu {
             cell(std::to_string(id)+") "+chatLabel(id),140,chatFooterOffset()+384+21*i,369);
         }
     }
-    SDL_Rect diplomacyBox() const { return {width()/2-370,height()/2-232,754,470}; }
+    using Diplomacy=swgb::DiplomacyLayout;
+    std::array<swgb::Texture*,4> tributeIcons_{};
+    SDL_Rect diplomacyBox() const {
+        const Diplomacy panel(width(),height());
+        return {panel.x,panel.y,754,470};
+    }
+    SDL_Rect tributeButton(int row,int column) const {
+        const auto box=diplomacyBox();
+        return {box.x+Diplomacy::columns[column],box.y+Diplomacy::rowY(row),40,30};
+    }
+    SDL_Rect diplomacyFooter(int index) const {
+        const auto box=diplomacyBox();
+        return {box.x+Diplomacy::footerX(index),box.y+Diplomacy::footerY,217,30};
+    }
     static constexpr int DiplomacyHelp=-140;
     bool pickingHelp_=false;
     int diplomacyHelp_=0;
@@ -938,19 +951,21 @@ class Menu {
         const auto box=diplomacyBox();
         return {box.x+344,box.y+378,30,30};
     }
-    int diplomacyTopic(SDL_Point p) const {
+    int diplomacyTopic(SDL_Point p,bool payments=false) const {
         const auto contains=[&](SDL_Rect r){return SDL_PointInRect(&p,&r);};
         for(size_t row=0;row<diplomacy_.size();++row) {
             if(diplomacy_[row].self)continue;
+            if(payments)for(int col=0;col<4;++col)
+                if(contains(tributeButton(int(row),col)))return 30353+col;
             for(int choice=0;choice<3;++choice)
                 if(contains(stanceButton(int(row),choice)))return 30350+choice;
         }
         const auto box=diplomacyBox();
         if(contains(victoryButton()) || contains({box.x+385,box.y+386,195,18}))return 30358;
-        if(contains({box.x+266,box.y+418,217,30}))return 30357;
+        if(contains(diplomacyFooter(1)))return 30357;
         return 0;
     }
-    void renderDiplomacy() {
+    void renderDiplomacy(const swgb::Game *payment,SDL_Point pointer,bool held) {
         const auto box=diplomacyBox();
         image(diplomacyArt_,box.x,box.y);
         const auto cell=[&](const std::string &value,int x,int y,int w,bool center=false) {
@@ -991,12 +1006,48 @@ class Menu {
                 }
             }
         }
-        // A soft break counts its separating space in the centered line.
-        std::vector<std::string> lines;
-        wrapText(original(9863),174,12,true,[&](const std::string &line){lines.push_back(line);});
-        for(size_t i=0;i<lines.size() && i<5;++i) {
-            const int width=lineWidth(i+1<lines.size()?lines[i]+" ":lines[i],12,true);
-            campaignText(lines[i],{box.x+544+(174-width)/2,box.y+143+18*int(i),174,18},12,true);
+        if(payment) {
+            const float rate=payment->tributeFee();
+            auto title=original(9856);
+            const auto token=title.find("%d");
+            if(token!=std::string::npos)title.replace(token,2,std::to_string(int(std::lround(100*rate))));
+            const auto percent=title.find("%%");
+            if(percent!=std::string::npos)title.erase(percent,1);
+            cell(title,530,107,190,true);
+            for(int col=0;col<4;++col) {
+                const int type=Diplomacy::resources[col];
+                float total=0;
+                for(int id=1;id<=8;++id)total+=payment->pendingTribute(id,type);
+                for(size_t row=0;row<diplomacy_.size();++row) {
+                    const auto &slot=diplomacy_[row];
+                    const auto rect=tributeButton(int(row),col);
+                    if(slot.self) {
+                        const int free=int(payment->resource(slot.playerId,type)-(total+total*rate));
+                        cell(std::to_string(std::max(0,free)),rect.x-box.x-4,rect.y-box.y+6,48,true);
+                        continue;
+                    }
+                    const bool pushed=held && SDL_PointInRect(&pointer,&rect);
+                    bevel(rect,pauseBevel_,pushed);
+                    const int amount=int(payment->pendingTribute(slot.playerId,type));
+                    if(amount)cell(std::to_string(amount),rect.x-box.x+2,rect.y-box.y+6,36,true);
+                    else if(auto *icon=tributeIcons_[col]) {
+                        // The installed frames extend past the button interior.
+                        // Crop at native scale and keep the three bevel bands.
+                        const float w=std::min(icon->width,rect.w-6),h=std::min(icon->height,rect.h-6);
+                        const float u=std::max(0.f,(icon->width-w)/2-pushed);
+                        const float v=std::min(icon->height-h,(icon->height-h)/2+pushed);
+                        renderer_.draw(icon,{rect.x+(rect.w-w)/2,rect.y+(rect.h-h)/2,w,h,u,v,u+w,v+h});
+                    }
+                }
+            }
+        } else {
+            // A soft break counts its separating space in the centered line.
+            std::vector<std::string> lines;
+            wrapText(original(9863),174,12,true,[&](const std::string &line){lines.push_back(line);});
+            for(size_t i=0;i<lines.size() && i<5;++i) {
+                const int width=lineWidth(i+1<lines.size()?lines[i]+" ":lines[i],12,true);
+                campaignText(lines[i],{box.x+544+(174-width)/2,box.y+143+18*int(i),174,18},12,true);
+            }
         }
         if(diplomacyHelp_) {
             SDL_Rect panel{box.x+50,box.y+225,648,132};
@@ -1790,6 +1841,11 @@ public:
         chatArt_=originalArt(50224,50500);
         if(resources.read(50226,bytes))largeChatArt_=originalArt(50226,50500);
         diplomacyArt_=originalArt(50221,50500);
+        swgb::Slp gifts;
+        if(resources.read(50732,bytes) && gifts.parse(bytes,&error) && gifts.frameCount()>=4) {
+            constexpr int frames[]={0,2,3,1};
+            for(int col=0;col<4;++col)tributeIcons_[col]=sprite(gifts,dialogPalette,frames[col]);
+        }
         keyArt_=originalArt(50103,50532);
         swgb::Palette keyPalette;
         if(!resources.read(50532,bytes) || !keyPalette.parse(bytes,&error))
@@ -2091,6 +2147,43 @@ public:
         set(Screen::Chat);
     }
     const LocalChat &chat() const { return chat_; }
+    // The engine owns staged gifts and records clicks, including paused
+    // frames. Only question-mark help is consumed by the desktop.
+    void prepareTribute(const swgb::Game &game,swgb::InputState &in) {
+        in.diplomacyPanel=game.tributeOpen() && game.matchResult()<0;
+        if(!in.diplomacyPanel)return;
+        if(pickingHelp_)diplomacy_=game.diplomacyRows();
+        const SDL_Point p{int(in.pointerX),int(in.pointerY)};
+        const auto box=diplomacyBox();
+        const SDL_Rect help{box.x+684,box.y+378,30,30};
+        if(pickingHelp_ || diplomacyHelp_) {
+            if(in.selectPressed || in.commandPressed || in.menuBack || in.menuActivate) {
+                diplomacyHelp_=pickingHelp_ && in.selectPressed ? diplomacyTopic(p,true) : 0;
+                pickingHelp_=false;
+                in.selectPressed=in.commandPressed=in.menuBack=in.menuActivate=false;
+            }
+        } else if(in.selectPressed && SDL_PointInRect(&p,&help)) {
+            pickingHelp_=true;
+            in.selectPressed=false;
+        }
+    }
+    void drawTribute(const swgb::Game &game,SDL_Point pointer,bool held) {
+        // Reuse the sheet, text renderer and footer without navigating away
+        // from the live match or changing its pause state.
+        const auto previous=screen_;
+        const int focus=focus_,pressed=pressed_,hover=hovered_;
+        screen_=Screen::Diplomacy;
+        diplomacy_=game.diplomacyRows();
+        focus_=0;pressed_=hovered_=-1;
+        const auto controls=buttons(false);
+        for(size_t i=0;i<controls.size();++i)
+            if(SDL_PointInRect(&pointer,&controls[i].rect)) {
+                focus_=hovered_=int(i);
+                if(held)pressed_=int(i);
+            }
+        render(false,false,&game,pointer,held);
+        screen_=previous;focus_=focus;pressed_=pressed;hovered_=hover;
+    }
     void showDiplomacy(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
         set(Screen::Diplomacy);
@@ -2249,9 +2342,9 @@ public:
         case Screen::Chat: return chatButtons();
         case Screen::Diplomacy: {
             const auto box=diplomacyBox();
-            return {{{box.x+34,box.y+418,217,30},original(9858),Resume},
-                    {{box.x+266,box.y+418,217,30},original(9859),Resume,false},
-                    {{box.x+498,box.y+418,217,30},original(4002),Resume},
+            return {{diplomacyFooter(0),original(9858),Resume},
+                    {diplomacyFooter(1),original(9859),Resume,false},
+                    {diplomacyFooter(2),original(4002),Resume},
                     {{box.x+684,box.y+378,30,30},original(4009),DiplomacyHelp}};
         }
         case Screen::About: {
@@ -2723,7 +2816,8 @@ public:
         }
         return Action::None;
     }
-    void render(bool muted,bool manuallyPaused=false) {
+    void render(bool muted,bool manuallyPaused=false,const swgb::Game *payment=nullptr,
+                SDL_Point pointer={},bool held=false) {
         // A confirmation replaces the F10 sheet, exposing the paused map.
         if(manuallyPaused && confirming())drawPauseCaption(width(),height());
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
@@ -2760,7 +2854,7 @@ public:
                 image(pauseArt_,origin.x,origin.y);
             } else if(screen_==Screen::About) renderAbout();
             else if(screen_==Screen::Chat) renderChat();
-            else if(screen_==Screen::Diplomacy) renderDiplomacy();
+            else if(screen_==Screen::Diplomacy) renderDiplomacy(payment,pointer,held);
             else if(screen_==Screen::Technology) renderTree();
             else if(confirming()) renderConfirmation();
         } else if(screen_==Screen::Launcher) {

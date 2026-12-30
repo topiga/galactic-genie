@@ -49,24 +49,52 @@ void Game::handleTributeInput(InputState &in,bool allowOrders) {
     const auto &recipients=tribute_.recipients;
     const TributeLayout layout(in.screenW,in.screenH,int(recipients.size()));
     const float x=(in.pointerX-layout.x)/layout.scale,y=(in.pointerY-layout.y)/layout.scale;
-    const bool footer=y>=layout.height-42 && y<layout.height-12;
-    const bool footerClick=footer && !event.commandPressed && (legacyTributeInput_ || !event.menuActivate);
-    if (!legacyTributeInput_ && footerClick && x>=16 && x<296) {
+    int footer=-1;
+    int recipient=0,type=-1;
+    bool subtract=event.commandPressed;
+    if (event.diplomacyPanel) {
+        const DiplomacyLayout panel(in.screenW,in.screenH);
+        const float px=in.pointerX-panel.x,py=in.pointerY-panel.y;
+        if (py>=panel.footerY && py<panel.footerY+30)
+            for(int i=0;i<3;++i)
+                if (px>=panel.footerX(i) && px<panel.footerX(i)+217) footer=i;
+        // The local player has a balance row. Keep actual slot IDs across
+        // gaps in scenarios and when another player resigns during editing.
+        if (py>=panel.rowY(0) && py<panel.rowY(8)) {
+            const size_t row=size_t((py-panel.rowY(0))/30);
+            const auto rows=diplomacyRows();
+            if (row<rows.size() && !rows[row].self) {
+                recipient=rows[row].playerId;
+                for(int i=0;i<4;++i)
+                    if(px>=panel.columns[i] && px<panel.columns[i]+40) type=panel.resources[i];
+            }
+        }
+    } else {
+        if (y>=layout.height-42 && y<layout.height-12) {
+            if (x>=320 && x<456) footer=0;
+            if (x>=16 && x<296 && !legacyTributeInput_) footer=1;
+            if (x>=468 && x<604) footer=2;
+        }
+        if (x>=layout.gridX && x<layout.gridX+4*layout.column &&
+            y>=layout.gridY && y<layout.gridY+layout.row*recipients.size()) {
+            recipient=recipients[int((y-layout.gridY)/layout.row)];
+            const int column=int((x-layout.gridX)/layout.column);
+            type=layout.resources[column];
+            subtract|=x-layout.gridX-layout.column*column<25;
+        }
+    }
+    if (event.commandPressed || (event.menuActivate && !legacyTributeInput_)) footer=-1;
+    if (footer==1) {
         tribute_.amounts={};
         playInterfaceFeedback(kInterfaceButtonSound);
         return;
     }
-    if (footerClick && x>=468 && x<604) { tribute_={};return; }
+    if (footer==2) { tribute_={};return; }
     if (!allowOrders) return;
-    const bool confirm=event.menuActivate || (footer && x>=320 && x<456 && !event.commandPressed);
-    if (!confirm) {
-        if (x<layout.gridX || x>=layout.gridX+4*layout.column ||
-            y<layout.gridY || y>=layout.gridY+layout.row*recipients.size()) return;
-        const int row=int((y-layout.gridY)/layout.row);
-        const int column=int((x-layout.gridX)/layout.column);
-        const int type=layout.resources[column];
-        auto &amount=tribute_.amounts[recipients[row]][type];
-        if (event.commandPressed || x-layout.gridX-layout.column*column<25) {
+    if (!event.menuActivate && footer!=0) {
+        if (type<0 || std::find(recipients.begin(),recipients.end(),recipient)==recipients.end()) return;
+        auto &amount=tribute_.amounts[recipient][type];
+        if (subtract) {
             amount=std::max(0.f,amount-100);
             return;
         }

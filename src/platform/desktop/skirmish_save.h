@@ -114,6 +114,7 @@ public:
     // Record the correction separately so old clicks retain their world targets.
     static constexpr Word resizeHud=22;
     static constexpr Word tributeLive=23, tributePaused=24;
+    static constexpr Word diplomacyLive=25, diplomacyPaused=26;
     void syncHud(swgb::Game &game,int width) {
         if(game.resizeHud(width) && !words.empty() && !failed) {
             put(resizeHud);put(Word(width));run=0;
@@ -196,7 +197,8 @@ public:
         // Save the effective modifier with the click, independent of the current profile.
         // Old saves can contain clicks on the previously blank Clear button
         // and rejected gifts that the updated dialog now caps to the balance.
-        if(tribute) put(paused?tributePaused:tributeLive);
+        if(in.diplomacyPanel) put(paused?diplomacyPaused:diplomacyLive);
+        else if(tribute) put(paused?tributePaused:tributeLive);
         else if(paused) put(fiveButtonPaused);
         else if(in.selectPressed && in.oneButtonMouse) put(in.buildingGarrison?oneButtonGarrisonLive:oneButtonLive);
         else put(in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive);
@@ -379,15 +381,17 @@ public:
             const bool large=kind==largeLive || kind==largePaused;
             const bool oneButton=kind==oneButtonLive || kind==oneButtonGarrisonLive;
             const bool buildingGarrison=kind==buildingGarrisonLive || kind==oneButtonGarrisonLive;
-            const bool tribute=kind==tributeLive || kind==tributePaused;
+            const bool diplomacy=kind==diplomacyLive || kind==diplomacyPaused;
+            const bool tribute=diplomacy || kind==tributeLive || kind==tributePaused;
             const bool fiveButtons=tribute || oneButton || buildingGarrison || kind==fiveButtonLive || kind==fiveButtonPaused;
-            if(fiveButtons) kind=(kind==fiveButtonPaused || kind==tributePaused)?2:1;
+            if(fiveButtons) kind=(kind==fiveButtonPaused || kind==tributePaused || kind==diplomacyPaused)?2:1;
             else if(large) kind=kind==largePaused?2:1;
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
             Input in;
             for(auto b:buttons){in.*b=flags&1;flags>>=1;}
             if(oneButton ? !in.selectPressed : (buildingGarrison && !in.commandPressed)) {failed=true;break;}
+            in.diplomacyPanel=diplomacy;
             in.oneButtonMouse=oneButton;
             in.buildingGarrison=buildingGarrison;
             Word group=get(),zoom=get();
