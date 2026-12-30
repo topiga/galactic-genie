@@ -37,20 +37,20 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
     std::array<HudButton,16> slots{};
     Object *subject=findObject(classicHudSubject_);
     if(mapFlare_.targeting) {
-        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0;
+        slots[14].kind=HudButton::CancelTarget; slots[14].helpId=4911; slots[14].icon=0;
         slots[14].label=commandText(assets_,19240,"Cancel");
         return slots;
     }
     if(!subject || subject->player!=localPlayer_ || !isInspectable(*subject)) return slots;
     if(healingCursorActive() || conversionCursorActive()) {
-        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
+        slots[14].kind=HudButton::CancelTarget; slots[14].helpId=4911; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
         return slots;
     }
     if(gatherPointBuildingId_==subject->spawnId) {
         // Original mode 0x6f replaces the command grid with remove/cancel.
-        slots[0].kind=HudButton::RemoveRally; slots[0].icon=46;
+        slots[0].kind=HudButton::RemoveRally; slots[0].helpId=4949; slots[0].icon=46;
         slots[0].label=buildingCommandTitle(*subject,BuildingCommand::RemoveGatherPoint);
-        slots[14].kind=HudButton::CancelTarget; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
+        slots[14].kind=HudButton::CancelTarget; slots[14].helpId=4911; slots[14].icon=0; slots[14].label=commandText(assets_,19240,"Cancel");
         return slots;
     }
     // Foundations can be inspected, but their producer commands are
@@ -160,6 +160,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 const auto options=buildingOptions(*subject,tab);
                 if(options.empty()) continue;
                 HudButton b; b.kind=HudButton::Tab; b.tab=tab;
+                b.helpId=tab==ActionMenuTab::Economy?41061:tab==ActionMenuTab::Military?41062:41063;
                 b.preferred=tab==ActionMenuTab::Economy?0:tab==ActionMenuTab::Military?1:2;
                 if(tab==ActionMenuTab::Military)b.shortcut=HudShortcut::MilitaryPage;
                 if(tab==ActionMenuTab::Defense)b.shortcut=HudShortcut::DefensePage;
@@ -248,10 +249,10 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 b.label=assets_.localizedString(kStanceNameStrings[i]); entries.push_back(b);
             }
             if(hasAnyGarrisonTask(*subject)) {
-                HudButton b; b.kind=HudButton::Garrison; b.shortcut=HudShortcut::Garrison; b.preferred=12; b.icon=int(kCommandGarrisonIcon); b.label=commandText(assets_,40068,"Garrison"); entries.push_back(b);
+                HudButton b; b.kind=HudButton::Garrison; b.helpId=41068; b.shortcut=HudShortcut::Garrison; b.preferred=12; b.icon=int(kCommandGarrisonIcon); b.label=commandText(assets_,40068,"Garrison"); entries.push_back(b);
             }
             if(isBuilder(*subject)) {
-                HudButton b; b.kind=HudButton::Repair; b.shortcut=HudShortcut::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label=commandText(assets_,4127,"Repair"); entries.push_back(b);
+                HudButton b; b.kind=HudButton::Repair; b.helpId=4927; b.shortcut=HudShortcut::Repair; b.preferred=7; b.icon=int(kCommandRepairIcon); b.label=commandText(assets_,4127,"Repair"); entries.push_back(b);
             }
         }
         const auto selected=selectedObjectsInOrder(false);
@@ -264,7 +265,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             const int normal[]={40,43,63,62},active[]={65,66,68,67};
             const int help[]={41021,41020,41022,41023};
             for(int i=0;i<4;++i) {
-                HudButton b; b.kind=HudButton::Formation; b.option=size_t(types[i]); b.preferred=8+i;
+                HudButton b; b.kind=HudButton::Formation; b.helpId=help[i]; b.option=size_t(types[i]); b.preferred=8+i;
                 b.icon=selectedFormation_==types[i]?active[i]:normal[i]; b.label=assets_.localizedString(help[i]);
                 const auto end=b.label.find("\n"); if(end!=std::string::npos) b.label.resize(end);
                 for(size_t tag=b.label.find("<b>");tag!=std::string::npos;tag=b.label.find("<b>")) b.label.erase(tag,3);
@@ -272,7 +273,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
             }
         }
         if(subject->unit->type!=dat::UT_Building) {
-            HudButton b; b.kind=HudButton::Destroy; b.shortcut=HudShortcut::DeleteUnit; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
+            HudButton b; b.kind=HudButton::Destroy; b.helpId=4941; b.shortcut=HudShortcut::DeleteUnit; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
         }
     }
     // Original constructors use these DAT slots directly; empty cells remain empty.
@@ -280,7 +281,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
         slots[size_t(button.preferred)]=button;
     if(!classicHudRoot_) {
         // 0x504490/0x504900/0x504b80 and action 12: Economy -> Military -> Defense.
-        slots[13].kind=HudButton::Tab; slots[13].icon=32;
+        slots[13].kind=HudButton::Tab; slots[13].helpId=4912; slots[13].icon=32;
         if(classicHudTab_==ActionMenuTab::Economy)slots[13].shortcut=HudShortcut::MoreBuildings;
         slots[13].tab=cycleBuildingTab(classicHudTab_,true);
         slots[13].label=commandText(assets_,4112,"Next building category");
@@ -1098,13 +1099,10 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     if(popupHelp_ && hover>=0 && buttons[size_t(hover)].kind!=HudButton::Empty) {
         const auto &button=buttons[size_t(hover)];
         int label=0;
-        if(button.kind==HudButton::Tab && classicHudRoot_) {
-            if(button.tab==ActionMenuTab::Economy)label=19214;
-            const int help=button.tab==ActionMenuTab::Economy?41061:
-                           button.tab==ActionMenuTab::Military?41062:41063;
-            detail=originalHelpText(help,nullptr,nullptr);
-        } else if(button.kind==HudButton::Garrison) {
-            detail=originalHelpText(41068,nullptr,nullptr);
+        if(button.kind==HudButton::Tab && classicHudRoot_ && button.tab==ActionMenuTab::Economy)
+            label=19214;
+        if(button.helpId) {
+            detail=originalHelpText(button.helpId,nullptr,nullptr);
         } else if(button.kind==HudButton::Action && button.tab==ActionMenuTab::Commands) {
             if(subject->unit->type==dat::UT_Building) {
                 const auto commands=buildingCommands(*subject);

@@ -2799,7 +2799,7 @@ private:
         enum Kind { Empty, Action, Tab, Root, Garrison, Repair, Destroy, Formation, CancelTarget, RemoveRally, Buy, Sell } kind=Empty;
         ActionMenuTab tab=ActionMenuTab::Units;
         size_t option=0;
-        int slp=50721, icon=-1, preferred=0;
+        int slp=50721, icon=-1, preferred=0, helpId=0;
         HudShortcut shortcut=HudShortcut::None;
         bool shortOnResources=false;
         std::string label;
