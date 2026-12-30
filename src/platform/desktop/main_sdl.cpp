@@ -3390,6 +3390,10 @@ int run(const std::string &root, bool smoke) {
             }
             SDL_Event scrollChat{};
             scrollChat.type=SDL_MOUSEWHEEL;
+#if SDL_VERSION_ATLEAST(2,26,0)
+            scrollChat.wheel.mouseX=chatX+175;
+            scrollChat.wheel.mouseY=chatY+391;
+#endif
             scrollChat.wheel.y=7;
             scrollChat.wheel.direction=SDL_MOUSEWHEEL_FLIPPED;
             menu.event(scrollChat,false);
@@ -3519,6 +3523,21 @@ int run(const std::string &root, bool smoke) {
                 choose(chatX+175,chatY+391);
                 const auto draft=menu.chat().draft;
                 const int selected=menu.chat().selected;
+#if SDL_VERSION_ATLEAST(2,26,0)
+                const int firstVoice=menu.chat().first;
+                scrollChat.wheel.mouseY=chatY+330;
+                scrollChat.wheel.y=2;
+                menu.event(scrollChat,false);
+                require(menu.chat().historyOffset==2 && menu.chat().first==firstVoice);
+                scrollChat.wheel.mouseY=chatY+360; // Draft
+                menu.event(scrollChat,false);
+                require(menu.chat().historyOffset==2 && menu.chat().first==firstVoice);
+                scrollChat.wheel.mouseY=chatY+330;
+                scrollChat.wheel.direction=SDL_MOUSEWHEEL_FLIPPED;
+                menu.event(scrollChat,false);
+                require(!menu.chat().historyOffset && menu.chat().first==firstVoice);
+                require(menu.chat().selected==selected && menu.chat().draft==draft);
+#endif
                 key(SDLK_PAGEUP);
                 const int page=menu.chat().historyOffset;
                 require(page>0 && menu.chat().selected==selected && menu.chat().draft==draft);

@@ -37,10 +37,13 @@ public:
     // Number of newer messages below the visible history. Taunt selection
     // and the draft are independent of this position.
     int historyOffset=0;
+    void scrollHistory(int rows,int lines) {
+        const int limit=std::max(0,int(history.size())-std::max(1,lines));
+        historyOffset=std::clamp(historyOffset+rows,0,limit);
+    }
     void pageHistory(bool older,int lines) {
         const int page=std::max(1,lines);
-        const int limit=std::max(0,int(history.size())-page);
-        historyOffset=std::clamp(historyOffset+(older?page:-page),0,limit);
+        scrollHistory(older?page:-page,page);
     }
     // The Commands tab filters the same numbered recordings. A row
     // offset in that list is not the voice ID used for playback or recall.

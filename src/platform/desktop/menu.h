@@ -834,8 +834,13 @@ class Menu {
     }
     int chatRowPitch() const { return largeChat()?30:std::min(30,184/std::max(1,int(diplomacy_.size()))); }
     int chatLogTop() const { return chatRosterTop()+5+int(diplomacy_.size())*chatRowPitch(); }
+    SDL_Rect chatLogRect() const {
+        const auto box=chatBox();
+        const int top=chatLogTop();
+        return {box.x+38,box.y+top,500,341+chatFooterOffset()-top};
+    }
     int chatHistoryLines() const {
-        return std::max(1,(341+chatFooterOffset()-chatLogTop()-4)/20);
+        return std::max(1,(chatLogRect().h-4)/20);
     }
     void chatFrame(SDL_Rect r,int edges=2) {
         for(int edge=0;edge<edges;++edge) {
@@ -964,7 +969,7 @@ class Menu {
         // Shade only the live history area, leaving roster gaps untouched.
         for(int row=logTop+2;row<logEnd-2;++row)
             if(row%5!=scanline)renderer_.fillRect(x+40,box.y+row,496,1,dialogShade_.r,dialogShade_.g,dialogShade_.b,255);
-        chatFrame({x+38,box.y+logTop,500,logEnd-logTop});
+        chatFrame(chatLogRect());
         const int end=int(chat_.history.size())-chat_.historyOffset;
         const int lines=std::min(end,chatHistoryLines());
         for(int i=0;i<lines;++i)
@@ -2891,6 +2896,17 @@ public:
             if(event.type==SDL_TEXTINPUT) { chat_.type(event.text.text);return Action::None; }
             if(event.type==SDL_MOUSEWHEEL) {
                 if(const int steps=wheelSteps(event.wheel,4)) {
+#if SDL_VERSION_ATLEAST(2,26,0)
+                    const SDL_Point point{event.wheel.mouseX,event.wheel.mouseY};
+                    const auto log=chatLogRect();
+                    if(SDL_PointInRect(&point,&log)) {
+                        chat_.scrollHistory(steps,chatHistoryLines());
+                        return Action::None;
+                    }
+                    const auto box=chatBox();
+                    const SDL_Rect voices{box.x+127,box.y+chatFooterOffset()+380,409,90};
+                    if(!SDL_PointInRect(&point,&voices) || chatDrag_>=0)return Action::None;
+#endif
                     pressed_=-1;
                     chat_.scroll(-steps);
                 }
