@@ -2997,7 +2997,11 @@ int run(const std::string &root, bool smoke) {
             require(menu.chat().first==1 && menu.chat().selected==62);
             choose(chatX+175,chatY+391);
             require(menu.chat().selected==1);
+            // Custom recipients start empty and must not overwrite the draft.
+            choose(chatX+471,chatY+90);
             require(key(SDLK_RETURN)==desktop::Action::LocalMessage && menu.chat().history.back().voice==1);
+            require(menu.chat().history.back().recipients.empty());
+            choose(chatX+320,chatY+90); // Everyone
             require(menu.chatVoice()==(mode?1:0));
             SDL_Event inputText{};
             inputText.type=SDL_TEXTINPUT;
@@ -3021,6 +3025,9 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_END);key(SDLK_BACKSPACE);
             require(menu.chat().draft=="Test " && menu.chat().cursor==5);
             require(choose(chatX+151,chatY+485)==desktop::Action::LocalMessage && menu.chat().history.back().voice==0);
+            std::vector<std::string> expectedRecipients;
+            for(const auto &row:game.diplomacyRows())if(!row.self)expectedRecipients.push_back(row.name);
+            require(!expectedRecipients.empty() && menu.chat().history.back().recipients==expectedRecipients);
             game.render(renderer,size.width,size.height);
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-chat.png"));

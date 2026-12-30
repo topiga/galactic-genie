@@ -678,6 +678,24 @@ class Menu {
         return true;
     }
     static constexpr int ChatSend=-100,ChatUp=-101,ChatDown=-102,ChatRecall=-103,ChatRow=-110;
+    static constexpr int ChatAllies=-120,ChatEnemies=-121,ChatEveryone=-122,ChatSelect=-123,ChatPlayer=-130;
+    std::array<bool,8> chatRecipients_{};
+    void chooseRecipients(int command) {
+        for(size_t i=0;i<diplomacy_.size();++i) {
+            const auto &row=diplomacy_[i];
+            chatRecipients_[i]=!row.self && (command==ChatEveryone ||
+                (command==ChatAllies && row.ours==0) || (command==ChatEnemies && row.ours==3));
+        }
+    }
+    SDL_Rect chatGroupButton(int i) const {
+        const auto box=chatBox();
+        return {box.x+36+128*i+i/2,box.y+80,120,30};
+    }
+    SDL_Rect chatRecipientButton(int i) const {
+        const auto box=chatBox();
+        const int pitch=chatRowPitch();
+        return {box.x+38,box.y+120+i*pitch,pitch,pitch};
+    }
     SDL_Rect chatBox() const { return {width()/2-297,height()/2-274+(height()<548?12:0),566,520}; }
     std::string chatLabel(int id) const { return strings_.get(7109+id); }
     std::vector<Button> chatButtons() const {
@@ -691,6 +709,10 @@ class Menu {
         for(int i=0;i<LocalChat::visible;++i)
             buttons.push_back({{x+128,y+381+21*i,387,21},"",ChatRow-i});
         buttons.push_back({{x+514,y+350,23,23},original(9839),ChatRecall});
+        for(int i=0;i<4;++i)
+            buttons.push_back({chatGroupButton(i),original(i==3?9950:9833+i),ChatAllies-i});
+        for(size_t i=0;i<diplomacy_.size();++i)
+            if(!diplomacy_[i].self)buttons.push_back({chatRecipientButton(int(i)),"",ChatPlayer-int(i)});
         return buttons;
     }
     std::array<swgb::Rgba,4> rowColors_{};
@@ -801,10 +823,14 @@ class Menu {
             campaignText(panelCell(value,width,true,""),{x+left,y+top,width,19},12,true);
         };
         campaignText(original(9832),{x,y+21,540,36},28,true,true);
+        const int firstGroup=5+LocalChat::visible;
         for(int i=0;i<4;++i) {
-            SDL_Rect r{x+36+128*i+i/2,y+80,120,30};
-            bevel(r,pauseBevel_,false);
-            campaignText(original(i==3?9950:9833+i),{r.x,r.y+7,r.w,18},12,false,true,{147,142,138});
+            const SDL_Rect r=chatGroupButton(i);
+            const bool hot=hovered_==firstGroup+i;
+            const int down=hot && pressed_==hovered_;
+            bevel(r,pauseBevel_,down);
+            campaignText(original(i==3?9950:9833+i),{r.x+down,r.y+7-down,r.w,18},12,false,true,
+                         hot?pauseFocus_:std::array<uint8_t,3>{255,255,255});
         }
         // Leave room for the last message even in an eight-player game.
         const int pitch=chatRowPitch();
@@ -813,6 +839,7 @@ class Menu {
             const int top=123+int(i)*pitch;
             const auto c=panelColor(row.color);
             renderer_.fillRect(x+38,y+top,494,pitch-6,c.r,c.g,c.b,255);
+            if(!row.self)panelRadio(chatRecipientButton(int(i)),chatRecipients_[i],false,pauseBevel_);
             cell(row.name,83,top+3,180);
             cell(panelLevel(row.level),273,top+3,54);
             cell(row.civilization,333,top+3,175);
@@ -1855,6 +1882,7 @@ public:
     }
     void showChat(const swgb::Game &game) {
         diplomacy_=game.diplomacyRows();
+        chooseRecipients(ChatEveryone);
         chat_.clearDraft();
         chat_.historyOffset=0;chatDrag_=-1;reviewedLine_=-1;
         set(Screen::Chat);
@@ -2096,9 +2124,19 @@ public:
         }
         if(screen_==Screen::Chat && command!=Resume) {
             if(command==ChatRecall)chat_.recall();
-            if(command==ChatSend && chat_.send([&](int id){return chatLabel(id);})) return Action::LocalMessage;
+            if(command==ChatSend) {
+                std::vector<std::string> recipients;
+                for(size_t i=0;i<diplomacy_.size();++i)
+                    if(chatRecipients_[i])recipients.push_back(diplomacy_[i].name);
+                if(chat_.send([&](int id){return chatLabel(id);},std::move(recipients)))return Action::LocalMessage;
+            }
+            if(command<=ChatAllies && command>=ChatSelect)chooseRecipients(command);
+            if(command<=ChatPlayer && size_t(ChatPlayer-command)<diplomacy_.size()) {
+                const size_t i=ChatPlayer-command;
+                if(!diplomacy_[i].self)chatRecipients_[i]=!chatRecipients_[i];
+            }
             if(command==ChatUp || command==ChatDown) chat_.scroll(command==ChatUp?-1:1);
-            if(command<=ChatRow) {
+            if(command<=ChatRow && command>ChatRow-LocalChat::visible) {
                 const int id=chat_.first+ChatRow-command;
                 chat_.choose(id,chatLabel(id));
             }

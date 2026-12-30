@@ -14,7 +14,12 @@ namespace desktop {
 class LocalChat {
 public:
     static constexpr int last=62,visible=4;
-    struct Line { std::string text; int voice=0; };
+    struct Line {
+        std::string text;
+        int voice=0;
+        // Snapshot names since the roster can shrink after resignations.
+        std::vector<std::string> recipients{};
+    };
     std::vector<Line> history;
     std::string draft;
     size_t cursor=0; // UTF-8 byte offset, always between code points.
@@ -107,13 +112,13 @@ public:
         cursor=start;
         selected=0;
     }
-    template<class Lookup> bool send(Lookup label) {
+    template<class Lookup> bool send(Lookup label,std::vector<std::string> recipients={}) {
         if(draft.find_first_not_of(' ')==std::string::npos) return false;
         int voice=selected?selected:number(draft);
         std::string text=voice?label(voice):draft;
         if(text.empty()) {text=draft;voice=0;}
         if(history.size()==64) history.erase(history.begin());
-        history.push_back({std::move(text),voice});
+        history.push_back({std::move(text),voice,std::move(recipients)});
         historyOffset=0;
         clearDraft();
         return true;
