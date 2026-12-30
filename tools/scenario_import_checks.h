@@ -1048,6 +1048,23 @@ static void scenarioImportChecks(swgb::Assets &assets) {
         check(game.triggerFired(1) && stops==1 && panels.text(1).empty() && panels.text(2)=="Queued",
               "Clearing one speaking panel stops its sound and releases the pending instruction");
         check(panels.overlayTop(104,28)==104,"Clearing a panel frees its status slot");
+        for(bool cancel:{false,true}) {
+            swgb::ScenarioInstructions queue;
+            int starts=0,finished=0;
+            queue.audio([&](const std::string &name){++starts;return name=="missing"?0.f:1.f;},
+                        []{return false;},[&]{++finished;});
+            queue.show(0,"First",1,"first");
+            queue.show(0,"Caption",3,{});
+            queue.show(1,"Unavailable",4,"missing");
+            queue.show(2,"Next",2,"next");
+            if(cancel)queue.clear(0);else queue.advance(1.);
+            check(queue.text(0)=="Caption" && queue.text(1)=="Unavailable" && queue.text(2)=="Next" &&
+                  queue.activeSound()=="next" && starts==3 && finished==1,
+                  "Silent and missing queued clips release the next voice without extra stops");
+            queue.advance(1.);
+            check(queue.activeSound().empty() && finished==2 && queue.text(0)=="Caption",
+                  "Only the next audible instruction owns the playback clock");
+        }
         swgb::ScenarioInstructions ending;
         ending.show(0,"Camp defeated",10,{});
         check(ending.overlayTop(44,42)==89,"Victory leaves the last campaign instruction readable");

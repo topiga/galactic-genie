@@ -98,18 +98,22 @@ class ScenarioInstructions {
     void releaseVoice(int channel) {
         if(stop_) stop_();
         speaking_=-1;
-        // 4cd9e0 examines its own FIFO first, then its two linked panels.
-        int next=-1;
-        const auto consider=[&](int i) {
-            const auto &q=panels_[i].waiting;
-            if(!q.empty() && (next<0 || q.front().submitted<panels_[next].waiting.front().submitted)) next=i;
-        };
-        consider(channel);
-        for(int i=0;i<3;++i) if(i!=channel) consider(i);
-        if(next>=0) {
+        // A caption or unavailable clip has no playback completion to
+        // wake the queue. Dispatch it just as show() would on an idle mixer.
+        while(speaking_<0) {
+            // 4cd9e0 examines its own FIFO first, then its two linked panels.
+            int next=-1;
+            const auto consider=[&](int i) {
+                const auto &q=panels_[i].waiting;
+                if(!q.empty() && (next<0 || q.front().submitted<panels_[next].waiting.front().submitted)) next=i;
+            };
+            consider(channel);
+            for(int i=0;i<3;++i) if(i!=channel) consider(i);
+            if(next<0) return;
             auto &q=panels_[next].waiting;
             auto line=std::move(q.front());q.pop_front();
             present(next,std::move(line));
+            channel=next;
         }
     }
 
