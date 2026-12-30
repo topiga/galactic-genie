@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 namespace swgb {
 
@@ -385,8 +386,16 @@ std::string Assets::terrainSoundName(int soundId, uint32_t sequence) const {
 bool Assets::readSound(int soundId, int civilization, uint32_t choice,
                        std::vector<uint8_t> &data, int *resourceId,
                        std::string *fileName) {
+    const auto *bytes = soundBytes(soundId, civilization, choice, resourceId, fileName);
+    if (!bytes) return false;
+    data = *bytes;
+    return true;
+}
+
+const std::vector<uint8_t> *Assets::soundBytes(int soundId, int civilization, uint32_t choice,
+                                               int *resourceId, std::string *fileName) {
     const auto *sound = findSound(dat_, soundId);
-    if (!sound || sound->items.empty()) return false;
+    if (!sound || sound->items.empty()) return nullptr;
 
     // 544400 maps world+90 to an inclusive percentile and walks the DAT
     // backwards. Unassigned probability is silence, not another variant.
@@ -397,20 +406,19 @@ bool Assets::readSound(int soundId, int civilization, uint32_t choice,
             selected.iconSet!=-1) continue;
         roll-=selected.probability;
         if (roll>0) continue;
-        if (selected.resourceId<0) return false;
-        const auto cached = soundDataCache_.find(selected.resourceId);
-        if (cached != soundDataCache_.end()) {
-            data = cached->second;
-        } else {
-            if (!sounds_.read(selected.resourceId, data)) return false;
+        if (selected.resourceId<0) return nullptr;
+        auto cached = soundDataCache_.find(selected.resourceId);
+        if (cached == soundDataCache_.end()) {
+            std::vector<uint8_t> data;
+            if (!sounds_.read(selected.resourceId, data)) return nullptr;
             if (soundDataCache_.size() >= 32) soundDataCache_.clear();
-            soundDataCache_[selected.resourceId] = data;
+            cached = soundDataCache_.emplace(selected.resourceId, std::move(data)).first;
         }
         if (resourceId) *resourceId = selected.resourceId;
         if (fileName) *fileName = selected.fileName;
-        return true;
+        return &cached->second;
     }
-    return false;
+    return nullptr;
 }
 
 bool Assets::buildBlendMasks(const Blendomatic &blendomatic, std::string *err) {

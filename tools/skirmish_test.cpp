@@ -716,7 +716,13 @@ static void unitSoundChoiceChecks(swgb::Assets &assets) {
         game.seedLegacyRandomForTesting(checkpoint);
         game.setAmbientRandomForTesting(12345);
         int resource=-1;
-        const bool played=assets.readSound(sound,civ,game.unitSoundChoice(),bytes,&resource);
+        std::string name,viewName;
+        const bool played=assets.readSound(sound,civ,game.unitSoundChoice(),bytes,&resource,&name);
+        int viewResource=-1;
+        const auto *view=assets.soundBytes(sound,civ,game.unitSoundChoice(),&viewResource,&viewName);
+        check(bool(view)==played && resource==viewResource && name==viewName &&
+              (!view || (*view==bytes && view->data()!=bytes.data())),
+              "Borrowed battle cues preserve silence, variant, name and independent caller storage");
         check(game.legacyRandomForTesting()==12345 && game.unitSoundChoice()==checkpoint,
               "Reading a sound leaves the simulation stream and world checkpoint unchanged");
         check(played==(resource>=0) && (!played || !bytes.empty()),"Read the selected sound resource");

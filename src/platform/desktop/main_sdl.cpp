@@ -8,6 +8,7 @@
 #include <SDL.h>
 #include <vorbis/vorbisfile.h>
 #include <thread>
+#include <utility>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -669,7 +670,9 @@ private:
     };
     std::array<DecodedEffect,16> decoded_{};
     size_t nextDecoded_=0;
-    std::shared_ptr<swgb::AudioClip> decodeEffect(int resource,std::vector<uint8_t> bytes) {
+    // Borrow DAT samples for lookup. Only a new cache entry needs ownership.
+    template<class Bytes>
+    std::shared_ptr<swgb::AudioClip> decodeEffect(int resource,Bytes &&bytes) {
         for(const auto &entry:decoded_)
             if(entry.clip && entry.resource==resource && entry.source==bytes)return entry.clip;
         auto clip=std::make_shared<swgb::AudioClip>();
@@ -684,7 +687,7 @@ private:
         constexpr size_t budget=4*1024*1024;
         const size_t cost=bytes.capacity()+clip->samples.capacity()*sizeof(int16_t);
         if(cost<=budget) {
-            decoded_[nextDecoded_]={resource,std::move(bytes),clip};
+            decoded_[nextDecoded_]={resource,std::forward<Bytes>(bytes),clip};
             nextDecoded_=(nextDecoded_+1)%decoded_.size();
             size_t remaining=budget;
             for(size_t age=1;age<=decoded_.size();++age) {
@@ -700,15 +703,15 @@ private:
 public:
     void unitEffect(swgb::Assets &assets,int id,int civ,uint32_t choice,int pan,int volume,SoundReplay replay) {
         if(!device_)return;
-        std::vector<uint8_t> bytes;
         int resource=0;
-        if(!assets.readSound(id,civ,choice,bytes,&resource))return;
+        const auto *bytes=assets.soundBytes(id,civ,choice,&resource);
+        if(!bytes)return;
         const auto key=unitSoundKey(id,resource);
         for(size_t i=0;i<pendingCount_;++i)if(pending_[i].voice.soundKey==key) {
             queueUnit(pending_[i].voice.clip,pan,volume,key,replay);
             return;
         }
-        if(auto clip=decodeEffect(resource,std::move(bytes)))
+        if(auto clip=decodeEffect(resource,*bytes))
             queueUnit(clip,pan,volume,key,replay);
     }
     void effect(std::vector<uint8_t> bytes, int pan=0, int volume=0, int resource=0,
