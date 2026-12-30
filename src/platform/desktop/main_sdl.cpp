@@ -457,6 +457,27 @@ public:
         if(out[0]!=30 || out[1]!=30 || !play(clip) || effect.use_count()!=1)
             throw std::runtime_error("Finished effects must retire after the last cue");
         voices_.assign(2,Voice{});
+        // Two full presentation queues overlap on 210 buffers. The first
+        // 45 keep playing, even when a late restart changes their balance.
+        auto burst=std::make_shared<swgb::AudioClip>();
+        burst->samples={10,10,20,20};
+        for(int i=0;i<255;++i)
+            queueUnit(burst,0,0,unitSoundKey(i,1),SoundReplay::Restart);
+        flushUnitEffects();
+        mix(out,2);
+        if(out[0]!=2550 || out[1]!=2550)throw std::runtime_error("Incomplete first battle queue");
+        for(int i=45;i<300;++i)
+            queueUnit(burst,0,0,unitSoundKey(i,1),i%2?SoundReplay::Restart:SoundReplay::KeepPlaying);
+        queueUnit(burst,-2000,0,unitSoundKey(0,1),SoundReplay::Restart);
+        flushUnitEffects();
+        mix(out,2);
+        // 150 second frames and 150 first frames. Only buffer zero is panned.
+        if(out[0]!=4500 || out[1]!=4482)
+            throw std::runtime_error("Overlapping battle queues lost playback position or pan");
+        mix(out,2);
+        if(out[0]!=3000 || out[1]!=3000)
+            throw std::runtime_error("Overlapping battle queues left the wrong cues playing");
+        voices_.assign(2,Voice{});
         // Quitting before presentation must also discard deferred shots.
         play(effect,0,0,50331);
         play(effect);
