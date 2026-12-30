@@ -289,7 +289,7 @@ public:
         musicSamples_.fetch_add(musicNonzero, std::memory_order_relaxed);
     }
     unsigned mixedSamples() const { return nonzero_.load(); }
-    void checkMixer() {
+    void checkMixer(swgb::Assets &assets) {
         SDL_PauseAudioDevice(device_, 1);
         // Two stereo frames at 44.1 kHz. A changed archive may reuse an id.
         std::vector<uint8_t> wav={
@@ -565,6 +565,36 @@ public:
             throw std::runtime_error("Effects did not resume at the current sample");
         voices_.assign(2,Voice{}); speech_={};
         read_=0; written_=0; setVolumes(100,100); musicSamples_=0;
+        // The worker death sound comes from the graphic. Exercise the
+        // actual event, civilization lookup and queued mixer together.
+        auto fixture=std::make_unique<swgb::Game>(assets);
+        std::string error;
+        for(int civ=1;civ<=8;++civ) {
+            if(!fixture->initSkirmish(0x5A17,&error,true,civ,9-civ))
+                throw std::runtime_error(error);
+            const auto worker=fixture->spawnObjectForTesting(civ,83,1,24,24);
+            if(!fixture->lookAtObject(worker) || fixture->tileVisibilityForTesting(24,24)!=2)
+                throw std::runtime_error("Worker sound fixture is out of sight");
+            int events=0;
+            fixture->setWorldSoundPlayer([&](int id,int owner,int pan,int volume,SoundReplay mode) {
+                if(id!=400 || owner!=civ || pan || volume || mode!=SoundReplay::KeepPlaying)
+                    throw std::runtime_error("Unexpected centered worker death sound");
+                ++events;
+                unitEffect(assets,id,owner,fixture->unitSoundChoice(),pan,volume,mode);
+            });
+            fixture->damageObjectForTesting(worker,5000);
+            for(int step=0;step<20;++step)fixture->update(1.f/30,{});
+            fixture->setWorldSoundPlayer({});
+            if(events!=1 || pendingCount_!=1)
+                throw std::runtime_error("Worker death should queue one effect");
+            const auto clip=pending_[0].voice.clip;
+            flushUnitEffects();
+            std::vector<int16_t> mixed(clip->samples.size());
+            mix(mixed.data(),int(mixed.size()));
+            if(mixed.empty() || mixed!=clip->samples)
+                throw std::runtime_error("Centered worker death lost unity gain");
+            voices_.assign(2,Voice{});
+        }
         nonzero_ = 0;
         SDL_PauseAudioDevice(device_, 0);
     }
@@ -1787,7 +1817,7 @@ int run(const std::string &root, bool smoke) {
     }
     Audio audio(smoke);
     audio.setVolumes(settings.music,settings.effects);
-    if (smoke) { audio.checkMixer(); checkMaskRendering(); checkPreferences(renderer,root); checkMatchKeys(); checkPresentation(); }
+    if (smoke) { audio.checkMixer(assets); checkMaskRendering(); checkPreferences(renderer,root); checkMatchKeys(); checkPresentation(); }
     const auto skirmishSlot=settingsPath.parent_path()/"skirmish.ggs";
     const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
     const SaveDialogs dialogs{window.get(),assets};
