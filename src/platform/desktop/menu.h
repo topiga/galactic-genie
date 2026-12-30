@@ -377,6 +377,7 @@ class Menu {
             if(command==Play && !strings_.get(30207).empty()) return strings_.get(30207)+"\n"+goal;
             return goal;
         }
+        case ResetSetup: return strings_.get(30279);
         case HumanCiv: case AiCiv: return strings_.get(30546);
         case Population: return strings_.get(30271);
         case Location:
@@ -465,7 +466,7 @@ class Menu {
 
     swgb::LanguageStrings strings_;
     std::array<uint8_t,3> mainFocus_, setupFocus_, pauseFocus_, optionsFocus_, confirmationFocus_;
-    std::array<swgb::Rgba,6> mainBevel_{},pauseBevel_{},optionsBevel_{},confirmationBevel_{};
+    std::array<swgb::Rgba,6> mainBevel_{},setupBevel_{},pauseBevel_{},optionsBevel_{},confirmationBevel_{};
     int captionPixels_=11, buttonPixels_=15, dialogPixels_=17;
     bool captionBold_=true, buttonBold_=false, dialogBold_=false;
     const std::string &original(int id) const {
@@ -555,7 +556,7 @@ class Menu {
         }
         if(!line.empty()) errorLines_.push_back(line);
     }
-    static constexpr int setupChoiceStart=8, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
+    static constexpr int setupChoiceStart=10, ResetSetup=65, TwoButtonMouse=66, FriendOrEnemyColors=67, OneClickGarrison=68, AudioTaunts=69, SpeedChoice=70, DetailChoice=73, ResolutionChoice=80, NextResolution=90;
     int setupOpen_=0, humanCiv_=1, aiCiv_=3, populationLimit_=75;
     static constexpr int Back = 0, Play = 1, Setup = 2, Options = 3, Help = 4,
                          Quit = 5, Mute = 6, Resume = 7, Resign = 8, Confirm = 9, MusicDown = 10, MusicUp = 11, EffectsDown = 12, EffectsUp = 13, SinglePlayer = 14, Restart = 15, ConfirmRestart = 16, ApplyOptions = 17, RevealMap = 18, RevealStandard = 19, RevealExplored = 20, HumanCiv = 21, AiCiv = 22, Population = 23, Victory = 24, Conquest = 25, CommandCenter = 26, Location = 27, CustomMap = 28, AridMap = 29, ClassicCampaigns=30, EpisodeCampaigns=31, ChooseDifficulty=32, ObjectiveTab=33, SaveMatch=ObjectiveTab+3, LoadMatch=SaveMatch+1, Training=LoadMatch+1, ConfirmLoad=Training+1, SlowerScroll=ConfirmLoad+1, FasterScroll=SlowerScroll+1, PreviousTree=91, NextTree=92, TreeSelector=93, TreeChoice=200, CampaignChoice=100, DifficultyChoice=120, CivChoice = 1000, PopulationChoice = 2000;
@@ -580,8 +581,8 @@ class Menu {
             shade(resultClose,10,144);
             shade(resultClose,152,94);
         }
-        if(sheetId==50103 || sheetId==53233) {
-            // Both sheets shade the panel artwork once, in indexed color.
+        if(sheetId==50103 || sheetId==50104 || sheetId==53233) {
+            // These sheets shade the panel artwork once, in indexed color.
             // Quantize half intensity to the installed sheet palette.
             std::array<uint8_t,256> dim{};
             for(int i=0;i<256;++i) {
@@ -604,6 +605,10 @@ class Menu {
                     }
             };
             if(sheetId==50103)for(const auto &r:keyPanels)dimRect(r);
+            else if(sheetId==50104) {
+                dimRect({40,553,158,31});dimRect({219,553,158,31});dimRect({679,26,94,20});
+                for(int row=0;row<11;++row)dimRect({615,57+29*row,146,20});
+            }
             else for(int row=0;row<5;++row) {
                 const int inset=row==3?2:3;
                 dimRect({441+inset,92+58*row+inset,324-2*inset,40-2*inset});
@@ -1866,6 +1871,10 @@ public:
                 resultArt_[(id==50762?6:14)+i]=sprite(sheet,resultPalette,i);
         }
         setup_=originalArt(50104,50533);
+        swgb::Palette setupPalette;
+        if(!resources.read(50533,bytes) || !setupPalette.parse(bytes,&error))
+            throw std::runtime_error("Missing Standard Game palette");
+        loadBevel(50053,setupPalette,setupBevel_);
         pauseArt_=originalArt(50222,50500);
         chatArt_=originalArt(50224,50500);
         if(resources.read(50226,bytes))largeChatArt_=originalArt(50226,50500);
@@ -2297,13 +2306,15 @@ public:
             {{441,266,324,40},original(9229),Help,false},
             {{441,324,324,40},original(9223),LoadMatch},{{779,4,17,17},"X",Back}};
         case Screen::Setup: {
-            std::vector<Button> controls={{{35,554,165,35},original(9710),Play},{{205,554,165,35},original(9275),Back},
-                {{650,289,135,28},original(initiallyExplored_?9756:9755),RevealMap},
-                {{260,80,160,28},original(10230+humanCiv()),HumanCiv},
-                {{260,152,160,28},original(10230+aiCiv()),AiCiv},
-                {{650,260,135,28},std::to_string(populationLimit_),Population},
-                {{624,347,166,28},original(conquest_?4321:13016),Victory},
-                {{650,115,135,28},original(aridMap_?10875:13562),Location}};
+            std::vector<Button> controls={{{37,550,164,37},original(9710),Play},{{216,550,164,37},original(4002),Back},
+                {{613,287,168,24},original(initiallyExplored_?9756:9755),RevealMap},
+                {{241,84,120,24},original(10230+humanCiv()),HumanCiv},
+                {{241,158,120,24},original(10230+aiCiv()),AiCiv},
+                {{613,258,168,24},std::to_string(populationLimit_),Population},
+                {{613,345,168,24},original(conquest_?4321:13016),Victory},
+                {{613,113,168,24},original(aridMap_?10875:13562),Location},
+                {{676,23,100,26},original(9824),ResetSetup},
+                {{779,4,17,17},"X",Back}};
             if(setupOpen_==RevealMap) {
                 controls.push_back({{650,317,135,28},original(9755),RevealStandard});
                 controls.push_back({{650,345,135,28},original(9756),RevealExplored});
@@ -2578,6 +2589,16 @@ public:
             oneClickGarrison_=pendingGarrison_;audioTaunts_=pendingTaunts_;
             friendOrEnemyColors_=pendingColors_;twoButtonMouse_=pendingTwoButton_;terrainDetail_=pendingDetail_;hotkeys_=pendingKeys_;
             speed_=pendingSpeed_;matchSize_=pendingSize_;set(return_); return Action::SaveSettings;
+        case ResetSetup: {
+            // Reset the match rules, leaving the two civilization choices
+            // and the rest of the player's preferences alone.
+            const Preferences defaults;
+            populationLimit_=defaults.population;
+            initiallyExplored_=defaults.explored;
+            conquest_=defaults.conquest;
+            aridMap_=false;
+            break;
+        }
         case RevealMap: case HumanCiv: case AiCiv: case Population: case Victory: case Location:
             if(setupOpen_==command) closeSetupChoices();
             else {
@@ -2908,18 +2929,48 @@ public:
                      " / "+std::to_string(count),115,435);
         } else if(screen_==Screen::Setup) {
             image(setup_,0,0);
-            text(original(9226),230,25);
-            text(original(9680),40,60); text(original(9681),275,60); text(original(9213),405,60);
-            text(original(9213),40,88); text("1",440,88);
-            text(original(9688),40,130);
-            text(original(9683),40,160); text("2",440,160);
-            const int labels[]={13510,13560,13511,13512,13513,9688,13514,9747,9724,9734,10019};
+            const auto setupText=[&](const std::string &value,int x,int y,int size,bool bold,
+                                     bool light=false,int center=0) {
+#ifdef __APPLE__
+                if(center)x=center-pauseButtonText_.width(value,size,bold,true)/2;
+                const int ink=light?255:0;
+                pauseButtonText_.drawColored(value,x,y,ink,ink,ink,size,bold,1,light && size==12,-1,true);
+#else
+                text(value,x,y,light);
+#endif
+            };
+            setupText(original(9226),160,21,28,true,true,270);
+            setupText(original(9682),515,24,19,false,true,592);
+            setupText(original(9680),40,59,19,false);
+            setupText(original(9681),240,57,19,false);
+            setupText(original(9213),365,57,19,false);
+            setupText(original(9647),444,57,19,false);
+            setupText(original(9213),57,86,12,true);
+            setupText(original(9688),40,131,19,false);
+            setupText(original(9683),57,160,12,true);
+            text("1",440,88);text("2",440,160);
+            const int labels[]={13510,13560,13511,13512,13513,13541,13514,13516,13522,13515,13518};
             const std::string values[]={original(aridMap_?9653:13562),original(aridMap_?13561:10621),"",
                 aridMap_?original(10611):"64 x 64",original(aridMap_ && conquest_?10784:13562),"1",
                 aridMap_?original(9742):"4 x 1200","","",original(4201),""};
             for(int i=0;i<11;++i) {
-                text(original(labels[i]),512,65+i*29,false);
-                if(i!=8 && i!=7 && i!=10 && i!=2) text(values[i],650,65+i*29);
+                const auto label=original(labels[i]);
+#ifdef __APPLE__
+                const int labelX=608-pauseButtonText_.width(label,12,true,true);
+#else
+                const int labelX=512;
+#endif
+                setupText(label,labelX,58+i*29,12,true);
+                const int y=55+i*29;
+                for(int inset=0;inset<2;++inset) {
+                    const auto c=inset?swgb::Rgba{}:setupBevel_[0];
+                    const int x=613+inset,w=150-2*inset,h=24-2*inset;
+                    renderer_.fillRect(x,y+inset,w,1,c.r,c.g,c.b,255);
+                    renderer_.fillRect(x,y+inset+h-1,w,1,c.r,c.g,c.b,255);
+                    renderer_.fillRect(x,y+inset,1,h,c.r,c.g,c.b,255);
+                    renderer_.fillRect(x+w-1,y+inset,1,h,c.r,c.g,c.b,255);
+                }
+                if(!values[i].empty())setupText(values[i],620,y+3,12,true,true);
             }
         } else {
             image(background_,0,0);
@@ -2970,6 +3021,36 @@ public:
             const bool pauseButton=screen_==Screen::About || screen_==Screen::Chat || screen_==Screen::Technology || screen_==Screen::Pause || screen_==Screen::Diplomacy || dialog || optionsButton;
             const bool pushed=(int(i)==pressed_ && hovered_==pressed_) ||
                 (screen_==Screen::Diplomacy && b.command==DiplomacyHelp && pickingHelp_);
+            if(screen_==Screen::Setup && (b.command==Population || b.command==Victory ||
+                    b.command==Location || b.command==RevealMap || b.command==HumanCiv || b.command==AiCiv)) {
+                const bool civ=b.command==HumanCiv || b.command==AiCiv;
+                const int arrowX=civ?r.x:r.x+r.w-18;
+                const auto c=setupBevel_[0];
+                renderer_.fillRect(arrowX,r.y,18,24,c.r,c.g,c.b,255);
+                renderer_.fillRect(arrowX+1,r.y+1,16,22,0,0,0,255);
+                renderer_.draw(sliderSprites_[1],{float(arrowX+2),float(r.y+5),14,13,12,12,26,25});
+                const int x=r.x+(civ?26:7);
+#ifdef __APPLE__
+                const auto color=int(i)==focus_?setupFocus_:(civ?std::array<uint8_t,3>{0,0,0}:std::array<uint8_t,3>{255,255,255});
+                pauseButtonText_.drawColored(panelCell(b.label,civ?98:140),x,r.y+3,
+                    color[0],color[1],color[2],12,true,1,!civ,-1,true);
+#else
+                text(b.label,x,r.y+3,!civ);
+#endif
+                continue;
+            }
+            if(screen_==Screen::Setup && (b.command==Play || b.command==Back || b.command==ResetSetup)) {
+                bevel(r,setupBevel_,pushed);
+#ifdef __APPLE__
+                const auto color=int(i)==focus_?setupFocus_:std::array<uint8_t,3>{255,255,255};
+                if(r.w==17)pauseButtonText_.drawColored(b.label,r.x+5+pushed,r.y-pushed,
+                    color[0],color[1],color[2],12,false,1,true,-1,true);
+                else drawPanelLabel(b.label,r,pushed,true,color);
+#else
+                text(b.label,r.x+4,r.y+4);
+#endif
+                continue;
+            }
             const bool speedRow=b.command>=SpeedChoice && b.command<SpeedChoice+3;
             const bool detailRow=b.command>=DetailChoice && b.command<DetailChoice+3;
             const bool sizeRow=b.command>=ResolutionChoice && b.command<ResolutionChoice+int(matchSizes.size());

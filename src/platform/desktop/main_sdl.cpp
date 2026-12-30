@@ -2235,20 +2235,20 @@ int run(const std::string &root, bool smoke) {
         require(!menu.initiallyExplored());
         menu.render(false); require(renderer.savePng("setup-smoke.png"));
         key(SDLK_TAB); key(SDLK_TAB); key(SDLK_RETURN);
-        require(menu.buttons(false).size()==10);
-        menu.event(lostFocus,false); require(menu.buttons(false).size()==8 && !menu.initiallyExplored());
+        require(menu.buttons(false).size()==12);
+        menu.event(lostFocus,false); require(menu.buttons(false).size()==10 && !menu.initiallyExplored());
         key(SDLK_RETURN);
         click.button.x=500; click.button.y=450; click.type=SDL_MOUSEBUTTONDOWN; menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP; menu.event(click,false);
-        require(menu.buttons(false).size()==8 && !menu.initiallyExplored());
+        require(menu.buttons(false).size()==10 && !menu.initiallyExplored());
         key(SDLK_RETURN);
         // An open list owns navigation and consumes the click that dismisses it.
         require(choose(100,570)==desktop::Action::None && menu.screen()==desktop::Screen::Setup);
-        require(menu.buttons(false).size()==8);
+        require(menu.buttons(false).size()==10);
         key(SDLK_RETURN);key(SDLK_UP);key(SDLK_RETURN);
-        require(menu.initiallyExplored() && menu.buttons(false).size()==8);
+        require(menu.initiallyExplored() && menu.buttons(false).size()==10);
         key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);
-        require(!menu.initiallyExplored() && menu.buttons(false).size()==8);
+        require(!menu.initiallyExplored() && menu.buttons(false).size()==10);
         key(SDLK_RETURN);
         menu.render(false); require(renderer.savePng("setup-reveal-smoke.png"));
         key(SDLK_DOWN); key(SDLK_RETURN);
@@ -2263,17 +2263,23 @@ int run(const std::string &root, bool smoke) {
         click.type=SDL_MOUSEBUTTONUP; menu.event(click,false);
         require(!menu.initiallyExplored());
         key(SDLK_TAB); key(SDLK_RETURN); // Human civilization dropdown.
-        require(menu.buttons(false).size()==16);
+        require(menu.buttons(false).size()==18);
         menu.render(false); require(renderer.savePng("setup-civilizations-smoke.png"));
         click.button.x=330;click.button.y=175;click.type=SDL_MOUSEBUTTONDOWN;menu.event(click,false);
         click.type=SDL_MOUSEBUTTONUP;menu.event(click,false);
-        require(menu.humanCiv()==3 && menu.aiCiv()==3 && menu.buttons(false).size()==8);
+        require(menu.humanCiv()==3 && menu.aiCiv()==3 && menu.buttons(false).size()==10);
         key(SDLK_RETURN);for(int i=0;i<4;++i) key(SDLK_DOWN);key(SDLK_RETURN);
         require(menu.humanCiv()==7);
         key(SDLK_TAB);key(SDLK_RETURN);for(int i=0;i<5;++i) key(SDLK_DOWN);key(SDLK_RETURN);
         require(menu.aiCiv()==8);
         key(SDLK_ESCAPE);openStandard();
         require(menu.humanCiv()==7 && menu.aiCiv()==8);
+        key(SDLK_TAB);key(SDLK_TAB);key(SDLK_RETURN);key(SDLK_DOWN);key(SDLK_RETURN);
+        require(menu.initiallyExplored());
+        choose(728,35);
+        require(!menu.initiallyExplored() && menu.humanCiv()==7 && menu.aiCiv()==8);
+        choose(787,12);require(menu.screen()==desktop::Screen::SinglePlayer);
+        openStandard();
         // Restore the original fixture for the existing desktop combat/HUD checks.
         key(SDLK_TAB);key(SDLK_TAB);key(SDLK_TAB);key(SDLK_RETURN);
         for(int i=0;i<6;++i) key(SDLK_UP);key(SDLK_RETURN);
