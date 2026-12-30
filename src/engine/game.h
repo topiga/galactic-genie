@@ -202,6 +202,15 @@ public:
         return collectHudShortcuts(&shortcut,1,input);
     }
     bool collectHudShortcuts(const HudShortcut *choices,size_t count,InputState &input);
+    // Keep the playable center and spatial listener fixed when the HUD
+    // changes height. Legacy replays still update width inside each frame.
+    bool resizeHud(int width) {
+        if(width<=0 || width==soundViewWidth_)return false;
+        const float oldOffset=viewOffsetY();
+        soundViewWidth_=width;
+        camY_+=viewOffsetY()-oldOffset;
+        return true;
+    }
     void setClassicHud(bool enabled) { classicHud_=enabled; if (!enabled) tribute_={}; }
     bool classicHudSubmenuOpen() const { return classicHud_ && !classicHudRoot_; }
     bool mapStatisticsVisible() const { return mapStatistics_; }

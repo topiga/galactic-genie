@@ -1827,6 +1827,7 @@ int run(const std::string &root, bool smoke) {
         auto &game=active->game;
         auto &menu=active->menu;
         auto &journal=active->journal;
+        desktop::SkirmishSave::resetView(game);
         journal=desktop::SkirmishSave{};
         if(!menu.campaignSelected())journal.start(menu.preferences(),menu.aridMap());
         swgb::Scenario mission;
@@ -3939,6 +3940,7 @@ int run(const std::string &root, bool smoke) {
             SDL_SetWindowTitle(window.get(), title.c_str());
             lastPaused = paused; lastMuted = audio.muted();
         }
+        if(menu.playing() || menu.overlay())journal.syncHud(game,menu.width());
         if (menu.playing() && (wasPlaying || !smoke)) {
             const auto host=smoke ? 1000u+uint32_t(frames)*33u : SDL_GetTicks();
             const float interval=smoke && !paused ? 1.f/30 : dt;

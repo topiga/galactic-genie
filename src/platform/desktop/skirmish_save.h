@@ -104,6 +104,20 @@ class SkirmishSave {
 public:
     Preferences setup;
     static constexpr Word buildingSelection=18, notificationJump=19, gatherJump=20, previousView=21;
+    // Starting another match can reuse a game that ended at a different
+    // resolution and zoom. Its initial camera must match a fresh replay.
+    static void resetView(swgb::Game &game) {
+        game.setZoom(1.f);
+        game.resizeHud(matchSizes.front().width);
+    }
+    // Earlier recordings changed the width without moving the camera.
+    // Record the correction separately so old clicks retain their world targets.
+    static constexpr Word resizeHud=22;
+    void syncHud(swgb::Game &game,int width) {
+        if(game.resizeHud(width) && !words.empty() && !failed) {
+            put(resizeHud);put(Word(width));run=0;
+        }
+    }
     bool returnToView(swgb::Game &game) {
         if(!game.goToPreviousView())return false;
         if(!words.empty() && !failed) {put(previousView);run=0;}
@@ -282,6 +296,7 @@ public:
         file.close();
         cursor=0;left=0;run=0;failed=false;
         mission={};speedIndex_=1;previousHost.reset();voiceFrame.reset();instructionMs=0;
+        resetView(game);
         bool ok=false;
         if(initMission) {
             mission=savedPosition();
@@ -318,6 +333,14 @@ public:
             }
             Word kind=get();
             if(kind==0xffffffffu){game.suspendLocalSimulation();continue;}
+            if(kind==resizeHud) {
+                const Word width=get();
+                bool supported=false;
+                for(const auto &size:matchSizes)if(width==Word(size.width))supported=true;
+                if(!supported){failed=true;break;}
+                game.resizeHud(int(width));
+                continue;
+            }
             if(kind==previousView) {
                 if(!game.goToPreviousView()) {failed=true;break;}
                 continue;

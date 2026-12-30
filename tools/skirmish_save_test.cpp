@@ -48,6 +48,7 @@ int main(int argc,char **argv) {
                 }
             }
         }
+        int previousWidth=desktop::matchSizes.front().width;
         for(int i=0;i<(civ?440:3200);++i) {
             swgb::InputState input;
             // Change display modes both while paused and in live play.
@@ -86,6 +87,13 @@ int main(int argc,char **argv) {
                 if(i==42)save.setSpeed(2); // paused
                 if(i==100)save.setSpeed(1);
             }
+            const float center=game.cameraForTesting()[1]-
+                swgb::classicHudHeight(previousWidth)/(2*game.zoom());
+            save.syncHud(game,input.screenW);
+            const float resized=game.cameraForTesting()[1]-
+                swgb::classicHudHeight(input.screenW)/(2*game.zoom());
+            if(std::abs(center-resized)>.001f)return 12;
+            previousWidth=input.screenW;
             save.frame(1000+i*50,.05f,input,paused);
             if(paused)game.updatePaused(.05f,input);
             else game.updateLocal(1000+i*50,.05f,input,save.worldSpeed());
@@ -105,9 +113,14 @@ int main(int argc,char **argv) {
             if(!game.initSkirmish(0x5A17,&err,false,1,3,75,true))return 8;
             game.updateLocal(1000,.05f,{});game.updateLocal(1050,.05f,{});
             game.resignMatch();
+            if(civ==8) {
+                game.setZoom(.8f);
+                game.resizeHud(1280);
+            }
         }
         const bool ok=save.load(argv[2],game,err);
         if(mode=="reject")return ok?6:0;
+        if(civ==8 && game.zoom()!=1.f)return 13;
         if(!ok){std::cerr<<err<<" reload failed at "<<game.matchTime()<<"\n";return 7;}
     }
     if((civ==5 || civ==6) && mode=="write" && !game.garrisonedCount(game.commandCenterId(1))) {
