@@ -1757,6 +1757,7 @@ class Menu {
     static constexpr uint64_t creditsHold=10000,creditsFade=500;
     uint64_t creditsElapsed_=0,creditsLastStep_=0,creditsLastLine_=0;
     int creditsDistance_=0;
+    Uint8 creditsButton_=0;
     int creditsLineY(size_t index) const {
         return 441+int(index)*creditsSpacing-creditsDistance_;
     }
@@ -2911,7 +2912,7 @@ public:
         case OpenCredits:
             if(creditsLines_.empty())break;
             creditsElapsed_=creditsLastStep_=creditsLastLine_=0;
-            creditsDistance_=0;set(Screen::Credits);break;
+            creditsButton_=0;creditsDistance_=0;set(Screen::Credits);break;
         case Help: return_ = screen_; set(Screen::Help); break;
         case Quit: return Action::Quit;
         case Mute: return Action::Mute;
@@ -2983,7 +2984,12 @@ public:
             resultColumn_=-1;
         }
         if(screen_==Screen::Credits) {
-            if(event.type==SDL_MOUSEBUTTONUP || (event.type==SDL_KEYDOWN && !event.key.repeat &&
+            // A release from another window must not resume the match.
+            if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)
+                creditsButton_=0;
+            if(event.type==SDL_MOUSEBUTTONDOWN)creditsButton_=event.button.button;
+            if((event.type==SDL_MOUSEBUTTONUP && creditsButton_ && event.button.button==creditsButton_) ||
+               (event.type==SDL_KEYDOWN && !event.key.repeat &&
                (event.key.keysym.sym==SDLK_ESCAPE || isEnterKey(event.key.keysym.sym))))play();
             return Action::None;
         }

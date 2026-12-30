@@ -3046,6 +3046,17 @@ int run(const std::string &root, bool smoke) {
             if(menu.buttons(false).front().enabled) {
                 choose(size.width/2-115,size.height/2+234);
                 require(menu.screen()==desktop::Screen::Credits && menu.width()==800);
+                SDL_Event interrupted{};
+                interrupted.type=SDL_MOUSEBUTTONDOWN;
+                interrupted.button.button=SDL_BUTTON_LEFT;
+                menu.event(interrupted,false);
+                SDL_Event lostWindow{};
+                lostWindow.type=SDL_WINDOWEVENT;
+                lostWindow.window.event=SDL_WINDOWEVENT_FOCUS_LOST;
+                menu.event(lostWindow,false);
+                interrupted.type=SDL_MOUSEBUTTONUP;
+                menu.event(interrupted,false);
+                require(menu.screen()==desktop::Screen::Credits);
                 menu.render(false);
                 require(renderer.savePng(name+"-credits.png"));
                 const auto firstArt=renderer.pixels();
