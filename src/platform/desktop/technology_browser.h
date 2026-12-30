@@ -52,6 +52,40 @@ void turnTreePage(int step) {
     treePointer_={-1,-1};
 }
 
+// The language table supplies abbreviated, two-line card captions separately
+// from the full names used in the detail pane. A leading newline is meaningful.
+const std::string &treeCaption(const swgb::Game::TreeCard &card,int civ) const {
+    const auto &data=treeAssets_->dat();
+    int id=0;
+    if(card.research) {
+        if(size_t(card.id)<data.techs.size()) {
+            const int name=data.techs[card.id].languageDllName;
+            if(name>=7000 && name<8000)id=name+10000;
+        }
+    } else if(size_t(civ)<data.civs.size() && size_t(card.id)<data.civs[civ].units.size()) {
+        const int name=data.civs[civ].units[card.id].languageDllName;
+        if(name>=5000 && name<6000)id=name+9000;
+    }
+    if(!id)return card.name;
+    const auto &caption=strings_.get(id);
+    return caption.empty()?card.name:caption;
+}
+
+template<typename Emit>
+void treeCaptionLines(const std::string &caption,Emit emit) {
+    // Keep an explicit second row even when the first row is too wide
+    // in the installed language. Full names remain visible on hover.
+    const auto row=[&](const std::string &line) {
+        const int pixels=lineWidth(line,9,false)>61?8:9;
+        emit(panelCell(line,61,false,"",pixels),pixels);
+    };
+    if(caption.find('\n')!=std::string::npos) {
+        std::istringstream input(caption);
+        std::string line;
+        for(int i=0;i<2 && std::getline(input,line);++i)row(line);
+    } else wrapText(caption,61,9,false,row);
+}
+
 void renderTree() {
     const auto page=treePages_[treePage_];
     const auto &branch=treeViews_[treeChoice_].branches[page.branch];
@@ -97,9 +131,10 @@ void renderTree() {
         art(card.sheet,card.icon,x+14,top+3,36,36);
         if(card.disabled) unavailable(x+14,top+3,36);
         int lineY=top+39;
-        wrapText(card.name,61,9,false,[&](const std::string &line){
+        const auto &caption=treeCaption(card,treeViews_[treeChoice_].civilizationId);
+        treeCaptionLines(caption,[&](const std::string &line,int pixels){
             if(lineY>top+51) return;
-            campaignText(line,{x+2,lineY,61,12},9,false);
+            campaignText(line,{x+2,lineY,61,12},pixels,false);
             lineY+=11;
         });
     };

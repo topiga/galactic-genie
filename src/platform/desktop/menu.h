@@ -776,17 +776,17 @@ class Menu {
     }
     // Scenario names and chat messages can contain a single long word.
     // Bound the text before rasterizing it and measure only UTF-8 prefixes.
-    std::string panelCell(const std::string &text,int width,bool bold=true,const char *suffix="...") {
+    std::string panelCell(const std::string &text,int width,bool bold=true,const char *suffix="...",int pixels=12) {
         size_t end=std::min<size_t>(text.size(),256);
         while(end<text.size() && end && (text[end]&0xc0)==0x80)--end;
         auto value=text.substr(0,end);
         for(auto &c:value)if(c=='\n' || c=='\r' || c=='\t')c=' ';
-        if(end==text.size() && lineWidth(value,12,bold)<=width)return value;
+        if(end==text.size() && lineWidth(value,pixels,bold)<=width)return value;
         std::vector<size_t> offsets{0};
         for(size_t i=1;i<=end;++i)
             if(i==end || (value[i]&0xc0)!=0x80)offsets.push_back(i);
         const auto limit=std::partition_point(offsets.begin(),offsets.end(),[&](size_t n) {
-            return lineWidth(value.substr(0,n)+suffix,12,bold)<=width;
+            return lineWidth(value.substr(0,n)+suffix,pixels,bold)<=width;
         });
         if(limit==offsets.begin())return {};
         return value.substr(0,*(limit-1))+suffix;
