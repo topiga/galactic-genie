@@ -391,6 +391,22 @@ public:
             throw std::runtime_error("Sound variants must have independent buffers");
         mix(out,2);
         if(out[0]!=7000 || out[1]!=-7000) throw std::runtime_error("Sound variant overlap check failed");
+        // The last admitted restart wins even if a later request keeps the
+        // buffer playing. A rejected restart may still update its pan.
+        for(int restartAt:{1,255}) {
+            voices_.assign(2,Voice{});
+            play(clip,0,0,shot);
+            mix(out,2);
+            for(int i=0;i<256;++i)
+                queueUnit(clip,i==255?2000:0,0,shot,i==restartAt?SoundReplay::Restart:SoundReplay::KeepPlaying);
+            if(pendingCount_!=1 || requestCount_!=255)
+                throw std::runtime_error("Repeated shots lost the presentation request limit");
+            flushUnitEffects();
+            mix(out,2);
+            const int sample=restartAt==1?3000:6000;
+            if(out[0]!=sample/10 || out[1]!=-sample)
+                throw std::runtime_error("Repeated shots lost their restart or final pan");
+        }
         // Duplicate requests occupy queue slots even when only one buffer
         // plays. Rejected requests must not spill into the following frame.
         for(auto mode:{SoundReplay::KeepPlaying,SoundReplay::Restart}) {
@@ -523,7 +539,7 @@ private:
     // 545250 counts requests, independently of the number of active voices.
     struct Request { Voice voice; SoundReplay replay; };
     std::array<Request,255> pending_{};
-    size_t pendingCount_=0;
+    size_t pendingCount_=0,requestCount_=0;
 
     // Caller holds the audio lock. Never decode or compute gains here.
     bool startLocked(const Voice &next,SoundReplay replay) {
@@ -566,14 +582,19 @@ private:
         SDL_LockAudioDevice(device_);
         for(auto &voice:voices_)if(voice.soundKey==key)voice.gain=gain;
         SDL_UnlockAudioDevice(device_);
+        // The callback cannot advance between starts in a single flush.
+        // Count every request, but start each shared buffer only once, in
+        // first-request order. Only admitted requests can force a restart.
+        const bool admitted=requestCount_<pending_.size();
+        if(admitted)++requestCount_;
         for(size_t i=0;i<pendingCount_;++i) {
-            auto &voice=pending_[i].voice;
-            if(voice.soundKey==key) {
-                voice.gain=gain;
-                clip=voice.clip;
-            }
+            auto &request=pending_[i];
+            if(request.voice.soundKey!=key)continue;
+            request.voice.gain=gain;
+            if(admitted && replay==SoundReplay::Restart)request.replay=replay;
+            return;
         }
-        if(pendingCount_<pending_.size())pending_[pendingCount_++]={{clip,0,gain,key},replay};
+        if(admitted)pending_[pendingCount_++]={{std::move(clip),0,gain,key},replay};
     }
 public:
     void flushUnitEffects() {
@@ -582,6 +603,7 @@ public:
         for(size_t i=0;i<pendingCount_;++i)startLocked(pending_[i].voice,pending_[i].replay);
         SDL_UnlockAudioDevice(device_);
         while(pendingCount_)pending_[--pendingCount_].voice.clip.reset();
+        requestCount_=0;
     }
     float play(std::shared_ptr<swgb::AudioClip> clip, int pan=0, int volume=0, int64_t soundKey=0, uint32_t firstFrame=0,
                SoundReplay replay=SoundReplay::Restart) {
