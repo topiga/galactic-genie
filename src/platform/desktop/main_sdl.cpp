@@ -4036,6 +4036,30 @@ int run(const std::string &root, bool smoke) {
         game.clearSelectionForTesting();
         game.render(renderer,960,544);
         float workerX,workerY; require(game.objectScreenPosition(8,960,544,workerX,workerY));
+        // Selected objects are white on the minimap. Changing selection
+        // restores the DAT minimap ink rather than a shade of the sprite.
+        {
+            auto fixture=std::make_unique<swgb::Game>(assets);
+            require(fixture->initSkirmish(0x5A17,&error,true,1,1));
+            fixture->setClassicHud(true);
+            const auto center=fixture->spawnObjectForTesting(1,109,1,20,40);
+            const auto scout=fixture->spawnObjectForTesting(1,550,1,40,20);
+            for(const auto size:desktop::matchSizes) {
+                const swgb::ClassicHudLayout layout(size.width,size.height);
+                if(layout.scale!=1.f)continue;
+                for(auto id:{center,scout}) {
+                    require(fixture->selectObjectForTesting(id));
+                    fixture->render(renderer,size.width,size.height);
+                    for(auto marker:{center,scout}) {
+                        const auto p=marker==center?layout.project(20,40,64):layout.project(40,20,64);
+                        for(int dy=0;dy<3;++dy)for(int dx=0;dx<3;++dx) {
+                            const auto *c=renderer.pixels().data()+4*((int(p[1])+dy)*size.width+int(p[0])+dx);
+                            require(c[0]==(marker==id?255:0) && c[1]==c[0] && c[2]==255);
+                        }
+                    }
+                }
+            }
+        }
         // F means cruiser at a Fortress and prepaid reseeding at a food
         // processor. The other producer keys likewise depend on the selection.
         {

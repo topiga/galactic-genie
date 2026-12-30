@@ -21596,12 +21596,11 @@ void Game::updateTriggers(float dt) {
     }
 }
 
-int Game::playerColorBase(int player) const {
+size_t Game::playerColorIndex(int player) const {
     const auto &pc = assets_.dat().playerColours;
     // Nature (uncaptured animals' flags, etc.) is grey (colour 6, base 128);
     // entry 8 of the table is an unused blue.
-    if (player <= 0)
-        return pc.size() > 6 ? pc[6].playerColorBase : 128;
+    if (player <= 0)return 6;
     const size_t playerIndex = (size_t)(player - 1);
     size_t colorIndex = playerIndex < players_.size() && players_[playerIndex].color < pc.size()
                                 ? players_[playerIndex].color : playerIndex;
@@ -21615,7 +21614,13 @@ int Game::playerColorBase(int player) const {
         case 3: colorIndex=1; break; // enemy
         }
     }
-    return colorIndex < pc.size() ? pc[colorIndex].playerColorBase : 16;
+    return colorIndex;
+}
+
+int Game::playerColorBase(int player) const {
+    const auto &pc=assets_.dat().playerColours;
+    const auto index=playerColorIndex(player);
+    return index<pc.size()?pc[index].playerColorBase:(player<=0?128:16);
 }
 
 float Game::viewOffsetY() const {

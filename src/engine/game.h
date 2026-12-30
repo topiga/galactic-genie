@@ -2664,6 +2664,7 @@ private:
     float housingCapacity(int player) const;
     float populationCapacity(int player) const;
     void log(const std::string &message) const;
+    size_t playerColorIndex(int player) const;
     int playerColorBase(int player) const;
     int terrainAt(int x, int y) const { return terrain_[(size_t)y * mapSize_ + x]; }
     float elevationAt(float x, float y) const;

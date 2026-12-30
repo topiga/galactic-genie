@@ -760,8 +760,17 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             rect(x,y,std::min(2.f,layout.mapX+halfWidth-x),1,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light));
         }
     }
+    // The map uses a dedicated DAT palette index, independent of the
+    // sprite ramp. A remembered snapshot cannot retain a selection.
+    const auto &colors=assets_.dat().playerColours;
+    std::array<Rgba,9> mapColors{};
+    for(int id=1;id<=8;++id) {
+        const auto index=playerColorIndex(id);
+        const int ink=index<colors.size()?colors[index].minimapColor:20;
+        mapColors[id]=assets_.palette()[uint8_t(ink)];
+    }
     auto marker=[&](const Object &o,bool remembered) {
-        if(!o.active || o.hidden || o.player<=0) return;
+        if(!o.active || o.hidden || o.player<=0 || o.player>8) return;
         if(mapFilter_==ClassicHudLayout::Combat && (!o.unit || !populationClass(o.unit->cls,true)))return;
         if(mapFilter_==ClassicHudLayout::Economic) {
             if(!o.unit)return;
@@ -776,7 +785,8 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 }
             }
         }
-        const auto p=layout.project(o.x,o.y,mapSize_); const auto c=assets_.palette()[uint8_t(playerColorBase(o.player)+4)];
+        const auto p=layout.project(o.x,o.y,mapSize_);
+        const auto c=!remembered && o.selected?Rgba{255,255,255,255}:mapColors[o.player];
         const float light=remembered?144.f/255:1.f;
         r.fillRect(p[0]*unit,p[1]*unit,3*layout.scale*unit,3*layout.scale*unit,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light),255);
     };
