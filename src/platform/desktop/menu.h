@@ -3102,6 +3102,12 @@ public:
                     }
                 }
                 do { focus_=(focus_+step+int(controls.size()))%int(controls.size()); } while(!controls[focus_].enabled);
+                if(screen_==Screen::Achievements) {
+                    // Show the hint and highlight for the action Enter will
+                    // run, even if the pointer was over a score column.
+                    hovered_=focus_;
+                    resultColumn_=-1;
+                }
             } else if((isEnterKey(key) || key==SDLK_SPACE) && controls[focus_].enabled) {
                 if(screen_==Screen::Setup)setupHelp_=true;
                 return activate(controls[focus_].command);

@@ -3843,10 +3843,7 @@ int run(const std::string &root, bool smoke) {
         require(!game.matchHistory().samples.empty());
         // Compare rendered column hints on both sides of the measured
         // Windows hit boundaries. The score page has no sixth column.
-        const auto resultHint=[&](int x,int y) {
-            SDL_Event motion{};
-            motion.type=SDL_MOUSEMOTION;motion.motion.x=x;motion.motion.y=y;
-            menu.event(motion,false);
+        const auto renderedHint=[&]() {
             menu.render(false);
             std::vector<uint8_t> region;
             const auto &pixels=renderer.pixels();
@@ -3856,7 +3853,21 @@ int run(const std::string &root, bool smoke) {
             }
             return region;
         };
+        const auto resultHint=[&](int x,int y) {
+            SDL_Event motion{};
+            motion.type=SDL_MOUSEMOTION;motion.motion.x=x;motion.motion.y=y;
+            menu.event(motion,false);
+            return renderedHint();
+        };
         const auto blank=resultHint(144,100);
+        const auto militaryHint=resultHint(236,562);
+        require(militaryHint!=blank && resultHint(128,562)!=militaryHint);
+        key(SDLK_TAB);
+        require(renderedHint()==militaryHint);
+        resultHint(160,100);
+        key(SDLK_UP);
+        const auto keyboardScore=renderedHint();
+        require(keyboardScore==resultHint(128,562));
         for(int col=0;col<5;++col) {
             const int start=col?146+94*col:145;
             const auto help=resultHint(start,47);
