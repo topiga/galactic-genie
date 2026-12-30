@@ -279,8 +279,8 @@ class Menu {
         },role);
     }
     void campaignCaption(const std::string &value,SDL_Rect box,bool center=false,
-                         std::array<uint8_t,3> color={255,255,255}) {
-        campaignText(value,box,captionPixels_,captionBold_,center,color,0,true,false,TextRole::Caption);
+                         std::array<uint8_t,3> color={255,255,255},int pixels=0) {
+        campaignText(value,box,pixels?pixels:captionPixels_,captionBold_,center,color,0,true,false,TextRole::Caption);
     }
     std::vector<Button> objectiveButtons() const {
         const int x=(width()-607)/2,y=(height()-523)/2;
@@ -1649,6 +1649,28 @@ class Menu {
             keyConflict_?singleLineOriginal(19733):fullLabel.empty()?singleLineOriginal(help):fullLabel;
         campaignText(hint,{397,515,370,78},12,true,false,{192,220,192},18);
     }
+    std::string helpKey(int code) const {
+        const auto key=keyName(code);
+        // Punctuation alone is easy to miss against the launcher scanlines.
+        // Name the actual layout symbol, keeping the binding itself intact.
+        const bool french=strings_.get(9205)=="Aide";
+        if(key==".")return french?"Point (.)":"Period (.)";
+        if(key==",")return french?"Virgule (,)":"Comma (,)";
+        if(key==";")return french?"Point-virgule (;)":"Semicolon (;)";
+        return key;
+    }
+    std::pair<int,int> helpRowLayout(const std::string &key,const std::string &description) {
+        // Keep the original text columns unless a remapped chord needs
+        // more room. Shrink the row only when both labels cannot fit.
+        for(int pixels=captionPixels_;;--pixels) {
+            const int keyWidth=lineWidth(key,pixels,captionBold_,TextRole::Caption);
+            const int labelWidth=lineWidth(description,pixels,captionBold_,TextRole::Caption);
+            if(keyWidth+labelWidth<=324 || pixels<=9) {
+                const int width=std::max(keyWidth,std::min(99,324-labelWidth));
+                return {pixels,std::min(width,324)};
+            }
+        }
+    }
     void renderHelp() {
         // The French installation has English and Japanese resource tags.
         // Match the visible Help label for desktop-only instructions.
@@ -1659,21 +1681,22 @@ class Menu {
         campaignText(label(9300,"Shortcuts"),{410,15,365,31},dialogPixels_,dialogBold_,true);
         int y=93;
         auto row=[&](const std::string &key,const std::string &description) {
-            campaignCaption(key,{434,y,105,22},false,{163,208,255});
-            campaignCaption(description,{541,y,225,22});
+            const auto [pixels,width]=helpRowLayout(key,description);
+            campaignCaption(key,{434,y,width,22},false,{163,208,255},pixels);
+            campaignCaption(description,{442+width,y,324-width,22},false,{255,255,255},pixels);
             y+=23;
         };
         row(french?"Clic gauche":"Left click",french?"Sélectionner ou tracer un cadre":"Select or drag a selection box");
         row(french?"Clic droit":"Right click",french?"Donner un ordre ou annuler la pose":"Give an order or cancel placement");
-        row(keyName(hotkeys_.keys[Hotkeys::Build])+" / "+label(19501,"Tab"),label(40062,"Buildings"));
+        row(helpKey(hotkeys_.keys[Hotkeys::Build])+" / "+label(19501,"Tab"),label(40062,"Buildings"));
         row("Q / E",french?"Catégorie précédente / suivante":"Previous / next building category");
-        row(keyName(hotkeys_.keys[Hotkeys::Left])+" / "+keyName(hotkeys_.keys[Hotkeys::Right]),french?"Défilement horizontal":"Pan horizontally");
+        row(helpKey(hotkeys_.keys[Hotkeys::Left])+" / "+helpKey(hotkeys_.keys[Hotkeys::Right]),french?"Défilement horizontal":"Pan horizontally");
         row(french?"Molette":"Mouse wheel","Zoom");
-        row(keyName(hotkeys_.keys[Hotkeys::Center]),label(19025,"Center selection"));
-        row(keyName(hotkeys_.keys[Hotkeys::Worker]),label(19023,"Next idle worker"));
-        row(keyName(hotkeys_.keys[Hotkeys::Military]),label(19068,"Next idle military unit"));
+        row(helpKey(hotkeys_.keys[Hotkeys::Center]),label(19025,"Center selection"));
+        row(helpKey(hotkeys_.keys[Hotkeys::Worker]),label(19023,"Next idle worker"));
+        row(helpKey(hotkeys_.keys[Hotkeys::Military]),label(19068,"Next idle military unit"));
         row("Ctrl + 0-9 / 0-9",french?"Créer / rappeler un groupe":"Store / recall a group");
-        row(keyName(hotkeys_.keys[Hotkeys::PauseGame]),label(19323,"Pause"));
+        row(helpKey(hotkeys_.keys[Hotkeys::PauseGame]),label(19323,"Pause"));
         row("F8",french?"Couper ou rétablir le son":"Mute or restore sound");
         row(french?"F10 / Échap":"F10 / Esc",label(10020,"Game menu"));
         row("Cmd + Q",label(9509,"Quit"));
