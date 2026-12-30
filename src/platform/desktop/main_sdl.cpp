@@ -574,6 +574,28 @@ public:
         if(out[0]!=32767 || out[1]!=-32768)throw std::runtime_error("Overlapping unit cues wrapped");
         setVolumes(0,50);mix(out,2);setVolumes(100,100);
         if(out[0]!=27000 || out[1]!=-27000)throw std::runtime_error("Effects clipped before the volume slider");
+        // Battle meters can reach full scale on just one channel. Clamp
+        // after summing all buses, without ducking the other channel or
+        // carrying the peak into the next frame.
+        for(int pan:{-2000,2000}) {
+            voices_.assign(2,Voice{});
+            auto burst=std::make_shared<swgb::AudioClip>();
+            burst->samples={18000,18000,-18000,-18000,18000,18000,-18000,-18000};
+            for(int i=0;i<2;++i)play(burst,pan,0,unitSoundKey(i,8));
+            auto speech=std::make_shared<swgb::AudioClip>();
+            speech->samples={12000,12000,-12000,-12000,-12000,-12000,12000,12000};
+            speech_={speech,0};
+            for(int i=0;i<8;++i)musicRing_[i]=speech->samples[i]>0?8000:-8000;
+            read_=0;written_=8;
+            int16_t stereo[10];
+            mix(stereo,10);
+            constexpr int hot[]={32767,-32768,31000,-31000,0};
+            constexpr int quiet[]={8600,-8600,-1400,1400,0};
+            for(int frame=0;frame<5;++frame)
+                if(stereo[2*frame+(pan>0)]!=hot[frame] || stereo[2*frame+(pan<0)]!=quiet[frame])
+                    throw std::runtime_error("Battle mix lost independent channel headroom");
+            speech_={};read_=0;written_=0;
+        }
         // A partial callback can leave the next block on the right channel.
         // Mix through the block boundary and the end of both clips.
         voices_.assign(2,Voice{});
