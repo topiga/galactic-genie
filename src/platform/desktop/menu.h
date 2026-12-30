@@ -194,10 +194,12 @@ class Menu {
         }
         return result;
     }
-    enum class TextRole { Screen, Caption };
+    enum class TextRole { Screen, Caption, Credits };
     int lineWidth(const std::string &line,int pixels,bool bold,TextRole role=TextRole::Screen) {
 #ifdef __APPLE__
         if(role==TextRole::Caption)return captionText_.width(line,pixels,bold);
+        // Credits are wrapped at startup while the launcher is active.
+        if(role==TextRole::Credits)return pauseButtonText_.width(line,pixels,bold,true);
         if(confirming() || screen_==Screen::Setup || screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
@@ -1786,9 +1788,10 @@ class Menu {
            !creditsSheet_.frameCount())return;
         std::string line;
         if(!std::getline(input,line))return;
+        const auto append=[&](const std::string &line){creditsLines_.push_back(line);};
         creditsLines_.push_back("Galactic Genie");
         creditsLines_.emplace_back();
-        wrapText(engineNotice(),noticeWidth,noticePixels,false,[&](const std::string &part){creditsLines_.push_back(part);});
+        wrapText(engineNotice(),noticeWidth,noticePixels,false,append,TextRole::Credits);
         creditsLines_.emplace_back();
         creditsLines_.emplace_back();
         creditsLines_.push_back(frenchNotices()?"Générique du jeu original":"Original game credits");
@@ -1799,7 +1802,7 @@ class Menu {
             if(line.empty()) {creditsLines_.emplace_back();continue;}
             char *text=SDL_iconv_string("UTF-8","ISO-8859-1",line.c_str(),line.size()+1);
             if(!text)continue;
-            wrapText(text,creditsWidth,16,false,[&](const std::string &part){creditsLines_.push_back(part);});
+            wrapText(text,creditsWidth,16,false,append,TextRole::Credits);
             SDL_free(text);
         } while(std::getline(input,line));
     }
