@@ -176,9 +176,10 @@ public:
     void clearWorldCursor() { cursorVisible_=false; hudHoverId_=0; }
     void setOneButtonHints(bool enabled) { oneButtonHints_=enabled; }
     void setKeyboardMouseControls(bool enabled) { keyboardMouseControls_ = enabled; }
-    void setLegacyHudReplay(bool legacy,bool oldTributeSlot=false) {
+    void setLegacyHudReplay(bool legacy,bool oldTributeSlot=false,bool oldTributeInput=false) {
         legacyHudReplay_=legacy;
         legacyTributeSlot_=oldTributeSlot;
+        legacyTributeInput_=oldTributeInput;
     }
     void setTerrainDetail(TerrainDetail detail) { terrainDetail_=detail; }
     void setFriendOrEnemyColors(bool enabled) { friendOrEnemyColors_=enabled; }
@@ -2872,20 +2873,20 @@ private:
     struct TributeDialog {
         bool open=false;
         std::vector<int> recipients;
-        std::array<std::array<int,4>,9> amounts{};
+        std::array<std::array<float,4>,9> amounts{};
     } tribute_;
     bool hasTributeSpaceport(int player) const;
     bool tributeRecipient(int player) const;
     void handleTributeInput(InputState &in,bool allowOrders);
     void renderTribute(Renderer &renderer,int width,int height);
-    bool queueTribute(int from,int to,int type,int amount);
+    bool queueTribute(int from,int to,int type,float amount);
     bool aiDeleteObject(int player,const std::string &symbol,bool genericWorker);
     void applyPlayerResignation(int player);
     std::bitset<256> aiTriggerEvents_, aiScenarioSignals_;
     std::set<int> warnedEffects_;
     std::set<int> warnedConditions_;
     int localPlayer_ = 0;
-    bool legacyHudReplay_=false,legacyTributeSlot_=false;
+    bool legacyHudReplay_=false,legacyTributeSlot_=false,legacyTributeInput_=false;
     int soundViewWidth_=960;
     std::optional<std::array<float,2>> previousView_;
     float viewOffsetY() const;

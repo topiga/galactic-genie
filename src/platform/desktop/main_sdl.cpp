@@ -4155,7 +4155,7 @@ int run(const std::string &root, bool smoke) {
             const auto host=smoke ? 1000u+uint32_t(frames)*33u : SDL_GetTicks();
             const float interval=smoke && !paused ? 1.f/30 : dt;
             input.screenW=menu.width(); input.screenH=menu.height();
-            journal.frame(host,interval,input,paused);
+            journal.frame(host,interval,input,paused,game.tributeOpen());
             if(paused) game.updatePaused(interval,input);
             else game.updateLocal(host,interval,input,journal.worldSpeed());
         }

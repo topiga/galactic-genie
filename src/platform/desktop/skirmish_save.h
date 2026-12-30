@@ -113,6 +113,7 @@ public:
     // Earlier recordings changed the width without moving the camera.
     // Record the correction separately so old clicks retain their world targets.
     static constexpr Word resizeHud=22;
+    static constexpr Word tributeLive=23, tributePaused=24;
     void syncHud(swgb::Game &game,int width) {
         if(game.resizeHud(width) && !words.empty() && !failed) {
             put(resizeHud);put(Word(width));run=0;
@@ -187,13 +188,16 @@ public:
         suspended=true;
         run=0;
     }
-    void frame(Word host,float dt,const Input &in,bool paused) {
+    void frame(Word host,float dt,const Input &in,bool paused,bool tribute=false) {
         // The live panels still advance if the recording reaches its size limit.
         advanceInstructions(host,dt);
         if(words.empty() || failed)return;
         suspended=false;
         // Save the effective modifier with the click, independent of the current profile.
-        if(paused) put(fiveButtonPaused);
+        // Old saves can contain clicks on the previously blank Clear button
+        // and rejected gifts that the updated dialog now caps to the balance.
+        if(tribute) put(paused?tributePaused:tributeLive);
+        else if(paused) put(fiveButtonPaused);
         else if(in.selectPressed && in.oneButtonMouse) put(in.buildingGarrison?oneButtonGarrisonLive:oneButtonLive);
         else put(in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive);
         put(host);put(bits(dt));
@@ -375,8 +379,9 @@ public:
             const bool large=kind==largeLive || kind==largePaused;
             const bool oneButton=kind==oneButtonLive || kind==oneButtonGarrisonLive;
             const bool buildingGarrison=kind==buildingGarrisonLive || kind==oneButtonGarrisonLive;
-            const bool fiveButtons=oneButton || buildingGarrison || kind==fiveButtonLive || kind==fiveButtonPaused;
-            if(fiveButtons) kind=kind==fiveButtonPaused?2:1;
+            const bool tribute=kind==tributeLive || kind==tributePaused;
+            const bool fiveButtons=tribute || oneButton || buildingGarrison || kind==fiveButtonLive || kind==fiveButtonPaused;
+            if(fiveButtons) kind=(kind==fiveButtonPaused || kind==tributePaused)?2:1;
             else if(large) kind=kind==largePaused?2:1;
             if(kind!=1 && kind!=2){failed=true;break;}
             Word host=get();float dt=number();Word flags=get();
@@ -394,7 +399,7 @@ public:
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
             advanceInstructions(host,dt);
             if(large && !swgb::hasLargeHud(in.screenW)){failed=true;break;}
-            game.setLegacyHudReplay(!fiveButtons && !large && swgb::hasLargeHud(in.screenW),!fiveButtons);
+            game.setLegacyHudReplay(!fiveButtons && !large && swgb::hasLargeHud(in.screenW),!fiveButtons,!tribute);
             if(kind==2)game.updatePaused(dt,in);
             else game.updateLocal(host,dt,in,worldSpeed());
             game.setLegacyHudReplay(false);

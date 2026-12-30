@@ -22754,13 +22754,13 @@ bool Game::hasTributeSpaceport(int player) const {
     return aiPrototypeCount(player,84,false) || aiPrototypeCount(player,530,false);
 }
 
-bool Game::queueTribute(int from,int to,int type,int amount) {
+bool Game::queueTribute(int from,int to,int type,float amount) {
     if(from==to || to<0 || uint32_t(to)>worldPlayerCount_ || type<0 || type>3 ||
        resource(from,type)<=0 || amount==0)return false;
     if(!hasTributeSpaceport(from))return false;
     const float rate=playerAttribute(from,46);
     return localCommands_.enqueue([this,from,to,type,amount,rate] {
-        float gift=float(std::max(0,amount));
+        float gift=std::max(0.f,amount);
         float fee=gift*rate;
         const float bank=resource(from,type);
         // 5bb890 recalculates the fee on the entire current balance if capped.

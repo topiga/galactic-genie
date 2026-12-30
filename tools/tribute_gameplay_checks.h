@@ -98,6 +98,28 @@
     swgb::InputState escape;escape.menuBack=true;
     game.update(0,escape);
     check(!game.handlesEscape(),"Escape closes tribute without opening the game menu");
+    click(765,551);
+    click(370,273);click(566,305);
+    click(170,389);
+    check(game.tributeOpen(),"Clear Tributes leaves the dialog open");
+    game.setResourceForTesting(1,1,178.75f);
+    click(370,273);click(370,305);
+    swgb::InputState enter;enter.menuActivate=true;
+    enter.screenW=width;enter.screenH=height;enter.pointerX=620;enter.pointerY=389;
+    game.update(.075f,enter);
+    game.update(.075f,{});
+    const float remainder=37.5f;
+    check(!game.tributeOpen() && game.resource(2,1)==200 && game.resource(3,1)==remainder &&
+          game.resource(3,3)==200 && game.resource(1,1)>=0 && game.resource(1,1)<1+fee,
+          "Enter ignores hover and sends only the affordable remainder after clearing every row");
+    game.setResourceForTesting(1,1,178.75f);
+    click(765,551);
+    game.setLegacyHudReplay(false,false,true);
+    click(370,273);click(170,389);click(370,305);click(465,389);
+    game.setLegacyHudReplay(false);
+    game.update(.075f,{});
+    check(game.resource(2,1)==300 && game.resource(3,1)==remainder,
+          "Old journals ignore the blank footer and reject incomplete increments");
     const auto verifySlots=[&](int w,int h,int x,int chat,int diplomacy,int tree) {
         width=w;height=h;
         click(x,chat);

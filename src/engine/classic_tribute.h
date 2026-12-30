@@ -50,7 +50,13 @@ void Game::handleTributeInput(InputState &in,bool allowOrders) {
     const TributeLayout layout(in.screenW,in.screenH,int(recipients.size()));
     const float x=(in.pointerX-layout.x)/layout.scale,y=(in.pointerY-layout.y)/layout.scale;
     const bool footer=y>=layout.height-42 && y<layout.height-12;
-    if (footer && x>=468 && x<604 && !event.commandPressed) { tribute_={};return; }
+    const bool footerClick=footer && !event.commandPressed && (legacyTributeInput_ || !event.menuActivate);
+    if (!legacyTributeInput_ && footerClick && x>=16 && x<296) {
+        tribute_.amounts={};
+        playInterfaceFeedback(kInterfaceButtonSound);
+        return;
+    }
+    if (footerClick && x>=468 && x<604) { tribute_={};return; }
     if (!allowOrders) return;
     const bool confirm=event.menuActivate || (footer && x>=320 && x<456 && !event.commandPressed);
     if (!confirm) {
@@ -61,16 +67,20 @@ void Game::handleTributeInput(InputState &in,bool allowOrders) {
         const int type=layout.resources[column];
         auto &amount=tribute_.amounts[recipients[row]][type];
         if (event.commandPressed || x-layout.gridX-layout.column*column<25) {
-            amount=std::max(0,amount-100);
+            amount=std::max(0.f,amount-100);
             return;
         }
-        int total=100;
-        for (const auto &gifts:tribute_.amounts) total+=gifts[type];
-        if (total+total*playerAttribute(localPlayer_,46)>resource(localPlayer_,type)) {
-            playInterfaceFeedback(kInterfaceCannotDoSound);
-            return;
-        }
-        amount+=100;
+        float reserved=0;
+        for (const auto &gifts:tribute_.amounts) reserved+=gifts[type];
+        const float rate=playerAttribute(localPlayer_,46),bank=resource(localPlayer_,type);
+        // Keep fractional gifts through dispatch. Only the displayed amount
+        // is truncated. Older input journals rejected incomplete increments.
+        const float remaining=bank-(reserved+reserved*rate);
+        const float increment=legacyTributeInput_
+            ? ((reserved+100)+(reserved+100)*rate<=bank ? 100.f : 0.f)
+            : std::min(100.f,remaining/(1+rate));
+        if (increment>0) amount+=increment;
+        else playInterfaceFeedback(kInterfaceCannotDoSound);
         return;
     }
     // A spaceport or recipient can disappear and resources can change while
@@ -81,19 +91,22 @@ void Game::handleTributeInput(InputState &in,bool allowOrders) {
         return;
     }
     for (int type:layout.resources) {
-        int total=0;
+        float total=0;
         for (int id=1;id<=8;++id) {
-            const int amount=tribute_.amounts[id][type];
+            const float amount=tribute_.amounts[id][type];
             if (amount && !tributeRecipient(id)) { tribute_={};playInterfaceFeedback(kInterfaceCannotDoSound);return; }
             total+=amount;
         }
-        if (total && total+total*playerAttribute(localPlayer_,46)>resource(localPlayer_,type)) {
+        // A capped gift can round up when multiplying the fee back in.
+        const float bank=resource(localPlayer_,type);
+        const float limit=legacyTributeInput_ ? bank : std::nextafter(bank,INFINITY);
+        if (total && total+total*playerAttribute(localPlayer_,46)>limit) {
             playInterfaceFeedback(kInterfaceCannotDoSound);
             return;
         }
     }
     for (int id:recipients) for (int type:layout.resources)
-        if (const int amount=tribute_.amounts[id][type]) queueTribute(localPlayer_,id,type,amount);
+        if (const float amount=tribute_.amounts[id][type]) queueTribute(localPlayer_,id,type,amount);
     tribute_={};
     playInterfaceFeedback(kInterfaceButtonSound);
 }
@@ -136,7 +149,7 @@ void Game::renderTribute(Renderer &r,int width,int height) {
         const int type=layout.resources[col];
         const float x=layout.gridX+col*layout.column;
         label(commandText(assets_,4301+type,names[type]),x,48,94,12);
-        int total=0;
+        float total=0;
         for (const auto &gifts:tribute_.amounts) total+=gifts[type];
         label(std::to_string(int(std::round(total+total*rate)))+" / "+
               std::to_string(int(resource(localPlayer_,type))),x,layout.height-81,94,12);
@@ -149,11 +162,12 @@ void Game::renderTribute(Renderer &r,int width,int height) {
         label(std::to_string(id)+"  "+playerDisplayName(id),40,y+8,160,13,false);
         for (int col=0;col<4;++col) {
             const float x=layout.gridX+col*layout.column;
-            button(x,y,94,std::to_string(tribute_.amounts[id][layout.resources[col]]));
+            button(x,y,94,std::to_string(int(tribute_.amounts[id][layout.resources[col]])));
             label("-",x+2,y+7,21,14);
             label("+",x+71,y+7,21,14);
         }
     }
-    button(320,layout.height-42,136,commandText(assets_,9952,"Send"));
+    button(16,layout.height-42,280,commandText(assets_,9859,"Clear Tributes"));
+    button(320,layout.height-42,136,commandText(assets_,9858,"OK"));
     button(468,layout.height-42,136,commandText(assets_,4002,"Cancel"));
 }
