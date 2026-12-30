@@ -3268,6 +3268,15 @@ int run(const std::string &root, bool smoke) {
                 choose(530,420);
                 key(SDLK_DELETE);
                 choose(530,460);
+                // Restore Delete Unit from the keyboard after clearing it.
+                choose(145,107);
+                choose(451,170);
+                choose(530,420);
+                key(SDLK_BACKSPACE);
+                choose(530,420);
+                key(SDLK_DELETE);
+                choose(145,127);
+                choose(451,190);
                 choose(530,420);
                 key(SDLK_F10);
                 key(SDLK_k);
@@ -3283,6 +3292,7 @@ int run(const std::string &root, bool smoke) {
                 require(choose(size.width/2-90,size.height/2+155)==desktop::Action::SaveSettings);
                 require(menu.preferences().terrainDetail==0);
                 require(menu.hotkeys().keys[desktop::Hotkeys::Technology]=='k');
+                require(menu.hotkeys().keys[desktop::Hotkeys::DeleteUnit]==SDLK_DELETE);
                 require(menu.preferences().friendOrEnemyColors && !menu.twoButtonMouse() && !menu.preferences().twoButtonMouse);
                 require(!menu.preferences().audioTaunts && menu.preferences().oneClickGarrison && menu.buildingGarrison(KMOD_NONE));
             }

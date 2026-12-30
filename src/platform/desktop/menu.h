@@ -1681,6 +1681,9 @@ class Menu {
         const bool french=strings_.get(9205)=="Aide";
         const auto hint=binding_ && invalidKey_?(french?"Touche indisponible. Essayez une autre touche ou Échap.":
                                            "Unavailable key. Try another key or press Esc."):
+            binding_ && keySlot_==Hotkeys::DeleteUnit?
+                (french?"Suppr affecte la touche Suppr. Retour arrière pour effacer. Échap pour annuler.":
+                        "Press Delete to assign it. Backspace clears the binding. Esc cancels."):
             binding_?(french?"Appuyez sur une touche. Suppr pour effacer. Échap pour annuler.":
                              "Press a key. Delete clears the binding. Esc cancels."):
             keyConflict_?singleLineOriginal(19733):fullLabel.empty()?singleLineOriginal(help):fullLabel;
@@ -3011,7 +3014,8 @@ public:
                 const auto key=event.key.keysym.sym;
                 if(key==SDLK_ESCAPE)binding_=false;
                 else if(key<SDLK_LCTRL || key>SDLK_RGUI)
-                    bindKey(key==SDLK_DELETE || (key==SDLK_BACKSPACE && keySlot_!=Hotkeys::PreviousView)
+                    bindKey((key==SDLK_DELETE && keySlot_!=Hotkeys::DeleteUnit) ||
+                            (key==SDLK_BACKSPACE && keySlot_!=Hotkeys::PreviousView)
                             ? 0 : hotkeyCode(event.key.keysym));
             }
             return Action::None;
