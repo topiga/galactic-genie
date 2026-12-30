@@ -1660,6 +1660,15 @@ public:
     }
 };
 
+// A release can be the first event outside the click radius. Missing
+// that final displacement can issue a world order in one-button mode.
+bool selectionDragEvent(const SDL_Event &event,float startX,float startY) {
+    if(event.type==SDL_MOUSEMOTION)
+        return std::hypot(event.motion.x-startX,event.motion.y-startY)>5;
+    return event.type==SDL_MOUSEBUTTONUP && event.button.button==SDL_BUTTON_LEFT &&
+           std::hypot(event.button.x-startX,event.button.y-startY)>5;
+}
+
 // A background window can still have mouse focus. Paused matches allow
 // inspection, so suppress continuous scrolling only when input focus is lost.
 void pollCameraInput(swgb::InputState &input,const desktop::Hotkeys &bindings,
@@ -1883,6 +1892,16 @@ void checkMatchKeys() {
                camera.scrollY!=-int(active))
                 throw std::runtime_error("Background window retained camera controls");
         }
+    }
+    for(int dx:{3,4}) {
+        SDL_Event release{};
+        release.type=SDL_MOUSEBUTTONUP;release.button.button=SDL_BUTTON_LEFT;
+        release.button.x=400+dx;release.button.y=304;
+        if(selectionDragEvent(release,400,300)!=(dx==4))
+            throw std::runtime_error("Selection release ignored the click radius");
+        release.button.button=SDL_BUTTON_RIGHT;
+        if(selectionDragEvent(release,400,300))
+            throw std::runtime_error("Right release committed a selection drag");
     }
     RestoreControls controls;
     controls.cancel={10,10,20,20};
@@ -4599,8 +4618,7 @@ int run(const std::string &root, bool smoke) {
                 held = true; input.pointerPressed=true; moved = false; startX = event.button.x; startY = event.button.y;
                 input.pointerX=event.button.x; input.pointerY=event.button.y;
             }
-            if (event.type == SDL_MOUSEMOTION && held &&
-                std::hypot(event.motion.x - startX, event.motion.y - startY) > 5) moved = true;
+            if(held && !moved && selectionDragEvent(event,startX,startY)) moved=true;
             if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT && held) {
                 held = false; input.boxSelectCommit = moved; input.selectPressed = !moved;
                 const auto mods=SDL_GetModState();
