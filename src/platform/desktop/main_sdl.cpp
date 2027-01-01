@@ -3161,6 +3161,18 @@ int run(const std::string &root, bool smoke) {
             choose(451,107);
             menu.render(false);
             require(yellowRow(392,741));
+            // A second click enters editing. Escape must leave the panel open.
+            for(auto type:{SDL_MOUSEBUTTONDOWN,SDL_MOUSEBUTTONUP}) {
+                SDL_Event click{};
+                click.type=type;
+                click.button.button=SDL_BUTTON_LEFT;
+                click.button.clicks=2;
+                click.button.x=451;
+                click.button.y=107;
+                menu.event(click,false);
+            }
+            key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Keys);
             const auto firstBinding=[&] { return menu.buttons(false).at(12).command; };
             // Release back on a shorter group after passing over the last
             // command. Tab moves between lists, Down selects the next group.

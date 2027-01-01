@@ -1495,6 +1495,14 @@ class Menu {
         scrollKeys(std::clamp(keyOffset_,row-keyVisible+1,row));
         focus_=groupVisible+row-keyOffset_;
     }
+    Action activateControl(int command,bool editShortcut) {
+        if(screen_==Screen::Keys && editShortcut && command>=KeySlot) {
+            // Enter and double-click edit the visible row after list scrolling.
+            keySlot_=command-KeySlot;
+            return activate(ChangeKey);
+        }
+        return activate(command);
+    }
     void navigateKeys(const std::vector<Button> &controls,bool tab,int step) {
         // Each list is one tab stop. Arrows select within the focused list
         // immediately, including when a new row has to scroll into view.
@@ -3262,7 +3270,7 @@ public:
                 // A release can arrive without a final motion event. Commit
                 // focus before the action replaces rows or saves its opener.
                 focus_=hovered_=pressed;
-                return activate(controls[pressed].command);
+                return activateControl(controls[pressed].command,event.button.clicks==2);
             }
         }
         if(event.type == SDL_KEYDOWN && !event.key.repeat) {
@@ -3306,13 +3314,7 @@ public:
             } else if((isEnterKey(key) || key==SDLK_SPACE) && focus_>=0 &&
                       focus_<int(controls.size()) && controls[focus_].enabled) {
                 if(screen_==Screen::Setup)setupHelp_=true;
-                const int command=controls[focus_].command;
-                if(screen_==Screen::Keys && isEnterKey(key) && command>=KeySlot) {
-                    // Enter edits the focused row, even after independent list scrolling.
-                    keySlot_=command-KeySlot;
-                    return activate(ChangeKey);
-                }
-                return activate(command);
+                return activateControl(controls[focus_].command,isEnterKey(key));
             }
         }
         return Action::None;
