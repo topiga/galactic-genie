@@ -4395,8 +4395,15 @@ int run(const std::string &root, bool smoke) {
                 journal.frame(1000,.025f,frame,true);
                 demo->updatePaused(.025f,frame);
             };
+            // The same pixel was a continuous (32,32) in earlier saves.
+            // Replaying both frame kinds must also preserve the subsequent drag.
+            click.legacyMapClick=true;
+            step(click);
+            const auto oldCenter=demo->cameraForTesting();
+            click.legacyMapClick=false;
             step(click);
             const auto before=demo->cameraForTesting();
+            require(before[0]==oldCenter[0]+48 && before[1]==oldCenter[1]);
             click.selectPressed=false;
             click.boxStartX=middle[0]+4;click.boxStartY=middle[1]+2;
             for(int offset:{10,20}) {
@@ -4421,6 +4428,7 @@ int run(const std::string &root, bool smoke) {
             const bool restored=reader.load(path,*replay,error);
             std::filesystem::remove(path);
             require(restored && replay->cameraForTesting()==demo->cameraForTesting());
+            require(replay->goToPreviousView() && replay->cameraForTesting()==oldCenter);
         }
         // Inclusive viewport edges for the same Tiny map camera at each
         // stock resolution, relative to the installed minimap mask.

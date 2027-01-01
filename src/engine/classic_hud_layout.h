@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include "minimap_view.h"
 
 namespace swgb {
 // Fixed-size Diplomacy sheet, centered at every desktop resolution.
@@ -106,6 +107,16 @@ struct ClassicHudLayout {
         if(dx<0 || dy<0 || dx>=4*pitch || dy>=4*pitch ||
            std::fmod(dx,pitch)>=41 || std::fmod(dy,pitch)>=41) return -1;
         return int(dy/pitch)*4+int(dx/pitch);
+    }
+    bool cameraPoint(float px,float py,int size,float &tx,float &ty,const MinimapView *view) const {
+        if(!view)return mapPoint(px,py,size,tx,ty);
+        const float u=px/scale-mapX+rx,v=(py-top)/scale-mapY+ry;
+        if(!(u>=0 && u<2*rx && v>=0 && v<2*ry))return false;
+        MinimapView::Point tile;
+        if(!view->pick(int(u),int(v),tile))return false;
+        tx=tile.y+.5f;
+        ty=size-tile.x-.5f;
+        return true;
     }
     bool mapPoint(float px,float py,int size,float &tx,float &ty) const {
         const float dx=(px/scale-mapX)/rx,dy=((py-top)/scale-mapY)/ry;

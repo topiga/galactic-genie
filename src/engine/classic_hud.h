@@ -468,13 +468,7 @@ void Game::prepareMinimapDrag(InputState &in,MinimapGrab &grab) const {
     float tx,ty;
     const auto *view=assets_.minimapView(int(2*layout.ry),mapSize_);
     const auto target=[&](float x,float y) {
-        if(!view)return layout.mapPoint(x,y,mapSize_,tx,ty);
-        MinimapView::Point tile;
-        if(!view->pick(int(std::floor(x/layout.scale))-int(layout.mapX-layout.rx),
-                       int(std::floor((y-layout.top)/layout.scale))-int(layout.mapY-layout.ry),tile))return false;
-        tx=tile.y+.5f;
-        ty=mapSize_-tile.x-.5f;
-        return true;
+        return layout.cameraPoint(x,y,mapSize_,tx,ty,view);
     };
     if(!target(in.boxStartX,in.boxStartY) ||
        layout.mapControlAt(px,py,advancedMap_)>=0 || layout.helpHit(px,py) ||
@@ -557,6 +551,10 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         return clicked && px>=layout.sideX && px<layout.sideX+50 && py>=top && py<top+19;
     };
     float tx,ty;
+    // Only camera jumps use the click handler's tile-center conversion.
+    // Orders and older journal entries retain their continuous targets.
+    const auto *cameraMask=clicked && !in.commandPressed && !in.legacyMapClick
+        ?assets_.minimapView(int(2*layout.ry),mapSize_):nullptr;
     const int mapButton=layout.mapControlAt(px,py,advancedMap_);
     if(mapButton>=0) {
         if(clicked) {
@@ -579,7 +577,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         playInterfaceFeedback(kInterfaceButtonSound);
     } else if (clicked && layout.idleHit(px,py)) {
         selectNextIdle(false);
-    } else if(layout.mapPoint(in.pointerX,in.pointerY,mapSize_,tx,ty)) {
+    } else if(layout.cameraPoint(in.pointerX,in.pointerY,mapSize_,tx,ty,cameraMask)) {
         if(clicked) jumpCamera(tx,ty);
         if(in.commandPressed && allowOrders) {
             float sx,sy; toScreen(tx,ty,sx,sy);

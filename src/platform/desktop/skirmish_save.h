@@ -121,6 +121,14 @@ public:
     // Distinguish new cell 14 clicks from journals where a lone worker
     // showed a blank cell even with advanced commands enabled.
     static constexpr Word pointerWithWorkerDelete=0x200;
+    // A resumed save may contain both continuous and tile-centered camera jumps.
+    static constexpr Word indexedCamera=0x400;
+    static bool cameraClick(const Input &in) {
+        if(!(in.selectPressed || in.pointerTap) || in.commandPressed)return false;
+        const swgb::ClassicHudLayout hud(in.screenW,in.screenH);
+        return in.pointerY>=hud.top && std::abs(in.pointerX/hud.scale-hud.mapX)<=hud.rx &&
+               std::abs((in.pointerY-hud.top)/hud.scale-hud.mapY)<=hud.ry;
+    }
     static constexpr Word pointerMask=pointerGrid|pointerWithWorkerDelete;
     static Word gridRelease(const Input &in) {
         if(!in.selectPressed && !in.pointerTap)return 0;
@@ -229,11 +237,12 @@ public:
         // Save the effective modifier with the click, independent of the current profile.
         // Old saves can contain clicks on the previously blank Clear button
         // and rejected gifts that the updated dialog now caps to the balance.
+        const Word camera=!in.legacyMapClick && cameraClick(in)?indexedCamera:0;
         if(in.diplomacyPanel) put(paused?diplomacyPaused:diplomacyLive);
         else if(tribute) put(paused?tributePaused:tributeLive);
-        else if(paused) put(fiveButtonPaused);
+        else if(paused) put(camera|fiveButtonPaused);
         else {
-            const Word pointer=in.hudShortcutClick?0:gridRelease(in);
+            const Word pointer=camera|(in.hudShortcutClick?0:gridRelease(in));
             if(in.selectPressed && in.oneButtonMouse)
                 put(pointer|(in.buildingGarrison?oneButtonGarrisonLive:oneButtonLive));
             else put(pointer|(in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive));
@@ -424,6 +433,8 @@ public:
                 if(cursor==words.size() && frame!=noVoice)voiceFrame=frame;
                 continue;
             }
+            const bool indexed=kind&indexedCamera;
+            kind&=~indexedCamera;
             const Word pointer=kind&pointerMask;
             kind&=~pointerMask;
             const bool large=kind==largeLive || kind==largePaused;
@@ -448,6 +459,8 @@ public:
             if(flags)in.scrollDelay=int(flags);
             if(failed || !swgb::CameraScroll::valid(in.scrollDelay) || group>10 || zoom>2 || dt<0 || dt>.05f ||
                !supportedMatchSize(in.screenW,in.screenH)){failed=true;break;}
+            if(indexed && (!fiveButtons || tribute || !cameraClick(in))) {failed=true;break;}
+            in.legacyMapClick=!indexed;
             const Word release=gridRelease(in);
             if(pointer && (!fiveButtons || tribute || kind!=1 || !release ||
                            (pointer!=pointerGrid && pointer!=release))) {failed=true;break;}
