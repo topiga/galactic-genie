@@ -1514,8 +1514,15 @@ class Menu {
         scrollKeys(std::clamp(keyOffset_,row-keyVisible+1,row));
         focus_=groupVisible+row-keyOffset_;
     }
-    Action activateControl(int command,bool editShortcut) {
-        if(screen_==Screen::Keys && editShortcut && command>=KeySlot) {
+    Action activateControl(int command,bool primaryAction) {
+        if(screen_==Screen::Chat && primaryAction && command<=ChatRow && command>ChatRow-LocalChat::visible) {
+            // A double-click fills the field and follows the normal Send path.
+            // Never send a previous draft if this recording has no label.
+            activate(command);
+            if(chat_.selected==chat_.rowVoice(ChatRow-command))return activate(ChatSend);
+            return Action::None;
+        }
+        if(screen_==Screen::Keys && primaryAction && command>=KeySlot) {
             // Enter and double-click edit the visible row after list scrolling.
             keySlot_=command-KeySlot;
             return activate(ChangeKey);

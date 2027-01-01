@@ -3816,7 +3816,20 @@ int run(const std::string &root, bool smoke) {
             // Select enters manual editing with the current audience and draft intact.
             choose(chatX+320,chatY+90); // Everyone
             choose(chatX+471,chatY+90);
-            require(key(SDLK_RETURN)==desktop::Action::LocalMessage && menu.chat().history.back().voice==1);
+            if(mode==0) {
+                const auto before=menu.chat().history.size();
+                for(int clicks:{1,2}) {
+                    rowPress.type=SDL_MOUSEBUTTONDOWN;
+                    rowPress.button.clicks=clicks;
+                    menu.event(rowPress,false);
+                    rowPress.type=SDL_MOUSEBUTTONUP;
+                    const auto action=menu.event(rowPress,false);
+                    if(clicks==1)require(action==desktop::Action::None && menu.chat().selected==1 &&
+                                         menu.chat().history.size()==before);
+                    else require(action==desktop::Action::LocalMessage && menu.chat().draft.empty() &&
+                                 menu.chat().history.size()==before+1 && menu.chat().history.back().voice==1);
+                }
+            } else require(key(SDLK_RETURN)==desktop::Action::LocalMessage && menu.chat().history.back().voice==1);
             std::vector<std::string> everyone;
             for(const auto &row:game.diplomacyRows())if(!row.self)everyone.push_back(row.name);
             require(!everyone.empty() && menu.chat().history.back().recipients==everyone);
