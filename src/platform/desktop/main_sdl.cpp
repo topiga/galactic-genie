@@ -3048,7 +3048,14 @@ int run(const std::string &root, bool smoke) {
             choose(size.width/2+115,size.height/2+234);
             require(menu.playing());
             menu.pause();
-            key(SDLK_UP);key(SDLK_RETURN);
+            key(SDLK_UP);
+            // Passing over Restart must leave Enter on About.
+            SDL_Event passRestart{};
+            passRestart.type=SDL_MOUSEMOTION;
+            passRestart.motion.x=size.width/2+8;
+            passRestart.motion.y=size.height/2-16;
+            menu.event(passRestart,false);
+            key(SDLK_RETURN);
             require(menu.screen()==desktop::Screen::About);
             key(SDLK_ESCAPE);
             require(menu.playing());
