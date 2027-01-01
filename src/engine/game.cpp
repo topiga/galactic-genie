@@ -25068,8 +25068,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                         if (!o.moveGoalActive) return false;
                     }
                     if (o.pathIndex >= o.path.size()) {
-                        // A moving gather child that exhausts a partial route refines the next leg on this update.
-                        if (gatherTravel && gatherGoal && !gatherArrived && o.lastWaypointMoveAt==gameTime_ &&
+                        // A partial return to a carcass can finish within work range but outside
+                        // movement clearance. Let the gather parent resume even if a closer route opened.
+                        const bool reachedCarcass=enteredRegion && o.resourcePreparationState==kGatherReturnApproach &&
+                            gatherGoal && gatherGoal->unit->cls==1 && !isLiveAnimal(*gatherGoal) &&
+                            withinInteractionRange(o,*gatherGoal,std::max(.25f,o.pathGoalClearance));
+                        if (gatherTravel && gatherGoal && !gatherArrived && !reachedCarcass &&
+                            o.lastWaypointMoveAt==gameTime_ &&
                             beginGatherContactApproach(o,*gatherGoal,o.resourcePreparationState,o.pathGoalClearance)) return false;
                         if (herdContact && o.regionRetryAt>=0.f) {
                             retryRegion();

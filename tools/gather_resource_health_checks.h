@@ -510,14 +510,14 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         game.update(.075f,{});
         check((game.objectPosition(worker)==next)==yieldAgain,"Only the second yield holds the following step");
     }
-    {
+    for (bool opensEarly : {false,true}) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto place=[&](int unit,float x,float y) { return game.spawnObjectForTesting(1,unit,1,y,32.f-x); };
         const auto depot=place(109,14.f,16.f);
         const auto source=place(833,16.31012f,15.835457f);
         check(depot && game.damageObjectForTesting(source,100) &&
               game.damageObjectForTesting(place(833,16.30888f,15.1901f),100) &&
-              game.damageObjectForTesting(place(833,16.34487f,16.46896f),100) &&
+              game.damageObjectForTesting(place(833,opensEarly ? 16.46f : 16.34487f,16.46896f),100) &&
               game.damageObjectForTesting(place(833,16.35051f,17.47213f),100),
               "Place the row of carcasses beside the depot");
         for (int i=0;i<24;++i) game.update(.075f,{});
@@ -525,8 +525,19 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
         const auto worker=place(293,17.92f,15.65f);
         check(neighbor && game.issueGatherForTesting(worker,source),"Start the unobstructed return leg");
         for (int i=0;i<5;++i) game.update(.075f,{});
-        const auto blocker=place(293,16.971054f,15.85763f);
+        const auto blocker=opensEarly ? place(293,16.87f,16.f) : place(293,16.971054f,15.85763f);
         check(blocker!=0,"Close the remaining work face after the path is installed");
+        if (opensEarly) {
+            // The detour ends within work range even though a closer route is now available.
+            for (int i=0;i<14;++i) game.update(.075f,{});
+            check(game.moveObjectForTesting(blocker,20.f,10.f),"Open the direct route during the detour");
+            for (int i=0;i<7;++i) game.update(.075f,{});
+            const auto endpoint=game.objectPosition(worker);
+            for (int i=0;i<4;++i) game.update(.075f,{});
+            check(game.objectPosition(worker)==endpoint && game.objectCarriedAmount(worker)>0,
+                  "A returning gatherer starts work at the reachable corner without another approach");
+            continue;
+        }
         for (int i=0;i<6;++i) game.update(.075f,{});
         const auto waiting=game.objectPosition(worker);
         for (int i=0;i<19;++i) {
