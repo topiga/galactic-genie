@@ -1370,7 +1370,19 @@ class Menu {
     // A group change outlines its first command without highlighting
     // it until the command list receives a selection.
     bool keyRowSelected_=false;
-    Uint32 bindingStart_=0;
+    struct BindingCaret {
+        Uint32 lastToggle=0;
+        bool visible=false;
+        // The reference desktop uses a 530 ms caret interval. A late
+        // redraw toggles once and starts a fresh interval from that frame.
+        void update(bool editing,Uint32 now,Uint32 interval=530) {
+            if(!editing)visible=false;
+            else if(now-lastToggle>=interval) {
+                visible=!visible;
+                lastToggle=now;
+            }
+        }
+    } bindingCaret_;
     bool keyIntro_=false;
     int keyGroup_=0,keySlot_=0,keyOffset_=0,keyDrag_=-1;
     int keyReturnFocus_=0;
@@ -1707,6 +1719,7 @@ class Menu {
             tile(r.y+r.h-18,1);
             tile(thumb,2);
         };
+        bindingCaret_.update(binding_,SDL_GetTicks());
         list(keyPanels[0],true,groupThumb());
         list(keyPanels[1],keyOverflow()>0,keyThumb());
         const auto controls=keyButtons();
@@ -1732,7 +1745,7 @@ class Menu {
                 int width=r.w-8;
                 if(c>=KeySlot) {
                     const auto name=keyName(pendingKeys_.keys[c-KeySlot]);
-                    if(binding_ && selected && ((SDL_GetTicks()-bindingStart_)/300)%2==0)
+                    if(binding_ && selected && bindingCaret_.visible)
                         renderer_.fillRect(r.x+r.w-(keyOverflow()?5:1)-12,r.y+19,12,2,255,255,255,255);
                     const int length=lineWidth(name,12,false);
                     width-=length+6;
@@ -2790,7 +2803,7 @@ public:
                 revealKey(keyRowIndex());
                 keyRowSelected_=true;
                 if(command==ResetKey)bindKey(Hotkeys::defaults[keySlot_]);
-                else {binding_=true;bindingStart_=SDL_GetTicks();}
+                else binding_=true;
             }
             else if(command>=KeySlot){keySlot_=command-KeySlot;keyRowSelected_=true;}
             else if(command>=KeyGroup) {
@@ -2802,7 +2815,7 @@ public:
         }
         if(command==OpenKeys) {
             keyRowSelected_=false;keyGroup_=keyOffset_=groupOffset_=0;keyDrag_=groupDrag_=-1;keySlot_=keyRows[0];binding_=confirmKeys_=keyConflict_=false;
-            keyIntro_=true;set(Screen::Keys);return Action::None;
+            bindingCaret_={};keyIntro_=true;set(Screen::Keys);return Action::None;
         }
         if(screen_==Screen::Options && command==TwoButtonMouse) {
             pendingTwoButton_=!pendingTwoButton_;
