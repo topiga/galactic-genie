@@ -3177,6 +3177,9 @@ int run(const std::string &root, bool smoke) {
             const int shortGroup=firstBinding();
             key(SDLK_TAB);key(SDLK_RETURN);
             require(firstBinding()==shortGroup);
+            // Enter edits the focused binding. Escape cancels without closing Hotkeys.
+            key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Keys && firstBinding()==shortGroup);
             choose(145,149);
             key(SDLK_DOWN);
             require(firstBinding()!=shortGroup);

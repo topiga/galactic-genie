@@ -1370,6 +1370,7 @@ class Menu {
     // A group change outlines its first command without highlighting
     // it until the command list receives a selection.
     bool keyRowSelected_=false;
+    Uint32 bindingStart_=0;
     bool keyIntro_=false;
     int keyGroup_=0,keySlot_=0,keyOffset_=0,keyDrag_=-1;
     int keyReturnFocus_=0;
@@ -1722,7 +1723,9 @@ class Menu {
                 }
                 int width=r.w-8;
                 if(c>=KeySlot) {
-                    const auto name=binding_ && selected?"...":keyName(pendingKeys_.keys[c-KeySlot]);
+                    const auto name=keyName(pendingKeys_.keys[c-KeySlot]);
+                    if(binding_ && selected && ((SDL_GetTicks()-bindingStart_)/300)%2==0)
+                        renderer_.fillRect(r.x+r.w-(keyOverflow()?5:1)-12,r.y+19,12,2,255,255,255,255);
                     const int length=lineWidth(name,12,false);
                     width-=length+6;
                     campaignText(name,{r.x+r.w-(keyOverflow()?5:1)-length,r.y+2,length+1,17},12,false,false,color);
@@ -2772,7 +2775,7 @@ public:
                 revealKey(keyRowIndex());
                 keyRowSelected_=true;
                 if(command==ResetKey)bindKey(Hotkeys::defaults[keySlot_]);
-                else binding_=true;
+                else {binding_=true;bindingStart_=SDL_GetTicks();}
             }
             else if(command>=KeySlot){keySlot_=command-KeySlot;keyRowSelected_=true;}
             else if(command>=KeyGroup) {
@@ -3303,7 +3306,13 @@ public:
             } else if((isEnterKey(key) || key==SDLK_SPACE) && focus_>=0 &&
                       focus_<int(controls.size()) && controls[focus_].enabled) {
                 if(screen_==Screen::Setup)setupHelp_=true;
-                return activate(controls[focus_].command);
+                const int command=controls[focus_].command;
+                if(screen_==Screen::Keys && isEnterKey(key) && command>=KeySlot) {
+                    // Enter edits the focused row, even after independent list scrolling.
+                    keySlot_=command-KeySlot;
+                    return activate(ChangeKey);
+                }
+                return activate(command);
             }
         }
         return Action::None;
