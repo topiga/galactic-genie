@@ -4420,6 +4420,24 @@ int run(const std::string &root, bool smoke) {
             std::filesystem::remove(path);
             require(restored && replay->cameraForTesting()==demo->cameraForTesting());
         }
+        // Inclusive viewport edges for the same Tiny map camera at each
+        // stock resolution, relative to the installed minimap mask.
+        {
+            using Box=swgb::MinimapView::Bounds;
+            const auto checkViewport=[&](int height,int columns,int rows,Box expected) {
+                const auto *view=assets.minimapView(height,120);
+                require(view!=nullptr);
+                const Box box=view->bounds(37,28,columns,rows);
+                require(box.left==expected.left && box.top==expected.top &&
+                        box.right==expected.right && box.bottom==expected.bottom);
+                int pixels=0;
+                view->outline(box,[&](int,int,int length){pixels+=length;});
+                require(pixels==2*(box.right-box.left+box.bottom-box.top));
+            };
+            checkViewport(134,8,8,{63,56,85,67});
+            checkViewport(164,10,11,{74,67,106,85});
+            checkViewport(198,13,16,{86,77,131,107});
+        }
         // Selected objects are white on the minimap. Changing selection
         // restores the DAT minimap ink rather than a shade of the sprite.
         {

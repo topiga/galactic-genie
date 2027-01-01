@@ -5,6 +5,7 @@
 #include <array>
 #include <algorithm>
 
+#include "minimap_view.h"
 #include "../core/blendomatic.h"
 #include "../core/drs.h"
 #include "../core/elevation.h"
@@ -67,6 +68,7 @@ public:
     // from the dat's player colour table). Null if the SLP doesn't exist.
     const SpriteSheet *sheet(int32_t slpId, int playerColorBase = 16);
     const SpriteSheet *interfaceSheet(int32_t slpId);
+    const MinimapView *minimapView(int height,int mapSize);
     const SpriteSheet *terrainSheet(int32_t slpId);
     const SpriteFrame *terrainSlopeFrame(int32_t slpId, int slope, size_t frame,
                                          const std::array<int8_t, 8> &neighbors,
@@ -135,6 +137,7 @@ private:
     Renderer *renderer_;
     LogFn log_;
     ResourceSet graphics_, terrain_, interfac_, sounds_, gameData_;
+    std::map<int,MinimapView> minimaps_;
     Palette palette_;
     dat::DatFile dat_;
     LanguageStrings languageStrings_;

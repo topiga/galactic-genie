@@ -214,6 +214,7 @@ bool Assets::readAiSource(const std::string &name, std::string &source, std::str
 }
 
 bool Assets::init(const std::string &dataDir, std::string *err) {
+    minimaps_.clear();
     struct Want {
         ResourceSet *set;
         const char *name;
@@ -607,6 +608,19 @@ const SpriteSheet *Assets::sheet(int32_t slpId, int playerColorBase) {
     const SpriteSheet *built = build(graphics_, slpId, playerColorBase, key);
     rememberSheet(key, built);
     return built;
+}
+
+const MinimapView *Assets::minimapView(int height,int mapSize) {
+    const int id=height==134?50411:height==164?50408:height==198?50409:0;
+    if(!id)return nullptr;
+    auto [it,inserted]=minimaps_.try_emplace(id);
+    if(inserted) {
+        std::vector<uint8_t> data;
+        const auto *entry=interfac_.find(id);
+        if(entry && entry->size<=1024*1024 && interfac_.read(id,data))
+            it->second.load(data,height);
+    }
+    return it->second.prepare(mapSize)?&it->second:nullptr;
 }
 
 const SpriteSheet *Assets::interfaceSheet(int32_t slpId) {

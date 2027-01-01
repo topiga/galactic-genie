@@ -840,22 +840,36 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     };
     for(const auto &o:objects_) if(renderObjectVisible(o)) marker(o,false);
     for(const auto &entry:rememberedObjects_) if(!renderObjectVisible(entry.second) && tileVisibility(int(entry.second.x),int(std::ceil(entry.second.y))-1)>0) marker(entry.second,true);
-    std::array<std::array<float,2>,4> corners;
-    for(int i=0;i<4;++i) {
-        float tx,ty; screenToWorld((i==1 || i==2)?float(width):0,(i>=2)?layout.top:0,width,height,tx,ty);
-        corners[size_t(i)]=layout.project(std::clamp(tx,0.f,float(mapSize_)),std::clamp(ty,0.f,float(mapSize_)),mapSize_);
-    }
-    // Draw the complete shadow first so corners of the white camera
-    // outline stay connected, even when clipped against the map edge.
-    const auto cameraOutline=[&](float offset,uint8_t ink) {
-        for(int i=0;i<4;++i) {
-            const auto &a=corners[i],&b=corners[(i+1)%4];
-            r.drawLine((a[0]+offset)*unit,(a[1]+offset)*unit,
-                       (b[0]+offset)*unit,(b[1]+offset)*unit,unit,ink,ink,ink,255);
+    if(const auto *view=assets_.minimapView(int(2*layout.ry),mapSize_)) {
+        // Use the playable center, independent of elevation at the four
+        // screen corners. The original world axes are rotated relative to ours.
+        const float dx=camX_/kTileHalfW,dy=(camY_-viewOffsetY())/kTileHalfH;
+        const auto box=view->bounds(int(mapSize_-(dy-dx)*.5f),int((dy+dx)*.5f),
+                                    int(width/(2*kTileHalfW*zoom_)),int(layout.top/(2*kTileHalfH*zoom_)));
+        for(int offset:{1,0}) {
+            const uint8_t ink=offset?0:255;
+            view->outline(box,[&](int x,int y,int length) {
+                rect(layout.mapX-layout.rx+x+offset,layout.mapY-layout.ry+y+offset,length,1,ink,ink,ink);
+            });
         }
-    };
-    cameraOutline(1,0);
-    cameraOutline(0,255);
+    } else {
+        std::array<std::array<float,2>,4> corners;
+        for(int i=0;i<4;++i) {
+            float tx,ty; screenToWorld((i==1 || i==2)?float(width):0,(i>=2)?layout.top:0,width,height,tx,ty);
+            corners[size_t(i)]=layout.project(std::clamp(tx,0.f,float(mapSize_)),std::clamp(ty,0.f,float(mapSize_)),mapSize_);
+        }
+        // Draw the complete shadow first so corners of the white camera
+        // outline stay connected, even when clipped against the map edge.
+        const auto cameraOutline=[&](float offset,uint8_t ink) {
+            for(int i=0;i<4;++i) {
+                const auto &a=corners[i],&b=corners[(i+1)%4];
+                r.drawLine((a[0]+offset)*unit,(a[1]+offset)*unit,
+                           (b[0]+offset)*unit,(b[1]+offset)*unit,unit,ink,ink,ink,255);
+            }
+        };
+        cameraOutline(1,0);
+        cameraOutline(0,255);
+    }
     const auto &primary=ownerUpdateLists_[size_t(localPlayer_)];
     bool idleWorker=false;
     for (size_t slot=0;slot<primary.size() && !idleWorker;++slot) {
