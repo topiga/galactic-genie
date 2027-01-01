@@ -785,6 +785,42 @@ static void actorAiTimingChecks(swgb::Assets &assets) {
     }
     {
         auto clearing=scenario;
+        clearing.map.width=clearing.map.height=64;
+        clearing.map.tiles.resize(64*64);
+        clearing.units.clear();
+        clearing.nextUnitId=1;
+        swgb::Game field(assets);
+        check(field.initScenario(clearing,&error),"Initialize the wildlife crossing beside a depot");
+        field.spawnObjectForTesting(1,562,1,27.f,23.f);
+        const auto walker=field.spawnObjectForTesting(0,1249,0,26.8041973f,64.f-38.6679688f);
+        check(field.queueTacticalMoveForTesting(walker,29.5f,22.5f,.5f),"Walk around the depot");
+        for (int i=0;i<6 && field.tacticalMovementStateForTesting(walker)!=4;++i)
+            field.update(.075f,{});
+        const auto peer=field.spawnObjectForTesting(0,1249,0,29.1337337f,64.f-39.15602f);
+        check(field.queueTacticalMoveForTesting(peer,29.1337337f,64.f-40.55f,.5f),"Stop beside the incoming leg");
+        for (int tick=1;tick<=92;++tick) {
+            const bool longStep=tick==26 || tick==27 || tick==51 || tick==55 || tick==59;
+            field.update(longStep ? .076f : .075f,{});
+            const auto pos=field.physicalPositionForTesting(walker);
+            const auto q=field.physicalPositionForTesting(peer);
+            // Original 4a47b0 follows the admitted step before turning west.
+            if (tick==22) {
+                check(std::hypot(q[0]-39.56102f,q[1]-29.133734f)<.001f,
+                      "The second animal has stopped beside the depot");
+                check(std::hypot(pos[0]-39.334095f,pos[1]-28.131403f)<.001f,
+                      "Wildlife keeps the clear step just outside a newly stopped peer");
+            }
+            if (tick==23)
+                check(std::hypot(pos[0]-39.266594f,pos[1]-28.131519f)<.001f,
+                      "The next prediction turns around the stopped animal without waiting");
+            if (tick==92)
+                check(field.tacticalMovementStateForTesting(walker)==1 &&
+                      std::hypot(pos[0]-40.518551f,pos[1]-30.133734f)<.001f,
+                      "The animal reaches the far side of the depot on the original update");
+        }
+    }
+    {
+        auto clearing=scenario;
         clearing.units.clear();
         clearing.nextUnitId=1;
         swgb::Game field(assets);

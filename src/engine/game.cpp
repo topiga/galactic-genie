@@ -18465,8 +18465,13 @@ const Game::Object *Game::unitBlockerAt(const Object &object, float x,
                     ? std::abs(dx) < object.unit->collisionSize[0] + other.unit->collisionSize[0] &&
                       std::abs(dy) < object.unit->collisionSize[1] + other.unit->collisionSize[1]
                     : dx * dx + dy * dy < separation * separation;
-                if (touching && object.tacticalMovement.rangePath && other.movingObstruction &&
-                    object.lastWaypointMoveAt<=object.pathCreatedAt &&
+                // A wandering animal predicts the next step against rectangular footprints.
+                // The circular margin can otherwise deflect a clear step beside a stopped peer.
+                const bool admittedWildlifeStep=object.player==0 && object.unit->cls==60 &&
+                    object.tacticalMovement.present && object.regionStepAdmitted &&
+                    other.lastWaypointMoveAt>object.pathCreatedAt;
+                if (touching && object.tacticalMovement.rangePath &&
+                    (admittedWildlifeStep || (other.movingObstruction && object.lastWaypointMoveAt<=object.pathCreatedAt)) &&
                     (std::abs(dx)>=object.unit->collisionSize[0]+other.unit->collisionSize[0] ||
                      std::abs(dy)>=object.unit->collisionSize[1]+other.unit->collisionSize[1])) continue;
                 if (touching && dx * dx + dy * dy <= oldDx * oldDx + oldDy * oldDy)
