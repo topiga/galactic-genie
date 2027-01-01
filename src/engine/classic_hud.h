@@ -32,7 +32,7 @@ void Game::syncClassicHud() {
     }
 }
 
-std::array<Game::HudButton,16> Game::classicHudButtons() {
+std::array<Game::HudButton,16> Game::classicHudButtons(bool includeKeyboardOnly) {
     syncClassicHud();
     std::array<HudButton,16> slots{};
     Object *subject=findObject(classicHudSubject_);
@@ -304,7 +304,10 @@ std::array<Game::HudButton,16> Game::classicHudButtons() {
                 entries.push_back(b);
             }
         }
-        if(subject->unit->type!=dat::UT_Building) {
+        // The single worker grid leaves the Delete cell empty. Keep the
+        // shortcut available without making blank space destructive.
+        if(subject->unit->type!=dat::UT_Building &&
+           (includeKeyboardOnly || selected.size()!=1 || !isWorker(*subject))) {
             HudButton b; b.kind=HudButton::Destroy; b.helpId=4941; b.shortcut=HudShortcut::DeleteUnit; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
         }
     }
@@ -328,7 +331,7 @@ bool Game::collectHudShortcuts(const HudShortcut *choices,size_t count,InputStat
     if(!classicHud_ || !count || tribute_.open || cheatMenuOpen_ ||
        in.selectPressed || in.pointerPressed || in.pointerHeld || in.commandPressed ||
        in.pointerTap || in.boxSelectActive || in.boxSelectCommit)return false;
-    const auto buttons=classicHudButtons();
+    const auto buttons=classicHudButtons(true);
     const ClassicHudLayout layout(in.screenW,in.screenH,legacyHudReplay_);
     for(int slot=0;slot<16;++slot) {
         const auto command=buttons[slot].shortcut;
@@ -336,6 +339,7 @@ bool Game::collectHudShortcuts(const HudShortcut *choices,size_t count,InputStat
         in.pointerX=layout.x(layout.gridX+(slot%4)*layout.pitch+20);
         in.pointerY=layout.y(layout.gridY+(slot/4)*layout.pitch+20);
         in.selectPressed=true;
+        in.deleteShortcut=command==HudShortcut::DeleteUnit;
         return true;
     }
     return false;
@@ -602,7 +606,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         } else {
             const int slot=layout.slot(in.pointerX,in.pointerY);
             if(slot>=0) {
-                const auto b=classicHudButtons()[size_t(slot)];
+                const auto b=classicHudButtons(in.deleteShortcut)[size_t(slot)];
                 if(b.kind==HudButton::Tab) {classicHudTab_=b.tab; classicHudRoot_=false;}
                 if(b.kind==HudButton::Root) {classicHudRoot_=true;}
                 if(b.kind==HudButton::CancelTarget) cancelHudTarget();

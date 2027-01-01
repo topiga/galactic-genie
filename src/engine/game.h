@@ -100,6 +100,7 @@ struct InputState {
     bool buildingGarrison = false;
     bool oneButtonMouse = false;
     bool diplomacyPanel = false;
+    bool deleteShortcut = false;
 };
 
 struct FrameStats {
@@ -2856,7 +2857,7 @@ private:
     void applyFormation(FormationType formation);
     void syncClassicHud();
     void cancelHudTarget();
-    std::array<HudButton,16> classicHudButtons();
+    std::array<HudButton,16> classicHudButtons(bool includeKeyboardOnly=false);
     void handleClassicHudInput(InputState &input, bool allowOrders=true);
     void updateCamera(float dt,const InputState &input,bool blocked);
     void handleSelectionShortcuts(const InputState &input);

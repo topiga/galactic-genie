@@ -115,6 +115,13 @@ public:
     static constexpr Word resizeHud=22;
     static constexpr Word tributeLive=23, tributePaused=24;
     static constexpr Word diplomacyLive=25, diplomacyPaused=26;
+    // Earlier journals encoded Delete as a click in cell 14. Preserve
+    // those clicks, but distinguish new pointer input on the empty cell.
+    static constexpr Word pointerCell14=0x100;
+    static bool gridRelease(const Input &in) {
+        return (in.selectPressed || in.pointerTap) &&
+            swgb::ClassicHudLayout(in.screenW,in.screenH).slot(in.pointerX,in.pointerY)==14;
+    }
     void syncHud(swgb::Game &game,int width) {
         if(game.resizeHud(width) && !words.empty() && !failed) {
             put(resizeHud);put(Word(width));run=0;
@@ -219,8 +226,12 @@ public:
         if(in.diplomacyPanel) put(paused?diplomacyPaused:diplomacyLive);
         else if(tribute) put(paused?tributePaused:tributeLive);
         else if(paused) put(fiveButtonPaused);
-        else if(in.selectPressed && in.oneButtonMouse) put(in.buildingGarrison?oneButtonGarrisonLive:oneButtonLive);
-        else put(in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive);
+        else {
+            const Word pointer=!in.deleteShortcut && gridRelease(in)?pointerCell14:0;
+            if(in.selectPressed && in.oneButtonMouse)
+                put(pointer|(in.buildingGarrison?oneButtonGarrisonLive:oneButtonLive));
+            else put(pointer|(in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive));
+        }
         put(host);put(bits(dt));
         Word flags=0,mask=1;
         for(auto b:buttons){if(in.*b)flags|=mask;mask<<=1;}
@@ -407,6 +418,8 @@ public:
                 if(cursor==words.size() && frame!=noVoice)voiceFrame=frame;
                 continue;
             }
+            const bool pointerOnly=(kind&pointerCell14)!=0;
+            kind&=~pointerCell14;
             const bool large=kind==largeLive || kind==largePaused;
             const bool oneButton=kind==oneButtonLive || kind==oneButtonGarrisonLive;
             const bool buildingGarrison=kind==buildingGarrisonLive || kind==oneButtonGarrisonLive;
@@ -429,6 +442,8 @@ public:
             if(flags)in.scrollDelay=int(flags);
             if(failed || !swgb::CameraScroll::valid(in.scrollDelay) || group>10 || zoom>2 || dt<0 || dt>.05f ||
                !supportedMatchSize(in.screenW,in.screenH)){failed=true;break;}
+            if(pointerOnly && (!fiveButtons || tribute || kind!=1 || !gridRelease(in))) {failed=true;break;}
+            in.deleteShortcut=!pointerOnly && (in.selectPressed || in.pointerTap);
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
             advanceInstructions(host,dt);
             if(large && !swgb::hasLargeHud(in.screenW)){failed=true;break;}

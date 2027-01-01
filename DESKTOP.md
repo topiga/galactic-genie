@@ -52,7 +52,7 @@ Shift-click adds your mobile units to the current selection; Shift-drag adds uni
 | Right click | Contextual command; cancel building placement |
 | B or Tab | Worker building submenu |
 | V / N | Open the military or defense page from the worker’s main command grid |
-| Delete | Delete the last selected unit when its Delete button is visible |
+| Delete | Delete the last selected unit from the main command grid, including a single worker without a visible Delete button |
 | A / S / D with a Command Center selected | Train a worker, medic or Probot when available |
 | B / W with a Command Center selected | Toggle the alarm or return sheltered workers to work |
 | Q / E in the worker building submenu | Select the assigned building when shown during play. Otherwise browse previous / next category |

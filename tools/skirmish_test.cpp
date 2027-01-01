@@ -1085,6 +1085,11 @@ int main(int argc, char **argv) {
         check(game.objectSelected(center),"Empty HUD does not select world behind it");
         hudClick(770,45); check(game.takeHudMenuRequest() && !game.takeHudMenuRequest(),"HUD menu request consumed once");
         check(game.selectObjectForTesting(6),"HUD worker selection");
+        check(game.classicHudIconForTesting(14)==-1,"Single worker has no visible Delete button");
+        hudClick(104,146);
+        check(game.selectedObjectIds()==std::vector<uint32_t>({6}) && game.objectHitPoints(6)>0,
+              "Clicking the empty worker cell leaves the worker alive");
+        check(shortcutClick(Shortcut::DeleteUnit).deleteShortcut,"Worker Delete remains keyboard accessible");
         check(game.classicHudIconForTesting(0)==30 && game.classicHudIconForTesting(1)==31 && game.classicHudIconForTesting(2)==29 && game.classicHudIconForTesting(7)==28,"Original worker category and repair icons");
         hudClick(20,20); check(game.classicHudSubmenuOpen(),"HUD economic building submenu opens");
         check(game.classicHudIconForTesting(13)==32 && game.classicHudIconForTesting(14)==0 && game.classicHudIconForTesting(15)==-1,"Original next-category/cancel slots and unused final cell");

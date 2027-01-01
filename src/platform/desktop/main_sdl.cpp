@@ -4819,6 +4819,7 @@ int run(const std::string &root, bool smoke) {
             if(held && !moved && selectionDragEvent(event,startX,startY)) moved=true;
             if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT && held) {
                 held = false; input.boxSelectCommit = moved; input.selectPressed = !moved;
+                input.deleteShortcut=false;
                 const auto mods=SDL_GetModState();
                 input.addToSelection=(mods & KMOD_SHIFT)!=0;
                 input.oneButtonMouse=!moved && !menu.twoButtonMouse();
