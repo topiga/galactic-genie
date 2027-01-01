@@ -466,20 +466,30 @@ void Game::prepareMinimapDrag(InputState &in,MinimapGrab &grab) const {
     const ClassicHudLayout layout(in.screenW,in.screenH,legacyHudReplay_);
     const float px=in.boxStartX/layout.scale,py=(in.boxStartY-layout.top)/layout.scale;
     float tx,ty;
-    if(!layout.mapPoint(in.boxStartX,in.boxStartY,mapSize_,tx,ty) ||
+    const auto *view=assets_.minimapView(int(2*layout.ry),mapSize_);
+    const auto target=[&](float x,float y) {
+        if(!view)return layout.mapPoint(x,y,mapSize_,tx,ty);
+        MinimapView::Point tile;
+        if(!view->pick(int(std::floor(x/layout.scale))-int(layout.mapX-layout.rx),
+                       int(std::floor((y-layout.top)/layout.scale))-int(layout.mapY-layout.ry),tile))return false;
+        tx=tile.y+.5f;
+        ty=mapSize_-tile.x-.5f;
+        return true;
+    };
+    if(!target(in.boxStartX,in.boxStartY) ||
        layout.mapControlAt(px,py,advancedMap_)>=0 || layout.helpHit(px,py) ||
        layout.idleHit(px,py))return;
     const float centerY=camY_-viewOffsetY();
     if(!grab) {
         float x,y;
         toScreen(tx,ty,x,y);
-        // Keep a grabbed point inside the camera box under the pointer.
-        // Starting elsewhere on the map tracks the pointer by the center.
-        const bool inside=std::abs(x-camX_)*zoom_<=in.screenW*.5f &&
+        // Stock drags center on the tile under the pointer (4574e3).
+        // Keep the grab offset only for the unmasked fallback.
+        const bool inside=!view && std::abs(x-camX_)*zoom_<=in.screenW*.5f &&
                           std::abs(y-centerY)*zoom_<=layout.top*.5f;
         grab=inside?std::array<float,2>{x-camX_,y-centerY}:std::array<float,2>{};
     }
-    if(layout.mapPoint(in.boxEndX,in.boxEndY,mapSize_,tx,ty)) {
+    if(target(in.boxEndX,in.boxEndY)) {
         float x,y;
         toScreen(tx,ty,x,y);
         in.dragX=(camX_-x+(*grab)[0])*zoom_;

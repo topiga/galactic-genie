@@ -10,8 +10,8 @@ namespace swgb {
 // Indexed minimap masks define one horizontal span per scanline. The
 // painted HUD also has black border pixels, so RGB cannot recover these.
 class MinimapView {
-    struct Span { int left, width; };
-    struct Row { int y=0; float step=0; };
+    struct Span { int left, width, diagonal=0; };
+    struct Row { int y=0; float step=0,tilesPerPixel=0; };
     std::vector<Span> spans_;
     std::vector<Row> diagonals_;
     float horizontal_=0,vertical_=0;
@@ -57,7 +57,9 @@ public:
             // only once shifts some centers by one pixel.
             const float tilesPerPixel=float(std::min(d+1,count-d))/spans_[y].width;
             const float step=1.f/tilesPerPixel;
-            diagonals_[d]={y,step};
+            // Rows sharing a diagonal all use the final row's inverse scale.
+            diagonals_[d]={y,step,tilesPerPixel};
+            spans_[y].diagonal=d;
             horizontal_+=step;
         }
         horizontal_/=height;
@@ -69,6 +71,20 @@ public:
 
     struct Bounds { int left,top,right,bottom; };
     struct Point { int x,y; };
+    // Resolve a mask pixel to an original-axis tile (4572d0).
+    bool pick(int x,int y,Point &tile) const {
+        if(!size_ || y<0 || y>=int(spans_.size()))return false;
+        const auto span=spans_[y];
+        if(x<span.left || x>=span.left+span.width)return false;
+        const float scale=diagonals_[span.diagonal].tilesPerPixel;
+        const int offset=int((x-span.left)*scale+(scale>1.f?scale*.5f:0.f));
+        const int delta=span.diagonal-(size_-1);
+        // Shared diagonals can overshoot by a tile at the right edge.
+        tile={std::min(size_-1,offset+std::max(-delta,0)),
+              std::min(size_-1,offset+std::max(delta,0))};
+        return true;
+    }
+
     // Markers and the camera share the same quantized diagonal.
     Point center(int x,int y) const {
         x=std::clamp(x,0,size_-1);

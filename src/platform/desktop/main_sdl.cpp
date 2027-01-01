@@ -4406,8 +4406,10 @@ int run(const std::string &root, bool smoke) {
                 click.boxEndY=click.pointerY=click.boxStartY;
                 step(click);
                 const auto after=demo->cameraForTesting();
-                require(std::abs(after[0]-before[0]-offset*48*64/map.rx)<.01f &&
-                        std::abs(after[1]-before[1])<.01f && demo->matchTime()==0);
+                // (600,530) and (610,530) select original tiles (34,36)
+                // and (36,38), respectively. Both follow tile centers.
+                require(std::abs(after[0]-(offset==10?7:11)*48)<.01f &&
+                        std::abs(after[1]-before[1]-2*24)<.01f && demo->matchTime()==0);
             }
             require(!grab);
             const auto path=std::filesystem::temp_directory_path()/
