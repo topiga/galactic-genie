@@ -3319,6 +3319,16 @@ int run(const std::string &root, bool smoke) {
             require(menu.preferences().hotkeys.keys==desktop::Hotkeys::defaults);
             choose(209,557);
             require(menu.screen()==desktop::Screen::Options && menu.width()==size.width);
+            // Back and Escape both restore OK. Up then Enter must reopen
+            // Hotkeys without touching a volume slider or committing edits.
+            key(SDLK_UP);key(SDLK_RETURN);
+            require(menu.screen()==desktop::Screen::Keys);
+            key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Options);
+            key(SDLK_UP);key(SDLK_RETURN);
+            require(menu.screen()==desktop::Screen::Keys);
+            key(SDLK_ESCAPE);
+            require(menu.screen()==desktop::Screen::Options);
             require(!menu.buildingGarrison(KMOD_NONE) && menu.buildingGarrison(KMOD_LALT) && menu.buildingGarrison(KMOD_RALT));
             choose(size.width/2+185,size.height/2-85);
             require(menu.preferences().terrainDetail==3);

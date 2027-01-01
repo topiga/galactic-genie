@@ -1955,6 +1955,13 @@ class Menu {
         difficultyList_=false;setupOpen_=0;setupHelp_=false;screen_=s;pressed_=hovered_=-1;
         // The F10 panel starts on Cancel, including after leaving Options.
         focus_=s==Screen::Pause ? int(pageButtons(false).size())-1 : 0;
+        // Returning from Hotkeys also puts keyboard focus on OK. Keep the
+        // pending settings intact instead of opening a new Options session.
+        if(s==Screen::Options && overlay()) {
+            const auto controls=pageButtons(false);
+            for(size_t i=0;i<controls.size();++i)
+                if(controls[i].command==ApplyOptions) focus_=int(i);
+        }
     }
     void closeDifficultyChoices() {
         difficultyList_=false;
@@ -2937,11 +2944,6 @@ public:
                 musicFromSilent_=false;
             }
             set(Screen::Options);
-            if(overlay()) {
-                const auto controls=pageButtons(false);
-                for(size_t i=0;i<controls.size();++i)
-                    if(controls[i].command==ApplyOptions) focus_=int(i);
-            }
             break;
         case NextResolution: pendingSize_=(pendingSize_+1)%int(matchSizes.size());break;
         case ApplyOptions:
