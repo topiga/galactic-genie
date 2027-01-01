@@ -3575,13 +3575,23 @@ int run(const std::string &root, bool smoke) {
                     return pixels[pos]==red && pixels[pos+1]==green && pixels[pos+2]==blue;
                 };
                 for(int d=-4;d<=4;++d)require(colorAt(d,d,255,255,255) && colorAt(d,-d,255,255,255));
-                flareClock+=1.15;
-                game.updatePaused(0,marker);
-                game.render(renderer,size.width,size.height);
-                for(int d=-6;d<=6;++d)for(int edge:{-6,6})
-                    require(colorAt(d,edge,255,247,37) && colorAt(edge,d,255,247,37));
-                // Sample two bright phases straddling expiry so the dark
-                // portion of a blink cannot hide a lingering marker.
+                // Check the six observed ring stages and both cross colors.
+                struct Stage { double age; int radius,red,green,blue,crossBlue; };
+                for(const auto &stage:std::array<Stage,6>{{
+                    {.5,16,255,255,227,255},{.8,11,255,255,166,97},{1.2,8,255,255,97,255},
+                    {1.55,6,255,247,37,97},{1.8,4,255,199,0,255},{2.15,2,191,123,0,97}}}) {
+                    flareClock=placedAt+stage.age;
+                    game.updatePaused(0,marker);
+                    game.render(renderer,size.width,size.height);
+                    const int r=stage.radius;
+                    const int span=r>4?r:0; // the cross covers the innermost corners
+                    for(int d=-span;d<=span;++d)for(int e:{-r,r}) {
+                        require(colorAt(d,e,stage.red,stage.green,stage.blue));
+                        require(colorAt(e,d,stage.red,stage.green,stage.blue));
+                    }
+                    require(colorAt(0,0,255,255,stage.crossBlue));
+                }
+                // Compare white phases on either side of expiry.
                 for(double age:{13.2,13.8}) {
                     flareClock=placedAt+age;
                     game.updatePaused(0,marker);
@@ -3592,7 +3602,6 @@ int run(const std::string &root, bool smoke) {
                     require(cross==(age<13.6));
                 }
             }
-            game.setScenarioInstructionClock([session=active.get()]{return session->journal.instructionTime();});
             clickMap(Map::Flare);
             require(game.handlesEscape());
             marker.menuBack=true;
@@ -3603,8 +3612,12 @@ int run(const std::string &root, bool smoke) {
             marker.screenW=size.width;marker.screenH=size.height;
             marker.commandPressed=true;
             marker.pointerX=size.width/2;marker.pointerY=size.height/3;
+            // Isolate this marker from subsequent resolution checks when
+            // the journal clock resumes at its original time.
+            flareClock=placedAt-14.;
             game.updatePaused(0,marker);
             require(!game.hudTargeting() && priorCamera==game.cameraForTesting());
+            game.setScenarioInstructionClock([session=active.get()]{return session->journal.instructionTime();});
             clickMap(Map::Combat);
             clickMap(Map::Statistics);
             require(game.mapStatisticsVisible());

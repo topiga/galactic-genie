@@ -895,17 +895,27 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     if(flareAge>=0 && flareAge<13.6) {
         const auto p=layout.project(mapFlare_.x,mapFlare_.y,mapSize_);
         const float x=std::round(p[0]/layout.scale),y=std::round((p[1]-layout.top)/layout.scale);
-        // Windows samples at 40 ms show a 9x9 X and a short 13x13 ring.
-        if(std::fmod(flareAge,.70)>=.35) {
-            for(int i=-4;i<=4;++i) {
-                rect(x+i,y+i,1,1,255,255,255);
-                if(i)rect(x-i,y+i,1,1,255,255,255);
+        // The six shrinking outlines precede the two-color cross. Their
+        // black shadow is displaced down and right, the cross's only right.
+        if(flareAge<2.4) {
+            constexpr int radii[]={16,11,8,6,4,2};
+            const int stage=flareAge<.7?0:flareAge<1.?1:flareAge<1.3?2:
+                            flareAge<1.6?3:flareAge<1.9?4:5;
+            const int radius=radii[stage];
+            for(int offset:{1,0}) {
+                const auto ink=assets_.palette()[offset?0:71-stage];
+                for(int edge:{-radius,radius}) {
+                    rect(x-radius+offset,y+edge+offset,2*radius+1,1,ink.r,ink.g,ink.b);
+                    rect(x+edge+offset,y-radius+1+offset,1,2*radius-1,ink.r,ink.g,ink.b);
+                }
             }
         }
-        if(flareAge>=1.3 && flareAge<1.65) {
-            for(int i:{-6,6}) {
-                rect(x-6,y+i,13,1,255,247,37);
-                rect(x+i,y-5,1,11,255,247,37);
+        const auto cross=std::fmod(flareAge,.70)>=.35?Rgba{255,255,255,255}:assets_.palette()[69];
+        for(int offset:{1,0}) {
+            const auto ink=offset?Rgba{0,0,0,255}:cross;
+            for(int i=-4;i<=4;++i) {
+                rect(x+i+offset,y+i,1,1,ink.r,ink.g,ink.b);
+                if(i)rect(x-i+offset,y+i,1,1,ink.r,ink.g,ink.b);
             }
         }
     }
