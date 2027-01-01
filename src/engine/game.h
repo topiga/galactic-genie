@@ -819,6 +819,12 @@ public:
         uint32_t workerId, uint32_t targetId);
     bool issueDropOffForTesting(
         uint32_t workerId, uint32_t buildingId);
+    bool yieldMovingPeerForTesting(uint32_t workerId,uint32_t peerId) {
+        auto *worker=findObject(workerId);
+        if (!worker || worker->state!=State::Walk || !findObject(peerId)) return false;
+        yieldMovingPeer(*worker,peerId);
+        return true;
+    }
     bool setWorkerCargoForTesting(uint32_t id,int type,float amount) {
         auto *worker=findObject(id);
         if(!worker || !isWorker(*worker) || type<0 || type>3 || !std::isfinite(amount) || amount<0)return false;
@@ -1349,7 +1355,7 @@ private:
         double waypointYieldAt = -1, waypointResumeAt = -1;
         size_t explorationContactEnd=0;
         uint32_t waypointYieldTo = 0, waypointBypassPeer = 0;
-        enum class YieldStage { Waiting, IntegratePrediction, HoldThroughResume, Refreshed };
+        enum class YieldStage { Waiting, IntegratePrediction, HoldThroughResume, Refreshed, Resumed };
         YieldStage waypointYieldStage=YieldStage::Waiting;
         float blockedTime = 0;
         float moveRetryTime = 0;
@@ -1489,6 +1495,7 @@ private:
         std::optional<std::array<float,2>> resumedGatherHeading;
         std::vector<std::array<float,2>> retainedRegionGoals;
         bool gatherRouteClipped = false;
+        bool partialGatherReturn = false;
         bool regionStepAdmitted = false;
         float regionRetryAt = -1.f;
         int regionRetriesLeft = 0;

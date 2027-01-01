@@ -485,6 +485,60 @@ static void gatherLivestockWaitChecks(swgb::Assets &assets) {
     scenario.players[0].civilization=1;
     swgb::Game game(assets);
     std::string error;
+    for (bool yieldAgain : {false,true}) {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto first=game.spawnObjectForTesting(1,293,1,7.f,15.f);
+        const auto second=game.spawnObjectForTesting(1,293,1,7.f,16.f);
+        const auto worker=game.spawnObjectForTesting(1,293,1,10.f,18.f);
+        const auto source=game.spawnObjectForTesting(1,833,1,14.f,18.f);
+        check(first && second && worker && source && game.damageObjectForTesting(source,100),
+              "Place a carcass and two peers that can interrupt the approach");
+        for (int i=0;i<24;++i) game.update(.075f,{});
+        check(game.issueGatherForTesting(worker,source),"Start the carcass approach");
+        for (int i=0;i<6;++i) game.update(.075f,{});
+        check(game.yieldMovingPeerForTesting(worker,first),"Request a yield after the worker's turn");
+        game.update(.075f,{});
+        const auto held=game.objectPosition(worker);
+        for (int i=0;i<6;++i) game.update(.075f,{});
+        check(game.objectPosition(worker)==held,"Resuming the approach admits the next step before moving");
+        if (yieldAgain)
+            check(game.yieldMovingPeerForTesting(worker,second),"Another peer requests a yield on the resume update");
+        game.update(.075f,{});
+        const auto next=game.objectPosition(worker);
+        check(std::abs(next[0]-held[0]-.06f)<.0001f && next[1]==held[1],
+              "A worker integrates its admitted step even when asked to yield again");
+        game.update(.075f,{});
+        check((game.objectPosition(worker)==next)==yieldAgain,"Only the second yield holds the following step");
+    }
+    {
+        check(game.initScenario(scenario,&error),error.c_str());
+        const auto place=[&](int unit,float x,float y) { return game.spawnObjectForTesting(1,unit,1,y,32.f-x); };
+        const auto depot=place(109,14.f,16.f);
+        const auto source=place(833,16.31012f,15.835457f);
+        check(depot && game.damageObjectForTesting(source,100) &&
+              game.damageObjectForTesting(place(833,16.30888f,15.1901f),100) &&
+              game.damageObjectForTesting(place(833,16.34487f,16.46896f),100) &&
+              game.damageObjectForTesting(place(833,16.35051f,17.47213f),100),
+              "Place the row of carcasses beside the depot");
+        for (int i=0;i<24;++i) game.update(.075f,{});
+        const auto neighbor=place(293,16.95107f,15.31421f);
+        const auto worker=place(293,17.92f,15.65f);
+        check(neighbor && game.issueGatherForTesting(worker,source),"Start the unobstructed return leg");
+        for (int i=0;i<5;++i) game.update(.075f,{});
+        const auto blocker=place(293,16.971054f,15.85763f);
+        check(blocker!=0,"Close the remaining work face after the path is installed");
+        for (int i=0;i<6;++i) game.update(.075f,{});
+        const auto waiting=game.objectPosition(worker);
+        for (int i=0;i<19;++i) {
+            game.update(.075f,{});
+            check(game.objectPosition(worker)==waiting && game.objectCarriedAmount(worker)==0,
+                  "A partial return waits at its last reachable point while the work face is blocked");
+        }
+        check(game.moveObjectForTesting(blocker,20.f,10.f),"Open the work face");
+        for (int i=0;i<20;++i) game.update(.075f,{});
+        check(game.objectPosition(worker)!=waiting && game.objectCarriedAmount(worker)>0,
+              "The return child resumes harvesting when the work face opens");
+    }
     for (int killerMaster : {216,307}) {
         check(game.initScenario(scenario,&error),error.c_str());
         const auto killer=game.spawnObjectForTesting(1,killerMaster,1,16.5f,14.5f);

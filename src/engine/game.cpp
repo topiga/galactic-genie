@@ -2612,6 +2612,7 @@ void Game::setGatherChildTarget(Object &worker, uint32_t target) {
 
 void Game::setGatherTarget(Object &worker, uint32_t target) {
     if (worker.gatherPrimaryReference != target) {
+        worker.partialGatherReturn=false;
         setGatherChildTarget(worker,0);
         worker.retainedGatherGraphic=-1;
     }
@@ -3928,8 +3929,11 @@ std::vector<std::array<float,2>> Game::objectTileTurns(const Object &mover,const
 void Game::yieldMovingPeer(Object &peer,uint32_t mover) {
     // When the peer has already updated, it has one velocity prediction left to integrate.
     if (!peer.waypointYieldTo) {
-        peer.waypointYieldStage=peer.lastWaypointMoveAt==gameTime_ ? Object::YieldStage::IntegratePrediction :
-                                                                   Object::YieldStage::Waiting;
+        // A worker can admit its next step on resume before a second peer asks it to yield.
+        const bool resumed=peer.waypointYieldStage==Object::YieldStage::Resumed &&
+            peer.waypointResumeAt==gameTime_ && peer.regionStepAdmitted;
+        peer.waypointYieldStage=peer.lastWaypointMoveAt==gameTime_ || resumed
+            ? Object::YieldStage::IntegratePrediction : Object::YieldStage::Waiting;
     } else if (peer.waypointYieldAt!=gameTime_ && peer.waypointYieldStage!=Object::YieldStage::IntegratePrediction) {
         peer.waypointYieldStage=Object::YieldStage::Refreshed;
     }
@@ -4294,7 +4298,9 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
             if (!path.empty()) mover.retainedRegionGoals.erase(mover.retainedRegionGoals.begin());
         }
         if (path.empty()) {
-            if (local.noCloserNode || (mover.resourcePreparationState==kGatherDeliveryApproach && local.exhausted)) {
+            const bool retryReturn=retry && mover.partialGatherReturn &&
+                mover.resourcePreparationState==kGatherReturnApproach && terminal==target;
+            if (retryReturn || local.noCloserNode || (mover.resourcePreparationState==kGatherDeliveryApproach && local.exhausted)) {
                 mover.path.clear();
                 mover.pathSteering.clear();
                 mover.pathIndex=0;
@@ -4320,6 +4326,14 @@ bool Game::replanRegionLeg(Object &mover,float x,float y,float aheadX,float ahea
                 return true;
             }
             return false;
+        }
+        // A peer can cut short a return to a carcass. Keep the original destination
+        // through subsequent corner changes so the child can retry from the last reachable point.
+        if (reason==RegionReplan::Contact && !contacts.empty() && local.partial &&
+            mover.resourcePreparationState==kGatherReturnApproach && mover.retainedRegionGoals.empty() &&
+            targetObject->unit->cls==1 && !isLiveAnimal(*targetObject) && path.back()!=target) {
+            mover.partialGatherReturn=true;
+            mover.retainedRegionGoals={target};
         }
         if (mover.retainedRegionGoals.size()>1) {
             path.insert(path.end(),mover.retainedRegionGoals.begin()+1,mover.retainedRegionGoals.end());
@@ -4896,7 +4910,8 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
             auto local=localContactPath(worker,from,terminal,&target,range,contacts,&target,&steering);
             // On a partial route's last waypoint, the gather action can start work.
             // A movement child already waiting for a route keeps its retry timer.
-            exhausted=local.exhausted || (local.noCloserNode && worker.regionRetryAt>=0.f);
+            exhausted=local.exhausted || (worker.regionRetryAt>=0.f &&
+                (local.noCloserNode || (phase==kGatherReturnApproach && worker.partialGatherReturn)));
             partial=local.partial;
             route=std::move(local.path);
         }
@@ -4918,7 +4933,9 @@ bool Game::beginGatherContactApproach(Object &worker,const Object &target,uint8_
         return true;
     }
     if (waiting && retries<0) return false;
+    const bool retryPartial=waiting && phase==kGatherReturnApproach && worker.partialGatherReturn;
     prepareMove(worker,target.x,target.y,&target,range);
+    worker.partialGatherReturn=retryPartial;
     if (partial && !route.empty() && phase==kGatherReturnApproach && route.back()!=to) worker.retainedRegionGoals={to};
     else if (!goals.empty()) {
         worker.retainedRegionGoals=std::move(goals);
@@ -19720,6 +19737,7 @@ void Game::prepareMove(Object &object, float targetX, float targetY,
     object.herdHeadingPrepared=false;
     object.retainedRegionGoals.clear();
     object.gatherRouteClipped=false;
+    object.partialGatherReturn=false;
     object.resumedGatherHeading.reset();
     object.regionStepAdmitted=false;
     object.regionRetryAt=-1.f;
@@ -24022,7 +24040,13 @@ void Game::updatePlayerObjects(float dt,int player, bool auxiliary, FoundationCo
                 if (gameTime_<o.waypointResumeAt) return false;
                 const auto *yieldedTo=findObject(o.waypointYieldTo);
                 o.waypointYieldTo=0;
-                if (gatherApproach && resumeGatherMovement(o,yieldedTo,dt)) return false;
+                if (gatherApproach && resumeGatherMovement(o,yieldedTo,dt)) {
+                    if (o.resourcePreparationState==kGatherReturnApproach && !o.waypointYieldTo && o.regionStepAdmitted) {
+                        o.waypointYieldStage=Object::YieldStage::Resumed;
+                        o.waypointResumeAt=gameTime_;
+                    }
+                    return false;
+                }
                 if (pursuingLivestock && o.pathIndex<o.path.size()) {
                     predictNextRegionStep(dt*modifiedUnitAttribute(o,5,o.unit->speed),true);
                     return false;
