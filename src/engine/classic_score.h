@@ -55,6 +55,10 @@ void rankClassicScores(std::array<ClassicRank,8> &ranks,std::size_t count,Allies
     std::stable_sort(ranks.begin(),ranks.begin()+count);
 }
 
+// F4 checks only the standard Spaceport counter. Scenario ports (530)
+// still permit trading, but do not reveal the three market price rows.
+inline bool showsMarketPrices(int prototype) { return prototype==84; }
+
 // F4 counts the current worker prototype, which can outlive its source
 // during delivery. An unassigned worker walking to a point has no job row.
 inline int economicStatRow(int cls,int role,bool idle) {

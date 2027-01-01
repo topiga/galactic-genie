@@ -43,6 +43,8 @@ static void classicScoreChecks(swgb::Assets &assets) {
         countCombatUnit(counts,52,1);
         check(counts[17]==1 && counts[21]==2,"Ordinary trooper only adds to the trooper total");
     }
+    check(showsMarketPrices(84) && !showsMarketPrices(530),
+          "Only a standard Spaceport reveals F4 market prices");
     Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);

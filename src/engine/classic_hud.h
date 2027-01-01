@@ -765,7 +765,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                     countCombatUnit(counts,cls,o.unit->id);
                     continue;
                 }
-                if(o.unit->id==84 || o.unit->id==530)port=true;
+                if(showsMarketPrices(o.unit->id))port=true;
                 const auto *role=o.jobUnit?o.jobUnit:o.unit;
                 const bool idle=(cls==14 || cls==58) && idleSelectionCandidate(o,false);
                 if(int label=economicStatRow(cls,role->id,idle))++counts[label];
