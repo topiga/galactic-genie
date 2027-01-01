@@ -304,8 +304,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons(bool includeKeyboardOnly)
                 entries.push_back(b);
             }
         }
-        // The single worker grid leaves the Delete cell empty. Keep the
-        // shortcut available without making blank space destructive.
+        // A single worker leaves Delete empty even with advanced commands.
         if(subject->unit->type!=dat::UT_Building &&
            (includeKeyboardOnly || selected.size()!=1 || !isWorker(*subject))) {
             HudButton b; b.kind=HudButton::Destroy; b.helpId=4941; b.shortcut=HudShortcut::DeleteUnit; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
@@ -314,6 +313,20 @@ std::array<Game::HudButton,16> Game::classicHudButtons(bool includeKeyboardOnly)
     // Original constructors use these DAT slots directly; empty cells remain empty.
     for(const auto &button:entries) if(button.preferred>=0 && button.preferred<15)
         slots[size_t(button.preferred)]=button;
+    // The minimap switch also controls military tasks and stances (4928).
+    // Filter resolved buttons so unrelated actions sharing these cells survive.
+    if(!advancedMap_ && !includeKeyboardOnly && classicHudRoot_) {
+        const bool lonePatrol=slots[0].shortcut==HudShortcut::Patrol && selectionOrder_.size()==1;
+        if(lonePatrol) {
+            if(slots[14].shortcut==HudShortcut::DeleteUnit)slots[14]={};
+            if(slots[3].shortcut==HudShortcut::Stop && idleSelectionCandidate(*subject,true))slots[3]={};
+        }
+        for(auto &button:slots) {
+            if(button.shortcut==HudShortcut::Patrol || button.shortcut==HudShortcut::Guard ||
+               button.shortcut==HudShortcut::Follow || button.tab==ActionMenuTab::Stances)
+                button={};
+        }
+    }
     if(!classicHudRoot_) {
         // 0x504490/0x504900/0x504b80 and action 12: Economy -> Military -> Defense.
         slots[13].kind=HudButton::Tab; slots[13].helpId=4912; slots[13].icon=32;
@@ -339,7 +352,7 @@ bool Game::collectHudShortcuts(const HudShortcut *choices,size_t count,InputStat
         in.pointerX=layout.x(layout.gridX+(slot%4)*layout.pitch+20);
         in.pointerY=layout.y(layout.gridY+(slot/4)*layout.pitch+20);
         in.selectPressed=true;
-        in.deleteShortcut=command==HudShortcut::DeleteUnit;
+        in.hudShortcutClick=true;
         return true;
     }
     return false;
@@ -606,7 +619,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         } else {
             const int slot=layout.slot(in.pointerX,in.pointerY);
             if(slot>=0) {
-                const auto b=classicHudButtons(in.deleteShortcut)[size_t(slot)];
+                const auto b=classicHudButtons(in.hudShortcutClick)[size_t(slot)];
                 if(b.kind==HudButton::Tab) {classicHudTab_=b.tab; classicHudRoot_=false;}
                 if(b.kind==HudButton::Root) {classicHudRoot_=true;}
                 if(b.kind==HudButton::CancelTarget) cancelHudTarget();

@@ -103,6 +103,7 @@ static void standGroundWorkerChecks(swgb::Assets &assets, swgb::Scenario scenari
                 swgb::InputState command;
                 if (trial==2) {
                     game.setClassicHud(true);
+                    enableAdvancedCommands(game);
                     command.pointerX=command.boxStartX=(26.f+41.f*2)*1.2f;
                     command.pointerY=command.boxStartY=340.f+(23.f+41.f)*1.2f;
                     command.pointerPressed=command.pointerHeld=true;
@@ -139,6 +140,7 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
     scene.players[2].civilization=1;
     const auto clickOrder=[](swgb::Game &game,uint32_t unit,uint32_t target,int slot) {
         game.setClassicHud(true);
+        enableAdvancedCommands(game);
         check(game.selectObjectForTesting(unit) && game.lookAtObject(target),"Select an escort and center its leader");
         check(game.classicHudIconForTesting(slot)==(slot==1 ? 7 : 8),"Find Guard or Follow in its original slot");
         swgb::InputState click;
@@ -306,6 +308,7 @@ static void guardSightChecks(swgb::Assets &assets, swgb::Scenario scene) {
             check(game.followTargetForTesting(follower)==leader,"Follow remains valid when the visible worker takes shelter");
             const auto cargo=game.spawnObjectForTesting(civ,931,1,15.f,28.f);
             game.setClassicHud(true);
+            enableAdvancedCommands(game);
             game.setKeyboardMouseControls(true);
             check(game.selectObjectForTesting(cargo) && game.classicHudIconForTesting(0)==6 &&
                   game.classicHudIconForTesting(1)<0 && game.classicHudIconForTesting(2)==8 &&

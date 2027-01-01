@@ -100,7 +100,7 @@ struct InputState {
     bool buildingGarrison = false;
     bool oneButtonMouse = false;
     bool diplomacyPanel = false;
-    bool deleteShortcut = false;
+    bool hudShortcutClick = false;
 };
 
 struct FrameStats {

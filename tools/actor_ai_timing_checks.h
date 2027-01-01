@@ -75,6 +75,7 @@ static void defaultAttackStanceChecks(swgb::Assets &assets) {
         spawn += 2;
     }
     game.setClassicHud(true);
+    enableAdvancedCommands(game);
     check(game.selectObjectForTesting(1) && game.classicHudIconForTesting(6)==51,
           "The imported scout shows the pressed Stand Ground command");
     check(game.spawnObjectForTesting(1,109,1,7,23) &&

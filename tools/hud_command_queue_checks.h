@@ -6,6 +6,7 @@ static void hudCommandQueueChecks(swgb::Assets &assets) {
     const auto reset=[&] {
         check(game.initSkirmish(0x5A17,&error),error.c_str());
         game.setClassicHud(true);game.setKeyboardMouseControls(true);
+        enableAdvancedCommands(game);
         game.updateLocal(1000,0,{});
     };
     // Original800x170 panel scaled to the existing960x544 test viewport.

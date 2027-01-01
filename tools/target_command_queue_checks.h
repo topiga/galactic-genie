@@ -6,6 +6,7 @@ static void targetCommandQueueChecks(swgb::Assets &assets) {
     const auto reset=[&] {
         check(game.initSkirmish(0x5A17,&error),error.c_str());
         game.setClassicHud(true);game.setKeyboardMouseControls(true);
+        enableAdvancedCommands(game);
         game.updateLocal(1000,0,{});
     };
     const auto hudClick=[&](float x,float y) {
@@ -41,6 +42,7 @@ static void targetCommandQueueChecks(swgb::Assets &assets) {
         }
         check(game.initScenario(scene,&error),error.c_str());
         game.setClassicHud(true);game.setKeyboardMouseControls(true);
+        enableAdvancedCommands(game);
         game.updateLocal(1000,0,{});
         std::vector<uint32_t> squad;
         for (float x:{10.f,30.f,11.f,31.f,48.f})
@@ -150,6 +152,7 @@ static void patrolWaypointChecks(swgb::Assets &assets) {
             const auto actor=game.spawnObjectForTesting(civ,unit,1,20.5f,20.5f);
             check(actor!=0,"Spawn a stock patrol unit");
             game.setClassicHud(true);
+            enableAdvancedCommands(game);
             game.setKeyboardMouseControls(true);
             game.setZoom(1);
             game.lookAt(20.5f,20.5f);

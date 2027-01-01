@@ -17,6 +17,17 @@
 static void check(bool value, const char *message) {
     if (!value) throw std::runtime_error(message);
 }
+static void enableAdvancedCommands(swgb::Game &game) {
+    if(game.advancedMapEnabled())return;
+    swgb::InputState click;
+    const swgb::ClassicHudLayout layout(click.screenW,click.screenH);
+    const auto control=layout.mapControl(swgb::ClassicHudLayout::Advanced);
+    click.pointerX=layout.x(control.x+control.inset+control.diameter/2);
+    click.pointerY=layout.y(control.y+control.diameter/2);
+    click.selectPressed=true;
+    game.updatePaused(0,click);
+    check(game.advancedMapEnabled(),"Advanced command toggle");
+}
 #include "memory_inspection_checks.h"
 #include "rubble_checks.h"
 #include "healing_checks.h"
@@ -1089,7 +1100,7 @@ int main(int argc, char **argv) {
         hudClick(104,146);
         check(game.selectedObjectIds()==std::vector<uint32_t>({6}) && game.objectHitPoints(6)>0,
               "Clicking the empty worker cell leaves the worker alive");
-        check(shortcutClick(Shortcut::DeleteUnit).deleteShortcut,"Worker Delete remains keyboard accessible");
+        check(shortcutClick(Shortcut::DeleteUnit).hudShortcutClick,"Worker Delete remains keyboard accessible");
         check(game.classicHudIconForTesting(0)==30 && game.classicHudIconForTesting(1)==31 && game.classicHudIconForTesting(2)==29 && game.classicHudIconForTesting(7)==28,"Original worker category and repair icons");
         hudClick(20,20); check(game.classicHudSubmenuOpen(),"HUD economic building submenu opens");
         check(game.classicHudIconForTesting(13)==32 && game.classicHudIconForTesting(14)==0 && game.classicHudIconForTesting(15)==-1,"Original next-category/cancel slots and unused final cell");
@@ -1114,6 +1125,11 @@ int main(int argc, char **argv) {
         for(auto id:game.underConstructionObjectIds()) assignedBuilder |= game.constructionBuilderId(id)==6;
         check(assignedBuilder && game.resource(1,1)<carbonBefore,"HUD house action reaches paid world placement");
         check(game.initSkirmish(0x5A17,&error),error.c_str());
+        check(game.selectObjectForTesting(11),"Basic military selection");
+        for(int slot:{0,1,2,4,5,6,7,14})check(game.classicHudIconForTesting(slot)<0,"Basic military grid hides advanced controls");
+        check(game.classicHudIconForTesting(12)==1,"Basic military grid retains Garrison");
+        check(shortcutClick(Shortcut::Patrol).hudShortcutClick,"Basic mode retains Patrol shortcut");
+        enableAdvancedCommands(game);
         check(game.selectObjectsForTesting({11,12,13,14}),"HUD military formation group");
         check(game.classicHudIconForTesting(0)==6 && game.classicHudIconForTesting(1)==7 && game.classicHudIconForTesting(2)==8 && game.classicHudIconForTesting(3)==3,"Original order slots: patrol, guard, follow, stop");
         check(game.classicHudIconForTesting(12)==1 && game.classicHudIconForTesting(14)==59,"Original garrison and delete slots");

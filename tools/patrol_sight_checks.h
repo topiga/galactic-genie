@@ -38,6 +38,7 @@ static void patrolSightChecks(swgb::Assets &assets) {
             game.setAttackModeForTesting(actor,trial==DelayedContact ? 1 : trial==PassivePatrol ? 3 : 0);
             game.setAttackModeForTesting(foe,3);
             game.setClassicHud(true);
+            enableAdvancedCommands(game);
             game.setKeyboardMouseControls(true);
             game.setZoom(1);
             game.lookAt(31.f,20.5f);
