@@ -68,15 +68,21 @@ public:
     }
 
     struct Bounds { int left,top,right,bottom; };
-    // Original map axes, whole visible tiles, inclusive endpoints (4570ac).
-    Bounds bounds(int x,int y,int columns,int rows) const {
+    struct Point { int x,y; };
+    // Markers and the camera share the same quantized diagonal.
+    Point center(int x,int y) const {
         x=std::clamp(x,0,size_-1);
         y=std::clamp(y,0,size_-1);
         const auto line=diagonals_[size_-1-x+y];
-        const int cx=spans_[line.y].left+int(std::min(x,y)*line.step);
+        return {spans_[line.y].left+int(std::min(x,y)*line.step),line.y};
+    }
+
+    // Original map axes, whole visible tiles, inclusive endpoints (4570ac).
+    Bounds bounds(int x,int y,int columns,int rows) const {
+        const auto p=center(x,y);
         const int half=columns/2;
-        return {cx-int(std::ceil(half*horizontal_)),line.y-int(std::ceil(rows*vertical_)),
-                cx+int((half+2)*horizontal_),line.y+int((rows+4)*vertical_)};
+        return {p.x-int(std::ceil(half*horizontal_)),p.y-int(std::ceil(rows*vertical_)),
+                p.x+int((half+2)*horizontal_),p.y+int((rows+4)*vertical_)};
     }
 
     template<class Draw> void outline(Bounds box,Draw draw) const {

@@ -817,6 +817,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const int ink=index<colors.size()?colors[index].minimapColor:20;
         mapColors[id]=assets_.palette()[uint8_t(ink)];
     }
+    const auto *view=assets_.minimapView(int(2*layout.ry),mapSize_);
     auto marker=[&](const Object &o,bool remembered) {
         if(!o.active || o.hidden || o.player<=0 || o.player>8) return;
         if(mapFilter_==ClassicHudLayout::Combat && (!o.unit || !populationClass(o.unit->cls,true)))return;
@@ -833,14 +834,18 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 }
             }
         }
-        const auto p=layout.project(o.x,o.y,mapSize_);
+        auto p=layout.project(o.x,o.y,mapSize_);
+        if(view) {
+            const auto center=view->center(int(mapSize_-o.y),int(o.x));
+            p={layout.x(layout.mapX-layout.rx+center.x-1),layout.y(layout.mapY-layout.ry+center.y-1)};
+        }
         const auto c=!remembered && o.selected?Rgba{255,255,255,255}:mapColors[o.player];
         const float light=remembered?144.f/255:1.f;
         r.fillRect(p[0]*unit,p[1]*unit,3*layout.scale*unit,3*layout.scale*unit,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light),255);
     };
     for(const auto &o:objects_) if(renderObjectVisible(o)) marker(o,false);
     for(const auto &entry:rememberedObjects_) if(!renderObjectVisible(entry.second) && tileVisibility(int(entry.second.x),int(std::ceil(entry.second.y))-1)>0) marker(entry.second,true);
-    if(const auto *view=assets_.minimapView(int(2*layout.ry),mapSize_)) {
+    if(view) {
         // Use the playable center, independent of elevation at the four
         // screen corners. The original world axes are rotated relative to ours.
         const float dx=camX_/kTileHalfW,dy=(camY_-viewOffsetY())/kTileHalfH;

@@ -4469,9 +4469,15 @@ int run(const std::string &root, bool smoke) {
                     require(fixture->selectObjectForTesting(id));
                     fixture->render(renderer,size.width,size.height);
                     for(auto marker:{center,scout}) {
-                        const auto p=marker==center?layout.project(20,40,64):layout.project(40,20,64);
+                        // Measured top-left offsets for the two 3x3 markers on a 64-tile map.
+                        const bool building=marker==center;
+                        const int left=size.width==800?(building?89:174):
+                                       size.width==1024?(building?110:213):(building?133:258);
+                        const int top=size.width==800?62:size.width==1024?76:92;
+                        const int px=int(layout.x(layout.mapX-layout.rx+left));
+                        const int py=int(layout.y(layout.mapY-layout.ry+top));
                         for(int dy=0;dy<3;++dy)for(int dx=0;dx<3;++dx) {
-                            const auto *c=renderer.pixels().data()+4*((int(p[1])+dy)*size.width+int(p[0])+dx);
+                            const auto *c=renderer.pixels().data()+4*((py+dy)*size.width+px+dx);
                             require(c[0]==(marker==id?255:0) && c[1]==c[0] && c[2]==255);
                         }
                     }
