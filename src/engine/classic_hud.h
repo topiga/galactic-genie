@@ -1117,6 +1117,15 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const auto panelValue=[&](const std::string &value,float x,float y) {
         hudText(value,layout.x(originX+x)*unit,layout.y(originY+y)*unit,HudFont::Value);
     };
+    const auto elide=[](std::string &value,const auto &fits) {
+        if(value.empty() || (value.size()<=128 && fits(value)))return;
+        do {
+            size_t last=std::min<size_t>(128,value.size()-1);
+            while(last && (value[last]&0xc0)==0x80) --last;
+            value.resize(last);
+        } while(!value.empty() && !fits(value+"..."));
+        value+="...";
+    };
     if(selected.size()==1) {
     const int sheet=subject->unit->type==dat::UT_Building?kBuildingIconSlpBase:kUnitIconSlpBase;
     // The single-selection frame is hollow. Unit portraits start one
@@ -1128,8 +1137,21 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const int inset=sheet==kUnitIconSlpBase?1:0;
     rect(182,49,36-inset,36-inset,0,0,0);
     croppedIcon(sheet+selectedIcons-1,subject->unit->iconId,182-inset,49-inset,182,49,36,36);
-    hudText(objectDisplayName(*subject),layout.x(originX+180)*unit,
-                   layout.y(originY+32)*unit,HudFont::Heading,0,255,0);
+    // Integer glyph advances can grow faster than the scaled panel. Keep
+    // localized names clear of the divider without shrinking short names.
+    auto title=objectDisplayName(*subject);
+    const float titleX=layout.x(originX+180)*unit,titleY=layout.y(originY+32)*unit;
+    int titlePixels=interfaceFontPixels(hudPixel(HudFont::Heading));
+    if(r.measureHudText("",titlePixels,HudFont::Heading)<0) {
+        hudText(title,titleX,titleY,HudFont::Heading,0,255,0);
+    } else {
+        const auto fits=[&](const std::string &s) {
+            return r.measureHudText(s,titlePixels,HudFont::Heading)<=layout.x(256);
+        };
+        while(title.size()<=128 && titlePixels>11 && !fits(title)) --titlePixels;
+        elide(title,fits);
+        r.drawHudText(title,titleX,titleY,titlePixels,HudFont::Heading,0,255,0);
+    }
     const float healthX=layout.skinBase==51100?223:225;
     panelValue(std::to_string(int(subject->hitPoints))+"/"+std::to_string(int(subject->maxHitPoints)),healthX,84);
     rect(180,89,40,4,75,10,10);
@@ -1187,14 +1209,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
             const float scale=layout.scale*unit;
             const auto ownerLine=[&](std::string value,float y,int red=255,int green=255,int blue=255) {
                 if(value.empty()) return;
-                if(value.size()>128 || hudWidth(value,HudFont::Heading)>132*scale) {
-                    do {
-                        size_t last=std::min<size_t>(128,value.size()-1);
-                        while(last && (value[last]&0xc0)==0x80) --last;
-                        value.resize(last);
-                    } while(!value.empty() && hudWidth(value+"...",HudFont::Heading)>132*scale);
-                    value+="...";
-                }
+                elide(value,[&](const std::string &s){return hudWidth(s,HudFont::Heading)<=132*scale;});
                 hudText(value,layout.x(originX+300)*unit,layout.y(originY+y)*unit,HudFont::Heading,red,green,blue);
             };
             const auto &civName=assets_.localizedString(10230+selectedCiv);
