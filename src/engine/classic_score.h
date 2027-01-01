@@ -32,21 +32,30 @@ template<class Costs> int classicPaidCost(const Costs &costs) {
 
 struct ClassicRank {
     int id, score, teamScore;
+    int group=0;
     bool operator<(const ClassicRank &other) const {
-        return teamScore!=other.teamScore ? teamScore>other.teamScore : score>other.score;
+        if(teamScore!=other.teamScore)return teamScore>other.teamScore;
+        if(group!=other.group)return group>other.group;
+        if(score!=other.score)return score>other.score;
+        return id>other.id;
     }
 };
 
 // Average mutually allied victory partners, then display high team
-// scores first from the bottom. Equal teams sort by personal score.
+// scores first from the bottom. Tied teams stay together in reverse
+// discovery order, then sort by personal score and player number.
 template<class Allies>
 void rankClassicScores(std::array<ClassicRank,8> &ranks,std::size_t count,Allies allies) {
+    int groups=0;
+    for(std::size_t i=0;i<count;++i)ranks[i].group=0;
     for(std::size_t i=0;i<count;++i) {
         auto &rank=ranks[i];
+        if(!rank.group)rank.group=++groups;
         rank.teamScore=rank.score;
         int members=1;
         for(std::size_t j=0;j<count;++j) {
             if(i==j || !allies(rank.id,ranks[j].id))continue;
+            if(!ranks[j].group)ranks[j].group=rank.group;
             rank.teamScore+=ranks[j].score;
             ++members;
         }

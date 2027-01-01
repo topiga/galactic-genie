@@ -21,6 +21,14 @@ static void classicScoreChecks(swgb::Assets &assets) {
     check(ranks[0].id==2 && ranks[1].id==1 && ranks[2].id==3 &&
           ranks[0].teamScore==1090 && ranks[1].teamScore==1090 && ranks[2].teamScore==1040,
           "Mutual teams use an integer average then break ties by personal score");
+    ranks={{{1,100,0},{2,90,0},{3,100,0},{4,110,0}}};
+    rankClassicScores(ranks,4,[](int a,int b){return a%2==b%2;});
+    check(ranks[0].id==4 && ranks[1].id==2 && ranks[2].id==3 && ranks[3].id==1,
+          "Tied F4 teams stay together before personal score and player number break ties");
+    ranks={{{1,210,0},{2,210,0},{3,210,0}}};
+    rankClassicScores(ranks,3,[](int,int){return false;});
+    check(ranks[0].id==3 && ranks[1].id==2 && ranks[2].id==1,
+          "Equal solo scores display higher player numbers first from the bottom");
     const int jobs[][3]={{56,57,13},{118,212,11},{120,354,8},{122,216,7},{123,218,6},
                          {124,220,5},{156,222,10},{214,259,9},{579,581,27},{590,592,14}};
     bool roles=true;
