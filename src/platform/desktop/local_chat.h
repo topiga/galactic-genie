@@ -92,16 +92,21 @@ public:
     }
     void clearDraft() { recalled=0;draft.clear();cursor=firstVisible=0;selected=0; }
     void type(std::string_view input) {
-        // SDL_TEXTINPUT supplies whole UTF-8 code points. Never truncate a sequence.
-        for(size_t i=0;i<input.size();) {
+        // The original edit field holds 65 single-byte characters plus NUL.
+        // Count UTF-8 code points so accented letters still occupy one slot.
+        constexpr size_t limit=65;
+        size_t used=std::count_if(draft.begin(),draft.end(),[](unsigned char c) {
+            return (c&0xc0)!=0x80;
+        });
+        for(size_t i=0;i<input.size() && used<limit;) {
             size_t end=i+1;
             while(end<input.size() && (input[end]&0xc0)==0x80) ++end;
-            if(draft.size()+end-i>240) break;
             if(static_cast<unsigned char>(input[i])>=32) {
                 recalled=0;
                 firstVisible=std::min(firstVisible,cursor);
                 draft.insert(cursor,input.substr(i,end-i));
                 cursor+=end-i;
+                ++used;
                 selected=0;
             }
             i=end;

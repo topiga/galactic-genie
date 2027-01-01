@@ -3880,20 +3880,25 @@ int run(const std::string &root, bool smoke) {
             if(mode==0) {
                 // A long draft must not look empty after holding Backspace.
                 SDL_strlcpy(inputText.text.text,"WWWWWWWWWWWWWWWWWWWW",sizeof(inputText.text.text));
-                for(int i=0;i<12;++i)menu.event(inputText,false);
+                for(int i=0;i<4;++i)menu.event(inputText,false);
                 renderer.beginOverlay();menu.render(false);
-                require(menu.chat().firstVisible>0 && menu.chat().cursor==240);
-                for(int i=0;i<100;++i)key(SDLK_BACKSPACE);
+                require(menu.chat().firstVisible>0 && menu.chat().cursor==65);
+                key(SDLK_BACKSPACE);
+                SDL_strlcpy(inputText.text.text,"éx",sizeof(inputText.text.text));
+                menu.event(inputText,false);
+                require(menu.chat().draft==std::string(64,'W')+"é" && menu.chat().cursor==66);
+                for(int i=0;i<20;++i)key(SDLK_BACKSPACE);
                 renderer.beginOverlay();menu.render(false);
-                require(menu.chat().cursor==140 && menu.chat().firstVisible<menu.chat().cursor);
-                for(int i=0;i<140;++i)key(SDLK_BACKSPACE);
+                require(menu.chat().cursor==45 && menu.chat().firstVisible<menu.chat().cursor);
+                for(int i=0;i<45;++i)key(SDLK_BACKSPACE);
                 // A long unbroken message scrolls over multiple display
                 // rows without splitting the message used for recall.
                 for(int i=0;i<64;++i)key(SDLK_PAGEUP);
+                SDL_strlcpy(inputText.text.text,"WWWWWWWWWWWWWWWWWWWW",sizeof(inputText.text.text));
                 const int oldOffset=menu.chat().historyOffset;
-                for(int i=0;i<12;++i)menu.event(inputText,false);
+                for(int i=0;i<4;++i)menu.event(inputText,false);
                 require(key(SDLK_RETURN)==desktop::Action::LocalMessage);
-                require(menu.chat().history.back().text==std::string(240,'W'));
+                require(menu.chat().history.back().text==std::string(65,'W'));
                 for(int i=0;i<64;++i)key(SDLK_PAGEUP);
                 require(menu.chat().historyOffset>oldOffset+1);
                 for(int line=0;line<66;++line) {
