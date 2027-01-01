@@ -68,19 +68,21 @@ class NativeText {
             auto &outline=face->glyph->outline;
             const auto pixels=face->size->metrics.y_ppem;
             if(pixels==28)outline.flags|=FT_OUTLINE_HIGH_PRECISION;
-            else if((face->style_flags & FT_STYLE_FLAG_BOLD) && face->family_name &&
-                    std::strcmp(face->family_name,"Arial")==0) {
+            else if(face->family_name && std::strcmp(face->family_name,"Arial")==0) {
+                const bool bold=face->style_flags & FT_STYLE_FLAG_BOLD;
                 // In 27 px objective headings, finer curve subdivision matches
                 // GDI better. Keep the original rounding for straight strokes.
-                if(pixels==27) {
+                if(bold && pixels==27) {
                     for(int i=0;i<outline.n_points;++i)
                         if(FT_CURVE_TAG(outline.tags[i])!=FT_CURVE_TAG_ON) {
                             outline.flags|=FT_OUTLINE_HIGH_PRECISION;
                             break;
                         }
                 }
-                // A second dropout pass adds ink to small bold labels.
-                if(pixels==12)outline.flags|=FT_OUTLINE_SINGLE_PASS;
+                // The second dropout pass adds ink absent from GDI in
+                // small bold labels and 19–21 px menu text.
+                if((bold && pixels==12) || (pixels>=19 && pixels<=21))
+                    outline.flags|=FT_OUTLINE_SINGLE_PASS;
             }
         }
         if(FT_Render_Glyph(face->glyph,FT_RENDER_MODE_MONO))return false;
