@@ -728,19 +728,23 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     if(mapStatistics_) {
         // At 800x600 the last line occupies y=410..418 above the panel at 430.
         float y=(layout.top-23*layout.scale)*unit;
-        const auto row=[&](const std::string &value,uint8_t red=223,uint8_t green=223,uint8_t blue=223) {
+        const auto row=[&](const std::string &value,uint8_t red=223,uint8_t green=223,uint8_t blue=223,
+                           bool struck=false) {
             if(value.empty() || y<0)return;
             const auto font=HudFont::Counter;
-            const float x=(width-6*layout.scale)*unit-hudWidth(value,font);
+            const float advance=hudWidth(value,font);
+            const float x=(width-6*layout.scale)*unit-advance;
+            const float line=y+std::round(7*layout.scale)*unit;
+            const float thickness=std::max(1.f,std::round(layout.scale))*unit;
+            if(struck)r.fillRect(x-unit,line+unit,advance,thickness,0,0,0,255);
             hudText(value,x,y,font,red,green,blue);
+            if(struck)r.fillRect(x,line,advance,thickness,red,green,blue,255);
             y-=20*layout.scale*unit;
         };
         if(mapFilter_==ClassicHudLayout::Normal) {
             const auto entries=matchScores();
             std::array<ClassicRank,8> ranks{};
-            size_t count=0;
-            for(const auto &entry:entries)if(!entry.resigned)
-                ranks[count++]={entry.id,entry.points.total(),entry.points.total()};
+            const auto count=collectClassicRanks(ranks,entries);
             rankClassicScores(ranks,count,[&](int id,int peer) {
                 const auto &self=players_[id-1],&ally=players_[peer-1];
                 return self.alliedVictory && ally.alliedVictory &&
@@ -751,7 +755,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 const auto &entry=*std::find_if(entries.begin(),entries.end(),
                     [&](const ScoreRow &item){return item.id==rank.id;});
                 const auto c=entry.color;
-                row(entry.name+": "+std::to_string(rank.score)+"/"+std::to_string(rank.teamScore),c.r,c.g,c.b);
+                row(entry.name+": "+std::to_string(rank.score)+"/"+std::to_string(rank.teamScore),c.r,c.g,c.b,rank.struck);
             }
         } else {
             // 20500..20528 are localized format strings in the installed DLL.

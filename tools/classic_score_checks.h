@@ -29,6 +29,14 @@ static void classicScoreChecks(swgb::Assets &assets) {
     rankClassicScores(ranks,3,[](int,int){return false;});
     check(ranks[0].id==3 && ranks[1].id==2 && ranks[2].id==1,
           "Equal solo scores display higher player numbers first from the bottom");
+    std::array<Game::ScoreRow,2> rows{};
+    rows[0].id=1;rows[0].points.assets=500;
+    rows[1].id=2;rows[1].points.assets=700;rows[1].resigned=true;
+    const auto count=collectClassicRanks(ranks,rows);
+    rankClassicScores(ranks,count,[](int,int){return true;});
+    check(count==2 && ranks[0].id==2 && ranks[0].struck && !ranks[1].struck &&
+          ranks[0].teamScore==120 && ranks[1].teamScore==120,
+          "Resigned players retain their F4 row, strikeout and team contribution");
     const int jobs[][3]={{56,57,13},{118,212,11},{120,354,8},{122,216,7},{123,218,6},
                          {124,220,5},{156,222,10},{214,259,9},{579,581,27},{590,592,14}};
     bool roles=true;

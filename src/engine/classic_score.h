@@ -33,6 +33,7 @@ template<class Costs> int classicPaidCost(const Costs &costs) {
 struct ClassicRank {
     int id, score, teamScore;
     int group=0;
+    bool struck=false;
     bool operator<(const ClassicRank &other) const {
         if(teamScore!=other.teamScore)return teamScore>other.teamScore;
         if(group!=other.group)return group>other.group;
@@ -40,6 +41,19 @@ struct ClassicRank {
         return id>other.id;
     }
 };
+
+// F4 keeps defeated players in the standings and in team averages.
+// Font 8 is the same counter face as font 11 with strikeout enabled.
+template<class Rows>
+std::size_t collectClassicRanks(std::array<ClassicRank,8> &ranks,const Rows &entries) {
+    std::size_t count=0;
+    for(const auto &entry:entries) {
+        if(count==ranks.size())break;
+        const int score=entry.points.total();
+        ranks[count++]={entry.id,score,score,0,entry.resigned};
+    }
+    return count;
+}
 
 // Average mutually allied victory partners, then display high team
 // scores first from the bottom. Tied teams stay together in reverse
