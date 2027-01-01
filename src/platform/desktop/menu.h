@@ -746,6 +746,24 @@ class Menu {
     bool largeChat() const { return diplomacy_.size()>4 && height()>=600 && largeChatArt_; }
     int chatFooterOffset() const { return largeChat()?chatFooterShift:0; }
     int chatRosterTop() const { return largeChat()?100:120; }
+    struct EditCaret {
+        Uint32 lastToggle=0;
+        bool visible=false;
+        // The reference desktop uses a 530 ms caret interval. A late
+        // redraw toggles once and starts a fresh interval from that frame.
+        void update(bool editing,Uint32 now,Uint32 interval=530) {
+            if(!editing)visible=false;
+            else if(now-lastToggle>=interval) {
+                visible=!visible;
+                lastToggle=now;
+            }
+        }
+        void restart() {
+            lastToggle=SDL_GetTicks();
+            visible=true;
+        }
+    } bindingCaret_,chatCaret_;
+    bool chatFocused_=true;
     LocalChat chat_;
     int reviewedLine_=-1;
     Uint32 reviewedAt_=0;
@@ -1062,7 +1080,9 @@ class Menu {
 #else
         text(field,float(x+132),float(y+352));
 #endif
-        renderer_.fillRect(x+132+chatWidth(start,chat_.cursor),y+352,1,15,255,255,255,255);
+        chatCaret_.update(chatFocused_,SDL_GetTicks());
+        if(chatCaret_.visible)
+            renderer_.fillRect(x+132+chatWidth(start,chat_.cursor),y+352,1,15,255,255,255,255);
         for(bool commands:{false,true}) {
             const auto tab=chatTab(commands);
             const int down=chat_.commands==commands;
@@ -1370,19 +1390,6 @@ class Menu {
     // A group change outlines its first command without highlighting
     // it until the command list receives a selection.
     bool keyRowSelected_=false;
-    struct BindingCaret {
-        Uint32 lastToggle=0;
-        bool visible=false;
-        // The reference desktop uses a 530 ms caret interval. A late
-        // redraw toggles once and starts a fresh interval from that frame.
-        void update(bool editing,Uint32 now,Uint32 interval=530) {
-            if(!editing)visible=false;
-            else if(now-lastToggle>=interval) {
-                visible=!visible;
-                lastToggle=now;
-            }
-        }
-    } bindingCaret_;
     bool keyIntro_=false;
     int keyGroup_=0,keySlot_=0,keyOffset_=0,keyDrag_=-1;
     int keyReturnFocus_=0;
@@ -1963,6 +1970,10 @@ class Menu {
     }
     void set(Screen s) {
         if(s==Screen::Campaigns || s==Screen::Missions) refreshProgress();
+        if(s==Screen::Chat) {
+            chatFocused_=true;
+            chatCaret_.restart();
+        }
         sliderDrag_=-1;
         pickingHelp_=false;diplomacyHelp_=0;
         difficultyList_=false;setupOpen_=0;setupHelp_=false;screen_=s;pressed_=hovered_=-1;
@@ -2846,7 +2857,7 @@ public:
             return Action::None;
         }
         if(screen_==Screen::Chat && command!=Resume) {
-            if(command==ChatRecall)chat_.recall();
+            if(command==ChatRecall) {chat_.recall();chatCaret_.restart();}
             if(command==ChatTaunts || command==ChatCommands) {
                 chatDrag_=-1;
                 chat_.showCommands(command==ChatCommands);
@@ -2856,6 +2867,7 @@ public:
                 for(size_t i=0;i<diplomacy_.size();++i)
                     if(chatRecipient(i))recipients.push_back(diplomacy_[i].name);
                 if(chat_.send([&](int id){return chatLabel(id);},std::move(recipients))) {
+                    chatCaret_.restart();
                     layoutChatHistory();
                     return Action::LocalMessage;
                 }
@@ -2873,6 +2885,7 @@ public:
             if(command<=ChatRow && command>ChatRow-LocalChat::visible) {
                 const int id=chat_.rowVoice(ChatRow-command);
                 chat_.choose(id,chatLabel(id));
+                chatCaret_.restart();
             }
             return Action::None;
         }
@@ -3113,6 +3126,13 @@ public:
             if(keyScrollEvent(event))return Action::None;
         }
         if(screen_==Screen::Chat) {
+            if(event.type==SDL_WINDOWEVENT) {
+                if(event.window.event==SDL_WINDOWEVENT_FOCUS_LOST)chatFocused_=false;
+                if(event.window.event==SDL_WINDOWEVENT_FOCUS_GAINED) {
+                    chatFocused_=true;
+                    chatCaret_.restart();
+                }
+            }
             if(dragTaunts(event))return Action::None;
             if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT) {
                 const auto box=chatBox();
@@ -3120,6 +3140,7 @@ public:
                 if(x>=127 && x<514 && y>=350 && y<373) {
                     pressed_=-1;
                     placeChatCursor(x-132);
+                    chatCaret_.restart();
                     return Action::None;
                 }
             }
@@ -3127,6 +3148,7 @@ public:
             if(event.type==SDL_TEXTINPUT) {
                 pressed_=-1;
                 chat_.type(event.text.text);
+                chatCaret_.restart();
                 return Action::None;
             }
             if(event.type==SDL_MOUSEWHEEL) {
@@ -3150,13 +3172,16 @@ public:
                 const auto key=event.key.keysym.sym;
                 if(key==SDLK_ESCAPE) play();
                 else if(key==SDLK_BACKSPACE || key==SDLK_DELETE) {
+                    chatCaret_.restart();
                     pressed_=-1;
                     chat_.erase(key==SDLK_DELETE);
                 }
-                else if(key==SDLK_HOME) chat_.cursor=0;
-                else if(key==SDLK_END) chat_.cursor=chat_.draft.size();
-                else if(key==SDLK_LEFT || key==SDLK_RIGHT)
-                    chat_.cursor=chat_.adjacent(chat_.cursor,key==SDLK_RIGHT);
+                else if(key==SDLK_HOME || key==SDLK_END || key==SDLK_LEFT || key==SDLK_RIGHT) {
+                    if(key==SDLK_HOME)chat_.cursor=0;
+                    else if(key==SDLK_END)chat_.cursor=chat_.draft.size();
+                    else chat_.cursor=chat_.adjacent(chat_.cursor,key==SDLK_RIGHT);
+                    chatCaret_.restart();
+                }
                 else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN)
                     scrollChatHistory(key==SDLK_PAGEUP?chatHistoryLines():-chatHistoryLines());
                 else if(key==SDLK_UP || key==SDLK_DOWN) scrollTaunts(key==SDLK_UP?-1:1);
