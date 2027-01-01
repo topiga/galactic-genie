@@ -4428,6 +4428,22 @@ int run(const std::string &root, bool smoke) {
             fixture->setClassicHud(true);
             const auto center=fixture->spawnObjectForTesting(1,109,1,20,40);
             const auto scout=fixture->spawnObjectForTesting(1,550,1,40,20);
+            // Scouts have three stats. A raw DAT capacity of one must not
+            // put a transport icon or a 0/1 value in the second column.
+            fixture->clearSelectionForTesting();
+            fixture->render(renderer,800,600);
+            const auto emptyPanel=renderer.pixels();
+            require(fixture->selectObjectForTesting(scout));
+            fixture->render(renderer,800,600);
+            const auto hasStat=[&](int x) {
+                for(int y=537;y<551;++y) {
+                    const int offset=4*(y*800+x);
+                    if(!std::equal(emptyPanel.begin()+offset,emptyPanel.begin()+offset+4*40,
+                                   renderer.pixels().begin()+offset))return true;
+                }
+                return false;
+            };
+            require(hasStat(185) && !hasStat(274));
             for(const auto size:desktop::matchSizes) {
                 const swgb::ClassicHudLayout layout(size.width,size.height);
                 if(layout.scale!=1.f)continue;

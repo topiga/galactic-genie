@@ -27375,7 +27375,10 @@ std::vector<Game::StatRow> Game::selectionStats(const Object *panelObject) {
     const float range = modifiedUnitAttribute(*panelObject, 12, unit.maxRange);
     if (canAttack(*panelObject) && std::max(baseRange, range) > 0.99f)
         statRows.push_back({6, plus((int)baseRange, (int)std::lround(range)), 43026});
-    if (panelObject->player == localPlayer_ && unit.garrisonCapacity > 0)
+    // Mobile capacity is a transport stat (5da8df). Scouts also store a
+    // nonzero capacity but lack the transport trait. Buildings use 5db0aa.
+    if (panelObject->player == localPlayer_ && unit.garrisonCapacity > 0 &&
+        (unit.type == dat::UT_Building || (unit.trait & 1)))
         statRows.push_back({4, std::to_string(occupiedGarrisonSlots(*panelObject)) + "/" +
                                    std::to_string(unit.garrisonCapacity), 43028});
     const float nurseryRate =
