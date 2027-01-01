@@ -1129,8 +1129,13 @@ int main(int argc, char **argv) {
         for(int slot:{0,1,2,4,5,6,7,14})check(game.classicHudIconForTesting(slot)<0,"Basic military grid hides advanced controls");
         check(game.classicHudIconForTesting(12)==1,"Basic military grid retains Garrison");
         check(shortcutClick(Shortcut::Patrol).hudShortcutClick,"Basic mode retains Patrol shortcut");
-        enableAdvancedCommands(game);
         check(game.selectObjectsForTesting({11,12,13,14}),"HUD military formation group");
+        for(int slot:{8,9,10,11,14})check(game.classicHudIconForTesting(slot)<0,"Basic group hides formations and Delete");
+        const int initialFormation=game.formationForTesting();
+        hudClick(67,105);
+        check(game.formationForTesting()==initialFormation,"Blank formation cell ignores clicks");
+        check(shortcutClick(Shortcut::BoxFormation).hudShortcutClick,"Basic group retains formation shortcut");
+        enableAdvancedCommands(game);
         check(game.classicHudIconForTesting(0)==6 && game.classicHudIconForTesting(1)==7 && game.classicHudIconForTesting(2)==8 && game.classicHudIconForTesting(3)==3,"Original order slots: patrol, guard, follow, stop");
         check(game.classicHudIconForTesting(12)==1 && game.classicHudIconForTesting(14)==59,"Original garrison and delete slots");
         check(assets.localizedString(40068).empty() || game.classicHudLabelForTesting(12)==assets.localizedString(40068),

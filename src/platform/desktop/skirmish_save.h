@@ -121,7 +121,7 @@ public:
     static bool gridRelease(const Input &in) {
         if(!in.selectPressed && !in.pointerTap)return false;
         const int slot=swgb::ClassicHudLayout(in.screenW,in.screenH).slot(in.pointerX,in.pointerY);
-        return (slot>=0 && slot<8) || slot==14;
+        return (slot>=0 && slot<12) || slot==14;
     }
     void syncHud(swgb::Game &game,int width) {
         if(game.resizeHud(width) && !words.empty() && !failed) {

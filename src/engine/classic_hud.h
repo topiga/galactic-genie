@@ -316,14 +316,14 @@ std::array<Game::HudButton,16> Game::classicHudButtons(bool includeKeyboardOnly)
     // The minimap switch also controls military tasks and stances (4928).
     // Filter resolved buttons so unrelated actions sharing these cells survive.
     if(!advancedMap_ && !includeKeyboardOnly && classicHudRoot_) {
-        const bool lonePatrol=slots[0].shortcut==HudShortcut::Patrol && selectionOrder_.size()==1;
-        if(lonePatrol) {
-            if(slots[14].shortcut==HudShortcut::DeleteUnit)slots[14]={};
-            if(slots[3].shortcut==HudShortcut::Stop && idleSelectionCandidate(*subject,true))slots[3]={};
-        }
+        // The same switch gates unit deletion and formations (503103, 503c69).
+        if(slots[14].kind==HudButton::Destroy)slots[14]={};
+        if(slots[0].shortcut==HudShortcut::Patrol && selectionOrder_.size()==1 &&
+           slots[3].shortcut==HudShortcut::Stop && idleSelectionCandidate(*subject,true))slots[3]={};
         for(auto &button:slots) {
             if(button.shortcut==HudShortcut::Patrol || button.shortcut==HudShortcut::Guard ||
-               button.shortcut==HudShortcut::Follow || button.tab==ActionMenuTab::Stances)
+               button.shortcut==HudShortcut::Follow || button.tab==ActionMenuTab::Stances ||
+               button.kind==HudButton::Formation)
                 button={};
         }
     }
