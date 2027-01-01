@@ -3021,7 +3021,8 @@ int run(const std::string &root, bool smoke) {
             if(mode==1) {
                 choose(cx-180,cy-120);
                 key(SDLK_ESCAPE);
-                require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==0 && menu.matchSpeed()==1);
+                require(menu.playing() && menu.preferences().matchSize==0 && menu.matchSpeed()==1);
+                menu.pause();
                 choose(cx,cy+17);choose(cx-153,rowY); // label also selects the mode
             }
             require(choose(cx-90,cy+155)==desktop::Action::SaveSettings);
@@ -3288,11 +3289,12 @@ int run(const std::string &root, bool smoke) {
             require(!menu.preferences().oneClickGarrison);
             choose(size.width/2-116,size.height/2-8);
             require(menu.preferences().audioTaunts);
-            key(SDLK_ESCAPE);
-            require(menu.screen()==desktop::Screen::Pause && menu.preferences().matchSize==mode && menu.preferences().audioTaunts);
+            require(key(SDLK_ESCAPE)==desktop::Action::Volume);
+            require(menu.playing() && menu.preferences().matchSize==mode && menu.preferences().audioTaunts);
             require(menu.preferences().terrainDetail==3);
             require(menu.twoButtonMouse() && !menu.buildingGarrison(KMOD_NONE) && !menu.preferences().friendOrEnemyColors);
             if(mode==0) {
+                menu.pause();
                 choose(size.width/2,size.height/2+17);
                 choose(size.width/2+187,size.height/2+53);
                 choose(145,127);

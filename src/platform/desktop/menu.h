@@ -3207,7 +3207,10 @@ public:
             if(key==SDLK_ESCAPE) {
                 if(screen_==Screen::Technology && treeList_) {closeTreeList();return Action::None;}
                 if(setupOpen_) {closeSetupChoices();return Action::None;}
-                if(screen_==Screen::Technology)return activate(Resume);
+                // Escape follows Cancel in the in-game Options panel,
+                // restoring previewed settings and closing the F10 overlay.
+                if(screen_==Screen::Technology || (screen_==Screen::Options && overlay()))
+                    return activate(Resume);
                 if(screen_==Screen::About || screen_==Screen::Pause || screen_==Screen::Objectives || screen_==Screen::Diplomacy) play();
                 else if(screen_==Screen::Main) set(Screen::Launcher);
                 else if(screen_!=Screen::Launcher) return activate(Back);
