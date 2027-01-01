@@ -27,7 +27,7 @@ namespace {
 #ifdef __APPLE__
 class DesktopRenderer : public swgb::SoftRenderer {
     desktop::NativeText text_{*this};
-    desktop::NativeText hudText_{*this,true};
+    desktop::NativeText hudText_{*this,true,desktop::NativeText::Baseline::Device};
     desktop::NativeText instructionText_{*this,true};
     int instructionPixels_=12;
     bool instructionBold_=true;
@@ -2109,6 +2109,13 @@ int run(const std::string &root, bool smoke) {
         // A blank run isolates the GDI strike from the glyph masks.
         for(int size:{12,14}) {
             using Font=swgb::Renderer::HudFont;
+            renderer.beginFrame(200,40,1,0,0,0);
+            renderer.drawHudText(" H ",10,4,size,Font::Counter,255,255,255);
+            int baseline=0;
+            for(int y=0;y<40;++y)for(int x=0;x<200;++x)
+                if(renderer.pixels()[4*(y*200+x)])baseline=y+1;
+            if(baseline!=4+(size==12?12:13))
+                throw std::runtime_error("HUD glyph baseline differs from device ascent");
             const int width=int(renderer.measureHudText("    ",size,Font::Counter));
             if(width<=0 || width>180)throw std::runtime_error("Invalid HUD space advance");
             for(auto font:{Font::Counter,Font::StruckCounter,Font::Counter}) {

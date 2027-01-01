@@ -20,12 +20,16 @@
 namespace desktop {
 // Cache complete UTF-8 labels so CoreText keeps kerning and accented glyphs.
 class NativeText {
+public:
+    enum class Baseline { Typographic, Device };
+private:
     struct Label { swgb::Texture *texture; int width, height, lineHeight; uint64_t lastUse; };
     uint64_t clock_=0;
     swgb::Renderer &renderer_;
     std::map<std::string,Label> labels_;
     std::string family_;
     bool integerAdvances_;
+    Baseline baseline_;
 #ifdef SWGB_FREETYPE
     FT_Library hintLibrary_=nullptr;
     std::map<std::string,FT_Face> hintFaces_;
@@ -149,7 +153,9 @@ class NativeText {
         return height;
     }
 public:
-    explicit NativeText(swgb::Renderer &renderer,bool integerAdvances=false) : renderer_(renderer), integerAdvances_(integerAdvances) {}
+    explicit NativeText(swgb::Renderer &renderer,bool integerAdvances=false,
+                        Baseline baseline=Baseline::Typographic)
+        : renderer_(renderer), integerAdvances_(integerAdvances), baseline_(baseline) {}
     ~NativeText() {
         clear();
 #ifdef SWGB_FREETYPE
@@ -236,7 +242,6 @@ public:
                 // would shift subsequent glyphs away from their device positions.
                 for(CFIndex j=0;j<count;++j) {
                     row.positions[j].x=2+advance;
-                    row.positions[j].y+=2+descent;
                     if(deviceWidths && row.glyphs[j]<glyphCount)
                         advance+=deviceWidths[row.glyphs[j]];
 #ifdef SWGB_FREETYPE
@@ -272,7 +277,11 @@ public:
             if(monochrome) CGContextSetShouldAntialias(context,false);
             CGContextSetRGBFillColor(context,1,1,1,1);
             if(integerAdvances_) {
-                for(const auto &run:runs) {
+                // HUD labels use the same device ascent for glyphs and
+                // strikeout. Core Graphics measures y from the bottom.
+                const CGFloat origin=baseline_==Baseline::Device ? height-2-baseline : 2+descent;
+                for(auto &run:runs) {
+                    for(auto &position:run.positions)position.y+=origin;
 #ifdef SWGB_FREETYPE
                     if(auto face=monochrome?hintedFace(run.font,pixels):nullptr) {
                         for(size_t j=0;j<run.glyphs.size();++j)
