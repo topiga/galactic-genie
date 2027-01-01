@@ -1418,7 +1418,16 @@ class Menu {
     static constexpr int groupVisible=12;
     static constexpr int groupOverflow=int(std::size(keyGroups))-groupVisible;
     int groupOffset_=0,groupDrag_=-1;
-    int groupThumb() const { return 113+213*groupOffset_/groupOverflow; }
+    // Hotkeys spaces intermediate rows across one additional interval.
+    // The last row snaps to the end of the track.
+    static int listThumb(int column,int offset,int overflow) {
+        const auto &panel=keyPanels[column];
+        const int travel=panel.h-52,top=panel.y+18;
+        if(!overflow)return top;
+        if(offset==overflow)return top+travel;
+        return top+(travel+10)*offset/(overflow+1);
+    }
+    int groupThumb() const { return listThumb(0,groupOffset_,groupOverflow); }
     static constexpr int keyLabels[]={19214,19221,19301,19298,19282,19068,19023,19025,19009,19006,19007,19008,
                                       19220,19222,19242,19012,19224,19002,19216,19241,19225,19212,19000,19215,
                                       19324,19057,19058,19319,19054,
@@ -1471,7 +1480,7 @@ class Menu {
     int keyOverflow() const {
         return std::max(0,keyStarts[keyGroup_+1]-keyStarts[keyGroup_]-keyVisible);
     }
-    int keyThumb() const { return 113+253*keyOffset_/std::max(1,keyOverflow()); }
+    int keyThumb() const { return listThumb(1,keyOffset_,keyOverflow()); }
     void scrollKeys(int offset) {
         keyDrag_=-1;
         keyOffset_=std::clamp(offset,0,keyOverflow());
@@ -1587,7 +1596,12 @@ class Menu {
                 else offset+=(point.y<thumb?-1:1)*((groups?groupVisible:keyVisible)-1);
             } else if(drag>=0) {
                 const int y=released?event.button.y:event.motion.y;
-                offset=(std::clamp(y-drag-top,0,travel)*overflow+travel/2)/travel;
+                // Invert the rendered positions, including the longer last gap.
+                // Releasing without motion must preserve the current row.
+                offset=0;
+                while(offset<overflow && 2LL*y>=2*drag+listThumb(column,offset,overflow)
+                                                      +listThumb(column,offset+1,overflow))
+                    ++offset;
                 if(released)drag=-1;
             } else continue;
             offset=std::clamp(offset,0,overflow);
