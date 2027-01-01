@@ -3045,7 +3045,15 @@ int run(const std::string &root, bool smoke) {
             openAbout();
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-about.png"));
-            choose(size.width/2+115,size.height/2+234);
+            if(menu.buttons(false).front().enabled) {
+                key(SDLK_TAB);
+                SDL_Event overCredits{};
+                overCredits.type=SDL_MOUSEMOTION;
+                overCredits.motion.x=size.width/2-115;
+                overCredits.motion.y=size.height/2+234;
+                menu.event(overCredits,false);
+                key(SDLK_RETURN); // Close remains selected.
+            } else choose(size.width/2+115,size.height/2+234);
             require(menu.playing());
             menu.pause();
             key(SDLK_UP);
