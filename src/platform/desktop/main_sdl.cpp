@@ -1395,6 +1395,19 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
             panelProfile.hotkeys.profileVersion()==32);
     require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
     require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(loaded.hotkeys.keys[Keys::SaveChapter]==Keys::function+9);
+    require(!Keys::contextual(Keys::SaveChapter) && Keys::page(Keys::SaveChapter)==0);
+    require(panelProfile.hotkeys.assign(Keys::SaveChapter,Keys::ctrl+'u') &&
+            panelProfile.hotkeys.profileVersion()==33);
+    require(desktop::writePreferences(path,panelProfile,error,desktop::ProfileUpdate::Options));
+    require(desktop::readPreferences(path,loaded) && loaded.hotkeys.keys==panelProfile.hotkeys.keys);
+    require(!desktop::matchKey(loaded.hotkeys,desktop::hotkeySymbol(Keys::ctrl+'u')).sym);
+    // F9 was available to older profiles. Migration preserves the user's binding.
+    Keys legacyChapter;
+    legacyChapter.keys[Keys::Heal]=Keys::function+9;
+    legacyChapter.migrateOldBindings(Keys::countForVersion(32));
+    require(legacyChapter.valid() && !legacyChapter.keys[Keys::SaveChapter] &&
+            legacyChapter.keys[Keys::Heal]==Keys::function+9);
     // A v11 user could already have claimed S for another command.
     std::ostringstream old;
     old<<"100 100 1 3 75 0 1 3 0 0 0 0 0 0 0 0 84 0 1 0 0 1 3";
@@ -1511,10 +1524,10 @@ void checkPreferences(swgb::Renderer &renderer,const std::string &root) {
         require(!desktop::readPreferences(path,loaded) && loaded.music==100 && loaded.humanCiv==1);
     }
     require(!desktop::writePreferences(directory/"missing"/"settings.txt",desktop::Preferences{},error));
-    {std::ofstream file(path);file<<"33 future profile";}
+    {std::ofstream file(path);file<<"34 future profile";}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Invalid &&
             !desktop::writePreferences(path,olderSession,error));
-    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="33 future profile");}
+    {std::ifstream file(path);std::string line;std::getline(file,line);require(line=="34 future profile");}
     {std::ofstream file(path);}
     require(desktop::loadPreferences(path,loaded)==desktop::PreferencesState::Recovered &&
             loaded.completedMissions==recovered.completedMissions);
@@ -1643,7 +1656,7 @@ bool collectContextKey(swgb::Game &game,swgb::InputState &in,const desktop::Hotk
     using Command=swgb::Game::HudShortcut;
     using Keys=desktop::Hotkeys;
     const auto &commands=desktop::contextCommands;
-    static_assert(std::size(commands)==Keys::Statistics-Keys::ReturnToWork+Keys::Count-Keys::TrainPadawan);
+    static_assert(std::size(commands)==Keys::Statistics-Keys::ReturnToWork+Keys::SaveChapter-Keys::TrainPadawan);
     const int code=desktop::hotkeyCode(pressed);
     if(code<=0)return false;
     Command choices[std::size(commands)];
@@ -3209,6 +3222,9 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_END);
             const int bottom=firstBinding();
             require(bottom!=overlap && bottom!=top);
+            const auto lastPage=menu.buttons(false);
+            require(lastPage.at(12+7).label==assets.localizedString(19329) &&
+                    lastPage.at(12+7).command!=lastPage.at(12+8).command);
             key(SDLK_HOME);
             require(firstBinding()==top);
             // Scroll the selected row out of view, then ask to rebind it.

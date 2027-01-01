@@ -33,7 +33,7 @@ struct Hotkeys {
                 TrainPadawan, TrainMaster, TrainFreighter,
                 BoxFormation,LineFormation,StaggeredFormation,FlankFormation,Patrol,Guard,Follow,Aggressive,Defensive,StandGround,Passive,
                 TrainCannon,TrainUnique,TrainBountyHunter,TrainAirCruiser,
-                QueueFarm,TrainPowerDroid,TrainNexu,TrainReek,TrainAcklay, Count };
+                QueueFarm,TrainPowerDroid,TrainNexu,TrainReek,TrainAcklay, SaveChapter, Count };
     static constexpr int function=256, arrow=300, keypadMinus=310, keypadPlus=311, pageUp=312, pageDown=313, home=314, ctrl=512, alt=1024, shift=2048;
     static constexpr int extra1=4096, extra2=4097, middle=4098;
     static constexpr std::array<int,Count> defaults{
@@ -47,7 +47,7 @@ struct Hotkeys {
         extra1,extra2,alt+'c',alt+'r',alt+'n',alt+'g',alt+'m',function+3,keypadMinus,keypadPlus,
         alt+'o',function+12,'\r',pageUp,pageDown,home,middle,ctrl+'v','j','\b',0,':',0,'a','s','a',
         'w','q','e','f','z','x','k','a','d','m','o',
-        's','a','d','f','f','a','a','s','d'
+        's','a','d','f','f','a','a','s','d',function+9
     };
     std::array<int,Count> keys=defaults;
 
@@ -59,11 +59,11 @@ struct Hotkeys {
                version==14 ? TrainAirDestroyer : version==15 ? PlaceAqua : version==16 ? Statistics : version==17 ? GameClock :
                version==18 ? FindAirbase : version==19 ? FindTemple : version==20 ? MapCombat :
                version==21 ? PauseGame : version==22 ? Objectives : version==23 ? SendChat : version==24 ? ReviewOlder : version==25 ? Notification : version==26 ? FindTurret : version==27 ? PreviousView : version==28 ? MilitaryAlternate :
-               version==29 ? TrainPadawan : version==30 ? BoxFormation : version==31 ? TrainCannon : Count;
+               version==29 ? TrainPadawan : version==30 ? BoxFormation : version==31 ? TrainCannon : version==32 ? SaveChapter : Count;
     }
     // Later production groups are appended to preserve existing profile indices.
     static constexpr bool contextual(int slot) {
-        return (slot>=ReturnToWork && slot<Statistics) || (slot>=TrainPadawan && slot<Count);
+        return (slot>=ReturnToWork && slot<Statistics) || (slot>=TrainPadawan && slot<SaveChapter);
     }
     static constexpr int contextSlot(int index) {
         return index<Statistics-ReturnToWork ? ReturnToWork+index : TrainPadawan+index-(Statistics-ReturnToWork);
@@ -98,6 +98,7 @@ struct Hotkeys {
     // Each unit grid, construction page or producer has its own bindings.
     // Selection, panels, scrolling and rally remain shared across grids.
     static constexpr int page(int slot) {
+        if(slot==SaveChapter)return 0;
         if(slot==PlaceAqua || slot==MoreBuildings)return 3;
         if(slot>=TrainNexu)return 16;
         if(slot==TrainPowerDroid)return 15;
@@ -134,7 +135,7 @@ struct Hotkeys {
     }
     int profileVersion() const {
         for(int i=Count-1;i>=0;--i)if(keys[i]!=defaults[i])
-            return i>=TrainCannon?32:i>=BoxFormation?31:i>=TrainPadawan?30:i>=MilitaryAlternate?29:i>=PreviousView?28:i>=FindTurret?27:i>=Notification?26:i>=ReviewOlder?25:i>=SendChat?24:i>=Objectives?23:i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
+            return i>=SaveChapter?33:i>=TrainCannon?32:i>=BoxFormation?31:i>=TrainPadawan?30:i>=MilitaryAlternate?29:i>=PreviousView?28:i>=FindTurret?27:i>=Notification?26:i>=ReviewOlder?25:i>=SendChat?24:i>=Objectives?23:i>=PauseGame?22:i>=MapCombat?21:i>=FindTemple?20:i>=FindAirbase?19:i>=GameClock?18:i>=Statistics?17:i>=PlaceAqua?16:i>=TrainAirDestroyer?15:i>=PlaceNursery?14:i>=DefensePage?13:i>=AttackGround?12:11;
         return 0;
     }
     bool valid() const {

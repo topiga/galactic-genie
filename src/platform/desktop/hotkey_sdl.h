@@ -65,6 +65,9 @@ inline SDL_Keysym matchKey(const Hotkeys &map,SDL_Keysym pressed) {
     for(int i=0;i<Hotkeys::Count;++i) {
         if(Hotkeys::contextual(i))continue;
         if(map.keys[i]!=code)continue;
+        // The original consumes Save Chapter without saving anything when
+        // recording is off. A match journal is not a recorded game.
+        if(i==Hotkeys::SaveChapter)return {};
         const int action=i==Hotkeys::NotificationAlternate?Hotkeys::Notification:
                          i==Hotkeys::CenterAlternate?Hotkeys::FindCenter:
                          i==Hotkeys::MilitaryAlternate?Hotkeys::Military:
