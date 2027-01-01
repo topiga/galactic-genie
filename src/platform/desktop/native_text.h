@@ -61,8 +61,14 @@ class NativeText {
     // monochrome outline at its integer baseline when the local face allows it.
     static bool drawMonoGlyph(FT_Face face,CGGlyph glyph,CGPoint position,
                               std::vector<uint8_t> &rgba,int width,int height) {
-        if(FT_Load_Glyph(face,glyph,FT_LOAD_TARGET_MONO | FT_LOAD_RENDER | FT_LOAD_MONOCHROME))
+        if(FT_Load_Glyph(face,glyph,FT_LOAD_TARGET_MONO | FT_LOAD_MONOCHROME))
             return false;
+        // The large dialog headings need finer scan conversion than the
+        // default monochrome rasterizer uses at this size. Keep hinting,
+        // placement and advances identical to the smaller labels.
+        if(face->size->metrics.y_ppem==28 && face->glyph->format==FT_GLYPH_FORMAT_OUTLINE)
+            face->glyph->outline.flags|=FT_OUTLINE_HIGH_PRECISION;
+        if(FT_Render_Glyph(face->glyph,FT_RENDER_MODE_MONO))return false;
         const auto &bitmap=face->glyph->bitmap;
         if(!bitmap.width || !bitmap.rows)return true;
         if(bitmap.pixel_mode!=FT_PIXEL_MODE_MONO || !bitmap.buffer)return false;
