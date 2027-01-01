@@ -168,7 +168,7 @@ public:
         };
         std::string path;
         for(const auto *folder:{"MUSIC","Music","music"}) {
-            path=swgb::findFileNoCase(root+"/"+folder,"Track02.ogg");
+            path=desktop::campaignFile(root+"/"+folder,"Track02.ogg");
             if(!path.empty())break;
         }
         if(path.empty())return unavailable("Track02.ogg not found in the game music folder");
@@ -943,7 +943,7 @@ public:
             const auto known=terrainDurations_.find(key);
             if(known!=terrainDurations_.end()) return known->second;
         }
-        const auto path=swgb::findFileNoCase(directory,name+".wav");
+        const auto path=desktop::campaignFile(directory,name+".wav");
         auto clip=std::make_shared<swgb::AudioClip>();
         float duration=0;
         if(!path.empty() && swgb::loadWav(path,*clip)) {
@@ -1096,9 +1096,14 @@ struct DesktopSession {
     DesktopSession &operator=(const DesktopSession &)=delete;
 
     float playInstruction(const std::string &name,uint32_t firstFrame) {
-        const std::string path=root+"/Sound/Scenario/"+name;
-        const float duration=audio.file(path+".mp3",false,Audio::instructionKey,firstFrame);
-        return duration>0 ? duration : audio.file(path+".wav",true,Audio::instructionKey,firstFrame);
+        const auto directory=root+"/Sound/Scenario";
+        for(bool wav:{false,true}) {
+            const auto path=desktop::campaignFile(directory,name+(wav?".wav":".mp3"));
+            if(path.empty())continue;
+            const auto duration=audio.file(path,wav,Audio::instructionKey,firstFrame);
+            if(duration>0)return duration;
+        }
+        return 0.f;
     }
     void suspend() {
         journal.suspend();
