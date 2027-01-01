@@ -52,7 +52,7 @@ public:
         text_.drawColored(value,x,y,r,g,b,pixels,false,textScale_);
     }
     static bool hudBold(HudFont font) {
-        return font==HudFont::Counter || font==HudFont::Heading;
+        return font==HudFont::Counter || font==HudFont::StruckCounter || font==HudFont::Heading;
     }
     float measureHudText(const std::string &value,int pixels,HudFont font) override {
         return hudText_.width(value,pixels,hudBold(font),true);
@@ -60,7 +60,8 @@ public:
     void drawHudText(const std::string &value,float x,float y,int pixels,HudFont font,
                      uint8_t red,uint8_t green,uint8_t blue) override {
         hudText_.drawColored(value,x,y,red,green,blue,pixels,hudBold(font),
-                             textScale_,font==HudFont::Counter || font==HudFont::HelpBody,-1,true);
+                             textScale_,font==HudFont::Counter || font==HudFont::StruckCounter ||
+                             font==HudFont::HelpBody,-1,true,-1,font==HudFont::StruckCounter);
     }
     bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b,bool centered=false) override {
         const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
@@ -2104,6 +2105,21 @@ int run(const std::string &root, bool smoke) {
             if(renderer.pixels()!=original || renderer.measureHudText(sample,size,font)<=0 ||
                std::any_of(original.begin(),original.end(),[](uint8_t v){return v!=0 && v!=255;}))
                 throw std::runtime_error("HUD typography lost monochrome or zoom invariance");
+        }
+        // A blank run isolates the GDI strike from the glyph masks.
+        for(int size:{12,14}) {
+            using Font=swgb::Renderer::HudFont;
+            const int width=int(renderer.measureHudText("    ",size,Font::Counter));
+            if(width<=0 || width>180)throw std::runtime_error("Invalid HUD space advance");
+            for(auto font:{Font::Counter,Font::StruckCounter,Font::Counter}) {
+                renderer.beginFrame(200,40,1,0,0,0);
+                renderer.drawHudText("    ",10,4,size,font,255,255,255);
+                for(int y=0;y<40;++y)for(int x=0;x<200;++x) {
+                    const bool strike=font==Font::StruckCounter && y==13 && x>=10 && x<10+width;
+                    if((renderer.pixels()[4*(y*200+x)]!=0)!=strike)
+                        throw std::runtime_error("HUD strike position or cached counter changed");
+                }
+            }
         }
         desktop::NativeText text(renderer); text.family("Arial");
         const std::string caption="Éditeur de cartes";

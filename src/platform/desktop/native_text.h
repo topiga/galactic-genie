@@ -119,7 +119,7 @@ class NativeText {
     }
 #endif
     static unsigned word(const uint8_t *p) {return (unsigned(p[0])<<8)|p[1];}
-    static int deviceLineHeight(CTFontRef font,int pixels,int fallback) {
+    static int deviceLineHeight(CTFontRef font,int pixels,int fallback,int *deviceAscent=nullptr) {
         auto table=CTFontCopyTable(font,kCTFontTableVDMX,kCTFontTableOptionNoOptions);
         if(!table) return fallback;
         const auto *data=CFDataGetBytePtr(table);
@@ -136,7 +136,11 @@ class NativeText {
                 if(rows>(size-offset-4)/6) continue;
                 for(size_t j=0;j<rows;++j) {
                     const auto row=data+offset+4+6*j;
-                    if(int(word(row))==pixels) {height=int16_t(word(row+2))-int16_t(word(row+4));break;}
+                    if(int(word(row))==pixels) {
+                        if(deviceAscent)*deviceAscent=int16_t(word(row+2));
+                        height=int16_t(word(row+2))-int16_t(word(row+4));
+                        break;
+                    }
                 }
                 break;
             }
@@ -154,8 +158,8 @@ public:
     }
     void clear() { for(auto &entry:labels_) if(entry.second.texture) renderer_.destroyTexture(entry.second.texture); labels_.clear(); }
     void family(const std::string &name) { clear(); family_=name; }
-    const Label &label(const std::string &value,int pixels,bool bold,bool monochrome=false,bool measureOnly=false) {
-        const std::string key=std::to_string(pixels)+(monochrome?"M:":"")+(bold?"B:":"N:")+value;
+    const Label &label(const std::string &value,int pixels,bool bold,bool monochrome=false,bool measureOnly=false,bool struck=false) {
+        const std::string key=std::to_string(pixels)+(struck?"S:":"")+(monochrome?"M:":"")+(bold?"B:":"N:")+value;
         auto found=labels_.find(key);
         ++clock_;
         if(found!=labels_.end()) {
@@ -249,7 +253,8 @@ public:
         }
         const int width=std::max(1,int(std::ceil(advance))+4);
         const int height=std::max(1,int(std::ceil(ascent+descent))+4);
-        const int lineHeight=integerAdvances_ ? deviceLineHeight(font,pixels,height-4) : height-4;
+        int baseline=int(std::lround(ascent));
+        const int lineHeight=integerAdvances_ ? deviceLineHeight(font,pixels,height-4,&baseline) : height-4;
         const auto release=[&]() {
             CFRelease(line); CFRelease(attributed); CFRelease(attributes); CFRelease(string); CFRelease(font);
         };
@@ -284,6 +289,24 @@ public:
             }
             CGContextRelease(context);
         }
+        // GDI positions the strike relative to the device ascent. Round
+        // the OS/2 position and thickness separately at the requested size.
+        if(struck) {
+            int offset=std::lround(pixels*0.25),stroke=1;
+            if(auto table=CTFontCopyTable(font,kCTFontTableOS2,kCTFontTableOptionNoOptions)) {
+                const auto units=CTFontGetUnitsPerEm(font);
+                if(units && CFDataGetLength(table)>=30) {
+                    const auto *data=CFDataGetBytePtr(table);
+                    const double scale=double(pixels)/units;
+                    stroke=std::max(1,int(std::lround(int16_t(word(data+26))*scale)));
+                    offset=std::lround(int16_t(word(data+28))*scale);
+                }
+                CFRelease(table);
+            }
+            const int top=2+baseline-offset;
+            for(int y=std::max(0,top);y<std::min(height,top+stroke);++y)
+                for(int x=2;x<width-2;++x)rgba[(size_t(y)*width+x)*4+3]=255;
+        }
         release();
         if(!context) throw std::runtime_error("Cannot rasterize interface label");
         std::vector<uint8_t> alpha(size_t(width)*height);
@@ -298,8 +321,8 @@ public:
                     focus?focusColor[1]:bright?255:150,focus?focusColor[2]:bright?255:160,pixels,bold);
     }
     void drawColored(const std::string &value,float x,float y,uint8_t red,uint8_t green,uint8_t blue,
-                     int pixels,bool bold,float scale=1,bool drawShadow=true,float shadowX=1,bool monochrome=false,int clipBottom=-1) {
-        const auto &l=label(value,pixels,bold,monochrome);
+                     int pixels,bool bold,float scale=1,bool drawShadow=true,float shadowX=1,bool monochrome=false,int clipBottom=-1,bool struck=false) {
+        const auto &l=label(value,pixels,bold,monochrome,false,struck);
         swgb::Quad q{x-2/scale,y-2/scale,l.width/scale,l.height/scale,0,0,float(l.width),float(l.height)};
         auto shadow=q; shadow.x+=shadowX/scale; shadow.y+=1/scale;
         // Crop the quad and texture together. The same cached glyph run may

@@ -722,8 +722,11 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                            uint8_t red=255,uint8_t green=255,uint8_t blue=255) {
         const float pixel=hudPixel(font);
         const int pixels=interfaceFontPixels(pixel);
-        if(r.measureHudText("",pixels,font)<0) drawBitmapText(r,{value},x,y,pixel,red,green,blue);
-        else r.drawHudText(value,x,y,pixels,font,red,green,blue);
+        if(r.measureHudText("",pixels,font)<0) {
+            drawBitmapText(r,{value},x,y,pixel,red,green,blue);
+            if(font==HudFont::StruckCounter)
+                r.fillRect(x,y+5*pixel,textWidth(r,value,pixel),pixel,red,green,blue,255);
+        } else r.drawHudText(value,x,y,pixels,font,red,green,blue);
     };
     if(mapStatistics_) {
         // At 800x600 the last line occupies y=410..418 above the panel at 430.
@@ -731,14 +734,9 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const auto row=[&](const std::string &value,uint8_t red=223,uint8_t green=223,uint8_t blue=223,
                            bool struck=false) {
             if(value.empty() || y<0)return;
-            const auto font=HudFont::Counter;
-            const float advance=hudWidth(value,font);
-            const float x=(width-6*layout.scale)*unit-advance;
-            const float line=y+std::round(7*layout.scale)*unit;
-            const float thickness=std::max(1.f,std::round(layout.scale))*unit;
-            if(struck)r.fillRect(x-unit,line+unit,advance,thickness,0,0,0,255);
+            const auto font=struck?HudFont::StruckCounter:HudFont::Counter;
+            const float x=(width-6*layout.scale)*unit-hudWidth(value,font);
             hudText(value,x,y,font,red,green,blue);
-            if(struck)r.fillRect(x,line,advance,thickness,red,green,blue,255);
             y-=20*layout.scale*unit;
         };
         if(mapFilter_==ClassicHudLayout::Normal) {

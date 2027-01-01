@@ -50,7 +50,7 @@ public:
     virtual float measureInterfaceText(const std::string &, int) { return -1; }
     virtual void drawInterfaceText(const std::string &, float, float, int, uint8_t, uint8_t, uint8_t) {}
     virtual void endFrame() = 0;
-    enum class HudFont { Counter, Heading, Value, HelpBody };
+    enum class HudFont { Counter, Heading, Value, HelpBody, StruckCounter };
     virtual float measureHudText(const std::string &,int,HudFont) { return -1; }
     virtual void drawHudText(const std::string &,float,float,int,HudFont,uint8_t,uint8_t,uint8_t) {}
     virtual bool drawScenarioInstruction(const std::string &,float,float,uint8_t,uint8_t,uint8_t,bool /*centered*/=false) { return false; }
