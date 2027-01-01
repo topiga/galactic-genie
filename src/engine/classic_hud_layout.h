@@ -125,6 +125,11 @@ struct ClassicHudLayout {
         ty=std::clamp((dy+1-dx)*size/2,0.f,size-0.001f);
         return true;
     }
+    std::array<float,2> markerOrigin(float tx,float ty,int size,const MinimapView *view,int inset=0) const {
+        if(!view)return project(tx,ty,size);
+        const auto center=view->center(int(size-ty),int(tx));
+        return {x(mapX-rx+center.x-inset),y(mapY-ry+center.y-inset)};
+    }
     std::array<float,2> project(float tx,float ty,int size) const {
         return {x(mapX+(tx-ty)*rx/size),y(mapY+((tx+ty)/size-1)*ry)};
     }

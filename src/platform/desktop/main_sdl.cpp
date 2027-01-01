@@ -3558,8 +3558,11 @@ int run(const std::string &root, bool smoke) {
                 require(countColor({420,236,30,26},255,199,0)>=110);
                 require(countColor({0,372,800,11},255,255,0)>100);
             }
+            // Original picker and marker centers on each installed mask.
+            const int flareY=side.ry==67?13:side.ry==82?14:17;
+            const int flareX=side.ry==99?27:28;
             marker.pointerX=side.x(side.mapX+30);
-            marker.pointerY=side.y(side.mapY+15);
+            marker.pointerY=side.y(side.mapY+flareY);
             game.updatePaused(0,marker);
             require(!game.hudTargeting() && priorCamera==game.cameraForTesting());
             marker.pointerTap=false;
@@ -3570,7 +3573,7 @@ int run(const std::string &root, bool smoke) {
             require(renderer.savePng(name+"-map-flare.png"));
             if(side.scale==1.f) {
                 const auto colorAt=[&](int dx,int dy,int red,int green,int blue) {
-                    const auto pos=4*((int(marker.pointerY)+dy)*size.width+int(marker.pointerX)+dx);
+                    const auto pos=4*((int(marker.pointerY)+dy)*size.width+int(side.x(side.mapX+flareX))+dx);
                     const auto &pixels=renderer.pixels();
                     return pixels[pos]==red && pixels[pos+1]==green && pixels[pos+2]==blue;
                 };

@@ -526,6 +526,10 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         const bool map=layout.mapPoint(in.pointerX,in.pointerY,mapSize_,fx,fy);
         if(world || map || layout.slot(in.pointerX,in.pointerY)==14) {
             if(world)screenToWorld(in.pointerX,in.pointerY,in.screenW,in.screenH,fx,fy);
+            // Preserve gesture admission at the rim for existing journals.
+            // Inside the mask, a flare marks the picked tile like a unit.
+            else if(map)layout.cameraPoint(in.pointerX,in.pointerY,mapSize_,fx,fy,
+                                           assets_.minimapView(int(2*layout.ry),mapSize_));
             if((world || map) && !in.boxSelectCommit)
                 mapFlare_={false,fx,fy,scenarioInstructions_.now()};
             else mapFlare_.targeting=false;
@@ -842,11 +846,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 }
             }
         }
-        auto p=layout.project(o.x,o.y,mapSize_);
-        if(view) {
-            const auto center=view->center(int(mapSize_-o.y),int(o.x));
-            p={layout.x(layout.mapX-layout.rx+center.x-1),layout.y(layout.mapY-layout.ry+center.y-1)};
-        }
+        const auto p=layout.markerOrigin(o.x,o.y,mapSize_,view,1);
         const auto c=!remembered && o.selected?Rgba{255,255,255,255}:mapColors[o.player];
         const float light=remembered?144.f/255:1.f;
         r.fillRect(p[0]*unit,p[1]*unit,3*layout.scale*unit,3*layout.scale*unit,uint8_t(c.r*light),uint8_t(c.g*light),uint8_t(c.b*light),255);
@@ -893,7 +893,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
     const double flareAge=now-mapFlare_.start;
     // Two 40 ms Windows traces cut the last flash short at 13.60 s.
     if(flareAge>=0 && flareAge<13.6) {
-        const auto p=layout.project(mapFlare_.x,mapFlare_.y,mapSize_);
+        const auto p=layout.markerOrigin(mapFlare_.x,mapFlare_.y,mapSize_,view);
         const float x=std::round(p[0]/layout.scale),y=std::round((p[1]-layout.top)/layout.scale);
         // The six shrinking outlines precede the two-color cross. Their
         // black shadow is displaced down and right, the cross's only right.
