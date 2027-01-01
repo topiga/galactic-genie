@@ -5,6 +5,24 @@
 static void localObjectApproachChecks() {
     using namespace swgb;
     {
+        // The same occupied approach takes opposite sides after translation.
+        const auto firstStep=[](float y) {
+            const LocalPathPoint start{52.5f,y}, goal{53.5f,y};
+            const LocalPathRect tile{53.f,y-.5f,54.f,y+.5f};
+            const float x=52.800006866f;
+            const LocalPathRect peer{x-.2f,y-.2f,x+.2f,y+.2f};
+            const LocalPathRect expanded{x-.4f,y-.4f,x+.4f,y+.4f};
+            const auto result=localObjectApproachPath(start,goal,{49.f,y-3,56.f,y+3},.2f,
+                {peer},tile,0.f,{tile},LocalApproachStart::Any,{expanded});
+            check(result.path.size()==2,"A worker leaves the occupied start before approaching the tree");
+            return result.path.empty() ? LocalPathPoint{} : result.path.front();
+        };
+        const auto low=firstStep(17.5f), high=firstStep(37.5f);
+        check(low==LocalPathPoint{52.5f,17.9f} &&
+              high==LocalPathPoint{52.5f,37.1f},
+              "Queued path scores preserve the original side of a stationary worker");
+    }
+    {
         const LocalPathPoint start{85.5f,99.5f},goal{90.f,99.f};
         const LocalPathRect tile{90.f,99.f,91.f,100.f},point{90.f,99.f,90.f,99.f};
         const auto terminal=[&](float radius) {
