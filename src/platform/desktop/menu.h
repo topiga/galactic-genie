@@ -1518,18 +1518,32 @@ class Menu {
     bool keyScrollEvent(const SDL_Event &event) {
         if(event.type==SDL_KEYDOWN) {
             const auto key=event.key.keysym.sym;
-            const int last=keyStarts[keyGroup_+1]-keyStarts[keyGroup_]-1;
-            int row=keyRowIndex();
-            if(key==SDLK_HOME)row=0;
-            else if(key==SDLK_END)row=last;
-            else if(key==SDLK_PAGEUP || key==SDLK_PAGEDOWN) {
-                const int step=key==SDLK_PAGEUP ? 1-keyVisible : keyVisible-1;
-                row=std::clamp(row+step,0,last);
-                scrollKeys(keyOffset_+step);
-            } else return false;
-            revealKey(row);
-            keySlot_=keyRows[keyStarts[keyGroup_]+row];
-            keyRowSelected_=true;
+            if(key!=SDLK_HOME && key!=SDLK_END && key!=SDLK_PAGEUP && key!=SDLK_PAGEDOWN)
+                return false;
+            const bool groups=focus_>=0 && focus_<groupVisible;
+            const int count=keyStarts[keyGroup_+1]-keyStarts[keyGroup_];
+            if(!groups && (focus_<groupVisible || focus_>=groupVisible+std::min(count,keyVisible)))
+                return false;
+            const int last=groups?int(std::size(keyGroups))-1:count-1;
+            const int offset=groups?groupOffset_:keyOffset_;
+            const int page=(groups?groupVisible:keyVisible)-1;
+            const int current=groups?keyGroup_:keyRowIndex();
+            // The first page key selects the visible edge. Only a second
+            // press there scrolls, keeping one row from the previous page.
+            int row=0;
+            if(key==SDLK_END)row=last;
+            if(key==SDLK_PAGEUP)row=std::max(0,current==offset?offset-page:offset);
+            if(key==SDLK_PAGEDOWN)row=std::min(last,offset+page+(current==offset+page?page:0));
+            groupDrag_=keyDrag_=hovered_=pressed_=-1;
+            if(groups) {
+                if(row!=keyGroup_)activate(KeyGroup+row);
+                groupOffset_=std::clamp(groupOffset_,row-page,row);
+                focus_=row-groupOffset_;
+            } else {
+                revealKey(row);
+                keySlot_=keyRows[keyStarts[keyGroup_]+row];
+                keyRowSelected_=true;
+            }
             keyConflict_=invalidKey_=false;
             return true;
         }

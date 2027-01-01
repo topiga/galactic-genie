@@ -3182,6 +3182,13 @@ int run(const std::string &root, bool smoke) {
             require(firstBinding()!=shortGroup);
             choose(145,127);
             const int top=firstBinding(),overlap=menu.buttons(false).at(12+13).command;
+            key(SDLK_END);
+            require(firstBinding()!=top);
+            key(SDLK_HOME);key(SDLK_DOWN);
+            require(firstBinding()==top);
+            key(SDLK_TAB);
+            key(SDLK_PAGEDOWN);
+            require(firstBinding()==top);
             key(SDLK_PAGEDOWN);
             require(firstBinding()==overlap);
             key(SDLK_END);
