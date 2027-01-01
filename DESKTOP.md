@@ -106,6 +106,10 @@ In **F10 → Options**, Graphics Detail controls terrain rendering. High blends 
 
 Clear **Two-Button Mouse Interface** in **F10 → Options** to select a unit and then use the same mouse button to give an order. Click open ground to move, or click a target with an action cursor. Shift-click still edits the selection. This mode writes a version 9 profile. Older builds cannot replay saves containing one-button clicks.
 
+## Achievements keyboard controls
+
+Tab, Shift+Tab, Up and Down switch between Main Menu and Play Again. Enter activates the focused button. Hovering over scores or report tabs updates the help text independently. Click a report tab to open it, or use Ctrl+Tab and Ctrl+Shift+Tab to cycle through the available pages.
+
 ## Local chat and voice lines
 
 Open Chat on the right side of the match HUD. Return and keypad Enter share the same chat shortcut. In the tribute dialog, either Enter key confirms payment while playing, and Escape discards it. Select a line from the list or type a number from 1 to 62 and press Enter to play its installed recording. The Commands tab filters the list to 13 numbered recordings. Switching tabs preserves your draft. Recipient choices are stored in local history. They do not issue AI orders or send network messages. Browse either tab with the wheel, arrow keys or scrollbar. Drag the thumb to jump through the list or click the track to move three rows. Inside Chat, Page Up and Page Down review up to 64 messages without changing your draft or replaying voices. Sending a message or reopening Chat returns to the latest messages. Ordinary text stays in the match’s local history. Escape closes the panel.

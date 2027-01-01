@@ -3233,7 +3233,7 @@ public:
                 if(!controls[i].enabled || !SDL_PointInRect(&p,&controls[i].rect))continue;
                 hovered_=int(i);
                 // F10 and its panels retain keyboard focus until a mouse press.
-                if(screen_!=Screen::Pause && screen_!=Screen::About &&
+                if(screen_!=Screen::Pause && screen_!=Screen::About && screen_!=Screen::Achievements &&
                    !(screen_==Screen::Options && overlay()))focus_=hovered_;
             }
             // The arrows have button hit boxes, but the track and thumb
@@ -3256,7 +3256,9 @@ public:
             pressed_=-1;
             SDL_Point p{event.button.x,event.button.y};
             for(size_t i=controls.size();i-->0;) if(controls[i].enabled && SDL_PointInRect(&p,&controls[i].rect)) {
-                hovered_=pressed_=focus_=int(i); break;
+                hovered_=pressed_=int(i);
+                if(screen_!=Screen::Achievements || i<2)focus_=int(i);
+                break;
             }
             if(screen_==Screen::Technology && treeList_ && pressed_<0) closeTreeList();
             if(difficultyList_ && pressed_<0) closeDifficultyChoices();
@@ -3269,7 +3271,8 @@ public:
             if(pressed>=0 && pressed<int(controls.size()) && controls[pressed].enabled && SDL_PointInRect(&p,&controls[pressed].rect)) {
                 // A release can arrive without a final motion event. Commit
                 // focus before the action replaces rows or saves its opener.
-                focus_=hovered_=pressed;
+                hovered_=pressed;
+                if(screen_!=Screen::Achievements || pressed<2)focus_=pressed;
                 return activateControl(controls[pressed].command,event.button.clicks==2);
             }
         }
@@ -3295,6 +3298,17 @@ public:
                     navigateKeys(controls,key==SDLK_TAB,step);
                     return Action::None;
                 }
+                if(screen_==Screen::Achievements) {
+                    // 4ebec2 registers Main Menu and Play Again only. Pointer
+                    // help stays on the current column during keyboard travel.
+                    if(key==SDLK_TAB && (event.key.keysym.mod & KMOD_CTRL)) {
+                        // Keep all result pages reachable without a mouse.
+                        const int pages=history_.samples.empty()?5:6;
+                        return activate(-200-(resultPage_+pages+step)%pages);
+                    }
+                    focus_=1-focus_;
+                    return Action::None;
+                }
                 // The in-game Options panel cycles only through its three
                 // action buttons. Slider arrows and radio rows are mouse targets.
                 const bool optionsPanel=screen_==Screen::Options && overlay();
@@ -3304,12 +3318,6 @@ public:
                     if(!button.enabled)continue;
                     if(!optionsPanel || button.command==OpenKeys ||
                        button.command==ApplyOptions || button.command==Resume)break;
-                }
-                if(screen_==Screen::Achievements) {
-                    // Show the hint and highlight for the action Enter will
-                    // run, even if the pointer was over a score column.
-                    hovered_=focus_;
-                    resultColumn_=-1;
                 }
             } else if((isEnterKey(key) || key==SDLK_SPACE) && focus_>=0 &&
                       focus_<int(controls.size()) && controls[focus_].enabled) {

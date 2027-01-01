@@ -4107,13 +4107,13 @@ int run(const std::string &root, bool smoke) {
         };
         const auto blank=resultHint(144,100);
         const auto militaryHint=resultHint(236,562);
-        require(militaryHint!=blank && resultHint(128,562)!=militaryHint);
+        const auto scoreHint=resultHint(128,562);
+        require(militaryHint!=blank && scoreHint!=militaryHint);
         key(SDLK_TAB);
-        require(renderedHint()==militaryHint);
-        resultHint(160,100);
+        require(renderedHint()==scoreHint);
+        const auto scoreColumn=resultHint(160,100);
         key(SDLK_UP);
-        const auto keyboardScore=renderedHint();
-        require(keyboardScore==resultHint(128,562));
+        require(renderedHint()==scoreColumn);
         for(int col=0;col<5;++col) {
             const int start=col?146+94*col:145;
             const auto help=resultHint(start,47);
@@ -4358,6 +4358,14 @@ int run(const std::string &root, bool smoke) {
         menu.showAchievements(game);
         choose(785,12);
         require(menu.screen()==desktop::Screen::Main);
+        menu.showAchievements(game);
+        key(SDLK_TAB);
+        key(SDLK_TAB);
+        key(SDLK_RETURN);
+        require(menu.screen()==desktop::Screen::Main);
+        menu.showAchievements(game);
+        key(SDLK_DOWN);
+        require(key(SDLK_RETURN)==desktop::Action::Start && menu.playing());
         menu.showAchievements(game);
         require(choose(568,510)==desktop::Action::Start && menu.playing());
         std::fprintf(stderr,"RESULTS PASS: six results pages, main menu, close and replay dispatch\n");

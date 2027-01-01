@@ -315,7 +315,7 @@ void renderAchievements() {
         using Color=std::array<uint8_t,3>;
         const Color ink=!b.enabled?Color{130,130,130}:
                         hovered_==i?Color{192,220,192}:
-                        (i==0 || (focus_==i && hovered_<0))?Color{125,155,205}:Color{255,255,255};
+                        focus_==i?Color{125,155,205}:Color{255,255,255};
         if(i==2) {
             campaignText(b.label,{r.x+1,r.y+2,r.w,16},12,false,true,ink);
         } else if(i<2) {
