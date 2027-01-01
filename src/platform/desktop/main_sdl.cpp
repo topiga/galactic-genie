@@ -3577,12 +3577,19 @@ int run(const std::string &root, bool smoke) {
                     const auto &pixels=renderer.pixels();
                     return pixels[pos]==red && pixels[pos+1]==green && pixels[pos+2]==blue;
                 };
-                for(int d=-4;d<=4;++d)require(colorAt(d,d,255,255,255) && colorAt(d,-d,255,255,255));
-                // Check the six observed ring stages and both cross colors.
+                const auto hasCross=[&](int blue) {
+                    for(int d=-4;d<=4;++d)
+                        if(!colorAt(d,d,255,255,blue) || !colorAt(d,-d,255,255,blue))return false;
+                    return true;
+                };
+                const int first=hasCross(97)?97:255,other=first==97?255:97;
+                require(hasCross(first));
+                // Clock last advanced on the .40 redraw. Check both late
+                // frames and a short gap that must not advance it again.
                 struct Stage { double age; int radius,red,green,blue,crossBlue; };
                 for(const auto &stage:std::array<Stage,6>{{
-                    {.5,16,255,255,227,255},{.8,11,255,255,166,97},{1.2,8,255,255,97,255},
-                    {1.55,6,255,247,37,97},{1.8,4,255,199,0,255},{2.15,2,191,123,0,97}}}) {
+                    {.5,16,255,255,227,first},{.8,11,255,255,166,other},{1.2,8,255,255,97,first},
+                    {1.55,6,255,247,37,other},{1.8,4,255,199,0,other},{2.15,2,191,123,0,first}}}) {
                     flareClock=placedAt+stage.age;
                     game.updatePaused(0,marker);
                     game.render(renderer,size.width,size.height);
@@ -3594,15 +3601,12 @@ int run(const std::string &root, bool smoke) {
                     }
                     require(colorAt(0,0,255,255,stage.crossBlue));
                 }
-                // Compare white phases on either side of expiry.
                 for(double age:{13.2,13.8}) {
                     flareClock=placedAt+age;
                     game.updatePaused(0,marker);
                     game.render(renderer,size.width,size.height);
-                    bool cross=true;
-                    for(int d=-4;d<=4;++d)
-                        cross&=colorAt(d,d,255,255,255) && colorAt(d,-d,255,255,255);
-                    require(cross==(age<13.6));
+                    if(age<13.6)require(hasCross(other));
+                    else require(!hasCross(97) && !hasCross(255));
                 }
             }
             clickMap(Map::Flare);

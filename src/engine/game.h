@@ -2945,9 +2945,28 @@ private:
     uint32_t hudHoverId_ = 0;
     bool hudAltGarrison_ = false;
     struct MapFlare {
-        bool targeting=false;
-        float x=0,y=0;
-        double start=-100;
+        struct Mark { float x=0,y=0; double start=-100; };
+        bool targeting=false, gold=false;
+        double lastSwitch=0;
+        std::array<Mark,5> rings{};
+        size_t nextRing=0;
+        std::vector<Mark> crosses;
+
+        void place(float x,float y,double now) {
+            targeting=false;
+            if(!crosses.empty() && now<crosses.back().start) {crosses.clear();rings={};nextRing=0;}
+            crosses.erase(std::remove_if(crosses.begin(),crosses.end(),[now](const Mark &m) {
+                return now-m.start>=13.6;
+            }),crosses.end());
+            crosses.push_back({x,y,now});
+            rings[nextRing]=crosses.back();
+            nextRing=(nextRing+1)%rings.size();
+        }
+        void advance(double now) {
+            // The minimap toggles once on a late redraw, even after a long gap.
+            if(now<lastSwitch) {lastSwitch=now;gold=false;}
+            if(now-lastSwitch>=.333-1e-9) {lastSwitch=now;gold=!gold;}
+        }
     } mapFlare_;
     bool mapStatistics_=false, advancedMap_=false, mapTerrain_=true;
     int mapFilter_=1; // ClassicHudLayout::Normal

@@ -531,7 +531,7 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
             else if(map)layout.cameraPoint(in.pointerX,in.pointerY,mapSize_,fx,fy,
                                            assets_.minimapView(int(2*layout.ry),mapSize_));
             if((world || map) && !in.boxSelectCommit)
-                mapFlare_={false,fx,fy,scenarioInstructions_.now()};
+                mapFlare_.place(fx,fy,scenarioInstructions_.now());
             else mapFlare_.targeting=false;
             in.selectPressed=in.pointerTap=in.commandPressed=in.boxSelectCommit=in.boxSelectActive=false;
             lastSelectionUnitId_=-1;
@@ -890,27 +890,33 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         idleWorker=!(index&projectileEntry) && idleSelectionCandidate(objects_[index],false);
     }
     const double now=scenarioInstructions_.now();
-    const double flareAge=now-mapFlare_.start;
-    // Two 40 ms Windows traces cut the last flash short at 13.60 s.
-    if(flareAge>=0 && flareAge<13.6) {
-        const auto p=layout.markerOrigin(mapFlare_.x,mapFlare_.y,mapSize_,view);
-        const float x=std::round(p[0]/layout.scale),y=std::round((p[1]-layout.top)/layout.scale);
-        // The six shrinking outlines precede the two-color cross. Their
-        // black shadow is displaced down and right, the cross's only right.
-        if(flareAge<2.4) {
-            constexpr int radii[]={16,11,8,6,4,2};
-            const int stage=flareAge<.7?0:flareAge<1.?1:flareAge<1.3?2:
-                            flareAge<1.6?3:flareAge<1.9?4:5;
-            const int radius=radii[stage];
-            for(int offset:{1,0}) {
-                const auto ink=assets_.palette()[offset?0:71-stage];
-                for(int edge:{-radius,radius}) {
-                    rect(x-radius+offset,y+edge+offset,2*radius+1,1,ink.r,ink.g,ink.b);
-                    rect(x+edge+offset,y-radius+1+offset,1,2*radius-1,ink.r,ink.g,ink.b);
-                }
+    mapFlare_.advance(now);
+    const auto flarePosition=[&](const MapFlare::Mark &mark) {
+        const auto p=layout.markerOrigin(mark.x,mark.y,mapSize_,view);
+        return std::array<float,2>{std::round(p[0]/layout.scale),std::round((p[1]-layout.top)/layout.scale)};
+    };
+    // Only the shrinking outlines use the five notification slots.
+    for(const auto &mark:mapFlare_.rings) {
+        const double flareAge=now-mark.start;
+        if(flareAge<0 || flareAge>=2.4)continue;
+        const auto [x,y]=flarePosition(mark);
+        constexpr int radii[]={16,11,8,6,4,2};
+        const int stage=flareAge<.7?0:flareAge<1.?1:flareAge<1.3?2:
+                        flareAge<1.6?3:flareAge<1.9?4:5;
+        const int radius=radii[stage];
+        for(int offset:{1,0}) {
+            const auto ink=assets_.palette()[offset?0:71-stage];
+            for(int edge:{-radius,radius}) {
+                rect(x-radius+offset,y+edge+offset,2*radius+1,1,ink.r,ink.g,ink.b);
+                rect(x+edge+offset,y-radius+1+offset,1,2*radius-1,ink.r,ink.g,ink.b);
             }
         }
-        const auto cross=std::fmod(flareAge,.70)>=.35?Rgba{255,255,255,255}:assets_.palette()[69];
+    }
+    // Crosses share the minimap clock and outlive their outlines.
+    for(const auto &mark:mapFlare_.crosses) {
+        if(now<mark.start || now-mark.start>=13.6)continue;
+        const auto [x,y]=flarePosition(mark);
+        const auto cross=mapFlare_.gold?assets_.palette()[69]:Rgba{255,255,255,255};
         for(int offset:{1,0}) {
             const auto ink=offset?Rgba{0,0,0,255}:cross;
             for(int i=-4;i<=4;++i) {
