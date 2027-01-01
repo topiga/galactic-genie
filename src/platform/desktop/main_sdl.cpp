@@ -2839,7 +2839,7 @@ int run(const std::string &root, bool smoke) {
         choose(360,167);
         require(menu.musicVolume()==90);
         key(SDLK_RETURN); require(menu.musicVolume()==80);
-        for(int i=0;i<8;++i) key(SDLK_TAB);
+        for(int i=0;i<3;++i) key(SDLK_TAB); // Hotkeys, OK, Cancel.
         require(key(SDLK_RETURN)==desktop::Action::Volume);
         require(menu.playing() && menu.musicVolume()==90);
         menu.pause();
@@ -2850,8 +2850,7 @@ int run(const std::string &root, bool smoke) {
         key(SDLK_UP); key(SDLK_UP); key(SDLK_RETURN);
         choose(360,227); // Music down
         require(menu.musicVolume()==80);
-        for(int i=0;i<5;++i) key(SDLK_TAB);
-        key(SDLK_RETURN);
+        choose(560,147); // Scroll speed up
         require(menu.scrollDelay()==74);
         key(SDLK_TAB);key(SDLK_TAB);key(SDLK_RETURN);
         require(menu.screen()==desktop::Screen::Pause && menu.musicVolume()==80);
@@ -3125,7 +3124,14 @@ int run(const std::string &root, bool smoke) {
             require(menu.screen()==desktop::Screen::Options);
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-options.png"));
-            choose(size.width/2+187,size.height/2+53);
+            // Hovering over Slow must not redirect keyboard navigation.
+            SDL_Event overSlow{};
+            overSlow.type=SDL_MOUSEMOTION;
+            overSlow.motion.x=size.width/2-255;
+            overSlow.motion.y=size.height/2-122;
+            menu.event(overSlow,false);
+            key(SDLK_TAB);key(SDLK_DOWN); // OK to Cancel to Hotkeys.
+            key(SDLK_RETURN);
             require(menu.screen()==desktop::Screen::Keys && menu.width()==800 && menu.height()==600);
             menu.render(false);
             require(renderer.savePng(name+"-keys.png"));

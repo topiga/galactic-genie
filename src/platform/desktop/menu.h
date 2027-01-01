@@ -3160,8 +3160,9 @@ public:
             for(size_t i=0;i<controls.size();++i) {
                 if(!controls[i].enabled || !SDL_PointInRect(&p,&controls[i].rect))continue;
                 hovered_=int(i);
-                // F10 and About retain keyboard focus until a mouse press.
-                if(screen_!=Screen::Pause && screen_!=Screen::About)focus_=hovered_;
+                // F10 and its panels retain keyboard focus until a mouse press.
+                if(screen_!=Screen::Pause && screen_!=Screen::About &&
+                   !(screen_==Screen::Options && overlay()))focus_=hovered_;
             }
             // The arrows have button hit boxes, but the track and thumb
             // also own the slider's help text in the main menu.
@@ -3231,7 +3232,16 @@ public:
                         return Action::None;
                     }
                 }
-                do { focus_=(focus_+step+int(controls.size()))%int(controls.size()); } while(!controls[focus_].enabled);
+                // The in-game Options panel cycles only through its three
+                // action buttons. Slider arrows and radio rows are mouse targets.
+                const bool optionsPanel=screen_==Screen::Options && overlay();
+                for(size_t n=0;n<controls.size();++n) {
+                    focus_=(focus_+step+int(controls.size()))%int(controls.size());
+                    const auto &button=controls[focus_];
+                    if(!button.enabled)continue;
+                    if(!optionsPanel || button.command==OpenKeys ||
+                       button.command==ApplyOptions || button.command==Resume)break;
+                }
                 if(screen_==Screen::Achievements) {
                     // Show the hint and highlight for the action Enter will
                     // run, even if the pointer was over a score column.
