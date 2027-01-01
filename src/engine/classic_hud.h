@@ -304,9 +304,7 @@ std::array<Game::HudButton,16> Game::classicHudButtons(bool includeKeyboardOnly)
                 entries.push_back(b);
             }
         }
-        // A single worker leaves Delete empty even with advanced commands.
-        if(subject->unit->type!=dat::UT_Building &&
-           (includeKeyboardOnly || selected.size()!=1 || !isWorker(*subject))) {
+        if(subject->unit->type!=dat::UT_Building) {
             HudButton b; b.kind=HudButton::Destroy; b.helpId=4941; b.shortcut=HudShortcut::DeleteUnit; b.preferred=14; b.icon=int(kCommandDestroyIcon); b.label=commandText(assets_,19000,"Delete selected unit"); entries.push_back(b);
         }
     }
@@ -619,7 +617,9 @@ void Game::handleClassicHudInput(InputState &in,bool allowOrders) {
         } else {
             const int slot=layout.slot(in.pointerX,in.pointerY);
             if(slot>=0) {
-                const auto b=classicHudButtons(in.hudShortcutClick)[size_t(slot)];
+                auto b=classicHudButtons(in.hudShortcutClick)[size_t(slot)];
+                if(in.legacyWorkerCell && b.kind==HudButton::Destroy && selected.size()==1 && isWorker(*subject))
+                    b={};
                 if(b.kind==HudButton::Tab) {classicHudTab_=b.tab; classicHudRoot_=false;}
                 if(b.kind==HudButton::Root) {classicHudRoot_=true;}
                 if(b.kind==HudButton::CancelTarget) cancelHudTarget();

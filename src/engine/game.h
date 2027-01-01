@@ -101,6 +101,7 @@ struct InputState {
     bool oneButtonMouse = false;
     bool diplomacyPanel = false;
     bool hudShortcutClick = false;
+    bool legacyWorkerCell = false; // Replay of a pointer click before advanced worker Delete.
 };
 
 struct FrameStats {

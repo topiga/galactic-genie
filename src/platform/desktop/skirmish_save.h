@@ -118,10 +118,15 @@ public:
     // Earlier journals encoded shortcuts as ordinary clicks on visible
     // commands. Preserve them while ignoring new clicks on hidden cells.
     static constexpr Word pointerGrid=0x100;
-    static bool gridRelease(const Input &in) {
-        if(!in.selectPressed && !in.pointerTap)return false;
+    // Distinguish new cell 14 clicks from journals where a lone worker
+    // showed a blank cell even with advanced commands enabled.
+    static constexpr Word pointerWithWorkerDelete=0x200;
+    static constexpr Word pointerMask=pointerGrid|pointerWithWorkerDelete;
+    static Word gridRelease(const Input &in) {
+        if(!in.selectPressed && !in.pointerTap)return 0;
         const int slot=swgb::ClassicHudLayout(in.screenW,in.screenH).slot(in.pointerX,in.pointerY);
-        return (slot>=0 && slot<12) || slot==14;
+        if(slot==14)return pointerWithWorkerDelete;
+        return slot>=0 && slot<12?pointerGrid:0;
     }
     void syncHud(swgb::Game &game,int width) {
         if(game.resizeHud(width) && !words.empty() && !failed) {
@@ -228,7 +233,7 @@ public:
         else if(tribute) put(paused?tributePaused:tributeLive);
         else if(paused) put(fiveButtonPaused);
         else {
-            const Word pointer=!in.hudShortcutClick && gridRelease(in)?pointerGrid:0;
+            const Word pointer=in.hudShortcutClick?0:gridRelease(in);
             if(in.selectPressed && in.oneButtonMouse)
                 put(pointer|(in.buildingGarrison?oneButtonGarrisonLive:oneButtonLive));
             else put(pointer|(in.commandPressed && in.buildingGarrison?buildingGarrisonLive:fiveButtonLive));
@@ -419,8 +424,8 @@ public:
                 if(cursor==words.size() && frame!=noVoice)voiceFrame=frame;
                 continue;
             }
-            const bool pointerOnly=(kind&pointerGrid)!=0;
-            kind&=~pointerGrid;
+            const Word pointer=kind&pointerMask;
+            kind&=~pointerMask;
             const bool large=kind==largeLive || kind==largePaused;
             const bool oneButton=kind==oneButtonLive || kind==oneButtonGarrisonLive;
             const bool buildingGarrison=kind==buildingGarrisonLive || kind==oneButtonGarrisonLive;
@@ -443,8 +448,11 @@ public:
             if(flags)in.scrollDelay=int(flags);
             if(failed || !swgb::CameraScroll::valid(in.scrollDelay) || group>10 || zoom>2 || dt<0 || dt>.05f ||
                !supportedMatchSize(in.screenW,in.screenH)){failed=true;break;}
-            if(pointerOnly && (!fiveButtons || tribute || kind!=1 || !gridRelease(in))) {failed=true;break;}
-            in.hudShortcutClick=!pointerOnly && (in.selectPressed || in.pointerTap);
+            const Word release=gridRelease(in);
+            if(pointer && (!fiveButtons || tribute || kind!=1 || !release ||
+                           (pointer!=pointerGrid && pointer!=release))) {failed=true;break;}
+            in.legacyWorkerCell=pointer==pointerGrid && release==pointerWithWorkerDelete;
+            in.hudShortcutClick=!pointer && (in.selectPressed || in.pointerTap);
             in.controlGroup=int(group)-1;in.zoomStep=int(zoom)-1;
             advanceInstructions(host,dt);
             if(large && !swgb::hasLargeHud(in.screenW)){failed=true;break;}
