@@ -2203,7 +2203,6 @@ int run(const std::string &root, bool smoke) {
         } while(pendingVictory && dialogs.retryProgress(*pendingVictory,failure,quitting));
     };
     bool chatStartedInput=false;
-    const auto voices=desktop::tauntFiles(std::filesystem::path(root)/"Taunt");
     const auto startMatch=[&]() {
         audio.stopMatchAudio();
         active->menu.resetChat();
@@ -3392,6 +3391,17 @@ int run(const std::string &root, bool smoke) {
             inspect.selectPressed=true;
             inspect.pointerX=side.x(side.sideX+25);
             if(mode==0) {
+                desktop::LocalChat sparse;
+                desktop::LocalChat::Recordings files{};
+                sparse.indexRecordings(files);
+                require(!sparse.rowVoice(0) && !sparse.scrollRange());
+                files[1]="01, First.mp3";
+                files[42]="42, Command.mp3";
+                sparse.indexRecordings(files);
+                require(sparse.rowVoice(1)==42 && !sparse.rowVoice(2));
+                sparse.showCommands(true);
+                require(sparse.rowVoice(0)==42 && !sparse.rowVoice(1) && !sparse.scrollRange());
+                const auto &voices=menu.recordings();
                 int decoded=0;
                 for(int id=1;id<=desktop::LocalChat::last;++id) {
                     if(voices[id].empty()) continue;
@@ -4762,7 +4772,7 @@ int run(const std::string &root, bool smoke) {
                 if(action==desktop::Action::PreviewTree)menu.previewTechnology(game,assets);
                 if(action==desktop::Action::LocalMessage) {
                     const auto id=menu.chatVoice();
-                    if(id && !voices[id].empty()) audio.file(voices[id],false);
+                    if(id && !menu.recordings()[id].empty()) audio.file(menu.recordings()[id],false);
                 }
                 if(before==desktop::Screen::Chat && menu.screen()!=before && chatStartedInput) {
                     SDL_StopTextInput();

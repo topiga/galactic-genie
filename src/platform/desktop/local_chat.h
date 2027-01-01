@@ -41,8 +41,23 @@ public:
     static constexpr std::array<int,13> commandIds={3,4,5,6,31,32,33,34,35,36,37,38,42};
     bool commands=false;
     int first=1;
-    int scrollRange() const { return (commands?int(commandIds.size()):last)-visible; }
-    int rowVoice(int row) const { return commands?commandIds[first-1+row]:first+row; }
+    using Recordings=std::array<std::string,last+1>;
+    std::vector<int> taunts,orders;
+    void indexRecordings(const Recordings &files) {
+        first=1;
+        taunts.clear();
+        orders.clear();
+        for(int id=1;id<=last;++id)
+            if(!files[id].empty())taunts.push_back(id);
+        for(int id:commandIds)
+            if(!files[id].empty())orders.push_back(id);
+    }
+    const std::vector<int> &rows() const { return commands?orders:taunts; }
+    int scrollRange() const { return std::max(0,int(rows().size())-visible); }
+    int rowVoice(int row) const {
+        const int index=first-1+row;
+        return row>=0 && index<int(rows().size())?rows()[index]:0;
+    }
     void showCommands(bool value) {
         if(commands==value)return;
         commands=value;

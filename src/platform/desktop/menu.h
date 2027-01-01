@@ -764,13 +764,14 @@ class Menu {
         }
     } bindingCaret_,chatCaret_;
     bool chatFocused_=true;
+    LocalChat::Recordings recordings_;
     LocalChat chat_;
     int reviewedLine_=-1;
     Uint32 reviewedAt_=0;
     int chatDrag_=-1;
     // The 90-pixel track has two-pixel borders and three 16-pixel controls.
     static constexpr int chatTravel=90-4-3*16;
-    int chatThumb() const { return 398+(chat_.first-1)*chatTravel/chat_.scrollRange(); }
+    int chatThumb() const { return 398+(chat_.first-1)*chatTravel/std::max(1,chat_.scrollRange()); }
     void scrollTaunts(int rows) {
         if(chatDrag_>=0)return;
         const int before=chat_.first;
@@ -854,7 +855,15 @@ class Menu {
         if(largeChat())return {width()/2-290,height()/2-300,566,600};
         return {width()/2-297,height()/2-274+(height()<548?12:0),566,520};
     }
-    std::string chatLabel(int id) const { return strings_.get(7109+id); }
+    std::string chatLabel(int id) const {
+        if(id<=0 || id>LocalChat::last || recordings_[id].empty())return {};
+        const auto label=strings_.get(7109+id);
+        if(!label.empty())return label;
+        // A missing language entry falls back to the descriptive filename.
+        const auto stem=std::filesystem::path(recordings_[id]).stem().string();
+        const auto start=stem.find_first_not_of(' ',3);
+        return start==std::string::npos?std::string{}:stem.substr(start);
+    }
     std::vector<Button> chatButtons() const {
         const auto box=chatBox();
         const int x=box.x,y=box.y+chatFooterOffset();
@@ -1100,6 +1109,7 @@ class Menu {
         tile(chatThumb(),2);
         for(int i=0;i<LocalChat::visible;++i) {
             const int id=chat_.rowVoice(i);
+            if(!id)break;
             if(chat_.selected==id || hovered_==4+i || (!chat_.selected && hovered_<4 && !i))
                 chatFrame({x+129,y+382+21*i,385,23});
             cell(std::to_string(id)+") "+chatLabel(id),140,chatFooterOffset()+384+21*i,369);
@@ -1526,7 +1536,7 @@ class Menu {
             // A double-click fills the field and follows the normal Send path.
             // Never send a previous draft if this recording has no label.
             activate(command);
-            if(chat_.selected==chat_.rowVoice(ChatRow-command))return activate(ChatSend);
+            if(chat_.selected && chat_.selected==chat_.rowVoice(ChatRow-command))return activate(ChatSend);
             return Action::None;
         }
         if(screen_==Screen::Keys && primaryAction && command>=KeySlot) {
@@ -2044,6 +2054,8 @@ public:
         , nativeText_(renderer)
 #endif
     {
+        recordings_=tauntFiles(std::filesystem::path(root)/"Taunt");
+        chat_.indexRecordings(recordings_);
         if(!settings.valid()) throw std::runtime_error("Invalid menu settings");
         scrollDelay_=settings.scrollDelay;
         matchSize_=settings.matchSize;
@@ -2494,11 +2506,12 @@ public:
     }
     bool twoButtonMouse() const { return twoButtonMouse_; }
     bool buildingGarrison(SDL_Keymod mods) const { return oneClickGarrison_ || (mods & KMOD_ALT); }
+    const LocalChat::Recordings &recordings() const { return recordings_; }
     int chatVoice() const {
         return audioTaunts_ && !chat_.history.empty()?chat_.history.back().voice:0;
     }
     uint16_t mutedChatPlayers() const { return chatMuted_; }
-    void resetChat() { chatMuted_=0;chat_=LocalChat{};chatRows_.clear();chatExcluded_.fill(false);reviewedLine_=-1; }
+    void resetChat() { chatMuted_=0;chat_=LocalChat{};chat_.indexRecordings(recordings_);chatRows_.clear();chatExcluded_.fill(false);reviewedLine_=-1; }
     // Match review is read-only. Keep it independent of the dialog's page
     // and never send a taunt or suspend gameplay while browsing messages.
     bool reviewChat(const SDL_Keysym &key,Uint32 now) {
