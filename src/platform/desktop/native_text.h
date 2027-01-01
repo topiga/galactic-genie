@@ -208,6 +208,8 @@ public:
 #ifdef SWGB_FREETYPE
                 // GDI grid-fits the TrueType advance when hdmx omits this pixel size.
                 auto hinted=deviceWidths ? nullptr : hintedFace(row.font,pixels);
+                const bool arial=hinted && hinted->family_name && hinted->units_per_EM &&
+                                 std::strcmp(hinted->family_name,"Arial")==0;
 #endif
                 // GDI uses hdmx advances directly. Core Text pair kerning
                 // would shift subsequent glyphs away from their device positions.
@@ -217,6 +219,12 @@ public:
                     if(deviceWidths && row.glyphs[j]<glyphCount)
                         advance+=deviceWidths[row.glyphs[j]];
 #ifdef SWGB_FREETYPE
+                    // Without an hdmx entry, GDI rounds the composite's design
+                    // advance instead of inheriting a grid-fitted base letter.
+                    // NO_RECURSE leaves the advance in unscaled font units.
+                    else if(arial && !FT_Load_Glyph(hinted,row.glyphs[j],FT_LOAD_NO_RECURSE) &&
+                            hinted->glyph->format==FT_GLYPH_FORMAT_COMPOSITE)
+                        advance+=std::round(double(hinted->glyph->metrics.horiAdvance)*pixels/hinted->units_per_EM);
                     else if(hinted && !FT_Load_Glyph(hinted,row.glyphs[j],FT_LOAD_TARGET_MONO))
                         advance+=hinted->glyph->advance.x/64;
 #endif
