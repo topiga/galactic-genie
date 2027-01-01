@@ -3898,6 +3898,18 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_BACKSPACE);
             key(SDLK_DELETE);
             if(mode==0) {
+                // Everyone remains selected after a one-message override.
+                for(const char *text:{";team","#others","*all","normal"}) {
+                    SDL_strlcpy(inputText.text.text,text,sizeof(inputText.text.text));
+                    menu.event(inputText,false);
+                    require(key(SDLK_RETURN)==desktop::Action::LocalMessage);
+                    std::vector<std::string> names;
+                    for(const auto &row:game.diplomacyRows()) {
+                        if(row.self || (*text==';' && row.ours!=0) || (*text=='#' && row.ours==0))continue;
+                        names.push_back(row.name);
+                    }
+                    require(menu.chat().history.back().recipients==names);
+                }
                 // A long draft must not look empty after holding Backspace.
                 SDL_strlcpy(inputText.text.text,"WWWWWWWWWWWWWWWWWWWW",sizeof(inputText.text.text));
                 for(int i=0;i<4;++i)menu.event(inputText,false);

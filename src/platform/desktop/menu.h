@@ -2878,8 +2878,17 @@ public:
             }
             if(command==ChatSend) {
                 std::vector<std::string> recipients;
-                for(size_t i=0;i<diplomacy_.size();++i)
-                    if(chatRecipient(i))recipients.push_back(diplomacy_[i].name);
+                // A leading channel applies to this message only. Unlike the
+                // Enemies button, '#' includes neutral players too.
+                const char channel=chat_.draft.empty()?0:chat_.draft.front();
+                for(size_t i=0;i<diplomacy_.size();++i) {
+                    const auto &row=diplomacy_[i];
+                    if(row.self)continue;
+                    const bool include=channel==';'?row.ours==0:
+                                       channel=='#'?row.ours!=0:
+                                       channel=='*'||chatRecipient(i);
+                    if(include)recipients.push_back(row.name);
+                }
                 if(chat_.send([&](int id){return chatLabel(id);},std::move(recipients))) {
                     chatCaret_.restart();
                     layoutChatHistory();
