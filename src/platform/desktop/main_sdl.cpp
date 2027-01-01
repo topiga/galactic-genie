@@ -3862,13 +3862,20 @@ int run(const std::string &root, bool smoke) {
             std::vector<std::string> expectedRecipients;
             for(const auto &row:game.diplomacyRows())if(!row.self && row.ours==0)expectedRecipients.push_back(row.name);
             require(menu.chat().history.back().recipients==expectedRecipients);
+            require(menu.playing());
+            menu.showChat(game);
+            const auto beforeEmptySend=menu.chat().history.size();
+            require(choose(chatX+151,chatY+485)==desktop::Action::None && menu.playing());
+            require(menu.chat().history.size()==beforeEmptySend);
+            menu.showChat(game);
             choose(chatX+320,chatY+90); // Everyone
             game.render(renderer,size.width,size.height);
             renderer.beginOverlay();menu.render(false);
             require(renderer.savePng(name+"-chat.png"));
             SDL_strlcpy(inputText.text.text,"62",sizeof(inputText.text.text));
             menu.event(inputText,false);
-            require(key(SDLK_KP_ENTER)==desktop::Action::LocalMessage && menu.chat().history.back().voice==62);
+            require(key(SDLK_KP_ENTER)==desktop::Action::LocalMessage && menu.chat().history.back().voice==62 &&
+                    menu.screen()==desktop::Screen::Chat);
             require(menu.chatVoice()==(mode?62:0));
             SDL_strlcpy(inputText.text.text,"àé",sizeof(inputText.text.text));
             menu.event(inputText,false);

@@ -1515,6 +1515,13 @@ class Menu {
         focus_=groupVisible+row-keyOffset_;
     }
     Action activateControl(int command,bool primaryAction) {
+        // The Send button returns to the game even for an empty field.
+        // Enter and double-click submit in place so Chat stays open.
+        if(screen_==Screen::Chat && command==ChatSend) {
+            const auto action=activate(ChatSend);
+            play();
+            return action;
+        }
         if(screen_==Screen::Chat && primaryAction && command<=ChatRow && command>ChatRow-LocalChat::visible) {
             // A double-click fills the field and follows the normal Send path.
             // Never send a previous draft if this recording has no label.
