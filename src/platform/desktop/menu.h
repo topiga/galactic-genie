@@ -1485,6 +1485,36 @@ class Menu {
         scrollKeys(std::clamp(keyOffset_,row-keyVisible+1,row));
         focus_=groupVisible+row-keyOffset_;
     }
+    void navigateKeys(const std::vector<Button> &controls,bool tab,int step) {
+        // Each list is one tab stop. Arrows select within the focused list
+        // immediately, including when a new row has to scroll into view.
+        if(focus_<0 || focus_>=int(controls.size()))focus_=0;
+        const int command=controls[focus_].command;
+        const int current=command>=KeySlot?KeySlot:command>=KeyGroup?KeyGroup:command;
+        groupDrag_=keyDrag_=hovered_=-1;
+        if(!tab && current==KeyGroup) {
+            const int group=std::clamp(keyGroup_+step,0,int(std::size(keyGroups))-1);
+            if(group!=keyGroup_)activate(KeyGroup+group);
+        } else if(!tab && current==KeySlot) {
+            const int last=keyStarts[keyGroup_+1]-keyStarts[keyGroup_]-1;
+            const int row=std::clamp(keyRowIndex()+step,0,last);
+            activate(KeySlot+keyRows[keyStarts[keyGroup_]+row]);
+        }
+        constexpr int order[]={KeyGroup,KeySlot,ChangeKey,ResetKey,ResetKeys,CloseKeys};
+        constexpr int count=int(std::size(order));
+        const int index=int(std::find(order,order+count,current)-order);
+        const int next=(!tab && (current==KeyGroup || current==KeySlot))?
+            current:order[(index+step+count)%count];
+        if(next==KeyGroup) {
+            groupOffset_=std::clamp(groupOffset_,keyGroup_-groupVisible+1,keyGroup_);
+            focus_=keyGroup_-groupOffset_;
+        } else if(next==KeySlot) {
+            revealKey(keyRowIndex());
+        } else {
+            for(size_t i=0;i<controls.size();++i)
+                if(controls[i].command==next){focus_=int(i);break;}
+        }
+    }
     bool keyScrollEvent(const SDL_Event &event) {
         if(event.type==SDL_KEYDOWN) {
             const auto key=event.key.keysym.sym;
@@ -1652,8 +1682,11 @@ class Menu {
             const bool focus=!confirmKeys_ && int(i)==focus_;
             const bool selected=c==KeyGroup+keyGroup_ || ((keyRowSelected_ || binding_) && c==KeySlot+keySlot_);
             const bool active=focus && pressed_==int(i);
-            const std::array<uint8_t,3> color=selected || focus ? std::array<uint8_t,3>{255,255,0} :
-                                                               std::array<uint8_t,3>{192,220,192};
+            // The confirmation owns focus but preserves the selected rows
+            // underneath. Otherwise only the active control is yellow.
+            const bool highlighted=confirmKeys_ ? selected : binding_ ? c==KeySlot+keySlot_ : focus;
+            const std::array<uint8_t,3> color=highlighted ? std::array<uint8_t,3>{255,255,0} :
+                                                          std::array<uint8_t,3>{192,220,192};
             if(c>=KeyGroup) {
                 if(c==KeyGroup+keyGroup_ || c==KeySlot+keySlot_) {
                     const bool group=c<KeySlot;
@@ -3219,21 +3252,9 @@ public:
             } else if(key==SDLK_TAB || key==SDLK_DOWN || key==SDLK_UP) {
                 if(screen_==Screen::Setup)setupHelp_=true;
                 int step=key==SDLK_UP || (key==SDLK_TAB && (event.key.keysym.mod & KMOD_SHIFT))?-1:1;
-                if(screen_==Screen::Keys && !confirmKeys_ && focus_<groupVisible &&
-                   ((step<0 && focus_==0 && groupOffset_>0) ||
-                    (step>0 && focus_==groupVisible-1 && groupOffset_<groupOverflow))) {
-                    groupDrag_=-1;
-                    groupOffset_+=step;
-                    hovered_=-1;
+                if(screen_==Screen::Keys && !confirmKeys_) {
+                    navigateKeys(controls,key==SDLK_TAB,step);
                     return Action::None;
-                }
-                if(screen_==Screen::Keys && !confirmKeys_ && keyOverflow()) {
-                    const int row=focus_-groupVisible;
-                    if((step<0 && row==0 && keyOffset_>0) ||
-                       (step>0 && row==keyVisible-1 && keyOffset_<keyOverflow())) {
-                        scrollKeys(keyOffset_+step);
-                        return Action::None;
-                    }
                 }
                 // The in-game Options panel cycles only through its three
                 // action buttons. Slider arrows and radio rows are mouse targets.
