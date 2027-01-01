@@ -560,14 +560,16 @@ public:
             throw std::runtime_error("Overlapping battle queues left the wrong cues playing");
         voices_.assign(2,Voice{});
         // Quitting before presentation must also discard deferred shots.
-        play(effect,0,0,menuClick);
         for(int id:{50300,50301,50303,50315,50325,50329,50354,50355,50357,50358,50362,50363,50364})
             play(effect,0,0,id);
         play(effect);
         play(effect,0,0,unitSoundKey(0,1));
         play(effect,0,0,instructionKey);
+        play(effect,0,0,menuClick);
         queueUnit(effect,0,0,unitSoundKey(1,1),SoundReplay::Restart);
         stopMatchAudio();
+        if(voices_.size()!=2 || voices_.front().soundKey!=menuClick)
+            throw std::runtime_error("Menu retained empty battle slots or lost its click");
         flushUnitEffects();
         mix(out,2);
         if(out[0]!=10 || out[1]!=10 || instructionFrame() || requestCount_ || effect.use_count()!=2)
@@ -856,11 +858,19 @@ public:
         discardPendingUnits();
         if(!device_)return;
         SDL_LockAudioDevice(device_);
+        // Preserve the single menu click and its cursor, even when it
+        // followed a full battle queue. Keep the reserved capacity, but
+        // don't scan thousands of empty slots on every menu callback.
+        Voice click;
         for(auto &voice:voices_) {
-            // Only the menu click survives here. Match alerts can use
-            // interface gain too. Narration and music have separate slots.
-            if(voice.soundKey!=menuClick)voice={};
+            if(voice.soundKey==menuClick) {
+                click=std::move(voice);
+                break;
+            }
         }
+        voices_.clear();
+        voices_.resize(2);
+        voices_.front()=std::move(click);
         if(speech_.soundKey==instructionKey)speech_={};
         SDL_UnlockAudioDevice(device_);
     }
