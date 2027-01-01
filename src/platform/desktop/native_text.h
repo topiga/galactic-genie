@@ -58,6 +58,23 @@ class NativeText {
         return face && !FT_Set_Pixel_Sizes(face,0,pixels) ? face : nullptr;
     }
 
+    // In Arial strikes without device widths, GDI rounds the design
+    // advance for composite letters and horizontal bars. Hinting the
+    // base letter or the bar's endpoints can shift a whole label.
+    static bool useDesignAdvance(FT_Face face,CGGlyph glyph) {
+        if(FT_Load_Glyph(face,glyph,FT_LOAD_NO_RECURSE))return false;
+        const auto &slot=*face->glyph;
+        if(slot.format==FT_GLYPH_FORMAT_COMPOSITE)return true;
+        const auto &o=slot.outline;
+        if(slot.format!=FT_GLYPH_FORMAT_OUTLINE || o.n_contours!=1 || o.n_points!=4 ||
+           slot.metrics.width<=slot.metrics.height)return false;
+        for(int i=0;i<4;++i) {
+            const auto &a=o.points[i],&b=o.points[(i+1)%4];
+            if(FT_CURVE_TAG(o.tags[i])!=FT_CURVE_TAG_ON || (a.x!=b.x && a.y!=b.y))return false;
+        }
+        return true;
+    }
+
     // Keep Core Text's shaping and device advances. Render the hinted
     // monochrome outline at its integer baseline when the local face allows it.
     static bool drawMonoGlyph(FT_Face face,CGGlyph glyph,CGPoint position,
@@ -219,11 +236,7 @@ public:
                     if(deviceWidths && row.glyphs[j]<glyphCount)
                         advance+=deviceWidths[row.glyphs[j]];
 #ifdef SWGB_FREETYPE
-                    // Without an hdmx entry, GDI rounds the composite's design
-                    // advance instead of inheriting a grid-fitted base letter.
-                    // NO_RECURSE leaves the advance in unscaled font units.
-                    else if(arial && !FT_Load_Glyph(hinted,row.glyphs[j],FT_LOAD_NO_RECURSE) &&
-                            hinted->glyph->format==FT_GLYPH_FORMAT_COMPOSITE)
+                    else if(arial && useDesignAdvance(hinted,row.glyphs[j]))
                         advance+=std::round(double(hinted->glyph->metrics.horiAdvance)*pixels/hinted->units_per_EM);
                     else if(hinted && !FT_Load_Glyph(hinted,row.glyphs[j],FT_LOAD_TARGET_MONO))
                         advance+=hinted->glyph->advance.x/64;
