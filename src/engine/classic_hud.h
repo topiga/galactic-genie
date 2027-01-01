@@ -762,7 +762,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
                 if(o.player!=localPlayer_ || !o.active || !o.unit || o.underConstruction || o.resourceDeathState || o.hitPoints<=0)continue;
                 const int cls=o.unit->cls;
                 if(mapFilter_==ClassicHudLayout::Combat) {
-                    if(int label=combatStatRow(cls))++counts[label];
+                    countCombatUnit(counts,cls,o.unit->id);
                     continue;
                 }
                 if(o.unit->id==84 || o.unit->id==530)port=true;

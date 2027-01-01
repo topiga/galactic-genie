@@ -35,6 +35,14 @@ static void classicScoreChecks(swgb::Assets &assets) {
     check(combatStatRow(47)==20 && combatStatRow(45)==25 && combatStatRow(14)==25 &&
           combatStatRow(39)==18 && combatStatRow(63)==19 && combatStatRow(18)==0,
           "Scouts, economic units, naval and air classes use original combat buckets");
+    for(int civ=1;civ<=8;++civ) {
+        const auto &droid=assets.dat().civs.at(civ).units.at(1239);
+        std::array<int,29> counts{};
+        countCombatUnit(counts,droid.cls,droid.id);
+        check(counts[17]==1 && counts[21]==1,"Explosive Droid adds to both F4 combat totals");
+        countCombatUnit(counts,52,1);
+        check(counts[17]==1 && counts[21]==2,"Ordinary trooper only adds to the trooper total");
+    }
     Scenario scene;
     scene.map.width=scene.map.height=40;
     scene.map.tiles.resize(1600);

@@ -96,4 +96,11 @@ inline int combatStatRow(int cls) {
     default: return 0;
     }
 }
+
+inline void countCombatUnit(std::array<int,29> &counts,int cls,int prototype) {
+    if(const int label=combatStatRow(cls))++counts[label];
+    // The F4 heavy weapons total also reads the Explosive Droid's
+    // prototype counter, independently of its class in the trooper row.
+    if(prototype==1239)++counts[17];
+}
 } // namespace swgb
