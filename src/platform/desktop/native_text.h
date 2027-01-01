@@ -6,6 +6,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include <climits>
+#include <cstring>
 #endif
 #include <map>
 #include <array>
@@ -63,11 +64,25 @@ class NativeText {
                               std::vector<uint8_t> &rgba,int width,int height) {
         if(FT_Load_Glyph(face,glyph,FT_LOAD_TARGET_MONO | FT_LOAD_MONOCHROME))
             return false;
-        // The large dialog headings need finer scan conversion than the
-        // default monochrome rasterizer uses at this size. Keep hinting,
-        // placement and advances identical to the smaller labels.
-        if(face->size->metrics.y_ppem==28 && face->glyph->format==FT_GLYPH_FORMAT_OUTLINE)
-            face->glyph->outline.flags|=FT_OUTLINE_HIGH_PRECISION;
+        if(face->glyph->format==FT_GLYPH_FORMAT_OUTLINE) {
+            auto &outline=face->glyph->outline;
+            const auto pixels=face->size->metrics.y_ppem;
+            if(pixels==28)outline.flags|=FT_OUTLINE_HIGH_PRECISION;
+            else if((face->style_flags & FT_STYLE_FLAG_BOLD) && face->family_name &&
+                    std::strcmp(face->family_name,"Arial")==0) {
+                // In 27 px objective headings, finer curve subdivision matches
+                // GDI better. Keep the original rounding for straight strokes.
+                if(pixels==27) {
+                    for(int i=0;i<outline.n_points;++i)
+                        if(FT_CURVE_TAG(outline.tags[i])!=FT_CURVE_TAG_ON) {
+                            outline.flags|=FT_OUTLINE_HIGH_PRECISION;
+                            break;
+                        }
+                }
+                // A second dropout pass adds ink to small bold labels.
+                if(pixels==12)outline.flags|=FT_OUTLINE_SINGLE_PASS;
+            }
+        }
         if(FT_Render_Glyph(face->glyph,FT_RENDER_MODE_MONO))return false;
         const auto &bitmap=face->glyph->bitmap;
         if(!bitmap.width || !bitmap.rows)return true;
