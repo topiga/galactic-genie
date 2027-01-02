@@ -2889,6 +2889,16 @@ public:
         chatCaret_.restart();
         set(Screen::Files);
     }
+    void refreshAfterRemoval(std::vector<std::string> names) {
+        // The catalogue is sorted. Keep the next surviving entry in view
+        // even if another save appeared or disappeared during confirmation.
+        const int next=int(std::lower_bound(names.begin(),names.end(),files_.name)-names.begin());
+        const int first=files_.first;
+        openFiles(files_.saving,std::move(names));
+        files_.first=std::min(first,files_.overflow());
+        if(!files_.saving)files_.select(next);
+        else if(!files_.names.empty())files_.focus=files_.first;
+    }
     const std::string &fileName() const {return files_.name;}
     bool savingFile() const {return screen_==Screen::Files && files_.saving;}
     void pause() { if (playing()) set(Screen::Pause); }

@@ -2357,6 +2357,16 @@ int run(const std::string &root, bool smoke) {
             require(choose(200,115)==desktop::Action::None && menu.fileName()=="Game 1");
             key(SDLK_PAGEDOWN);require(menu.fileName()=="Game 20");
             menu.render(false);
+            auto sorted=names;
+            std::sort(sorted.begin(),sorted.end());
+            menu.openFiles(false,sorted);
+            key(SDLK_END);
+            sorted.pop_back();
+            menu.refreshAfterRemoval(sorted);
+            require(menu.fileName()==sorted.back());
+            require(choose(200,497)==desktop::Action::None && menu.fileName()==sorted.back());
+            menu.refreshAfterRemoval({});
+            require(menu.fileName().empty() && key(SDLK_RETURN)==desktop::Action::None);
             key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::SinglePlayer);
             menu.openFiles(true,names);
             require(menu.savingFile() && menu.fileName().empty());
@@ -4978,8 +4988,9 @@ int run(const std::string &root, bool smoke) {
                     } else if(confirmed) {
                         std::error_code ec;
                         auto names=desktop::saveSlotNames(saveFolder,ec);
+                        // Drop the deleted entry even when listing the directory failed.
+                        menu.refreshAfterRemoval(std::move(names));
                         if(ec)dialogs.loadError(false);
-                        else menu.openFiles(menu.savingFile(),std::move(names));
                     }
                     continue;
                 }
