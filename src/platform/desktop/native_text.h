@@ -329,6 +329,24 @@ public:
         drawColored(value,x,y,focus?focusColor[0]:bright?255:140,
                     focus?focusColor[1]:bright?255:150,focus?focusColor[2]:bright?255:160,pixels,bold);
     }
+    void drawStatistics(const std::string &value,float x,float y,uint8_t red,uint8_t green,uint8_t blue,
+                        int pixels,float scale,bool struck) {
+        const auto &l=label(value,pixels,true,true,false,struck);
+        const swgb::Quad q{x-2/scale,y-2/scale,l.width/scale,l.height/scale,0,0,float(l.width),float(l.height)};
+        // F4 paints four diagonals. The composited row starts one pixel
+        // before the origin, even for glyphs with a negative left bearing.
+        for(int dx:{-1,1})for(int dy:{-1,1}) {
+            auto edge=q;
+            edge.x+=dx/scale;edge.y+=dy/scale;
+            if(dx<0) {
+                edge.x=x-1/scale;
+                edge.u0=2;
+                edge.w=(l.width-2)/scale;
+            }
+            renderer_.drawTinted(l.texture,edge,0,0,0,255);
+        }
+        renderer_.drawTinted(l.texture,q,red,green,blue,255);
+    }
     void drawColored(const std::string &value,float x,float y,uint8_t red,uint8_t green,uint8_t blue,
                      int pixels,bool bold,float scale=1,bool drawShadow=true,float shadowX=1,bool monochrome=false,int clipBottom=-1,bool struck=false) {
         const auto &l=label(value,pixels,bold,monochrome,false,struck);

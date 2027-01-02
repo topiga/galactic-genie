@@ -61,17 +61,13 @@ public:
     }
     void drawHudText(const std::string &value,float x,float y,int pixels,HudFont font,
                      uint8_t red,uint8_t green,uint8_t blue) override {
-        // F4 outlines text on all four diagonals. The resource bar and
-        // help body keep their single lower-left shadow.
-        const bool struck=font==HudFont::StruckCounter;
-        if(font==HudFont::Statistics || struck) {
-            for(int dx:{-1,1})for(int dy:{-1,1})
-                hudText_.drawColored(value,x+dx/textScale_,y+dy/textScale_,0,0,0,
-                                     pixels,true,textScale_,false,0,true,-1,struck);
+        if(font==HudFont::Statistics || font==HudFont::StruckCounter) {
+            hudText_.drawStatistics(value,x,y,red,green,blue,pixels,textScale_,font==HudFont::StruckCounter);
+            return;
         }
         hudText_.drawColored(value,x,y,red,green,blue,pixels,hudBold(font),
                              textScale_,font==HudFont::Counter || font==HudFont::HelpBody,
-                             -1,true,-1,struck);
+                             -1,true);
     }
     bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b,bool centered=false) override {
         const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
