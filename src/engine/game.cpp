@@ -13491,6 +13491,18 @@ Game::Object *Game::createFoundation(const dat::Unit &unit, int player, float x,
         genieScenarioGraphicConstructorRandom(legacyRandomState_,standing->sequenceType,standing->angleCount);
         building->idleAcquisition.initializeBase(legacyRandomState_);
     }
+    if (unit.cls==7) {
+        // A farm clears covered livestock remains before the next Gaia update.
+        // Leave retirement to the owner list so its tail swaps occur in visit order.
+        int x0,y0,x1,y1;
+        placementTileBounds(unit,x,y,x0,y0,x1,y1);
+        for (auto &remains:objects_) {
+            if (remains.active && remains.resourceDeathState==5 && remains.resourceType==12 &&
+                remains.unit->type==dat::UT_DeadFish && remains.unit->speed==0.f &&
+                remains.x>=x0 && remains.x<x1 && remains.y>=y0 && remains.y<y1)
+                killObject(remains,false,DeathMode::Remove);
+        }
+    }
     building->constructionTotal = std::max(1.f,unitTrainingTime(player,unit));
     building->constructionRemaining = building->constructionTotal;
     building->hitPoints = 1.0f;

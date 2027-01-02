@@ -388,6 +388,29 @@ static void fellingAnimationChecks(swgb::Assets &assets) {
         check(field.objectActive(bones) && field.objectResourceAmount(bones)==0.f,"Remains spend their last lifetime before retirement");
         field.update(.075f,{});
         check(!field.objectActive(bones),"The exhausted remains retire");
+
+        const auto leaveBones=[&](float x,float y) {
+            const auto id=field.spawnObjectForTesting(0,833,0,x,y);
+            check(id && field.damageObjectForTesting(id,100),"Slaughter livestock near the farm site");
+            for (int tick=0;tick<30;++tick) field.update(.075f,{});
+            field.setObjectResourceForTesting(id,0.f);
+            field.update(.075f,{});
+            field.update(.075f,{});
+            check(field.objectUnitId(id+1)==834 && field.objectResourceAmount(id+1)>0.f,
+                  "Farm placement starts with decaying livestock remains");
+            return id+1;
+        };
+        const auto covered=leaveBones(15.25f,16.75f);
+        const auto nearby=leaveBones(14.95f,16.75f);
+        check(field.spawnFoundationForTesting(1,50,1,16.5f,16.5f,{}),"Place a farm over one pile of remains");
+        check(!field.objectActive(covered) && field.objectRegisteredForTesting(covered),
+              "Farm placement retires covered remains before their lifetime expires");
+        field.update(.075f,{});
+        check(field.objectRegisteredForTesting(covered) && field.resourceDeathStateForTesting(covered)==8,
+              "Covered remains reach state 8 on the first owner pass");
+        field.update(.075f,{});
+        check(!field.objectRegisteredForTesting(covered) && field.objectActive(nearby),
+              "The second owner pass releases covered remains and preserves the adjacent tile");
     }
 
     swgb::Game canceled(assets);
