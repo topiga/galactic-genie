@@ -159,6 +159,7 @@ constexpr size_t kCommandShieldStatusIcon = 10;
 constexpr int kInterfaceButtonSound = 50300; // button1.wav
 constexpr int kInterfaceCancelSound = 50301; // button2.wav
 constexpr int kInterfaceCannotDoSound = 50303; // cantdo.wav
+constexpr int kInterfaceAnnouncementSound = 50302;
 constexpr int kInterfaceAttackWarningSound = 50315; // atakwarn.wav
 constexpr int kInterfaceTechLevelSound = 50325; // archupg.wav
 constexpr int kInterfaceNeedHousingSound = 50354; // needhous.wav
@@ -527,10 +528,10 @@ bool Game::initGeneratedMap(uint32_t seed, int mapSize, std::string *err, int hu
     currentInstructionPlayer_ = -1;
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
-    attackWarning_.clear();
+    priorityNotice_.clear();
     lastNotification_.reset();
     previousView_.reset();
-    wildlifeWarning_ = false;
+    noticeKind_ = NoticeKind::Attack;
     cursorVisible_ = hudPointerVisible_ = false;
     hudHoverId_=0;
     boxSelectActive_ = false;
@@ -1451,10 +1452,10 @@ bool Game::initScenario(const Scenario &scenario, std::string *err, bool rmsComp
     currentInstructionPlayer_ = -1;
     instructionTime_ = 0;
     attackAlertCooldown_ = 0;
-    attackWarning_.clear();
+    priorityNotice_.clear();
     lastNotification_.reset();
     previousView_.reset();
-    wildlifeWarning_ = false;
+    noticeKind_ = NoticeKind::Attack;
     cursorVisible_ = hudPointerVisible_ = false;
     hudHoverId_=0;
     boxSelectActive_ = false;
@@ -13962,7 +13963,8 @@ bool Game::placeBuildingWorld(float worldX, float worldY) {
 
 void Game::announceCompletion(const Object &site, int label, const char *fallback, const std::string &name) {
     // Don't erase an active attack warning or redirect its camera shortcut.
-    if (!attackWarning_.empty() && statusMessage_==attackWarning_ && statusTime_>0.f) return;
+    if (noticeKind_!=NoticeKind::TechLevel && !priorityNotice_.empty() &&
+        statusMessage_==priorityNotice_ && statusTime_>0.f) return;
     statusMessage_=commandText(assets_,label,fallback);
     const auto marker=statusMessage_.find("%s");
     if (marker!=std::string::npos) statusMessage_.replace(marker,2,name);
@@ -16519,8 +16521,8 @@ void Game::damageObject(Object &object, float damage, uint32_t attackerId, bool 
         // The alert points to the site of the attack even if the victim
         // has moved or died by the time the player responds.
         lastNotification_={{object.x,object.y}};
-        attackWarning_=statusMessage_;
-        wildlifeWarning_=attacker->player==0;
+        priorityNotice_=statusMessage_;
+        noticeKind_=attacker->player==0 ? NoticeKind::Wildlife : NoticeKind::Attack;
         attackAlertCooldown_ = 10.0f;
     }
     const float previousDamage =
@@ -23500,6 +23502,9 @@ void Game::updateBuildingProduction(Object &building, float dt) {
     const ProductionItem item =
         building.productionQueue.front();
     if (item.technologyId >= 0) {
+        const bool publicAdvance=skirmish_ && building.player>0 && building.player!=localPlayer_ &&
+            item.technologyId>=1 && item.technologyId<=3 &&
+            !technologyResearched(building.player,item.technologyId);
         const bool researched =
             researchTechnology(
                 building.player,
@@ -23513,6 +23518,23 @@ void Game::updateBuildingProduction(Object &building, float dt) {
             if (item.technologyId >= 1 && item.technologyId <= 3)
                 playInterfaceFeedback(kInterfaceTechLevelSound);
             announceCompletion(building,37157,"-- %s: Research complete --",technologyDisplayName(item.technologyId));
+        } else if (researched && publicAdvance) {
+            // The public announcement names the player, never the hidden
+            // research site. Leave the last local camera target untouched.
+            playInterfaceFeedback(kInterfaceAnnouncementSound);
+            if (noticeKind_!=NoticeKind::TechLevel && statusTime_>0.f &&
+                !priorityNotice_.empty() && statusMessage_==priorityNotice_) return;
+            auto name=playerDisplayName(building.player);
+            if (name.empty()) name=commandText(assets_,9683,"Computer");
+            const auto &text=assets_.localizedString(3035+item.technologyId);
+            statusMessage_=text.empty()
+                ? "%s advanced to Tech Level "+std::to_string(item.technologyId+1)+"."
+                : text;
+            const auto marker=statusMessage_.find("%s");
+            if (marker!=std::string::npos) statusMessage_.replace(marker,2,name);
+            priorityNotice_=statusMessage_;
+            noticeKind_=NoticeKind::TechLevel;
+            statusTime_=3.f;
         }
         return;
     }
@@ -30835,11 +30857,11 @@ void Game::render(Renderer &r, int screenW, int screenH, bool drawTribute, uint1
         r.fillRect(x + w - line, y, line, h, 80, 210, 255, 230);
     }
 
-    // The original 800x600 attack alert begins at (5,164) in the
+    // The original 800x600 attack and Tech Level notices begin at (5,164) in the
     // instruction font. Keep the standard panel if another status has
     // replaced it or if the renderer lacks outlined text.
-    const uint8_t warningGB=wildlifeWarning_ ? 255 : 100;
-    const bool warning=classicHud_ && !cheatMenuOpen_ && !statusMessage_.empty() && statusMessage_==attackWarning_;
+    const uint8_t warningGB=noticeKind_==NoticeKind::Attack ? 100 : 255;
+    const bool warning=classicHud_ && !cheatMenuOpen_ && !statusMessage_.empty() && statusMessage_==priorityNotice_;
     const float warningTop=warning?scenarioInstructions_.overlayTop(160.f,51.f):160.f;
     const bool warningDrawn=warning &&
         r.drawScenarioInstruction(statusMessage_,4.f/zoom_,warningTop/zoom_,255,warningGB,warningGB);

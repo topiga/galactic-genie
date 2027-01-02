@@ -4547,6 +4547,31 @@ int run(const std::string &root, bool smoke) {
                 require(prefab && wild->completeFoundationForTesting(prefab));
                 for(int i=0;i<10;++i)wild->update(1.f/30,{});
                 checkNotice(37158,prefab,"construction-notice-smoke.png");
+                int announcements=0;
+                wild->setInterfaceSoundPlayer([&](int id){if(id==50302)++announcements;});
+                const auto previous=wild->cameraForTesting();
+                const auto opponent=wild->matchScores().at(1).name;
+                for(int age=1;age<=3;++age) {
+                    require(wild->queueTechnologyForTesting(foe,age));
+                    finish(foe);
+                    auto text=assets.localizedString(3035+age);
+                    if(text.empty())text="%s advanced to Tech Level "+std::to_string(age+1)+".";
+                    const auto at=text.find("%s");
+                    require(at!=std::string::npos && !opponent.empty());
+                    text.replace(at,2,opponent);
+                    require(announcements==age && wild->statusMessageForTesting()==text);
+                    wild->render(renderer,800,600);
+                    require(warningPixels(255)>100 && warningPixels(100)==0);
+                }
+                // A duplicate queue entry or private research must not broadcast another advance.
+                for(int tech:{3,174}) {
+                    require(wild->queueTechnologyForTesting(foe,tech));
+                    finish(foe);
+                    require(announcements==3);
+                }
+                wild->lookAt(5,5);
+                require(wild->goToLastNotification() && wild->cameraForTesting()==previous);
+                wild->setInterfaceSoundPlayer({});
             }
             demo->setInterfaceSoundPlayer({});
             const auto monument=demo->spawnFoundationForTesting(1,276,1,24,24,{worker});

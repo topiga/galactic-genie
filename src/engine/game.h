@@ -2801,9 +2801,10 @@ private:
     int currentInstructionPlayer_ = -1;
     float instructionTime_ = 0;
     float attackAlertCooldown_ = 0;
-    std::string attackWarning_;
+    std::string priorityNotice_;
     std::optional<std::array<float,2>> lastNotification_;
-    bool wildlifeWarning_ = false;
+    enum class NoticeKind : uint8_t { Attack, Wildlife, TechLevel };
+    NoticeKind noticeKind_ = NoticeKind::Attack;
     uint32_t nextSpawnId_ = 1;
     std::unordered_map<uint32_t,std::vector<size_t>> garrisonContents_;
     uint32_t nextMoveGroupId_ = 1;
