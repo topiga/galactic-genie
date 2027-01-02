@@ -2344,6 +2344,30 @@ int run(const std::string &root, bool smoke) {
         key(SDLK_RETURN); require(menu.screen() == desktop::Screen::SinglePlayer);
         menu.render(false); require(renderer.savePng("single-player-smoke.png"));
         require(choose(570,340)==desktop::Action::LoadMatch);
+        {
+            std::vector<std::string> names;
+            for(int i=1;i<=25;++i)names.push_back("Game "+std::to_string(i));
+            menu.openFiles(false,names);
+            require(menu.fileName()=="Game 1" && key(SDLK_RETURN)==desktop::Action::ReadFile);
+            key(SDLK_PAGEDOWN);require(menu.fileName()=="Game 20");
+            menu.render(false);
+            key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::SinglePlayer);
+            menu.openFiles(true,names);
+            require(menu.savingFile() && menu.fileName().empty());
+            require(choose(200,204)==desktop::Action::None && menu.fileName()=="Game 5");
+            require(choose(390,563)==desktop::Action::DeleteFile);
+            SDL_Event input{};input.type=SDL_TEXTINPUT;
+            SDL_strlcpy(input.text.text," é!",sizeof(input.text.text));
+            menu.event(input,false);key(SDLK_LEFT);key(SDLK_BACKSPACE);
+            require(menu.fileName()=="Game 5 !" && choose(390,563)==desktop::Action::None);
+            require(key(SDLK_RETURN)==desktop::Action::WriteFile);
+            menu.render(false);
+            choose(630,567);require(menu.screen()==desktop::Screen::SinglePlayer);
+            menu.openFiles(false,{});
+            require(key(SDLK_RETURN)==desktop::Action::None && menu.fileName().empty());
+            key(SDLK_ESCAPE);
+            std::fprintf(stderr,"FILES PASS: list selection, paging, UTF-8 edits, actions and cancellation\n");
+        }
         const auto checkProgress=[&](const char *name) {
             restoreBackground();
             const auto background=renderer.pixels();

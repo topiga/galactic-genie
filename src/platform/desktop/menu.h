@@ -30,8 +30,8 @@ inline int wheelSteps(const SDL_MouseWheelEvent &wheel,int limit=1) {
     return wheel.direction==SDL_MOUSEWHEEL_FLIPPED ? -steps : steps;
 }
 inline bool isEnterKey(SDL_Keycode key) { return key==SDLK_RETURN || key==SDLK_KP_ENTER; }
-enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load, Achievements };
-enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives, PreviewTree };
+enum class Screen { Launcher, Main, SinglePlayer, Campaigns, Missions, Difficulty, Story, Setup, SetupError, Options, Keys, Help, About, Credits, Playing, Objectives, Chat, Diplomacy, Technology, Pause, Resign, Restart, Load, Achievements, Files };
+enum class Action { None, Start, Quit, Mute, Resign, Volume, SaveSettings, SaveMatch, LoadMatch, LocalMessage, ReadObjectives, PreviewTree, WriteFile, ReadFile, DeleteFile };
 struct Button { SDL_Rect rect; std::string label; int command; bool enabled = true; SDL_Point caption{}; };
 
 // Keep producer and construction shortcuts in profile order for dispatch and help.
@@ -1766,6 +1766,89 @@ class Menu {
     std::array<swgb::Rgba,6> saveBevel_{};
     std::array<swgb::Texture*,2> saveArt_{};
 
+    struct FileList {
+        bool saving=false,editing=false;
+        Screen from=Screen::SinglePlayer;
+        std::vector<std::string> names;
+        std::string name;
+        int first=0,focus=-1,previousFocus=0,previousHover=-1;
+        size_t cursor=0;
+        static constexpr int rows=19;
+        void select(int index) {
+            if(names.empty())return;
+            focus=std::clamp(index,0,int(names.size())-1);
+            first=std::clamp(first,std::max(0,focus-rows+1),focus);
+            name=names[focus];cursor=name.size();editing=false;
+        }
+    } files_;
+    Action fileEvent(const SDL_Event &e) {
+        auto &f=files_;
+        auto accept=[&] {
+            if(f.saving)return Action::WriteFile;
+            return f.focus<0?Action::None:Action::ReadFile;
+        };
+        auto cancel=[&] {
+            if(f.from==Screen::Pause)play();
+            else {set(f.from);focus_=f.previousFocus;hovered_=f.previousHover;}
+            return Action::None;
+        };
+        if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)pressed_=-1;
+        if(e.type==SDL_MOUSEWHEEL)f.select(f.focus-wheelSteps(e.wheel,4));
+        if((e.type==SDL_MOUSEBUTTONDOWN || e.type==SDL_MOUSEBUTTONUP) && e.button.button==SDL_BUTTON_LEFT) {
+            const SDL_Point pt{e.button.x,e.button.y};
+            int hit=-1;
+            for(int i=0;i<3;++i)if(SDL_PointInRect(&pt,&saveActions[i]))hit=i;
+            const int down=pressed_;pressed_=-1;
+            if(e.type==SDL_MOUSEBUTTONDOWN) {
+                pressed_=hit;
+                if(f.saving && SDL_PointInRect(&pt,&saveNameBox)) {
+                    f.editing=true;f.cursor=f.name.size();chatCaret_.restart();
+                }
+                if(SDL_PointInRect(&pt,&saveListBox) && pt.y>=112) {
+                    const int row=(pt.y-112)/21;
+                    if(row<FileList::rows && f.first+row<int(f.names.size())) {
+                        f.select(f.first+row);
+                        if(e.button.clicks==2)return accept();
+                    }
+                }
+            } else if(hit>=0 && hit==down) {
+                if(hit==0)return accept();
+                if(hit==2)return cancel();
+                if(f.focus>=0 && f.name==f.names[f.focus])return Action::DeleteFile;
+            }
+        }
+        if(e.type==SDL_TEXTINPUT && f.saving) {
+            const std::string added=e.text.text;
+            if(f.name.size()+added.size()<=200) {
+                f.name.insert(f.cursor,added);f.cursor+=added.size();
+                f.editing=true;chatCaret_.restart();
+            }
+        }
+        if(e.type!=SDL_KEYDOWN)return Action::None;
+        const auto key=e.key.keysym.sym;
+        if(!e.key.repeat && key==SDLK_ESCAPE)return cancel();
+        if(!e.key.repeat && isEnterKey(key))return accept();
+        if(key==SDLK_UP || key==SDLK_DOWN || key==SDLK_PAGEUP || key==SDLK_PAGEDOWN) {
+            const int step=key==SDLK_UP || key==SDLK_DOWN?1:FileList::rows;
+            f.select(f.focus+(key==SDLK_UP || key==SDLK_PAGEUP?-step:step));
+        } else if(f.saving) {
+            auto &pos=f.cursor;
+            size_t prev=pos,next=pos;
+            if(prev)do {--prev;}while(prev && (f.name[prev]&0xc0)==0x80);
+            if(next<f.name.size())do {++next;}while(next<f.name.size() && (f.name[next]&0xc0)==0x80);
+            switch(key) {
+            case SDLK_HOME:pos=0;break;
+            case SDLK_END:pos=f.name.size();break;
+            case SDLK_LEFT:pos=prev;break;
+            case SDLK_RIGHT:pos=next;break;
+            case SDLK_BACKSPACE:f.name.erase(prev,pos-prev);pos=prev;break;
+            case SDLK_DELETE:f.name.erase(pos,next-pos);break;
+            default:return Action::None;
+            }
+            f.editing=true;chatCaret_.restart();
+        }
+        return Action::None;
+    }
     void renderSaveList(bool saving,const std::vector<std::string> &names,int first,int focus,
                         const std::string &name,int pressed=-1) {
         loadSaveArt(saving);
@@ -1787,7 +1870,7 @@ class Menu {
             else fileText(name,114,72,white);
         } else campaignText(original(9474),{101,85,600,20},16,true,true,white,0,false,false,TextRole::Files);
         listFrame(saveListBox,true,saveBevel_);
-        for(int i=first;i<int(names.size()) && i<first+19;++i) {
+        for(int i=first;i<int(names.size()) && i<first+FileList::rows;++i) {
             const int y=112+21*(i-first);
             if(i==focus)listFrame({102,y,596,23},true,saveBevel_);
             fileText(names[i],107,y+2,i==focus && (!saving || name==names[i])?selected:white);
@@ -2653,6 +2736,21 @@ public:
         }
         if(creditsLastLine_ && creditsElapsed_-creditsLastLine_>12000)play();
     }
+    void openFiles(bool saving,std::vector<std::string> names) {
+        const auto from=screen_==Screen::Files?files_.from:screen_;
+        const int focus=screen_==Screen::Files?files_.previousFocus:focus_;
+        const int hover=screen_==Screen::Files?files_.previousHover:hovered_;
+        files_={saving,saving,from,std::move(names),{}};
+        files_.previousFocus=focus;files_.previousHover=hover;
+        if(!files_.names.empty()) {
+            if(saving)files_.focus=0;
+            else files_.select(0);
+        }
+        chatCaret_.restart();
+        set(Screen::Files);
+    }
+    const std::string &fileName() const {return files_.name;}
+    bool savingFile() const {return screen_==Screen::Files && files_.saving;}
     void pause() { if (playing()) set(Screen::Pause); }
     void main() {archive_.reset();campaign_=mission_=0;set(Screen::Main);}
     bool recordCampaignVictory() {
@@ -3163,6 +3261,7 @@ public:
         return cancelOptions?Action::Volume:Action::None;
     }
     Action event(const SDL_Event &event, bool muted) {
+        if(screen_==Screen::Files)return fileEvent(event);
         // Context help owns the next click, including over a disabled control.
         if(screen_==Screen::Diplomacy && (pickingHelp_ || diplomacyHelp_)) {
             if(event.type==SDL_MOUSEBUTTONDOWN) {
@@ -3468,6 +3567,16 @@ public:
         // A confirmation replaces the F10 sheet, exposing the paused map.
         if(manuallyPaused && confirming())drawPauseCaption(width(),height());
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
+        if(screen_==Screen::Files) {
+            const auto &f=files_;
+            renderSaveList(f.saving,f.names,f.first,f.focus,f.name,pressed_);
+            chatCaret_.update(f.editing,SDL_GetTicks());
+            if(f.editing && chatCaret_.visible) {
+                const int x=lineWidth(f.name.substr(0,f.cursor),12,true,TextRole::Files);
+                renderer_.fillRect(114+std::min(x,582),73,1,16,255,255,255,255);
+            }
+            renderer_.endFrame();return;
+        }
         if(screen_==Screen::Achievements){renderAchievements();renderer_.endFrame();return;}
         if(screen_==Screen::Credits) {renderCredits();renderer_.endFrame();return;}
         if(screen_==Screen::Keys) {
