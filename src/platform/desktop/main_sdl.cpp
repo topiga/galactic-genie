@@ -4262,7 +4262,10 @@ int run(const std::string &root, bool smoke) {
                     resultPixel(780,8,9,14,8) && resultPixel(646,502,128,0,0));
             if(tab==5) {
                 require(resultPixel(30,35,173,25,0) && resultPixel(779,36,8,14,13));
-                require(resultPixel(68,60,255,255,255) && resultPixel(564,468,244,78,46));
+                require(resultPixel(779,485,173,25,0) && resultPixel(778,484,96,106,123));
+                require(resultPixel(69,60,255,255,255) && resultPixel(70,60,0,0,0));
+                require(resultPixel(759,408,0,0,0) && resultPixel(564,468,244,78,46));
+                for(int y=409;y<414;++y)require(resultPixel(759,y,255,255,255));
             }
             require(renderer.savePng(("results-"+std::to_string(tab)+"-smoke.png").c_str()));
         }

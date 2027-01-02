@@ -153,7 +153,7 @@ void renderTimeline() {
         renderer_.fillRect(30+edge,35+edge,w,1,dark.r,dark.g,dark.b,255);
         renderer_.fillRect(779-edge,35+edge,1,h,dark.r,dark.g,dark.b,255);
         renderer_.fillRect(30+edge,35+edge,1,h,light.r,light.g,light.b,255);
-        renderer_.fillRect(30+edge,485-edge,w-1,1,light.r,light.g,light.b,255);
+        renderer_.fillRect(30+edge,485-edge,w,1,light.r,light.g,light.b,255);
     }
     const auto caption=[&](const std::string &text,int x,int y,int width) {
         campaignText(text,{x,y,width,16},12,false,false,{255,255,255},0,false);
@@ -161,9 +161,11 @@ void renderTimeline() {
     caption(original(11364),40,41,560);
     caption(original(11351),38,417,152);
     caption(original(11350),38,432,152);
+    // The white axes cover the ends of the dark plot frame.
+    renderer_.fillRect(70,60,690,349,0,0,0,255);
     renderer_.fillRect(40,60,30,2,255,255,255,255);
-    renderer_.fillRect(69,60,691,350,0,0,0,255);
-    renderer_.fillRect(65,61,694,353,255,255,255,255);
+    renderer_.fillRect(65,61,694,348,255,255,255,255);
+    renderer_.fillRect(65,409,695,5,255,255,255,255);
     const auto &samples=history_.samples;
     if(samples.empty())return;
     const float end=samples.back().time;
