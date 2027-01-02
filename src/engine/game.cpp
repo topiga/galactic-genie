@@ -18675,6 +18675,16 @@ bool Game::detourAround(Object &object, float goalX, float goalY) {
         !segmentClear(object, detourEnd[0], detourEnd[1], rest.front()[0],
                       rest.front()[1]))
         return false;
+    // A stalled mover may be sent back to its last bend, then straight
+    // through the same obstruction. Reject that loop while retaining
+    // other partial detours and the original destination.
+    if (widen && object.pathIndex > 0 && rest.size() > 1 &&
+        rest.size() == object.path.size() - object.pathIndex) {
+        const auto &previous = object.path[object.pathIndex - 1];
+        if (std::hypot(detourEnd[0] - previous[0], detourEnd[1] - previous[1]) <= 2.f * radius &&
+            !clearDetourSegment(detourEnd[0], detourEnd[1], rest.front()[0], rest.front()[1]))
+            return false;
+    }
     object.path = thinned;
     object.path.insert(object.path.end(), rest.begin(), rest.end());
     object.pathIndex = 0;

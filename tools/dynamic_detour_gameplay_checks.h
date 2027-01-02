@@ -291,6 +291,61 @@ static void attackDetourProgressChecks(swgb::Assets &assets) {
     }
 }
 
+// A builder between a depot and a mineral seam. Both ends of the passage
+// are occupied until one miner leaves. Retain the original approach bends.
+[[gnu::noinline]] static void blockedBuilderDetourChecks(swgb::Assets &assets) {
+    swgb::Scenario scenario;
+    scenario.map.width = scenario.map.height = 120;
+    scenario.map.tiles.resize(120 * 120);
+    scenario.nextUnitId = 1000;
+    scenario.playerSlotCount = 1;
+    scenario.civilizations.fill(1);
+    scenario.players[0].active = scenario.players[0].human = true;
+    scenario.players[0].civilization = 1;
+    for (float dt : {.075f, 1.f / 30}) {
+        auto game = std::make_unique<swgb::Game>(assets);
+        auto &g = *game;
+        std::string error;
+        check(g.initScenario(scenario, &error), error.c_str());
+        const auto left = g.spawnObjectForTesting(0, 66, 0, 86.5f, 116.5f);
+        g.spawnObjectForTesting(0, 66, 0, 87.5f, 116.5f);
+        const auto right = g.spawnObjectForTesting(0, 66, 0, 88.5f, 116.5f);
+        g.spawnObjectForTesting(1, 323, 1, 87, 114);
+        const auto miner = g.spawnObjectForTesting(1, 293, 1, 85.83922f, 115.53922f);
+        const auto blocker = g.spawnObjectForTesting(1, 83, 1, 88.23f, 115.51f);
+        g.spawnObjectForTesting(1, 293, 1, 88.90345f, 115.52226f);
+        const auto builder = g.spawnObjectForTesting(1, 83, 1, 87.84f, 115.20831f);
+        const auto farm = g.spawnFoundationForTesting(1, 50, 1, 85.5f, 108.5f, {builder});
+        check(farm && g.underConstructionObjectCount() == 1, "Assign a farm builder");
+        g.update(0, {});
+        check(g.issueGatherForTesting(miner, left) && g.issueGatherForTesting(blocker, right),
+              "Occupy both exits with miners");
+        check(g.restoreMovementRouteForTesting(builder, 86.46697f, 110.26f,
+              {{88.41852f, 115.20839f}, {88.41852f, 112.70839f},
+               {85.41852f, 111.45839f}, {86.46697f, 110.26f}}, farm, .1f),
+              "Restore the builder's retained approach");
+        float travel = 0;
+        bool released = false;
+        for (float t = 0; t < 90 && g.underConstructionObjectCount(); t += dt) {
+            if (!released && t >= 24) {
+                check(g.issuePointMoveForTesting(blocker, 93.f, 115.5f), "Open the passage");
+                released = true;
+            }
+            const auto p = g.objectPosition(builder);
+            g.update(dt, {});
+            const auto q = g.objectPosition(builder);
+            check(g.segmentClearForTesting(builder, p[0], p[1], q[0], q[1]),
+                  "Builder stays clear of static obstacles");
+            // Allow initial attempts at both exits. With neither exit open
+            // the builder should stop shuttling the length of the passage.
+            if (t >= 12 && !released) travel += std::hypot(q[0] - p[0], q[1] - p[1]);
+        }
+        check(released && !g.underConstructionObjectCount() && g.objectUnitId(farm) == 50,
+              "Builder completes the farm once the passage opens");
+        check(travel < 3.f, "Builder stops repeating the blocked detour");
+    }
+}
+
 [[gnu::noinline]] static void dynamicDetourGameplayChecks(swgb::Assets &assets) {
     sceneryObstructionGameplayChecks(assets);
     attackDetourProgressChecks(assets);
@@ -301,6 +356,7 @@ static void attackDetourProgressChecks(swgb::Assets &assets) {
     failedYieldRecoveryChecks(assets);
     overlappingStartMovementChecks(assets);
     coupledWaypointMovementChecks(assets);
+    blockedBuilderDetourChecks(assets);
     swgb::Scenario scenario;scenario.map.width=scenario.map.height=64;
     scenario.map.tiles.resize(64*64);scenario.nextUnitId=1;
     scenario.playerSlotCount=1;scenario.civilizations.fill(1);
