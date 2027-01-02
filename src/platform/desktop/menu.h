@@ -628,7 +628,7 @@ class Menu {
             shade(resultClose,10,144);
             shade(resultClose,152,94);
         }
-        if(sheetId==50032 || sheetId==50103 || sheetId==50104 || sheetId==53233) {
+        if(sheetId==50028 || sheetId==50032 || sheetId==50103 || sheetId==50104 || sheetId==53233) {
             // These sheets shade the panel artwork once, in indexed color.
             // Quantize half intensity to the installed sheet palette.
             std::array<uint8_t,256> dim{};
@@ -651,7 +651,9 @@ class Menu {
                         if(img.kind[i]==swgb::PX_COLOR) img.index[i]=dim[img.index[i]];
                     }
             };
-            if(sheetId==50032) {
+            if(sheetId==50028) {
+                dimRect({fileOK.x-fileWarning.x,fileOK.y-fileWarning.y,fileOK.w,fileOK.h});
+            } else if(sheetId==50032) {
                 if(saving)dimRect(saveNameBox);
                 dimRect(saveListBox);
                 for(const auto &r:saveActions)dimRect(r);
@@ -1748,6 +1750,8 @@ class Menu {
         }
         throw std::runtime_error("Missing menu bevel colors");
     }
+    static constexpr SDL_Rect fileWarning{175,250,450,100},fileOK{340,313,120,30};
+    swgb::Texture *fileWarningArt_=nullptr;
     void loadSaveArt(bool saving) {
         if(saveArt_[saving])return;
         std::vector<uint8_t> bytes;
@@ -1757,6 +1761,12 @@ class Menu {
         if(!interfaceResources_.read(50031,bytes) || !savePalette.parse(bytes,&error) ||
            !interfaceResources_.read(50032,bytes) || !saveSheet.parse(std::move(bytes),&error))
             throw std::runtime_error("Missing saved game artwork: "+error);
+        // The Save screen names popup design 50029, which shares its palette and bevel.
+        if(saving && !fileWarningArt_ && interfaceResources_.read(50028,bytes)) {
+            swgb::Slp panel;
+            if(panel.parse(std::move(bytes),&error) && panel.frameCount())
+                fileWarningArt_=sprite(panel,savePalette,0,50028);
+        }
         loadBevel(50030,savePalette,saveBevel_);
         saveArt_[saving]=sprite(saveSheet,savePalette,0,50032,saving);
     }
@@ -1784,7 +1794,7 @@ class Menu {
         std::string name;
         int first=0,focus=-1,previousFocus=0,previousHover=-1;
         size_t cursor=0,firstVisible=0;
-        bool selectAll=false;
+        bool selectAll=false,missingName=false;
         static constexpr int rows=19,editLeft=109,editTop=72,editHeight=15,editWidth=589;
         void highlightName() {
             editing=true;selectAll=!name.empty();cursor=name.size();firstVisible=0;
@@ -1804,7 +1814,26 @@ class Menu {
     }
     Action fileEvent(const SDL_Event &e) {
         auto &f=files_;
+        if(f.missingName) {
+            bool dismiss=e.type==SDL_KEYDOWN && !e.key.repeat &&
+                         (isEnterKey(e.key.keysym.sym) || e.key.keysym.sym==SDLK_ESCAPE);
+            if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)pressed_=-1;
+            if((e.type==SDL_MOUSEBUTTONDOWN || e.type==SDL_MOUSEBUTTONUP) && e.button.button==SDL_BUTTON_LEFT) {
+                const SDL_Point pt{e.button.x,e.button.y};
+                const bool inside=SDL_PointInRect(&pt,&fileOK);
+                dismiss=e.type==SDL_MOUSEBUTTONUP && inside && pressed_==0;
+                pressed_=e.type==SDL_MOUSEBUTTONDOWN && inside?0:-1;
+            }
+            if(dismiss) {
+                pressed_=-1;f.missingName=false;f.editing=true;chatCaret_.restart();
+            }
+            return Action::None;
+        }
         auto accept=[&] {
+            if(f.saving && f.name.empty()) {
+                pressed_=-1;f.missingName=true;
+                return Action::None;
+            }
             if(f.saving)return Action::WriteFile;
             return f.focus<0?Action::None:Action::ReadFile;
         };
@@ -1899,7 +1928,7 @@ class Menu {
         };
         if(saving) {
             listFrame(saveNameBox,true,saveBevel_);
-            if(editing) {
+            if(editing && !files_.missingName) {
                 const auto [start,end]=fileFieldRange();
                 renderer_.fillRect(106,72,596,19,0,0,0,255);
                 const auto visible=name.substr(start,end-start);
@@ -1915,8 +1944,8 @@ class Menu {
                     const int offset=lineWidth(name.substr(start,files_.cursor-start),12,true,TextRole::Files);
                     renderer_.drawEditCaret(x+offset,y,h);
                 }
-            } else if(name.empty())renderer_.fillRect(106,72,596,19,0,0,0,255);
-            else fileText(name,114,72,white);
+            } else if(!name.empty())fileText(name,114,72,white);
+            else if(!files_.missingName)renderer_.fillRect(106,72,596,19,0,0,0,255);
         } else campaignText(original(9474),{101,85,600,20},16,true,true,white,0,false,false,TextRole::Files);
         listFrame(saveListBox,true,saveBevel_);
         for(int i=first;i<int(names.size()) && i<first+FileList::rows;++i) {
@@ -1927,9 +1956,23 @@ class Menu {
         constexpr int ids[]={4001,9417,9275};
         for(int i=0;i<3;++i) {
             const auto r=saveActions[i];
-            const int down=i==pressed;
+            const int down=!files_.missingName && i==pressed;
             bevel(r,saveBevel_,down);
             campaignText(original(ids[i]),{r.x+down,r.y+9-down,141,22},19,false,true,white,0,true,false,TextRole::Files);
+        }
+        if(files_.missingName) {
+            if(fileWarningArt_) {
+                image(fileWarningArt_,fileWarning.x,fileWarning.y);
+                bevel(fileWarning,saveBevel_,false);
+            } else drawDialogPanel(fileWarning);
+            const auto &prompt=original(9414);
+            campaignText(prompt,{182,276,438,16},12,true,true,white,0,false,false,TextRole::Files);
+            bevel(fileOK,saveBevel_,pressed==0);
+#ifdef __APPLE__
+            drawPanelLabel(original(4001),fileOK,pressed==0,true,selected);
+#else
+            campaignText(original(4001),{340,319,120,22},19,false,true,selected);
+#endif
         }
     }
 
@@ -2459,7 +2502,7 @@ public:
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:tributeIcons_) if(t) renderer_.destroyTexture(t);
         for(const auto &art:sidebar_) if(art.texture) renderer_.destroyTexture(art.texture);
-        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, singlePanel_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, largeChatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, saveArt_[0], saveArt_[1], trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, singlePanel_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, largeChatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, fileWarningArt_, saveArt_[0], saveArt_[1], trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }

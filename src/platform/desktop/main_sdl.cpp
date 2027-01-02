@@ -2353,6 +2353,12 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::SinglePlayer);
             menu.openFiles(true,names);
             require(menu.savingFile() && menu.fileName().empty());
+            require(choose(175,565)==desktop::Action::None);
+            menu.render(false);
+            require(choose(200,204)==desktop::Action::None && menu.fileName().empty());
+            require(key(SDLK_ESCAPE)==desktop::Action::None && menu.savingFile());
+            require(key(SDLK_RETURN)==desktop::Action::None);
+            require(choose(400,326)==desktop::Action::None && menu.savingFile());
             require(choose(200,204)==desktop::Action::None && menu.fileName()=="Game 5");
             require(choose(390,563)==desktop::Action::DeleteFile);
             SDL_Event input{};input.type=SDL_TEXTINPUT;
