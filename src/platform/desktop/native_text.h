@@ -91,11 +91,14 @@ private:
             if(pixels==28)outline.flags|=FT_OUTLINE_HIGH_PRECISION;
             else if(face->family_name && std::strcmp(face->family_name,"Arial")==0) {
                 const bool bold=face->style_flags & FT_STYLE_FLAG_BOLD;
-                // Finer subdivision matches GDI on curved bold headings.
-                // Keep straight strokes and smaller sizes on the default grid.
-                if(bold && pixels>=25 && pixels<=27) {
+                // GDI favors finer subdivision on curved bold headings.
+                // Keep near-straight joins with only one or two controls
+                // on the default grid at 24 px to avoid rounding diagonals.
+                if(bold && pixels>=24 && pixels<=27) {
+                    const int minControls=pixels==24 ? 3 : 1;
+                    int controls=0;
                     for(int i=0;i<outline.n_points;++i)
-                        if(FT_CURVE_TAG(outline.tags[i])!=FT_CURVE_TAG_ON) {
+                        if(FT_CURVE_TAG(outline.tags[i])!=FT_CURVE_TAG_ON && ++controls==minControls) {
                             outline.flags|=FT_OUTLINE_HIGH_PRECISION;
                             break;
                         }
