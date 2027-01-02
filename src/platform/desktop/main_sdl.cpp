@@ -101,9 +101,9 @@ class Audio {
         return (int64_t(id)+1)*0x100000000LL+uint32_t(itemIndex);
     }
     static bool worldEffect(int64_t key) {
-        // Alarm and recall are addressed by interface resource ID, but
+        // Attack warnings, alarms and recalls use interface resource IDs, but
         // their Windows envelopes follow the full-level DAT effects.
-        return key>=unitSoundKey(0,0) || key==50357 || key==50358;
+        return key>=unitSoundKey(0,0) || key==50315 || key==50357 || key==50358;
     }
     struct Voice {
         std::shared_ptr<swgb::AudioClip> clip; size_t at = 0;
@@ -382,12 +382,12 @@ public:
         voices_.assign(2,Voice{});
         if (out[0] != 2000 || out[1] != -2000 || out[2] != 4000 || out[3] != -4000 || out[4] || out[5])
             throw std::runtime_error("Mixer overlap/end check failed");
-        for(int bell:{50357,50358}) {
-            voices_[0]={clip,0,soundGains(-2000,0),bell};
+        for(int alert:{50315,50357,50358}) {
+            voices_[0]={clip,0,soundGains(-2000,0),alert};
             voices_[1]={clip,0,soundGains(0,0),50331};
             mix(out,4);
             if(out[0]!=4000 || out[1]!=-1300 || out[2]!=8000 || out[3]!=-2600)
-                throw std::runtime_error("Town bell lost its spatial gain or changed menu feedback");
+                throw std::runtime_error("Battle alert lost its spatial gain or changed menu feedback");
         }
         voices_.assign(2,Voice{});
         voices_[0]={clip,0,soundGains(-2000,0)}; mix(out,4);
@@ -430,7 +430,7 @@ public:
         setVolumes(0,50); voices_[0]={clip,0}; mix(out,4);
         if(out[0]!=500 || out[2]!=1000) throw std::runtime_error("Effects volume check failed");
         voices_.assign(2,Voice{}); setVolumes(100,100);
-        for(int id:{50331,50357,50358}) {
+        for(int id:{50331,50315,50357,50358}) {
             voices_.assign(2,Voice{});
             play(clip,0,0,id); mix(out,2); play(clip,0,0,id); mix(out,2);
             const int expected=id==50331?1000:3000;
