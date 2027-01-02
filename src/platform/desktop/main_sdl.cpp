@@ -97,10 +97,12 @@ class Audio {
     static int64_t unitSoundKey(int id,int itemIndex) {
         return (int64_t(id)+1)*0x100000000LL+uint32_t(itemIndex);
     }
+    // External terrain clips use the world mix but have no DAT item cursor.
+    static constexpr int terrainKey=-3;
     static bool worldEffect(int64_t key) {
         // Attack warnings, alarms and recalls use interface resource IDs, but
         // their Windows envelopes follow the full-level DAT effects.
-        return key>=unitSoundKey(0,0) || key==50315 || key==50357 || key==50358;
+        return key==terrainKey || key>=unitSoundKey(0,0) || key==50315 || key==50357 || key==50358;
     }
     struct Voice {
         std::shared_ptr<swgb::AudioClip> clip; size_t at = 0;
@@ -379,6 +381,11 @@ public:
         voices_.assign(2,Voice{});
         if (out[0] != 2000 || out[1] != -2000 || out[2] != 4000 || out[3] != -4000 || out[4] || out[5])
             throw std::runtime_error("Mixer overlap/end check failed");
+        play(clip,0,0,terrainKey);
+        play(clip,0,0,terrainKey);
+        mix(out,4);
+        if(out[0]!=6000 || out[1]!=-6000 || out[2]!=12000 || out[3]!=-12000)
+            throw std::runtime_error("Terrain clips lost world gain or independent playback");
         for(int alert:{50315,50357,50358}) {
             voices_[0]={clip,0,soundGains(-2000,0),alert};
             voices_[1]={clip,0,soundGains(0,0),50331};
@@ -805,7 +812,7 @@ private:
             if(voice.clip && voice.at>=voice.clip->samples.size()) voice={};
             if(!voice.clip) {
                 if(!freeSlot) freeSlot=&voice;
-            } else if(soundKey && voice.soundKey==soundKey) chosen=&voice;
+            } else if(soundKey && soundKey!=terrainKey && voice.soundKey==soundKey) chosen=&voice;
         }
         if(!chosen) chosen=freeSlot;
         if(!chosen) {
@@ -955,7 +962,7 @@ public:
         float duration=0;
         if(!path.empty() && swgb::loadWav(path,*clip)) {
             duration=float(clip->frameCount())/swgb::AudioClip::kSampleRate;
-            if(!restoring) play(clip);
+            if(!restoring) play(clip,0,0,terrainKey);
         }
         terrainDurations_[key]=duration;
         return duration;
