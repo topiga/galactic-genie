@@ -2351,6 +2351,10 @@ int run(const std::string &root, bool smoke) {
             for(int i=1;i<=25;++i)names.push_back("Game "+std::to_string(i));
             menu.openFiles(false,names);
             require(menu.fileName()=="Game 1" && key(SDLK_RETURN)==desktop::Action::ReadFile);
+            key(SDLK_END);require(menu.fileName()=="Game 25");
+            require(choose(200,497)==desktop::Action::None && menu.fileName()=="Game 25");
+            key(SDLK_HOME);require(menu.fileName()=="Game 1");
+            require(choose(200,115)==desktop::Action::None && menu.fileName()=="Game 1");
             key(SDLK_PAGEDOWN);require(menu.fileName()=="Game 20");
             menu.render(false);
             key(SDLK_ESCAPE);require(menu.screen()==desktop::Screen::SinglePlayer);

@@ -1943,7 +1943,10 @@ class Menu {
         const auto key=e.key.keysym.sym;
         if(!e.key.repeat && key==SDLK_ESCAPE)return cancel();
         if(!e.key.repeat && isEnterKey(key))return accept();
-        if(key==SDLK_UP || key==SDLK_DOWN || key==SDLK_PAGEUP || key==SDLK_PAGEDOWN) {
+        // The Save editor owns Home and End. Load has only the list.
+        if(!f.saving && (key==SDLK_HOME || key==SDLK_END)) {
+            f.select(key==SDLK_HOME?0:int(f.names.size())-1);
+        } else if(key==SDLK_UP || key==SDLK_DOWN || key==SDLK_PAGEUP || key==SDLK_PAGEDOWN) {
             const int step=key==SDLK_UP || key==SDLK_DOWN?1:FileList::rows;
             f.select(f.focus+(key==SDLK_UP || key==SDLK_PAGEUP?-step:step));
         } else if(f.saving) {
