@@ -10,6 +10,17 @@
 
 namespace desktop {
 
+inline size_t adjacentCharacter(std::string_view draft,size_t pos,bool right) {
+    if(right) {
+        if(pos<draft.size()) ++pos;
+        while(pos<draft.size() && (draft[pos]&0xc0)==0x80) ++pos;
+    } else {
+        if(pos) --pos;
+        while(pos && (draft[pos]&0xc0)==0x80) --pos;
+    }
+    return pos;
+}
+
 // Single-player messages never become simulation commands or network packets.
 class LocalChat {
 public:
@@ -25,14 +36,7 @@ public:
     size_t cursor=0; // UTF-8 byte offset, always between code points.
     size_t firstVisible=0;
     size_t adjacent(size_t pos,bool right) const {
-        if(right) {
-            if(pos<draft.size()) ++pos;
-            while(pos<draft.size() && (draft[pos]&0xc0)==0x80) ++pos;
-        } else {
-            if(pos) --pos;
-            while(pos && (draft[pos]&0xc0)==0x80) --pos;
-        }
-        return pos;
+        return adjacentCharacter(draft,pos,right);
     }
     // Display rows below the visible log. Recall still uses whole messages.
     int historyOffset=0;

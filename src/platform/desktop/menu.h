@@ -962,50 +962,61 @@ class Menu {
     int chatWidth(size_t start,size_t end) {
         return lineWidth(chat_.draft.substr(start,end-start),12,true);
     }
-    std::pair<size_t,size_t> chatFieldRange() {
+    std::pair<size_t,size_t> fieldRange(const std::string &draft,size_t cursor,size_t &firstVisible,
+                                        int width,TextRole role=TextRole::Screen) {
+        const auto span=[&](size_t a,size_t b) {
+            return lineWidth(draft.substr(a,b-a),12,true,role);
+        };
         // Scroll the edit field by whole characters and draw the caret
         // independently so it occupies no space in the message.
-        size_t start=0,stop=chat_.draft.size();
+        size_t start=0,stop=draft.size();
         const auto measure=[&](size_t end) {
-            return chatWidth(start,end);
+            return span(start,end);
         };
-        if(measure(stop)>chatTextWidth) {
+        if(measure(stop)>width) {
             // Width measurements rasterize text. Search character boundaries
             // instead of caching every possible prefix of a long draft.
             std::vector<size_t> offsets{0};
-            while(offsets.back()<stop) offsets.push_back(chat_.adjacent(offsets.back(),true));
-            const auto caret=std::lower_bound(offsets.begin(),offsets.end(),chat_.cursor);
+            while(offsets.back()<stop) offsets.push_back(adjacentCharacter(draft,offsets.back(),true));
+            const auto caret=std::lower_bound(offsets.begin(),offsets.end(),cursor);
             const auto first=std::partition_point(offsets.begin(),caret,[&](size_t i) {
-                return chatWidth(i,chat_.cursor)>chatTextWidth;
+                return span(i,cursor)>width;
             });
             // Keep clicks stable, but after deletion pull earlier characters
             // into view when the entire remaining suffix has room for them.
-            start=std::max(*first,std::min(chat_.firstVisible,chat_.cursor));
-            if(start>*first && chatWidth(chat_.adjacent(start,false),stop)<=chatTextWidth) {
+            start=std::max(*first,std::min(firstVisible,cursor));
+            if(start>*first && span(adjacentCharacter(draft,start,false),stop)<=width) {
                 start=*std::partition_point(first,caret,[&](size_t i) {
-                    return chatWidth(i,stop)>chatTextWidth;
+                    return span(i,stop)>width;
                 });
             }
             const auto end=std::partition_point(caret+1,offsets.end(),[&](size_t i) {
-                return measure(i)<=chatTextWidth;
+                return measure(i)<=width;
             });
             stop=*(end-1);
         }
-        chat_.firstVisible=start;
+        firstVisible=start;
         return {start,stop};
     }
-    void placeChatCursor(int x) {
-        const auto [start,stop]=chatFieldRange();
+    size_t fieldCursor(const std::string &draft,std::pair<size_t,size_t> range,int x,
+                       TextRole role=TextRole::Screen) {
+        const auto [start,stop]=range;
         size_t left=start;
         int previous=0;
         while(left<stop) {
-            const auto right=chat_.adjacent(left,true);
-            const int next=chatWidth(start,right);
+            const auto right=adjacentCharacter(draft,left,true);
+            const int next=lineWidth(draft.substr(start,right-start),12,true,role);
             if(2*x<previous+next)break;
             left=right;
             previous=next;
         }
-        chat_.cursor=left;
+        return left;
+    }
+    std::pair<size_t,size_t> chatFieldRange() {
+        return fieldRange(chat_.draft,chat_.cursor,chat_.firstVisible,chatTextWidth);
+    }
+    void placeChatCursor(int x) {
+        chat_.cursor=fieldCursor(chat_.draft,chatFieldRange(),x);
     }
     // Scenario names and chat messages can contain a single long word.
     // Bound the text before rasterizing it and measure only UTF-8 prefixes.
@@ -1772,15 +1783,18 @@ class Menu {
         std::vector<std::string> names;
         std::string name;
         int first=0,focus=-1,previousFocus=0,previousHover=-1;
-        size_t cursor=0;
+        size_t cursor=0,firstVisible=0;
         static constexpr int rows=19;
         void select(int index) {
             if(names.empty())return;
             focus=std::clamp(index,0,int(names.size())-1);
             first=std::clamp(first,std::max(0,focus-rows+1),focus);
-            name=names[focus];cursor=name.size();editing=false;
+            name=names[focus];cursor=name.size();firstVisible=0;editing=false;
         }
     } files_;
+    std::pair<size_t,size_t> fileFieldRange() {
+        return fieldRange(files_.name,files_.cursor,files_.firstVisible,582,TextRole::Files);
+    }
     Action fileEvent(const SDL_Event &e) {
         auto &f=files_;
         auto accept=[&] {
@@ -1802,7 +1816,9 @@ class Menu {
             if(e.type==SDL_MOUSEBUTTONDOWN) {
                 pressed_=hit;
                 if(f.saving && SDL_PointInRect(&pt,&saveNameBox)) {
-                    f.editing=true;f.cursor=f.name.size();chatCaret_.restart();
+                    if(!f.editing)f.cursor=0;
+                    f.cursor=fieldCursor(f.name,fileFieldRange(),pt.x-114,TextRole::Files);
+                    f.editing=true;chatCaret_.restart();
                 }
                 if(SDL_PointInRect(&pt,&saveListBox) && pt.y>=112) {
                     const int row=(pt.y-112)/21;
@@ -1820,6 +1836,7 @@ class Menu {
         if(e.type==SDL_TEXTINPUT && f.saving) {
             const std::string added=e.text.text;
             if(f.name.size()+added.size()<=200) {
+                f.firstVisible=std::min(f.firstVisible,f.cursor);
                 f.name.insert(f.cursor,added);f.cursor+=added.size();
                 f.editing=true;chatCaret_.restart();
             }
@@ -1833,9 +1850,8 @@ class Menu {
             f.select(f.focus+(key==SDLK_UP || key==SDLK_PAGEUP?-step:step));
         } else if(f.saving) {
             auto &pos=f.cursor;
-            size_t prev=pos,next=pos;
-            if(prev)do {--prev;}while(prev && (f.name[prev]&0xc0)==0x80);
-            if(next<f.name.size())do {++next;}while(next<f.name.size() && (f.name[next]&0xc0)==0x80);
+            const auto prev=adjacentCharacter(f.name,pos,false);
+            const auto next=adjacentCharacter(f.name,pos,true);
             switch(key) {
             case SDLK_HOME:pos=0;break;
             case SDLK_END:pos=f.name.size();break;
@@ -1845,12 +1861,13 @@ class Menu {
             case SDLK_DELETE:f.name.erase(pos,next-pos);break;
             default:return Action::None;
             }
+            f.firstVisible=std::min(f.firstVisible,pos);
             f.editing=true;chatCaret_.restart();
         }
         return Action::None;
     }
     void renderSaveList(bool saving,const std::vector<std::string> &names,int first,int focus,
-                        const std::string &name,int pressed=-1) {
+                        const std::string &name,int pressed=-1,bool editing=false) {
         loadSaveArt(saving);
         image(saveArt_[saving],0,0);
         constexpr std::array<uint8_t,3> white{255,255,255},selected{106,196,230};
@@ -1866,7 +1883,15 @@ class Menu {
         };
         if(saving) {
             listFrame(saveNameBox,true,saveBevel_);
-            if(name.empty())renderer_.fillRect(106,72,596,19,0,0,0,255);
+            if(editing) {
+                const auto [start,end]=fileFieldRange();
+                renderer_.fillRect(106,72,596,19,0,0,0,255);
+                fileText(name.substr(start,end-start),114,72,white);
+                if(chatCaret_.visible) {
+                    const int x=lineWidth(name.substr(start,files_.cursor-start),12,true,TextRole::Files);
+                    renderer_.fillRect(114+x,73,1,16,255,255,255,255);
+                }
+            } else if(name.empty())renderer_.fillRect(106,72,596,19,0,0,0,255);
             else fileText(name,114,72,white);
         } else campaignText(original(9474),{101,85,600,20},16,true,true,white,0,false,false,TextRole::Files);
         listFrame(saveListBox,true,saveBevel_);
@@ -3569,12 +3594,8 @@ public:
         if(!overlay()) renderer_.beginFrame(width(),height(),1,16,38,51);
         if(screen_==Screen::Files) {
             const auto &f=files_;
-            renderSaveList(f.saving,f.names,f.first,f.focus,f.name,pressed_);
             chatCaret_.update(f.editing,SDL_GetTicks());
-            if(f.editing && chatCaret_.visible) {
-                const int x=lineWidth(f.name.substr(0,f.cursor),12,true,TextRole::Files);
-                renderer_.fillRect(114+std::min(x,582),73,1,16,255,255,255,255);
-            }
+            renderSaveList(f.saving,f.names,f.first,f.focus,f.name,pressed_,f.editing);
             renderer_.endFrame();return;
         }
         if(screen_==Screen::Achievements){renderAchievements();renderer_.endFrame();return;}
