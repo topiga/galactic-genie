@@ -1752,6 +1752,21 @@ class Menu {
     }
     static constexpr SDL_Rect fileWarning{175,250,450,100},fileOK{340,313,120,30};
     swgb::Texture *fileWarningArt_=nullptr;
+    void drawList(SDL_Rect r,bool scroll,int thumb,const std::array<swgb::Rgba,6> &edges) {
+        auto frame=[&](SDL_Rect box,bool inset) { listFrame(box,inset,edges); };
+        if(scroll)r.w-=20;
+        frame(r,true);
+        if(!scroll)return;
+        const int x=r.x+r.w;
+        frame({x,r.y,20,r.h},true);
+        auto tile=[&](int y,int sprite) {
+            frame({x+2,y,16,16},false);
+            image(keyScrollSprites_[sprite],x+4,y+2);
+        };
+        tile(r.y+2,0);
+        tile(r.y+r.h-18,1);
+        tile(thumb,2);
+    }
     void loadSaveArt(bool saving) {
         if(saveArt_[saving])return;
         std::vector<uint8_t> bytes;
@@ -1796,6 +1811,49 @@ class Menu {
         size_t cursor=0,firstVisible=0;
         bool selectAll=false,missingName=false;
         static constexpr int rows=19,editLeft=109,editTop=72,editHeight=15,editWidth=589;
+        int drag=-1;
+        int overflow() const { return std::max(0,int(names.size())-rows); }
+        static constexpr int top=saveListBox.y+18,travel=saveListBox.h-52;
+        int thumb() const {
+            const int last=std::max(1,overflow());
+            return top+int((1LL*travel*first+last/2)/last);
+        }
+        // Scrolling only moves the viewport. Selecting a row is the
+        // separate action that replaces a draft with an existing name.
+        bool scroll(const SDL_Event &e) {
+            if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)drag=-1;
+            if(e.type==SDL_KEYDOWN || e.type==SDL_TEXTINPUT)drag=-1;
+            const int last=overflow();
+            if(!last)return false;
+            if(e.type==SDL_MOUSEWHEEL) {
+#if SDL_VERSION_ATLEAST(2,26,0)
+                const SDL_Point pt{e.wheel.mouseX,e.wheel.mouseY};
+                if(!SDL_PointInRect(&pt,&saveListBox))return false;
+#endif
+                drag=-1;
+                first=std::clamp(first-wheelSteps(e.wheel,4),0,last);
+                return true;
+            }
+            if(e.type==SDL_MOUSEBUTTONDOWN && e.button.button==SDL_BUTTON_LEFT) {
+                drag=-1;
+                const SDL_Point pt{e.button.x,e.button.y};
+                if(!SDL_PointInRect(&pt,&saveListBox) || pt.x<saveListBox.x+saveListBox.w-20)return false;
+                if(pt.y<top)--first;
+                else if(pt.y>=top+travel+16)++first;
+                else if(pt.y<thumb())first-=rows-1;
+                else if(pt.y>=thumb()+16)first+=rows-1;
+                else drag=pt.y-thumb();
+                first=std::clamp(first,0,last);
+                return true;
+            }
+            const bool up=e.type==SDL_MOUSEBUTTONUP && e.button.button==SDL_BUTTON_LEFT;
+            if(drag<0 || (!up && e.type!=SDL_MOUSEMOTION))return false;
+            const int y=up?e.button.y:e.motion.y;
+            const auto offset=std::clamp(1LL*y-drag-top,0LL,1LL*travel);
+            if(offset!=thumb()-top)first=int((offset*last+travel/2)/travel);
+            if(up)drag=-1;
+            return true;
+        }
         void highlightName() {
             editing=true;selectAll=!name.empty();cursor=name.size();firstVisible=0;
         }
@@ -1843,7 +1901,7 @@ class Menu {
             return Action::None;
         };
         if(e.type==SDL_WINDOWEVENT && e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)pressed_=-1;
-        if(e.type==SDL_MOUSEWHEEL)f.select(f.focus-wheelSteps(e.wheel,4));
+        if(f.scroll(e)) {pressed_=-1;return Action::None;}
         if((e.type==SDL_MOUSEBUTTONDOWN || e.type==SDL_MOUSEBUTTONUP) && e.button.button==SDL_BUTTON_LEFT) {
             const SDL_Point pt{e.button.x,e.button.y};
             int hit=-1;
@@ -1916,9 +1974,10 @@ class Menu {
         loadSaveArt(saving);
         image(saveArt_[saving],0,0);
         constexpr std::array<uint8_t,3> white{255,255,255},selected{106,196,230};
+        const int gutter=int(names.size())>FileList::rows?20:0;
         campaignText(original(saving?9411:9471),{238,7,325,30},28,true,true,white,0,false,true,TextRole::Files);
-        auto fileText=[&](const std::string &filename,int x,int y,const std::array<uint8_t,3> &ink) {
-            const auto value=panelCell(filename,582,true,"...",12,TextRole::Files);
+        auto fileText=[&](const std::string &filename,int x,int y,const std::array<uint8_t,3> &ink,int width=582) {
+            const auto value=panelCell(filename,width,true,"...",12,TextRole::Files);
             // Wrapping would collapse consecutive spaces in a filename.
 #ifdef __APPLE__
             pauseButtonText_.drawColored(value,x,y,ink[0],ink[1],ink[2],12,true,1,true,-1,true);
@@ -1947,11 +2006,11 @@ class Menu {
             } else if(!name.empty())fileText(name,114,72,white);
             else if(!files_.missingName)renderer_.fillRect(106,72,596,19,0,0,0,255);
         } else campaignText(original(9474),{101,85,600,20},16,true,true,white,0,false,false,TextRole::Files);
-        listFrame(saveListBox,true,saveBevel_);
+        drawList(saveListBox,gutter!=0,files_.thumb(),saveBevel_);
         for(int i=first;i<int(names.size()) && i<first+FileList::rows;++i) {
             const int y=112+21*(i-first);
-            if(i==focus)listFrame({102,y,596,23},true,saveBevel_);
-            fileText(names[i],107,y+2,i==focus && !editing?selected:white);
+            if(i==focus)listFrame({102,y,596-gutter,23},true,saveBevel_);
+            fileText(names[i],107,y+2,i==focus && !editing?selected:white,582-gutter);
         }
         constexpr int ids[]={4001,9417,9275};
         for(int i=0;i<3;++i) {
@@ -1987,23 +2046,9 @@ class Menu {
             bevel(r,keyBevel_,active);
         };
         auto frame=[&](SDL_Rect r,bool inset) { listFrame(r,inset,keyBevel_); };
-        auto list=[&](SDL_Rect r,bool scroll,int thumb) {
-            if(scroll)r.w-=20;
-            frame(r,true);
-            if(!scroll)return;
-            const int x=r.x+r.w;
-            frame({x,r.y,20,r.h},true);
-            auto tile=[&](int y,int sprite) {
-                frame({x+2,y,16,16},false);
-                image(keyScrollSprites_[sprite],x+4,y+2);
-            };
-            tile(r.y+2,0);
-            tile(r.y+r.h-18,1);
-            tile(thumb,2);
-        };
         bindingCaret_.update(binding_,SDL_GetTicks());
-        list(keyPanels[0],true,groupThumb());
-        list(keyPanels[1],keyOverflow()>0,keyThumb());
+        drawList(keyPanels[0],true,groupThumb(),keyBevel_);
+        drawList(keyPanels[1],keyOverflow()>0,keyThumb(),keyBevel_);
         const auto controls=keyButtons();
         int help=31206;
         std::string fullLabel;

@@ -2373,6 +2373,20 @@ int run(const std::string &root, bool smoke) {
             menu.event(input,false);require(menu.fileName()=="é");
             choose(200,204);choose(149,81);choose(109,81);
             menu.event(input,false);require(menu.fileName()=="éGame 5");
+            // The scrollbar must never select a file or discard typed text.
+            menu.openFiles(true,names);
+            SDL_strlcpy(input.text.text,"draft",sizeof(input.text.text));
+            menu.event(input,false);
+            SDL_Event wheel{};wheel.type=SDL_MOUSEWHEEL;wheel.wheel.y=-1;
+#if SDL_VERSION_ATLEAST(2,26,0)
+            wheel.wheel.mouseX=230;wheel.wheel.mouseY=160;
+#endif
+            menu.event(wheel,false);
+            require(menu.fileName()=="draft");
+            choose(690,519);require(menu.fileName()=="draft");
+            choose(200,121);require(menu.fileName()=="Game 3");
+            choose(690,455);choose(200,497);require(menu.fileName()=="Game 25");
+            choose(690,119);choose(200,121);require(menu.fileName()=="Game 6");
             menu.openFiles(true,{});
             SDL_strlcpy(input.text.text,"WWWWWWWWWWWWWWé",sizeof(input.text.text));
             for(int i=0;i<8;++i)menu.event(input,false);
