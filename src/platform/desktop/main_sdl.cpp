@@ -100,9 +100,10 @@ class Audio {
     // External terrain clips use the world mix but have no DAT item cursor.
     static constexpr int terrainKey=-3;
     static bool worldEffect(int64_t key) {
-        // Attack warnings, alarms and recalls use interface resource IDs, but
-        // their Windows envelopes follow the full-level DAT effects.
-        return key==terrainKey || key>=unitSoundKey(0,0) || key==50315 || key==50357 || key==50358;
+        // These interface cues match the full-level world mix in Windows
+        // meter samples. Button feedback stays on the quieter menu bus.
+        return key==terrainKey || key>=unitSoundKey(0,0) || key==50302 ||
+               key==50315 || key==50355 || key==50357 || key==50358;
     }
     struct Voice {
         std::shared_ptr<swgb::AudioClip> clip; size_t at = 0;
@@ -386,7 +387,7 @@ public:
         mix(out,4);
         if(out[0]!=6000 || out[1]!=-6000 || out[2]!=12000 || out[3]!=-12000)
             throw std::runtime_error("Terrain clips lost world gain or independent playback");
-        for(int alert:{50315,50357,50358}) {
+        for(int alert:{50302,50315,50355,50357,50358}) {
             voices_[0]={clip,0,soundGains(-2000,0),alert};
             voices_[1]={clip,0,soundGains(0,0),50331};
             mix(out,4);
