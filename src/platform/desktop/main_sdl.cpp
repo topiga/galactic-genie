@@ -4,6 +4,7 @@
 #include "../../core/audio.h"
 #include "menu.h"
 #include "skirmish_save.h"
+#include "save_catalog.h"
 #include <cstdlib>
 #include <SDL.h>
 #include <vorbis/vorbisfile.h>
@@ -1850,17 +1851,16 @@ struct SaveDialogs {
         SDL_ShowSimpleMessageBox(ok?SDL_MESSAGEBOX_INFORMATION:SDL_MESSAGEBOX_WARNING,
                                  "Galactic Genie",message.c_str(),window);
     }
-    std::optional<bool> chooseCampaign(const std::string &title) const {
+    bool confirmRemoval(const std::string &name) const {
         const SDL_MessageBoxButtonData buttons[]={
-            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,label(9275,"Cancel")},
-            {0,1,slotLabel(true)},{0,2,slotLabel(false)}};
-        std::string prompt=label(9474,"Choose a saved game:");
-        if(!title.empty())prompt+="\n"+title;
-        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_INFORMATION,window,
-            label(9471,"Load"),prompt.c_str(),3,buttons,nullptr};
+            {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,label(4004,"No")},
+            {0,1,label(4003,"Yes")}};
+        std::string prompt=label(9418,"Delete this file? ");
+        prompt+="\n"+name;
+        const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window,
+            label(9417,"Delete"),prompt.c_str(),2,buttons,nullptr};
         int answer=0;
-        if(SDL_ShowMessageBox(&dialog,&answer)<0 || (answer!=1 && answer!=2))return {};
-        return answer==1;
+        return SDL_ShowMessageBox(&dialog,&answer)==0 && answer==1;
     }
     void progress(desktop::Menu &menu,int percent,bool pushed) const {
         std::string status=percent<0?label(1106,"Loading game…"):label(1203,"Loading");
@@ -2192,8 +2192,7 @@ int run(const std::string &root, bool smoke) {
     Audio audio(smoke);
     audio.setVolumes(settings.music,settings.effects);
     if (smoke) { audio.checkMixer(assets); checkMaskRendering(); checkPreferences(renderer,root); checkMatchKeys(); checkPresentation(); }
-    const auto skirmishSlot=settingsPath.parent_path()/"skirmish.ggs";
-    const auto campaignSlot=settingsPath.parent_path()/"campaign.ggs";
+    const auto saveFolder=settingsPath.parent_path();
     if (smoke) {
         std::vector<uint8_t> wave;
         if (!assets.readSoundResource(Audio::menuClick, wave)) throw std::runtime_error("Smoke click WAV missing");
@@ -2234,7 +2233,7 @@ int run(const std::string &root, bool smoke) {
             }
         } while(pendingVictory && dialogs.retryProgress(*pendingVictory,failure,quitting));
     };
-    bool chatStartedInput=false;
+    bool startedTextInput=false;
     const auto startMatch=[&]() {
         audio.stopMatchAudio();
         active->menu.resetChat();
@@ -2421,7 +2420,8 @@ int run(const std::string &root, bool smoke) {
                 const auto dir=std::filesystem::temp_directory_path()/
                     ("galactic-genie-restore-"+std::to_string(SDL_GetPerformanceCounter()));
                 require(std::filesystem::create_directory(dir));
-                const auto slot=dir/"test.ggs";
+                const auto slot=desktop::saveSlotPath(dir,"test");
+                require(slot==dir/"test.ggs");
                 for(uint32_t n=0;n<160;++n) {
                     const uint32_t host=1000+n*25;
                     active->journal.frame(host,.025f,{},false);
@@ -2451,7 +2451,24 @@ int run(const std::string &root, bool smoke) {
                 {std::ifstream file(pending);std::string line;std::getline(file,line);require(line=="prior data");}
                 std::filesystem::remove(pending);
                 auto selected=desktop::SkirmishSave::openSlot(slot);
+                require(desktop::SkirmishSave::campaignSlot(selected)==true);
                 require(desktop::SkirmishSave::previewMission(selected).valid());
+                std::error_code listError;
+                menu.openFiles(true,desktop::saveSlotNames(dir,listError));
+                SDL_Event typed{};typed.type=SDL_TEXTINPUT;
+                SDL_strlcpy(typed.text.text,"Mission é 1",sizeof(typed.text.text));
+                menu.event(typed,false);
+                require(key(SDLK_RETURN)==desktop::Action::WriteFile);
+                const auto copy=desktop::saveSlotPath(dir,menu.fileName());
+                require(active->journal.write(copy,game));
+                require(desktop::saveSlotNames(dir,listError).size()==2 && !listError);
+                menu.openFiles(false,desktop::saveSlotNames(dir,listError));
+                require(key(SDLK_RETURN)==desktop::Action::ReadFile && menu.fileName()=="Mission é 1");
+                require(choose(395,567)==desktop::Action::DeleteFile);
+                require(desktop::SkirmishSave::removeSlot(copy,[]{return false;}) && std::filesystem::exists(copy));
+                require(desktop::SkirmishSave::removeSlot(copy,[]{return true;}) && !std::filesystem::exists(copy));
+                key(SDLK_ESCAPE);require(menu.playing());menu.pause();
+                std::fprintf(stderr,"NAMED PASS: campaign header, catalogue, declined and confirmed removal\n");
 #ifndef _WIN32
                 // Simulate another window publishing a different save while
                 // the chooser is open. Loading must use the previewed file.
@@ -2464,6 +2481,8 @@ int run(const std::string &root, bool smoke) {
                 require(restored && restored->menu.campaignSelected() && restored->menu.playing());
                 require(restored->journal.instructionTime()==time && restored->game.legacyRandomForTesting()==rng);
                 std::filesystem::remove(slot);std::filesystem::remove(slot.string()+".lock");
+                auto copyLock=copy;copyLock+=".lock";
+                std::filesystem::remove(copyLock);
                 std::filesystem::remove(dir);
                 std::fprintf(stderr,"RESTORE PASS: cancelled replay preserves the live campaign and its next save\n");
             }
@@ -4348,7 +4367,9 @@ int run(const std::string &root, bool smoke) {
             require(jumps.write(save,*demo));
             desktop::SkirmishSave reader;
             auto replay=std::make_unique<swgb::Game>(assets);
-            const bool restored=reader.load(save,*replay,error);
+            auto matchFile=desktop::SkirmishSave::openSlot(save);
+            require(desktop::SkirmishSave::campaignSlot(matchFile)==false);
+            const bool restored=reader.load(std::move(matchFile),*replay,error);
             std::filesystem::remove(save);
             require(restored && reader.speedIndex()==2 && replay->objectSelected(center));
             require(!reader.jumpToGatherPoint(*replay));
@@ -4833,9 +4854,9 @@ int run(const std::string &root, bool smoke) {
                     const auto id=menu.chatVoice();
                     if(id && !menu.recordings()[id].empty()) audio.file(menu.recordings()[id],false);
                 }
-                if(before==desktop::Screen::Chat && menu.screen()!=before && chatStartedInput) {
+                if((before==desktop::Screen::Chat || before==desktop::Screen::Files) && menu.screen()!=before && startedTextInput) {
                     SDL_StopTextInput();
-                    chatStartedInput=false;
+                    startedTextInput=false;
                 }
                 if(before==desktop::Screen::Story && menu.screen()!=before) audio.stopNarration();
                 // Drag motion can generate a new preview every pixel. Avoid
@@ -4855,39 +4876,61 @@ int run(const std::string &root, bool smoke) {
                     game.setOneButtonHints(!menu.twoButtonMouse());
                     saveSettings(desktop::ProfileUpdate::Options);
                 }
-                if (action == desktop::Action::SaveMatch) {
-                    const bool campaign=menu.campaignSelected();
-                    const auto &slot=campaign?campaignSlot:skirmishSlot;
-                    bool cancelled=false;
-                    const auto confirmReplace=[&] {
-                        const auto title=campaign?menu.savedMissionTitle(desktop::SkirmishSave::previewMission(slot)):"";
-                        return dialogs.replace(campaign,title,cancelled);
-                    };
-                    const bool saved=!settingsPath.empty() &&
-                        journal.write(slot,game,audio.instructionFrame(),confirmReplace);
-                    if(!cancelled)dialogs.saved(saved,campaign,menu.savedMissionTitle(journal.mission));
-                }
-                if (action == desktop::Action::LoadMatch) {
+                if(action==desktop::Action::SaveMatch || action==desktop::Action::LoadMatch) {
+                    const bool saving=action==desktop::Action::SaveMatch;
                     std::error_code ec;
-                    bool campaign=!settingsPath.empty() && std::filesystem::exists(campaignSlot,ec);
-                    const bool skirmish=!ec && !settingsPath.empty() && std::filesystem::exists(skirmishSlot,ec);
-                    if(ec || (!campaign && !skirmish)) {
-                        dialogs.loadError(!ec);
+                    auto names=desktop::saveSlotNames(saveFolder,ec);
+                    if(ec) {
+                        if(saving)dialogs.saved(false,menu.campaignSelected(),"");
+                        else dialogs.loadError(false);
                         continue;
                     }
-                    // Saves are published by replacement. Pin both files
-                    // before showing the picker. Release the other handle
-                    // immediately after the choice, before replay begins.
-                    std::ifstream slot;
-                    if(campaign && skirmish) {
-                        auto mission=desktop::SkirmishSave::openSlot(campaignSlot);
-                        auto match=desktop::SkirmishSave::openSlot(skirmishSlot);
-                        const auto choice=dialogs.chooseCampaign(menu.savedMissionTitle(
-                            desktop::SkirmishSave::previewMission(mission)));
-                        if(!choice)continue;
-                        campaign=*choice;
-                        slot=campaign?std::move(mission):std::move(match);
-                    } else slot=desktop::SkirmishSave::openSlot(campaign?campaignSlot:skirmishSlot);
+                    menu.openFiles(saving,std::move(names));
+                    if(saving && !SDL_IsTextInputActive()) {
+                        SDL_StartTextInput();startedTextInput=true;
+                    }
+                    continue;
+                }
+                if(action==desktop::Action::DeleteFile) {
+                    const auto path=desktop::saveSlotPath(saveFolder,menu.fileName());
+                    bool confirmed=false;
+                    if(!desktop::SkirmishSave::removeSlot(path,[&] {
+                        confirmed=dialogs.confirmRemoval(menu.fileName());return confirmed;
+                    })) {
+                        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,dialogs.label(9417,"Delete"),
+                            dialogs.french()?"Suppression impossible.":"Could not delete the save.",window.get());
+                    } else if(confirmed) {
+                        std::error_code ec;
+                        auto names=desktop::saveSlotNames(saveFolder,ec);
+                        if(ec)dialogs.loadError(false);
+                        else menu.openFiles(menu.savingFile(),std::move(names));
+                    }
+                    continue;
+                }
+                if(action==desktop::Action::WriteFile) {
+                    const auto path=desktop::saveSlotPath(saveFolder,menu.fileName());
+                    if(path.empty()) {
+                        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,dialogs.label(9411,"Save Game"),
+                            dialogs.label(9414,"Enter a valid save name."),window.get());
+                        continue;
+                    }
+                    const bool campaign=menu.campaignSelected();
+                    bool cancelled=false;
+                    const bool saved=journal.write(path,game,audio.instructionFrame(),[&] {
+                        return dialogs.replace(campaign,menu.fileName(),cancelled);
+                    });
+                    if(!cancelled)dialogs.saved(saved,campaign,menu.fileName());
+                    if(saved) {
+                        if(startedTextInput) {SDL_StopTextInput();startedTextInput=false;}
+                        menu.play();
+                    }
+                    continue;
+                }
+                if(action==desktop::Action::ReadFile) {
+                    auto slot=desktop::SkirmishSave::openSlot(desktop::saveSlotPath(saveFolder,menu.fileName()));
+                    const auto mode=desktop::SkirmishSave::campaignSlot(slot);
+                    if(!mode) {dialogs.loadError(false);continue;}
+                    const bool campaign=*mode;
                     auto request=RestoreInput::Continue;
                     RestoreControls controls{menu.restoreCancelButton()};
                     titleScreen.reset();
@@ -5106,8 +5149,8 @@ int run(const std::string &root, bool smoke) {
         }
         if(game.takeHudChatRequest() && menu.playing()) {
             menu.showChat(game);
-            chatStartedInput=!SDL_IsTextInputActive();
-            if(chatStartedInput) SDL_StartTextInput();
+            startedTextInput=!SDL_IsTextInputActive();
+            if(startedTextInput) SDL_StartTextInput();
             held=moved=false;
         }
         if(game.takeHudTreeRequest() && menu.playing()) {

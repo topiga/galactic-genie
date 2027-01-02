@@ -19,6 +19,7 @@ namespace desktop {
 // This is a private same-engine format. No game assets or pointers are stored.
 class SkirmishSave {
     using Word = uint32_t;
+    static constexpr Word campaignMagic=0x43474747u,skirmishMagic=0x53474747u;
     static constexpr Word version=1, campaignVersion=2, maxWords=32*1024*1024;
     std::vector<Word> words;
     size_t cursor=0, run=0;
@@ -288,7 +289,7 @@ public:
         const Word tail[]={voiceCheckpoint,frame.value_or(noVoice)};
         const Word extra=mission.valid()?2:0;
         if(words.size()+extra>maxWords)return false;
-        Word header[]={mission.valid()?0x43474747u:0x53474747u,mission.valid()?campaignVersion:version,
+        Word header[]={mission.valid()?campaignMagic:skirmishMagic,mission.valid()?campaignVersion:version,
                        Word(words.size())+extra,stamp(game),0};
         auto raw=reinterpret_cast<const Bytef*>(words.data());
         header[4]=crc32(crc32(0,reinterpret_cast<const Bytef*>(header),16),raw,words.size()*4);
@@ -305,7 +306,7 @@ private:
         f.seekg(0,std::ios::end);
         const auto size=f.tellg();
         f.seekg(0);
-        if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=(campaign?0x43474747u:0x53474747u) ||
+        if(!f.read(reinterpret_cast<char*>(header),sizeof(header)) || header[0]!=(campaign?campaignMagic:skirmishMagic) ||
            (header[1]!=version && !(campaign && header[1]==campaignVersion)) ||
            header[2]<(campaign?5u:6u) || header[2]>maxWords)return false;
         if(size!=std::streamoff(sizeof(header)+size_t(header[2])*4))return false;
@@ -322,8 +323,29 @@ private:
 public:
     static std::ifstream openSlot(const std::filesystem::path &path) {
         std::error_code ec;
-        if(!std::filesystem::is_regular_file(path,ec))return {};
+        if(!std::filesystem::is_regular_file(std::filesystem::symlink_status(path,ec)))return {};
         return std::ifstream(path,std::ios::binary);
+    }
+    // Named files may contain either mode. Inspect the same open stream
+    // that readSlot will rewind and validate before replay.
+    static std::optional<bool> campaignSlot(std::ifstream &file) {
+        Word magic=0;
+        if(!file.read(reinterpret_cast<char*>(&magic),sizeof(magic)))return {};
+        if(magic==campaignMagic)return true;
+        if(magic==skirmishMagic)return false;
+        return {};
+    }
+    static bool removeSlot(const std::filesystem::path &path,const std::function<bool()> &confirm) {
+        if(path.empty() || !confirm)return false;
+        PreferencesLock lock(path,PreferencesLock::Mode::Try);
+        if(!lock.acquired())return false;
+        auto file=openSlot(path);
+        if(!campaignSlot(file).has_value())return false;
+        file.close();
+        if(!confirm())return true;
+        std::error_code ec;
+        return std::filesystem::is_regular_file(std::filesystem::symlink_status(path,ec)) &&
+               std::filesystem::remove(path,ec);
     }
     static CampaignPosition previewMission(std::ifstream &file) {
         SkirmishSave slot;
