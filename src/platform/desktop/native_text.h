@@ -91,9 +91,9 @@ private:
             if(pixels==28)outline.flags|=FT_OUTLINE_HIGH_PRECISION;
             else if(face->family_name && std::strcmp(face->family_name,"Arial")==0) {
                 const bool bold=face->style_flags & FT_STYLE_FLAG_BOLD;
-                // In 27 px objective headings, finer curve subdivision matches
-                // GDI better. Keep the original rounding for straight strokes.
-                if(bold && pixels==27) {
+                // Finer subdivision matches GDI on curved bold headings.
+                // Keep straight strokes and smaller sizes on the default grid.
+                if(bold && pixels>=25 && pixels<=27) {
                     for(int i=0;i<outline.n_points;++i)
                         if(FT_CURVE_TAG(outline.tags[i])!=FT_CURVE_TAG_ON) {
                             outline.flags|=FT_OUTLINE_HIGH_PRECISION;
