@@ -1828,9 +1828,8 @@ struct SaveDialogs {
         const SDL_MessageBoxButtonData buttons[]={
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,label(4004,"No")},
             {0,1,label(4003,"Yes")}};
-        std::string prompt=label(9416,"This file already exists. Overwrite it?");
-        prompt+="\n";
-        prompt+=title.empty()?slotLabel(campaign):title;
+        const auto prompt=desktop::saveSlotPrompt(label(9416,"This file already exists. Overwrite it?"),
+                                                   title.empty()?slotLabel(campaign):title);
         const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window,
             label(9411,"Save Game"),prompt.c_str(),2,buttons,nullptr};
         int answer=0;
@@ -1855,8 +1854,7 @@ struct SaveDialogs {
         const SDL_MessageBoxButtonData buttons[]={
             {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,label(4004,"No")},
             {0,1,label(4003,"Yes")}};
-        std::string prompt=label(9418,"Delete this file? ");
-        prompt+="\n"+name;
+        const auto prompt=desktop::saveSlotPrompt(label(9418,"Delete this file?"),name);
         const SDL_MessageBoxData dialog={SDL_MESSAGEBOX_WARNING,window,
             label(9417,"Delete"),prompt.c_str(),2,buttons,nullptr};
         int answer=0;

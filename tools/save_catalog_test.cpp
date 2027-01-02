@@ -7,6 +7,8 @@
 int main() {
     namespace fs=std::filesystem;
     using namespace desktop;
+    assert(saveSlotPrompt("Supprimer '%s' ?","été %s")=="Supprimer 'été %s' ?");
+    assert(saveSlotPrompt("Replace?","100% complete")=="Replace?\n100% complete");
     const auto dir=fs::temp_directory_path()/
         ("gg-save-list-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     if(!fs::create_directory(dir))return 1;

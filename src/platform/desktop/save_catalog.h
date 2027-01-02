@@ -7,6 +7,15 @@
 
 namespace desktop {
 
+// Installed prompts may quote a filename in place. Insert it literally
+// once, even when the name itself contains a percent sign.
+inline std::string saveSlotPrompt(std::string prompt,const std::string &name) {
+    const auto marker=prompt.find("%s");
+    if(marker==std::string::npos)prompt+="\n"+name;
+    else prompt.replace(marker,2,name);
+    return prompt;
+}
+
 // Keep legacy skirmish.ggs and campaign.ggs visible in the same list.
 // Never resolve an empty profile against the current working directory.
 inline std::filesystem::path saveSlotPath(const std::filesystem::path &profile,
