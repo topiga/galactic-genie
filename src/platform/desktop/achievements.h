@@ -170,12 +170,31 @@ void renderTimeline() {
     constexpr int width=689,height=348;
     // The results graph covers whole half-minute intervals. An advance
     // between ticks first appears at the following recorded sample.
-    const auto columnAt=[](int tick,int count){return int(int64_t(width)*tick/count);};
-    // Two recorded timelines at 41:03 and 39:46, respectively.
-    static_assert(columnAt(27,83)==224 && columnAt(66,83)==547);
-    static_assert(columnAt(29,80)==249 && columnAt(62,80)==533);
     const int intervals=std::max(1,int(std::ceil(end/30)));
-    const auto tickX=[&](int tick){return columnAt(tick,intervals);};
+    // The original stores a single-precision interval width and carries
+    // its fractional part between columns. Exact integer division puts
+    // some boundaries a pixel late when the stored width rounds down.
+    constexpr auto columns=[](int count) {
+        std::array<int,width+1> x{};
+        const float step=float(width)/count;
+        const int whole=int(step);
+        const float fraction=step-whole;
+        float carry=0;
+        for(int i=1;i<count;++i) {
+            carry+=fraction;
+            x[i]=x[i-1]+whole;
+            if(carry>=1.f) { ++x[i]; carry-=1.f; }
+        }
+        x[count]=width;
+        return x;
+    };
+    static_assert(columns(78)[6]==52 && columns(78)[72]==635);
+    static_assert(columns(83)[27]==224 && columns(83)[66]==547);
+    static_assert(columns(80)[29]==249 && columns(80)[62]==533);
+    const auto positions=columns(std::min(intervals,width));
+    const auto tickX=[&](int tick) {
+        return intervals<=width?positions[tick]:int(int64_t(width)*tick/intervals);
+    };
     const auto eventX=[&](float seconds) {
         if(end<=30)return int((width-1)*std::clamp(seconds/std::max(end,0.001f),0.f,1.f));
         const int tick=std::clamp(int(std::ceil(seconds/30)),0,intervals);
