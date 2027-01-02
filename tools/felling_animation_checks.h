@@ -75,8 +75,56 @@ static void importedFellingSlopeChecks(swgb::Assets &assets) {
     std::puts("PASS: original scenario tile elevations preserve equal-height felling across slopes");
 }
 
+static void fellingAttackReplacementChecks(swgb::Assets &assets) {
+    using namespace swgb;
+    struct Trial {int commandTick,first,second;};
+    for (auto trial : {Trial{2,31,59},Trial{5,29,57},Trial{10,34,56},
+                       Trial{15,33,56},Trial{23,30,58},Trial{30,59,0}}) {
+        Scenario scene;
+        scene.map.width=scene.map.height=64;
+        scene.map.tiles.resize(64*64);
+        scene.enabledPlayerCount=scene.playerSlotCount=2;
+        scene.civilizations.fill(1);
+        for (int i=0;i<2;++i) {
+            auto &p=scene.players[i];
+            p.active=true;
+            p.human=i==0;
+            p.civilization=1;
+            p.diplomacy.fill(3);
+            p.diplomacy[i+1]=0;
+        }
+        auto place=[&](int owner,int master,float x,float y) {
+            ScenarioUnit u;
+            u.x=64-y;u.y=x;
+            u.spawnId=scene.nextUnitId++;
+            u.unitId=master;u.player=owner;u.state=2;
+            scene.units.push_back(u);
+            return u.spawnId;
+        };
+        scene.nextUnitId=1;
+        place(1,83,55,55);
+        place(2,109,32,32);
+        const auto worker=place(2,156,22,32);
+        const auto tree=place(0,349,22,31.52f);
+        const auto target=place(0,1251,21.55f,32);
+        Game game(assets);
+        std::string error;
+        check(game.initScenario(scene,&error),error.c_str());
+        check(game.issueGatherForTesting(worker,tree),"Start felling before tactical attack");
+        for (int tick=1;tick<=80;++tick) {
+            if (tick==trial.commandTick)
+                check(game.queueAttackForTesting(worker,target),"Queue attack during tree work");
+            game.update(.075f,{});
+            float expected=50.f-(tick>=trial.first?3.f:0.f)-(trial.second && tick>=trial.second?3.f:0.f);
+            check(game.objectHitPoints(target)==expected,"Felling reload survives tactical attack replacement");
+        }
+    }
+    std::puts("PASS: tactical attacks preserve felling reload across six command times");
+}
+
 static void fellingAnimationChecks(swgb::Assets &assets) {
     fellingTerrainGradeChecks(assets);
+    fellingAttackReplacementChecks(assets);
     importedFellingSlopeChecks(assets);
     swgb::Game game(assets);std::string error;
     swgb::Scenario scene;

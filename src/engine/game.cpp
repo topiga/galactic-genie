@@ -19320,6 +19320,12 @@ void Game::applyTacticalCommands(const std::vector<TacticalCommandQueue::Order> 
         if(!actor || !actor->active || actor->hidden || actor->garrisonedInId>=0 || actor->player!=order.player)continue;
         // shortcut: Native action constructors remain until original actor-AI activation is fully ported.
         if(order.command==700) {
+            // The attack clock belongs to the unit. Tree work advances it in the action-9 child.
+            if (actor->resourcePreparationState==12 && actor->gatherTargetId) {
+                const auto *resource=findObject(actor->gatherTargetId);
+                if (resource && resource->unit && resource->unit->cls==31)
+                    actor->attackCooldown=actor->workAttack.reloadRemaining;
+            }
             stopUnit(*actor); // Forced activation clears the old task even if the new target is gone.
             auto *target=findObject(uint32_t(order.target));
             if(target && target->active && !target->hidden) {
