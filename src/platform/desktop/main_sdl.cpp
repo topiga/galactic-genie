@@ -2360,10 +2360,15 @@ int run(const std::string &root, bool smoke) {
             menu.event(input,false);key(SDLK_LEFT);key(SDLK_BACKSPACE);
             require(menu.fileName()=="Game 5 !" && choose(390,563)==desktop::Action::None);
             require(key(SDLK_RETURN)==desktop::Action::WriteFile);
-            choose(114,80);
+            choose(109,80);
             SDL_strlcpy(input.text.text,"é",sizeof(input.text.text));
             menu.event(input,false);require(menu.fileName()=="éGame 5 !");
             key(SDLK_BACKSPACE);require(menu.fileName()=="Game 5 !");
+            choose(200,204);choose(149,81);
+            menu.render(false);
+            menu.event(input,false);require(menu.fileName()=="é");
+            choose(200,204);choose(149,81);choose(109,81);
+            menu.event(input,false);require(menu.fileName()=="éGame 5");
             menu.openFiles(true,{});
             SDL_strlcpy(input.text.text,"WWWWWWWWWWWWWWé",sizeof(input.text.text));
             for(int i=0;i<8;++i)menu.event(input,false);
@@ -2373,7 +2378,7 @@ int run(const std::string &root, bool smoke) {
             key(SDLK_HOME);menu.render(false);
             require(regionChanged({120,72,570,19},tail));
             key(SDLK_END);menu.render(false);
-            choose(114,80);
+            choose(109,80);
             SDL_strlcpy(input.text.text,"Z",sizeof(input.text.text));
             menu.event(input,false);
             const auto inserted=menu.fileName().find('Z');

@@ -250,6 +250,15 @@ void SoftRenderer::fillRect(float x, float y, float w, float h, uint8_t r, uint8
         for (int xx = ix0; xx < ix1; xx++) blend(&fb_[((size_t)yy * w_ + xx) * 4], s);
 }
 
+void SoftRenderer::drawEditCaret(int x,int y,int height) {
+    if(x<0 || x>=w_ || height<=0)return;
+    const auto end=std::min<int64_t>(h_,int64_t(y)+height);
+    for(int row=std::max(0,y);row<end;++row) {
+        auto *pixel=fb_.data()+(size_t(row)*w_+x)*4;
+        for(int channel=0;channel<3;++channel)pixel[channel]^=255;
+    }
+}
+
 bool SoftRenderer::savePng(const std::string &path) const { return writePng(path, w_, h_, fb_.data()); }
 
 } // namespace swgb

@@ -54,6 +54,11 @@ public:
     virtual float measureHudText(const std::string &,int,HudFont) { return -1; }
     virtual void drawHudText(const std::string &,float,float,int,HudFont,uint8_t,uint8_t,uint8_t) {}
     virtual bool drawScenarioInstruction(const std::string &,float,float,uint8_t,uint8_t,uint8_t,bool /*centered*/=false) { return false; }
+    // Edit caret in unscaled screen pixels. Software surfaces can invert
+    // the pixels underneath, including any selection or glyph strokes.
+    virtual void drawEditCaret(int x,int y,int height) {
+        fillRect(x,y,1,height,255,255,255,255);
+    }
 };
 
 } // namespace swgb

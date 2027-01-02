@@ -26,6 +26,7 @@ public:
                   uint8_t r, uint8_t g, uint8_t b, uint8_t a) override;
     void fillRect(float x, float y, float w, float h, uint8_t r, uint8_t g, uint8_t b, uint8_t a) override;
     void endFrame() override {}
+    void drawEditCaret(int x,int y,int height) override;
 
     // Overlay coordinates are screen pixels, independent of world zoom.
     void beginOverlay() { scale_ = 1.0f; }

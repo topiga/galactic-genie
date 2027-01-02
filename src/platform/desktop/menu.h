@@ -1784,16 +1784,23 @@ class Menu {
         std::string name;
         int first=0,focus=-1,previousFocus=0,previousHover=-1;
         size_t cursor=0,firstVisible=0;
-        static constexpr int rows=19;
+        bool selectAll=false;
+        static constexpr int rows=19,editLeft=109,editTop=72,editHeight=15,editWidth=589;
+        void highlightName() {
+            editing=true;selectAll=!name.empty();cursor=name.size();firstVisible=0;
+        }
+        void clearSelection() {
+            if(selectAll) {name.clear();cursor=firstVisible=0;selectAll=false;}
+        }
         void select(int index) {
             if(names.empty())return;
             focus=std::clamp(index,0,int(names.size())-1);
             first=std::clamp(first,std::max(0,focus-rows+1),focus);
-            name=names[focus];cursor=name.size();firstVisible=0;editing=false;
+            name=names[focus];cursor=name.size();firstVisible=0;editing=selectAll=false;
         }
     } files_;
     std::pair<size_t,size_t> fileFieldRange() {
-        return fieldRange(files_.name,files_.cursor,files_.firstVisible,582,TextRole::Files);
+        return fieldRange(files_.name,files_.cursor,files_.firstVisible,FileList::editWidth,TextRole::Files);
     }
     Action fileEvent(const SDL_Event &e) {
         auto &f=files_;
@@ -1816,9 +1823,12 @@ class Menu {
             if(e.type==SDL_MOUSEBUTTONDOWN) {
                 pressed_=hit;
                 if(f.saving && SDL_PointInRect(&pt,&saveNameBox)) {
-                    if(!f.editing)f.cursor=0;
-                    f.cursor=fieldCursor(f.name,fileFieldRange(),pt.x-114,TextRole::Files);
-                    f.editing=true;chatCaret_.restart();
+                    if(!f.editing)f.highlightName();
+                    else {
+                        f.selectAll=false;
+                        f.cursor=fieldCursor(f.name,fileFieldRange(),pt.x-FileList::editLeft,TextRole::Files);
+                    }
+                    chatCaret_.restart();
                 }
                 if(SDL_PointInRect(&pt,&saveListBox) && pt.y>=112) {
                     const int row=(pt.y-112)/21;
@@ -1835,7 +1845,8 @@ class Menu {
         }
         if(e.type==SDL_TEXTINPUT && f.saving) {
             const std::string added=e.text.text;
-            if(f.name.size()+added.size()<=200) {
+            if(!added.empty() && (f.selectAll || f.name.size()+added.size()<=200)) {
+                f.clearSelection();
                 f.firstVisible=std::min(f.firstVisible,f.cursor);
                 f.name.insert(f.cursor,added);f.cursor+=added.size();
                 f.editing=true;chatCaret_.restart();
@@ -1849,18 +1860,23 @@ class Menu {
             const int step=key==SDLK_UP || key==SDLK_DOWN?1:FileList::rows;
             f.select(f.focus+(key==SDLK_UP || key==SDLK_PAGEUP?-step:step));
         } else if(f.saving) {
+            if(key==SDLK_a && (e.key.keysym.mod & (KMOD_CTRL|KMOD_GUI))) {
+                f.highlightName();chatCaret_.restart();return Action::None;
+            }
+            if(f.selectAll && (key==SDLK_BACKSPACE || key==SDLK_DELETE))f.clearSelection();
             auto &pos=f.cursor;
             const auto prev=adjacentCharacter(f.name,pos,false);
             const auto next=adjacentCharacter(f.name,pos,true);
             switch(key) {
             case SDLK_HOME:pos=0;break;
             case SDLK_END:pos=f.name.size();break;
-            case SDLK_LEFT:pos=prev;break;
-            case SDLK_RIGHT:pos=next;break;
+            case SDLK_LEFT:pos=f.selectAll?0:prev;break;
+            case SDLK_RIGHT:pos=f.selectAll?f.name.size():next;break;
             case SDLK_BACKSPACE:f.name.erase(prev,pos-prev);pos=prev;break;
             case SDLK_DELETE:f.name.erase(pos,next-pos);break;
             default:return Action::None;
             }
+            f.selectAll=false;
             f.firstVisible=std::min(f.firstVisible,pos);
             f.editing=true;chatCaret_.restart();
         }
@@ -1886,10 +1902,18 @@ class Menu {
             if(editing) {
                 const auto [start,end]=fileFieldRange();
                 renderer_.fillRect(106,72,596,19,0,0,0,255);
-                fileText(name.substr(start,end-start),114,72,white);
+                const auto visible=name.substr(start,end-start);
+                constexpr int x=FileList::editLeft,y=FileList::editTop,h=FileList::editHeight;
+                if(files_.selectAll)
+                    renderer_.fillRect(x,y,1+lineWidth(visible,12,true,TextRole::Files),h,0,120,212,255);
+#ifdef __APPLE__
+                if(!visible.empty())pauseButtonText_.drawColored(visible,x,y,255,255,255,12,true,1,false,-1,true);
+#else
+                text(visible,float(x),float(y));
+#endif
                 if(chatCaret_.visible) {
-                    const int x=lineWidth(name.substr(start,files_.cursor-start),12,true,TextRole::Files);
-                    renderer_.fillRect(114+x,73,1,16,255,255,255,255);
+                    const int offset=lineWidth(name.substr(start,files_.cursor-start),12,true,TextRole::Files);
+                    renderer_.drawEditCaret(x+offset,y,h);
                 }
             } else if(name.empty())renderer_.fillRect(106,72,596,19,0,0,0,255);
             else fileText(name,114,72,white);
@@ -1898,7 +1922,7 @@ class Menu {
         for(int i=first;i<int(names.size()) && i<first+FileList::rows;++i) {
             const int y=112+21*(i-first);
             if(i==focus)listFrame({102,y,596,23},true,saveBevel_);
-            fileText(names[i],107,y+2,i==focus && (!saving || name==names[i])?selected:white);
+            fileText(names[i],107,y+2,i==focus && !editing?selected:white);
         }
         constexpr int ids[]={4001,9417,9275};
         for(int i=0;i<3;++i) {
