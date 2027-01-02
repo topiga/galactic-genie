@@ -29,7 +29,8 @@ namespace {
 class DesktopRenderer : public swgb::SoftRenderer {
     desktop::NativeText text_{*this};
     desktop::NativeText hudText_{*this,true,desktop::NativeText::Baseline::Device};
-    desktop::NativeText instructionText_{*this,true};
+    desktop::NativeText instructionText_{*this,true,desktop::NativeText::Baseline::Typographic,
+                                         desktop::NativeText::Spacing::DrawText};
     int instructionPixels_=12;
     bool instructionBold_=true;
     float textScale_=1;

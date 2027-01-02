@@ -21,6 +21,7 @@ namespace desktop {
 // Cache complete UTF-8 labels so CoreText keeps kerning and accented glyphs.
 class NativeText {
 public:
+    enum class Spacing { DeviceWidths, DrawText };
     enum class Baseline { Typographic, Device };
 private:
     struct Label { swgb::Texture *texture; int width, height, lineHeight; uint64_t lastUse; };
@@ -30,6 +31,7 @@ private:
     std::string family_;
     bool integerAdvances_;
     Baseline baseline_;
+    Spacing spacing_;
 #ifdef SWGB_FREETYPE
     FT_Library hintLibrary_=nullptr;
     std::map<std::string,FT_Face> hintFaces_;
@@ -157,8 +159,8 @@ private:
     }
 public:
     explicit NativeText(swgb::Renderer &renderer,bool integerAdvances=false,
-                        Baseline baseline=Baseline::Typographic)
-        : renderer_(renderer), integerAdvances_(integerAdvances), baseline_(baseline) {}
+                        Baseline baseline=Baseline::Typographic, Spacing spacing=Spacing::DeviceWidths)
+        : renderer_(renderer), integerAdvances_(integerAdvances), baseline_(baseline), spacing_(spacing) {}
     ~NativeText() {
         clear();
 #ifdef SWGB_FREETYPE
@@ -237,13 +239,20 @@ public:
                 }
 #ifdef SWGB_FREETYPE
                 // GDI grid-fits the TrueType advance when hdmx omits this pixel size.
-                auto hinted=deviceWidths ? nullptr : hintedFace(row.font,pixels);
+                auto hinted=deviceWidths && spacing_!=Spacing::DrawText ? nullptr : hintedFace(row.font,pixels);
                 const bool arial=hinted && hinted->family_name && hinted->units_per_EM &&
                                  std::strcmp(hinted->family_name,"Arial")==0;
 #endif
-                // GDI uses hdmx advances directly. Core Text pair kerning
-                // would shift subsequent glyphs away from their device positions.
+                // DrawText applies whole-pixel pair adjustments to instruction
+                // lines. TextOut labels retain their unkerned device advances.
                 for(CFIndex j=0;j<count;++j) {
+#ifdef SWGB_FREETYPE
+                    if(j && spacing_==Spacing::DrawText && hinted && hinted->units_per_EM && FT_HAS_KERNING(hinted)) {
+                        FT_Vector delta{};
+                        if(!FT_Get_Kerning(hinted,row.glyphs[j-1],row.glyphs[j],FT_KERNING_UNSCALED,&delta))
+                            advance+=std::round(double(delta.x)*pixels/hinted->units_per_EM);
+                    }
+#endif
                     row.positions[j].x=2+advance;
                     if(deviceWidths && row.glyphs[j]<glyphCount)
                         advance+=deviceWidths[row.glyphs[j]];
