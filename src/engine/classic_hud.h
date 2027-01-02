@@ -734,7 +734,7 @@ void Game::renderClassicHud(Renderer &r,int width,int height) {
         const auto row=[&](const std::string &value,uint8_t red=223,uint8_t green=223,uint8_t blue=223,
                            bool struck=false) {
             if(value.empty() || y<0)return;
-            const auto font=struck?HudFont::StruckCounter:HudFont::Counter;
+            const auto font=struck?HudFont::StruckCounter:HudFont::Statistics;
             const float x=(width-6*layout.scale)*unit-hudWidth(value,font);
             hudText(value,x,y,font,red,green,blue);
             y-=20*layout.scale*unit;

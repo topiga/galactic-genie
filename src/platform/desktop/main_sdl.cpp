@@ -52,16 +52,25 @@ public:
         text_.drawColored(value,x,y,r,g,b,pixels,false,textScale_);
     }
     static bool hudBold(HudFont font) {
-        return font==HudFont::Counter || font==HudFont::StruckCounter || font==HudFont::Heading;
+        return font==HudFont::Counter || font==HudFont::Statistics ||
+               font==HudFont::StruckCounter || font==HudFont::Heading;
     }
     float measureHudText(const std::string &value,int pixels,HudFont font) override {
         return hudText_.width(value,pixels,hudBold(font),true);
     }
     void drawHudText(const std::string &value,float x,float y,int pixels,HudFont font,
                      uint8_t red,uint8_t green,uint8_t blue) override {
+        // F4 outlines text on all four diagonals. The resource bar and
+        // help body keep their single lower-left shadow.
+        const bool struck=font==HudFont::StruckCounter;
+        if(font==HudFont::Statistics || struck) {
+            for(int dx:{-1,1})for(int dy:{-1,1})
+                hudText_.drawColored(value,x+dx/textScale_,y+dy/textScale_,0,0,0,
+                                     pixels,true,textScale_,false,0,true,-1,struck);
+        }
         hudText_.drawColored(value,x,y,red,green,blue,pixels,hudBold(font),
-                             textScale_,font==HudFont::Counter || font==HudFont::StruckCounter ||
-                             font==HudFont::HelpBody,-1,true,-1,font==HudFont::StruckCounter);
+                             textScale_,font==HudFont::Counter || font==HudFont::HelpBody,
+                             -1,true,-1,struck);
     }
     bool drawScenarioInstruction(const std::string &text,float x,float y,uint8_t r,uint8_t g,uint8_t b,bool centered=false) override {
         const auto lines=swgb::scenarioInstructionLines(text,[&](const std::string &line) {
@@ -2090,7 +2099,7 @@ int run(const std::string &root, bool smoke) {
         renderer.drawInterfaceText("Éclaireur",5,2.5f,14,210,160,90);
         if(renderer.pixels()!=unzoomed || renderer.measureInterfaceText("Éclaireur",14)!=measured || measured<=0)
             throw std::runtime_error("Gameplay typography changed with world zoom");
-        for(const auto font:{swgb::Renderer::HudFont::Counter,swgb::Renderer::HudFont::Heading,
+        for(const auto font:{swgb::Renderer::HudFont::Counter,swgb::Renderer::HudFont::Statistics,swgb::Renderer::HudFont::Heading,
                              swgb::Renderer::HudFont::Value,swgb::Renderer::HudFont::HelpBody}) {
             const bool number=font==swgb::Renderer::HudFont::Value;
             const int size=number?11:12;
