@@ -259,9 +259,18 @@ void renderTimeline() {
         caption(std::to_string(pop[0]+pop[1]),63+x,417,44);
         caption(stamp,63+x,432,44);
     };
-    for(int tick=6;tick<intervals;tick+=6) {
-        const int x=tickX(tick);
+    // The original divides the last plotted interval index by twelve
+    // before applying the label margins. Never advance by zero on short games.
+    constexpr auto labelStride=[](int count) {return std::max(1,(count-1)/12);};
+    static_assert(labelStride(12)==1 && labelStride(78)==6 && labelStride(84)==6);
+    static_assert(labelStride(85)==7 && labelStride(87)==7);
+    const int plotted=std::min(intervals,width);
+    const int stride=labelStride(plotted);
+    for(int column=stride;column<plotted;column+=stride) {
+        const int x=positions[column];
         if(x<146 || x-previous<44 || x>width-14)continue;
+        // A compressed column starts at the first sample mapped to it.
+        const int tick=int((int64_t(column)*intervals+plotted-1)/plotted);
         drawLabel(x,tick/2,sampleAt(30.f*tick).population);
         previous=x;
     }
