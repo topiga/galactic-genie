@@ -194,12 +194,12 @@ class Menu {
         }
         return result;
     }
-    enum class TextRole { Screen, Caption, Credits };
+    enum class TextRole { Screen, Caption, Credits, Files };
     int lineWidth(const std::string &line,int pixels,bool bold,TextRole role=TextRole::Screen) {
 #ifdef __APPLE__
         if(role==TextRole::Caption)return captionText_.width(line,pixels,bold);
         // Credits are wrapped at startup while the launcher is active.
-        if(role==TextRole::Credits)return pauseButtonText_.width(line,pixels,bold,true);
+        if(role==TextRole::Credits || role==TextRole::Files)return pauseButtonText_.width(line,pixels,bold,true);
         if(confirming() || screen_==Screen::Setup || screen_==Screen::Diplomacy || screen_==Screen::Chat || screen_==Screen::Keys || (screen_==Screen::Options && overlay()) || screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)return pauseButtonText_.width(line,pixels,bold,true);
         return (screen_==Screen::Objectives?objectiveText_:nativeText_).width(line,pixels,bold);
 #else
@@ -262,13 +262,13 @@ class Menu {
             const int x=box.x+(center?(box.w-lineWidth(line,pixels,bold,role))/2:0);
 #ifdef __APPLE__
             const bool indexed=screen_==Screen::Story || screen_==Screen::Objectives;
-            if(screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology) {
+            if(role!=TextRole::Files && (screen_==Screen::About || screen_==Screen::Credits || screen_==Screen::Achievements || screen_==Screen::Technology)) {
                 // Achievements uses a one-pixel lower-left shadow for
                 // white titles, names and help, but plain colored values.
                 const bool shadow=shadowed && screen_==Screen::Achievements && color==std::array<uint8_t,3>{255,255,255};
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadow,-1,true);
             }
-            else if(options || screen_==Screen::Setup || screen_==Screen::Keys || screen_==Screen::Chat || screen_==Screen::Diplomacy)
+            else if(role==TextRole::Files || options || screen_==Screen::Setup || screen_==Screen::Keys || screen_==Screen::Chat || screen_==Screen::Diplomacy)
                 pauseButtonText_.drawColored(line,x,y,color[0],color[1],color[2],pixels,bold,1,shadowed,-1,true,
                                              clipToRow?box.y+box.h:-1);
             else {
@@ -610,7 +610,7 @@ class Menu {
     static std::array<SDL_Rect,3> optionActions(SDL_Point o) {
         return {{{o.x+449,o.y+280,160,30},{o.x+159,o.y+382,170,30},{o.x+349,o.y+382,170,30}}};
     }
-    swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame, int sheetId=0) {
+    swgb::Texture *sprite(swgb::Slp &slp, const swgb::Palette &palette, int frame, int sheetId=0, bool saving=false) {
         swgb::SlpImage img; std::string error;
         if (!slp.decode(frame, img, &error)) throw std::runtime_error(error);
         // F10 shades only the blue button interiors. Keep the original
@@ -628,7 +628,7 @@ class Menu {
             shade(resultClose,10,144);
             shade(resultClose,152,94);
         }
-        if(sheetId==50103 || sheetId==50104 || sheetId==53233) {
+        if(sheetId==50032 || sheetId==50103 || sheetId==50104 || sheetId==53233) {
             // These sheets shade the panel artwork once, in indexed color.
             // Quantize half intensity to the installed sheet palette.
             std::array<uint8_t,256> dim{};
@@ -651,7 +651,12 @@ class Menu {
                         if(img.kind[i]==swgb::PX_COLOR) img.index[i]=dim[img.index[i]];
                     }
             };
-            if(sheetId==50103)for(const auto &r:keyPanels)dimRect(r);
+            if(sheetId==50032) {
+                if(saving)dimRect(saveNameBox);
+                dimRect(saveListBox);
+                for(const auto &r:saveActions)dimRect(r);
+            }
+            else if(sheetId==50103)for(const auto &r:keyPanels)dimRect(r);
             else if(sheetId==50104) {
                 dimRect({40,553,158,31});dimRect({219,553,158,31});dimRect({679,26,94,20});
                 dimRect({370,87,24,18});
@@ -1004,17 +1009,17 @@ class Menu {
     }
     // Scenario names and chat messages can contain a single long word.
     // Bound the text before rasterizing it and measure only UTF-8 prefixes.
-    std::string panelCell(std::string_view text,int width,bool bold=true,const char *suffix="...",int pixels=12) {
+    std::string panelCell(std::string_view text,int width,bool bold=true,const char *suffix="...",int pixels=12,TextRole role=TextRole::Screen) {
         size_t end=std::min<size_t>(text.size(),256);
         while(end<text.size() && end && (text[end]&0xc0)==0x80)--end;
         std::string value(text.substr(0,end));
         for(auto &c:value)if(c=='\n' || c=='\r' || c=='\t')c=' ';
-        if(end==text.size() && lineWidth(value,pixels,bold)<=width)return value;
+        if(end==text.size() && lineWidth(value,pixels,bold,role)<=width)return value;
         std::vector<size_t> offsets{0};
         for(size_t i=1;i<=end;++i)
             if(i==end || (value[i]&0xc0)!=0x80)offsets.push_back(i);
         const auto limit=std::partition_point(offsets.begin(),offsets.end(),[&](size_t n) {
-            return lineWidth(value.substr(0,n)+suffix,pixels,bold)<=width;
+            return lineWidth(value.substr(0,n)+suffix,pixels,bold,role)<=width;
         });
         if(limit==offsets.begin())return {};
         return value.substr(0,*(limit-1))+suffix;
@@ -1715,6 +1720,87 @@ class Menu {
         }
         return label;
     }
+    void loadBevel(int id,const swgb::Palette &colors,std::array<swgb::Rgba,6> &edges) {
+        std::vector<uint8_t> bytes;
+        if(!interfaceResources_.read(id,bytes)) throw std::runtime_error("Missing menu design");
+        std::istringstream design(std::string(bytes.begin(),bytes.end()));
+        std::string line;
+        while(std::getline(design,line)) {
+            std::istringstream fields(line);std::string key;fields>>key;
+            if(key!="bevel_colors") continue;
+            for(auto &color:edges) {
+                int index;
+                if(!(fields>>index) || index<0 || index>255) throw std::runtime_error("Invalid menu bevel color");
+                color=colors[uint8_t(index)];
+            }
+            return;
+        }
+        throw std::runtime_error("Missing menu bevel colors");
+    }
+    void loadSaveArt(bool saving) {
+        if(saveArt_[saving])return;
+        std::vector<uint8_t> bytes;
+        std::string error;
+        swgb::Palette savePalette;
+        swgb::Slp saveSheet;
+        if(!interfaceResources_.read(50031,bytes) || !savePalette.parse(bytes,&error) ||
+           !interfaceResources_.read(50032,bytes) || !saveSheet.parse(std::move(bytes),&error))
+            throw std::runtime_error("Missing saved game artwork: "+error);
+        loadBevel(50030,savePalette,saveBevel_);
+        saveArt_[saving]=sprite(saveSheet,savePalette,0,50032,saving);
+    }
+    void listFrame(SDL_Rect r,bool inset,const std::array<swgb::Rgba,6> &edges) {
+        for(int edge=0;edge<2;++edge) {
+            const auto &top=edges[inset?5-edge:edge];
+            const auto &bottom=edges[inset?edge:5-edge];
+            renderer_.fillRect(r.x,r.y,r.w,1,top.r,top.g,top.b,255);
+            renderer_.fillRect(r.x+r.w-1,r.y,1,r.h,top.r,top.g,top.b,255);
+            renderer_.fillRect(r.x,r.y,1,r.h,bottom.r,bottom.g,bottom.b,255);
+            renderer_.fillRect(r.x,r.y+r.h-1,r.w,1,bottom.r,bottom.g,bottom.b,255);
+            ++r.x;++r.y;r.w-=2;r.h-=2;
+        }
+    }
+
+    static constexpr SDL_Rect saveNameBox{104,70,600,23}, saveListBox{100,110,600,420};
+    static constexpr std::array<SDL_Rect,3> saveActions{{{108,548,140,40},{330,548,140,40},{561,548,140,40}}};
+    std::array<swgb::Rgba,6> saveBevel_{};
+    std::array<swgb::Texture*,2> saveArt_{};
+
+    void renderSaveList(bool saving,const std::vector<std::string> &names,int first,int focus,
+                        const std::string &name,int pressed=-1) {
+        loadSaveArt(saving);
+        image(saveArt_[saving],0,0);
+        constexpr std::array<uint8_t,3> white{255,255,255},selected{106,196,230};
+        campaignText(original(saving?9411:9471),{238,7,325,30},28,true,true,white,0,false,true,TextRole::Files);
+        auto fileText=[&](const std::string &filename,int x,int y,const std::array<uint8_t,3> &ink) {
+            const auto value=panelCell(filename,582,true,"...",12,TextRole::Files);
+            // Wrapping would collapse consecutive spaces in a filename.
+#ifdef __APPLE__
+            pauseButtonText_.drawColored(value,x,y,ink[0],ink[1],ink[2],12,true,1,true,-1,true);
+#else
+            text(value,float(x),float(y));
+#endif
+        };
+        if(saving) {
+            listFrame(saveNameBox,true,saveBevel_);
+            if(name.empty())renderer_.fillRect(106,72,596,19,0,0,0,255);
+            else fileText(name,114,72,white);
+        } else campaignText(original(9474),{101,85,600,20},16,true,true,white,0,false,false,TextRole::Files);
+        listFrame(saveListBox,true,saveBevel_);
+        for(int i=first;i<int(names.size()) && i<first+19;++i) {
+            const int y=112+21*(i-first);
+            if(i==focus)listFrame({102,y,596,23},true,saveBevel_);
+            fileText(names[i],107,y+2,i==focus && (!saving || name==names[i])?selected:white);
+        }
+        constexpr int ids[]={4001,9417,9275};
+        for(int i=0;i<3;++i) {
+            const auto r=saveActions[i];
+            const int down=i==pressed;
+            bevel(r,saveBevel_,down);
+            campaignText(original(ids[i]),{r.x+down,r.y+9-down,141,22},19,false,true,white,0,true,false,TextRole::Files);
+        }
+    }
+
     void renderKeys() {
         image(keyArt_,0,0);
         // The title control clips descenders at the bottom of its 30px row.
@@ -1725,17 +1811,7 @@ class Menu {
             if(active)renderer_.fillRect(r.x,r.y,r.w,r.h,0,0,0,100);
             bevel(r,keyBevel_,active);
         };
-        auto frame=[&](SDL_Rect r,bool inset) {
-            for(int edge=0;edge<2;++edge) {
-                const auto &top=keyBevel_[inset?5-edge:edge];
-                const auto &bottom=keyBevel_[inset?edge:5-edge];
-                renderer_.fillRect(r.x,r.y,r.w,1,top.r,top.g,top.b,255);
-                renderer_.fillRect(r.x+r.w-1,r.y,1,r.h,top.r,top.g,top.b,255);
-                renderer_.fillRect(r.x,r.y,1,r.h,bottom.r,bottom.g,bottom.b,255);
-                renderer_.fillRect(r.x,r.y+r.h-1,r.w,1,bottom.r,bottom.g,bottom.b,255);
-                ++r.x;++r.y;r.w-=2;r.h-=2;
-            }
-        };
+        auto frame=[&](SDL_Rect r,bool inset) { listFrame(r,inset,keyBevel_); };
         auto list=[&](SDL_Rect r,bool scroll,int thumb) {
             if(scroll)r.w-=20;
             frame(r,true);
@@ -2114,22 +2190,6 @@ public:
             throw std::runtime_error("Interface design has no focus color");
         };
         mainFocus_=focusColor(53232); setupFocus_=focusColor(50053);
-        auto loadBevel=[&](int id,const swgb::Palette &colors,std::array<swgb::Rgba,6> &edges) {
-            if(!resources.read(id,bytes)) throw std::runtime_error("Missing menu design");
-            std::istringstream design(std::string(bytes.begin(),bytes.end()));
-            std::string line;
-            while(std::getline(design,line)) {
-                std::istringstream fields(line);std::string key;fields>>key;
-                if(key!="bevel_colors") continue;
-                for(auto &color:edges) {
-                    int index;
-                    if(!(fields>>index) || index<0 || index>255) throw std::runtime_error("Invalid menu bevel color");
-                    color=colors[uint8_t(index)];
-                }
-                return;
-            }
-            throw std::runtime_error("Missing menu bevel colors");
-        };
         loadBevel(53232,palette,mainBevel_);
         swgb::Palette dialogPalette;
         if(!resources.read(50500,bytes) || !dialogPalette.parse(bytes,&error))
@@ -2267,7 +2327,7 @@ public:
         for(auto *t:sliderSprites_) if(t) renderer_.destroyTexture(t);
         for(auto *t:tributeIcons_) if(t) renderer_.destroyTexture(t);
         for(const auto &art:sidebar_) if(art.texture) renderer_.destroyTexture(art.texture);
-        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, singlePanel_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, largeChatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
+        for (auto *t : {leftLogo_,rightLogo_,creditsImage_,background_, singlePanel_, launcher_, font_, button_, focused_, setup_, diplomacyArt_, chatArt_, largeChatArt_, pauseArt_, confirmationArt_, optionsArt_, keyArt_, saveArt_[0], saveArt_[1], trainingHighlight_, trainingPressed_, singleHighlight_, optionsHighlight_, singlePressed_, optionsPressed_}) if (t) renderer_.destroyTexture(t);
     }
     void setProgressPath(const std::filesystem::path &path) { progressPath_=path; }
     Screen screen() const { return screen_; }
